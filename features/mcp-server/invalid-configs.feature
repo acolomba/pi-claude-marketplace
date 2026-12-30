@@ -179,7 +179,7 @@ Feature: MCP server invalid configs
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
-      {"name": "demo", "version": "1.0.0", "mcpServers": "../outside.json"}
+      {"name": "demo", "version": "1.0.0", "mcpServers": "./../outside.json"}
       """
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"

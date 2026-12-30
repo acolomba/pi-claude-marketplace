@@ -203,6 +203,9 @@ const EXPECTED_REASONS = [
   "workflow folder shared",
   "workflow name taken",
   "workflow kept",
+  // D-CPL5-09
+  "removed from marketplace",
+  "renamed",
   "invalid options",
   "requires config",
 ] as const;
@@ -341,6 +344,7 @@ const severity: Severity = "warning";
 void marketplaceStatusIsExhaustive;
 void notificationKindIsExhaustive;
 void ({
+  componentNames: { from: "old", to: "new" },
   status: "updated",
   name: "ghp",
   from: "1.0.0",
@@ -445,6 +449,7 @@ void ({
 } satisfies PluginFailedMessage);
 void ({
   status: "available",
+  displayName: "Label",
   name: "ghp",
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
 } satisfies PluginAvailableMessage);
@@ -452,8 +457,23 @@ void ({
 void ({
   status: "remote",
   name: "ghp",
+  displayName: "Alpha",
+  author: { name: "Ann" },
+  homepage: "https://example.org/",
+  repository: "https://example.org/src",
+  license: "MIT",
+  keywords: ["lint"],
+  category: "tools",
+  tags: ["beta"],
   componentsResolved: false,
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginInfoRow);
+void ({
+  status: "installed",
+  name: "alpha",
+  componentsResolved: true,
+  componentPrefix: "kit",
+  components: {},
 } satisfies PluginInfoRow);
 void ({
   ...skippedMessage,
@@ -871,6 +891,7 @@ describe("isScopeBearingListRow", () => {
       name: "recognizes a will-update row as not list-scope-bearing",
       row: {
         status: "will update",
+        componentNames: { from: "alpha", to: "tools" },
         name: "alpha",
         from: "1.0.0",
         to: "1.1.0",
@@ -1091,7 +1112,12 @@ describe("pluginVersion", () => {
     },
     {
       title: "returns the recorded version of a will-uninstall row",
-      row: { status: "will uninstall", name: "a", version: "1.2.0" },
+      row: {
+        status: "will uninstall",
+        name: "a",
+        version: "1.2.0",
+        cause: new Error("catalog policy"),
+      },
       expectedVersion: "1.2.0",
     },
     {

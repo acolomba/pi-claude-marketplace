@@ -10,7 +10,8 @@
 // `loadVisibleMarketplaces` and each catalog counted through the shared
 // `edge/marketplace-counts.ts`, NFR-5 / NFR-8, and the per-marketplace
 // `pluginLoader` -> `loadPluginListPayload`, which can write the status cache,
-// SCACHE-01). The chosen action is dispatched to the existing
+// SCACHE-01). The action screen uses loadPluginDetails. No loader uses the network.
+// The chosen action is dispatched to the existing
 // install/uninstall/info/enable/disable handlers with a constructed
 // `<plugin>@<marketplace> --scope <scope>` arg string, so arg-parsing, usage
 // errors, and notify surfaces stay byte-identical with the typed subcommands.
@@ -25,6 +26,7 @@ import {
   recordedManifestPath,
 } from "../../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
+import { loadPluginDetails } from "../../../orchestrators/plugin/operations.ts";
 import { notify, notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import {
   PluginBrowser,
@@ -206,9 +208,10 @@ export function makeBrowseHandler(
       return;
     }
 
+    const cwd = ctx.cwd;
     const pluginLoader = makePluginLoader(
       ctx,
-      ctx.cwd,
+      cwd,
       run.softDeps.mcpImplementation,
       completionCache,
     );
@@ -219,6 +222,7 @@ export function makeBrowseHandler(
         theme,
         marketplaces,
         pluginLoader,
+        detailsLoader: (mp, plugin) => loadPluginDetails(cwd, mp.scope, mp.name, plugin),
         onSelect: (r) => {
           done(r);
         },

@@ -9,7 +9,7 @@ import { notify, notifyMcpConfigNotices } from "../../shared/notification-dispat
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { redactCauseChain } from "../../shared/redact-absolute-paths.ts";
 
-import { buildScopeDeclarationIndex } from "./dependency-index.ts";
+import { buildSweepSnapshot } from "./dependency-index.ts";
 import { preparePruneRollback } from "./prune-rollback.ts";
 import { UNINSTALL_CONTEXT } from "./uninstall.messaging.ts";
 import { finalizePrunedMembers, sweepOrphans } from "./uninstall.ts";
@@ -238,7 +238,7 @@ export function createPrunePlugin(
     if (options.dryRun === true) {
       try {
         const state = await loadState(locations.extensionRoot);
-        const snapshot = await buildScopeDeclarationIndex({ state, locations });
+        const snapshot = await buildSweepSnapshot({ state, locations });
         if (!snapshot.ok) {
           notifyUnreadable(options, scope, snapshot.declarer, snapshot.cause);
           return;
@@ -286,7 +286,7 @@ export function createPrunePlugin(
     let postCommitFailure: { readonly cause: unknown } | undefined;
     try {
       outcome = await transaction.withLockedStateTransaction(locations, async (tx) => {
-        const snapshot = await buildScopeDeclarationIndex({ state: tx.state, locations });
+        const snapshot = await buildSweepSnapshot({ state: tx.state, locations });
         if (!snapshot.ok) {
           return {
             kind: "unreadable" as const,

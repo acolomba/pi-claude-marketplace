@@ -33,6 +33,7 @@ Feature: Marketplace file source update
       | source repo             |                                                    |
       | source ref              |                                                    |
       | description             | Refreshed tools with a longer description          |
+      | owner name              | features                                           |
       | severity                | info                                               |
       | needs reload            | false                                              |
 
@@ -52,6 +53,7 @@ Feature: Marketplace file source update
       | source owner            |                                                           |
       | source repo             |                                                           |
       | source ref              |                                                           |
+      | owner name              | features                                                  |
       | severity                | info                                                      |
       | needs reload            | false                                                     |
 
@@ -85,6 +87,7 @@ Feature: Marketplace file source update
       | source repo             |                                                       |
       | source ref              |                                                       |
       | description             | Updated once                                          |
+      | owner name              | features                                              |
       | severity                | info                                                  |
       | needs reload            | false                                                 |
 

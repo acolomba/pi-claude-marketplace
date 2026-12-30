@@ -13,7 +13,7 @@
 // them would hold.
 //
 // D-11: a git source is previewed from what is on disk. A cached tree is
-// compared by version and commit; a target with no cached tree is a move only
+// compared by version, commit and component names. A cold target moves only
 // when the catalog itself names a different commit pin or version.
 //
 // MUST NOT touch the network (NFR-5). The module is outside `NETWORK_SEAMS`, so
@@ -51,7 +51,12 @@ import {
 import { resolveListCandidate } from "../plugin/list-candidate-version.ts";
 import { readRecordMcpVerdict } from "../plugin/mcp-verdict-read.ts";
 import { degradeBaselineOf, newlyDroppedKinds } from "../plugin/mcp-verdict.ts";
-import { isRecordedCandidate, isSameRevision, resolvePluginVersion } from "../plugin/shared.ts";
+import {
+  componentNamesMove,
+  isRecordedCandidate,
+  isSameRevision,
+  resolvePluginVersion,
+} from "../plugin/shared.ts";
 
 import {
   judgeFinalScope,
@@ -68,6 +73,7 @@ import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver
 import type { GitBackedSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
+import type { ComponentNames } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type {
   AddressedDependency,
@@ -301,12 +307,24 @@ async function withPlannedInstalls(
  * re-materializes (and churns state.json) for a plugin whose boundary did not
  * move.
  */
-function supportedSetGrew(recorded: readonly string[], resolved: readonly string[]): boolean {
+function supportedSetGrew(record: PluginRecord, offer: Offer): boolean {
+  const recorded = record.compatibility.supported;
+  const resolved = offer.resolved?.supported ?? [];
   if (resolved.length <= recorded.length) {
     return false;
   }
 
+  // At another commit of the installed version, only a kind we learned
+  // since installation counts. An author's additions wait for a new version.
   const resolvedSet = new Set(resolved);
+  if (
+    !offer.revisionChanged &&
+    offer.toCommit !== record.resolvedSha &&
+    !record.compatibility.unsupported.some((kind) => resolvedSet.has(kind))
+  ) {
+    return false;
+  }
+
   return recorded.every((kind) => resolvedSet.has(kind));
 }
 
@@ -318,8 +336,9 @@ function gitSourceOf(source: unknown): GitBackedSource | undefined {
     : undefined;
 }
 
-/** What a candidate offers against its record, before growth is weighed. */
+/** The revision and component names a candidate offers, before growth is weighed. */
 interface Offer {
+  readonly componentNames?: ComponentNames;
   readonly toVersion: string;
   readonly toCommit?: string;
   /** The version, sha or plugin root differs (D-18-11). */
@@ -334,7 +353,7 @@ type OfferMarketplace = Pick<
   "marketplaceName" | "marketplaceRoot" | "marketplaceSource"
 >;
 
-/** A path source moves when its version or plugin root differs (D-18-11). */
+/** A path source moves when its version, plugin root or component names differ (D-18-11). */
 async function pathOffer(
   entry: PluginEntry,
   candidate: ListCandidate,
@@ -348,7 +367,9 @@ async function pathOffer(
   const resolved = candidate.resolved;
   const toVersion = await resolvePluginVersion(entry, resolved, marketplace);
   const pluginRoot = resolved.pluginRoot;
+  const componentNames = componentNamesMove(record, entry.name, resolved);
   return {
+    ...(componentNames !== undefined && { componentNames }),
     toVersion,
     revisionChanged: !isRecordedCandidate(record, {
       toVersion,
@@ -360,9 +381,9 @@ async function pathOffer(
 }
 
 /**
- * D-11: a git target with no cached tree. Offline, only the catalog can show a
- * different target: a commit pin other than the recorded one, else a declared
- * version other than the recorded one. Its tree is unknown, so it cannot grow.
+ * D-CPL5-12: offline, list an unknown pin once. At the recorded pin the
+ * entry version still counts. At a judged pin even a different entry
+ * version can be masked by plugin.json, so wait for update to read it again.
  */
 function coldGitOffer(
   source: GitBackedSource,
@@ -370,6 +391,10 @@ function coldGitOffer(
   record: PluginRecord,
   marketplaceName: string,
 ): Offer | undefined {
+  if (source.sha !== undefined && source.sha === record.heldSha) {
+    return undefined;
+  }
+
   const declared =
     entry.version === undefined
       ? undefined
@@ -390,12 +415,12 @@ function coldGitOffer(
 }
 
 /**
- * D-10 / GIT-01: a cached git tree moves when its version or commit differs.
+ * D-CPL5-12: a cached git tree moves when its effective version differs.
  * The plugin root is not compared: an unpinned source answers with the
  * mirror, while the record names its per-commit copy. A plugin directory
  * plugin that the catalog lists at the commit its record holds keeps its
- * revision, because `update` and `apply` count it up to date (GV-01); only a
- * grown supported set moves it.
+ * revision, because `update` and `apply` count it up to date (GV-01). A
+ * larger supported set or different component names still move it.
  */
 async function gitOffer(
   source: GitBackedSource,
@@ -415,7 +440,9 @@ async function gitOffer(
 
   const { resolved, resolvedSha } = candidate;
   const toVersion = await resolvePluginVersion(entry, resolved, marketplace, resolvedSha);
+  const componentNames = componentNamesMove(record, entry.name, resolved);
   return {
+    ...(componentNames !== undefined && { componentNames }),
     toVersion,
     toCommit: resolvedSha,
     revisionChanged: !heldPin && !isSameRevision(record, toVersion, resolvedSha),
@@ -462,8 +489,8 @@ function candidateDrops(
 /**
  * D-10: the move one enabled record would make, or `undefined`. A delisted
  * record (DLS-D1), an invalid entry and an `unavailable` candidate are not
- * moves. A move is a changed revision or a strictly grown supported set
- * (BFILL-01), weighed on every pass; a growth-only move keeps its version. A
+ * moves. A move is a changed revision, a strictly grown supported set
+ * (BFILL-01) or different component names (D-CPL5-03). A
  * `partially-available` candidate carries the kinds it would newly drop; a
  * record partial under the active implementation moves partial (D-12,
  * D-P3-13), and so does a record whose unreadable servers excuse a drop
@@ -497,9 +524,8 @@ async function recordMove(
   }
 
   const resolved = offer.resolved;
-  const grew =
-    resolved !== undefined && supportedSetGrew(record.compatibility.supported, resolved.supported);
-  if (!offer.revisionChanged && !grew) {
+  const grew = supportedSetGrew(record, offer);
+  if (!offer.revisionChanged && !grew && offer.componentNames === undefined) {
     return undefined;
   }
 
@@ -520,6 +546,7 @@ async function recordMove(
     toVersion: offer.toVersion,
     ...(record.resolvedSha !== undefined && { fromCommit: record.resolvedSha }),
     ...(offer.toCommit !== undefined && { toCommit: offer.toCommit }),
+    ...(offer.componentNames !== undefined && { componentNames: offer.componentNames }),
     revisionChanged: offer.revisionChanged,
     grew,
     partial: !effective.installable || excused,

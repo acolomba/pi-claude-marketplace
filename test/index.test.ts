@@ -1238,7 +1238,11 @@ async function seedBlockingHookPlugin(cwd: string, skills: readonly string[] = [
           addedFromCwd: cwd,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "hooks", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "hooks",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "hook-owner": {
               version: "1.0.0",
@@ -1313,6 +1317,7 @@ async function seedPluginBinDirectory(resolvedSource: string): Promise<string> {
 /** The catalog `seedEnabledPlugin` writes, also its record's saved baseline (RMV-06). */
 const ENABLED_PLUGIN_CATALOG = JSON.stringify({
   name: "mp",
+  owner: { name: "fixtures" },
   plugins: [{ name: "plug", source: "./plugins/plug" }],
 });
 
@@ -1419,6 +1424,7 @@ async function seedEnabledPluginWithMissingDependency(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "plug", source: "./plugins/plug", dependencies: ["helper"] },
       { name: "helper", source: "./plugins/helper" },
@@ -2150,7 +2156,7 @@ async function seedRecordedMcpPlugin(cwd: string): Promise<void> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(extensionRoot, { recursive: true });
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  const catalog = JSON.stringify({ name: "mp", plugins: [] });
+  const catalog = JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] });
   await writeFile(manifestPath, catalog, "utf8");
   const hello = buildInstalledPluginRecord(
     { version: "1.0.0" },
@@ -3144,7 +3150,11 @@ async function seedUserOptionPlugin(
           addedFromCwd: agentDir,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             plug: {
               ...buildInstalledPluginRecord(

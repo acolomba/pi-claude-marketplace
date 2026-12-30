@@ -6,7 +6,7 @@ Each row is a component that a plugin can hold, a rule for its dependencies, or 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (14)
+## Open (12)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -23,8 +23,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `plugin.behavior.option-dialog` | Asks for the options of a plugin in a dialog: at the install, when a required one has no value and no default, and when the user enables a plugin with an option that is not set. | POPT-01 | [2.1.358](https://code.claude.com/docs/en/plugins/components#when-the-configuration-dialog-appears) |
 | `plugin.behavior.options-of-an-mcp-bundle` | Asks for the settings that a bundled MCP server declares in its own `user_config`, and does not start the server while a required one has no value. | PMCP-02 | [2.1.358](https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server) |
 | `plugin.behavior.plugin-in-a-skills-folder` | Loads a plugin that lies in a skills folder, such as `~/.claude/skills/<plugin>/`, from where it is and with no install. Proposed: declined. The extension installs plugins from marketplaces and keeps its own records, so it loads nothing in place from the folders of Claude Code. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-came-from) |
-| `plugin.behavior.release-whose-engines-do-not-fit` | Passes over a release whose `engines` range leaves out the user's version of Claude Code, and installs an earlier release that fits. | PMNF-03 | [2.1.358](https://code.claude.com/docs/en/plugins/publish#offer-an-earlier-compatible-release) |
-| `plugin.behavior.unknown-component-kind` | Loads a plugin whose `plugin.json` has a top-level field that Claude Code does not know, and names the field in a warning of `claude plugin validate`. A part works today: such a plugin installs. Nothing names the field. | PMNF-05 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#unrecognized-fields) |
 | `plugin.behavior.user-turns-a-channel-on` | Keeps each channel of a plugin silent until the user names it with `--channels` at the start of a session. | PKND-04 | [2.1.358](https://code.claude.com/docs/en/channels#security) |
 
 ## Works, with a limit (15)
@@ -49,7 +47,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `plugin.behavior.option-values-are-kept` | Keeps the values that the user gives for the options of a plugin in the user's `settings.json`, under `pluginConfigs`, and a sensitive one in the credential store. The credential store of a sensitive value belongs to POPT-02. | Pi stores values in claude-plugins.json and secrets in a separate user file with mode 0600. Reason: POPT-01<br>[A plugin keeps its saved options and its secrets after the user has run \<command> twice (D-PO4-07)](../../features/plugin/secrets.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored) |
 | `plugin.behavior.options-in-mcp-servers` | Replaces `${user_config.<key>}` in the command, the arguments, the environment, the address, and the headers of an MCP server with the value of the option. | A server whose command or argument would start with `~` because of an option is left out, and the install says so. Reason: PMCP-02<br>An option inside the default of a variable, as in `${NAME:-${user_config.<key>}}`, is not replaced. Reason: PLDG-07<br>[A plugin option reaches an argument of a stdio server (PG-CORE-03)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the command and the environment of a stdio server (PG-CORE-03)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the url and a header of a remote server (PG-CORE-03)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the command and the environment of a stdio server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the url and a header of a remote server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)](../../features/mcp-server/options.feature)<br>[After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)](../../features/plugin/options.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value) |
 
-## Declined (5)
+## Declined (6)
 
 The maintainer decided against this.
 
@@ -60,6 +58,7 @@ The maintainer decided against this.
 | `plugin.behavior.lsp-tool` | Gives the model a tool that asks a language server for definitions, references, and types, and reports the server's errors after each edit. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior) |
 | `plugin.behavior.mods` | Runs a plugin's own JavaScript or TypeScript handlers inside Claude Code, where they can change its interface and its behavior. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/overview) |
 | `plugin.behavior.options-in-lsp-servers` | Replaces `${user_config.<key>}` in the settings of a language server with the value of the option. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value) |
+| `plugin.behavior.release-whose-engines-do-not-fit` | Passes over a release whose `engines` range leaves out the user's version of Claude Code, and installs an earlier release that fits. Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range. | D-CPL5-06 | [2.1.358](https://code.claude.com/docs/en/plugins/publish#offer-an-earlier-compatible-release) |
 
 ## Not applicable (1)
 
@@ -69,7 +68,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `plugin.behavior.dependency-with-a-command-source` | Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first. | A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source) |
 
-## Works (14)
+## Works (15)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -89,3 +88,4 @@ It works, and the behavioral scenarios of the row run it.
 | `plugin.behavior.prune-an-unneeded-dependency` | Removes, when the user asks for it, each dependency that came with a plugin and that no installed plugin needs any more. | [Pruning a scope uninstalls a dependency that no installed plugin needs and releases the state lock](../../features/plugin/prune.feature)<br>[Pruning keeps a dependency that an installed plugin still needs](../../features/plugin/prune.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune) |
 | `plugin.behavior.ranges-that-do-not-meet` | Refuses an install when two plugins ask for versions of one dependency that no single version can satisfy, and names the ranges. | [Installing a plugin whose dependencies ask for versions that do not overlap fails as a version conflict and installs nothing](../../features/plugin/install-dependencies.feature)<br>[Installing a plugin whose installed dependency another plugin holds outside its version constraint fails as a version conflict and changes nothing](../../features/plugin/install-dependencies.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#combine-constraints-from-several-plugins) |
 | `plugin.behavior.release-tags` | Finds the releases of a dependency by the git tags `<plugin>--v<version>` of its repository, and installs the highest one that the version range allows. | [Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)](../../features/plugin/install-dependencies.feature)<br>[Installing a plugin records a git-source dependency installed at a release tag with the tag's commit](../../features/plugin/install-dependencies.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#how-a-constraint-resolves-against-tags) |
+| `plugin.behavior.unknown-component-kind` | Loads a plugin whose `plugin.json` has a top-level field that Claude Code does not know, and names the field in a warning of `claude plugin validate`. Claude Code names the field in `claude plugin validate`, and here `info` does. | [Info names the plugin.json fields that have no effect](../../features/plugin/info.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#unrecognized-fields) |

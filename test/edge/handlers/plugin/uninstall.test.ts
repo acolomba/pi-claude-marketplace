@@ -201,6 +201,8 @@ async function populateRuntimeRoute(
     logPrefix: "uninstall-handler-owner-test",
     marketplace: "alpha",
     plugin,
+    prefix: plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),
@@ -277,12 +279,20 @@ async function seedInstalledPlugin(
     addedFromCwd: workspace.cwd,
     manifestPath: alphaManifestPath(workspace),
     marketplaceRoot: path.join(workspace.cwd, "alpha-src"),
-    lastSuccessfulManifest: JSON.stringify({ name: "alpha", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "alpha",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {
       demo: buildInstalledPluginRecord({ version: "1.0.0" }, emptyResources()),
       ...(withOrphanedDependency && {
         dep: buildInstalledPluginRecord(
-          { version: "1.0.0", provenance: "dependency" },
+          {
+            version: "1.0.0",
+            provenance: "dependency",
+            resolvedSource: path.join(workspace.cwd, "alpha-src", "plugins", "dep"),
+          },
           emptyResources(),
         ),
       }),
@@ -363,6 +373,7 @@ async function seedOrphanedDependency(workspace: HermeticWorkspace): Promise<voi
     manifestPath,
     JSON.stringify({
       name: "alpha",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "demo", source: "./plugins/demo" },
         { name: "dep", source: "./plugins/dep" },

@@ -7,6 +7,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { mock, when } from "strong-mock";
 
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -17,6 +18,7 @@ import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketpl
 import type {
   ActiveMcpImplementation,
   ExtensionContext,
+  PiEventBus,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { HermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -145,6 +147,7 @@ export async function writeManifest(
 ): Promise<void> {
   await writeJson(path.join(fixture.marketplaceRoot, ".claude-plugin", "marketplace.json"), {
     name: "mp",
+    owner: { name: "fixtures" },
     plugins,
   });
 }
@@ -160,4 +163,110 @@ export function sessionContext(fixture: Session, trusted: boolean): ExtensionCon
   when(() => ctx.cwd).thenReturn(fixture.environment.cwd);
   when(() => ctx.isProjectTrusted()).thenReturn(trusted);
   return ctx;
+}
+
+const REGISTER_CHANNEL = "pi-mcp-adapter:runtime-register:v1";
+const CALL_CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
+// A case that mocks the timers must not stop the limit of `until`.
+const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
+const REACH_LIMIT_MS = 10_000;
+
+type Definition = Readonly<Record<string, unknown>>;
+
+/** One tool call that the adapter got. */
+interface ToolCall {
+  readonly server: string;
+  readonly tool: string;
+  readonly args: unknown;
+}
+
+/** pi-mcp-adapter's side of the bus: the servers in its memory, by name. */
+export interface MemoryAdapter {
+  readonly events: PiEventBus;
+  readonly servers: Map<string, Definition>;
+  /** What the adapter was asked and what ended, in order. */
+  readonly steps: string[];
+  readonly calls: readonly ToolCall[];
+  /**
+   * Settles once `reached` holds, at the end or the call that makes it hold. When
+   * it does not hold in time, the error names `awaited` and the steps so far.
+   */
+  readonly until: (awaited: string, reached: () => boolean) => Promise<void>;
+}
+
+/** How an adapter answers. */
+export interface AdapterAnswers {
+  /** The error text of each name that the adapter refuses, asked at each request. */
+  readonly refusals?: ReadonlyMap<string, string>;
+  /** What a tool call settles with, `tool_not_found` unless a case names another. */
+  readonly callAnswer?: (call: ToolCall) => Promise<unknown>;
+  /** What the end of a registration waits for. */
+  readonly ending?: Promise<unknown>;
+}
+
+export function callError(code: string): Promise<unknown> {
+  return Promise.resolve({ ok: false, error: new Error(`MCP tool call failed: ${code}`) });
+}
+
+export function createMemoryAdapter({
+  refusals = new Map(),
+  callAnswer = () => callError("tool_not_found"),
+  ending = Promise.resolve(undefined),
+}: AdapterAnswers = {}): MemoryAdapter {
+  const events = createEventBus();
+  const servers = new Map<string, Definition>();
+  const steps: string[] = [];
+  const calls: ToolCall[] = [];
+  const watchers: (() => void)[] = [];
+  const tellWatchers = (): void => {
+    for (const watcher of watchers) {
+      watcher();
+    }
+  };
+
+  events.on(REGISTER_CHANNEL, (sent) => {
+    const request = sent as { name: string; definition: Definition; result?: unknown };
+    const { name, definition } = request;
+    steps.push(`register ${name}`);
+    const refusal = refusals.get(name);
+    if (refusal !== undefined) {
+      request.result = { ok: false, error: new Error(refusal) };
+      return;
+    }
+
+    servers.set(name, structuredClone(definition));
+    const dispose = async (): Promise<void> => {
+      servers.delete(name);
+      tellWatchers();
+      await ending;
+      steps.push(`ended ${name}`);
+    };
+
+    request.result = { ok: true, registration: { dispose } };
+  });
+  events.on(CALL_CHANNEL, (sent) => {
+    const request = sent as ToolCall & { result?: unknown };
+    const { server, tool, args } = request;
+    calls.push({ server, tool, args });
+    steps.push(`call ${server}`);
+    request.result = callAnswer({ server, tool, args });
+    tellWatchers();
+  });
+  const until = (awaited: string, reached: () => boolean): Promise<void> =>
+    new Promise((resolve, reject) => {
+      const limit = startTimer(() => {
+        const seen = steps.length === 0 ? "nothing" : steps.join(", ");
+        reject(new Error(`pi-mcp-adapter did not reach: ${awaited}. It did: ${seen}`));
+      }, REACH_LIMIT_MS);
+      const settleOnceReached = (): void => {
+        if (reached()) {
+          stopTimer(limit);
+          resolve();
+        }
+      };
+
+      watchers.push(settleOnceReached);
+      settleOnceReached();
+    });
+  return { events, servers, steps, calls, until };
 }

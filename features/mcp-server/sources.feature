@@ -429,7 +429,7 @@ Feature: MCP server sources
       | fixtures         | user              | demo@fixtures | demo | partially-available | unsupported mcp | partial-install |
 
   @mcp
-  Scenario: A server reference without ./ still loads, a recorded residual (D-CF6-01)
+  Scenario: A server reference without ./ makes the plugin unavailable
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -443,13 +443,15 @@ Feature: MCP server sources
       {"mcpServers": {"r": {"stub": {}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given pi runs with the scripted model and the mcp implementation
-    Given the mcp implementation has listed the tools of the stub mcp server "r" of the plugin "demo"
-    When the user lists the mcp tools pi offers
-    Then pi offers these plugin mcp tools:
-      | tool                     | active |
-      | mcp__plugin_demo_r__echo | no     |
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                                             | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: mcpServers: must start with "./" | false           |       |                  |
 
   @mcp
   Scenario: A server reference that is a symbolic link to a file inside the plugin loads its servers

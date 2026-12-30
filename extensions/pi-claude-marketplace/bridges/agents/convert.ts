@@ -141,15 +141,15 @@ interface McpGrantMatch {
  */
 function excludeNamesFor(
   id: McpImplementationId,
-  pluginName: string,
+  prefix: string,
   server: string,
   namesOption: boolean,
 ): (tool: string) => readonly string[] {
   const profile = profileFor(id);
   return (tool) => [
-    profile.toolName(pluginName, server, tool),
+    profile.toolName(prefix, server, tool),
     ...(namesOption && id === "adapter"
-      ? memoryToolExcludes(generatedMcpServerKey(pluginName, server), tool)
+      ? memoryToolExcludes(generatedMcpServerKey(prefix, server), tool)
       : []),
   ];
 }
@@ -303,16 +303,16 @@ function modelMappingOf(raw: string | undefined): ModelMapping {
  * line or an extra grant (T-04-01).
  */
 function buildMcpGrants(
-  pluginName: string,
+  prefix: string,
   serverNames: readonly string[] | undefined,
   optionServerNames: ReadonlySet<string> | undefined,
   id: McpImplementationId,
 ): readonly McpGrant[] {
   const profile = profileFor(id);
   const grants = (serverNames ?? []).map((server) => ({
-    selector: profile.grantSelector(pluginName, server),
-    claudePrefix: `mcp__${generatedMcpServerKey(pluginName, server).slice(0, -1)}`,
-    excludeNames: excludeNamesFor(id, pluginName, server, optionServerNames?.has(server) === true),
+    selector: profile.grantSelector(prefix, server),
+    claudePrefix: `mcp__${generatedMcpServerKey(prefix, server).slice(0, -1)}`,
+    excludeNames: excludeNamesFor(id, prefix, server, optionServerNames?.has(server) === true),
   }));
   grants.sort((a, b) => b.claudePrefix.length - a.claudePrefix.length);
   return grants;
@@ -808,6 +808,7 @@ function agentDescription(
 /** The arguments of `convertAgent`. */
 export interface ConvertAgentInput {
   pluginName: string;
+  prefix: string;
   pluginRoot: string;
   pluginDataDir: string;
   knownSkills: readonly string[];
@@ -897,6 +898,7 @@ type AgentConversion =
 function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const {
     pluginName,
+    prefix,
     pluginRoot,
     pluginDataDir,
     knownSkills,
@@ -918,12 +920,12 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   // on, so a bridged workflow's agent({ agentType }) call resolves.
   // D-CF4-01: a nested file's folders name it as Claude Code does,
   // `<plugin>:<folder>...:<name>`.
-  const declaredName = declaredAgentName(pluginName, sourceName, discovered.namespace);
+  const declaredName = declaredAgentName(prefix, sourceName, discovered.namespace);
 
   const warnings: string[] = [];
 
   // 1. Description (with fallback)
-  const { description, sourceDescriptionMissing } = agentDescription(raw, pluginName);
+  const { description, sourceDescriptionMissing } = agentDescription(raw, prefix);
   if (sourceDescriptionMissing) {
     warnings.push("source description was missing or empty -- using fallback");
   }
@@ -932,11 +934,11 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const modelResult = modelMappingOf(raw.model);
 
   // 3. Tools mapping
-  const memory = agentMemory(pluginName, discovered);
+  const memory = agentMemory(prefix, discovered);
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
-    buildMcpGrants(pluginName, mcpServerNames, optionServerNames, mcpImplementation),
+    buildMcpGrants(prefix, mcpServerNames, optionServerNames, mcpImplementation),
     memoryTools(raw.memory),
   );
   if (!hasMappedTools(toolsResult)) {
@@ -966,7 +968,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   // 5. Skills mapping (D-CF4-04: preloaded skills are inlined or skipped)
   const skillsResult = mapSkills(
     raw.skills,
-    pluginName,
+    prefix,
     knownSkills,
     installedNames.skillsByFolderName,
     input.skillPreloads ?? new Map(),
@@ -992,7 +994,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     projectDir,
   });
 
-  const convertedBody = rewriteMarkdownReferences(substitutedBody, pluginName, installedNames);
+  const convertedBody = rewriteMarkdownReferences(substitutedBody, prefix, installedNames);
 
   // 8. Hand off to the frontmatter emitter for final assembly. From here on,
   //    parser-safety (YAML quote-flipping, newline normalization, field
@@ -1004,7 +1006,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     frontmatter: {
       name: declaredName,
       description,
-      aliases: [generatedName],
+      // pi-subagents splits aliases at commas, which would create unrelated names.
+      aliases: generatedName.includes(",") ? [] : [generatedName],
       ...optionalModel(modelResult.emit),
       ...toolsFields(toolsResult),
       ...optionalThinking(thinkingResult.emit),
@@ -1033,6 +1036,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const result: ConvertedAgent = {
     sourceName,
     generatedName,
+    declaredName,
     sourcePath,
     fileContent: frontmatter + optionBody.body,
     frontmatter,
@@ -1051,10 +1055,11 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
  * D-RG15-01 / D-RG15-02: the memory field of an agent whose `memory` is
  * exactly `project` or `user`. pi-subagents has no `local` scope, and a value
  * that is not one of the two, in its letter case and spaces too, gives no
- * field and stays a dropped field.
+ * field and stays a dropped field. The folder follows the agent name.
+ * A new name starts without the old notes (D-CPL5-01, D-RG15-01).
  */
 function agentMemory(
-  pluginName: string,
+  prefix: string,
   discovered: DiscoveredAgent,
 ): GeneratedMemoryField | undefined {
   const scope = discovered.raw.memory;
@@ -1064,7 +1069,7 @@ function agentMemory(
 
   return {
     scope,
-    path: agentMemoryPath(pluginName, discovered.sourceName, discovered.namespace),
+    path: agentMemoryPath(prefix, discovered.sourceName, discovered.namespace),
   };
 }
 

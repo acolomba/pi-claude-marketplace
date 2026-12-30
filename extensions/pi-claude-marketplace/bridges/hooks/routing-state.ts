@@ -114,11 +114,8 @@ export type HookOrigin =
 /** D-RG10-03: the origin of a hook that a plugin's hooks files declare. */
 export const PLUGIN_HOOK_ORIGIN = Object.freeze({ kind: "plugin" as const }) satisfies HookOrigin;
 
-/**
- * One plugin's parsed hooks config as held in `parsedConfigCache`. Exported
- * because `parsedConfigEntries` names it across the module boundary.
- */
-export interface CacheEntry {
+/** Parsed hooks from a plugin file or a skill. */
+export interface HooksEntry {
   readonly scope: Scope;
   readonly marketplace: string;
   readonly pluginId: string;
@@ -145,6 +142,12 @@ export interface CacheEntry {
   readonly options: ResolvedOptions;
 }
 
+/** Only plugin files compete for a name. */
+export interface CacheEntry extends HooksEntry {
+  readonly prefix: string;
+  readonly installedAt: string;
+}
+
 /**
  * D-RG10-03: one start's parsed hooks of a plugin skill. `start` is the
  * number that the runtime gave the start. `spent` holds the slots
@@ -152,7 +155,7 @@ export interface CacheEntry {
  * that `once` used up, which the rebuild does not route. `options` are those
  * of a plugin that declares none (D-PO1-04).
  */
-export interface SkillHookShare extends CacheEntry {
+export interface SkillHookShare extends HooksEntry {
   readonly counts: { readonly hooks: number; readonly matcherCharacters: number };
   readonly skill: string;
   readonly start: number;

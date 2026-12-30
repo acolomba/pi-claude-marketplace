@@ -106,7 +106,11 @@ function stateBytes(
           addedFromCwd: "/declared/cwd",
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: marketplace,
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: Object.fromEntries(
             plugins.map((plugin) => [
               plugin.name,
@@ -694,6 +698,7 @@ async function stagePlannedInstall(
 
   const catalog = JSON.stringify({
     name: "mp-github",
+    owner: { name: "fixtures" },
     plugins: [{ name: "cr", source: "./cr", version: "1.0.0" }],
   });
   await writeUnder(manifestPath, catalog);
@@ -778,6 +783,7 @@ const plannedInstallRows = [
         manifestPath,
         JSON.stringify({
           name: "mp-github",
+          owner: { name: "fixtures" },
           plugins: [{ name: "other", source: "./other", version: "1.0.0" }],
         }),
         "utf8",
@@ -854,6 +860,7 @@ for (const { mcpImplementation, rendered } of [
 // ---------------------------------------------------------------------------
 
 interface OfferedPlugin {
+  readonly manifestName?: string;
   readonly version: string;
   readonly dependencies?: readonly string[];
 }
@@ -886,6 +893,7 @@ async function stageDependencyScope(
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: Object.entries(seed.offered).map(([name, offered]) => ({
       name,
       source: `./${name}`,
@@ -1152,6 +1160,7 @@ async function stageOfferedPlugins(
       writeUnder(
         path.join(marketplaceRoot, name, ".claude-plugin", "plugin.json"),
         JSON.stringify({
+          name: plugin.manifestName ?? name,
           version: plugin.version,
           ...(plugin.dependencies !== undefined && { dependencies: plugin.dependencies }),
         }),
@@ -1161,6 +1170,15 @@ async function stageOfferedPlugins(
 }
 
 const catalogMoveRows = [
+  {
+    condition: "a change of component names alone",
+    seed: {
+      offered: { demo: { version: "1.0.0", manifestName: "tools" } },
+      recorded: { demo: { version: "1.0.0" } },
+      declared: [{ key: "demo@tools", enabled: true }],
+    },
+    expected: pendingList(["● demo v1.0.0 (will update)\n    component names: demo: → tools:"]),
+  },
   {
     condition: "a recorded plugin the catalog moved to a newer version",
     seed: {
@@ -2034,3 +2052,118 @@ test("I5 / T-53-02-02: an unreadable config's cause names its basename and no ab
     },
   ]);
 });
+
+for (const installed of [true, false]) {
+  test(`pending previews a catalog removal for a plugin that is ${installed ? "installed" : "only configured"}`, async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "removal");
+    const offered = { app: { version: "1.0.0" } };
+    const { manifestPath } = await stageDependencyScope(cwd, project, {
+      offered,
+      recorded: installed ? offered : {},
+      declared: [{ key: "app@tools", enabled: true }],
+    });
+    await stageOfferedPlugins(project, offered);
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "tools",
+        owner: { name: "fixtures" },
+        plugins: [],
+        renames: { app: null },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepEqual(notifications, [
+      pendingList([
+        installed
+          ? "○ app v1.0.0 (will uninstall) {removed from marketplace}"
+          : "⊘ app (skipped) {removed from marketplace}",
+      ]),
+    ]);
+    verifyBoundary();
+  });
+}
+
+for (const absent of [true, false]) {
+  test(
+    absent
+      ? "a missing base blocks the plan before catalog removals"
+      : "an unreadable catalog leaves the pending list empty",
+    async (t) => {
+      // arrange
+      const { cwd, project } = await createHermeticScopes(t, "catalog-guard");
+      const offered = { app: { version: "1.0.0" } };
+      const { manifestPath } = await stageDependencyScope(cwd, project, {
+        offered,
+        recorded: offered,
+        declared: [{ key: "app@tools", enabled: true }],
+      });
+      await stageOfferedPlugins(project, offered);
+      if (absent) {
+        await fs.unlink(project.baseConfigJsonPath);
+        await writeUnder(
+          manifestPath,
+          JSON.stringify({
+            name: "tools",
+            owner: { name: "fixtures" },
+            plugins: [],
+            renames: { app: null },
+          }),
+        );
+      } else {
+        await writeUnder(manifestPath, "{");
+      }
+
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+      // act
+      await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+      // assert
+      assert.deepEqual(notifications, [absent ? MISSING_BASE_CONFIG_BLOCK : PENDING_EMPTY]);
+      verifyBoundary();
+    },
+  );
+}
+
+for (const enabled of [true, false]) {
+  test(`pending lists both names without checking the new source for enabled=${enabled}`, async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rename");
+    const offered = { app: { version: "1.0.0" } };
+    const { manifestPath } = await stageDependencyScope(cwd, project, {
+      offered,
+      recorded: offered,
+      declared: [{ key: "app@tools", enabled }],
+    });
+    await stageOfferedPlugins(project, offered);
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "tools",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./missing" }],
+        renames: { app: "next" },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await pendingReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepEqual(notifications, [
+      pendingList([
+        "● next (will install)",
+        '○ app v1.0.0 (will uninstall) {renamed}\n    cause: renamed to "next" in the marketplace "tools"',
+      ]),
+    ]);
+    verifyBoundary();
+  });
+}

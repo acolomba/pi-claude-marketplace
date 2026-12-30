@@ -85,6 +85,7 @@ import { carriedClone } from "../github-transport.ts";
 import { enableRowDependencies, ledgerHookReasons } from "../plugin/shared.ts";
 import {
   constraintCauseFor,
+  noteCause,
   revisionCommits,
   revisionVersionSlot,
   updatedRowFromOutcome,
@@ -114,7 +115,7 @@ import type {
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergencePlan, PlannedMove } from "./convergence.ts";
 import type { PendingMsg, ReconcileAppliedMsg } from "./reconcile.messaging.ts";
-import type { PlannedPluginInstall, ReconcilePlan } from "./types.ts";
+import type { PlannedPluginInstall, PlannedPluginUninstall, ReconcilePlan } from "./types.ts";
 
 /**
  * S8 (PR #51): `status` is narrowed to the closed set the pending /
@@ -288,7 +289,13 @@ function pushMarketplaceRemoveCascade(
   const block = ensureMarketplaceBlock(byMp, o.scope, o.marketplace);
   block.status = "will remove";
   for (const pluginName of o.plugins) {
-    block.plugins.push(willUninstallRow(recordedVersions, o.scope, o.marketplace, pluginName));
+    block.plugins.push(
+      willUninstallRow(recordedVersions, {
+        scope: o.scope,
+        marketplace: o.marketplace,
+        plugin: pluginName,
+      }),
+    );
   }
 }
 
@@ -355,6 +362,7 @@ function willUpdateRow(move: PlannedMove): PendingMsg {
   const commits = revisionCommits(move);
   return {
     status: "will update",
+    ...(move.componentNames !== undefined && { componentNames: move.componentNames }),
     name: move.plugin,
     from: move.fromVersion,
     to: move.toVersion,
@@ -459,8 +467,8 @@ export function blockedMoveOutcomes(convergence: ConvergencePlan): PluginConverg
  *
  *  - `updated`: update's row, without the range disclosure, because the
  *    catalog chose the version (D-23). A record already installed partial that
- *    drops a kind takes the `(partially-installed)` form. Both stay `info`: the
- *    move carried out what the catalog offers. A package note rides along as
+ *    drops a kind takes the `(partially-installed)` form. Both warn when the
+ *    component prefix changes. A package note rides along as
  *    a post-install warning (PKD-02).
  *  - `skipped`: a block the runner met that the planner did not, such as a
  *    dependent installed in between; it takes the blocked rows above.
@@ -544,6 +552,7 @@ export function enabledMoveOutcome(
     name: move.plugin,
     // D-SG-22: the enable that materialized the move names its own clone.
     ...(enable === undefined ? {} : carriedClone(enable)),
+    ...(enable?.componentNames !== undefined && { componentNames: enable.componentNames }),
     scope: move.scope,
     from: move.fromVersion,
     to: move.toVersion,
@@ -584,15 +593,36 @@ function convergedOutcome(
 
 const NO_CONVERGENCE: ConvergencePlan = Object.freeze({ moves: [], holds: [], declines: [] });
 
+function pushPendingRemovals(
+  byMp: Map<string, MarketplaceBlock<PendingMsg>>,
+  plan: ReconcilePlan,
+  recordedVersions: ReadonlyMap<string, string>,
+): void {
+  for (const o of plan.pluginsToUninstall) {
+    const block = ensureMarketplaceBlock(byMp, o.scope, o.marketplace);
+    block.plugins.push(willUninstallRow(recordedVersions, o));
+  }
+
+  for (const change of plan.keysToChange ?? []) {
+    const block = ensureMarketplaceBlock(byMp, plan.scope, change.marketplace);
+    block.plugins.push(changedKeyRow(change.from, change));
+  }
+}
+
 /** PRN-02: a `will uninstall` row naming the plugin's recorded version. */
 function willUninstallRow(
   recordedVersions: ReadonlyMap<string, string>,
-  scope: Scope,
-  marketplace: string,
-  plugin: string,
+  op: PlannedPluginUninstall,
 ): PendingMsg {
+  const { scope, marketplace, plugin, reasons, cause } = op;
   const version = recordedVersions.get(forceInstallKey(scope, marketplace, plugin));
-  return { status: "will uninstall", name: plugin, ...(version !== undefined && { version }) };
+  return {
+    status: "will uninstall",
+    name: plugin,
+    ...(version !== undefined && { version }),
+    ...(reasons && { reasons }),
+    ...(cause && { cause }),
+  };
 }
 
 /**
@@ -823,10 +853,7 @@ export function buildReconcilePendingNotification(
       });
     }
 
-    for (const o of plan.pluginsToUninstall) {
-      const block = ensureMarketplaceBlock(byMp, o.scope, o.marketplace);
-      block.plugins.push(willUninstallRow(recordedVersions, o.scope, o.marketplace, o.plugin));
-    }
+    pushPendingRemovals(byMp, plan, recordedVersions);
 
     // LOAD-01 / WR-02: the held-down bucket previews the same action the
     // config-driven disable bucket does, so both feed one loop and one token.
@@ -927,6 +954,7 @@ export function planListNeedsApply(plans: readonly ReconcilePlan[]): boolean {
       p.marketplacesToRemove.length > 0 ||
       p.pluginsToInstall.length > 0 ||
       p.pluginsToUninstall.length > 0 ||
+      (p.keysToChange?.length ?? 0) > 0 ||
       p.pluginsToEnable.length > 0 ||
       p.pluginsToDisable.length > 0 ||
       p.pluginsToDependencyDisable.length > 0 ||
@@ -1004,9 +1032,12 @@ function installedRowFromOutcome(outcome: PluginInstalledOutcome): PluginInstall
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...noteCause(outcome.leftOut),
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     ...(reasons.length > 0 && { reasons }),
+
     severity: degradedReasons.length > 0 ? "warning" : "info",
     needsReload: true,
   };
@@ -1059,6 +1090,7 @@ export function enabledRowFromOutcome(
       status: "partially-installed",
       name: outcome.plugin,
       ...carriedClone(outcome),
+      ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
       ...(outcome.version !== undefined && { version: outcome.version }),
       dependencies,
       reasons: [...reasons, ...narrowUnsupportedKinds(unsupported)],
@@ -1071,6 +1103,7 @@ export function enabledRowFromOutcome(
     status: "installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies,
     ...(reasons.length > 0 && { reasons }),
@@ -1134,6 +1167,7 @@ function backfilledRowFromOutcome(
       status: "installed",
       name: outcome.plugin,
       ...carriedClone(outcome),
+      ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
       ...(outcome.version !== undefined && { version: outcome.version }),
       dependencies: outcome.dependencies,
       // WCONV-03: unconditional, because the prelude above always places the
@@ -1148,6 +1182,7 @@ function backfilledRowFromOutcome(
     status: "partially-installed",
     name: outcome.plugin,
     ...carriedClone(outcome),
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     ...(outcome.version !== undefined && { version: outcome.version }),
     dependencies: outcome.dependencies,
     // SEV-05 / D-69-04: append the factual dropped-component kinds to the
@@ -1448,8 +1483,23 @@ export function dependencyInstallRows(
       return [layerGapRow(outcome)];
     }
 
+    // D-CPL5-07: an optional dependency of one that the step installed.
+    if (outcome.kind === "plugin-converged" && isDependencyInstallRow(outcome.row)) {
+      return [{ ...outcome.row, name: `${outcome.plugin}@${outcome.marketplace}` }];
+    }
+
     return [];
   });
+}
+
+/** The rows that the missing-dependency step makes; a catalog move has others. */
+function isDependencyInstallRow(row: ReconcileAppliedMsg): row is ScopeDependencyInstallRow {
+  return (
+    row.status === "installed" ||
+    row.status === "disabled" ||
+    row.status === "skipped" ||
+    row.status === "failed"
+  );
 }
 
 /** The outcomes whose row is one plugin row under the marketplace block. */
@@ -1459,6 +1509,7 @@ type PluginSubjectOutcome = Extract<
     kind:
       | "plugin-installed"
       | "plugin-backfilled"
+      | "plugin-key-changed"
       | "plugin-uninstalled"
       | "plugin-enabled"
       | "plugin-disabled"
@@ -1471,6 +1522,35 @@ type PluginSubjectOutcome = Extract<
       | "plugin-converged";
   }
 >;
+
+function uninstalledRow(
+  outcome: Extract<PluginSubjectOutcome, { kind: "plugin-uninstalled" }>,
+): ReconcileAppliedMsg {
+  return {
+    ...(outcome.reasons && { reasons: outcome.reasons }),
+    ...(outcome.cause && { cause: outcome.cause }),
+    status: "uninstalled",
+    name: outcome.plugin,
+    ...(outcome.version !== undefined && { version: outcome.version }),
+    // D-03/D-06: realized uninstall transition -> info, reloads.
+    severity: "info",
+    needsReload: true,
+  };
+}
+
+function changedKeyRow(
+  name: string,
+  change: { readonly reasons: readonly ContentReason[]; readonly cause?: Error },
+) {
+  return {
+    status: "skipped",
+    name,
+    reasons: change.reasons,
+    ...(change.cause && { cause: change.cause }),
+    severity: "info",
+    needsReload: false,
+  } as const;
+}
 
 /**
  * The one row of a PLUGIN-subject outcome.
@@ -1495,15 +1575,10 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       // degraded) renders a `partially-installed` row. Both fold into THIS single
       // applied cascade -- no second notify() (RECON-04).
       return backfilledRowFromOutcome(outcome);
+    case "plugin-key-changed":
+      return changedKeyRow(outcome.plugin, outcome);
     case "plugin-uninstalled":
-      return {
-        status: "uninstalled",
-        name: outcome.plugin,
-        ...(outcome.version !== undefined && { version: outcome.version }),
-        // D-03/D-06: realized uninstall transition -> info, reloads.
-        severity: "info",
-        needsReload: true,
-      };
+      return uninstalledRow(outcome);
     case "plugin-enabled":
       // Reuse existing transition tokens (no new closed-set literal). The
       // enable branch re-materializes via runInstallLedger so the realized
@@ -1528,6 +1603,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
       return enabledRowFromOutcome(outcome);
     case "plugin-disabled":
       return {
+        ...noteCause(outcome.leftOut),
         status: "disabled",
         name: outcome.plugin,
         ...(outcome.version !== undefined && { version: outcome.version }),
@@ -1541,6 +1617,7 @@ function pluginRowFromOutcome(outcome: PluginSubjectOutcome): ReconcileAppliedMs
         // D-SG-22: the install-disabled cascade's clone; a toggle has none.
         ...carriedClone(outcome),
         // D-03/D-06: a realized disable transition -> info, reloads.
+
         severity: "info",
         needsReload: true,
       };

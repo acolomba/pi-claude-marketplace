@@ -419,9 +419,8 @@ export const WORKFLOW_SCRIPT_MAX_BYTES = 524_288;
  * one broken file in a twenty-script plugin must not block the other nineteen,
  * so an unsafe name becomes this file's own `refused` verdict.
  *
- * The plugin name is screened by `admitWorkflowScript` before this runs,
- * because it is a defect of the whole plugin, so what reaches this catch is
- * always a defect of the name the FILE supplies.
+ * A valid plugin name can still break the workflow engine's stricter rules.
+ * Try a one-letter script name to tell whether any workflow can use the prefix.
  *
  * `declaredName` is the text the name is BUILT FROM -- the declared `meta.name`.
  * Everywhere else in this module
@@ -440,7 +439,7 @@ function generateOrRefuse(
     return {
       outcome: "refused",
       fileName,
-      reason: unsafeNameReason(fileName, errorMessage(err)),
+      reason: unsafeNameReason(fileName, pluginName, errorMessage(err)),
       cause: "unsafe-name",
     };
   }
@@ -1247,7 +1246,13 @@ function noLiteralNameReason(fileName: string): string {
   return `${forMessage(fileName)} declares no string-literal \`meta.name\`, so there is no command to install`;
 }
 
-function unsafeNameReason(fileName: string, message: string): string {
+function unsafeNameReason(fileName: string, pluginName: string, message: string): string {
+  try {
+    generatedWorkflowName(pluginName, "x");
+  } catch {
+    return `${forMessage(fileName)} resolves to an unusable command name: the name of the plugin holds a character that a workflow command cannot hold, or is too long for one`;
+  }
+
   return `${forMessage(fileName)} resolves to an unusable command name: ${forMessage(message)}`;
 }
 

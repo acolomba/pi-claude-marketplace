@@ -77,6 +77,49 @@ export function isReservedRecordKey(name: string): boolean {
 }
 
 /**
+ * D-CPL5-02: the characters that Claude Code refuses in a plugin name: the space, the control
+ * characters, and the characters that turn the direction of a text.
+ */
+const REFUSED_NAME_CHARACTER = /[ \p{Cc}\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+
+/** D-CPL5-02: the code point of the first refused character of `name`, such as `U+202E`. */
+export function refusedNameCharacter(name: string): string | undefined {
+  const found = REFUSED_NAME_CHARACTER.exec(name)?.[0].codePointAt(0);
+  return found === undefined ? undefined : `U+${found.toString(16).toUpperCase().padStart(4, "0")}`;
+}
+
+/**
+ * D-CPL5-02: the rule that the `name` of a plugin.json breaks, or `undefined`. The answer never
+ * holds the name, because the name can hold characters that change the text around it.
+ */
+export function manifestNameRefusal(name: unknown): string | undefined {
+  if (name === undefined) {
+    return "must not be missing";
+  }
+
+  if (typeof name !== "string") {
+    return "must be string";
+  }
+
+  if (name === "") {
+    return "must not be empty";
+  }
+
+  if (name === "." || name === "..") {
+    return 'must not be "." or ".."';
+  }
+
+  if (name.includes("/") || name.includes("\\")) {
+    return "must not contain a slash or a backslash";
+  }
+
+  const character = refusedNameCharacter(name);
+  return character === undefined
+    ? undefined
+    : `must not contain a space, a control character, or a direction character (${character})`;
+}
+
+/**
  * MKT-01: the marketplace names Claude Code reserves for the
  * anthropics GitHub organization, the official names plus the community and
  * plugin-directory names.
@@ -919,4 +962,15 @@ function assertSafeSavedWorkflowName(name: string): void {
       `Generated workflow name "${name}" must not contain control or format characters.`,
     );
   }
+}
+
+/** Older records and records with an invalid name use the marketplace entry (D-CPL5-01). */
+export function componentPrefix(
+  entryName: string,
+  holder: { readonly manifestName?: string | undefined },
+): string {
+  const { manifestName } = holder;
+  return manifestName !== undefined && manifestNameRefusal(manifestName) === undefined
+    ? manifestName
+    : entryName;
 }

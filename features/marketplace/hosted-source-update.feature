@@ -146,6 +146,7 @@ Feature: Marketplace hosted source update
       | source repo             |                                                |
       | source ref              |                                                |
       | description             | Accepted tools                                 |
+      | owner name              | features                                       |
       | severity                | info                                           |
       | needs reload            | false                                          |
     Then the git host receives no request

@@ -248,3 +248,38 @@ export function parseDeclaredDependencies(
 
   return { ok: true, dependencies: parsed };
 }
+
+/** The key an element names, with the declaring marketplace where it names none. */
+function addressedKey(dependency: DeclaredDependency, marketplace: string): string {
+  return `${dependency.name}@${dependency.marketplace ?? marketplace}`;
+}
+
+/** Every usable element of `raw`, in order; a value that is no list has none. */
+function usableElements(raw: unknown): readonly DeclaredDependency[] {
+  return Array.isArray(raw)
+    ? raw.map((element) => parseElement(element)).filter((element) => element !== undefined)
+    : [];
+}
+
+/**
+ * D-CPL5-07: the plugins that one `plugin.json` lists under
+ * `optionalDependencies`, in declaration order, as Claude Code reads the
+ * field. A value that is no list lists nothing, and a bad element is left out
+ * alone, so a wrong list never refuses the plugin. A plugin that the same
+ * manifest also names in `dependencies` is a required one and is left out
+ * here, as is the second element for one plugin.
+ */
+export function parseOptionalDependencies(
+  manifest: { readonly dependencies?: unknown; readonly optionalDependencies?: unknown },
+  marketplace: string,
+): readonly DeclaredDependency[] {
+  const seen = new Set(
+    usableElements(manifest.dependencies).map((element) => addressedKey(element, marketplace)),
+  );
+  return usableElements(manifest.optionalDependencies).filter((element) => {
+    const key = addressedKey(element, marketplace);
+    const first = !seen.has(key);
+    seen.add(key);
+    return first;
+  });
+}

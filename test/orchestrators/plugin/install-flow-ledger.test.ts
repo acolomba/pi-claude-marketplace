@@ -73,7 +73,7 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
-import { savedKey } from "../scope-state-seeds.ts";
+import { marketplaceRecord, pluginRecord, savedKey } from "../scope-state-seeds.ts";
 
 import {
   createGitOps,
@@ -597,7 +597,7 @@ function buildSeededPluginManifest(
 function buildSeededMarketplaceEntry(
   pluginName: string,
   opts: {
-    agentDirectories?: readonly string[];
+    agentPaths?: readonly string[];
     rawSourceOverride?: unknown;
     pluginVersion?: string;
     declareDependencies?: boolean;
@@ -611,7 +611,7 @@ function buildSeededMarketplaceEntry(
     name: pluginName,
     ...(opts.entryDescription !== undefined && { description: opts.entryDescription }),
     source: opts.rawSourceOverride ?? `./plugins/${pluginName}`,
-    ...(opts.agentDirectories !== undefined && { agents: [...opts.agentDirectories] }),
+    ...(opts.agentPaths !== undefined && { agents: [...opts.agentPaths] }),
     ...(opts.pluginVersion !== undefined && { version: opts.pluginVersion }),
     // RESV-01: a declaration the cascade can actually satisfy, so the case
     // exercises the successful-install surface. The named plugin must be seeded
@@ -742,8 +742,8 @@ async function seedPathMarketplaceWithPlugin(opts: {
   skills?: { sourceName: string; frontmatterName?: string; body?: string }[];
   /** Commands -- each becomes <pluginRoot>/commands/<sourceName>.md. */
   commands?: { sourceName: string; body?: string }[];
-  /** Declared agent directories; the conventional agents/ directory remains additive. */
-  agentDirectories?: readonly string[];
+  /** Agent files in declaration order. */
+  agentPaths?: readonly string[];
   /** Agents -- each defaults to <pluginRoot>/agents/<sourceName>.md. */
   agents?: readonly SeededAgentSource[];
   /** mcp.json contents at <pluginRoot>/.mcp.json (raw object). */
@@ -821,6 +821,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
 
   const manifest = {
     name: marketplaceName,
+    owner: { name: "fixtures" },
     ...(opts.allowedDependencyMarketplaces !== undefined && {
       allowCrossMarketplaceDependenciesOn: [...opts.allowedDependencyMarketplaces],
     }),
@@ -1129,9 +1130,8 @@ test("PI-4: unsupported source (npm) -> V2 unavailable/{unsupported source}", as
       // and reasons narrowed to the closed `unsupported source` Reason.
       // No `v<version>` slot because PI-4 throws BEFORE
       // `resolvePluginVersion` runs (`failureVersion` is undefined at
-      // throw time). PluginUnavailableMessage carries no `cause?` field
-      // per D-15-01 -- the reason text carries the explanation; no
-      // cause-chain trailer. D-70-02 / SEV-02: the structural `unavailable`
+      // throw time). An unsupported source has no refusal text, so the row has
+      // no cause-chain trailer (D-CPL5-08). D-70-02 / SEV-02: the structural `unavailable`
       // install failure stamps `severity: "error"` (so the leading summary
       // line fires), but carries NO `--partial` hint trailer -- `--partial`
       // cannot degrade-install a structural defect.
@@ -1335,6 +1335,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
           marketplace: "mp",
           sourceAgent: agent.sourceName,
           generatedName: agent.generatedName,
+          declaredName: `hello:${agent.sourceName}`,
           sourcePath,
           targetPath,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -1356,7 +1357,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
   });
 });
 
-test("PDEF-01: install preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: install preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-agent-dir-preview-"));
     try {
@@ -1367,7 +1368,7 @@ test("PDEF-01: install preview detects an agent conflict from a later resolved d
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
         agents: [
           { directory: "declared-agents", sourceName: "first", description: "First agent" },
           { sourceName: "later", description: "Later agent" },
@@ -1408,7 +1409,7 @@ test("PDEF-01: install preview detects an agent conflict from a later resolved d
   });
 });
 
-test("PDEF-01: install stages every agent directory and warns on a later duplicate", async () => {
+test("PDEF-01: install stages every declared agent file and warns on a later duplicate", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-agent-dirs-"));
     try {
@@ -1419,7 +1420,11 @@ test("PDEF-01: install stages every agent directory and warns on a later duplica
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: [
+          "./declared-agents/shared-first.md",
+          "./agents/later.md",
+          "./agents/shared-later.md",
+        ],
         agents: [
           {
             directory: "declared-agents",
@@ -1497,7 +1502,7 @@ test("PDEF-01 / D-PL1-02: a standalone install reports a later duplicate agent a
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/shared-first.md", "./agents/shared-later.md"],
         agents: [
           {
             directory: "declared-agents",
@@ -1572,7 +1577,7 @@ async function seedCollidingAgentsBehindBlockedMcp(cwd: string): Promise<string>
     marketplaceRoot: path.join(cwd, "mp-src"),
     marketplaceName: "mp",
     pluginName: "hello",
-    agentDirectories: ["declared-agents", "agents"],
+    agentPaths: ["./declared-agents/shared-first.md", "./agents/shared-later.md"],
     agents: [
       {
         directory: "declared-agents",
@@ -2225,7 +2230,8 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
 
 // ───────────────────────────────────────────────────────────────────────────
 // DFEN-05 -- an explicit `enabled` in the user's config wins over the plugin
-// author's `defaultEnabled`, in either direction, and is never rewritten.
+// author's `defaultEnabled`, in either direction. An install by name turns the
+// plugin on, so it writes `true` over a `false` (D-CPL5-07).
 //
 // The gate is a THREE-valued read of one key: `true`, `false`, and ABSENT. Only
 // the absent value is the manifest's to answer, which is why the question is
@@ -2241,9 +2247,9 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
 //
 // `seedLocal` puts the declaration in `claude-plugins.local.json`. LAYER-09
 // reads `enabled` field by field, local first, whatever the write target is, so
-// the gate has to read both layers. Every install here is flagless, so it
-// writes the base layer (LAYER-04). `expectOtherEntryAfter` pins what the
-// base layer holds afterwards in the local-seeded rows.
+// the gate has to read both layers. An install writes the base layer (LAYER-04)
+// unless the row types `--local`. `expectOtherEntryAfter` pins what the other
+// layer holds afterwards.
 // ───────────────────────────────────────────────────────────────────────────
 
 interface DfenPrecedenceCase {
@@ -2265,14 +2271,8 @@ interface DfenPrecedenceCase {
    * write target chosen by file identity from one chosen by the caller's flag.
    */
   readonly alsoSeedOtherEntry?: Record<string, unknown>;
-  /**
-   * D-103-03: run ONE reconcile pass after the install and assert it drives the
-   * record to disabled and drops the artifacts, leaving `expectEntryAfter`
-   * byte-identical. Opt-in per case: only the row whose install deliberately
-   * lands ENABLED under a declaration saying otherwise has a divergence to
-   * close, and the other rows would be asserting a no-op pass.
-   */
-  readonly expectReconcileConverges?: boolean;
+  /** Type `--local`, so the install writes the local layer. */
+  readonly local?: true;
 }
 
 const DFEN_PRECEDENCE_CASES: readonly DfenPrecedenceCase[] = [
@@ -2286,44 +2286,52 @@ const DFEN_PRECEDENCE_CASES: readonly DfenPrecedenceCase[] = [
     expectEntryAfter: { enabled: true },
   },
   {
-    // The mirror of the case above, and the direction that matters most: the
-    // manifest says `true` and the user said `false`. The install verb still
-    // materializes -- running `install` IS the user asking for the install --
-    // so the contract asserted here is the CONFIG one DFEN-05 actually states:
-    // the entry the user wrote comes back byte-for-byte.
-    //
-    // To the reader about to make the two directions symmetric: that edit is
-    // the one this comment exists to stop. The symmetric shape is to widen the
-    // landed-disabled verdict so it ALSO fires on an explicit `enabled: false`,
-    // letting the config value decide in both directions at the install
-    // boundary. DFEN-08 forbids it (D-103-01). That requirement demands that a
-    // plugin whose manifest declares `defaultEnabled: true`, and a plugin whose
-    // manifest never mentions the field at all, behave and render
-    // byte-identically to the pre-`defaultEnabled` releases across install,
-    // update, reinstall, list, info and reconcile. Widening changes `install`
-    // for the silent manifests: a config `enabled: false` with no declaration
-    // anywhere would begin installing disabled. Gating the widening on the
-    // manifest declaring the field does not rescue it -- `defaultEnabled: true`
-    // plus a config `false` is exactly this row, and it would change too. There
-    // is no form of the widening that leaves DFEN-08 intact, so the verdict
-    // keeps firing only on the ABSENT value.
-    //
-    // What makes the asymmetry tolerable rather than merely deliberate is that
-    // the divergence it leaves -- a materialized, enabled record under a
-    // declaration saying otherwise -- is TRANSIENT by construction.
-    // `expectReconcileConverges` proves it below: one reconcile pass drives the
-    // record to disabled and removes the artifacts, and it does so by acting on
-    // the RECORD. The user's entry is still byte-identical afterwards; a pass
-    // that "fixed" the config instead would be the overwrite DFEN-05 forbids.
+    // The mirror of the case above: the user said `false`, and now types the
+    // install. The verdict fires only on the ABSENT value (DFEN-08), so the
+    // plugin lands on, and the declaration follows it. A `false` left in place
+    // would make the next `apply` turn the plugin off again.
+    label: "D-CPL5-07: an install by name turns an explicit `enabled: false` into `true`",
+    tmpPrefix: "install-dfen05-false-turned-on-",
+    seededEntry: { enabled: false },
+    manifestDefaultEnabled: true,
+    expectRecordEnabled: true,
+    expectArtifacts: true,
+    expectEntryAfter: { enabled: true },
+  },
+  {
     label:
-      "an explicit `enabled: false` is not rewritten by a defaultEnabled-true manifest (DFEN-08), and the next pass converges the record",
-    tmpPrefix: "install-dfen05-false-kept-",
+      "D-CPL5-07: an install by name turns on a plugin that the config and the manifest turn off",
+    tmpPrefix: "install-dfen05-both-false-",
+    seededEntry: { enabled: false },
+    manifestDefaultEnabled: false,
+    expectRecordEnabled: true,
+    expectArtifacts: true,
+    expectEntryAfter: { enabled: true },
+  },
+  {
+    label: "D-CPL5-07: an install by name writes `true` in both layers that say `false`",
+    tmpPrefix: "install-dfen05-both-layers-false-",
+    seedLocal: true,
+    seededEntry: { enabled: false },
+    alsoSeedOtherEntry: { enabled: false },
+    manifestDefaultEnabled: true,
+    expectRecordEnabled: true,
+    expectArtifacts: true,
+    expectEntryAfter: { enabled: true },
+    expectOtherEntryAfter: { enabled: true },
+  },
+  {
+    // The base file belongs to the project, and `--local` speaks for this user
+    // alone. The local `true` wins over the base `false` (LAYER-09).
+    label: "D-CPL5-07: an install with --local writes `true` in the local layer only",
+    tmpPrefix: "install-dfen05-local-turned-on-",
+    local: true,
     seededEntry: { enabled: false },
     manifestDefaultEnabled: true,
     expectRecordEnabled: true,
     expectArtifacts: true,
     expectEntryAfter: { enabled: false },
-    expectReconcileConverges: true,
+    expectOtherEntryAfter: { enabled: true },
   },
   {
     // The only case the manifest gets to answer, and the one that separates
@@ -2443,6 +2451,7 @@ for (const precedence of DFEN_PRECEDENCE_CASES) {
           marketplace: "mp",
           plugin: "hello",
           applyDefaultEnabled: true,
+          ...(precedence.local === true && { local: true }),
         });
 
         // assert
@@ -2476,67 +2485,6 @@ for (const precedence of DFEN_PRECEDENCE_CASES) {
             assert.deepEqual(
               otherCfg.config.plugins?.["hello@mp"],
               precedence.expectOtherEntryAfter,
-            );
-          }
-        }
-
-        if (precedence.expectReconcileConverges === true) {
-          const { loadMergedScopeConfig } =
-            await import("../../../extensions/pi-claude-marketplace/persistence/config-merge.ts");
-          const { planReconcile } =
-            await import("../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts");
-          const { createApplyReconcile } =
-            await import("../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts");
-          const applyReconcile = createApplyReconcile({ loadState });
-
-          // Two fixture preconditions, asserted rather than assumed, because
-          // either one silently turns the pass below into a no-op that would
-          // "prove" convergence by never planning anything. The config must
-          // declare the MARKETPLACE -- an entry naming an undeclared one is a
-          // dangling reference and gets no disable -- and the merged read must
-          // not be an invalid arm, which aborts the pass under CFG-03 before
-          // the planner runs at all.
-          const { merged } = await loadMergedScopeConfig(locations);
-          const planned = planReconcile(merged, after, "project");
-          assert.deepEqual(
-            planned.sourceMismatches,
-            [],
-            "the marketplace must be declared -- a dangling reference plans no disable",
-          );
-          assert.deepEqual(planned.pluginsToDisable, [
-            { scope: "project", plugin: "hello", marketplace: "mp" },
-          ]);
-
-          const reload = makeCtx();
-          await applyReconcile({
-            ctx: reload.ctx,
-            run: runWithNothingLoaded(),
-            cwd,
-            scope: "project",
-            completionCache: createCompletionCache(),
-            hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
-          });
-          assert.deepEqual(
-            reload.notifications.filter((n) => n.severity === "error"),
-            [],
-          );
-
-          // The record moved to match the declaration, and a disable is
-          // materially the artifacts leaving disk.
-          const converged = await loadState(locations.extensionRoot);
-          assert.equal(converged.marketplaces["mp"]?.plugins["hello"]?.enabled, false);
-          await assert.rejects(stat(skillDir), "the disable must remove the staged skill");
-
-          // The half that makes the divergence defensible rather than merely
-          // temporary: convergence acted on the RECORD. The entry the user
-          // wrote is still the whole object it was, so nothing rewrote a value
-          // it does not own.
-          const cfgConverged = await loadConfig(seededPath);
-          assert.equal(cfgConverged.status, "valid");
-          if (cfgConverged.status === "valid") {
-            assert.deepEqual(
-              cfgConverged.config.plugins?.["hello@mp"],
-              precedence.expectEntryAfter,
             );
           }
         }
@@ -5005,49 +4953,55 @@ test("AVAR-04: a failed dependency cascade shows no variable notice for the depe
   });
 });
 
-test("AVAR-04: an install that lands disabled shows no variable notice for the server the disable removed", async () => {
-  await withHermeticHome(async ({ completionCache, hooksRouting, transaction }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-avar04-landed-disabled-"));
-    try {
-      // arrange
-      await seedPathMarketplaceWithPlugin({
-        cwd,
-        marketplaceRoot: path.join(cwd, "mp-src"),
-        marketplaceName: "mp",
-        pluginName: "hello",
-        entryDefaultEnabled: false,
-        mcpServers: { server1: { command: "node", args: UNSET_VARIABLE_ARGS } },
-      });
-      const { ctx, run, notifications } = makeCtx({
-        mcpImplementation: "adapter",
-      });
-      const installPlugin = createInstallPlugin(transaction, hooksRouting, completionCache, {});
+for (const manifestName of ["hello", "tools"]) {
+  test(`AVAR-04: an install that lands disabled shows no variable notice for the server the disable removed with ${manifestName} in plugin.json`, async () => {
+    await withHermeticHome(async ({ completionCache, hooksRouting, transaction }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-avar04-landed-disabled-"));
+      try {
+        // arrange
+        await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "hello",
+          entryDefaultEnabled: false,
+          mcpServers: { server1: { command: "node", args: UNSET_VARIABLE_ARGS } },
+        });
+        await writeFile(
+          path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: manifestName, version: "0.0.1" }),
+        );
+        const { ctx, run, notifications } = makeCtx({
+          mcpImplementation: "adapter",
+        });
+        const installPlugin = createInstallPlugin(transaction, hooksRouting, completionCache, {});
 
-      // act
-      await installPlugin({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "hello",
-        applyDefaultEnabled: true,
-      });
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "hello",
+          applyDefaultEnabled: true,
+        });
 
-      // assert
-      assert.deepStrictEqual(notifications, [
-        {
-          message:
-            "● mp [project]\n" +
-            "  ◍ hello v0.0.1 (disabled) {installs disabled}\n" +
-            "    Run enable on this plugin to use its components.",
-        },
-      ]);
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message:
+              "● mp [project]\n" +
+              "  ◍ hello v0.0.1 (disabled) {installs disabled}\n" +
+              "    Run enable on this plugin to use its components.",
+          },
+        ]);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
   });
-});
+}
 
 test("AFILE-04: promoting a disabled dependency that re-materializes MCP servers shows the notice", async () => {
   await withHermeticHome(async ({ hooksRouting, installPlugin }) => {
@@ -7259,7 +7213,10 @@ function stubMarketplaceAdd(options: {
       await cp(options.sourceRoot, options.cloneDir, { recursive: true });
       const manifestPath = path.join(options.cloneDir, ".claude-plugin", "marketplace.json");
       if (options.emptyManifest === true) {
-        await writeFile(manifestPath, JSON.stringify({ name: options.name, plugins: [] }));
+        await writeFile(
+          manifestPath,
+          JSON.stringify({ name: options.name, owner: { name: "fixtures" }, plugins: [] }),
+        );
       }
 
       if (options.lockParent === true) {
@@ -8427,7 +8384,7 @@ async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
 async function installHonoringDeclaration(
   installPlugin: InstallTestOwner["installPlugin"],
   layers: { readonly base?: string; readonly local?: string },
-  options: { readonly local?: boolean },
+  options: { readonly local?: boolean; readonly declaredKey?: string },
 ): Promise<DeclaredLanding> {
   const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
   try {
@@ -8479,10 +8436,12 @@ const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
 test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     // arrange
-    const layers = { base: DISABLED_DECLARATION };
+    const layers = { base: DISABLED_DECLARATION.replace("hello@mp", "hello@alias") };
 
     // act
-    const landing = await installHonoringDeclaration(installPlugin, layers, {});
+    const landing = await installHonoringDeclaration(installPlugin, layers, {
+      declaredKey: "hello@alias",
+    });
 
     // assert
     assert.deepStrictEqual(landing, {
@@ -8496,7 +8455,7 @@ test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands 
         version: "0.0.1",
       },
       recordedEnabled: false,
-      base: DISABLED_DECLARATION,
+      base: layers.base,
       local: undefined,
     });
   });
@@ -10101,6 +10060,76 @@ async function seedDependencyInstalled(
   notifications.length = 0;
   return { before, ctx, run, notifications };
 }
+
+test("installing by name clears only the named plugin from the declined dependencies", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "install-declined-"));
+    try {
+      // arrange
+      const { extensionRoot } = locationsFor("project", cwd);
+      await seedPathMarketplaceWithPlugin({
+        cwd,
+        marketplaceRoot: path.join(cwd, "mp-src"),
+        marketplaceName: "mp",
+        pluginName: "hello",
+      });
+      await saveState(extensionRoot, {
+        ...(await loadState(extensionRoot)),
+        declinedOptionalDependencies: ["hello@mp", "hello@elsewhere"],
+      });
+      const { ctx, run } = makeCtx();
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+      });
+
+      // assert
+      assert.equal(outcome.status, "installed");
+      assert.deepStrictEqual((await loadState(extensionRoot)).declinedOptionalDependencies, [
+        "hello@elsewhere",
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("promoting a required dependency by name clears its earlier decline", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "promote-declined-"));
+    try {
+      // arrange
+      const { extensionRoot } = locationsFor("project", cwd);
+      const { before, ctx, run } = await seedDependencyInstalled(cwd, installPlugin);
+      await saveState(extensionRoot, {
+        ...before,
+        declinedOptionalDependencies: ["some-other-plugin@mp"],
+      });
+
+      // act
+      const outcome = await installPlugin({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "some-other-plugin",
+      });
+
+      // assert
+      assert.equal(outcome.status, "installed");
+      assert.equal((await loadState(extensionRoot)).declinedOptionalDependencies, undefined);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
 
 test("D-04-07: installing a dependency by name flips its provenance and nothing else in the state document", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -13224,6 +13253,7 @@ async function seedGitSourceMarketplace(opts: {
 
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [
       { name: opts.pluginName, source: opts.source },
       ...dependents.map((dependent) => ({
@@ -13444,6 +13474,7 @@ test("a cold git root installs dependencies declared only in its own manifest", 
         path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [
             { name: "app", source },
             { name: "lib", source: "./plugins/lib", version: "1.0.0" },
@@ -13479,83 +13510,103 @@ test("a cold git root installs dependencies declared only in its own manifest", 
   });
 });
 
-test("PURL-04: a second install of the same url+sha does NOT clone again (dedup)", async () => {
-  await withHermeticHome(async ({ installPlugin }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-purl-dedup-"));
-    try {
-      // arrange
-      const fixtureRepoDir = path.join(cwd, "repo-fixture");
-      await seedGitSourceMarketplace({
-        cwd,
-        marketplaceRoot: path.join(cwd, "mp-src"),
-        marketplaceName: "mp",
-        pluginName: "gp1",
-        source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
-        fixtureRepoDir,
+for (const sharedName of [true, false]) {
+  test(
+    sharedName
+      ? "RN-3: two entries of one repository share the name of its plugin.json, so the second install is refused"
+      : "PURL-04: a second install of the same url+sha does NOT clone again (dedup)",
+    async () => {
+      await withHermeticHome(async ({ installPlugin }) => {
+        const cwd = await mkdtemp(path.join(tmpdir(), "install-purl-dedup-"));
+        try {
+          // arrange
+          const fixtureRepoDir = path.join(cwd, "repo-fixture");
+          await seedGitSourceMarketplace({
+            cwd,
+            marketplaceRoot: path.join(cwd, "mp-src"),
+            marketplaceName: "mp",
+            pluginName: "gp1",
+            source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
+            fixtureRepoDir,
+          });
+          if (!sharedName) {
+            await rm(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
+          }
+
+          // A second plugin (different name) referencing the SAME url+sha.
+          const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
+          await writeFile(
+            manifestPath,
+            JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [
+                {
+                  name: "gp1",
+                  source: {
+                    source: "url",
+                    url: "https://example.com/org/repo",
+                    sha: GIT_SOURCE_SHA,
+                  },
+                },
+                {
+                  name: "gp2",
+                  source: {
+                    source: "url",
+                    url: "https://example.com/org/repo",
+                    sha: GIT_SOURCE_SHA,
+                  },
+                },
+              ],
+            }),
+          );
+
+          const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
+          const seam = seamWith(gitOps);
+          const { ctx, run } = makeCtx();
+
+          // act
+          await installPlugin({
+            ctx,
+            run,
+            scope: "project",
+            cwd,
+            marketplace: "mp",
+            plugin: "gp1",
+            cloneCacheSeam: seam,
+          });
+          assert.equal(gitState.cloneCalls.length, 1, "first install clones once");
+
+          await installPlugin({
+            ctx,
+            run,
+            scope: "project",
+            cwd,
+            marketplace: "mp",
+            plugin: "gp2",
+            cloneCacheSeam: seam,
+          });
+
+          // assert
+          assert.equal(
+            gitState.cloneCalls.length,
+            1,
+            "second install reuses the warm cache (no new clone)",
+          );
+
+          const locations = locationsFor("project", cwd);
+          const after = await loadState(locations.extensionRoot);
+          assert.deepStrictEqual(
+            Object.keys(after.marketplaces.mp?.plugins ?? {}),
+            sharedName ? ["gp1"] : ["gp1", "gp2"],
+          );
+        } finally {
+          await rm(cwd, { recursive: true, force: true });
+        }
       });
-      // A second plugin (different name) referencing the SAME url+sha.
-      const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
-      await writeFile(
-        manifestPath,
-        JSON.stringify({
-          name: "mp",
-          plugins: [
-            {
-              name: "gp1",
-              source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
-            },
-            {
-              name: "gp2",
-              source: { source: "url", url: "https://example.com/org/repo", sha: GIT_SOURCE_SHA },
-            },
-          ],
-        }),
-      );
-
-      const { gitOps, state: gitState } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
-      const seam = seamWith(gitOps);
-      const { ctx, run } = makeCtx();
-
-      // act
-      await installPlugin({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "gp1",
-        cloneCacheSeam: seam,
-      });
-      assert.equal(gitState.cloneCalls.length, 1, "first install clones once");
-
-      await installPlugin({
-        ctx,
-        run,
-        scope: "project",
-        cwd,
-        marketplace: "mp",
-        plugin: "gp2",
-        cloneCacheSeam: seam,
-      });
-
-      // assert
-      assert.equal(
-        gitState.cloneCalls.length,
-        1,
-        "second install reuses the warm cache (no new clone)",
-      );
-
-      const locations = locationsFor("project", cwd);
-      const after = await loadState(locations.extensionRoot);
-      assert.ok(
-        after.marketplaces["mp"]?.plugins["gp2"] !== undefined,
-        "second plugin still records",
-      );
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
-  });
-});
+    },
+  );
+}
 
 test("PURL-03: git-subdir install resolves pluginRoot = cloneRoot + subdir", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -13720,11 +13771,13 @@ test("D-77-06: a github-object source dedups to the same clone as a url naming t
         source: { source: "github", repo: "org/repo", sha: GIT_SOURCE_SHA },
         fixtureRepoDir,
       });
+      await rm(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
       const manifestPath = path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json");
       await writeFile(
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [
             { name: "gh", source: { source: "github", repo: "org/repo", sha: GIT_SOURCE_SHA } },
             {
@@ -14791,6 +14844,7 @@ async function seedGitHubRootWithPathDependency(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "gh", source: githubSource, dependencies: [{ name: "dep" }] },
         { name: "dep", source: "./plugins/dep", version: "0.0.1" },
@@ -17675,6 +17729,7 @@ test("XMKT-01 reload refuses an unlisted original declarer before installing the
         path.join(cwd, "alpha-src", ".claude-plugin", "marketplace.json"),
         JSON.stringify({
           name: "alpha",
+          owner: { name: "fixtures" },
           allowCrossMarketplaceDependenciesOn: ["beta"],
           plugins: [{ name: "a", source: "./plugins/a" }],
         }),
@@ -17755,6 +17810,7 @@ for (const scenario of [
             alpha.manifestPath,
             JSON.stringify({
               name: "alpha",
+              owner: { name: "fixtures" },
               allowCrossMarketplaceDependenciesOn: "beta",
               plugins: [],
             }),
@@ -17922,6 +17978,7 @@ for (const scenario of [
             alpha.manifestPath,
             JSON.stringify({
               name: "alpha",
+              owner: { name: "fixtures" },
               allowCrossMarketplaceDependenciesOn: "beta",
               plugins: [],
             }),
@@ -20512,6 +20569,19 @@ for (const rootFails of [false, true]) {
   });
 }
 
+function hookState(): ExtensionState {
+  return {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: marketplaceRecord("mp", "project", "/market", {
+        app: { ...pluginRecord("/market/plugins/app", true), manifestName: "tools" },
+        dep: pluginRecord("/market/plugins/dep", true),
+        evil: pluginRecord("/market/plugins/evil", true),
+      }),
+    },
+  };
+}
+
 interface RecordingHooksRouting {
   readonly routing: InstallHooksRouting;
   readonly reads: Parameters<InstallHooksRouting["readAndCachePluginHooks"]>[0][];
@@ -20547,6 +20617,7 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,
@@ -20580,6 +20651,8 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
       hooksJsonPath: path.join(locationsFor("project", cwd).hooksDir, "app", "hooks.json"),
       cwd,
       logPrefix: "install",
+      prefix: "tools",
+      installedAt: "2026-08-31T00:00:00.000Z",
       options: resolveOptions(undefined),
     },
   ]);
@@ -20594,6 +20667,7 @@ test("HSRC-05: an install whose members staged no hooks leaves the router alone"
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,
@@ -20626,6 +20700,7 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,
@@ -20661,6 +20736,53 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
   ]);
 });
 
+for (const orchestrated of [true, false]) {
+  test(`a ${orchestrated ? "silent" : "standalone"} install saves the parent before any optional transaction`, async () => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+        app: { version: "1.0.0" },
+        helper: { version: "1.0.0" },
+      });
+      await writeFile(
+        path.join(marketplaceRoot, "plugins", "app", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "app", version: "1.0.0", optionalDependencies: ["helper"] }),
+      );
+      const seen: string[][] = [];
+      const install = createInstallPlugin(
+        {
+          ...owner.transaction,
+          async withLockedStateTransaction(target, fn) {
+            seen.push(
+              Object.keys((await loadState(target.extensionRoot)).marketplaces.mp?.plugins ?? {}),
+            );
+            return owner.transaction.withLockedStateTransaction(target, fn);
+          },
+        },
+        owner.hooksRouting,
+        owner.completionCache,
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      const result = await install({
+        cwd,
+        ctx,
+        run,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "app",
+        ...(orchestrated && { notifications: { mode: "orchestrated" } }),
+      });
+
+      // assert
+      assert.strictEqual(result.status, "installed");
+      assert.deepStrictEqual(seen, [[], ["app"]]);
+      assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
+    });
+  });
+}
+
 test("D-PO-06: an install whose committed state cannot be read leaves the hooks to the next /reload with one debug line", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "install-hydrate-no-state-");
@@ -20672,6 +20794,7 @@ test("D-PO-06: an install whose committed state cannot be read leaves the hooks 
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,
@@ -20712,6 +20835,7 @@ test("D-PO1-03: an install whose store of saved values cannot be read refuses th
 
   // act
   await hydrateInstalledHooks({
+    state: hookState(),
     hooksRouting: routing,
     scope: "project",
     cwd,

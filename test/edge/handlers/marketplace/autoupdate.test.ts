@@ -135,7 +135,7 @@ async function seedMarketplace(
     addedFromCwd: workspace.cwd,
     manifestPath: path.join(workspace.cwd, `${name}-src`, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: path.join(workspace.cwd, `${name}-src`),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins: {},
   });
 }

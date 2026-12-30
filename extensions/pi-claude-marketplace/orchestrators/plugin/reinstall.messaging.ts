@@ -16,7 +16,7 @@ import {
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 
 import { withCloneNote } from "./install.messaging.ts";
-import { disclosureCause, revisionVersionSlot } from "./update-row.ts";
+import { disclosureCause, revisionVersionSlot, skippedCause } from "./update-row.ts";
 
 import type { NotificationContext, SoftDepStatus } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -242,6 +242,7 @@ export function reinstalledRowFromOutcome(
   return {
     status: "reinstalled",
     name: outcome.name,
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     // WDEP-04: the soft-dep markers come from this list. SEV-01 / COMPSEV-01:
     // the same declared companions decide the severity below.
     dependencies: declaredDependencies(outcome),
@@ -354,12 +355,12 @@ function outcomeToPluginMessage(
  */
 function skippedRowFromOutcome(outcome: ReinstallSkippedOutcome): PluginUpdateSkippedMessage {
   const reasons = outcome.reasons ?? narrowReasons(outcome.notes);
-  const holdsCause = reasons.includes("dependents constrain") && outcome.notes.length > 0;
+  const cause = skippedCause(reasons, outcome.notes, outcome.catalogNote);
   return {
     status: "skipped",
     name: outcome.name,
     reasons,
-    ...(holdsCause && { cause: new Error(outcome.notes.join(" ")) }),
+    ...(cause !== undefined && { cause }),
     // Benign idempotent skip -> info, actionable skip -> warning; never reloads.
     severity: skipSeverity(reasons),
     needsReload: false,

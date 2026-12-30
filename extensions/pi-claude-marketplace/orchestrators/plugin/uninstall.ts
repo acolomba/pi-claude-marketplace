@@ -73,6 +73,7 @@ import {
   declaredNeedersByLayer,
   findDependents,
   isHeldBy,
+  joinDeclarationIndexes,
   pruneOrphans,
 } from "../../domain/dependency-orphans.ts";
 import { isDeclaredEnabled, loadConfig } from "../../persistence/config-io.ts";
@@ -110,7 +111,11 @@ import {
 } from "../marketplace/shared.ts";
 
 import { collectPluginClonesLocked } from "./clone-gc.ts";
-import { buildScopeDeclarationIndex, withoutDisabledHolders } from "./dependency-index.ts";
+import {
+  buildOptionalHolderIndex,
+  buildScopeDeclarationIndex,
+  withoutDisabledHolders,
+} from "./dependency-index.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
   absentTargetReasons,
@@ -143,7 +148,11 @@ import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { UnstageOutcome } from "../marketplace/shared.ts";
-import type { IndexedRecord, ScopeDeclarationIndexResult } from "./dependency-index.ts";
+import type {
+  IndexedRecord,
+  ScopeDeclarationIndexOptions,
+  ScopeDeclarationIndexResult,
+} from "./dependency-index.ts";
 
 /**
  * RECON-03: controls how `uninstallPlugin` surfaces
@@ -209,6 +218,8 @@ export type UninstallPluginOutcome =
  * for PU-7 coverage; forced all-empty dropped for PU-8 zero-dropped coverage).
  */
 export interface UninstallPluginOptions {
+  /** Destination to retry with its existing config if staging fails after removal. */
+  readonly pendingReplacement?: string;
   readonly ctx: NotificationContext;
   /** The command run. D-05: every emission renders from its one soft-dep snapshot. */
   readonly run: NotificationRun;
@@ -309,6 +320,12 @@ interface DeclarerReading {
   readonly enabledIndex: DeclarationIndex;
   /** Sorted `name@marketplace` keys of the enabled declarers, empty when none. */
   readonly dependents: readonly string[];
+  /**
+   * D-CPL5-07: the index the orphan sweep reads, where an optional listing
+   * holds a plugin too. Without `--prune` no sweep runs, and it is the
+   * snapshot's own.
+   */
+  readonly sweepIndex: DeclarationIndex;
 }
 
 /**
@@ -330,12 +347,10 @@ async function readDeclarers(args: {
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
   readonly key: string;
+  readonly prune: boolean | undefined;
 }): Promise<DeclarerReading> {
-  const result = await buildScopeDeclarationIndex({
-    state: args.state,
-    locations: args.locations,
-    exclude: args.key,
-  });
+  const options = { state: args.state, locations: args.locations, exclude: args.key };
+  const result = await buildScopeDeclarationIndex(options);
   // D-05-07 fail-closed, independent of the dependents report (D-06-06): an
   // unreadable record is never read as "declares nothing". Without this throw
   // a damaged manifest would turn into a silent removal of something another plugin needs, which
@@ -345,7 +360,29 @@ async function readDeclarers(args: {
   }
 
   const enabledIndex = withoutDisabledHolders(result.index, result.candidates);
-  return { snapshot: result, enabledIndex, dependents: findDependents(args.key, enabledIndex) };
+  return {
+    snapshot: result,
+    enabledIndex,
+    dependents: findDependents(args.key, enabledIndex),
+    sweepIndex: args.prune === true ? await readSweepIndex(options, result.index) : result.index,
+  };
+}
+
+/**
+ * D-CPL5-07: what the orphan sweep of `--prune` reads, the required
+ * declarations with the optional listings. A copy that cannot be read refuses
+ * the uninstall, as an unreadable declarer does (D-05-07).
+ */
+async function readSweepIndex(
+  options: ScopeDeclarationIndexOptions,
+  required: DeclarationIndex,
+): Promise<DeclarationIndex> {
+  const optional = await buildOptionalHolderIndex(options);
+  if (!optional.ok) {
+    throw new UninstallRefusedError("unreadable", optional.cause.message);
+  }
+
+  return joinDeclarationIndexes(required, optional.index);
 }
 
 /** The layer configs a named uninstall reads: its target and, standalone, the other one. */
@@ -463,6 +500,29 @@ async function deleteTargetDeclaration(
   );
 }
 
+/**
+ * D-CPL5-07: remember a named removal in the same scope and state write as
+ * the uninstall. Even a disabled plugin can bring an optional dependency
+ * back on enable. A required dependency still follows the required cascade.
+ */
+async function rememberDecline(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  key: string,
+): Promise<void> {
+  const optional = await buildOptionalHolderIndex({ state, locations, exclude: key });
+  if (!optional.ok) {
+    hookDebugLog(`the optional listings of the scope cannot be read: ${optional.cause.message}`);
+  }
+
+  // An unreadable holder may list this plugin, so keep the explicit choice.
+  if (!optional.ok || findDependents(key, optional.index).length > 0) {
+    const declined = new Set(state.declinedOptionalDependencies);
+    declined.add(key);
+    state.declinedOptionalDependencies = [...declined];
+  }
+}
+
 /** Which layers declare a key, from the target layer's side. */
 function declaringLayers(inTarget: boolean, inOther: boolean): DeclaringLayers {
   if (inTarget) {
@@ -552,6 +612,7 @@ async function decideRemoval(args: {
   readonly marketplace: string;
   readonly plugin: string;
   readonly version: string;
+  readonly prune: boolean | undefined;
 }): Promise<RemovalDecision> {
   const { transaction, layers, layerPaths, locations, local, marketplace, plugin } = args;
   const otherLayer = checkOtherLayerDeclaration(layers, { local, marketplace, plugin });
@@ -573,6 +634,7 @@ async function decideRemoval(args: {
     state: args.state,
     locations,
     key: `${plugin}@${marketplace}`,
+    prune: args.prune,
   });
   const row = checkDependencyNeeders(layers, reading.enabledIndex, {
     local,
@@ -1637,6 +1699,7 @@ async function runUninstallOutcome(
         marketplace,
         plugin,
         version: installed.version,
+        prune: opts.prune,
       });
       if (decision.kind === "skipped") {
         kept.row = decision.row;
@@ -1644,7 +1707,7 @@ async function runUninstallOutcome(
       }
 
       const primaryKey = `${plugin}@${marketplace}`;
-      const snapshot = decision.reading.snapshot;
+      const { snapshot, sweepIndex } = decision.reading;
       dependents = decision.reading.dependents;
 
       // PU-1 ordering enforced INSIDE cascadeUnstagePlugin (D-03:
@@ -1681,8 +1744,15 @@ async function runUninstallOutcome(
       }
 
       transaction.commitPluginRemoval(mp, { plugin });
+      if (opts.pendingReplacement) {
+        mp.pendingReplacements ??= [];
+        mp.pendingReplacements.push(opts.pendingReplacement);
+      }
 
       await deleteTargetDeclaration(transaction, layerPaths, locations, { plugin, marketplace });
+      if (!orchestrated && dependents.length === 0) {
+        await rememberDecline(state, locations, primaryKey);
+      }
 
       // D-05-03 / D-05-10: the sweep runs on THIS arm only -- the named plugin
       // is off disk and out of the snapshot -- and before the one save, so the
@@ -1693,7 +1763,7 @@ async function runUninstallOutcome(
       if (opts.prune === true && !orchestrated) {
         prunedMembers.push(
           ...(await sweepOrphans({
-            snapshot,
+            snapshot: { ...snapshot, index: sweepIndex },
             initiallyGone: new Set([primaryKey]),
             cwd,
             locations,

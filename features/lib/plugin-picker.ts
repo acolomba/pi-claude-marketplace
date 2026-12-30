@@ -2,7 +2,7 @@
  * @fileoverview Drives the `/claude:plugin browse` picker in a real terminal
  * as a user does, reading it from the terminal's current screen.
  *
- * The picker draws each screen in a frame: a border row, its title, its rows,
+ * The picker draws each screen in a frame: a border row, its title, optional text, its rows,
  * its key hint, and a border row. It takes the place of Pi's editor, so the
  * last two border rows on the screen are its frame while it is open. A row is
  * its label and its description, two columns the picker aligns, and the
@@ -21,9 +21,10 @@ export interface PickerRow {
   readonly selected: boolean;
 }
 
-/** One picker screen: its title and its rows in screen order. */
+/** One picker screen: its title, text and rows in screen order. */
 export interface PickerScreen {
   readonly title: string;
+  readonly texts: readonly string[];
   readonly rows: readonly PickerRow[];
 }
 
@@ -95,7 +96,26 @@ function readPickerScreen(lines: readonly string[]): PickerScreen | undefined {
     return undefined;
   }
 
-  return { title: frame.title, rows: frame.rows.map(pickerRow) };
+  const texts: string[] = [];
+  const rows: PickerRow[] = [];
+  for (const line of frame.rows) {
+    if (line.startsWith(SELECTED_PREFIX) || line.startsWith("  ")) {
+      rows.push(pickerRow(line));
+    } else {
+      texts.push(line.trim());
+    }
+  }
+
+  return { title: frame.title, texts, rows };
+}
+
+/** Waits for the offline details to reach the open screen. */
+export async function waitForPickerText(tui: PiTuiSession, expected: string): Promise<void> {
+  await tui.waitForScreen(
+    (lines) => readPickerScreen(lines)?.texts.join("\n") === expected,
+    PICKER_STEP_MS,
+    `the picker text above the rows:\n${expected}`,
+  );
 }
 
 /** Returns the picker screen the terminal shows now, and fails when the picker is not open. */
@@ -139,7 +159,8 @@ export async function openPicker(tui: PiTuiSession, command: string): Promise<vo
  * or more than one row has the label.
  */
 export async function choosePickerRow(tui: PiTuiSession, label: string): Promise<void> {
-  const { title, rows } = currentPickerScreen(tui);
+  const screen = currentPickerScreen(tui);
+  const { title, rows } = screen;
   const labels = rows.map((row) => row.label);
   const target = labels.indexOf(label);
   if (target === -1 || labels.lastIndexOf(label) !== target) {
@@ -162,7 +183,7 @@ export async function choosePickerRow(tui: PiTuiSession, label: string): Promise
   tui.typeText(ENTER_KEY);
   await waitForScreenChange(tui, title);
   if (pickerFrame(tui.screenLines()) === undefined) {
-    await waitForActionNotice(tui, title, mark);
+    await waitForActionNotice(tui, screen, mark);
   }
 }
 
@@ -173,13 +194,19 @@ function isPluginNoticeRow(line: string, plugin: string): boolean {
 }
 
 // Waits until the notice of the action the picker closed on shows, and the
-// terminal is quiet. The action and scope screens name their plugin in their
-// title (`Action: <plugin> @ <marketplace>`), and the notice of every action
+// terminal is quiet. The action and scope screens name their plugin in the
+// first text line or the title, and the notice of every action
 // names it on a plugin row: a glyph, the name, and its status in parentheses.
 // The row counts only once Pi wrote it after `mark`, the output position
 // before the choice, so a row an earlier command left on the screen does not.
-async function waitForActionNotice(tui: PiTuiSession, title: string, mark: number): Promise<void> {
-  const plugin = /(\S+) @ \S+/u.exec(title)?.[1];
+async function waitForActionNotice(
+  tui: PiTuiSession,
+  screen: PickerScreen,
+  mark: number,
+): Promise<void> {
+  const { title, texts } = screen;
+  const plugin =
+    /^([^@\s]+)@[^@\s]+$/u.exec(texts[0] ?? "")?.[1] ?? /(\S+) @ \S+/u.exec(title)?.[1];
   if (plugin === undefined) {
     assert.fail(`the plugin picker closed on the screen ${title}, which names no plugin`);
   }

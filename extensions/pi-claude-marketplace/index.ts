@@ -63,6 +63,7 @@ import { recordedMcpServerNames } from "./orchestrators/mcp/recorded-servers.ts"
 import { createRuntimeServers } from "./orchestrators/mcp/runtime-servers.ts";
 import { createMcpSessionMaterializer } from "./orchestrators/mcp/session-materialize.ts";
 import { createOptionSync } from "./orchestrators/option-sync.ts";
+import { watchHookNames } from "./orchestrators/plugin/hook-names.ts";
 import { createUpdateOperations } from "./orchestrators/plugin/operations.ts";
 import { composePackageInstallAbortScope } from "./orchestrators/plugin/package-install.ts";
 import { createPluginOptionVariables } from "./orchestrators/plugin-options.ts";
@@ -581,7 +582,7 @@ export default async function claudeMarketplaceExtension(
     scopeRoots: ScopeRootsRelation,
   ): Promise<void> {
     requireNotificationMode(ctx.mode);
-    const run = openNotificationRun(pi, { kind: "load" });
+    const opened = openNotificationRun(pi, { kind: "load" });
     // D-LOC-01: an untrusted project's hooks are not routed, a load with
     // autoapply on does not apply its scope, its plugins' bin folders stay
     // off PATH (D-PG10-02), and its option variables are not set (D-PG10-23).
@@ -595,6 +596,7 @@ export default async function claudeMarketplaceExtension(
       hookDebugLog(`project-scope hydrate threw unexpectedly: ${errorMessage(err)}`, "hydrate");
     }
 
+    const run = { ...opened, noteRows: watchHookNames(hooksRouting) };
     const workflowDirs = await loadWorkflowDirs(event);
     requireNotificationMode(ctx.mode);
     try {

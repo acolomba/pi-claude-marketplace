@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (34)
+## Open (33)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -30,7 +30,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.behavior.session-end-does-not-wait-for-a-hook` | Ends the session on time when a `SessionEnd` hook ignores the signal to stop. The extension stops such a hook by force only 5 seconds after the signal, and Pi waits for that. | PHRN-07 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionend-input) |
 | `hook.behavior.session-end-error-notice` | Shows the user an error when a `SessionEnd` hook exits with a code other than 0 and 2. | PHIO-09 | [2.1.358](https://code.claude.com/docs/en/hooks#other-exit-codes) |
 | `hook.behavior.stop-block-notice` | Shows the user a notice with the reason when a `Stop` hook keeps the model working. | PHIO-09 | 2.1.358 (`binary:hook blocking error from command`) |
-| `hook.behavior.two-plugins-with-one-manifest-name` | Runs the `hooks/hooks.json` hooks of only one plugin when two enabled plugins have the same name in `plugin.json`. | PHRN-06 | [2.1.358](https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name) |
 | `hook.behavior.wait-for-open-output` | Waits at most 10 seconds for a hook whose process has ended while a program that it started still holds its output open. | PHRN-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process) |
 | `hook.exit.ConfigChange` | Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Elicitation` | Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
@@ -88,7 +87,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (29)
+## Works (30)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -110,6 +109,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.behavior.source-hooks-file` | Loads the hooks under the `hooks` key of a plugin's `hooks/hooks.json`. | [A hooks/hooks.json with a description beside its hooks installs without --partial and its hooks run](../../features/hook/sources.feature)<br>[Info on a plugin lists the hooks of hooks/hooks.json, then those of a named file, then the inline ones](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/components#hooks) |
 | `hook.behavior.sources-add-up` | Runs the hooks of `hooks/hooks.json`, of each file that `plugin.json` names, and of `plugin.json` itself together, with those of `hooks/hooks.json` first. | [Installing a plugin runs the hooks of every source in the same session](../../features/hook/sources.feature)<br>[Info on a plugin lists the hooks of hooks/hooks.json, then those of a named file, then the inline ones](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#hooks) |
 | `hook.behavior.stop-block-limit` | Ends the turn at the ninth `Stop` block in a row, and starts the count again after a tool call. | [Eight consecutive Stop blocks continue before the ninth is overridden](../../features/hook/prompt-and-stop.feature)<br>[Tool calls reset a Stop-only plugin's continuation count](../../features/hook/prompt-and-stop.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#stop-input) |
+| `hook.behavior.two-plugins-with-one-manifest-name` | Runs the `hooks/hooks.json` hooks of only one plugin when two enabled plugins have the same name in `plugin.json`. | [Of two plugins with one plugin.json name, the hooks of the one installed first run](../../features/hook/lifecycle.feature)<br>[Disabling that plugin starts the hooks of the other at once](../../features/hook/lifecycle.feature)<br>[The user scope's copy wins over an earlier project copy](../../features/hook/lifecycle.feature)<br>[The skill hooks of both run](../../features/hook/lifecycle.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name) |
 | `hook.exit.Notification` | Ignores the exit code and the stderr of a `Notification` hook. | [What an idle\_prompt Notification hook prints and exits with changes nothing the user or the model sees](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostCompact` | Shows the user the stderr of a `PostCompact` hook that exits with code 2 after `/compact`. The compaction stays. After an automatic compaction, nothing shows, as in Claude Code. | [After a manual compaction one notice lists how each PostCompact hook ended](../../features/hook/compaction.feature)<br>[An automatic compaction shows nothing for a PostCompact hook that exits 2](../../features/hook/compaction.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostModelSwitch` | Shows the stderr of a `PostModelSwitch` hook that exits with code 2 to the user only. The model stays switched. | [A PostModelSwitch hook that exits with code 2 shows its stderr to the user only](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |

@@ -4,7 +4,12 @@
 // fact, and the one reader and writer of the facts in the status cache. A row
 // is composed from the fact and reads no file of its own.
 
-import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
+import {
+  loadMarketplaceManifestDocument,
+  type MarketplaceManifest,
+} from "../../domain/manifest.ts";
+import { pluginDisplay, type PluginDisplay } from "../../domain/plugin-display.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -17,6 +22,41 @@ import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { CompletionCache, PluginFact, PluginFacts } from "../../shared/completion-cache.ts";
+
+export type RowTexts = Pick<PluginDisplay, "displayName" | "description">;
+
+/** D-CPL5-05: keep only the two texts used in inventory rows. */
+export function rowTextsOf(entry: ManifestPluginEntry, fact: PluginFact | undefined): RowTexts {
+  const { displayName, description } = pluginDisplay(
+    entry,
+    fact?.kind === "resolved" ? fact : undefined,
+  );
+  return {
+    ...(displayName !== undefined && { displayName }),
+    ...(description !== undefined && { description }),
+  };
+}
+
+/** Ranking and installed rows need no file read when both texts are in the catalog. */
+export async function readRowTexts(
+  entry: ManifestPluginEntry,
+  factOf: CatalogFacts["factOf"],
+): Promise<RowTexts> {
+  const texts = rowTextsOf(entry, undefined);
+  return texts.displayName !== undefined && texts.description !== undefined
+    ? texts
+    : rowTextsOf(entry, await factOf(entry));
+}
+
+function missingTexts(entry: ManifestPluginEntry, manifest: PluginDisplay | undefined): RowTexts {
+  const catalog = pluginDisplay(entry, undefined);
+  return {
+    ...(catalog.displayName === undefined &&
+      manifest?.displayName !== undefined && { displayName: manifest.displayName }),
+    ...(catalog.description === undefined &&
+      manifest?.description !== undefined && { description: manifest.description }),
+  };
+}
 
 /** Where the plugin files of one marketplace record are, and for whom they are read. */
 export interface PluginFactSource {
@@ -54,6 +94,7 @@ export function pluginFactReader(
       return {
         kind: "resolved",
         state: resolved.state,
+        ...missingTexts(entry, resolved.manifestDisplay),
         unsupported: resolved.state === "unavailable" ? [] : resolved.unsupported,
         reasons: resolved.state === "unavailable" ? [...narrowResolverNotes(resolved.notes)] : [],
         ...(candidate.version !== undefined && { version: candidate.version }),
@@ -74,6 +115,7 @@ export interface CatalogFactsOptions extends PluginFactSource {
 
 /** One read of a catalog, with the facts of its entries. */
 export interface CatalogFacts {
+  readonly noteOf: (plugin: string) => string | undefined;
   readonly manifest: MarketplaceManifest;
   /** Returns the fact of one entry of `manifest`, and never rejects. */
   readonly factOf: (entry: ManifestPluginEntry) => Promise<PluginFact>;
@@ -125,23 +167,29 @@ async function saveStore(
  * Reads the catalog of one marketplace record. A fact comes from the cache
  * while its check values hold, and from the plugin files otherwise (SCACHE-02).
  * A cache that cannot be used gives the direct reads (SCACHE-05). A catalog
- * that does not load throws as `loadMarketplaceManifest` does.
+ * that does not load throws as `loadMarketplaceManifestDocument` does.
  */
 export async function readCatalogFacts(options: CatalogFactsOptions): Promise<CatalogFacts> {
   const store = await openStore(options);
-  const manifest = await loadMarketplaceManifest(options.marketplace.manifestPath);
+  const document = await loadMarketplaceManifestDocument(options.marketplace.manifestPath);
+  const { manifest } = document;
+  function noteOf(plugin: string): string | undefined {
+    return catalogFateNote(catalogFate(document, plugin), options.marketplace.name);
+  }
+
   const readFact = pluginFactReader(options);
 
   // D-PS-14: the store finds a fact by its position in the catalog. When the
   // catalog changed between the open and the load, the positions are those of
   // the new catalog and the facts are those of the old one.
   if (store === undefined || !(await store.isCurrent())) {
-    return { manifest, factOf: readFact, save: () => Promise.resolve() };
+    return { manifest, noteOf, factOf: readFact, save: () => Promise.resolve() };
   }
 
   const positions = new Map(manifest.plugins.map((entry, position) => [entry, position]));
   return {
     manifest,
+    noteOf,
     factOf: async (entry) => {
       const position = positions.get(entry);
       if (position === undefined) {

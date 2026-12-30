@@ -19,10 +19,10 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { jsonObject } from "../../lib/earlier-version-state.ts";
 import {
@@ -155,6 +155,31 @@ async function scopeInventory(world: ScenarioWorld, scope: string): Promise<Scop
     adapterServers: await adapterServerNames(world, scope),
   };
 }
+
+Given(
+  "the local config links to a file outside the project scope before the reset",
+  async function (this: ScenarioWorld) {
+    const root = this.scopeRoot("project");
+    const link = path.join(root, "claude-plugins.local.json");
+    const target = path.join(root, "..", "outside.json");
+    await rename(link, target);
+    await symlink(target, link);
+    this.onRelease(() => rm(link, { force: true }));
+    this.onRelease(() => rm(target, { force: true }));
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
+  },
+);
+
+When(
+  "the user moves the local config back into the project scope after the failed reset",
+  async function (this: ScenarioWorld) {
+    const root = this.scopeRoot("project");
+    await rename(
+      path.join(root, "..", "outside.json"),
+      path.join(root, "claude-plugins.local.json"),
+    );
+  },
+);
 
 // The data that every plugin of the scope shares, which a reset always keeps.
 function sharedData(world: ScenarioWorld, scope: string): string {

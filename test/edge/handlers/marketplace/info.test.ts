@@ -72,10 +72,12 @@ import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/
 const INFO_USAGE = "Usage: /claude:plugin marketplace info <name> [--scope user|project]";
 
 /** The row the project-scope record renders as. */
-const PROJECT_ALPHA_ROW = "● alpha [project] <no autoupdate>\npath: /repo/path/alpha";
+const PROJECT_ALPHA_ROW =
+  "● alpha [project] <no autoupdate>\npath: /repo/path/alpha\nowner: fixtures";
 
 /** The row the user-scope record renders as. */
-const USER_ALPHA_ROW = "● alpha [user] <no autoupdate>\npath: /home/user/marketplaces/alpha";
+const USER_ALPHA_ROW =
+  "● alpha [user] <no autoupdate>\npath: /home/user/marketplaces/alpha\nowner: fixtures";
 
 interface HermeticWorkspace {
   /** The project working directory the handler forwards as `ctx.cwd`. */
@@ -131,7 +133,7 @@ async function seedMarketplace(
   const locations = locationsFor(scope, cwd);
   const manifestPath = path.join(locations.extensionRoot, `${name}.json`);
   await mkdir(locations.extensionRoot, { recursive: true });
-  const catalog = JSON.stringify({ name, plugins: [] });
+  const catalog = JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] });
   await writeFile(manifestPath, catalog, "utf8");
   await mergeMarketplaceIntoState(locations.extensionRoot, name, {
     addedFromCwd: cwd,
@@ -321,7 +323,7 @@ for (const { name, autoupdate } of [
 
     // assert
     assert.deepStrictEqual(notifications, [
-      { message: `● ${name} [project] <${autoupdate}>\npath: /repo/${name}` },
+      { message: `● ${name} [project] <${autoupdate}>\npath: /repo/${name}\nowner: fixtures` },
     ]);
     assert.deepStrictEqual(
       [

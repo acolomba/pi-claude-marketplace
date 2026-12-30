@@ -99,6 +99,7 @@ async function seedMarketplace(
   const locations = locationsFor("project", cwd);
   const manifest = {
     name: marketplaceName,
+    owner: { name: "fixtures" },
     plugins: Object.entries(plugins).map(([name, plugin]) => ({
       name,
       source: `./plugins/${name}`,
@@ -271,6 +272,7 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "official",
+      owner: { name: "fixtures" },
       plugins: [{ name: "events-plugin", source: "./plugins/events-plugin", version: "1.0.0" }],
     }),
     "utf8",
@@ -341,6 +343,7 @@ async function writeCatalog(cwd: string, text: string): Promise<void> {
 function twoEntryCatalog(name: string): string {
   return JSON.stringify({
     name,
+    owner: { name: "fixtures" },
     plugins: [
       { name: "alpha", source: "./plugins/alpha", version: "1.0.0" },
       { name: "beta", source: "./plugins/beta", version: "1.0.0" },
@@ -551,6 +554,7 @@ test("browse fixtures write a loadable manifest before their state record", asyn
   // assert
   assert.deepStrictEqual(manifestAtPersist, {
     name: "official",
+    owner: { name: "fixtures" },
     plugins: [{ name: "test-plugin", source: "./plugins/test-plugin", version: "1.0.0" }],
   });
 });
@@ -703,6 +707,17 @@ test("TUI mode exercises custom UI factory, render, invalidate, handleInput, and
     { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
   ) as unknown as MarketplaceRecord["plugins"][string];
   await seedMarketplace(scope.cwd, "official", { "test-plugin": pluginRecord });
+  const folder = path.join(scope.cwd, "marketplaces/official/plugins/test-plugin/.claude-plugin");
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    path.join(folder, "plugin.json"),
+    JSON.stringify({
+      name: "test-plugin",
+      author: { name: "Ann" },
+      homepage: "https://example.org",
+      repository: "https://example.org/repo",
+    }),
+  );
 
   const { handlers } = createMockActionHandlers();
   const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
@@ -741,8 +756,26 @@ test("TUI mode exercises custom UI factory, render, invalidate, handleInput, and
   // Press Enter to open the marketplace and execute pluginLoader
   comp.handleInput?.("\r");
   await plugins.rendered;
-  // Press Enter to open actions for test-plugin
+  const details = pluginRenderBarrier();
+  tui.requestRender = details.requestRender;
   comp.handleInput?.("\r");
+  await details.rendered;
+  assert.deepEqual(
+    comp.render(120).map((line) => line.trim().replace(/ +/gu, " ")),
+    [
+      "─".repeat(120),
+      "Action: test-plugin @ official",
+      "Version: 1.0.0",
+      "Author: Ann",
+      "Homepage: https://example.org/",
+      "Repository: https://example.org/repo",
+      "→ Uninstall uninstall test-plugin@official --scope project",
+      "Disable disable test-plugin@official --scope project",
+      "Info info test-plugin@official --scope project",
+      "↑↓ navigate • enter select • esc back",
+      "─".repeat(120),
+    ],
+  );
   // Press Enter on first action (Uninstall) to trigger onSelect -> done(r)
   comp.handleInput?.("\r");
   assert.deepEqual(capturedResult, {

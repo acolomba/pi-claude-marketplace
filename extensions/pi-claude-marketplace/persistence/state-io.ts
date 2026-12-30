@@ -109,6 +109,15 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
   // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
+  // D-CPL5-12: a pin we read but left at the installed version. The offline
+  // planner compares it with the entry, never passing it to git. A move
+  // clears it. Like resolvedSha this is additive, with no schemaVersion bump
+  // (GEN-01).
+  heldSha: Type.Optional(Type.String()),
+  // The installed plugin.json name when it differs from the record key.
+  // Absence means the key. Like resolvedSha, this optional field needs
+  // no schemaVersion bump (GEN-01, D-CPL5-01).
+  manifestName: Type.Optional(Type.String()),
   // D-RG6-07 / HMAT-01: how many staged skills and commands of the plugin
   // fork, so a row names pi-subagents when it is missing. OPTIONAL and
   // additive -- NO schemaVersion bump (the resolvedSha precedent, GEN-01).
@@ -452,6 +461,9 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
   // SPLIT-01 / D-12: `autoupdate` field REMOVED from MARKETPLACE_RECORD_SCHEMA.
   // It lives in CONFIG_SCHEMA (per-marketplace config entry) now.
   plugins: Type.Record(Type.String(), PLUGIN_INSTALL_RECORD_SCHEMA),
+  // Retry interrupted moves as declared, even when a bare entry would
+  // otherwise take the replacement's default or a disabled one would be skipped.
+  pendingReplacements: Type.Optional(Type.Array(Type.String())),
 });
 
 /**
@@ -474,6 +486,9 @@ const STATE_SCHEMA = Type.Object({
   // it stays readable, with no migration, so a file that carries it loads and
   // saves byte-stable.
   lastReconciledExtensionVersion: Type.Optional(Type.String()),
+  // D-CPL5-07: keys the user removed while a plugin listed them as optional.
+  // Reset keeps this choice even when it clears every installed plugin.
+  declinedOptionalDependencies: Type.Optional(Type.Array(Type.String())),
   marketplaces: Type.Record(Type.String(), MARKETPLACE_RECORD_SCHEMA),
 });
 
@@ -692,20 +707,18 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
     }
   }
 
-  // BFILL-02 / D-68-01 / D-13: thread the optional stamp from the parsed root
-  // onto the rebuilt object. The rebuild keeps { schemaVersion, marketplaces }
-  // and would otherwise SILENTLY DROP this top-level field, so a file that
-  // carries it would lose it on the next save. Only a string is carried
-  // through; a non-string or absent stamp is ignored.
+  // D-13: ignore a malformed legacy reconciliation stamp. A malformed
+  // decline list must fail validation so an update cannot forget a choice.
   const reconciliationStamp = parsed.lastReconciledExtensionVersion;
-  const normalized: unknown =
-    typeof reconciliationStamp === "string"
-      ? {
-          schemaVersion: STATE_SCHEMA_VERSION,
-          lastReconciledExtensionVersion: reconciliationStamp,
-          marketplaces,
-        }
-      : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces };
+  const declined = parsed.declinedOptionalDependencies;
+  const normalized: unknown = {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    ...(typeof reconciliationStamp === "string" && {
+      lastReconciledExtensionVersion: reconciliationStamp,
+    }),
+    ...(declined !== undefined && { declinedOptionalDependencies: declined }),
+    marketplaces,
+  };
 
   assertStateShape(stateJsonPath, normalized);
   return normalized;

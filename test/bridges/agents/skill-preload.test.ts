@@ -53,7 +53,7 @@ function preloadInput(
     discovered: [agent("rules")],
     knownSkills: skillSources.map((row) => row.generatedName),
     skillSources,
-    pluginName: "acme",
+    prefix: "acme",
     pluginRoot: root,
     pluginDataDir: "/data/acme",
     referenceNames: {
@@ -313,22 +313,31 @@ test("rewrites a same-plugin skill reference as the skills bridge does", async (
   const rules = await writeSkill(
     root,
     "rules",
-    "---\ndescription: The rules.\n---\nThen run acme:helper.\n",
+    "---\ndescription: The rules.\n---\nThen run tools:helper and acme:helper.\n",
   );
   const helper = await writeSkill(root, "helper", "---\ndescription: Help.\n---\nHelp.\n");
 
   // act
-  const preloads = await readSkillPreloads(preloadInput(root, [rules, helper]));
+  const preloads = await readSkillPreloads(
+    preloadInput(
+      root,
+      [
+        { ...rules, generatedName: "tools-rules", targetPath: TARGET_ROOT + "/tools-rules" },
+        { ...helper, generatedName: "tools-helper" },
+      ],
+      { prefix: "tools", discovered: [agent("tools:rules")] },
+    ),
+  );
 
   // assert
   assert.deepStrictEqual(
     preloads,
     new Map<string, SkillPreload>([
       [
-        "acme-rules",
+        "tools-rules",
         {
           kind: "inline",
-          text: `Base directory for this skill: ${TARGET_ROOT}/acme-rules\n\nThen run /skill:acme-helper.`,
+          text: `Base directory for this skill: ${TARGET_ROOT}/tools-rules\n\nThen run /skill:tools-helper and acme:helper.`,
         },
       ],
     ]),

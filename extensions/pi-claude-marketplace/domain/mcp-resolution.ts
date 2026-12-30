@@ -19,7 +19,7 @@ import path from "node:path";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, isErrnoException } from "../shared/errors.ts";
 
-import { MCP_SERVER_MAP_VALIDATOR } from "./components/mcp.ts";
+import { isMcpBundle, MCP_SERVER_MAP_VALIDATOR } from "./components/mcp.ts";
 import { copyManifestBoundary, locateManifestCandidate } from "./manifest-containment.ts";
 import { profileFor } from "./mcp-implementation.ts";
 import { classifyMcpServer } from "./mcp-server-features.ts";
@@ -70,13 +70,6 @@ interface McpMerge {
 
 function isPlainObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-// D-CF6-01: Claude Code unpacks an `.mcpb` (or legacy `.dxt`) archive and
-// reads a normal server config from it. This extension has no unpack step and
-// no manifest translation, so it does not read a bundle.
-function isMcpBundle(reference: string): boolean {
-  return reference.endsWith(".mcpb") || reference.endsWith(".dxt");
 }
 
 function addDefect(merge: McpMerge, note: string): void {
@@ -291,9 +284,9 @@ async function locateReference(raw: string, pluginRoot: string): Promise<Located
  * Reads a reference string. Containment runs before any read, so an absolute
  * or escaping reference, and a link whose real target leaves the plugin
  * root, is never read (T-06-07). A bundle is never read
- * either: it makes the plugin partially available. A reference without a
- * leading `./` still resolves from the plugin root, where Claude Code
- * refuses the manifest (a residual kept under D-CF6-01).
+ * either. It makes the plugin partially available. Catalogs and plugin.json
+ * require a ./ prefix on file paths (D-CPL5-08). For direct callers a bare
+ * file name still resolves from the plugin root.
  */
 async function readReferencedMcp(merge: McpMerge, raw: string): Promise<void> {
   const located = await locateReference(raw, merge.pluginRoot);

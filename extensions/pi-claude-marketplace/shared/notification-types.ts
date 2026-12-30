@@ -322,6 +322,10 @@ export type Reason =
   // D-SI-02 / WISO-04: a removal kept a workflow file, because another scope's
   // records claim it too.
   | "workflow kept"
+  // D-CPL5-09: apply drops the config key and keeps installed data.
+  | "removed from marketplace"
+  // D-CPL5-09: the catalog names a successor.
+  | "renamed"
   // D-PO1-08: a saved option value does not fit its option. In the result of
   // `/claude:plugin configure`, also a key that the plugin does not declare or
   // a typed value that does not fit. `unreadable` means that the saved values
@@ -474,9 +478,17 @@ export interface CloneTransportNote {
   readonly plugin?: string;
 }
 
+/** Component prefixes without the colon. Producers set this only when the prefixes differ. */
+export interface ComponentNames {
+  readonly from: string;
+  readonly to: string;
+}
+
 /** Installed plugin row. */
 export interface PluginInstalledMessage extends TransitionMessageBase {
+  readonly cause?: Error;
   readonly status: "installed";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -484,6 +496,7 @@ export interface PluginInstalledMessage extends TransitionMessageBase {
   readonly version?: string;
   readonly scope?: Scope;
   readonly reasons?: readonly ContentReason[];
+  readonly displayName?: string;
   readonly description?: string;
 }
 
@@ -501,6 +514,7 @@ export interface VersionCommits {
 /** Updated plugin row. */
 export interface PluginUpdatedMessage extends TransitionMessageBase {
   readonly status: "updated";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -536,6 +550,7 @@ export interface RevisionMoveFields {
 /** Reinstalled plugin row. */
 export interface PluginReinstalledMessage extends TransitionMessageBase, RevisionMoveFields {
   readonly status: "reinstalled";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -600,6 +615,7 @@ export interface PluginDisabledMessage extends TransitionMessageBase {
   readonly clone?: CloneTransportNote;
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
   readonly enableHint?: boolean;
@@ -639,6 +655,7 @@ export interface PluginAvailableMessage extends MessageBase {
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
 }
@@ -648,6 +665,7 @@ export interface PluginRemoteMessage extends MessageBase {
   readonly status: "remote";
   readonly name: string;
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly reasons?: readonly ContentReason[];
 }
@@ -660,8 +678,11 @@ export interface PluginUnavailableMessage extends MessageBase {
   readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
+  /** D-CPL5-08: why the resolver refuses the plugin, for the row's `cause:` line. */
+  readonly cause?: Error;
 }
 
 /** Partially available plugin row. */
@@ -672,6 +693,7 @@ export interface PluginPartiallyAvailableMessage extends MessageBase {
   readonly clone?: CloneTransportNote;
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
 }
@@ -683,12 +705,14 @@ export interface PluginUpgradableMessage extends MessageBase {
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
 }
 
 /** Partially installed plugin row. */
 export interface PluginPartiallyInstalledMessage extends MessageBase, RevisionMoveFields {
   readonly status: "partially-installed";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   /** D-SG-22: the transport note of the GitHub clone that produced this row. */
   readonly clone?: CloneTransportNote;
@@ -696,6 +720,7 @@ export interface PluginPartiallyInstalledMessage extends MessageBase, RevisionMo
   readonly dependencies?: readonly Dependency[];
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   /** D-10-13: the constraint gate's disclosure on a partial update, as on `PluginUpdatedMessage`. */
   readonly cause?: Error;
@@ -710,6 +735,7 @@ export interface PluginPartiallyUpgradableMessage extends MessageBase {
   readonly reasons: readonly ContentReason[];
   readonly version?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partialHint?: boolean;
   /**
@@ -824,6 +850,7 @@ export interface PluginWillInstallMessage extends MessageBase {
 /** Pending plugin-uninstall row. */
 export interface PluginWillUninstallMessage extends MessageBase {
   readonly status: "will uninstall";
+  readonly cause?: Error;
   readonly name: string;
   readonly version?: string;
   readonly scope?: Scope;
@@ -852,6 +879,7 @@ export interface PluginWillDisableMessage extends MessageBase {
  */
 export interface PluginWillUpdateMessage extends MessageBase {
   readonly status: "will update";
+  readonly componentNames?: ComponentNames;
   readonly name: string;
   readonly from: string;
   readonly to: string;
@@ -1207,7 +1235,17 @@ export interface MarketplaceInfoMessage {
     | { readonly sourceKind: "url"; readonly url: string; readonly ref?: string }
     | { readonly sourceKind: "path"; readonly absPath: string };
   readonly description?: string;
+  readonly version?: string;
+  readonly owner?: InfoPerson;
   readonly allowedMarketplaces?: readonly string[];
+  readonly leftOutEntries?: number;
+}
+
+/** A person or a team that an author names. */
+export interface InfoPerson {
+  readonly name: string;
+  readonly email?: string;
+  readonly url?: string;
 }
 
 /** Plugin information message. */
@@ -1241,6 +1279,14 @@ export interface PluginInfoRowBase {
   readonly version?: string;
   readonly scope?: Scope;
   readonly description?: string;
+  readonly displayName?: string;
+  readonly author?: InfoPerson;
+  readonly homepage?: string;
+  readonly repository?: string;
+  readonly license?: string;
+  readonly keywords?: readonly string[];
+  readonly category?: string;
+  readonly tags?: readonly string[];
   readonly reasons?: readonly ContentReason[];
   /**
    * WR-09: free-text advisory lines about individual component FILES, rendered
@@ -1345,6 +1391,7 @@ export interface McpServerSummaryEntry {
  * plugin addresses and optional version/SHA constraints, sorted by dependency name.
  */
 export interface PluginInfoComponentsResolved {
+  readonly componentPrefix?: string;
   readonly componentsResolved: true;
   readonly components: {
     readonly agents?: readonly string[];

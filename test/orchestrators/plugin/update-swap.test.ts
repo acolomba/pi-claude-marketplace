@@ -64,6 +64,7 @@ import type {
   ThreePhaseArgs,
   ThreePhaseArgsBase,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts";
+import type { AgentsIndexRow } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -245,7 +246,7 @@ async function assertAgentsMigrated(params: {
         ]
       : []),
   ];
-  const expectedEntries = [otherEntry];
+  const expectedEntries: AgentsIndexRow[] = [otherEntry];
   for (const agent of expectedAgents) {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
@@ -256,6 +257,7 @@ async function assertAgentsMigrated(params: {
       marketplace: "mp",
       sourceAgent: agent.sourceName,
       generatedName: agent.generatedName,
+      declaredName: `hello:${agent.sourceName}`,
       sourcePath: agentSourcePath,
       targetPath,
       sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -499,7 +501,7 @@ test("MREC-01 / D-MB-04: an all-success swap records the new version's declared 
     {},
     {
       mcpJson: { srv: { command: "${CLAUDE_PLUGIN_ROOT}/bin/server" } },
-      manifestServers: ["server.mcpb", { live: { type: "ws", url: "wss://mcp.example.com/ws" } }],
+      manifestServers: ["./server.mcpb", { live: { type: "ws", url: "wss://mcp.example.com/ws" } }],
     },
   );
   const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args, partial: true });
@@ -1927,6 +1929,7 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
@@ -2240,8 +2243,9 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
-        { name: "hello", source: "./", version: "2.0.0", skills: ["./skills/a", "../outside"] },
+        { name: "hello", source: "./", version: "2.0.0", skills: ["./skills/a", "./../outside"] },
       ],
     }),
   );
@@ -2259,14 +2263,14 @@ test("D-PG4-01: a swap to a root-source version that lists an escaping skills pa
   // assert
   assert.ok(outcome.partition === "updated");
   assert.deepStrictEqual(outcome.stagingWarnings, [
-    { kind: "discovery", message: "skills path escapes plugin directory: ../outside" },
+    { kind: "discovery", message: "skills path escapes plugin directory: ./../outside" },
   ]);
 });
 
 /**
  * PG-SEC-01: seeds an update to a version that leaves commands/ unread, ships
  * two agents that share a name, an agent `reader` with the given frontmatter
- * fields, and a workflow script that runs the agent type `hello:reader`.
+ * fields, and a workflow script that runs the agent type `tools:reader`.
  */
 async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   const marketplaceRoot = path.join(cwd, "mp-src");
@@ -2290,7 +2294,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   const pluginRoot = path.join(marketplaceRoot, "plugins", "hello");
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "hello", version: "2.0.0", commands: "./custom" }),
+    JSON.stringify({ name: "tools", version: "2.0.0", commands: "./custom" }),
   );
   await mkdir(path.join(pluginRoot, "custom"), { recursive: true });
   await writeFile(
@@ -2300,7 +2304,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
   await mkdir(path.join(pluginRoot, "workflows"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, "workflows", "scan.js"),
-    'export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "hello:reader" });\n',
+    'export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "tools:reader" });\n',
   );
   return { agentsDir: path.join(pluginRoot, "agents") };
 }
@@ -2308,7 +2312,7 @@ async function seedWorkflowAgentUpdate(cwd: string, readerFields: string) {
 function helperDuplicateWarning(agentsDir: string) {
   return {
     kind: "discovery",
-    message: `agent source "helper" at "${path.join(agentsDir, "second.md")}" duplicates generated name "pi-claude-marketplace-hello-helper" already produced by agent source "helper" at "${path.join(agentsDir, "first.md")}"; keeping first discovered source.`,
+    message: `agent source "helper" at "${path.join(agentsDir, "second.md")}" duplicates generated name "pi-claude-marketplace-tools-helper" already produced by agent source "helper" at "${path.join(agentsDir, "first.md")}"; keeping first discovered source.`,
   } as const;
 }
 
@@ -2339,7 +2343,7 @@ test("PG-SEC-01: a swap to a version whose workflow runs a tool-restricted agent
         SHADOWED_COMMANDS_WARNING,
         {
           kind: "discovery",
-          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
+          message: `workflow script "scan.js" in "workflows" runs agent type "tools:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
         },
         helperDuplicateWarning(agentsDir),
       ],
@@ -3915,7 +3919,7 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
   const cwd = await seedResourcesUpdate(t, NO_RESOURCES, { version: "2.0.0", hasSkill: false });
   await writeFile(
     path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "hello", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
+    JSON.stringify({ name: "tools", version: "2.0.0", hooks: INLINE_PRE_TOOL_USE }),
   );
   const runtime = createHooksRuntime();
   runtime.recordProjectTrust(cwd, true);
@@ -3938,6 +3942,8 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
     scope: "project",
     marketplace: "mp",
     plugin: "hello",
+    prefix: "hello",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
     hooksJsonPath: "old",
     cwd,
@@ -3956,6 +3962,13 @@ test("HSRC-05: a swap fills the routing cache from the staged copy of the hooks 
   await swapPluginUpdate(args, preflight, UPDATE_POLICY);
 
   // assert
+  assert.deepStrictEqual(
+    Array.from(runtime.parsedConfigEntries().values(), ({ prefix, installedAt }) => ({
+      prefix,
+      installedAt,
+    })),
+    [{ prefix: "tools", installedAt: "2026-01-01T00:00:00.000Z" }],
+  );
   assert.deepStrictEqual(before, ["hello"]);
   assert.deepStrictEqual(duringRead, [[]]);
   assert.deepStrictEqual(
@@ -3982,6 +3995,8 @@ test("HSRC-05: a swap to a version that declares no hooks drops the plugin's rou
     scope: "project",
     marketplace: "mp",
     plugin: "hello",
+    prefix: "hello",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(cwd, "mp-src", "plugins", "hello")),
     hooksJsonPath: stagedPath,
     cwd,
@@ -4314,6 +4329,7 @@ async function assertOrdinaryAgentRegenerated(
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
@@ -5002,3 +5018,171 @@ test("D-SI-02: an update whose new workflow name is taken after its intent mark 
     [{ reason: "rollback partial", phases: ["workflows", "mcp"] }],
   );
 });
+
+test("an agent name held by a disabled plugin stops a prefix change before the intent mark", async (t) => {
+  // arrange
+  const { options, pluginRoot, locations } = await seedLegacyAgentUpdate(t, false);
+  const state = await loadState(locations.extensionRoot);
+  const plugins = state.marketplaces.mp?.plugins;
+  assert.ok(plugins?.hello);
+  plugins.owner = {
+    ...plugins.hello,
+    enabled: false,
+    resources: {
+      ...plugins.hello.resources,
+      agents: ["pi-claude-marketplace-tools-hello-reviewer"],
+    },
+  };
+  await saveState(locations.extensionRoot, state);
+  await writeFile(
+    path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "2.0.0" }),
+  );
+  const before = await readFile(locations.stateJsonPath);
+  const prepared = await preparePluginUpdate({ ...options, policy: UPDATE_POLICY });
+  assert.ok(!("partition" in prepared));
+
+  // act
+  const swap = swapPluginUpdate(options, prepared, UPDATE_POLICY);
+
+  // assert
+  await assert.rejects(
+    swap,
+    /agent "pi-claude-marketplace-tools-hello-reviewer" already owned by disabled plugin "owner"/,
+  );
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+});
+
+test("a server name held by another plugin stops a prefix change before the intent mark", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "swap-name-conflict-");
+  const args = await seedMcpRecordUpdate(cwd, {}, { mcpJson: { srv: { command: "node" } } });
+  await writeFile(
+    path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "2.0.0" }),
+  );
+  const adapter = JSON.stringify({
+    mcpServers: {
+      plugin_tools_srv_: {
+        command: "node",
+        _piClaudeMarketplace: { plugin: "owner", marketplace: "mp" },
+      },
+    },
+  });
+  await mkdir(path.dirname(args.locations.mcpAdapterJsonPath), { recursive: true });
+  await writeFile(args.locations.mcpAdapterJsonPath, adapter);
+  const before = await readFile(args.locations.stateJsonPath);
+  const prepared = await preparePluginUpdate({ ...args, policy: UPDATE_POLICY, partial: true });
+  assert.ok(!("partition" in prepared));
+
+  // act
+  const swap = swapPluginUpdate(args, prepared, UPDATE_POLICY);
+
+  // assert
+  await assert.rejects(swap, /Refusing to stage MCP server "plugin_tools_srv_"/);
+  assert.deepStrictEqual(await readFile(args.locations.stateJsonPath), before);
+  assert.strictEqual(await readFile(args.locations.mcpAdapterJsonPath, "utf8"), adapter);
+});
+
+for (const [previous, name, blocked, expected] of [
+  [undefined, "tools", false, "tools"],
+  ["old", "tools", false, "tools"],
+  ["old", "hello", false, undefined],
+  ["old", "hello", true, "old"],
+] as const) {
+  test(
+    "updates the stored prefix from " +
+      (previous ?? "the entry name") +
+      " to " +
+      name +
+      " with the skill commit " +
+      (blocked ? "blocked" : "allowed"),
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "update-name-");
+      const args = await seedOptionsUpdate(cwd, {}, undefined);
+      const state = await loadState(args.locations.extensionRoot);
+      const record = state.marketplaces.mp?.plugins.hello;
+      assert.ok(record);
+      record.heldSha = "a".repeat(40);
+      if (previous !== undefined) {
+        record.manifestName = previous;
+      }
+
+      await saveState(args.locations.extensionRoot, state);
+      await writeFile(
+        path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name, version: "2.0.0" }),
+      );
+      if (blocked) {
+        await mkdir(args.locations.skillsTargetDir, { recursive: true });
+        await writeFile(
+          path.join(args.locations.skillsTargetDir, "hello-tool"),
+          "old-resource-tree",
+        );
+      }
+
+      const preflight = await preparePluginUpdate({ policy: UPDATE_POLICY, ...args });
+      assert.ok(!("partition" in preflight));
+
+      // act
+      const outcome = await swapPluginUpdate(args, preflight, UPDATE_POLICY);
+
+      // assert
+      assert.strictEqual(outcome.partition, blocked ? "failed" : "updated");
+      if (outcome.partition === "updated") {
+        assert.deepStrictEqual(outcome.componentNames, { from: previous ?? "hello", to: name });
+      }
+
+      const updated = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins
+        .hello;
+      assert.ok(updated);
+      assert.strictEqual(updated.heldSha, blocked ? "a".repeat(40) : undefined);
+      assert.strictEqual(updated.manifestName, expected);
+      assert.strictEqual(Object.hasOwn(updated, "manifestName"), expected !== undefined);
+    },
+  );
+}
+
+for (const [command, policy] of [
+  ["update", UPDATE_POLICY],
+  ["reinstall", SAME_REVISION_POLICY],
+] as const) {
+  test(`${command} keeps a legacy server disabled under the new manifest key`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "swap-mcp-prefix-");
+    const args = await seedMcpRecordUpdate(cwd, {}, { mcpJson: { srv: { command: "node" } } });
+    await writeFile(
+      path.join(cwd, "mp-src", "plugins", "hello", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", version: "2.0.0" }),
+    );
+    await mkdir(path.dirname(args.locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      args.locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          plugin_hello_srv_: {
+            command: "node",
+            disabled: true,
+            _piClaudeMarketplace: { plugin: "hello", marketplace: "mp" },
+          },
+        },
+      }),
+    );
+    const preflight = await preparePluginUpdate({ policy, ...args, partial: true });
+    assert.ok(!("partition" in preflight));
+
+    // act
+    const outcome = await swapPluginUpdate(args, preflight, policy);
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    const record = (await loadState(args.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    assert.deepStrictEqual(record?.resources.mcpServers, ["srv"]);
+    const doc = JSON.parse(await readFile(args.locations.mcpAdapterJsonPath, "utf8")) as {
+      mcpServers: object;
+    };
+    assert.partialDeepStrictEqual(doc.mcpServers, { plugin_tools_srv_: { disabled: true } });
+    assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
+  });
+}

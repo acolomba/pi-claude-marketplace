@@ -37,7 +37,7 @@ export interface ReadSkillPreloadsInput {
   readonly discovered: readonly DiscoveredAgent[];
   readonly knownSkills: readonly string[];
   readonly skillSources?: readonly AgentSkillSource[] | undefined;
-  readonly pluginName: string;
+  readonly prefix: string;
   readonly pluginRoot: string;
   readonly pluginDataDir: string;
   /** SUB-02: present only for a project-scope install. */
@@ -57,7 +57,7 @@ export async function readSkillPreloads(
     input.discovered.flatMap((agent) =>
       preloadedSkillNames(
         agent.raw.skills,
-        input.pluginName,
+        input.prefix,
         input.knownSkills,
         input.referenceNames.skillsByFolderName,
       ),
@@ -94,7 +94,7 @@ function skillPreload(
     return { kind: "skip", reason: "no-description" };
   }
 
-  const rewritten = rewriteMarkdownReferences(body.trim(), input.pluginName, input.referenceNames);
+  const rewritten = rewriteMarkdownReferences(body.trim(), input.prefix, input.referenceNames);
   const substituted = substituteClaudeVars(rewritten, {
     pluginRoot: input.pluginRoot,
     pluginData: input.pluginDataDir,

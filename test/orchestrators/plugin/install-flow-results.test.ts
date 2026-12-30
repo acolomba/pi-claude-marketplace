@@ -23,11 +23,12 @@ import {
   movedRows,
   promoteDependencyRecord,
   promotedRowOutcome,
+  optionalDependenciesMember,
   reportCaughtInstallOptions,
   reportInstallOptions,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
-  writeReEnabledCascadeMemberConfigEntries,
+  writeTurnedOnConfigEntries,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -58,6 +59,7 @@ import type {
   InstallFailureCapture,
   InstallLedgerSummary,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
+import type { OptionalDependencyRows } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/optional-dependencies.ts";
 import type { MovedDependency } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ScopeConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -68,6 +70,15 @@ import type {
 import type { SoftDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+
+const NO_OPTIONAL: OptionalDependencyRows = {
+  declined: [],
+  declinedKeys: [],
+  rows: [],
+  postCommitWarnings: [],
+  mcpConfigNotices: [],
+  stagingDiagnostics: [],
+};
 
 const EMPTY_RESOURCES: PluginInstallRecord["resources"] = {
   agents: [],
@@ -112,7 +123,11 @@ function stateWith(record: PluginInstallRecord, sourceRoot = "/market"): Extensi
         addedFromCwd: "/workspace",
         manifestPath: path.join(sourceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: sourceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: { app: record },
       },
     },
@@ -410,6 +425,7 @@ describe("row outcomes", () => {
 
       // act
       const outcome = promotedRowOutcome({
+        optional: { ...NO_OPTIONAL, postCommitWarnings: ["helper warning"] },
         ctx,
         run,
         marketplace: "mp",
@@ -422,6 +438,7 @@ describe("row outcomes", () => {
           declaresWorkflows: true,
           userConfig: undefined,
           materialized,
+          ...(resourcesChanged && { componentNames: { from: "old", to: "app" } }),
           mcpConfigNotices: [],
         },
         orchestrated,
@@ -433,12 +450,20 @@ describe("row outcomes", () => {
         status: "installed",
         version: "1.2.3",
         resourcesChanged,
+        ...(resourcesChanged && { componentNames: { from: "old", to: "app" } }),
         declaresAgents: true,
         declaresMcp: false,
         declaresWorkflows: true,
         promoted: true,
+        postCommitWarnings: ["helper warning"],
       });
       assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
+      if (resourcesChanged) {
+        assert.strictEqual(
+          notifications[0]?.message.split("\n")[2],
+          "    component names: old: → app:",
+        );
+      }
     });
   }
 
@@ -464,6 +489,7 @@ describe("row outcomes", () => {
       },
       orchestrated: false,
       options: { details: { advisories: ["One line.", "Another line."] }, notices: [] },
+      optional: NO_OPTIONAL,
     });
 
     // assert
@@ -499,6 +525,7 @@ describe("row outcomes", () => {
       },
       orchestrated: false,
       options: { ...NO_OPTIONS, reason: "lock held" },
+      optional: NO_OPTIONAL,
     });
 
     // assert
@@ -1492,6 +1519,7 @@ describe("promotion", () => {
       enabled: false,
       resolvedVersion: "1.2.3",
     });
+    record.manifestName = "old";
     const marketplaceRoot = path.join(cwd, "market");
     record.resolvedSource = path.join(marketplaceRoot, "plugins", "app");
     const marketplace = await seedMarketplaceRecord({
@@ -1548,8 +1576,9 @@ describe("promotion", () => {
       })),
       [{ key: "app@mp", userConfig, hasStagedHooks: false }],
     );
+    assert.strictEqual(promotion?.version, "1.2.3");
+    assert.deepStrictEqual(promotion?.componentNames, { from: "old", to: "app" });
     assert.deepStrictEqual(promotion?.userConfig, userConfig);
-    assert.strictEqual(promotion.version, "1.2.3");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
   });
 
@@ -2114,30 +2143,55 @@ describe("declaration policy", () => {
     assert.deepStrictEqual(outcomes, [undefined, undefined, undefined, undefined, undefined]);
   });
 
-  test("rewrites only re-enabled member declarations", async (t) => {
-    // arrange
-    const { locations } = await tempLocations(t, "install-results-reenabled-");
-    await mkdir(path.dirname(locations.baseConfigJsonPath), { recursive: true });
-    await writeFile(
-      locations.baseConfigJsonPath,
-      JSON.stringify({
+  for (const mode of ["update", "named", "stamped", "local"] as const) {
+    test(`turns on new and re-enabled dependencies and respects the root declaration (${mode})`, async (t) => {
+      // arrange
+      const { locations } = await tempLocations(t, "install-turned-on-");
+      await mkdir(locations.scopeRoot, { recursive: true });
+      const off = { enabled: false };
+      const on = { enabled: true };
+      const before = {
         schemaVersion: 1,
-        plugins: { "dep@mp": { enabled: false }, "kept@mp": { enabled: false } },
-      }),
-    );
+        plugins: { "dep@mp": off, "new@mp": off, "root@mp": off, "unrelated@mp": off },
+      };
+      await writeFile(locations.baseConfigJsonPath, JSON.stringify(before));
+      await writeFile(locations.localConfigJsonPath, JSON.stringify(before));
+      const root =
+        mode === "update"
+          ? undefined
+          : { key: "root@mp", stampDisabled: mode === "stamped", targetIsLocal: mode === "local" };
 
-    // act
-    await writeReEnabledCascadeMemberConfigEntries(locations, [
-      cascadeMember({ reEnabledFromRecord: true }),
-      cascadeMember({ key: "kept@mp", name: "kept", reEnabledFromRecord: false }),
-    ]);
+      // act
+      await writeTurnedOnConfigEntries(
+        locations,
+        [
+          cascadeMember({ reEnabledFromRecord: true }),
+          cascadeMember({ key: "new@mp", name: "new", reEnabledFromRecord: false }),
+          ...(root ? [cascadeMember({ key: root.key, name: "root" })] : []),
+        ],
+        root,
+      );
 
-    // assert
-    assert.deepStrictEqual(JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")), {
-      schemaVersion: 1,
-      plugins: { "dep@mp": { enabled: true }, "kept@mp": { enabled: false } },
+      // assert
+      const expected = {
+        schemaVersion: 1,
+        plugins: {
+          "dep@mp": on,
+          "new@mp": on,
+          "root@mp": mode === "named" ? on : off,
+          "unrelated@mp": off,
+        },
+      };
+      assert.deepStrictEqual(
+        JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")),
+        expected,
+      );
+      assert.deepStrictEqual(
+        JSON.parse(await readFile(locations.localConfigJsonPath, "utf8")),
+        expected,
+      );
     });
-  });
+  }
 });
 
 describe("caught failures", () => {
@@ -2405,6 +2459,7 @@ describe("D-SG-22: clone notes on the install's rows", () => {
 
     // act
     promotedRowOutcome({
+      optional: NO_OPTIONAL,
       ctx,
       run,
       marketplace: "mp",
@@ -2619,6 +2674,7 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
 
     // act
     promotedRowOutcome({
+      optional: NO_OPTIONAL,
       ctx,
       run,
       marketplace: "mp",
@@ -2649,4 +2705,49 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
       "  Cloning via HTTPS: https://github.com/acme/tools.git",
     ]);
   });
+});
+
+test("an import receives a nested decline without repeating it on the root row", () => {
+  // arrange
+  const optional = { ...NO_OPTIONAL, declinedKeys: ["extra@mp"] };
+
+  // act
+  const facts = optionalDependenciesMember(optional);
+
+  // assert
+  assert.deepStrictEqual(facts, { leftOutKeys: ["extra@mp"] });
+});
+
+test("an orchestrated install carries optional rows and the note of a declined plugin", () => {
+  // arrange
+  const rows = [
+    { name: "kit@mp", status: "installed", dependencies: [], severity: "info", needsReload: true },
+  ] as const;
+
+  // act
+  const facts = optionalDependenciesMember({
+    ...NO_OPTIONAL,
+    rows,
+    declined: [{ key: "lib@mp", declarer: "app@mp" }],
+    declinedKeys: ["lib@mp"],
+  });
+
+  // assert
+  assert.deepStrictEqual(facts, {
+    optionalRows: rows,
+    leftOutKeys: ["lib@mp"],
+    leftOut:
+      "left out: lib@mp, uninstalled or turned off earlier; install it by name to get it back",
+  });
+});
+
+test("an orchestrated install carries the optional-read warning on its parent", () => {
+  // arrange
+  const optional = { ...NO_OPTIONAL, warning: "Optional dependencies could not be checked." };
+
+  // act
+  const outcome = optionalDependenciesMember(optional);
+
+  // assert
+  assert.deepStrictEqual(outcome, { leftOut: "Optional dependencies could not be checked." });
 });

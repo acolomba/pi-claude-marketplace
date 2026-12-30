@@ -76,7 +76,11 @@ async function marketplaceFixture(t: TestContext): Promise<MarketplaceFixture> {
     addedFromCwd: environment.cwd,
     manifestPath,
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: { p1: record },
   });
   return {
@@ -329,7 +333,11 @@ test("UF-1: the degrade baseline reader reads a git record from the clone its lo
       addedFromCwd: environment.cwd,
       manifestPath,
       marketplaceRoot,
-      lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [],
+      }),
       plugins: { p1: record },
     },
     "p1",

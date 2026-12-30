@@ -48,6 +48,7 @@
 import { randomUUID } from "node:crypto";
 
 import { makeLocationsResolver } from "../orchestrators/edge-deps.ts";
+import { watchHookNames, type HookNameReader } from "../orchestrators/plugin/hook-names.ts";
 import { createReinstallOperation } from "../orchestrators/plugin/operations.ts";
 import { createNodeReinstallPlugins } from "../orchestrators/plugin/reinstall-flow.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -177,7 +178,7 @@ function routeThroughGates(
 export function registerClaudePluginCommand(
   pi: ExtensionAPI,
   deps: EdgeDeps,
-  hooksRouting: InstallHooksRouting,
+  hooksRouting: InstallHooksRouting & HookNameReader,
   updatePlugins: UpdatePluginsFn,
   options: {
     readonly createInvocationId?: () => string;
@@ -196,7 +197,7 @@ export function registerClaudePluginCommand(
   const uninstall = makeUninstallHandler(hooksRouting, deps.completionCache);
   const prune = makePruneHandler(hooksRouting, deps.completionCache);
   const pluginInfo = makePluginInfoHandler(deps.mcpStatus);
-  const enable = makeEnableDisableHandler(true, hooksRouting);
+  const enable = makeEnableDisableHandler(true, hooksRouting, deps.completionCache);
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const list = makeListHandler(deps.completionCache);
   const browse = makeBrowseHandler(
@@ -262,7 +263,14 @@ export function registerClaudePluginCommand(
           ctx,
           route.commandId,
           (run) => routeThroughGates(route, handlers, ctx, run),
-          { createInvocationId, createRecoveryId, openRun: openNotificationRun },
+          {
+            createInvocationId,
+            createRecoveryId,
+            openRun: (...args) => ({
+              ...openNotificationRun(...args),
+              noteRows: watchHookNames(hooksRouting),
+            }),
+          },
         ),
       ).then(() => reloadWhenRequested(reloadRequests, ctx));
     },

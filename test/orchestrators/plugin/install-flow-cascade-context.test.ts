@@ -91,7 +91,11 @@ async function seedCatalogRecord(
   catalog: Record<string, unknown>,
 ): Promise<MarketplaceRecord> {
   const record = await seedMarketplaceRecord({ cwd, marketplace, plugins: {}, scope: "project" });
-  const manifestText = JSON.stringify({ name: marketplace, ...catalog });
+  const manifestText = JSON.stringify({
+    name: marketplace,
+    owner: { name: "fixtures" },
+    ...catalog,
+  });
   await writeFile(record.manifestPath, manifestText);
   return { ...record, lastSuccessfulManifest: manifestText };
 }
@@ -409,7 +413,11 @@ test("collects each installed plugin key", () => {
         addedFromCwd: "/project",
         manifestPath: "/project/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/project/mp",
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           app: {
             version: "1.0.0",
@@ -744,8 +752,12 @@ test("builds a dependency member's ledger options from its pin and directory ran
 
   // act
   const options = optionsFor(pinned);
+  const other = optionsFor(member({}));
 
   // assert
+  assert.notEqual(options.cloneProbe, probeInstallClone);
+  assert.equal(other.cloneProbe, options.cloneProbe);
+  assert.equal(other.sourcePinOverride, undefined);
   assert.deepStrictEqual(options, {
     ctx,
     run,
@@ -759,7 +771,7 @@ test("builds a dependency member's ledger options from its pin and directory ran
     provenance: "dependency",
     consentView: "none",
     cloneCandidates,
-    cloneProbe: probeInstallClone,
+    cloneProbe: options.cloneProbe,
     removalOps: REMOVAL_OPS,
     env: {},
     marketplaceAdd: adds.marketplaceAdd,

@@ -1,5 +1,6 @@
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
   requireInstallable,
   requirePartialInstallable,
@@ -26,6 +27,7 @@ import {
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { narrowResolverNotes, narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
+import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import {
   withExistingScopeLock,
   withLockedStateTransaction,
@@ -48,9 +50,11 @@ import {
   resolvePluginPin,
 } from "./clone-cache.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
+import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
+  carriesPrefix,
   isRecordedCandidate,
   isSameRevision,
   resolvePluginVersion,
@@ -657,9 +661,16 @@ function candidateFailure(
   if (error instanceof PluginShapeError && error.shape.kind === "no-longer-installable") {
     // The reason carries a missing directory; the note embeds the absolute
     // path, so no cause rides along.
-    return narrowResolverNotes(error.shape.reasons).includes("source missing")
+    const reasons = narrowResolverNotes(error.shape.reasons);
+    const reason = reasons.includes("unparseable") ? "unparseable" : "no longer installable";
+    return reasons.includes("source missing")
       ? failedCandidate(options, notes, ["source missing"])
-      : skippedCandidate(options, notes, ["no longer installable"]);
+      : {
+          ...skippedCandidate(options, notes, [reason]),
+          ...(error.shape.refusal !== undefined && {
+            refusal: redactAbsolutePaths(error.shape.refusal),
+          }),
+        };
   }
 
   return failedCandidate(options, notes, [], cause);
@@ -729,7 +740,7 @@ interface StaticPreflightRowBase {
  */
 type StaticPreflightRowOptions =
   | (StaticPreflightRowBase & { readonly partition: "failed"; readonly fromVersion?: never })
-  | (StaticPreflightRowBase & { readonly partition: "skipped" });
+  | (StaticPreflightRowBase & { readonly partition: "skipped"; readonly catalogNote?: string });
 
 function staticPreflightRow(
   options: StaticPreflightRowOptions,
@@ -749,6 +760,7 @@ function staticPreflightRow(
   return {
     partition: "skipped",
     name: options.plugin,
+    ...(options.catalogNote !== undefined && { catalogNote: options.catalogNote }),
     ...(options.fromVersion !== undefined && { fromVersion: options.fromVersion }),
     notes: [...options.notes],
     reasons: [options.reason],
@@ -779,14 +791,14 @@ async function triageUpdateMembership(
     });
   }
 
-  const lookup = lookupDeclaredPlugin(
-    await loadMarketplaceManifest(marketplace.manifestPath),
-    plugin,
-  );
+  const document = await loadMarketplaceManifestDocument(marketplace.manifestPath);
+  const lookup = lookupDeclaredPlugin(document.manifest, plugin);
   if (lookup.kind === "absent") {
+    const catalogNote = catalogFateNote(catalogFate(document, plugin), marketplace.name);
     return staticPreflightRow({
       partition: "skipped",
       plugin,
+      ...(catalogNote !== undefined && { catalogNote }),
       notes: ["not in manifest"],
       reason: "not in manifest",
       fromVersion: record.version,
@@ -922,6 +934,7 @@ async function refreshDisabledRecord(
         );
       }
 
+      delete record.heldSha;
       record.version = preflight.toVersion;
       record.resolvedSource = preflight.installable.pluginRoot;
       // WR-01: a re-resolution that produced no pin (a `path` source with no
@@ -1101,12 +1114,14 @@ function postFetchGuard(
  * the commit its catalog lists is the one the record holds, with no fetch and
  * before its post-fetch range check (`updatePluginOp`), so a dependent's range
  * its version falls outside does not hold it. Its row names no range.
+ * An enabled copy with a new prefix still needs a swap at this commit.
  * `reinstall` re-materializes the recorded revision, so it reads no shortcut.
  */
-function unchangedDirectoryPin(
+async function unchangedDirectoryPin(
   options: PreparePluginUpdateOptions,
+  marketplaceRoot: string,
   triaged: { readonly record: PluginStateRecord; readonly entry: PluginEntry },
-): PluginUpdateUnchangedOutcome | undefined {
+): Promise<PluginUpdateUnchangedOutcome | undefined> {
   const { record } = triaged;
   if (
     !options.policy.skipSameRevision ||
@@ -1117,6 +1132,18 @@ function unchangedDirectoryPin(
     )
   ) {
     return undefined;
+  }
+
+  if (!isRecordedButDisabled(record)) {
+    const manifestName = await readInstalledCopyName(
+      installedCopyReadOptions(record, {
+        marketplaceRoot,
+        pluginClonesDir: options.locations.pluginClonesDir,
+      }),
+    );
+    if (manifestName !== undefined && !carriesPrefix(record, options.plugin, { manifestName })) {
+      return undefined;
+    }
   }
 
   return {
@@ -1196,6 +1223,94 @@ function selectConstraintGate(
   return options.policy.searchReleaseTags ? evaluateUpdateConstraint : evaluateCatalogConstraint;
 }
 
+function heldCommitOf(
+  options: PreparePluginUpdateOptions,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): string | undefined {
+  const { resolvedSha } = revision;
+  return options.policy.skipSameRevision &&
+    resolvedSha !== undefined &&
+    resolvedSha !== record.resolvedSha &&
+    isSameRevision(record, revision.toVersion, resolvedSha, {
+      resolvedVersion: revision.resolvedVersion,
+      searched: options.policy.searchReleaseTags,
+    }) &&
+    (isRecordedButDisabled(record) || carriesPrefix(record, options.plugin, candidate))
+    ? resolvedSha
+    : undefined;
+}
+
+async function settleHeldCommit(
+  options: PreparePluginUpdateOptions,
+  compared: PluginStateRecord,
+  entry: PluginEntry,
+  heldSha: string,
+): Promise<void> {
+  if (options.judgeOnly === true) {
+    return;
+  }
+
+  const source = parseEntrySource(entry.source);
+  if ("sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
+    try {
+      await withLockedStateTransaction(
+        options.locations,
+        async (transaction) => {
+          const record = ownValue(
+            ownValue(transaction.state.marketplaces, options.marketplace)?.plugins,
+            options.plugin,
+          );
+          if (
+            record?.version === compared.version &&
+            record.resolvedSha === compared.resolvedSha &&
+            record.heldSha !== heldSha
+          ) {
+            record.heldSha = heldSha;
+            await transaction.save();
+          }
+        },
+        options.stateTransaction,
+      );
+    } catch (err) {
+      // The next offline plan can offer this pin again.
+      hookDebugLog(
+        `settleHeldCommit: could not remember the pin for ${options.plugin}: ${errorMessage(err)}`,
+      );
+    }
+  }
+
+  try {
+    await options.cleanupClones(options.locations);
+  } catch (err) {
+    hookDebugLog(
+      `settleHeldCommit: clone cleanup failed for ${options.plugin}: ${errorMessage(err)}`,
+    );
+  }
+}
+
+async function canSkipCandidate(
+  options: PreparePluginUpdateOptions,
+  entry: PluginEntry,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): Promise<boolean> {
+  const heldSha = heldCommitOf(options, record, candidate, revision);
+  if (heldSha !== undefined) {
+    await settleHeldCommit(options, record, entry, heldSha);
+    return true;
+  }
+
+  return (
+    options.policy.skipSameRevision &&
+    !isRecordedButDisabled(record) &&
+    isRecordedCandidate(record, revision) &&
+    carriesPrefix(record, options.plugin, candidate)
+  );
+}
+
 /** Resolves, validates, and classifies one plugin before any staged replacement. */
 export async function preparePluginUpdate(
   options: PreparePluginUpdateOptions,
@@ -1243,7 +1358,7 @@ export async function preparePluginUpdate(
     );
   }
 
-  const listedAtRecord = unchangedDirectoryPin(options, triaged);
+  const listedAtRecord = await unchangedDirectoryPin(options, marketplace.marketplaceRoot, triaged);
   if (listedAtRecord !== undefined) {
     return listedAtRecord;
   }
@@ -1301,17 +1416,14 @@ export async function preparePluginUpdate(
     return stageTwoHold;
   }
 
-  if (
-    options.policy.skipSameRevision &&
-    !isRecordedButDisabled(triaged.record) &&
-    isRecordedCandidate(triaged.record, {
-      toVersion,
-      resolvedSha,
-      pluginRoot: candidate.pluginRoot,
-      resolvedVersion: pin?.version,
-      searchedReleaseTags: options.policy.searchReleaseTags,
-    })
-  ) {
+  const revision = {
+    toVersion,
+    resolvedSha,
+    pluginRoot: candidate.pluginRoot,
+    resolvedVersion: pin?.version,
+    searchedReleaseTags: options.policy.searchReleaseTags,
+  };
+  if (await canSkipCandidate(options, triaged.entry, triaged.record, candidate, revision)) {
     return {
       partition: "unchanged",
       name: options.plugin,

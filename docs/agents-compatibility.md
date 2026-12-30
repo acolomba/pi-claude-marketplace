@@ -1,10 +1,16 @@
 # Agent compatibility
 
-This page compares how Claude Code and this extension run an agent of a plugin. It covers `model`, which says [on which model an agent runs](#model), `memory`, which lets an agent keep notes from one run to the next, the plugin options that you saved, two entries of `disallowedTools` that work on more than one tool, and seven settings that have no effect in Pi: `memory: local`, `maxTurns`, `isolation: worktree`, `omitClaudeMd`, `autoCompactWindow`, `experimental.cacheTtl` and `color`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
+This page compares how Claude Code and this extension run an agent of a plugin. It covers [the agent's name](#name), `model`, which says [on which model an agent runs](#model), `memory`, which lets an agent keep notes from one run to the next, the plugin options that you saved, two entries of `disallowedTools` that work on more than one tool, and seven settings that have no effect in Pi: `memory: local`, `maxTurns`, `isolation: worktree`, `omitClaudeMd`, `autoCompactWindow`, `experimental.cacheTtl` and `color`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
 The Claude Code column reflects its published [subagents](https://code.claude.com/docs/en/sub-agents) reference and runs of Claude Code 2.1.348 and 2.1.357. The Pi column reflects runs with pi-subagents 0.89.2 and the behavior that the scenarios in [`features/agent/`](../features/agent/invocation.feature) prove. Plugin agents need pi-subagents 0.91.0 or later. A note names its decision ID, such as `D-RG15-01`. A note that describes a difference from Claude Code also names its reason: a project decision, or a row of the [parity ledger](parity/README.md) that is not built or not decided yet. The ledger holds each capability of Claude Code under an id, such as `frontmatter.agent.memory`.
+
+## Name
+
+As in Claude Code, pi-subagents knows a plugin agent as `<plugin>:<agent>`. The plugin name comes from `name` in `plugin.json` (D-CPL5-01). See [Name mapping](skills-commands-compatibility.md#name-mapping).
+
+For settings such as `subagents.agentOverrides`, use that name or the file name without `.md`, `pi-claude-marketplace-<plugin>-<agent>`. If the name contains a comma, use only `<plugin>:<agent>`. The pi-subagents extension reads commas as separators between aliases.
 
 ## Model
 
@@ -128,6 +134,8 @@ The model that the author chose can cost more or less than the one before.
 pi-subagents puts the notes into the agent's prompt at each start. The agent adds to them with its own tools. The agents of a plugin that an earlier release installed get their memory when the plugin is staged again. See [Plugins that an earlier release installed](hooks-compatibility.md#plugins-that-an-earlier-release-installed).
 
 ### Where the notes are
+
+The folder follows the agent's name. If the plugin name changes, the agent starts with no notes. The old folder stays in place. To keep the notes, rename that folder to match the new name.
 
 | `memory`  | File                                                                                     |
 | --------- | ---------------------------------------------------------------------------------------- |

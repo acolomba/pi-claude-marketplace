@@ -25,7 +25,10 @@ import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/
 import { CauseListError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
-import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
+import type {
+  MarketplaceManifest,
+  MarketplaceManifestDocument,
+} from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import type {
   SavedPluginOptions,
   SavedSecrets,
@@ -77,7 +80,7 @@ function marketplaceRecord(
     plugins: Object.fromEntries(
       plugins.map((plugin) => [plugin, pluginRecord(!disabled.includes(plugin))]),
     ),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   };
 }
 
@@ -89,18 +92,23 @@ function stateOf(...marketplaces: readonly MarketplaceRecord[]): ExtensionState 
 }
 
 function manifestListing(name: string, plugins: readonly string[]): MarketplaceManifest {
-  return { name, plugins: plugins.map((plugin) => ({ name: plugin, source: `./${plugin}` })) };
+  return {
+    name,
+    owner: { name: "fixtures" },
+    plugins: plugins.map((plugin) => ({ name: plugin, source: `./${plugin}` })),
+  };
 }
 
 /** One manifest per recorded `manifestPath`; an unnamed path fails to load. */
 function manifestLoader(
   answers: Readonly<Record<string, MarketplaceManifest>>,
-): (manifestPath: string) => Promise<MarketplaceManifest> {
+  leftOutEntries = 0,
+): (manifestPath: string) => Promise<MarketplaceManifestDocument> {
   return (manifestPath) => {
     const answer = answers[manifestPath];
     return answer === undefined
       ? Promise.reject(new Error(`cannot load ${manifestPath}`))
-      : Promise.resolve(answer);
+      : Promise.resolve({ manifest: answer, comparisonJson: "", leftOutEntries });
   };
 }
 
@@ -233,6 +241,79 @@ describe("reportRefusedMarketplaces", () => {
 });
 
 describe("reportDelistedPlugins", () => {
+  for (const [target, note] of [
+    ["new", 'Renamed to "new"'],
+    [null, "Removed"],
+  ] as const) {
+    test(`the warning names the holder when the catalog says ${note}`, async () => {
+      // arrange
+      const tools = marketplaceRecord("tools", ["gone", "lib"]);
+      const outcomes: PerEntryOutcome[] = [];
+      const change = {
+        marketplace: "tools",
+        from: "gone",
+        installed: true,
+        reasons: ["removed from marketplace"],
+      } as const;
+
+      // act
+      await reportDelistedPlugins(
+        "project",
+        {
+          state: stateOf(tools),
+          catalogChanges: [change, { ...change, from: "lib", neededBy: "app@tools" }],
+        },
+        outcomes,
+        manifestLoader({
+          [tools.manifestPath]: {
+            ...manifestListing("tools", ["new"]),
+            renames: { lib: target, gone: null },
+          },
+        }),
+      );
+
+      // assert
+      const action = target ? note + " in" : note + " from";
+      assert.deepEqual(outcomes, [
+        {
+          ...delistedRow("tools", "lib"),
+          cause: new Error(
+            `${action} the "tools" marketplace. "app@tools" still needs "lib", so it stays`,
+          ),
+        },
+      ]);
+    });
+  }
+
+  for (const [renames, leftOutEntries, expected] of [
+    [{ app: "new" }, 0, 'Renamed to "new" in the "tools" marketplace'],
+    [{ app: null }, 0, 'Removed from the "tools" marketplace'],
+    [{}, 0, 'Removed from the "tools" marketplace'],
+    [{}, 1, 'Plugin "app" not found in marketplace "tools"'],
+  ] as const) {
+    test(`warns for ${JSON.stringify(renames)} with ${leftOutEntries} omissions`, async () => {
+      // arrange
+      const tools = marketplaceRecord("tools", ["app"]);
+      const outcomes: PerEntryOutcome[] = [];
+      const load = manifestLoader(
+        {
+          [tools.manifestPath]: {
+            ...manifestListing("tools", ["new"]),
+            renames,
+            forceRemoveDeletedPlugins: true,
+          },
+        },
+        leftOutEntries,
+      );
+
+      // act
+      await reportDelistedPlugins("project", { state: stateOf(tools) }, outcomes, load);
+
+      // assert
+      assert.deepEqual(outcomes, [{ ...delistedRow("tools", "app"), cause: new Error(expected) }]);
+    });
+  }
+
   test("REC-05 / DLS-01: every enabled record its loaded manifest does not list gets a not-in-manifest warning", async () => {
     // arrange
     const tools = marketplaceRecord("tools", ["app", "lib", "paused"], ["paused"]);
@@ -242,7 +323,7 @@ describe("reportDelistedPlugins", () => {
     // act
     await reportDelistedPlugins(
       "project",
-      stateOf(tools, kit),
+      { state: stateOf(tools, kit) },
       outcomes,
       manifestLoader({
         [tools.manifestPath]: manifestListing("tools", ["lib"]),
@@ -260,7 +341,7 @@ describe("reportDelistedPlugins", () => {
     const outcomes: PerEntryOutcome[] = [];
 
     // act
-    await reportDelistedPlugins("project", stateOf(tools), outcomes, manifestLoader({}));
+    await reportDelistedPlugins("project", { state: stateOf(tools) }, outcomes, manifestLoader({}));
 
     // assert
     assert.deepStrictEqual(outcomes, []);
@@ -282,7 +363,7 @@ describe("reportDelistedPlugins", () => {
     // act
     await reportDelistedPlugins(
       "project",
-      stateOf(tools),
+      { state: stateOf(tools) },
       outcomes,
       manifestLoader({ [tools.manifestPath]: manifestListing("tools", []) }),
     );
@@ -313,7 +394,7 @@ describe("reportDelistedPlugins", () => {
     // act
     await reportDelistedPlugins(
       "project",
-      stateOf(tools),
+      { state: stateOf(tools) },
       outcomes,
       manifestLoader({ [tools.manifestPath]: manifestListing("tools", []) }),
     );
@@ -327,7 +408,7 @@ describe("reportDelistedPlugins", () => {
     const outcomes: PerEntryOutcome[] = [];
 
     // act
-    await reportDelistedPlugins("project", undefined, outcomes, manifestLoader({}));
+    await reportDelistedPlugins("project", {}, outcomes, manifestLoader({}));
 
     // assert
     assert.deepStrictEqual(outcomes, []);
@@ -350,7 +431,7 @@ describe("reportDelistedPlugins", () => {
     const outcomes: PerEntryOutcome[] = [];
 
     // act
-    await reportDelistedPlugins("project", stateOf(tools), outcomes);
+    await reportDelistedPlugins("project", { state: stateOf(tools) }, outcomes);
 
     // assert
     assert.deepStrictEqual(outcomes, [delistedRow("tools", "app")]);

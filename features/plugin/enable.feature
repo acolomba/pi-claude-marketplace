@@ -11,6 +11,26 @@ Feature: Plugin enable
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
 
+  Scenario: Enabling a plugin moves its components to a new plugin.json name
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin enable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version | component names from | component names to |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   | demo                 | tools              |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
+
   Scenario: Enabling without --local a plugin disabled with --local fails as plugin in local layer only
     Given the user has run "/claude:plugin install demo@fixtures --scope project --local"
     Given the user has run "/claude:plugin disable demo@fixtures --scope project --local"
@@ -194,7 +214,7 @@ Feature: Plugin enable
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
 
-  Scenario: Enabling a disabled plugin whose plugin.json now names an absolute hooks path shows only the last segment of the path
+  Scenario: Enabling a disabled plugin whose plugin.json now names an absolute hooks path names the field and not the path
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has run "/claude:plugin disable demo@fixtures --scope project"
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -208,8 +228,8 @@ Feature: Plugin enable
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                           | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | Plugin "demo" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks) | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | Plugin "demo" is not installable: malformed plugin.json: hooks: must start with "./" | false           |       |                  |
 
   Scenario: Enabling an enabled plugin is skipped as already enabled
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
@@ -535,3 +555,49 @@ Feature: Plugin enable
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        |
       | app@tools |
+
+  Scenario: Enabling a disabled plugin whose plugin.json names a path with a line break shows the cause on one line
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "skills": "./../x\n● fake" }
+      """
+    When the user runs "/claude:plugin enable demo@fixtures --scope project" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Error: A plugin operation has failed.
+
+      ● fixtures [project]
+        ⊘ demo v1.0.0 (failed)
+          cause: Plugin "demo" is not installable: component path for "skills" escapes plugin root: "./../x\u{A}● fake"
+      """
+
+  Scenario: Enabling the plugin that was installed first names the plugin whose hooks stop
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    Given the user has run "/claude:plugin install audit@shared --scope project", which did not fail
+    When the user runs "/claude:plugin enable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version | cause chain                                                                                                                       | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   | the hooks of audit@shared [project] no longer run: "demo" is also the name of this plugin, and one plugin per name runs its hooks | false           |       |                  |

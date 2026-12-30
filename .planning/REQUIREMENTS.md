@@ -83,7 +83,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHRN-03**: A hook on a tool that Pi does not have does not make the plugin partial, as in Claude Code (amends D-CF5-19). Rows: MA-30.
 - [ ] **PHRN-04**: One malformed hook source or entry leaves the others working, with the exceptions that Claude Code makes. A hooks file with no `hooks` key is refused as Claude Code refuses it. Rows: SRC-11, SRC-12, SRC-13.
 - [ ] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.
-- [ ] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run, as in Claude Code. Rows: SRC-16.
+- [x] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run. Startup warns once when a conflict appears or changes (D-CPL5-04). Rows: SRC-16.
 - [ ] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.
 - [ ] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. On each system, `bash` and `powershell` start the shell that Claude Code starts. Rows: HF-12 to HF-15.
 - [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13, FM-02.
@@ -126,13 +126,13 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Manifest and catalog (PMNF)
 
-- [ ] **PMNF-01**: The user sees a plugin's display name, description, author, links, license, keywords, category, and tags, and the entry's values win over `plugin.json`. Rows: M-03, M-05 to M-10, E-08, E-09, E-10.
-- [ ] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
-- [ ] **PMNF-03**: `engines` and `optionalDependencies` have the effect that Claude Code gives them. Rows: M-18, M-20, Y-10.
-- [ ] **PMNF-04**: A catalog's own fields work, its owner included, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-03, K-04, K-07 to K-11, K-13, E-05.
-- [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
-- [ ] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
-- [ ] **PMNF-07**: `update` moves a plugin from git to a new commit only when the version that the plugin or its entry names has changed, as in Claude Code (D-CPL-09). A plugin that names no version moves with each commit, as today. Rows: the limits of `manifest.plugin.version` and `marketplace.entry.version`.
+- [x] **PMNF-01**: The user sees a plugin's display name, description, author, links, license, keywords, category, and tags, and the entry's values win over `plugin.json`. Rows: M-03, M-05 to M-10, E-08, E-09, E-10.
+- [x] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
+- [x] **PMNF-03**: Pi ignores `engines.claude-code` (D-CPL5-06). Optional dependencies install independently. A user can decline one across resets or disable it without removing it (D-CPL5-07). Rows: M-18, M-20, Y-10.
+- [x] **PMNF-04**: A catalog's own fields work, its owner included, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-03, K-04, K-07 to K-11, K-13, E-05.
+- [x] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
+- [x] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
+- [x] **PMNF-07**: `update` moves a plugin from git to a new commit only when the version that the plugin or its entry names has changed, as in Claude Code (D-CPL-09). A plugin that names no version moves with each commit, as today. Rows: the limits of `manifest.plugin.version` and `marketplace.entry.version`.
 
 ### Plugin sources (PSRK)
 
@@ -256,7 +256,7 @@ The roadmap fills this table.
 | PHRN-03 | Phase 6 | Pending |
 | PHRN-04 | Phase 6 | Pending |
 | PHRN-05 | Phase 11 | Pending |
-| PHRN-06 | Phase 5 | Pending |
+| PHRN-06 | Phase 5 | Complete |
 | PHRN-07 | Phase 7 | Pending |
 | PHRN-08 | Phase 7 | Pending |
 | PHRN-09 | Phase 15 | Pending |
@@ -287,13 +287,13 @@ The roadmap fills this table.
 | PSKL-08 | Phase 12 | Pending |
 | PSKL-09 | Phase 11 | Pending |
 | PSKL-10 | Phase 15 | Pending |
-| PMNF-01 | Phase 5 | Pending |
-| PMNF-02 | Phase 5 | Pending |
-| PMNF-03 | Phase 5 | Pending |
-| PMNF-04 | Phase 5 | Pending |
-| PMNF-05 | Phase 5 | Pending |
-| PMNF-06 | Phase 5 | Pending |
-| PMNF-07 | Phase 5 | Pending |
+| PMNF-01 | Phase 5 | Complete |
+| PMNF-02 | Phase 5 | Complete |
+| PMNF-03 | Phase 5 | Complete |
+| PMNF-04 | Phase 5 | Complete |
+| PMNF-05 | Phase 5 | Complete |
+| PMNF-06 | Phase 5 | Complete |
+| PMNF-07 | Phase 5 | Complete |
 | PSRK-01 | Phase 17 | Pending |
 | PSRK-02 | Phase 17 | Pending |
 | PSRK-03 | Phase 17 | Pending |

@@ -852,7 +852,7 @@ test("D-SG-10: a github checkout that cannot be moved aside is kept, reported as
       onRefresh: (dir) =>
         writeFile(
           path.join(dir, ".claude-plugin", "marketplace.json"),
-          JSON.stringify({ name: "official", plugins: [] }),
+          JSON.stringify({ name: "official", owner: { name: "fixtures" }, plugins: [] }),
         ),
     });
     const refusal = renameRefusing(cloneDir, "EBUSY");
@@ -1420,6 +1420,7 @@ function changedManifestGitOps(
         path.join(dir, ".claude-plugin", "marketplace.json"),
         JSON.stringify({
           name: "official",
+          owner: { name: "fixtures" },
           plugins: [{ name: "newly-added", source: "./newly-added" }],
         }),
         "utf8",
@@ -2060,6 +2061,7 @@ test("UXG-05: github-source refresh whose manifest content CHANGES renders `(upd
           path.join(dir, ".claude-plugin", "marketplace.json"),
           JSON.stringify({
             name: "official",
+            owner: { name: "fixtures" },
             plugins: [{ name: "newly-added", source: "./newly-added" }],
           }),
           "utf8",
@@ -2644,7 +2646,7 @@ test("ATTR-10: path-source SCHEMA-INVALID manifest renders `(failed) {invalid ma
       await mkdir(path.join(localMpDir, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(localMpDir, ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: 42, plugins: "not-an-array" }),
+        JSON.stringify({ name: 42, owner: { name: "fixtures" }, plugins: "not-an-array" }),
         "utf8",
       );
       await seedPathMarketplace({ cwd, name: "bad-schema", marketplaceRoot: localMpDir });
@@ -2728,13 +2730,14 @@ test("a pre-persistence manifest failure leaves cache rows intact and calls zero
 for (const { invalidBody, problem, failure } of [
   {
     problem: "malformed JSON",
-    invalidBody: '{"name":"valid-marketplace","plugins":[',
+    invalidBody: '{"owner":{"name":"fixtures"},"name":"valid-marketplace","plugins":[',
     failure:
       'Some operations have failed.\n\n⊘ malformed-JSON [project] (failed)\n  ⊘ malformed-JSON (failed) {unparseable}\n    cause: Failed to update marketplace "malformed-JSON". -> marketplace.json is not valid JSON: SyntaxError: Unexpected end of JSON input -> Unexpected end of JSON input',
   },
   {
     problem: "an invalid schema",
-    invalidBody: '{"name":"valid-marketplace","plugins":"not-an-array"}',
+    invalidBody:
+      '{"name":"valid-marketplace","owner":{"name":"fixtures"},"plugins":"not-an-array"}',
     failure:
       'Some operations have failed.\n\n⊘ an-invalid-schema [project] (failed)\n  ⊘ an-invalid-schema (failed) {invalid manifest}\n    cause: Failed to update marketplace "an-invalid-schema". -> marketplace.json schema invalid: /plugins: must be array',
   },
@@ -3004,10 +3007,12 @@ test("autoupdate ignores a newly declared plugin that has no installed record", 
       const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
       const baseline = JSON.stringify({
         name: "offers",
+        owner: { name: "fixtures" },
         plugins: [{ name: "existing", source: "./existing", version: "1.0.0" }],
       });
       const refreshed = JSON.stringify({
         name: "offers",
+        owner: { name: "fixtures" },
         plugins: [
           { name: "existing", source: "./existing", version: "1.0.0" },
           { name: "new", source: "./new", version: "1.0.0" },
@@ -3335,6 +3340,7 @@ test("LIFE-06: autoupdate cascade through the REAL single-plugin update renders 
         manifestPath,
         JSON.stringify({
           name: "e2e-mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", source: "./plugins/hello", version: "0.0.1" }],
         }),
       );
@@ -3349,7 +3355,10 @@ test("LIFE-06: autoupdate cascade through the REAL single-plugin update renders 
       });
 
       // ...and the marketplace drops it afterwards.
-      await writeFile(manifestPath, JSON.stringify({ name: "e2e-mp", plugins: [] }));
+      await writeFile(
+        manifestPath,
+        JSON.stringify({ name: "e2e-mp", owner: { name: "fixtures" }, plugins: [] }),
+      );
 
       const before = await readPluginRecord(locations.extensionRoot, "e2e-mp", "hello");
       assert.ok(before !== undefined);
@@ -3434,6 +3443,7 @@ test("WR-10: an autoupdate cascade over a disabled record whose pin moved render
         manifestPath,
         JSON.stringify({
           name: "disabled-mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", source: "./plugins/hello" }],
         }),
       );
@@ -4203,7 +4213,7 @@ const BARE_ORIGIN = {
   invocationId: "bare-run",
 } as const;
 
-const STALE_BASELINE = '{"name":"valid-marketplace","plugins":[]}';
+const STALE_BASELINE = '{"owner":{"name":"fixtures"},"name":"valid-marketplace","plugins":[]}';
 
 /** A JSON-mode context and run that capture every payload in emission order. */
 function bareUpdateRun(): {
@@ -4861,20 +4871,24 @@ test("semantic comparison uses the saved baseline before reading changed source 
 for (const { baseline, refreshed, title } of [
   {
     title: "a changed nested unknown field",
-    baseline: '{"name":"marketplace","plugins":[],"vendor":{"settings":{"revision":1}}}',
-    refreshed: '{ "name":"marketplace", "plugins":[], "vendor":{"settings":{"revision":2}} }\n',
+    baseline:
+      '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[],"vendor":{"settings":{"revision":1}}}',
+    refreshed:
+      '{"owner":{"name":"fixtures"}, "name":"marketplace", "plugins":[], "vendor":{"settings":{"revision":2}} }\n',
   },
   {
     title: "reordered plugins",
     baseline:
-      '{"name":"marketplace","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]}',
+      '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]}',
     refreshed:
-      '{ "name":"marketplace", "plugins":[{"name":"alpha","source":"./alpha"},{"name":"zebra","source":"./zebra"}] }\n',
+      '{"owner":{"name":"fixtures"}, "name":"marketplace", "plugins":[{"name":"alpha","source":"./alpha"},{"name":"zebra","source":"./zebra"}] }\n',
   },
   {
     title: "a reordered unknown array",
-    baseline: '{"name":"marketplace","plugins":[],"vendor":{"sequence":["zebra","alpha"]}}',
-    refreshed: '{ "name":"marketplace", "plugins":[], "vendor":{"sequence":["alpha", "zebra"]} }\n',
+    baseline:
+      '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[],"vendor":{"sequence":["zebra","alpha"]}}',
+    refreshed:
+      '{"owner":{"name":"fixtures"}, "name":"marketplace", "plugins":[], "vendor":{"sequence":["alpha", "zebra"]} }\n',
   },
 ]) {
   test(`semantic comparison reports ${title} as updated`, async () => {
@@ -5140,7 +5154,8 @@ test("drops a changed target after persistence and before its plugin cascade", a
       throw new Error("the cache invalidation fixture has no target marketplace");
     }
 
-    record.lastSuccessfulManifest = '{"name":"valid-marketplace","plugins":[]}';
+    record.lastSuccessfulManifest =
+      '{"owner":{"name":"fixtures"},"name":"valid-marketplace","plugins":[]}';
     await saveState(locations.extensionRoot, state);
     const pluginCachePath = await locations.pluginCacheFile("official");
     await mkdir(path.dirname(pluginCachePath), { recursive: true });
@@ -5494,14 +5509,22 @@ test("all-target update drops the cache files of changed targets in project-befo
     await saveState(projectLocations.extensionRoot, {
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
-        alpha: marketplaceRecord("alpha", "project", '{"name":"valid-marketplace","plugins":[]}'),
+        alpha: marketplaceRecord(
+          "alpha",
+          "project",
+          '{"owner":{"name":"fixtures"},"name":"valid-marketplace","plugins":[]}',
+        ),
         beta: marketplaceRecord("beta", "project", VALID_MANIFEST_JSON),
       },
     });
     await saveState(userLocations.extensionRoot, {
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {
-        alpha: marketplaceRecord("alpha", "user", '{"name":"valid-marketplace","plugins":[]}'),
+        alpha: marketplaceRecord(
+          "alpha",
+          "user",
+          '{"owner":{"name":"fixtures"},"name":"valid-marketplace","plugins":[]}',
+        ),
       },
     });
     const { ctx, run, notifications } = makeCtx();
@@ -5596,7 +5619,11 @@ test("refreshRecord: unsupported source kind surfaces as notifyError (lines 219-
           manifestPath: path.join(cwd, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cwd,
           plugins: {},
-          lastSuccessfulManifest: JSON.stringify({ name: "unsupported-mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "unsupported-mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
         },
       },
     });
@@ -6195,7 +6222,8 @@ test("silently retains a failed changed-target cache cleanup and preserves later
       throw new Error("the cache failure fixture has no target marketplace");
     }
 
-    record.lastSuccessfulManifest = '{"name":"valid-marketplace","plugins":[]}';
+    record.lastSuccessfulManifest =
+      '{"owner":{"name":"fixtures"},"name":"valid-marketplace","plugins":[]}';
     await saveState(locations.extensionRoot, state);
     const configBytes = await readFile(locations.baseConfigJsonPath, "utf8").catch(() => undefined);
     const pluginCachePath = await locations.pluginCacheFile("cache-mp");

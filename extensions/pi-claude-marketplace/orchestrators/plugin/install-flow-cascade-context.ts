@@ -12,7 +12,7 @@ import { removeAddedClones, reusingCarriedAdds } from "./carried-marketplace-add
 import { readDependencyDeclaration } from "./dependency-declaration-read.ts";
 import { cascadeFailureCause } from "./install-cascade.messaging.ts";
 import { runInstallCascade } from "./install-cascade.ts";
-import { probeInstallClone } from "./install-clone-probe.ts";
+import { probeInstallClone, rememberedCloneProbe } from "./install-clone-probe.ts";
 import { DEFAULT_MARKETPLACE_ADD, resolveTargetScopeMarketplace } from "./install-outcome.ts";
 import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
 
@@ -608,7 +608,10 @@ export function memberLedgerPin(member: ResolvedCascadeMember): {
   readonly resolvedVersion?: string;
 } {
   if (member.pin !== undefined) {
-    return { sourcePin: member.pin.oid, resolvedVersion: member.pin.version };
+    return {
+      sourcePin: member.pin.oid,
+      resolvedVersion: member.pin.version,
+    };
   }
 
   return member.previewedCommit === undefined ? {} : { sourcePin: member.previewedCommit };
@@ -631,8 +634,11 @@ export function dependencyLedgerOptions(
     readonly adds: InstallAdds;
     readonly removalOps: RemovalOps;
     readonly cloneCandidates?: Set<string>;
+    /** The remembered probe of the operation; absent, the members share a new one. */
+    readonly cloneProbe?: InstallLedgerOptions["cloneProbe"];
   },
 ): (member: ResolvedCascadeMember) => InstallLedgerOptions {
+  const cloneProbe = core.cloneProbe ?? rememberedCloneProbe();
   return (member) =>
     buildInstallLedgerOptions(
       opts,
@@ -648,6 +654,7 @@ export function dependencyLedgerOptions(
         marketplaceAdd: core.adds.marketplaceAdd,
         addedMarketplaces: core.adds.addedMarketplaces,
         ...(core.cloneCandidates !== undefined && { cloneCandidates: core.cloneCandidates }),
+        cloneProbe,
       },
       core.removalOps,
     );

@@ -79,6 +79,7 @@ import {
   splitDependencyPartials,
 } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { noteCause } from "../plugin/update-row.ts";
 
 import { IMPORT_CONTEXT, type ImportMsg } from "./execute.messaging.ts";
 import { buildClaudeImportPlan } from "./marketplaces.ts";
@@ -110,9 +111,10 @@ import type { ExtensionContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
+import type { OptionalStanding } from "../plugin/optional-dependencies.ts";
 import type {
   ClaudeSettingsReadOptions,
   ImportDiagnostic,
@@ -137,6 +139,7 @@ export interface MarketplaceSkipOutcome {
 
 export interface PluginInstalledOutcome extends CloneNoted {
   readonly kind: "plugin-installed";
+  readonly componentNames?: ComponentNames;
   readonly scope: Scope;
   readonly plugin: string;
   readonly marketplace: string;
@@ -163,6 +166,10 @@ export interface PluginInstalledOutcome extends CloneNoted {
    * fresh install.
    */
   readonly promoted?: true;
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
+  /** Declined keys from every optional dependency round, for the config. */
+  readonly leftOutKeys?: readonly string[];
   /**
    * D-04-07: the promoted record was disabled, so the promotion re-materialized
    * it and enabled it, as the enable verb does. The post-pass then declares it
@@ -755,6 +762,7 @@ function installedRow(
       marketplace: o.marketplace,
       plugin: o.plugin,
       ...carriedClone(o),
+      ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
       ...(o.version !== undefined && { version: o.version }),
       ...o.enableSignals,
       ...(o.declaresAgents && { stagedAgents: true }),
@@ -766,7 +774,9 @@ function installedRow(
   return {
     status: "installed",
     name: o.plugin,
+    ...noteCause(o.leftOut),
     ...carriedClone(o),
+    ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
     ...(o.version !== undefined && { version: o.version }),
     dependencies: declaredDependencies(o),
     // D-04-07: a promotion's brace is the standalone row's -- the record was
@@ -774,6 +784,7 @@ function installedRow(
     ...(o.promoted === true && { reasons: PROMOTED_ROW_REASONS }),
     // D-03/D-06: realized install transition -> info, reloads Pi resources.
     // A promotion (D-04-07) reloads only when it re-materialized the record.
+
     severity: "info",
     needsReload: o.promoted !== true || o.resourcesChanged,
   };
@@ -1188,6 +1199,7 @@ async function installOnePlannedPlugin(
   opts: ImportRunOptions,
   result: MutableImportResult,
   plugin: PlannedPlugin,
+  settings: Pick<ScopedImportPlan, "pluginsToInstall" | "pluginsTurnedOff">,
   promoting?: PluginInstallRecord,
 ): Promise<PlannedPluginBucket> {
   const installPlugin = installPluginFn(opts.deps, opts.hooksRouting, opts.completionCache);
@@ -1207,6 +1219,7 @@ async function installOnePlannedPlugin(
       plugin: plugin.ref.plugin,
       notifications: { mode: "orchestrated" },
       ...(promoting !== undefined && !promoting.compatibility.installable && { partial: true }),
+      optionalStanding: standingIn(settings),
       transportContext,
     });
   } catch (err) {
@@ -1260,6 +1273,7 @@ async function installOnePlannedPlugin(
     case "installed":
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
         marketplace: plugin.ref.marketplace,
@@ -1273,6 +1287,7 @@ async function installOnePlannedPlugin(
         ...(promoting !== undefined && isRecordedButDisabled(promoting) && { reenabled: true }),
         declaresWorkflows: outcome.declaresWorkflows,
         ...clone,
+        ...importOptionalNote(outcome),
       });
       result.changedResources ||= outcome.resourcesChanged;
       for (const w of outcome.postCommitWarnings ?? []) {
@@ -1281,6 +1296,27 @@ async function installOnePlannedPlugin(
 
       return "installed";
   }
+}
+
+/**
+ * D-CPL5-07: what the settings of the scope say about a plugin that an imported
+ * plugin lists as optional. One they turn on is imported by name, and one they
+ * turn off stays out.
+ */
+function standingIn(
+  settings: Pick<ScopedImportPlan, "pluginsToInstall" | "pluginsTurnedOff">,
+): OptionalStanding {
+  const own = new Set(
+    settings.pluginsToInstall.map((entry) => `${entry.ref.plugin}@${entry.ref.marketplace}`),
+  );
+  const off = new Set(settings.pluginsTurnedOff);
+  return (key) => {
+    if (own.has(key)) {
+      return "own";
+    }
+
+    return off.has(key) ? "off" : undefined;
+  };
 }
 
 /**
@@ -1307,6 +1343,17 @@ function pushDependencyChanges(
       row: { ...cloneNoteOf(notes, entry.key), ...entry.row },
     });
     result.changedResources ||= entry.row.status !== "failed";
+  }
+
+  // D-CPL5-07: an optional dependency that stayed out, or that landed off,
+  // changed no resource.
+  for (const row of outcome.status === "installed" ? (outcome.optionalRows ?? []) : []) {
+    result.dependencyChanges.push({
+      scope: plugin.scope,
+      marketplace: plugin.ref.marketplace,
+      row,
+    });
+    result.changedResources ||= row.status === "installed" || row.status === "partially-installed";
   }
 }
 
@@ -1385,6 +1432,7 @@ async function enableOnePlannedPlugin(
       result.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
         marketplace: plugin.ref.marketplace,
@@ -1864,7 +1912,7 @@ async function applyPlannedPlugins(
     );
     if (record === undefined || record.provenance === "dependency") {
       // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
-      await installOnePlannedPlugin(opts, result, plugin, record);
+      await installOnePlannedPlugin(opts, result, plugin, scopePlan, record);
     } else if (enableKeys.has(`${plugin.ref.plugin}@${plugin.ref.marketplace}`)) {
       // eslint-disable-next-line no-await-in-loop -- each enable locks the scope (retries: 0)
       await enableOnePlannedPlugin(opts, result, plugin);
@@ -2229,7 +2277,7 @@ function buildRepairPatchForScope(
     });
   }
 
-  const plugins: Record<string, Record<string, never>> = {};
+  const plugins = turnedOffOptional(result, scopePlan, configClaims);
   for (const skipped of result.skippedExistingPlugins) {
     if (skipped.scope !== scopePlan.scope) {
       continue;
@@ -2239,6 +2287,41 @@ function buildRepairPatchForScope(
   }
 
   return { marketplaces, plugins };
+}
+
+function importOptionalNote(
+  outcome: Pick<PluginInstalledOutcome, "leftOut" | "leftOutKeys">,
+): Pick<PluginInstalledOutcome, "leftOut" | "leftOutKeys"> {
+  return {
+    ...(outcome.leftOut !== undefined && { leftOut: outcome.leftOut }),
+    ...(outcome.leftOutKeys !== undefined && { leftOutKeys: outcome.leftOutKeys }),
+  };
+}
+
+/**
+ * D-CPL5-07: the optional dependencies that the settings turn off, as the
+ * config remembers them: `enabled: false`, so the next update of the plugin
+ * that lists them leaves them out too. Only the ones that an imported plugin
+ * lists get a key; the import says nothing about any other plugin that the
+ * settings turn off.
+ */
+function turnedOffOptional(
+  result: MutableImportResult,
+  scopePlan: ScopedImportPlan,
+  configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
+): Record<string, Partial<PluginConfigEntry>> {
+  const off = new Set(scopePlan.pluginsTurnedOff);
+  const keys = result.installedPlugins
+    .filter((installed) => installed.scope === scopePlan.scope)
+    .flatMap((installed) => installed.leftOutKeys ?? [])
+    .filter((key) => off.has(key));
+  return Object.fromEntries(
+    keys.map((key) => {
+      const at = key.lastIndexOf("@");
+      const declared = declaredNameFor(configClaims, key.slice(at + 1));
+      return [key.slice(0, at + 1) + declared, { enabled: false }];
+    }),
+  );
 }
 
 interface LoadedConfig {

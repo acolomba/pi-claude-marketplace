@@ -52,6 +52,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
+import { componentPrefix } from "../../domain/name.ts";
 import { WorkflowTargetOccupiedError } from "../../shared/errors-bridges.ts";
 import {
   appendLeakToError,
@@ -179,7 +180,7 @@ export async function prepareStageWorkflows(
   const { locations, pluginName, resolved } = input;
   const previousNames = input.previousWorkflowNames ?? [];
   const { discovered, warnings: discoverWarnings } = await discoverPluginWorkflows({
-    pluginName,
+    pluginName: componentPrefix(pluginName, resolved),
     resolved,
     // WR-09: this pass writes to the user's disk, so its soft-fail phrases
     // report what happened rather than what would.

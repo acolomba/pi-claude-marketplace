@@ -3,6 +3,8 @@ Feature: Plugin update
   Updating a plugin replaces the installed version with the one the marketplace offers now.
   The scenarios run the real extension in a headless Pi, read its JSON results,
   and use a local marketplace in place of a published one.
+  A plugin whose manifest changes after installation also represents one
+  that an earlier release installed under its entry name.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -11,6 +13,100 @@ Feature: Plugin update
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
+
+  Scenario: An update moves the components to a new plugin.json name at the same version
+    Given the marketplace "fixtures" offers these plugins:
+      | name       | version |
+      | acme-tools | 1.0.0   |
+      | demo       | 1.0.0   |
+    Given the published plugin "acme-tools" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the user has run "/claude:plugin install acme-tools@fixtures --scope project"
+    Given the published plugin "acme-tools" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "kit", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin update acme-tools@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id                  | name       | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | acme-tools@fixtures | acme-tools | updated |         | project | 1.0.0 | 1.0.0 | tools                | kit                | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                     | description                  |
+      | /skill:demo-skill           | A skill of demo 1.0.0.       |
+      | /skill:kit-acme-tools-skill | A skill of acme-tools 1.0.0. |
+    When the user runs "/claude:plugin update acme-tools@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id                  | name       | status  | reasons    | scope   |
+      | fixtures         | project           | acme-tools@fixtures | acme-tools | skipped | up-to-date | project |
+
+  Scenario: An update moves a plugin that an earlier release installed under its entry name
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
+
+  Scenario: A move onto the names of another plugin is refused and changes nothing
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | tools | 1.0.0   |
+    Given the published plugin "tools" of the marketplace "fixtures" has the skill "deploy" described as "Deploys tools." with this body:
+      """
+      Deploy tools.
+      """
+    Given the user has run "/claude:plugin install tools@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "deploy" described as "Deploys demo." with this body:
+      """
+      Deploy demo.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons             | scope   | version | cause chain                                                                           | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable manifest | project | 1.0.0   | Cross-plugin name conflict:\n  - skill "tools-deploy" already owned by plugin "tools" | false           |       |                  |
+    Then the files of the project scope are unchanged
+    When the user reloads pi
+    Then the session reports these results:
+      | kind    | severity | needs reload | needs apply | tally label       | tally failures | tally warnings | tally success count |
+      | cascade | info     | false        | true        | Reconcile pending | 0              | 0              | 1                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | from  | to    | component names from | component names to |
+      | fixtures         | project           | demo@fixtures | demo | will update |         | project | 1.0.0 | 1.0.0 | demo                 | tools              |
+    Then the session offers these skills:
+      | command             | description             |
+      | /skill:demo-skill   | A skill of demo 1.0.0.  |
+      | /skill:tools-deploy | Deploys tools.          |
+      | /skill:tools-skill  | A skill of tools 1.0.0. |
 
   Scenario: Updating a plugin reports the move from the installed version to the offered one
     Given the marketplace "fixtures" offers these plugins:
@@ -262,6 +358,58 @@ Feature: Plugin update
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status | reasons        | scope   | version | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures | demo | failed | source missing | project | 1.0.0   |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
+  Scenario Outline: An installed plugin whose plugin.json gets a wrong <field> keeps running, and update skips it with the cause
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      <plugin.json>
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | version | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | skipped | no longer installable | project | 1.0.0   | <cause>     | false           |       |                  |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ● demo v1.0.0 (installed)
+          skills: demo-skill
+          note: <cause>
+      """
+
+    Examples:
+      | field   | plugin.json                                         | cause                                          |
+      | name    | { "name": "", "version": "1.1.0" }                  | refused plugin.json name: must not be empty    |
+      | version | { "name": "demo", "version": 5 }                    | malformed plugin.json: version: must be string |
+      | skills  | { "name": "demo", "version": "1.1.0", "skills": 5 } | malformed plugin.json: skills: Invalid input   |
+
+  Scenario: An installed plugin whose plugin.json gets a syntax error is skipped by update as unparseable
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo",
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | false                               |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons     | scope   | version | cause chain                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | skipped | unparseable | project | 1.0.0   | plugin.json is not valid JSON | false           |       |                  |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
@@ -943,3 +1091,37 @@ Feature: Plugin update
       | skill  | demo-extra    |
       | skill  | demo-skill    |
       | prompt | demo:audit.md |
+
+  Scenario: An update that takes the name of another plugin names the one whose hooks stop
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the user scope
+    Given the user has run "/claude:plugin install audit@shared --scope user", which did not fail
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.1.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.1.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    When the user runs "/claude:plugin update audit@shared --scope user"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name  | status  | reasons | scope | from  | to    | component names from | component names to | cause chain                                                                                                                                                                                                                                     | cause truncated | leaks | rollback partial |
+      | shared           | user              | audit@shared | audit | updated |         | user  | 1.0.0 | 1.1.0 | audit                | demo               | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading., the hooks of demo@fixtures [project] no longer run: "demo" is also the name of this plugin, and one plugin per name runs its hooks | false           |       |                  |

@@ -96,6 +96,7 @@ async function writePlugin(cwd: string, declaration: PluginDeclaration): Promise
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: "./plugins/hello", version: declaration.version }],
     }),
   );

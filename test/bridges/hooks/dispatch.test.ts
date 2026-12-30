@@ -3734,6 +3734,8 @@ function setModelBucket(runtime: HooksRuntime, event: BucketAEvent, entries: Rou
   for (const entry of entries) {
     if (entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent") {
       runtime.setParsedConfig(entry.pluginId, {
+        prefix: entry.pluginId,
+        installedAt: "2026-01-01T00:00:00.000Z",
         ...entry,
         config: { [event]: [{ hooks: [entry.handlerDecl] }] },
         ifPredicates: new Map(),
@@ -4053,6 +4055,8 @@ describe("hook dedupe (D-CF5-10)", () => {
         scope,
         marketplace: "catalog",
         plugin: "target",
+        prefix: `${scope}-target`,
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot("/plugins/target"),
         hooksJsonPath: scope,
         cwd: ctx.cwd,
@@ -7712,6 +7716,8 @@ describe("prompt concurrency per event", () => {
         scope: "user",
         marketplace: "catalog",
         plugin,
+        prefix: plugin,
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot(`/plugins/${plugin}`),
         hooksJsonPath: plugin,
         cwd: ctx.cwd,
@@ -7770,6 +7776,8 @@ describe("prompt concurrency per event", () => {
           scope: "user",
           marketplace: "catalog",
           plugin,
+          prefix: plugin,
+          installedAt: "2026-01-01T00:00:00.000Z",
           resolvedSource: asAbsolutePluginRoot(`/plugins/${plugin}`),
           hooksJsonPath: plugin,
           cwd: ctx.cwd,

@@ -5,11 +5,13 @@
     {
       "id": "marketplace.behavior.entry-display-fields-win",
       "capability": "Shows the display fields that the marketplace entry sets, such as its description, author, links, and license, over the ones in `plugin.json`, and takes `plugin.json` for each field that the entry leaves out.",
-      "state": "open",
-      "requirement": "PMNF-01",
-      "note": "Today `list`, `search`, and `info` show the description of the entry, and none of them looks in `plugin.json` when the entry has none. The other fields are not shown.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields",
+      "scenarios": [
+        "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
+      ]
     },
     {
       "id": "marketplace.behavior.entry-is-the-manifest",
@@ -148,12 +150,13 @@
     },
     {
       "id": "marketplace.behavior.strict-that-is-not-a-boolean",
-      "capability": "Leaves out an entry whose `strict` is neither `true` nor `false`, and goes on with the other entries of the catalog.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today such a value is ignored, and the plugin installs as if `strict` were absent.",
+      "capability": "Refuses to install an entry whose `strict` is neither `true` nor `false`, and goes on with the other entries of the catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install"
+      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "binary:This plugin's marketplace entry is invalid"
     },
     {
       "id": "marketplace.behavior.submodules-of-a-marketplace",
@@ -184,10 +187,13 @@
     {
       "id": "marketplace.entry.category",
       "capability": "Puts the plugin in a group of the catalog, with any word that the author picks.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows it. Claude Code 2.1.358 shows it on no screen."
     },
     {
       "id": "marketplace.entry.defaultEnabled",
@@ -225,18 +231,21 @@
     {
       "id": "marketplace.entry.displayName",
       "capability": "Gives the name that the user sees in place of the plugin's `name`, with spaces and capitals if the author likes.",
-      "state": "open",
-      "requirement": "PMNF-01",
-      "note": "Today `search` finds a plugin by this name and still shows only its `name`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/browse.feature :: Two plugins with one display name stay apart in the plugin picker",
+        "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install"
+      ],
+      "note": "The rows of `list`, `search`, and `info` keep the plugin's `name`, because the user types it. The display name stands below it there."
     },
     {
       "id": "marketplace.entry.engines",
       "capability": "Says which versions of Claude Code the plugin works with; on any other version it is not installed, updated, or loaded.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so a plugin installs whatever range it names.",
+      "state": "declined",
+      "decision": "D-CPL5-06",
+      "note": "Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },
@@ -298,17 +307,12 @@
     {
       "id": "marketplace.entry.name",
       "capability": "Gives the plugin the name that users type before the `@` when they install it, whatever `name` its `plugin.json` holds.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/install.feature :: Installing a plugin whose name breaks the plugin id rule fails as an invalid manifest",
         "features/plugin/search.feature :: A term matches the name or the description, with case ignored",
-        "features/plugin/install.feature :: A plugin whose plugin.json holds another name keeps the name of its entry"
-      ],
-      "limits": [
-        {
-          "text": "An entry whose name holds a space is not valid in Claude Code. Here `list` shows such a plugin as available, and only the install refuses it.",
-          "requirement": "PLDG-07"
-        }
+        "features/plugin/install.feature :: The components of a plugin carry the name of its plugin.json",
+        "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
@@ -386,25 +390,25 @@
     {
       "id": "marketplace.entry.tags",
       "capability": "Gives words by which a user can find the plugin in the catalog.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows them. `search` does not look at them, as in Claude Code 2.1.358."
     },
     {
       "id": "marketplace.entry.version",
       "capability": "Says which version of the plugin the catalog offers, for a plugin whose `plugin.json` names none; users keep the version that they have until this one changes.",
       "state": "shipped-with-limit",
       "scenarios": [
+        "features/plugin/git-source-update.feature :: The version in the marketplace entry holds a git-source plugin whose plugin.json names none",
         "features/plugin/install.feature :: Installing a path-source plugin records the version its plugin.json declares over its entry's",
         "features/skill/root-source-entries.feature :: An update that drops a listed skill removes its staged folder and its record",
         "features/skill/root-source-entries.feature :: An update keeps a skill that the entry stopped listing under the same version"
       ],
       "limits": [
-        {
-          "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PMNF-07"
-        },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
           "requirement": "PLDG-07"
@@ -452,34 +456,48 @@
     {
       "id": "marketplace.field.forceRemoveDeletedPlugins",
       "capability": "Uninstalls a plugin from users' machines after its author took it out of the catalog.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today such a plugin stays installed, and each load warns that the catalog no longer lists it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/catalog-renames.feature :: Applying removes a plugin that a marketplace with forceRemoveDeletedPlugins dropped, and keeps its data folder",
+        "features/plugin/catalog-renames.feature :: A plugin whose catalog entry cannot be read is not removed"
+      ],
+      "limits": [
+        {
+          "text": "A session start lists the removal, and `/claude:plugin apply` makes it. A dependency that no config file names stays until `/claude:plugin prune`.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.metadata.description",
       "capability": "Takes the description of the marketplace from inside `metadata`, a second place for the top-level `description`.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info takes the description and version from metadata when the top level has none"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.metadata.pluginRoot",
       "capability": "Names the folder under which a plugin source of one bare word is looked up, so that `\"formatter\"` can stand for `./plugins/formatter`.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today a source of one bare word makes the plugin unavailable as an unsupported source.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: A source of one bare word installs from the folder that pluginRoot names",
+        "features/marketplace/submodules.feature :: Adding a marketplace fetches the submodule of a plugin that pluginRoot places"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#bare-names-under-pluginroot"
     },
     {
       "id": "marketplace.field.metadata.version",
       "capability": "Takes the version of the catalog from inside `metadata`, a second place for the top-level `version`.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info takes the description and version from metadata when the top level has none"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -503,35 +521,50 @@
     {
       "id": "marketplace.field.owner",
       "capability": "Says who maintains the marketplace, with a name and, if the author wants, an email address and a link. Claude Code requires the field.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "`marketplace info` does not show the owner, and a catalog with no `owner` is accepted.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info shows the description, version, and owner of the catalog",
+        "features/marketplace/add.feature :: Adding a marketplace whose catalog has a wrong field of its own fails as invalid manifest"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.plugins",
       "capability": "Lists the plugins of the marketplace. Each entry is checked on its own, so one bad entry does not stop the others.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "The list itself works. A `name`, `version`, `description`, `defaultEnabled`, or `mcpServers` of a wrong type in one entry still refuses the whole catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install",
+        "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.renames",
       "capability": "Moves users to the new name of a plugin that its author renamed, and marks a plugin that is gone for good.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today a renamed plugin stays installed under its old name, and each load warns that the catalog no longer lists it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/catalog-renames.feature :: Applying moves a renamed plugin to its new name and keeps the old data folder",
+        "features/plugin/catalog-renames.feature :: Applying a rename to null uninstalls the plugin and drops its key",
+        "features/plugin/autoapply.feature :: A load with autoapply moves a renamed plugin to its new name"
+      ],
+      "limits": [
+        {
+          "text": "A session start lists the move, and `/claude:plugin apply` makes it. A plugin that an enabled plugin still needs under its old name stays.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map"
     },
     {
       "id": "marketplace.field.version",
       "capability": "Gives the version of the catalog itself.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info shows the description, version, and owner of the catalog"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },

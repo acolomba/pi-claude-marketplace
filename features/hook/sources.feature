@@ -423,7 +423,7 @@ Feature: Hook sources
       | plugin components skills       | demo-skill                                           |
       | plugin id                      | demo@fixtures                                        |
       | plugin name                    | demo                                                 |
-      | plugin notes                   | Path not found: ./a\\u{a}    note: fake.json (hooks) |
+      | plugin notes                   | Path not found: ./a\\u{a} note: fake.json (hooks) |
       | plugin reasons                 | unsupported hooks                                    |
       | plugin status                  | unavailable                                          |
       | plugin version                 | 1.0.0                                                |
@@ -886,8 +886,8 @@ Feature: Hook sources
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons          |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                                                                                                                                                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | Plugin demo has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location. | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: Installing a plugin runs the hooks of every source in the same session
@@ -1113,8 +1113,8 @@ Feature: Hook sources
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons           |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+      | marketplace name | marketplace scope | id            | name | status      | reasons           | cause chain                                        | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks | Path escapes plugin directory: ./../x.json (hooks) | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: Info on a plugin whose named hooks file is not a JSON object shows Claude Code's reason

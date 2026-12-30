@@ -343,7 +343,8 @@ interface FetchOneDeps {
  * Flow:
  *   (1) Non-git source: no git seam call. A refused source (`unknown`) shows
  *       the row that `list` gives it, `(unavailable) {unsupported source}`
- *       (D-CPL4-08). A path or npm source is a no-op -> `(skipped) {up-to-date}`
+ *       (D-CPL4-08), or `(unavailable) {invalid manifest}` for a refused entry
+ *       (D-CPL5-08). A path or npm source is a no-op -> `(skipped) {up-to-date}`
  *       at info severity.
  *   (2) Git source: run the fs-only presence probe FIRST. A PINNED source whose
  *       clone is already `materialized` is a no-op -> `(skipped) {up-to-date}`,

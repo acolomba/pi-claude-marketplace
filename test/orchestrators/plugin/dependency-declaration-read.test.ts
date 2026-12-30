@@ -10,6 +10,8 @@ import {
   readCandidateDeclaration,
   readDependencyDeclaration,
   readInstalledCopyDeclaration,
+  readInstalledCopyName,
+  readInstalledCopyOptional,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-declaration-read.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
@@ -489,7 +491,7 @@ async function linkedCatalogPlugin(
   );
   await writeFile(
     path.join(pluginRoot, "plugin.json"),
-    JSON.stringify({ dependencies: ["bare@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["bare@mp"] }),
   );
   return { marketplaceRoot, pluginRoot };
 }
@@ -633,6 +635,62 @@ test("D-01-06: the catalog read passes a dangling wrapped link to the bare manif
 const CLONES_ROOT = path.join(tmpdir(), "dependency-declaration-read-clones");
 
 const OWNER_ROOTS = { marketplaceRoot: MARKETPLACE_ROOT, pluginClonesDir: CLONES_ROOT };
+
+for (const [label, files, expected] of [
+  ["a wrapped manifest", { [WRAPPED]: '{"name":"tools"}', [BARE]: '{"name":"kit"}' }, "tools"],
+  ["a bare manifest", { [BARE]: '{"name":"kit"}' }, "kit"],
+  ["no manifest", {}, undefined],
+  ["invalid JSON", { [WRAPPED]: "{" }, undefined],
+  ["a refused name", { [WRAPPED]: '{"name":".."}' }, undefined],
+  ["an absent name", { [WRAPPED]: "{}" }, undefined],
+] as const) {
+  test(`reads the installed name from a copy with ${label}`, async () => {
+    // arrange
+    const reader = buildReader({ files });
+    const options = installedCopyReadOptions({ resolvedSource: PLUGIN_ROOT }, OWNER_ROOTS);
+
+    // act
+    const name = await readInstalledCopyName({ ...options, reader });
+
+    // assert
+    assert.strictEqual(name, expected);
+  });
+}
+
+test("a manifest link outside the installed copy never reaches the name reader", async (t) => {
+  // arrange
+  const { root, pluginRoot } = await linkedManifestCopy(t);
+  const target = await outsideManifest(t);
+  await linkWrappedManifest(pluginRoot, target);
+  const reader = buildReader({ files: { [target]: '{"name":"outside"}' } });
+  const options = installedCopyReadOptions(
+    { resolvedSource: pluginRoot, resolvedSha: "0123456" },
+    { marketplaceRoot: MARKETPLACE_ROOT, pluginClonesDir: root },
+  );
+
+  // act
+  const name = await readInstalledCopyName({ ...options, reader });
+
+  // assert
+  assert.strictEqual(name, undefined);
+  assert.deepStrictEqual(reader.opened, []);
+});
+
+test("a recorded root outside both clone roots never reaches the name reader", async () => {
+  // arrange
+  const reader = buildReader({});
+  const options = installedCopyReadOptions(
+    { resolvedSource: path.join(tmpdir(), "elsewhere", "alpha"), resolvedSha: "0123456" },
+    OWNER_ROOTS,
+  );
+
+  // act
+  const name = await readInstalledCopyName({ ...options, reader });
+
+  // assert
+  assert.strictEqual(name, undefined);
+  assert.deepStrictEqual(reader.opened, []);
+});
 
 /** `readInstalledCopyDeclaration` of a path record's `pluginRoot`, owned by the marketplace root. */
 function readInstalledCopy(
@@ -884,7 +942,7 @@ test("DLS-01: the production reader reads an installed copy off real disk", asyn
   await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ dependencies: ["beta@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["beta@mp"] }),
   );
 
   // act
@@ -910,7 +968,7 @@ async function linkedManifestCopy(
   );
   await writeFile(
     path.join(pluginRoot, "plugin.json"),
-    JSON.stringify({ dependencies: ["bare@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["bare@mp"] }),
   );
   return { root, pluginRoot };
 }
@@ -956,7 +1014,7 @@ test("D-PL2-13: an installed copy whose manifest directory links inside the plug
   await mkdir(path.join(pluginRoot, "meta"));
   await writeFile(
     path.join(pluginRoot, "meta", "plugin.json"),
-    JSON.stringify({ dependencies: ["linked@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["linked@mp"] }),
   );
   await symlink(path.join(pluginRoot, "meta"), path.join(pluginRoot, ".claude-plugin"));
 
@@ -999,7 +1057,7 @@ test("D-PL2-17: a path record read in place follows a manifest link into its mar
   await mkdir(path.join(root, "shared"));
   await writeFile(
     path.join(root, "shared", "plugin.json"),
-    JSON.stringify({ dependencies: ["shared@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["shared@mp"] }),
   );
   await linkWrappedManifest(pluginRoot, path.join(root, "shared", "plugin.json"));
 
@@ -1016,7 +1074,7 @@ test("D-PL2-17: a git record's copy refuses a manifest link outside its plugin d
   await mkdir(path.join(root, "shared"));
   await writeFile(
     path.join(root, "shared", "plugin.json"),
-    JSON.stringify({ dependencies: ["shared@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["shared@mp"] }),
   );
   await linkWrappedManifest(pluginRoot, path.join(root, "shared", "plugin.json"));
 
@@ -1123,7 +1181,7 @@ test("D-PL2-13: an installed copy whose wrapped manifest is a regular file is re
   await mkdir(path.join(pluginRoot, ".claude-plugin"));
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ dependencies: ["wrapped@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["wrapped@mp"] }),
   );
   await symlink(path.join(pluginRoot, "real.json"), path.join(pluginRoot, "linked.json"));
 
@@ -1349,10 +1407,13 @@ async function deniedManifestDirectoryCopy(
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   });
   await mkdir(denied, { recursive: true });
-  await writeFile(path.join(denied, "plugin.json"), JSON.stringify({ dependencies: ["x@mp"] }));
+  await writeFile(
+    path.join(denied, "plugin.json"),
+    JSON.stringify({ name: "fixture", dependencies: ["x@mp"] }),
+  );
   await writeFile(
     path.join(pluginRoot, "plugin.json"),
-    JSON.stringify({ dependencies: ["bare@mp"] }),
+    JSON.stringify({ name: "fixture", dependencies: ["bare@mp"] }),
   );
   await chmod(denied, 0o000);
   return { root, pluginRoot };
@@ -1445,4 +1506,25 @@ test("UPD-DEP-D1: the production reader reads a candidate's manifest off real di
 
   // assert
   assert.deepStrictEqual(read, dependsOn("disk"));
+});
+
+test("optional dependencies come only from an admitted installed manifest", async () => {
+  // arrange
+  const reader = buildReader({ files: { [WRAPPED]: '{"optionalDependencies":["kit"]}' } });
+  const options = installedCopyReadOptions({ resolvedSource: PLUGIN_ROOT }, OWNER_ROOTS);
+  const outside = installedCopyReadOptions(
+    { resolvedSource: path.join(tmpdir(), "outside", "app") },
+    OWNER_ROOTS,
+  );
+
+  // act
+  const found = await readInstalledCopyOptional({ ...options, reader }, "mp");
+  const absent = await readInstalledCopyOptional({ ...options, reader: buildReader({}) }, "mp");
+  const refused = await readInstalledCopyOptional({ ...outside, reader }, "mp");
+
+  // assert
+  assert.deepStrictEqual(found, { kind: "found", dependencies: [{ name: "kit" }] });
+  assert.deepStrictEqual(absent, { kind: "absent" });
+  assert.strictEqual(refused.kind, "unusable");
+  assert.deepStrictEqual(reader.opened, [WRAPPED]);
 });

@@ -115,6 +115,7 @@ interface SeedOptions {
   /** A function receives the seeded plugin root, for a record at the candidate's own root. */
   readonly installed?: PluginRecord | ((pluginRoot: string) => PluginRecord);
   readonly declared?: boolean;
+  readonly renames?: Record<string, string | null>;
   readonly version?: string;
   readonly source?: unknown;
   readonly marketplaceName?: string;
@@ -147,9 +148,13 @@ async function seedUpdate(options: SeedOptions = {}): Promise<{
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: marketplaceName,
+    owner: { name: "fixtures" },
+    renames: options.renames,
     plugins:
       options.declared === false
-        ? []
+        ? options.renames === undefined
+          ? []
+          : [{ name: "new", source: "./new" }]
         : [
             {
               name: "hello",
@@ -305,6 +310,30 @@ test("UPR-04: a target with no install record fails as not installed before the 
   });
 });
 
+for (const [target, catalogNote] of [
+  ["new", 'Renamed to "new" in the "mp" marketplace'],
+  [null, 'Removed from the "mp" marketplace'],
+] as const) {
+  test(`reports a skipped plugin mapped to ${target} without changing its notes`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      declared: false,
+      installed: installedRecord("1.0.0"),
+      renames: { hello: target },
+    });
+    t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+    // act
+    const outcome = await prepare(seed);
+
+    // assert
+    assert.ok("partition" in outcome);
+    assert.equal(outcome.partition, "skipped");
+    assert.equal(outcome.catalogNote, catalogNote);
+    assert.deepEqual(outcome.notes, ["not in manifest"]);
+  });
+}
+
 test("retains the recorded version when the refreshed manifest drops the plugin", async (t) => {
   // arrange
   const seed = await seedUpdate({ declared: false, installed: installedRecord("1.0.0") });
@@ -324,6 +353,26 @@ test("retains the recorded version when the refreshed manifest drops the plugin"
     declaresMcp: false,
     declaresWorkflows: false,
   });
+});
+
+test("prepares a new prefix at the installed version and root", async (t) => {
+  // arrange
+  const seed = await seedUpdate({
+    installed: (pluginRoot) => ({
+      ...installedRecord("2.0.0"),
+      manifestName: "old",
+      resolvedSource: pluginRoot,
+    }),
+  });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.ok(!("partition" in outcome));
+  assert.strictEqual(outcome.record.manifestName, "old");
+  assert.strictEqual(outcome.installable.manifestName, undefined);
 });
 
 test("returns an exact unchanged outcome for an enabled current plugin", async (t) => {
@@ -677,6 +726,53 @@ test("D-PL5-32: skips a relative entry of a hosted marketplace as no longer inst
   });
 });
 
+test("D-CPL5-08: skips a plugin whose marketplace entry is refused, and names the field and the rule", async (t) => {
+  // arrange
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0"), source: 5 });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    partition: "skipped",
+    name: "hello",
+    fromVersion: "1.0.0",
+    notes: [
+      'Plugin "hello" is no longer installable: malformed marketplace entry: source: Invalid input',
+    ],
+    reasons: ["no longer installable"],
+    refusal: "malformed marketplace entry: source: Invalid input",
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+  });
+});
+
+test("D-CPL5-08: skips a plugin whose plugin.json has a syntax error as unparseable", async (t) => {
+  // arrange
+  const seed = await seedUpdate({ installed: installedRecord("1.0.0") });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  await writeFile(path.join(seed.pluginRoot, ".claude-plugin", "plugin.json"), "{ not json");
+
+  // act
+  const outcome = await prepare(seed);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    partition: "skipped",
+    name: "hello",
+    fromVersion: "1.0.0",
+    notes: ['Plugin "hello" is no longer installable: plugin.json is not valid JSON'],
+    reasons: ["unparseable"],
+    refusal: "plugin.json is not valid JSON",
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+  });
+});
+
 test("SRC-01: fails a path source whose directory is missing as source missing at the installed version", async (t) => {
   // arrange
   const seed = await seedUpdate({ installed: installedRecord("1.0.0"), source: "./plugins/ghost" });
@@ -738,7 +834,7 @@ test("SRC-01: fails an unclassified resolve failure with no reason and the raw e
 
 test("refreshes a disabled pin without materializing its recorded resources", async (t) => {
   // arrange
-  const record = installedRecord("1.0.0", false);
+  const record = { ...installedRecord("1.0.0", false), manifestName: "old" };
   const seed = await seedUpdate({ installed: record });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -759,6 +855,7 @@ test("refreshes a disabled pin without materializing its recorded resources", as
   assert.strictEqual(refreshed?.version, "2.0.0");
   assert.strictEqual(refreshed?.resolvedSource, seed.pluginRoot);
   assert.deepStrictEqual(refreshed?.resources, record.resources);
+  assert.strictEqual(refreshed?.manifestName, "old");
   assert.strictEqual(refreshed?.enabled, false);
 });
 
@@ -1152,7 +1249,7 @@ test("MREC-01: a disabled update records a bundle flag and records no bundle whe
       resolvedSource: pluginRoot,
       compatibility: { installable: false, notes: [], supported: ["skills"], unsupported: [] },
     }),
-    pluginJson: { mcpServers: "server.mcpb" },
+    pluginJson: { mcpServers: "./server.mcpb" },
   });
   t.after(() => rm(seed.cwd, { force: true, recursive: true }));
 
@@ -1941,6 +2038,54 @@ test("GV-01: a pinned plugin directory plugin still listed at its recorded commi
   assert.deepStrictEqual(fetched, []);
 });
 
+for (const [label, enabled, missing, moves] of [
+  ["an enabled copy", true, false, true],
+  ["a disabled copy", false, false, false],
+  ["a missing copy", true, true, false],
+] as const) {
+  test(`checks a new prefix at the listed directory commit for ${label}`, async (t) => {
+    // arrange
+    const sha = "9".repeat(40);
+    const url = "https://example.com/directory";
+    const seed = await seedUpdate({
+      marketplaceName: "anthropic-plugin-directory",
+      installed: (pluginRoot) => ({
+        ...installedRecord("1.0.0-999999999999", enabled),
+        resolvedSource: pluginRoot,
+        resolvedSha: sha,
+      }),
+      source: { source: "url", url, sha },
+      version: "1.0.0",
+      pluginJson: { name: "tools" },
+    });
+    t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+    if (missing) {
+      await rm(seed.pluginRoot, { recursive: true });
+    }
+
+    const before = await readFile(seed.locations.stateJsonPath);
+
+    // act
+    const outcome = await prepare(seed, {
+      constraintGate: () => Promise.resolve({ kind: "unconstrained" }),
+      cloneCacheSeam: {
+        resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
+        materializePluginClone: () => Promise.resolve(seed.pluginRoot),
+        materializeOrRefreshPluginMirror: () =>
+          Promise.reject(new Error("unexpected mirror refresh")),
+        materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
+      },
+    });
+
+    // assert
+    assert.strictEqual(
+      "partition" in outcome ? outcome.partition : outcome.installable.manifestName,
+      moves ? "tools" : "unchanged",
+    );
+    assert.deepStrictEqual(await readFile(seed.locations.stateJsonPath), before);
+  });
+}
+
 test("GV-01: a plugin directory record at its listed commit is unchanged whatever its version string", async (t) => {
   // arrange
   const pinnedSha = "9999999999999999999999999999999999999999";
@@ -2677,7 +2822,11 @@ test("GHB-03: an invalid base rethrows from candidate resolution instead of skip
 test("swallows disabled clone cleanup failure after persisting the new pin", async (t) => {
   // arrange
   const sha = "3333333333333333333333333333333333333333";
-  const record = { ...installedRecord("000000000000", false), resolvedSha: "0".repeat(40) };
+  const record = {
+    heldSha: "a".repeat(40),
+    ...installedRecord("000000000000", false),
+    resolvedSha: "0".repeat(40),
+  };
   const seed = await seedUpdate({
     installed: record,
     source: { source: "url", url: "https://example.com/disabled", sha },
@@ -2702,6 +2851,7 @@ test("swallows disabled clone cleanup failure after persisting the new pin", asy
   assert.strictEqual(outcome.partition, "skipped");
   const refreshed = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
   assert.strictEqual(refreshed?.resolvedSha, sha);
+  assert.equal(refreshed?.heldSha, undefined);
   assert.strictEqual(refreshed?.version, "2.0.0");
 });
 
@@ -3030,20 +3180,61 @@ test("does not rewrite a concurrently converged disabled pin", async (t) => {
   assert.strictEqual(await readFile(seed.locations.stateJsonPath, "utf8"), converged);
 });
 
-for (const { label, recordedSha, partition } of [
+for (const {
+  label,
+  recordedSha,
+  partition,
+  disabled = false,
+  renamed = false,
+  policy = UPDATE_POLICY,
+  judgeOnly = false,
+  collections = 0,
+} of [
   {
     label: "is unchanged at the recorded commit",
     recordedSha: "1".repeat(40),
     partition: "unchanged",
   },
-  { label: "updates to a new commit", recordedSha: "0".repeat(40), partition: undefined },
+  {
+    label: "is unchanged at another commit even if collection fails",
+    recordedSha: "0".repeat(40),
+    partition: "unchanged",
+    collections: 1,
+  },
+  {
+    label: "moves with the component names",
+    recordedSha: "0".repeat(40),
+    renamed: true,
+    partition: undefined,
+  },
+  {
+    label: "keeps its disabled record despite new names",
+    recordedSha: "0".repeat(40),
+    disabled: true,
+    renamed: true,
+    partition: "unchanged",
+    collections: 1,
+  },
+  {
+    label: "takes a new commit on reinstall",
+    recordedSha: "0".repeat(40),
+    policy: REINSTALL_POLICY,
+    partition: undefined,
+  },
+  {
+    label: "leaves clones alone during dependency planning",
+    recordedSha: "0".repeat(40),
+    judgeOnly: true,
+    partition: "unchanged",
+  },
 ]) {
-  test(`D-16-09: a git source at the same declared version ${label}`, async (t) => {
+  test(`D-CPL5-12: a git source at the same declared version ${label}`, async (t) => {
     // arrange
     const sha = "1".repeat(40);
     const seed = await seedUpdate({
       installed: (pluginRoot) => ({
-        ...installedRecord("2.0.0"),
+        ...installedRecord("2.0.0", !disabled),
+        ...(renamed && { manifestName: "old" }),
         resolvedSource: pluginRoot,
         resolvedSha: recordedSha,
       }),
@@ -3058,12 +3249,101 @@ for (const { label, recordedSha, partition } of [
       materializePluginCommitCopy: () => Promise.reject(new Error("unexpected commit copy")),
     };
 
+    const before = await readFile(seed.locations.stateJsonPath, "utf8");
+    let sweeps = 0;
+
     // act
-    const outcome = await prepare(seed, { cloneCacheSeam, constraintGate: ADMITTING_GATE });
+    const outcome = await prepare(seed, {
+      cloneCacheSeam,
+      constraintGate: ADMITTING_GATE,
+      policy,
+      ...(judgeOnly && { judgeOnly: true }),
+      cleanupClones: () => {
+        sweeps++;
+        return disabled ? Promise.resolve() : Promise.reject(new Error("collection failed"));
+      },
+    });
 
     // assert
+    assert.equal(sweeps, collections);
+    if (collections === 0) {
+      assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+    } else {
+      const expected = JSON.parse(before) as {
+        marketplaces: { mp: { plugins: { hello: PluginRecord } } };
+      };
+      expected.marketplaces.mp.plugins.hello.heldSha = sha;
+      assert.deepStrictEqual(await loadState(seed.locations.extensionRoot), expected);
+    }
+
     assert.strictEqual("partition" in outcome ? outcome.partition : undefined, partition);
     assert.strictEqual("toVersion" in outcome ? outcome.toVersion : undefined, "2.0.0");
+  });
+}
+
+for (const situation of [
+  "version changed",
+  "commit changed",
+  "already judged",
+  "judged concurrently",
+  "lock held",
+  "unpinned",
+] as const) {
+  test(`a held commit leaves state untouched when ${situation}`, async (t) => {
+    // arrange
+    const sha = "1".repeat(40);
+    const url = "https://example.com/held";
+    const seed = await seedUpdate({
+      installed: {
+        ...installedRecord("2.0.0"),
+        resolvedSha: "0".repeat(40),
+        ...(situation === "already judged" && { heldSha: sha }),
+      },
+      source: { source: "url", url, ...(situation !== "unpinned" && { sha }) },
+    });
+    let release: (() => Promise<void>) | undefined;
+    t.after(async () => {
+      await release?.();
+      await rm(seed.cwd, { force: true, recursive: true });
+    });
+    let before = await readFile(seed.locations.stateJsonPath, "utf8");
+    const cloneCacheSeam: UpdateCloneCacheSeam = {
+      resolvePluginPin: () => Promise.resolve({ cloneUrl: url, pin: sha }),
+      materializePluginClone: async () => {
+        if (situation === "lock held") {
+          release = await lockfile.lock(seed.locations.extensionRoot, {
+            lockfilePath: seed.locations.stateLockFile,
+            realpath: false,
+          });
+        }
+
+        const state = await loadState(seed.locations.extensionRoot);
+        const record = state.marketplaces.mp?.plugins.hello;
+        assert.ok(record);
+        if (situation === "version changed") {
+          record.version = "3.0.0";
+        } else if (situation === "commit changed") {
+          record.resolvedSha = "2".repeat(40);
+        } else if (situation === "judged concurrently") {
+          record.heldSha = sha;
+        }
+
+        await writeFile(seed.locations.stateJsonPath, JSON.stringify(state));
+        before = await readFile(seed.locations.stateJsonPath, "utf8");
+        return seed.pluginRoot;
+      },
+      materializeOrRefreshPluginMirror: () =>
+        Promise.resolve({ pluginRoot: seed.pluginRoot, resolvedSha: sha }),
+      materializePluginCommitCopy: () => Promise.resolve(seed.pluginRoot),
+    };
+
+    // act
+    const outcome = await prepare(seed, { constraintGate: ADMITTING_GATE, cloneCacheSeam });
+
+    // assert
+    assert.ok("partition" in outcome);
+    assert.equal(outcome.partition, "unchanged");
+    assert.equal(await readFile(seed.locations.stateJsonPath, "utf8"), before);
   });
 }
 

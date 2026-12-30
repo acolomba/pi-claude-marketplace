@@ -444,6 +444,40 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
       },
     },
 
+    "display-name-lines": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "tools",
+            scope: "user",
+            plugins: [
+              {
+                status: "available",
+                name: "alpha",
+                displayName: "Alpha Tools",
+                description: "Formats code on every save.",
+              },
+              { status: "available", name: "beta", displayName: "Beta Kit" },
+              {
+                status: "available",
+                name: "gamma",
+                displayName: "gamma",
+                description: "Renames files.",
+              },
+              {
+                status: "available",
+                name: "delta",
+                displayName: "Delta Tools",
+                description:
+                  "Checks each pull request for style, test coverage, and missing documentation.",
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-54-01 / ENBL-04: list-surface inventory row for a
     // recorded-but-disabled plugin. The new `(disabled)` closed-set token
     // mirrors the catalog list section's `disabled-inventory` state.
@@ -809,6 +843,40 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
                 name: "degraded-plugin",
                 version: "1.0.0",
                 reasons: ["not in manifest", "lsp"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "manifest-absent-renamed-inventory": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            details: { autoupdate: true },
+            plugins: [
+              {
+                status: "installed",
+                name: "formatter",
+                dependencies: [],
+                version: "1.0.0",
+                severity: "info",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error('Renamed to "code-formatter" in the "official" marketplace'),
+              },
+              {
+                status: "disabled",
+                name: "old-linter",
+                version: "2.0.0",
+                severity: "info",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error('Removed from the "official" marketplace'),
               },
             ],
           },

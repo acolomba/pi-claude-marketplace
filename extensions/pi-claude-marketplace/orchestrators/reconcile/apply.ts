@@ -12,6 +12,7 @@
 //     LAYER-06, the LOAD-01 verdict, the plan, and the D-NBC-06 guard that
 //     stops a scope with no base config whose plan removes something).
 //     It writes no config, and state.json bytes + mtime stay untouched.
+//   - D-CPL5-09: write the catalog changes before running the scope plan.
 //   - Per-scope APPLY PASS with NO outer lock (CR-01 lesson preserved): for
 //     each scope's plan (skip when invalid-config aborted the read pass),
 //     drive the orchestrators (uninstallPlugin, removeMarketplace,
@@ -19,7 +20,8 @@
 //     the missing-dependency install) in fixed order so each step's
 //     precondition is established by the previous step (D-PL2-01):
 //
-//        uninstall -> remove -> add -> install
+//        preview replacements and required dependencies -> write keys ->
+//        uninstall -> remove -> add -> read new catalogs and write keys -> install
 //                  -> [D-09-07 re-plan when a config install landed]
 //                  -> enable -> disable -> dependency-disable (LOAD-01)
 //                  -> source-mismatch (report-only)
@@ -106,7 +108,11 @@ import {
   notifyDiagnostic,
   notifyMcpConfigNotices,
 } from "../../shared/notification-dispatch.ts";
-import { type McpConfigNotice, type Reason } from "../../shared/notification-types.ts";
+import {
+  type ComponentNames,
+  type McpConfigNotice,
+  type Reason,
+} from "../../shared/notification-types.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import {
   redactAbsolutePaths,
@@ -119,7 +125,7 @@ import { carriedClone, cloneNoteOf, withOwnCloneNotes } from "../github-transpor
 import { addMarketplace } from "../marketplace/add.ts";
 import { MarketplaceRemoveFailureError, removeMarketplace } from "../marketplace/remove.ts";
 import { defaultPluginTransportContext } from "../marketplace/shared.ts";
-import { collectPluginClonesLocked } from "../plugin/clone-gc.ts";
+import { collectPluginClonesLocked, withDeferredCloneCollection } from "../plugin/clone-gc.ts";
 import {
   createConvergeOperation,
   createDependencyInstallOperation,
@@ -127,10 +133,12 @@ import {
   createInstallOperation,
   createUninstallOperation,
 } from "../plugin/operations.ts";
+import { installOptionalDependencies } from "../plugin/optional-dependencies.ts";
 import { degradationFromEnable } from "../plugin/shared.ts";
 import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.ts";
 import { UninstallRefusedError } from "../plugin/uninstall.ts";
 import { DISABLED_PIN_FIELDS } from "../plugin/update-preflight.ts";
+import { leftOutNote, optionalNote, withRowNote } from "../plugin/update-row.ts";
 
 import {
   carriedMcpConfigNotices,
@@ -143,6 +151,7 @@ import {
   stagingDiagnosticsOf,
   withMoveClone,
 } from "./apply-outcomes.ts";
+import { installsAfterAdds, settleCatalogChanges } from "./catalog-change-step.ts";
 import {
   cascadeDependencies,
   dependenciesFirst,
@@ -179,12 +188,18 @@ import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes, PluginTransportContext } from "../github-transport.ts";
 import type { IndexFailure } from "../plugin/dependency-index.ts";
 import type { EnableDegradationSignals } from "../plugin/enable-disable.ts";
+import type { InstallMissingDependencyOutcome } from "../plugin/install-flow-dependency-ledger.ts";
+import type {
+  OptionalDependencyRows,
+  OptionalStagingDiagnostic,
+} from "../plugin/optional-dependencies.ts";
 import type { UninstallPluginOperation } from "../plugin/uninstall.ts";
 import type {
   InstallPluginOutcome,
   MovedDependency,
   PluginUpdateOutcome,
   ScopeDependencyInstallFn,
+  OptionalDependencyRow,
 } from "../types.ts";
 import type { otherScopeWorkflowClaims } from "../workflow-claims.ts";
 import type {
@@ -192,6 +207,7 @@ import type {
   PluginConvergedOutcome,
   PluginDependencyDisabledOutcome,
   PluginDisabledOutcome,
+  PluginInstalledOutcome,
   PluginEnableFailedOutcome,
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergenceCascade, PlannedMove } from "./convergence.ts";
@@ -218,13 +234,15 @@ const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] 
  * each run, so no two runs share one (T-04-48).
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
+  readonly previewTransports?: Map<string, PluginTransportContext>;
   readonly transportContext: PluginTransportContext;
   /**
    * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
-   * declared and writes no config file, so it asks no install for the
+   * declared after the catalog key changes (D-CPL5-09). It skips the
    * DFEN-04 default-enabled stamp. The `apply` command leaves it unset.
    */
   readonly installAsDeclared?: boolean;
+  readonly sweptPlugins?: ReadonlySet<string>;
   /**
    * D-SI-02: how every placement and removal of the run reads the workflow
    * names that the other claimants hold. The reset rebuild passes reset's own
@@ -463,9 +481,15 @@ async function applyOnePluginUninstall(
   uninstallPlugin: UninstallPluginOperation,
   opts: ApplyRunOptions,
   op: PlannedPluginUninstall,
+  installs: readonly PlannedPluginInstall[],
 ): Promise<PerEntryOutcome | undefined> {
+  const replacement = installs.find(
+    (target) => target.marketplace === op.marketplace && target.replaces === op.plugin,
+  );
   try {
     const result = await uninstallPlugin({
+      ...(op.keepData && { keepData: true }),
+      ...(replacement && { pendingReplacement: replacement.plugin }),
       ctx: opts.ctx,
       run: opts.run,
       scope: op.scope,
@@ -479,11 +503,11 @@ async function applyOnePluginUninstall(
     }
 
     if (result.status === "uninstalled") {
+      const { keepData, ...subject } = op;
       return {
         kind: "plugin-uninstalled",
-        scope: op.scope,
-        marketplace: op.marketplace,
-        plugin: op.plugin,
+        ...subject,
+        ...(keepData && { dataKept: true }),
         ...(result.version !== undefined && { version: result.version }),
         ...carriedWorkflowKept(result),
         ...carriedMcpConfigNotices(result),
@@ -562,7 +586,12 @@ async function applyPluginUninstalls(
     let settled = 0;
     for (const op of pending) {
       // eslint-disable-next-line no-await-in-loop -- each uninstall locks the scope (retries: 0)
-      const outcome = await applyOnePluginUninstall(uninstallPlugin, opts, op);
+      const outcome = await applyOnePluginUninstall(
+        uninstallPlugin,
+        opts,
+        op,
+        plan.pluginsToInstall,
+      );
       if (outcome === undefined) {
         continue;
       }
@@ -613,6 +642,45 @@ function movedDependencyOutcomes(
 }
 
 /**
+ * D-CPL5-07: the rows of the optional dependencies an install brought or left
+ * out, each under its own marketplace and by its bare name, as a dependency
+ * move's row reads. A row that stays out keeps its place, because no later step
+ * of the run reports it.
+ */
+function optionalDependencyOutcomes(
+  scope: Scope,
+  { rows, stagingDiagnostics }: Pick<OptionalDependencyRows, "rows" | "stagingDiagnostics">,
+): PluginConvergedOutcome[] {
+  const diagnostics = new Map<string, OptionalStagingDiagnostic>();
+  for (const diagnostic of stagingDiagnostics) {
+    diagnostics.set(diagnostic.key, diagnostic);
+  }
+
+  return rows.map((row) => {
+    const at = row.name.lastIndexOf("@");
+    const plugin = row.name.slice(0, at);
+    const own = diagnostics.get(row.name);
+    return {
+      kind: "plugin-converged",
+      scope,
+      marketplace: row.name.slice(at + 1),
+      plugin,
+      row: { ...dependencyInstalledRow(row), name: plugin },
+      ...(own !== undefined && { stagingWarnings: own.warnings }),
+    };
+  });
+}
+
+/** MISS-01: an installed dependency says first why it is in the report. */
+function dependencyInstalledRow(row: OptionalDependencyRow): OptionalDependencyRow {
+  return row.status === "installed" ||
+    row.status === "partially-installed" ||
+    row.status === "disabled"
+    ? { ...row, reasons: ["dependency installed", ...(row.reasons ?? [])] }
+    : row;
+}
+
+/**
  * RECON-03 note: unlike the removal and uninstall loops, this one carries NO
  * per-entry try/catch. `installPlugin` documents that it never re-throws: its
  * whole body sits inside one try whose catch returns a typed failed outcome in
@@ -638,9 +706,13 @@ async function applyPluginInstalls(
   outcomes: PerEntryOutcome[],
 ): Promise<boolean> {
   const installPlugin = createInstallOperation(opts.hooksRouting, opts.completionCache);
+  // D-CPL5-07: a plugin that this run installs by name is no optional
+  // dependency of another one, whichever comes first.
+  const named = new Set(installs.map((op) => pluginKey(op)));
   let installed = false;
   for (const op of installs) {
-    const transportContext = withOwnCloneNotes(opts.transportContext);
+    const transportContext =
+      opts.previewTransports?.get(pluginKey(op)) ?? withOwnCloneNotes(opts.transportContext);
     // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
     const result = await installPlugin({
       ctx: opts.ctx,
@@ -660,10 +732,15 @@ async function applyPluginInstalls(
       // untouched: the install's own precedence gate answers only the absent
       // key. D-NBC-04 / RST-07: the reset rebuild asks for no stamp, so a bare
       // entry installs enabled, as declared, and no config is written.
-      applyDefaultEnabled: opts.installAsDeclared !== true,
+      // A retry is still a rename even after the old record has gone.
+      applyDefaultEnabled:
+        opts.installAsDeclared !== true && op.replaces === undefined && !op.retryReplacement,
       // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
-      // false` disabled, and writes nothing, since the entry already says so.
-      ...(opts.installAsDeclared === true && { honorDeclaredDisabled: true }),
+      // false` disabled. A replacement honors the same choice (D-CPL5-09).
+      ...(op.disabledKey && { declaredKey: op.disabledKey }),
+      ...((opts.installAsDeclared === true || op.disabledKey !== undefined) && {
+        honorDeclaredDisabled: true,
+      }),
       // DFEN-05 / D-102-04: address the physical file the declaration lives
       // in, from the merge provenance the planner recorded. Both the
       // precedence read and the stamp follow this selection; a base-file read
@@ -672,14 +749,25 @@ async function applyPluginInstalls(
       // is invisible to the merged view. Conditional spread because
       // `exactOptionalPropertyTypes` rejects an explicit `undefined`.
       ...(op.configSource === "local" && { local: true }),
+      optionalStanding: (key) => (named.has(key) ? "own" : undefined),
       transportContext,
       ...claimsReaderOf(opts),
     });
     const landed = pushInstallOutcomes(opts, op, result, transportContext.notes, outcomes);
+    outcomes.push(...installedOptionalOutcomes(op.scope, result));
     installed ||= landed;
   }
 
   return installed;
+}
+
+/** D-CPL5-07: the outcomes of the optional dependencies of one config install. */
+function installedOptionalOutcomes(
+  scope: Scope,
+  result: InstallPluginOutcome,
+): readonly PluginConvergedOutcome[] {
+  const rows = result.status === "installed" ? (result.optionalRows ?? []) : [];
+  return optionalDependencyOutcomes(scope, { rows, stagingDiagnostics: [] });
 }
 
 /**
@@ -690,9 +778,8 @@ async function applyPluginInstalls(
  * and reloaded, and without the token a plugin silently arrives inert under a
  * row indistinguishable from a disable they asked for. The remedy (D-102-10)
  * is needed for the same reason: an unrequested disable has to name it. The
- * toggle arm stamps neither field, and neither does an install the reset
- * rebuild landed disabled, because its entry declared `enabled: false`
- * (D-NBC-04).
+ * toggle arm stamps neither field, nor does a rebuild or rename when the user
+ * declared `enabled: false` (D-NBC-04, D-CPL5-09).
  */
 const INSTALLS_DISABLED_CAUSE = {
   reasons: ["installs disabled"],
@@ -740,7 +827,7 @@ function pushInstallOutcomes(
       scope: op.scope,
       marketplace: op.marketplace,
       plugin: op.plugin,
-      ...(opts.installAsDeclared !== true && INSTALLS_DISABLED_CAUSE),
+      ...(opts.installAsDeclared !== true && !op.disabledKey && INSTALLS_DISABLED_CAUSE),
       // The version slot every other reconcile `(disabled)` row fills.
       version: result.version,
       // D-SG-22: the install cloned before its disable cascade ran, so the
@@ -758,6 +845,7 @@ function pushInstallOutcomes(
       // AFILE-04: the install rewrote the MCP config before its disable
       // cascade unstaged it again, so the notices ride this row too.
       ...carriedMcpConfigNotices(result),
+      ...(result.leftOut !== undefined && { leftOut: result.leftOut }),
     });
     return true;
   }
@@ -778,8 +866,9 @@ function pushInstallOutcomes(
       result.postCommitWarnings.length > 0 && {
         postCommitWarnings: result.postCommitWarnings,
       }),
-    ...installedRowDegradation(result),
+    ...installedRowFacts(result),
     ...carriedMcpConfigNotices(result),
+    ...(result.leftOut !== undefined && { leftOut: result.leftOut }),
   });
   return true;
 }
@@ -854,7 +943,7 @@ async function declaredDisabledInstalls(
  * marketplace block, keyed by that member's OWN name and marketplace, not
  * the bucket entry's. `postCommitWarnings` rides only the member whose key
  * equals the entry's root key; every member carries its own ledger run's
- * `installedRowDegradation` signals, and any member that fell back to its
+ * `installedRowFacts` signals, and any member that fell back to its
  * current copy carries
  * `dependencyCurrentCopy` (TAGS-02); `alreadyInstalled` members are not
  * carried by the outcome at all and get no row (D-09-11). On `failed`, ONE
@@ -877,22 +966,24 @@ async function applyDependencyInstalls(
   );
   let satisfied = false;
   for (const op of installs) {
-    const rootKey = `${op.plugin}@${op.marketplace}`;
     const transportContext = withOwnCloneNotes(opts.transportContext);
-    // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
-    const result = await installMissingDependency({
+    const shared = {
       ctx: opts.ctx,
       run: opts.run,
       scope: op.scope,
       cwd: opts.cwd,
+      transportContext,
+      ...claimsReaderOf(opts),
+    };
+    // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
+    const result = await installMissingDependency({
+      ...shared,
       marketplace: op.marketplace,
       plugin: op.plugin,
       ranges: op.ranges,
       requiredBy: op.requiredBy,
       declarers: op.declarers,
       ...(op.requirers !== undefined && { requirers: op.requirers }),
-      transportContext,
-      ...claimsReaderOf(opts),
     });
     const { notes } = transportContext;
 
@@ -903,34 +994,19 @@ async function applyDependencyInstalls(
 
     if (result.status === "installed") {
       satisfied = true;
-      for (const member of result.members) {
-        outcomes.push({
-          kind: "plugin-installed",
-          scope: op.scope,
-          marketplace: member.marketplace,
-          plugin: member.name,
-          version: member.version,
-          dependencies: declaredDependencies(member),
-          dependencyInstalled: true,
-          // D-SG-22: each member's row names its own clone.
-          ...cloneNoteOf(notes, member.key),
-          ...(member.key === rootKey &&
-            result.postCommitWarnings !== undefined &&
-            result.postCommitWarnings.length > 0 && {
-              postCommitWarnings: result.postCommitWarnings,
-            }),
-          ...installedRowDegradation(member),
-          // AFILE-04: the cascade's notices ride the root's row, like the
-          // warnings above; the root is always a materialized member.
-          ...(member.key === rootKey && carriedMcpConfigNotices(result)),
-          ...(member.key === rootKey && carriedStagingWarnings(result)),
-          // TAGS-02: `fellBackToCurrentCopy` is a REQUIRED member fact
-          // (`CascadeMemberOutcome`); every member, not only the root, can
-          // have fallen back to its current copy.
-          ...(member.fellBackToCurrentCopy && { dependencyCurrentCopy: true }),
-        });
-      }
-
+      // D-CPL5-07: a dependency that MISS-01 installs brings its own optional
+      // dependencies.
+      // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
+      const optional = await installOptionalDependencies({
+        parents: result.members.map((member) => member.key),
+        install: installMissingDependency,
+        shared,
+        ...(opts.installAsDeclared === true && { declaredOffFollows: true }),
+      });
+      outcomes.push(
+        ...dependencyInstalledOutcomes(op, result, optional, notes),
+        ...optionalDependencyOutcomes(op.scope, optional),
+      );
       continue;
     }
 
@@ -938,6 +1014,61 @@ async function applyDependencyInstalls(
   }
 
   return satisfied;
+}
+
+/** D-09-09: one outcome for each member that a missing-dependency install put on disk. */
+function dependencyInstalledOutcomes(
+  op: PlannedDependencyInstall,
+  result: Extract<InstallMissingDependencyOutcome, { readonly status: "installed" }>,
+  optional: OptionalDependencyRows,
+  notes: GitHubCloneNotes,
+): PluginInstalledOutcome[] {
+  const rootKey = `${op.plugin}@${op.marketplace}`;
+  return result.members.map((member) => {
+    const leftOut = optionalNote(
+      leftOutNote(optional.declined, member.key),
+      member.key === rootKey ? optional.warning : undefined,
+    );
+    return {
+      kind: "plugin-installed",
+      scope: op.scope,
+      marketplace: member.marketplace,
+      plugin: member.name,
+      version: member.version,
+      dependencies: declaredDependencies(member),
+      dependencyInstalled: true,
+      // D-SG-22: each member's row names its own clone.
+      ...cloneNoteOf(notes, member.key),
+      ...installedRowFacts(member),
+      ...(member.key === rootKey && rootInstalledFacts(result, optional)),
+      // TAGS-02: `fellBackToCurrentCopy` is a REQUIRED member fact
+      // (`CascadeMemberOutcome`); every member, not only the root, can
+      // have fallen back to its current copy.
+      ...(member.fellBackToCurrentCopy && { dependencyCurrentCopy: true }),
+      ...(leftOut !== undefined && { leftOut }),
+    };
+  });
+}
+
+/**
+ * What rides the root's row alone: the warnings of the whole cascade, and its
+ * MCP config notices (AFILE-04) with those of the optional dependencies. The
+ * root is always a materialized member.
+ */
+function rootInstalledFacts(
+  result: Extract<InstallMissingDependencyOutcome, { readonly status: "installed" }>,
+  optional: OptionalDependencyRows,
+): Partial<PluginInstalledOutcome> {
+  return {
+    ...(result.postCommitWarnings !== undefined &&
+      result.postCommitWarnings.length > 0 && {
+        postCommitWarnings: result.postCommitWarnings,
+      }),
+    ...carriedMcpConfigNotices({
+      mcpConfigNotices: [...(result.mcpConfigNotices ?? []), ...optional.mcpConfigNotices],
+    }),
+    ...carriedStagingWarnings(result),
+  };
 }
 
 /**
@@ -1011,6 +1142,7 @@ interface PluginToggleAxes {
     marketplace: string;
     plugin: string;
     version?: string;
+    componentNames?: ComponentNames;
     /**
      * ENBL-07 / SURF-05 / WARN-01: the enable axis' degradation signals.
      * Always absent on the disable axis (a disable drops nothing and
@@ -1027,13 +1159,13 @@ interface PluginToggleAxes {
   }) => Extract<PerEntryOutcome, { kind: "plugin-enable-failed" | "plugin-disable-failed" }>;
 }
 
-type InstalledRowDegradation = Pick<
+type InstalledRowFacts = Pick<
   EnableDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
->;
+> & { readonly componentNames?: ComponentNames };
 
 /**
- * SURF-05 / D-63-08 / WARN-01 / D-86-03: the degradation signals an install
+ * SURF-05 / D-63-08 / WARN-01 / D-86-03: the component names and degradation signals an install
  * outcome carries onto its `(installed)` projection, so the reconcile composer
  * pushes the `orphan rewake`, `hook type mismatch` (HTYP-01), and
  * `hook matcher mismatch` (HEVT-02) tokens and raises the row to `warning`
@@ -1042,8 +1174,9 @@ type InstalledRowDegradation = Pick<
  * one derivation. Omitted when false or empty (NREG-01), mirroring the
  * `postCommitWarnings` conditional spread at each call site.
  */
-function installedRowDegradation(result: InstalledRowDegradation): InstalledRowDegradation {
+function installedRowFacts(result: InstalledRowFacts): InstalledRowFacts {
   return {
+    ...(result.componentNames !== undefined && { componentNames: result.componentNames }),
     ...(result.orphanRewake === true && { orphanRewake: true }),
     ...(result.hookTypeMismatch === true && { hookTypeMismatch: true }),
     ...(result.hookMatcherMismatch === true && { hookMatcherMismatch: true }),
@@ -1147,6 +1280,8 @@ async function applyPluginToggles(
           marketplace: op.marketplace,
           plugin: op.plugin,
           ...(result.version !== undefined && { version: result.version }),
+          ...(result.status === "enabled" &&
+            result.componentNames !== undefined && { componentNames: result.componentNames }),
           ...(Object.keys(degradation).length > 0 && { degradation }),
         }),
         ...carriedMcpConfigNotices(result),
@@ -1397,12 +1532,17 @@ async function applyPlan(
   opts: ApplyRunOptions,
   round1: TogglePlan,
   outcomes: PerEntryOutcome[],
-): Promise<TogglePlan> {
+): Promise<TogglePlan | undefined> {
   const plan = round1.plan;
   await applyPluginUninstalls(opts, plan, outcomes);
   await applyMarketplaceRemoves(opts, plan, outcomes);
   await applyMarketplaceAdds(opts, plan, outcomes);
-  const installed = await applyPluginInstalls(opts, plan.pluginsToInstall, outcomes);
+  const installs = await installsAfterAdds(reader, opts, plan, outcomes);
+  if (!installs) {
+    return undefined;
+  }
+
+  const installed = await applyPluginInstalls(opts, installs, outcomes);
   const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
   const toggles =
     installed || installedDisabled
@@ -1842,7 +1982,74 @@ async function runSteps(
 
     // eslint-disable-next-line no-await-in-loop -- each step locks the scope (retries: 0)
     await runStep(opts, convergePlugin, step, run);
+    // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
+    await bringOptionalOfMove(opts, run, step);
   }
+}
+
+/**
+ * D-CPL5-07: the missing optional dependencies of the version that `step`
+ * landed. Its own row gets the sentence for the ones that stay out by choice,
+ * and their rows follow it. A step that changed no version, or did not land,
+ * brings none, and neither does an enable alone.
+ */
+async function bringOptionalOfMove(
+  opts: ApplyRunOptions,
+  run: CascadeRun,
+  step: CascadeStep,
+): Promise<void> {
+  const report = run.reports.at(-1);
+  if (!report?.rows.some((row) => landedVersion(row, step))) {
+    return;
+  }
+
+  const optional = await installOptionalDependencies({
+    parents: [step.key],
+    install: createDependencyInstallOperation(opts.hooksRouting, opts.completionCache),
+    shared: {
+      ctx: opts.ctx,
+      run: opts.run,
+      scope: run.scope,
+      cwd: opts.cwd,
+      transportContext: withOwnCloneNotes(opts.transportContext),
+      ...claimsReaderOf(opts),
+    },
+  });
+  const note = optionalNote(leftOutNote(optional.declined), optional.warning);
+  run.reports[run.reports.length - 1] = {
+    ...report,
+    rows: [
+      ...report.rows.map((row) =>
+        landedVersion(row, step)
+          ? {
+              ...row,
+              row: withRowNote(row.row, note),
+              ...carriedMcpConfigNotices({
+                mcpConfigNotices: [...(row.mcpConfigNotices ?? []), ...optional.mcpConfigNotices],
+              }),
+            }
+          : row,
+      ),
+      ...optionalDependencyOutcomes(run.scope, optional),
+    ],
+  };
+}
+
+/** The row of a move that landed another version, in either of its two forms. */
+interface LandedMoveOutcome extends PluginConvergedOutcome {
+  readonly row: Extract<
+    PluginConvergedOutcome["row"],
+    { readonly status: "updated" | "partially-installed" }
+  >;
+}
+
+/** Whether `outcome` is the row of the version that the move of `step` landed. */
+function landedVersion(outcome: PerEntryOutcome, step: CascadeStep): outcome is LandedMoveOutcome {
+  return (
+    outcome.kind === "plugin-converged" &&
+    pluginKey(outcome) === step.key &&
+    (outcome.row.status === "updated" || outcome.row.status === "partially-installed")
+  );
 }
 
 /**
@@ -1911,9 +2118,9 @@ async function runStep(
 
   const move = step.move;
   const collect = { requested: false };
-  // D-10 / D-25: a move whose revision did not change exists because its
-  // supported set grew, so the runner re-materializes the recorded revision.
-  const rematerialize = !move.revisionChanged;
+  // At the same revision, only growth forces materialization. A change of
+  // names alone goes through preflight in case another run already moved it.
+  const rematerialize = move.grew && !move.revisionChanged;
   // D-SG-19: the move clones over the run's transport context, through a view
   // of its own, and its rows name the move's clone (D-SG-22).
   const transportContext = withOwnCloneNotes(opts.transportContext);
@@ -1953,24 +2160,12 @@ async function runStep(
   const landed = await enableStep(opts, enable, enabled);
   // The step's rows are recorded before the tail that can throw, so a fault in
   // the restore or the collection cannot lose them or the failed key.
-  if (landed) {
-    run.reports.push({
-      key: step.key,
-      rows: withMoveClone(landedStepRows(step, move, enabled), clone),
-    });
-  } else {
-    const failures = enabled.filter(
-      (outcome): outcome is PluginEnableFailedOutcome => outcome.kind === "plugin-enable-failed",
-    );
+  if (!landed) {
     run.failed.all.add(step.key);
-    run.reports.push({
-      key: step.key,
-      rows: withMoveClone(
-        failures.flatMap((failure) => failedMoveRows(move, failure)),
-        clone,
-      ),
-    });
   }
+
+  const rows = deferredStepRows(step, move, result, enabled, landed);
+  run.reports.push({ key: step.key, rows: withMoveClone(rows, clone) });
 
   await runScopeIsolated(run.scope, run.sink, async () => {
     if (!landed) {
@@ -1981,6 +2176,28 @@ async function runStep(
       await collectClones(locationsFor(run.scope, opts.cwd));
     }
   });
+}
+
+function deferredStepRows(
+  step: CascadeStep,
+  move: PlannedMove,
+  result: PluginUpdateOutcome,
+  enabled: readonly PerEntryOutcome[],
+  landed: boolean,
+): readonly PerEntryOutcome[] {
+  if (result.partition === "unchanged" && move.toCommit !== move.fromCommit) {
+    // The pin did not move. Only the enable has a result to report.
+    return enabled;
+  }
+
+  if (landed) {
+    return landedStepRows(step, move, enabled);
+  }
+
+  const failures = enabled.filter(
+    (outcome): outcome is PluginEnableFailedOutcome => outcome.kind === "plugin-enable-failed",
+  );
+  return failures.flatMap((failure) => failedMoveRows(move, failure));
 }
 
 /**
@@ -2405,7 +2622,7 @@ function grownMoveOutcomes(move: PlannedMove, result: PluginUpdateOutcome): PerE
       dependencies: declaredDependencies(result),
       installable: unsupported.length === 0,
       unsupported,
-      ...installedRowDegradation(result),
+      ...installedRowFacts(result),
       ...carriedMcpConfigNotices(result),
       ...carriedStagingWarnings(result),
     },
@@ -2474,7 +2691,7 @@ async function applyScopes(
     // this scope with its rows and never the sibling scope; the MCP load step
     // runs before the plan is applied (`openScopePass`).
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
-    const readResult = await openScopePass({
+    let readResult = await openScopePass({
       ...accumulators,
       reader,
       scope,
@@ -2487,12 +2704,26 @@ async function applyScopes(
     }
 
     const convergeFailures: PerEntryOutcome[] = [];
-    try {
-      // eslint-disable-next-line no-await-in-loop -- each scope's apply edits shared hooks routing
-      await applyAndConverge(reader, restoreDeferredPin, opts, scope, readResult, {
+    const initial = readResult;
+    const applyScope = async (cloneCandidates?: Set<string>) => {
+      const scoped = cloneCandidates
+        ? { ...opts, cloneCandidates, previewTransports: new Map<string, PluginTransportContext>() }
+        : opts;
+      readResult = await settleCatalogChanges(reader, scoped, scope, initial, outcomes);
+      await applyAndConverge(reader, restoreDeferredPin, scoped, scope, readResult, {
         outcomes,
         convergeFailures,
       });
+    };
+
+    try {
+      if (initial.plan?.pluginsToInstall.some((op) => op.replaces)) {
+        // eslint-disable-next-line no-await-in-loop -- finish one scope before collecting its clones
+        await withDeferredCloneCollection(locationsFor(scope, opts.cwd), applyScope);
+      } else {
+        // eslint-disable-next-line no-await-in-loop -- each scope edits shared routing
+        await applyScope();
+      }
     } finally {
       // REC-05 / DLS-01 / DISP-02: after the convergence, so a failed move for
       // the same plugin suppresses the unreadable-declarer row as an apply-pass
@@ -2528,6 +2759,10 @@ async function applyAndConverge(
     },
     sinks.outcomes,
   );
+  if (!toggles) {
+    return;
+  }
+
   await convergeScope(
     reader,
     restoreDeferredPin,
@@ -2635,7 +2870,8 @@ export function createApplyReconcile(
  * `apply`'s per-scope steps -- the read pass, the plan with its marketplace
  * adds and its installs with their dependency cascade, the toggles, the
  * convergence, and the close -- into the caller's accumulators, and sends no
- * notification: the caller reports through `reportApplyPasses`. Its installs
+ * notification: the caller reports through `reportApplyPasses`. The rebuild
+ * writes the changed keys before the installs (D-CPL5-09). Its installs
  * install as declared and write no config (RST-07). A throw reaches the
  * caller, which reports what the pass collected and rethrows (APPLYTHROW-01).
  * The caller passes the run's one transport context in `opts` (D-SG-18), and the
@@ -2648,6 +2884,7 @@ export function createRebuildScopePass(
   opts: ApplyReconcileOptions & {
     readonly transportContext: PluginTransportContext;
     readonly readWorkflowClaims: typeof otherScopeWorkflowClaims;
+    readonly sweptPlugins?: ReadonlySet<string>;
   },
   scope: Scope,
   accumulators: ScopePassAccumulators,

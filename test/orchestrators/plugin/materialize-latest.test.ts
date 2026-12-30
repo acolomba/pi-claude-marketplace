@@ -106,6 +106,7 @@ async function seedRecordedPlugin(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "hello", source: "./plugins/hello" }],
   });
   await writeFile(manifestPath, catalog);
@@ -1057,6 +1058,7 @@ test("D-SG-19: the runner clones the candidate over the transport context its ca
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: { source: "github", repo: "org/repo", sha } }],
     }),
   );

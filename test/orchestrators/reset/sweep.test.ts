@@ -62,7 +62,11 @@ function recordedState(
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
         marketplaceRoot: path.join(cwd, "mp-src"),
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins,
       },
     },
@@ -192,6 +196,26 @@ test("RST-02: clears the extension root, keeps the neutral directory and the sha
   assert.deepStrictEqual(options.outcomes, []);
   assert.strictEqual(await readFile(locations.baseConfigJsonPath, "utf8"), DECLARING_CONFIG);
   assert.strictEqual(await pathExists(locations.localConfigJsonPath), false);
+});
+
+test("the sweep clears the installed plugins but keeps the optional dependencies the user declined", async (t) => {
+  // arrange
+  const locations = await createScope(t, "declines");
+  await seedPopulatedScope(locations, {
+    ...recordedState(path.dirname(locations.scopeRoot)),
+    declinedOptionalDependencies: ["lib@mp"],
+  });
+
+  // act
+  const result = await sweepScope(locations, sweepOptions(locations));
+
+  // assert
+  assert.equal(result?.kind, "swept");
+  assert.deepStrictEqual(JSON.parse(await readFile(locations.stateJsonPath, "utf8")), {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {},
+    declinedOptionalDependencies: ["lib@mp"],
+  });
 });
 
 test("RST-04: keepData keeps every byte of the data tree, the data of a plugin no record names included", async (t) => {

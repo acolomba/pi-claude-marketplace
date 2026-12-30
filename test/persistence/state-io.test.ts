@@ -68,7 +68,11 @@ async function createExtensionRoot(t: TestContext, prefix: string): Promise<stri
 }
 
 /** The saved baseline of a record whose case writes no catalog (RMV-06). */
-const EMPTY_CATALOG_BASELINE = JSON.stringify({ name: "catalog", plugins: [] });
+const EMPTY_CATALOG_BASELINE = JSON.stringify({
+  name: "catalog",
+  owner: { name: "fixtures" },
+  plugins: [],
+});
 
 test("publishes the exact frozen default state", () => {
   // arrange
@@ -237,6 +241,19 @@ for (const { name, state, expectedState } of [
     expectedState: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
   },
   {
+    name: "the optional dependencies the user removed",
+    state: {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      declinedOptionalDependencies: ["tool@mp", "lib@kit"],
+      marketplaces: {},
+    },
+    expectedState: {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      declinedOptionalDependencies: ["tool@mp", "lib@kit"],
+      marketplaces: {},
+    },
+  },
+  {
     name: "optional reconciliation stamp",
     state: {
       schemaVersion: STATE_SCHEMA_VERSION,
@@ -277,7 +294,8 @@ test("round-trips a marketplace with a complete comparison baseline", async (t) 
         manifestPath: "/work/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/work/catalog",
         plugins: {},
-        lastSuccessfulManifest: '{"name":"catalog","plugins":[],"vendor":{"enabled":true}}',
+        lastSuccessfulManifest:
+          '{"owner":{"name":"fixtures"},"name":"catalog","plugins":[],"vendor":{"enabled":true}}',
       },
     },
   };
@@ -546,6 +564,25 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
   assert.deepStrictEqual(loadedState, storedState);
 });
 
+for (const extra of [{}, { manifestName: "tools" }, { heldSha: "a".repeat(40) }]) {
+  test(
+    "preserves optional record fields across a save and reload with " + JSON.stringify(extra),
+    async (t) => {
+      // arrange
+      const extensionRoot = await createExtensionRoot(t, "state-name-");
+      const stored = storedStateWithPluginKeys(extra);
+      await writeFile(path.join(extensionRoot, "state.json"), JSON.stringify(stored));
+
+      // act
+      const loaded = await loadState(extensionRoot);
+      await saveState(extensionRoot, loaded);
+
+      // assert
+      assert.deepStrictEqual(await loadState(extensionRoot), stored);
+    },
+  );
+}
+
 /** A stored document whose one plugin record carries the given extra keys. */
 function storedStateWithPluginKeys(
   extra: Readonly<Record<string, unknown>>,
@@ -672,6 +709,7 @@ for (const { name, extra, accepted } of [
   { name: "D-RG6-07 a fork count of 1", extra: { forkCount: 1 }, accepted: true },
   { name: "D-RG6-07 a fork count of 3", extra: { forkCount: 3 }, accepted: true },
   { name: "D-RG6-07 a fork count of 0", extra: { forkCount: 0 }, accepted: false },
+  { name: "a numeric held commit", extra: { heldSha: 1 }, accepted: false },
   { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
   { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
   { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },

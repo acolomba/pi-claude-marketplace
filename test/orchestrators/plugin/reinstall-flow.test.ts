@@ -248,8 +248,8 @@ async function seedMarketplace(opts: {
   readonly resources?: ResourceSet;
   readonly install?: boolean;
   readonly scope?: "user" | "project";
-  /** Declared agent directories; the conventional agents/ directory remains additive. */
-  readonly agentDirectories?: readonly string[];
+  /** Agent files in declaration order. */
+  readonly agentPaths?: readonly string[];
   /**
    * DFEN-01: stamp `defaultEnabled` on the MARKETPLACE ENTRY -- the side that
    * WINS the precedence rule. A knob on the plugin's own plugin.json would
@@ -278,7 +278,7 @@ async function seedMarketplace(opts: {
     pluginName,
     version,
     opts.entryDefaultEnabled,
-    opts.agentDirectories,
+    opts.agentPaths,
   );
 
   const locations = locationsFor(scope, opts.cwd);
@@ -436,7 +436,7 @@ async function mergeManifestEntry(
   version: string,
   /** DFEN-01: stamped on this plugin's entry; absent leaves the field off. */
   defaultEnabled?: boolean,
-  agentDirectories?: readonly string[],
+  agentPaths?: readonly string[],
 ): Promise<string> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const plugins: Record<string, string> = {};
@@ -460,8 +460,8 @@ async function mergeManifestEntry(
     declarations[pluginName] = defaultEnabled;
   }
 
-  if (agentDirectories !== undefined) {
-    agentsByPlugin[pluginName] = agentDirectories;
+  if (agentPaths !== undefined) {
+    agentsByPlugin[pluginName] = agentPaths;
   }
 
   return writeManifest(marketplaceRoot, marketplaceName, plugins, declarations, agentsByPlugin);
@@ -481,6 +481,7 @@ async function writeManifest(
     manifestPath,
     JSON.stringify({
       name: marketplaceName,
+      owner: { name: "fixtures" },
       plugins: Object.entries(plugins).map(([name, version]) => ({
         name,
         version,
@@ -682,6 +683,7 @@ for (const coexist of [false, true]) {
           marketplace: "mp",
           sourceAgent: agent.sourceName,
           generatedName: agent.generatedName,
+          declaredName: `hello:${agent.sourceName}`,
           sourcePath,
           targetPath,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -1001,6 +1003,7 @@ async function assertOrdinaryAgentReinstalled(
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
@@ -1123,7 +1126,7 @@ test("D-PG3-03 / NFR-3: a reinstall whose state save fails restores an earlier o
   });
 });
 
-test("PDEF-01: reinstall preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: reinstall preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-agent-dir-preview-"));
     try {
@@ -1132,7 +1135,7 @@ test("PDEF-01: reinstall preview detects an agent conflict from a later resolved
       await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
         resources: {
           agents: [
             { directory: "declared-agents", sourceName: "first", body: "First agent.\n" },
@@ -1186,7 +1189,7 @@ test("PDEF-01: reinstall preview detects an agent conflict from a later resolved
   });
 });
 
-test("PDEF-01: reinstall stages every agent directory", async () => {
+test("PDEF-01: reinstall stages every declared agent file", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-agent-dirs-"));
     try {
@@ -1195,7 +1198,11 @@ test("PDEF-01: reinstall stages every agent directory", async () => {
       await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: [
+          "./declared-agents/shared-first.md",
+          "./agents/later.md",
+          "./agents/shared-later.md",
+        ],
         resources: {
           agents: [
             {
@@ -1287,7 +1294,7 @@ test("PRL-10: a plugin missing from the cached manifest is skipped and leaves st
       const beforeSkill = await readSkill(cwd);
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -2716,7 +2723,7 @@ test("GAP-02: a bulk reinstall of a plugin the manifest no longer declares rende
       });
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -2760,7 +2767,7 @@ test("GAP-03: reinstallPlugin render=none returns a not-in-manifest skip without
       });
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -4271,6 +4278,8 @@ test("WR-03: reinstallPlugin round-trips the plugin's routing-table entries with
         scope: "project",
         marketplace: "mp",
         plugin: "hello",
+        prefix: "hello",
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot(pluginRoot),
         hooksJsonPath: path.join(pluginRoot, "hooks", "hooks.json"),
         cwd,
@@ -4837,6 +4846,7 @@ async function seedInstalledGitSourcePlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [{ name: opts.pluginName, source: opts.source }],
   });
   await writeFile(manifestPath, catalog);
@@ -5450,7 +5460,11 @@ async function seedUnpinnedGitRecord(opts: {
   const marketplaceRoot = path.join(opts.cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  const catalog = JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] });
+  const catalog = JSON.stringify({
+    name: "mp",
+    owner: { name: "fixtures" },
+    plugins: [{ name: "gp", source: opts.source }],
+  });
   await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
@@ -6239,6 +6253,7 @@ test("PRL-10: a source that stopped being installable skips the reinstall with t
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", version: "1.0.0", source: { source: "unsupported-kind" } }],
         }),
         "utf8",
@@ -6316,6 +6331,7 @@ test("SRC-01: a source whose directory is missing fails the reinstall as source 
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", version: "1.0.0", source: "./plugins/ghost" }],
         }),
         "utf8",
@@ -7498,7 +7514,11 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
-              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+              lastSuccessfulManifest: JSON.stringify({
+                name: "mp",
+                owner: { name: "fixtures" },
+                plugins: [],
+              }),
               marketplaceRoot: cwd,
               plugins: {},
             },

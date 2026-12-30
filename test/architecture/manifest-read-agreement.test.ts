@@ -27,11 +27,9 @@
  *     reads from the first manifest location present. Each planted manifest
  *     describes the plugin by its own location, so the returned text names
  *     the file that won.
+ *   - `readInstalledCopyName` reads the prefix at the listed directory commit.
  *
- * D-PL2-24: every half but `info`'s own walk reaches each candidate through
- * the one link containment of `domain/manifest-containment.ts`, so the
- * link-shape block below drives them over the same planted links and expects
- * one verdict. `info`'s own walk is outside that containment.
+ * D-PL2-24 / D-CPL5-05: all seven readers use the same link containment.
  *
  * The list is deliberately open: a reader added later is added here too
  * (MANF-01, MANF-02, MANF-05).
@@ -49,7 +47,12 @@ import {
   resolveStrict,
 } from "../../extensions/pi-claude-marketplace/domain/plugin-resolver.ts";
 import { pathSource } from "../../extensions/pi-claude-marketplace/domain/source.ts";
-import { readDependencyDeclaration } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-declaration-read.ts";
+import {
+  installedCopyReadOptions,
+  readDependencyDeclaration,
+  readInstalledCopyName,
+  readInstalledCopyOptional,
+} from "../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-declaration-read.ts";
 import { getPluginInfo } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { resolvePluginVersion } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -89,7 +92,11 @@ async function plantPlugin(
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"));
   await writeFile(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({ name: "mp", plugins: [{ ...ENTRY, description: ENTRY_DESCRIPTION }] }),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ ...ENTRY, description: ENTRY_DESCRIPTION }],
+    }),
   );
 
   if (manifests.wrapped !== undefined) {
@@ -116,6 +123,13 @@ async function readDescription(marketplaceRoot: string): Promise<string | undefi
     pluginRoot: path.join(marketplaceRoot, "alpha"),
     pin: undefined,
   });
+}
+
+function installedOptions(marketplaceRoot: string) {
+  return installedCopyReadOptions(
+    { resolvedSource: path.join(marketplaceRoot, "alpha") },
+    { marketplaceRoot, pluginClonesDir: path.join(marketplaceRoot, "unused") },
+  );
 }
 
 test("three readers honor a manifest that lives only at the bare path", async (t) => {
@@ -234,7 +248,7 @@ for (const { label, prepare, resolution, notification } of [
     // The parse failure is the resolver's own `unavailable` verdict.
     resolution: { state: "unavailable" },
     notification:
-      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
   },
   {
     label: "a link to a device outside the plugin and its marketplace",
@@ -244,11 +258,10 @@ for (const { label, prepare, resolution, notification } of [
     },
     // D-PL2-24: the link leaves the boundary, so the resolver refuses the
     // plugin and the version and cascade reads treat the manifest as
-    // unusable. `info`'s own dependency walk is not contained: it passes the
-    // device to the bare sibling and names that file's invalid list.
+    // unusable. The info row reports the same refusal.
     resolution: { state: "unavailable" },
     notification:
-      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved",
+      "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}",
   },
   {
     label: "a symlink loop preventing stat and read",
@@ -264,7 +277,7 @@ for (const { label, prepare, resolution, notification } of [
       "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unreadable}\n    components: not resolved",
   },
 ]) {
-  test(`all five readers stop at ${label} instead of using the bare sibling`, async (t) => {
+  test(`all seven readers stop at ${label} instead of using the bare sibling`, async (t) => {
     // arrange
     const { agentDir, cwd } = await createHermeticEnvironment(t, "manifest-read-agreement-");
     const marketplaceRoot = await seedScopedMarketplace(agentDir, cwd);
@@ -309,11 +322,16 @@ for (const { label, prepare, resolution, notification } of [
       cwd,
     });
     const declaration = await readCascadeDeclaration(marketplaceRoot, cwd);
+    const options = installedOptions(marketplaceRoot);
+    const name = await readInstalledCopyName(options);
+    const optional = await readInstalledCopyOptional(options, "mp");
     const description = await readDescription(marketplaceRoot);
 
     // assert -- the fourth reader falls back to the ENTRY, so the bare
     // sibling's rejected `[42]` list cannot reach it either. The fifth falls
     // back to the entry too, which gives no description.
+    assert.strictEqual(optional.kind, "unusable");
+    assert.strictEqual(name, undefined);
     assert.deepStrictEqual(
       { resolved, version, notifications, declaration, description },
       {
@@ -338,7 +356,7 @@ for (const { label, prepare } of [
       mkdir(path.join(root, ".claude-plugin", "plugin.json"), { recursive: true }),
   },
 ]) {
-  test(`all five readers fall through ${label} to the bare manifest`, async (t) => {
+  test(`all seven readers fall through ${label} to the bare manifest`, async (t) => {
     // arrange
     const { agentDir, cwd } = await createHermeticEnvironment(t, "manifest-read-agreement-");
     const marketplaceRoot = await seedScopedMarketplace(agentDir, cwd);
@@ -367,16 +385,21 @@ for (const { label, prepare } of [
       cwd,
     });
     const declaration = await readCascadeDeclaration(marketplaceRoot, cwd);
+    const options = installedOptions(marketplaceRoot);
+    const name = await readInstalledCopyName(options);
+    const optional = await readInstalledCopyOptional(options, "mp");
     const description = await readDescription(marketplaceRoot);
 
     // assert
+    assert.strictEqual(optional.kind, "found");
+    assert.strictEqual(name, "alpha");
     assert.deepStrictEqual(
       { state: resolved.state, version, notifications, declaration, description },
       {
         state: "installable",
         version: "9.9.9",
         notifications: [
-          "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    dependencies: fresh-dep@mp",
+          "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    bare manifest\n    dependencies: fresh-dep@mp",
         ],
         declaration: declares("fresh-dep"),
         description: "bare manifest",
@@ -387,10 +410,11 @@ for (const { label, prepare } of [
 
 /** The manifest a link inside the plugin leads to; it outranks the bare one. */
 const LINKED_MANIFEST = JSON.stringify({
-  name: "alpha",
+  name: "linked",
   version: "3.0.0",
   defaultEnabled: true,
   dependencies: ["linked-dep@mp"],
+  optionalDependencies: ["linked-optional"],
   description: "linked manifest",
 });
 
@@ -399,7 +423,7 @@ const FOLLOWED = {
   resolved: { state: "installable", defaultEnabled: true },
   version: "3.0.0",
   notifications: [
-    "● mp [user] <no autoupdate>\n  ○ alpha v3.0.0 (available)\n    dependencies: linked-dep@mp",
+    "● mp [user] <no autoupdate>\n  ○ alpha v3.0.0 (available)\n    linked manifest\n    component prefix: linked\n    dependencies: linked-dep@mp",
   ],
   declaration: declares("linked-dep"),
   description: "linked manifest",
@@ -511,7 +535,7 @@ for (const { label, plant, expected } of [
       resolved: { state: "installable", defaultEnabled: false },
       version: "9.9.9",
       notifications: [
-        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    dependencies: fresh-dep@mp",
+        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    bare manifest\n    dependencies: fresh-dep@mp",
       ],
       declaration: declares("fresh-dep"),
       description: "bare manifest",
@@ -552,9 +576,23 @@ for (const { label, plant, expected } of [
       cwd,
     });
     const declaration = await readCascadeDeclaration(marketplaceRoot, cwd);
+    const options = installedOptions(marketplaceRoot);
+    const name = await readInstalledCopyName(options);
+    const optional = await readInstalledCopyOptional(options, "mp");
     const description = await readDescription(marketplaceRoot);
 
     // assert
+    if (expected.description === undefined) {
+      assert.strictEqual(optional.kind, "unusable");
+      assert.strictEqual(name, undefined);
+    } else {
+      assert.deepStrictEqual(optional, {
+        kind: "found",
+        dependencies: expected === FOLLOWED ? [{ name: "linked-optional" }] : [],
+      });
+      assert.strictEqual(name, expected === FOLLOWED ? "linked" : "alpha");
+    }
+
     assert.deepStrictEqual(
       { resolved, version, notifications, declaration, description },
       expected,
@@ -597,6 +635,7 @@ async function seedScopedMarketplace(agentDir: string, cwd: string): Promise<str
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ ...ENTRY, dependencies: [ENTRY_DEPENDENCY] }],
   });
   await writeFile(manifestPath, catalog, "utf8");
@@ -628,7 +667,7 @@ async function seedScopedMarketplace(agentDir: string, cwd: string): Promise<str
   return marketplaceRoot;
 }
 
-test("all five readers locate one bare manifest, and two let it outrank the entry", async (t) => {
+test("all seven readers locate one bare manifest, and two let it outrank the entry", async (t) => {
   // arrange -- one tree, one manifest, at the bare candidate only.
   const { agentDir, cwd } = await createHermeticEnvironment(t, "manifest-read-agreement-");
   const marketplaceRoot = await seedScopedMarketplace(agentDir, cwd);
@@ -657,16 +696,21 @@ test("all five readers locate one bare manifest, and two let it outrank the entr
   });
   const declaration = await readCascadeDeclaration(marketplaceRoot, cwd);
   const description = await readDescription(marketplaceRoot);
+  const options = installedOptions(marketplaceRoot);
+  const name = await readInstalledCopyName(options);
+  const optional = await readInstalledCopyOptional(options, "mp");
 
-  // assert -- readers one, two, and five found the file; readers three and
+  // assert -- readers one, two, five, six and seven found the file; readers three and
   // four not only found it but preferred it to the entry's competing claim.
+  assert.strictEqual(optional.kind, "found");
+  assert.strictEqual(name, "alpha");
   assert.deepStrictEqual(
     { defaultEnabled: resolved.defaultEnabled, version, notifications, declaration, description },
     {
       defaultEnabled: false,
       version: "9.9.9",
       notifications: [
-        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    dependencies: fresh-dep@mp",
+        "● mp [user] <no autoupdate>\n  ○ alpha v9.9.9 (available)\n    bare manifest\n    dependencies: fresh-dep@mp",
       ],
       declaration: declares("fresh-dep"),
       description: "bare manifest",

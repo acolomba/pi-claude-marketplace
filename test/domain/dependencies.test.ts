@@ -6,6 +6,7 @@ import {
   isRenderablePluginKey,
   renderDependentKeys,
   parseDeclaredDependencies,
+  parseOptionalDependencies,
   type DeclaredDependency,
 } from "../../extensions/pi-claude-marketplace/domain/dependencies.ts";
 
@@ -355,4 +356,31 @@ describe("parseDeclaredDependencies", () => {
       assert.deepStrictEqual(parsed, { ok: false, reason: "dependencies.0: Invalid input" });
     });
   }
+});
+
+test("optional dependencies keep the first usable listing of each non-required key", () => {
+  // arrange
+  const pinned = { name: "pin", sha: "0123456789abcdef0123456789abcdef01234567" };
+  const manifest = {
+    dependencies: ["app", "lib@mp"],
+    optionalDependencies: [
+      "app@mp",
+      "lib",
+      "lib@other",
+      42,
+      "bad\nname",
+      "..",
+      "__proto__",
+      pinned,
+      "pin@mp",
+      "ok",
+    ],
+  };
+
+  // act
+  const result = parseOptionalDependencies(manifest, "mp");
+
+  // assert
+  assert.deepStrictEqual(result, [{ name: "lib", marketplace: "other" }, pinned, { name: "ok" }]);
+  assert.deepStrictEqual(parseOptionalDependencies({ optionalDependencies: "invalid" }, "mp"), []);
 });

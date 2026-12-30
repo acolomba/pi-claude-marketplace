@@ -15,6 +15,7 @@ import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { planCatalogChanges } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/catalog-changes.ts";
 import { syncOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import {
   closeScopePass,
@@ -121,7 +122,11 @@ function recordedState(scope: ProjectScope): ExtensionState {
         manifestPath: path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: scope.marketplaceRoot,
         plugins: {},
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };
@@ -170,6 +175,7 @@ async function seedWaitingDependent(scope: ProjectScope): Promise<void> {
     path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "app", source: "./plugins/app", dependencies: ["vault"] },
         { name: "vault", source: "./plugins/vault" },
@@ -288,6 +294,7 @@ describe("readPassForScope", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { name: "app", source: "./plugins/app", dependencies: ["vault"] },
           { name: "vault", source: "./plugins/vault" },
@@ -358,6 +365,7 @@ describe("readPassForScope", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "app",
@@ -734,6 +742,7 @@ describe("readPlainPlanForScope", () => {
       path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "app",
@@ -1070,7 +1079,11 @@ describe("openScopePass", () => {
     const pluginRoot = path.join(scope.marketplaceRoot, "plugins", "hello");
     await writeUnder(
       recorded.manifestPath,
-      JSON.stringify({ name: "mp", plugins: [{ name: "hello", source: "./plugins/hello" }] }),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "hello", source: "./plugins/hello" }],
+      }),
     );
     await writeUnder(
       path.join(pluginRoot, ".claude-plugin", "plugin.json"),
@@ -1234,7 +1247,10 @@ describe("closeScopePass", () => {
     const delisted = withEnabledPlugin(state, recorded, scope.marketplaceRoot, "gone");
     await mkdir(scope.project.extensionRoot, { recursive: true });
     await saveState(scope.project.extensionRoot, delisted);
-    await writeUnder(recorded.manifestPath, JSON.stringify({ name: "mp", plugins: [] }));
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
+    );
     const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
     const lockHeldAtRebuild: boolean[] = [];
     when(() => hooksRouting.rebuildRoutingTables)
@@ -1286,6 +1302,56 @@ describe("closeScopePass", () => {
     verify(hooksRouting);
   });
 
+  test("a removal in the preview suppresses the delisted warning", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "close-removal");
+    const state = recordedState(scope);
+    const recorded = state.marketplaces["mp"];
+    assert.ok(recorded);
+    const installed = withEnabledPlugin(state, recorded, scope.marketplaceRoot, "gone");
+    await mkdir(scope.project.extensionRoot, { recursive: true });
+    await saveState(scope.project.extensionRoot, installed);
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [],
+        renames: { gone: null },
+      }),
+    );
+    const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
+    when(() => hooksRouting.rebuildRoutingTables)
+      .thenReturn(() => undefined)
+      .times(1);
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    await closeScopePass(
+      "project",
+      {
+        plan: planOf({}),
+        invalidOutcomes: [],
+        state: installed,
+        catalogChanges: [
+          {
+            marketplace: "mp",
+            from: "gone",
+            installed: true,
+            reasons: ["removed from marketplace"],
+          },
+        ],
+      },
+      scope.cwd,
+      hooksRouting,
+      outcomes,
+    );
+
+    // assert
+    assert.deepEqual(outcomes, []);
+    verify(hooksRouting);
+  });
+
   test("D-PL5-28: reports a plugin of a refused marketplace before the delisted check, which then skips it", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "close-refused");
@@ -1297,7 +1363,7 @@ describe("closeScopePass", () => {
     await saveState(scope.project.extensionRoot, refused);
     await writeUnder(
       recorded.manifestPath,
-      JSON.stringify({ name: "claude-plugins-v2", plugins: [] }),
+      JSON.stringify({ name: "claude-plugins-v2", owner: { name: "fixtures" }, plugins: [] }),
     );
     const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
     when(() => hooksRouting.rebuildRoutingTables)
@@ -1610,4 +1676,98 @@ describe("notifyScopePasses", () => {
     assert.deepStrictEqual(notifications, [{ message: "● mp [user] (added)\n\nReset: 1 success" }]);
     verifyBoundary();
   });
+});
+
+test("the read pass previews the key removal and leaves both layers untouched", async (t) => {
+  // arrange
+  const scope = await createProjectScope(t, "catalog");
+  await seedRecordedState(scope);
+  const bytes = declaring({ mp: scope.marketplaceRoot }, { "gone@mp": {} });
+  await writeUnder(scope.project.baseConfigJsonPath, bytes);
+  await writeUnder(scope.project.localConfigJsonPath, bytes);
+  const changes = [
+    {
+      marketplace: "mp",
+      from: "gone",
+      installed: false,
+      key: "gone@mp",
+      reasons: ["removed from marketplace"],
+    },
+  ] as const;
+
+  // act
+  const plain = await readPassForScope(reader, "project", scope.cwd, "adapter");
+  const preview = await readPassForScope(reader, "project", scope.cwd, "adapter", () =>
+    Promise.resolve(changes),
+  );
+
+  // assert
+  assert.equal(plain.plan?.pluginsToInstall.length, 1);
+  assert.deepEqual(preview.plan, planOf({ keysToChange: changes }));
+  assert.deepEqual(preview.catalogChanges, changes);
+  assert.equal(await readFile(scope.project.baseConfigJsonPath, "utf8"), bytes);
+  assert.equal(await readFile(scope.project.localConfigJsonPath, "utf8"), bytes);
+});
+
+test("an absent base config blocks a removal before the catalog can change the plan", async (t) => {
+  // arrange
+  const scope = await createProjectScope(t, "catalog-guard");
+  await seedRecordedState(scope);
+  const changesOf = t.mock.fn(() => Promise.resolve([]));
+
+  // act
+  const read = await readPassForScope(reader, "project", scope.cwd, "adapter", changesOf);
+
+  // assert
+  assert.equal(changesOf.mock.callCount(), 0);
+  assert.equal(read.plan, undefined);
+  assert.equal(read.invalidOutcomes[0]?.kind, "invalid-block");
+});
+
+test("a disabled declaration plans the replacement and the uninstall together", async (t) => {
+  // arrange
+  const scope = await createProjectScope(t, "disabled-rename");
+  await seedWaitingDependent(scope);
+  await writeUnder(
+    path.join(scope.marketplaceRoot, "plugins", "app", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "app" }),
+  );
+  await writeUnder(
+    scope.project.baseConfigJsonPath,
+    declaring({ mp: scope.marketplaceRoot }, { "app@mp": { enabled: false } }),
+  );
+  await writeUnder(
+    path.join(scope.marketplaceRoot, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "next", source: "./next" }],
+      renames: { app: "next" },
+    }),
+  );
+
+  // act
+  const readPass = await readPassForScope(
+    reader,
+    "project",
+    scope.cwd,
+    "adapter",
+    planCatalogChanges,
+  );
+
+  // assert
+  assert.deepEqual(readPass.plan?.pluginsToInstall, [
+    {
+      scope: "project",
+      plugin: "next",
+      marketplace: "mp",
+      replaces: "app",
+      configSource: "base",
+      disabledKey: "next@mp",
+    },
+  ]);
+  assert.deepEqual(
+    readPass.plan?.pluginsToUninstall.map((op) => op.plugin),
+    ["app"],
+  );
 });

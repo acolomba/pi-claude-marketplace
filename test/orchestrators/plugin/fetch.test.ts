@@ -294,7 +294,11 @@ async function marketplaceRecord(options: {
   const marketplaceRoot = path.join(options.cwd, `${options.scope}-${options.name}-source`);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  const manifestText = JSON.stringify({ name: options.name, plugins: options.entries });
+  const manifestText = JSON.stringify({
+    name: options.name,
+    owner: { name: "fixtures" },
+    plugins: options.entries,
+  });
   await writeFile(manifestPath, manifestText);
   return {
     addedFromCwd: options.cwd,
@@ -1031,7 +1035,7 @@ test("derives partially available and unavailable git rows exactly", async () =>
     const partialPin = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const subdirPin = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "fixture", "1.0.0");
+    await writePluginTree(fixture, "partial", "1.0.0");
     const marketplace = await marketplaceRecord({
       cwd,
       entries: [
@@ -1099,7 +1103,7 @@ test("flags binaries on a fetched git row of an official marketplace", async () 
     const cloneUrl = "https://example.com/official";
     const pin = "dddddddddddddddddddddddddddddddddddddddd";
     const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "fixture", "1.0.0");
+    await writePluginTree(fixture, "official", "1.0.0");
     const marketplace = await marketplaceRecord({
       cwd,
       entries: [

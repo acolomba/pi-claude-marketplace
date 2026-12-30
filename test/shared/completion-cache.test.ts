@@ -40,7 +40,7 @@ const UNAVAILABLE: PluginFact = {
   kind: "resolved",
   state: "unavailable",
   unsupported: [],
-  reasons: ["invalid manifest", "source missing"],
+  reasons: ["invalid manifest", "source missing", "unparseable"],
 };
 const CHECKED_AT = Date.parse("2026-08-29T12:00:00.000Z");
 const TEN_MINUTES_MS = 600_000;
@@ -135,8 +135,37 @@ async function identityOf(target: string): Promise<string> {
   return [ino, size, mtimeNs, ctimeNs].join(":");
 }
 
+for (const [field, limit] of [
+  ["version", 256],
+  ["displayName", 256],
+  ["description", 1024],
+] as const) {
+  test(`D-PS-14: keeps ${field} of ${limit} characters and no longer one in memory and in the file`, async (t) => {
+    // arrange
+    const request = await seedFactsRequest(t);
+    const cache = createCompletionCache();
+    const longestKept: PluginFact = { ...RESOLVED, [field]: "1".repeat(limit) };
+    const writer = await cache.openPluginFacts(request);
+    writer.add(0, longestKept);
+    writer.add(1, { ...RESOLVED, [field]: "1".repeat(limit + 1) });
+
+    // act
+    await writer.save();
+
+    // assert
+    const { facts } = JSON.parse(await readFile(request.cachePath, "utf8")) as Record<
+      string,
+      unknown
+    >;
+    assert.deepStrictEqual(facts, { 0: longestKept });
+    await rm(request.cachePath);
+    const reader = await cache.openPluginFacts(request);
+    assert.deepStrictEqual([await reader.get(0), await reader.get(1)], [longestKept, undefined]);
+  });
+}
+
 describe("openPluginFacts", () => {
-  test("writes one file of format 10 that holds the time, a hash of the check values, and the facts", async (t) => {
+  test("writes one file of format 11 that holds the time, a hash of the check values, and the facts", async (t) => {
     // arrange
     t.mock.timers.enable({ apis: ["Date"], now: CHECKED_AT });
     const request = await seedFactsRequest(t);
@@ -160,7 +189,7 @@ describe("openPluginFacts", () => {
 
     // assert
     const expected = {
-      schemaVersion: 10,
+      schemaVersion: 11,
       checkedAt: 1_788_004_800_000,
       stamp: createHash("sha256").update(checkValues).digest("hex"),
       facts: {
@@ -179,29 +208,6 @@ describe("openPluginFacts", () => {
       await readFile(request.cachePath, "utf8"),
       `${JSON.stringify(expected, null, 2)}\n`,
     );
-  });
-
-  test("D-PS-14: keeps a version of 256 characters, and no longer one, in memory and in the file", async (t) => {
-    // arrange
-    const request = await seedFactsRequest(t);
-    const cache = createCompletionCache();
-    const longestKept: PluginFact = { ...RESOLVED, version: "1".repeat(256) };
-    const writer = await cache.openPluginFacts(request);
-    writer.add(0, longestKept);
-    writer.add(1, { ...RESOLVED, version: "1".repeat(257) });
-
-    // act
-    await writer.save();
-
-    // assert
-    const { facts } = JSON.parse(await readFile(request.cachePath, "utf8")) as Record<
-      string,
-      unknown
-    >;
-    assert.deepStrictEqual(facts, { 0: longestKept });
-    await rm(request.cachePath);
-    const reader = await cache.openPluginFacts(request);
-    assert.deepStrictEqual([await reader.get(0), await reader.get(1)], [longestKept, undefined]);
   });
 
   test("D-PS-14: the file holds no part of the source address and no path", async (t) => {
@@ -395,7 +401,10 @@ describe("openPluginFacts", () => {
       {
         change: "the catalog grew in place",
         apply: async (request: PluginFactsRequest) => {
-          await writeFile(request.catalogPath, '{"name":"tools","plugins":[]}');
+          await writeFile(
+            request.catalogPath,
+            '{"owner":{"name":"fixtures"},"name":"tools","plugins":[]}',
+          );
           return request;
         },
       },
@@ -716,6 +725,7 @@ describe("openPluginFacts", () => {
 
   for (const { name, edit } of [
     { name: "of format 9", edit: { schemaVersion: 9 } },
+    { name: "of format 10", edit: { schemaVersion: 10 } },
     { name: "with a position that has a leading zero", edit: { facts: { "00": RESOLVED } } },
     {
       name: "with a reason that no read gives",

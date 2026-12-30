@@ -32,7 +32,6 @@ import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplac
 import { DEFAULT_GIT_OPS } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import {
   canonicalCloneUrl,
-  filledCommitCopy,
   isPinnedSource,
   materializeMarketplaceTagClone,
   materializeOrRefreshPluginMirror,
@@ -2529,7 +2528,7 @@ async function buildMarketplaceCheckout(
   });
   await writeFile(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({ name: "marketplace", plugins: options.plugins }),
+    JSON.stringify({ name: "marketplace", owner: { name: "fixtures" }, plugins: options.plugins }),
   );
   await writeFile(
     path.join(marketplaceRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
@@ -2569,7 +2568,11 @@ async function saveMarketplace(
       marketplace: {
         addedFromCwd: "/workspace",
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-        lastSuccessfulManifest: JSON.stringify({ name: "marketplace", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "marketplace",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         marketplaceRoot,
         name: "marketplace",
         plugins: {},
@@ -2730,6 +2733,7 @@ void test("SEED-02: a path marketplace without git metadata leaves the clone cac
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "marketplace",
+      owner: { name: "fixtures" },
       plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
     }),
   );
@@ -3678,7 +3682,7 @@ void test("D-SG-09: real git gives a depth-1 marketplace clone's tag copy the tr
     [
       {
         filepath: ".claude-plugin/marketplace.json",
-        contents: '{"name":"marketplace","plugins":[]}',
+        contents: '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[]}',
       },
       {
         filepath: "plugins/foo/.claude-plugin/plugin.json",
@@ -4062,7 +4066,7 @@ void test("D-SG-40: real git checks an older tag of a blob-filtered marketplace 
     [
       {
         filepath: ".claude-plugin/marketplace.json",
-        contents: '{"name":"marketplace","plugins":[]}',
+        contents: '{"owner":{"name":"fixtures"},"name":"marketplace","plugins":[]}',
       },
       {
         filepath: "plugins/foo/.claude-plugin/plugin.json",
@@ -5126,33 +5130,6 @@ void test("GIT-04: an unpinned source copies the mirror's commit and anchors its
     { step: "copy", sha: PIN_40, auth, submodules: false },
   ]);
   assert.deepStrictEqual(created, ["mirror", "copy"]);
-});
-
-void test("D-SG-36: filledCommitCopy reads a present filled copy of a url source and nothing for a git-subdir source", async (t) => {
-  // arrange
-  const locations = await freshLocations(t);
-  const url: UrlSource = {
-    kind: "url",
-    raw: "https://example.com/mono.git",
-    url: "https://example.com/mono",
-  };
-  const subdir: GitSubdirSource = { ...url, kind: "git-subdir", path: "plugins/one" };
-  const filled = await locations.pluginCloneDir(pluginSubmoduleCopyKey(url.url, PIN_40));
-  await mkdir(path.join(filled, "plugins", "one"), { recursive: true });
-
-  // act
-  const results = {
-    url: await filledCommitCopy(locations, url, PIN_40),
-    subdir: await filledCommitCopy(locations, subdir, PIN_40),
-    otherCommit: await filledCommitCopy(locations, url, PIN2_40),
-  };
-
-  // assert
-  assert.deepStrictEqual(results, {
-    url: { kind: "materialized", pluginRoot: filled, resolvedSha: PIN_40 },
-    subdir: undefined,
-    otherCommit: undefined,
-  });
 });
 
 void test("D-SG-36: an unpinned github or url source asks its copy for its submodules", async (t) => {

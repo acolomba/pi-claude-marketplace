@@ -23,6 +23,7 @@ import {
 import {
   AgentTargetOccupiedError,
   McpConfigFileError,
+  McpServerCollisionError,
   McpServerKeyCollisionError,
   WorkflowTargetOccupiedError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -161,6 +162,7 @@ interface SeedOptions {
    * back to the user-scope source and adopt a clone of it.
    */
   readonly marketplaceScope?: "user" | "project";
+  readonly renames?: Record<string, string | null>;
   /**
    * A git-backed `source` for the manifest entry. The plugin tree then lives at
    * `<cwd>/repo-fixture` -- where a clone would put it -- rather than under the
@@ -196,6 +198,8 @@ async function seedPlugin(
   );
   const manifestText = JSON.stringify({
     name: marketplaceName,
+    owner: { name: "fixtures" },
+    renames: options.renames,
     plugins: [{ name: pluginName, source: options.gitSource ?? "./plugins/empty" }],
   });
   await writeFile(manifestPath, manifestText);
@@ -362,6 +366,7 @@ test("projects the complete empty-plugin summary and preserves a caller pin", as
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty?.version, "pinned-by-caller");
 
   assert.equal(ledgerOutcome.kind, "installed");
+  assert.strictEqual(Object.hasOwn(ledgerOutcome.summary, "componentNames"), false);
   assert.deepStrictEqual(ledgerDegradationSignals(ledgerOutcome.summary), {});
   assert.deepStrictEqual(installedPluginOutcome(ledgerOutcome.summary, [], false), {
     declaresAgents: false,
@@ -461,11 +466,11 @@ test("captures the resolved version when a concurrent record aborts state commit
       if (property === "empty") {
         pluginReads += 1;
         // Own-key reads (D-08-07), in order: the early-sanity check, the
-        // workflows phase's previous-names lookup, then the state commit. The
-        // raced record must appear at the LAST of the three so the failure is
+        // previous MCP prefix, previous workflow names, then the state commit.
+        // The raced record must appear on the fourth read so the failure is
         // driven from `statePhase` -- the only phase that can fail after the
         // workflows phase, which is the last bridge slot.
-        return pluginReads >= 3
+        return pluginReads >= 4
           ? { configurable: true, enumerable: true, value: racedRecord, writable: true }
           : undefined;
       }
@@ -473,7 +478,7 @@ test("captures the resolved version when a concurrent record aborts state commit
       return Reflect.getOwnPropertyDescriptor(target, property);
     },
     get(target, property, receiver): unknown {
-      return property === "empty" && pluginReads >= 3
+      return property === "empty" && pluginReads >= 4
         ? racedRecord
         : (Reflect.get(target, property, receiver) as unknown);
     },
@@ -503,7 +508,7 @@ test("captures the resolved version when a concurrent record aborts state commit
     message: 'Plugin "empty" was installed concurrently in marketplace "marketplace".',
     name: "ConcurrentInstallError",
   });
-  assert.equal(pluginReads, 3);
+  assert.equal(pluginReads, 4);
   assert.deepStrictEqual(capture, { rollbackPartials: [], version: "0.0.1" });
 });
 
@@ -519,10 +524,9 @@ test("unwinds when the marketplace disappears before state commit", async (t) =>
     get(target, property, receiver): unknown {
       if (property === "marketplace") {
         marketplaceReads += 1;
-        // The workflows phase's previous-names lookup reads the marketplace
-        // ahead of the state commit, so the marketplace must survive three
-        // reads and vanish on the fourth.
-        return marketplaceReads >= 4 ? undefined : marketplace;
+        // The previous MCP prefix and workflow names both need the marketplace.
+        // It vanishes on the fifth read, when the state commit starts.
+        return marketplaceReads >= 5 ? undefined : marketplace;
       }
 
       return Reflect.get(target, property, receiver) as unknown;
@@ -553,7 +557,7 @@ test("unwinds when the marketplace disappears before state commit", async (t) =>
     message: 'Marketplace "marketplace" disappeared from state during install of "empty".',
     name: "Error",
   });
-  assert.equal(marketplaceReads, 4);
+  assert.equal(marketplaceReads, 5);
   assert.deepStrictEqual(capture, { rollbackPartials: [], version: "0.0.1" });
 });
 
@@ -561,6 +565,9 @@ test("preserves installedAt while replacing an existing disabled record", async 
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-existing-");
   const seeded = await seedPlugin(environment.cwd, { preinstalled: true });
+  const existing = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(existing);
+  existing.manifestName = "old";
   const locations = locationsFor("project", environment.cwd);
 
   // act
@@ -579,6 +586,7 @@ test("preserves installedAt while replacing an existing disabled record", async 
 
   // assert
   assert.equal(ledgerOutcome.kind, "installed");
+  assert.deepStrictEqual(ledgerOutcome.summary.componentNames, { from: "old", to: "empty" });
   assert.deepStrictEqual(seeded.state.marketplaces.marketplace?.plugins.empty, {
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     compatibilityBasis: "neutral",
@@ -1617,6 +1625,38 @@ test("throws already-installed when a target-scope record exists and the caller 
   assert.equal(seeded.state.marketplaces.marketplace?.plugins.empty?.version, "recorded");
 });
 
+for (const marketplaceScope of ["project", "user"] as const) {
+  for (const target of ["empty", null]) {
+    test(`rejects an old name mapped to ${target} in the ${marketplaceScope} catalog`, async (t) => {
+      // arrange
+      const environment = await createHermeticEnvironment(t, "install-renames-");
+      const seeded = await seedPlugin(environment.cwd, {
+        marketplaceScope,
+        renames: { ghost: target },
+      });
+      const locations = locationsFor("project", environment.cwd);
+
+      // act
+      const operation = runInstallLedger(seeded.state, locations, {
+        ...projectInstallOptions(environment.cwd),
+        plugin: "ghost",
+      });
+
+      // assert
+      await assert.rejects(operation, (error: unknown) => {
+        assert.ok(error instanceof PluginShapeError);
+        assert.deepStrictEqual(error.shape, {
+          kind: "not-in-manifest",
+          plugin: "ghost",
+          marketplace: "marketplace",
+          ...(target === null ? {} : { renamedTo: "empty" }),
+        });
+        return true;
+      });
+    });
+  }
+}
+
 test("throws not-in-manifest for a plugin the cached manifest does not carry", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-not-in-manifest-");
@@ -1853,7 +1893,11 @@ test("CMP-3 / LAYER-07: an add that records another marketplace name fails befor
           addedFromCwd: environment.cwd,
           manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: cloneDir,
-          lastSuccessfulManifest: JSON.stringify({ name: "renamed", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "renamed",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {},
         };
         return Promise.resolve({ name: "renamed", cloneDir });
@@ -2268,7 +2312,10 @@ const SESSION_START_HOOKS = {
 test("writes the hooks config and records the plugin's hooks slug on the state row", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-hooks-");
-  const seeded = await seedPlugin(environment.cwd, { hooksJson: SESSION_START_HOOKS });
+  const seeded = await seedPlugin(environment.cwd, {
+    hooksJson: SESSION_START_HOOKS,
+    pluginJson: { name: "tools" },
+  });
   const locations = locationsFor("project", environment.cwd);
 
   // act
@@ -2296,6 +2343,7 @@ test("writes the hooks config and records the plugin's hooks slug on the state r
   // materialized and carries the plugin id as its hooks-container slug, so a
   // later `info` need not read the config back off disk.
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(record?.manifestName, "tools");
   assert.deepStrictEqual(record?.resources.hooks, ["empty"]);
   assert.deepStrictEqual(
     record?.hookEntries?.map((entry) => entry.event),
@@ -3173,6 +3221,9 @@ test("GEN-05: an install of a plugin that declares nothing saves a record that l
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-complete-record-");
   const seeded = await seedPlugin(environment.cwd);
+  const marketplace = seeded.state.marketplaces.marketplace;
+  assert.ok(marketplace);
+  marketplace.pendingReplacements = ["empty", "other"];
   const locations = locationsFor("project", environment.cwd);
   const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
     ctx: notificationContext(),
@@ -3192,6 +3243,7 @@ test("GEN-05: an install of a plugin that declares nothing saves a record that l
   const loaded = await loadState(locations.extensionRoot);
 
   // assert
+  assert.deepStrictEqual(loaded.marketplaces.marketplace?.pendingReplacements, ["other"]);
   const record = loaded.marketplaces.marketplace?.plugins.empty;
   assert.deepStrictEqual(record, {
     version: "0.0.1",
@@ -3480,7 +3532,7 @@ test("D-PG10-21: the mcp phase stages every server of a plugin with no userConfi
 test("MREC-01: a bundle reference records the bundle flag beside no recorded server", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-bundle-");
-  const seeded = await seedPlugin(environment.cwd, { pluginJson: { mcpServers: "server.mcpb" } });
+  const seeded = await seedPlugin(environment.cwd, { pluginJson: { mcpServers: "./server.mcpb" } });
   await mkdir(path.join(seeded.pluginRoot, "skills"));
   const locations = locationsFor("project", environment.cwd);
 
@@ -4093,7 +4145,8 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "marketplace",
-      plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "../outside"] }],
+      owner: { name: "fixtures" },
+      plugins: [{ name: "empty", source: "./", skills: ["./skills/a", "./../outside"] }],
     }),
   );
   await mkdir(path.join(marketplaceRoot, "skills", "a"), { recursive: true });
@@ -4125,7 +4178,7 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
     },
     {
       discoveryWarnings: [
-        { kind: "discovery", message: "skills path escapes plugin directory: ../outside" },
+        { kind: "discovery", message: "skills path escapes plugin directory: ./../outside" },
       ],
       stagedSkillNames: ["empty-a"],
     },
@@ -4135,10 +4188,10 @@ test("D-PG4-01: an escaping listed skills path of a root-source entry joins the 
 /**
  * PG-SEC-01: seeds a plugin whose `commands` declaration leaves the commands
  * folder unread, an agent `reader` with the given frontmatter fields, and a
- * workflow script that runs the agent type `empty:reader`.
+ * workflow script that runs the agent type `tools:reader`.
  */
 async function seedWorkflowAgentPlugin(cwd: string, agentFields: string) {
-  const seeded = await seedPlugin(cwd, { pluginJson: { commands: "./custom" } });
+  const seeded = await seedPlugin(cwd, { pluginJson: { name: "tools", commands: "./custom" } });
   await mkdir(path.join(seeded.pluginRoot, "custom"), { recursive: true });
   await mkdir(path.join(seeded.pluginRoot, "commands"), { recursive: true });
   await writeFile(path.join(seeded.pluginRoot, "commands", "old.md"), "Do the old thing.\n");
@@ -4150,7 +4203,7 @@ async function seedWorkflowAgentPlugin(cwd: string, agentFields: string) {
   await mkdir(path.join(seeded.pluginRoot, "workflows"), { recursive: true });
   await writeFile(
     path.join(seeded.pluginRoot, "workflows", "scan.js"),
-    `export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "empty:reader" });\n`,
+    `export const meta = { name: "scan", description: "d" };\nawait agent("run", { agentType: "tools:reader" });\n`,
   );
   return seeded;
 }
@@ -4162,7 +4215,7 @@ const SHADOWED_COMMANDS_WARNING = {
 
 const SCAN_RESTRICTION_NOTE = {
   kind: "discovery",
-  message: `workflow script "scan.js" in "workflows" runs agent type "empty:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
+  message: `workflow script "scan.js" in "workflows" runs agent type "tools:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
 } as const;
 
 for (const { companions, run } of [
@@ -4194,10 +4247,12 @@ for (const { companions, run } of [
       {
         discoveryWarnings: ledgerOutcome.summary.discoveryWarnings,
         stagedWorkflowNames: ledgerOutcome.summary.stagedWorkflowNames,
+        stagedAgentNames: ledgerOutcome.summary.stagedAgentNames,
       },
       {
         discoveryWarnings: [SHADOWED_COMMANDS_WARNING, SCAN_RESTRICTION_NOTE],
-        stagedWorkflowNames: ["empty:scan"],
+        stagedWorkflowNames: ["tools:scan"],
+        stagedAgentNames: ["pi-claude-marketplace-tools-reader"],
       },
     );
   });
@@ -4710,6 +4765,39 @@ test("ANAME-03: an install whose two servers share one key refuses before any wr
 /** A full 40-hex commit id, so the 12-hex commit version (GV-01) has real bytes to cut. */
 const RESOLVED_SHA = "0123456789abcdef0123456789abcdef01234567";
 
+for (const sameCommit of [true, false]) {
+  test(`enable ${sameCommit ? "keeps a judged pin at the installed commit" : "drops a judged pin at another commit"}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "enable-pin-");
+    const { state, pluginRoot } = await seedPlugin(cwd, {
+      preinstalled: true,
+      gitSource: { source: "url", url: "https://example.com/org/repo", sha: RESOLVED_SHA },
+    });
+    const existing = state.marketplaces.marketplace?.plugins.empty;
+    assert.ok(existing);
+    existing.enabled = false;
+    existing.resolvedSha = sameCommit ? RESOLVED_SHA : "b".repeat(40);
+    existing.heldSha = "c".repeat(40);
+
+    // act
+    const outcome = await runInstallLedger(state, locationsFor("project", cwd), {
+      ...projectInstallOptions(cwd),
+      allowExistingRecord: true,
+      cloneProbe: () =>
+        Promise.resolve({
+          result: { kind: "materialized", pluginRoot, resolvedSha: RESOLVED_SHA },
+          resolvedSha: RESOLVED_SHA,
+        }),
+    });
+
+    // assert
+    assert.equal(outcome.kind, "installed");
+    const record = state.marketplaces.marketplace?.plugins.empty;
+    assert.equal(record?.resolvedSha, RESOLVED_SHA);
+    assert.equal(record?.heldSha, sameCommit ? "c".repeat(40) : undefined);
+  });
+}
+
 test("PURL-09 / VER-01 / D-77-02: a git-source install takes its root from the clone probe and its declared version", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-git-");
@@ -5062,6 +5150,7 @@ test("D-07-06: with no pathPinProbe override, a pinned path-source install falls
   assert.ok(ledgerOutcome.kind === "installed");
   assert.equal(ledgerOutcome.summary.version, "1.0.0");
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(Object.hasOwn(record ?? {}, "manifestName"), false);
   assert.equal(record?.resolvedSha, tagOid);
   assert.ok(
     record?.resolvedSource.includes(`${path.sep}plugin-clones${path.sep}`),
@@ -5707,4 +5796,141 @@ test("D-RG14-04: an install with an MCP tool hook and no server needs the adapte
     declaresMcp: { kind: "mcp", runEvery: "adapter" },
     declaresWorkflows: false,
   });
+});
+
+test("stages the manifest key and records the declared server", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-mcp-prefix-");
+  const { state } = await seedPlugin(cwd, {
+    pluginJson: { name: "tools" },
+    mcpServers: { srv: { command: "node" } },
+  });
+  const locations = locationsFor("project", cwd);
+
+  // act
+  const outcome = await runInstallLedger(state, locations, projectInstallOptions(cwd));
+
+  // assert
+  assert.strictEqual(outcome.kind, "installed");
+  assert.deepStrictEqual(state.marketplaces.marketplace?.plugins.empty?.resources.mcpServers, [
+    "srv",
+  ]);
+  const doc = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")) as {
+    mcpServers: object;
+  };
+  assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
+});
+
+for (const [command, previous] of [
+  ["install", "empty"],
+  ["enable", "previous"],
+] as const) {
+  test(`${command} restores a choice under the old prefix ${previous}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-choice-");
+    const { state } = await seedPlugin(cwd, {
+      preinstalled: command === "enable",
+      pluginJson: { name: "tools" },
+      mcpServers: { srv: { command: "node" } },
+    });
+    if (command === "enable") {
+      const record = state.marketplaces.marketplace?.plugins.empty;
+      assert.ok(record);
+      record.manifestName = previous;
+    }
+
+    const locations = locationsFor("project", cwd);
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        _piClaudeMarketplace: {
+          serverChoices: {
+            [`plugin_${previous}_srv_`]: {
+              plugin: "empty",
+              marketplace: "marketplace",
+              fields: { disabled: true },
+            },
+          },
+        },
+      }),
+    );
+
+    // act
+    const outcome = await runInstallLedger(state, locations, {
+      ...projectInstallOptions(cwd),
+      allowExistingRecord: command === "enable",
+    });
+
+    // assert
+    assert.strictEqual(outcome.kind, "installed");
+    const doc: unknown = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8"));
+    assert.partialDeepStrictEqual(doc, { mcpServers: { plugin_tools_srv_: { disabled: true } } });
+  });
+}
+
+test("a repeated preview keeps its names but a different owner blocks the incoming plugin", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "reserved-preview-");
+  const { state } = await seedPlugin(cwd, { components: { skills: ["tool"] } });
+  const locations = locationsFor("project", cwd);
+  const previewOwners = new Map<string, string>();
+  const opts = { ...projectInstallOptions(cwd), previewOwners };
+
+  // act
+  await previewInstall(state, locations, opts);
+  await previewInstall(state, locations, opts);
+
+  // assert
+  assert.deepStrictEqual([...previewOwners], [["skills:empty-tool", "empty@marketplace"]]);
+  previewOwners.set("skills:empty-tool", "empty@other");
+  await assert.rejects(previewInstall(state, locations, opts), CrossPluginConflictError);
+});
+
+test("a replacement preview refuses a foreign MCP server under its manifest name", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mcp-rename-preview-");
+  const { state } = await seedPlugin(cwd, {
+    pluginJson: { name: "shared" },
+    mcpServers: { srv: { command: "node" } },
+  });
+  const locations = locationsFor("project", cwd);
+  const bytes = '{"mcpServers":{"plugin_shared_srv_":{"command":"foreign"}}}';
+  await mkdir(locations.scopeRoot, { recursive: true });
+  const previewOwners = new Map<string, string>();
+  const opts = { ...projectInstallOptions(cwd), previewOwners, replaces: { plugin: "old" } };
+  await previewInstall(state, locations, opts);
+  await writeFile(locations.mcpAdapterJsonPath, bytes);
+
+  // act & assert
+  await assert.rejects(previewInstall(state, locations, opts), McpServerCollisionError);
+  assert.deepStrictEqual([...previewOwners.values()], ["empty@marketplace"]);
+  assert.equal(await readFile(locations.mcpAdapterJsonPath, "utf8"), bytes);
+});
+
+test("only the outgoing plugin gives up its generated names in a preview", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "rename-preview-");
+  const { state } = await seedPlugin(cwd, {
+    components: { skills: ["tool"], commands: ["deploy"], agents: ["agent"], workflows: ["ship"] },
+  });
+  const locations = locationsFor("project", cwd);
+  const opts = projectInstallOptions(cwd);
+  await runInstallLedger(state, locations, opts);
+  const mp = state.marketplaces.marketplace;
+  assert.ok(mp?.plugins.empty);
+  const renamed = {
+    ...state,
+    marketplaces: { marketplace: { ...mp, plugins: { old: mp.plugins.empty } } },
+  };
+  const before = structuredClone(renamed);
+
+  // act & assert
+  await assert.rejects(previewInstall(renamed, locations, opts), /conflict|colli|already|taken/i);
+  await assert.rejects(
+    previewInstall(renamed, locations, { ...opts, replaces: { plugin: "other" } }),
+    /conflict|colli|already|taken/i,
+  );
+  await previewInstall(renamed, locations, { ...opts, replaces: { plugin: "old" } });
+  assert.deepEqual(renamed, before);
 });

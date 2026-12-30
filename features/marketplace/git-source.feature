@@ -118,6 +118,7 @@ Feature: Marketplace git source
       | source owner            | <source owner>         |
       | source repo             | <source repo>          |
       | source ref              |                        |
+      | owner name              | features               |
       | severity                | info                   |
       | needs reload            | false                  |
     Then the git host receives no request
@@ -504,6 +505,7 @@ Feature: Marketplace git source
       | source repo             |                               |
       | source ref              |                               |
       | description             | Tools before the update       |
+      | owner name              | features                      |
       | severity                | info                          |
       | needs reload            | false                         |
     When the folder that holds the checkout of the marketplace "tools" in the project scope becomes writable again
@@ -529,6 +531,7 @@ Feature: Marketplace git source
       | source repo             |                               |
       | source ref              |                               |
       | description             | Tools after the update        |
+      | owner name              | features                      |
       | severity                | info                          |
       | needs reload            | false                         |
 
@@ -567,6 +570,7 @@ Feature: Marketplace git source
       | source repo             |                               |
       | source ref              |                               |
       | description             | Tools on next                 |
+      | owner name              | features                      |
       | severity                | info                          |
       | needs reload            | false                         |
 
@@ -604,6 +608,7 @@ Feature: Marketplace git source
       | source repo             |                               |
       | source ref              | v1                            |
       | description             | Tools at the moved v1         |
+      | owner name              | features                      |
       | severity                | info                          |
       | needs reload            | false                         |
 

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 5
-current_phase_name: Plugin Names, Manifest, and Catalog
-status: planning
-stopped_at: Phase 04 complete, ready to plan Phase 5
-last_updated: "2026-12-29T12:39:48.395Z"
-last_activity: 2026-12-27
-last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: ac6d4c721c6a9da70d78d636b45eb0c6ff1cefb0
+current_phase: 6
+current_phase_name: Hook Matching and Sources
+status: ready_to_plan
+stopped_at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
+last_updated: "2026-12-30T12:43:11.516Z"
+last_activity: 2026-12-29
+last_activity_desc: "Phase 5 opened as PR #408 after all seven automated acceptance checks passed."
+state_head: b893de70ea2e4933278a0dde3ca72ca364d9c766
 progress:
   total_phases: 24
-  completed_phases: 4
-  total_plans: 38
-  completed_plans: 38
-  percent: 17
+  completed_phases: 5
+  total_plans: 65
+  completed_plans: 65
+  percent: 21
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 5 — Plugin Names, Manifest, and Catalog
+**Current focus:** Phase 6 — Hook Matching and Sources
 
 ## Current Position
 
-Phase: 5 — Plugin Names, Manifest, and Catalog
+Phase: 6 — Hook Matching and Sources
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-29 - Completed quick task 261229-8wt: Flag missing required plugin options in list and info (#407)
+Last activity: 2026-12-29 -- Phase 5 opened as PR #408 after all seven automated acceptance checks passed.
 
 
 ## Known Snags for the Next Close
@@ -101,6 +101,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 78 | Suggest skill aliases before the user types a colon (PR #392, outside GSD; D-ALM-01) | 2026-12-25 | 18371541 | — | — |
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
+| 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
 
 ## Operator Next Steps
 
@@ -146,6 +147,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-26T03:49:17.000Z
-Stopped at: Phase 04 complete, ready to plan Phase 5
+Last session: 2026-12-30T03:10:39.005Z
+Stopped at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
 Resume file: None

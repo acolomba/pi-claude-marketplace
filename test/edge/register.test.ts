@@ -310,7 +310,11 @@ function marketplaceRecordIn(root: string, marketplaceName: string): Marketplace
     addedFromCwd: root,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: marketplaceName, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: marketplaceName,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {},
   };
 }
@@ -342,6 +346,7 @@ async function seedSseMarketplaceTree(root: string, marketplaceName: string): Pr
     record.manifestPath,
     JSON.stringify({
       name: marketplaceName,
+      owner: { name: "fixtures" },
       plugins: [
         { name: "events", source: "./plugins/events", version: "1.0.0" },
         { name: "plain", source: "./plugins/plain", version: "1.0.0" },
@@ -371,6 +376,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "orphan", source: "./plugins/orphan" }],
   });
   await writeFile(manifestPath, catalog);
@@ -447,6 +453,7 @@ async function seedFactsMarketplace(
     record.manifestPath,
     JSON.stringify({
       name: "facts-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "plain", source: "./plugins/plain", version: "1.0.0" }],
     }),
   );
@@ -733,7 +740,7 @@ for (const mode of ["json", "rpc"]) {
         await writeFile(
           record.manifestPath,
           scope === "project" && projectSucceeds
-            ? JSON.stringify({ name: "demo", plugins: [] })
+            ? JSON.stringify({ name: "demo", owner: { name: "fixtures" }, plugins: [] })
             : "{",
         );
 
@@ -772,6 +779,7 @@ for (const mode of ["json", "rpc"]) {
                   name: "demo",
                   scope: "project",
                   details: { autoupdate: false },
+                  owner: { name: "fixtures" },
                   source: { sourceKind: "path", absPath: records[0]!.marketplaceRoot },
                 },
               },
@@ -1436,7 +1444,10 @@ for (const mode of ["json", "rpc"]) {
       await seedProjectMarketplace(cwd, "demo");
       const manifestPath = marketplaceRecordIn(cwd, "demo").manifestPath;
       await mkdir(path.dirname(manifestPath), { recursive: true });
-      await writeFile(manifestPath, JSON.stringify({ name: "demo", plugins: [] }));
+      await writeFile(
+        manifestPath,
+        JSON.stringify({ name: "demo", owner: { name: "fixtures" }, plugins: [] }),
+      );
       const capture = createJsonCapture();
       const ids = mock<{ createInvocationId(): string }>({
         exactParams: true,
@@ -1709,6 +1720,44 @@ for (const mode of ["json", "rpc"] as const) {
       })),
     );
     assert.deepStrictEqual(invocationIds, []);
+    capture.assertValid();
+    verifyRegistrar();
+  });
+
+  test(`only a fresh enable attempts a missing optional dependency in ${mode}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "enable-optional");
+    const state = await seedPrunableScope("project", cwd);
+    const plugin = state.marketplaces.mp!.plugins.orphan!;
+    await writeFile(
+      path.join(plugin.resolvedSource, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "orphan", version: "1.0.0", optionalDependencies: ["gone"] }),
+    );
+    const capture = createJsonCapture();
+    const { registration, verifyRegistrar } = registerCommandUnderTest({
+      runs: 2,
+      capture,
+      appendAttempts: 2,
+    });
+    const ctx = {
+      mode,
+      hasUI: mode === "rpc",
+      cwd,
+      get ui() {
+        return capture.ui;
+      },
+    };
+
+    // act
+    await Reflect.apply(registration.handler, undefined, [
+      "disable orphan@mp --scope project",
+      ctx,
+    ]);
+    await Reflect.apply(registration.handler, undefined, ["enable orphan@mp --scope project", ctx]);
+
+    // assert
+    assert.doesNotMatch(JSON.stringify(capture.entries[0]), /gone@mp/u);
+    assert.match(JSON.stringify(capture.entries[1]), /gone@mp/u);
     capture.assertValid();
     verifyRegistrar();
   });
@@ -2161,8 +2210,14 @@ describe("registerClaudePluginCommand", () => {
     when(() => ctx.hasUI)
       .thenReturn(true)
       .times(1);
-    // One run per invocation, usage errors included; the usage error probes nothing.
-    const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+    const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+    const claims = t.mock.fn(routing.hookNameClaims);
+    const { registration, verifyRegistrar } = registerCommandWithCache(
+      createCompletionCache(),
+      { ...routing, hookNameClaims: claims },
+      undefined,
+      { runs: 1 },
+    );
     const expectedNotifications: readonly Notification[] = [
       {
         message: `Unknown subcommand: "frobnicate".\n\n${EXPECTED_SESSIONFUL_USAGE}`,
@@ -2174,6 +2229,7 @@ describe("registerClaudePluginCommand", () => {
     await registration.handler("frobnicate", ctx);
 
     // assert
+    assert.strictEqual(claims.mock.callCount(), 1);
     assert.deepStrictEqual(notifications, expectedNotifications);
     verifyBoundary();
     verifyRegistrar();

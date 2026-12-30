@@ -640,30 +640,6 @@ export function sourceWantsSubmodules(source: GitBackedSource): boolean {
   return source.kind !== "git-subdir";
 }
 
-/**
- * D-SG-36: the per-commit copy of `source` at `sha` whose submodules the copy
- * step filled, read from disk with no git and no network, or undefined when
- * the source gets no submodules or no such copy is present. A caller that
- * reads the copy an unpinned install just made reads this first and the
- * plain per-commit key after it, the order the copy step keys them in.
- */
-export async function filledCommitCopy(
-  locations: ScopedLocations,
-  source: GitBackedSource,
-  sha: string,
-): Promise<GitPluginRootResult | undefined> {
-  if (!sourceWantsSubmodules(source)) {
-    return undefined;
-  }
-
-  const copyRoot = await locations.pluginCloneDir(
-    pluginSubmoduleCopyKey(canonicalCloneUrl(source), sha),
-  );
-  return (await pathExists(copyRoot))
-    ? resolveGitPluginRootWithSubdir(source, copyRoot, sha)
-    : undefined;
-}
-
 /** The two clone-cache steps an unpinned source materializes through. */
 export interface UnpinnedSourceSteps {
   readonly materializeOrRefreshPluginMirror: typeof materializeOrRefreshPluginMirror;

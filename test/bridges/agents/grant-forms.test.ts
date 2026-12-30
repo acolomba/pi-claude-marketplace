@@ -22,6 +22,7 @@ const BODY = "\nBody content.\n";
 function agentInput(raw: RawAgentFrontmatter): GrantFormInput {
   return {
     pluginName: "acme",
+    prefix: "acme",
     pluginRoot: "/root",
     pluginDataDir: "/data",
     knownSkills: [],

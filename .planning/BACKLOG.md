@@ -4708,7 +4708,9 @@ Added 2026-11-01 (component-features Phase 6, D-CF6-01). Claude Code unpacks an 
 
 **Out of date 2026-11-15** (parity-gaps Phase 11, 11-06). Claude Code has no bundle runner either. It unpacks the `.mcpb` or `.dxt` bundle into `mcpb/` under the plugins root and reads a normal server config from it (Claude Code plugins reference, "MCP bundle path", fetched 2026-11-15; `docs/research/parity-gaps/mcp.md` N17). So what blocks bundles is this project's own work: an unpack step and a translation of the bundle manifest, the bundle's `user_config` included. Trigger: a decision to do that work. It does not wait for pi-mcp-adapter. Until then D-CF6-01 stays the decision that this extension never reads a bundle.
 
-## MCPREF-01: an `mcpServers` path without `./`
+## ~~MCPREF-01: an `mcpServers` path without `./`~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL5-08. A bare file name gives `{invalid manifest}`. See "A server reference without ./ makes the plugin unavailable" in `features/mcp-server/sources.feature`. Original report follows.
 
 Added 2026-11-01 (component-features Phase 6, D-CF6-01 residual). A path such as `servers.json` still loads, where Claude Code 2.1.316 refuses the `plugin.json`. It was kept so plugins that install today keep installing. Trigger: a decision to follow upstream, which would make such plugins `(unavailable) {malformed mcp}`.
 
@@ -5830,7 +5832,9 @@ Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 follows 
 
 Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01, D-CF5-27). The hooks composer in `domain/hooks-composition.ts` decides that two `plugin.json` hooks paths name one file when their `path.resolve` strings are equal byte for byte, and it takes the D-CF5-27 skip of `hooks/hooks.json` by comparing the path as written. On a case-insensitive filesystem (the default on macOS and Windows), `./Extra.json` and `./extra.json` load one file twice, and `./Hooks/hooks.json` loads the standard file a second time. Its groups are then composed twice and listed twice on the `info` hooks line. The run-time dedupe (D-CF5-10) hides the doubled command handlers only. Claude Code decides "the same file" after it resolves the path (`.planning/milestones/runtime-gaps-phases/02-hook-sources/02-UPSTREAM-PROBE.md`, section 2). The fix compares a file identity, the `(dev, ino)` pair of `stat`, once containment has passed, for the loaded files and for the standard file; the lexical D-CF5-27 skip stays before containment, so a linked `hooks/hooks.json` keeps loading.
 
-## ENTRYSTRICTTYPE-01: refuse a marketplace entry whose `strict` is not a boolean
+## ~~ENTRYSTRICTTYPE-01: refuse a marketplace entry whose `strict` is not a boolean~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-08. `entryFault` in `domain/components/plugin.ts` refuses such an entry with `malformed marketplace entry: strict: must be boolean`, and the other entries work. The outline "An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install" in `features/plugin/list.feature` pins it. Original report follows.
 
 Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-03). Claude Code 2.1.346 adds the marketplace and sets aside an entry whose `strict` is not a boolean, such as `"false"` or `0`. Its install fails with `This plugin's marketplace entry is invalid: strict: Invalid input: expected boolean, received string`, and `claude plugin validate` fails (`docs/research/claude-hook-sources.md`, section 11). This extension ignores such a value: `PLUGIN_ENTRY_SCHEMA` leaves `strict` out, so a bad value cannot make the whole `marketplace.json` invalid, and the resolver reads only the boolean `false`. A change would revisit D-RG2-03 and MM-2: it needs a per-entry refusal that leaves the other entries of the marketplace usable.
 
@@ -5840,7 +5844,7 @@ Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01). The `skipIfMap` option of `p
 
 ## HOOKSTDLINKNOTE-01: `info` can quote the first characters of a file that `hooks/hooks.json` links to
 
-Noted 2026-12-15 (runtime-gaps, Phase 2 security audit, D-RG2-01). The hooks composer in `domain/hooks-composition.ts` reads `hooks/hooks.json` through a symbolic link: its stat and read follow links, and only a `plugin.json` hooks path gets the `assertPathInside` walk at resolve time. The subtree walk that refuses a linked hooks file runs at stage time, which an unavailable plugin never reaches. Since the review fix that gives a malformed `hooks/hooks.json` a `note:` line on `info`, a plugin whose `hooks/hooks.json` links to a file that is not JSON makes `info` show the first characters of that file inside the JSON parser's message (`hooks.json is not valid JSON: Unexpected token 'S', "SECRETVALU"... is not valid JSON`). The install failure cause carried the same text before. Decide whether the resolver refuses a linked standard file before it reads it (Claude Code follows the link, `HOOKSRCSYMLINK-01`), or whether the note leaves out the parser's quote of the file text.
+Noted 2026-12-15 (runtime-gaps, Phase 2 security audit, D-RG2-01). The hooks composer in `domain/hooks-composition.ts` reads `hooks/hooks.json` through a symbolic link: its stat and read follow links, and only a `plugin.json` hooks path gets the `assertPathInside` walk at resolve time. The subtree walk that refuses a linked hooks file runs at stage time, which an unavailable plugin never reaches. Since the review fix that gives a malformed `hooks/hooks.json` a `note:` line on `info`, a plugin whose `hooks/hooks.json` links to a file that is not JSON makes `info` show the first characters of that file inside the JSON parser's message (`hooks.json is not valid JSON: Unexpected token 'S', "SECRETVALU"... is not valid JSON`). The install failure cause carried the same text before. Since D-CPL5-08 the rows of a refused install and of a skipped update show this line too. Decide whether the resolver refuses a linked standard file before it reads it (Claude Code follows the link, `HOOKSRCSYMLINK-01`), or whether the note leaves out the parser's quote of the file text.
 
 ## DISABLECAUSEPATH-01: redact absolute paths in the failed `disable` row and the transaction-failure rows
 
@@ -6123,7 +6127,9 @@ Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-46). The spli
 
 Noted 2026-12-16 (plugin-search, security audit of the status cache). `atomicWriteJson`, `atomicWriteText`, and the two rollback paths write through a temporary file whose name can be computed, and the open follows a link. `.planning/codebase/CONCERNS.md` has the cause, the files, and the fix ("The temporary name of an atomic write can be computed"). The status cache is fixed. The work: a random name opened with `wx` for the other files, with a test that plants links at the old names.
 
-## CATALOGCTRL-01: catalog text reaches the terminal with its control characters
+## ~~CATALOGCTRL-01: catalog text reaches the terminal with its control characters~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-05. The terminal and JSON output show catalog text on one plain line. The scenario "Pi's terminal shows author text with escape sequences and line breaks as one plain line" in `features/plugin/list.feature` keeps a fake installed row inside the description. Original report follows.
 
 Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, `search`, `info`, and the browser print a plugin's name, description, and other catalog text as the catalog gives it. A catalog from a third party can hold terminal escape sequences, and they reach the terminal. The gap is older than `search`. The work: remove or show the C0, C1, and bidi control characters of every catalog string in one place before it is printed, for all commands, with a scenario for an escape sequence in a description.
 
@@ -6131,7 +6137,9 @@ Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, 
 
 Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `displayName` of a catalog entry, as the filter of Claude Code's `/plugin` panel does, but no row shows that name, so a plugin can match a term that its row does not hold. Claude Code 2.1.322 declares `displayName` in the plugin manifest as the "Human-readable name shown in UI" that "falls back to `name` when omitted", and its title function reads the manifest's `displayName` for a loaded plugin and the entry's own for any other (read from the 2.1.322 binary on 2026-12-15). On 2026-12-15, 15 of the 316 entries of `claude-plugins-official` had one. `search` reads the catalog entry only, so it does not match a display name that only the `plugin.json` of an installed plugin holds. The work: decide where `search`, `list`, `info`, and the browser show the display name, keep the row grammar (`<glyph> <name> [scope] (status) {reason}`) parseable, and decide whether a search also reads an installed plugin's own `displayName`.
 
-## ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog
+## ~~ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-08. `refuseFaultyEntries` in `domain/manifest.ts` puts a stub in the place of an entry with a field of a wrong type and drops one with no name. An installed plugin whose entry is refused keeps its dependencies: `dependency-index.ts` reads them from the installed copy, and from the entry when the copy has no `plugin.json`. The scenarios "An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install" in `features/plugin/list.feature` and "Pruning keeps the dependency of an installed plugin whose marketplace entry turned invalid" in `features/plugin/prune.feature` pin it. An item that is no object, or one whose `name` is no text, still refuses the catalog. Original report follows.
 
 Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).
 
@@ -6490,3 +6498,9 @@ Today only a call of the tool `subagent` and a fork give a plugin's agent the mo
 The work then: set the model there with the rule of D-CPL-08, take the limit out of `frontmatter.agent.model`, `agent.behavior.model-by-family`, `workflow.agent.model`, and `env.var.CLAUDE_CODE_SUBAGENT_MODEL` in the ledger, raise the floor of the companion, and correct `docs/agents-compatibility.md`, `docs/env-vars.md`, and `docs/workflows-compatibility.md`.
 
 **When to pick up:** when the release notes of either companion name such a way. The skill `analyze-dependency-releases` reads them at each raise of a floor.
+
+## PATHCLIMB-01: a declared path that leaves the plugin
+
+Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
+
+**When to pick up:** when a plugin in use declares such a path.

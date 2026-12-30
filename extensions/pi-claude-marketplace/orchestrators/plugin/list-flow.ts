@@ -88,7 +88,12 @@ import { narrowProbeError as sharedNarrowProbeError } from "../../shared/probe-c
 import { crossScopeFlag, marketplaceNotAddedMessage } from "../marketplace/shared.ts";
 import { collectMarketplaceRecordsByScope } from "../scope-fanout.ts";
 
-import { pluginFactReader, readCatalogFacts, type CatalogFacts } from "./candidate-facts.ts";
+import {
+  pluginFactReader,
+  readCatalogFacts,
+  readRowTexts,
+  type CatalogFacts,
+} from "./candidate-facts.ts";
 import { availableRowMessage, type FilterBucket } from "./list-candidate-row.ts";
 import { composeInstalledListRow } from "./list-installed-row.ts";
 import {
@@ -99,7 +104,6 @@ import {
 } from "./list-orphan-fold.ts";
 import { LIST_CONTEXT, type ListMsg } from "./list.messaging.ts";
 
-import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { ParsedSource } from "../../domain/source.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
@@ -198,16 +202,16 @@ export interface PluginListPayloadOptions {
    * SRCH-09: the call also names its row candidates, the rows the source
    * composes for this record when they are selected, in compose order: the
    * installed records first, then the catalog entries the block offers. A
-   * caller can rank them before it selects.
+   * caller can rank them before it selects. After a catalog change, ranking
+   * can cost as much as listing every plugin (D-CPL5-05).
    */
   readonly select?: (input: {
     readonly pluginScope: Scope;
     readonly mpName: string;
     readonly candidates: readonly {
       readonly name: string;
-      /** SMF-01: the display name of the catalog entry, when it has one that is text. */
-      readonly displayName?: string;
-      readonly description: string | undefined;
+      /** Reads the local fact only when the entry lacks a text. */
+      readonly display: () => ReturnType<typeof readRowTexts>;
       readonly installed: boolean;
     }[];
   }) => Promise<ReadonlySet<string>>;
@@ -344,10 +348,6 @@ interface SelectionRecord {
   readonly catalogOffer: CatalogOffer;
 }
 
-function displayNameOf(entry: PluginEntry): { readonly displayName?: string } {
-  return typeof entry.displayName === "string" ? { displayName: entry.displayName } : {};
-}
-
 /** SRCH-09: the rows `enumerateMarketplacePlugins` composes when every name is selected. */
 function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
   const { mpRecord, scopedManifest, catalogOffer } = record;
@@ -356,8 +356,10 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
     const lookup = manifestLookupFor(scopedManifest, name);
     return {
       name,
-      ...(lookup.kind === "declared" && displayNameOf(lookup.entry)),
-      description: lookup.kind === "declared" ? lookup.entry.description : undefined,
+      display: () =>
+        lookup.kind === "declared"
+          ? readRowTexts(lookup.entry, scopedManifest.factOf)
+          : Promise.resolve({}),
       installed: true,
     };
   });
@@ -370,8 +372,7 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
     if (!installed.has(entry.name) && !catalogOffer.excluding.has(entry.name)) {
       candidates.push({
         name: entry.name,
-        ...displayNameOf(entry),
-        description: entry.description,
+        display: () => readRowTexts(entry, scopedManifest.factOf),
         installed: false,
       });
     }
@@ -462,13 +463,17 @@ async function enumerateMarketplacePlugins(args: {
 
   // Installed bucket.
   for (const pluginName of Object.keys(installedRecords).filter(selected)) {
+    const lookup = manifestLookupFor(scopedManifest, pluginName);
+    const catalogNote =
+      scopedManifest.ok && lookup.kind === "absent" ? scopedManifest.noteOf(pluginName) : undefined;
     // eslint-disable-next-line no-await-in-loop -- bounded by the marketplace's installed records, one row each
     const row = await composeInstalledListRow({
       pluginName,
       pluginScope,
       marketplaceScope,
       marketplace: mpRecord,
-      lookup: manifestLookupFor(scopedManifest, pluginName),
+      lookup,
+      ...(catalogNote !== undefined && { catalogNote }),
       cwd: opts.cwd,
       mcpImplementation: opts.mcpImplementation,
       factOf: scopedManifest.factOf,

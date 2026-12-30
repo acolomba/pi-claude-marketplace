@@ -217,6 +217,39 @@ async function stagedSkillWarnings(
 }
 
 describe("prepareStageSkills", () => {
+  test("stores the manifest name and rewrites only references under it", async (t) => {
+    // arrange
+    const paths = await writeSkillFiles(t, {
+      "review/SKILL.md":
+        "---\nname: review\ndescription: Review\n---\n\nUse tools:other or acme:other.\n",
+      "other/SKILL.md": "---\nname: other\ndescription: Other\n---\nOther.\n",
+    });
+    const { locations, scopeRoot, pluginRoot, pluginDataDir, skillsDirectory } = paths;
+
+    // act
+    const prepared = await prepareStageSkills(createRemovalOps(), {
+      locations,
+      cwd: scopeRoot,
+      knownWorkflowNames: [],
+      pluginName: "acme",
+      pluginRoot,
+      pluginDataDir,
+      resolved: {
+        ...installableSkillsPlugin(pluginRoot, [skillsDirectory]),
+        manifestName: "tools",
+      },
+    });
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.strictEqual(
+      await readFile(path.join(prepared.stagingRoot, "tools-review", "SKILL.md"), "utf8"),
+      "---\nname: tools-review\ndescription: Review\n" +
+        recordLine(["tools:review", "review"], pluginRoot, pluginDataDir) +
+        "---\n\nUse /skill:tools-other or acme:other.\n",
+    );
+  });
+
   test("returns a complete no-op without materializing bridge directories", async (t) => {
     // arrange
     const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
@@ -2439,7 +2472,11 @@ describe("commitPreparedSkills", () => {
       pluginDataDir,
       resolved,
     });
-    const leak = await commitPreparedSkills(createRemovalOps(), prepared);
+    const placed: string[] = [];
+    const leak = await commitPreparedSkills(createRemovalOps(), prepared, (name) =>
+      placed.push(name),
+    );
+    assert.deepEqual(placed, [path.basename(path.dirname(targetFile))]);
     const committedBytes = await readFile(targetFile);
 
     // assert
@@ -2481,7 +2518,10 @@ describe("commitPreparedSkills", () => {
     assert.strictEqual(prepared.kind, "staged");
 
     // act
-    const leak = await commitPreparedSkills(createRemovalOps(), prepared);
+    const owned: string[] = [];
+    const leak = await commitPreparedSkills(createRemovalOps(), prepared, (name) =>
+      owned.push(name),
+    );
     const targetBytes = await readFile(
       path.join(locations.skillsTargetDir, "acme-alpha", "SKILL.md"),
       "utf8",
@@ -2507,6 +2547,7 @@ describe("commitPreparedSkills", () => {
     assert.strictEqual(resourceBytes, "new resource\n");
     assert.strictEqual(previousState, undefined);
     assert.strictEqual(staleState, undefined);
+    assert.deepEqual(owned, ["acme-alpha"]);
     assert.strictEqual(stagingState, undefined);
   });
 

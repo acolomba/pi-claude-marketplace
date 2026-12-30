@@ -10,6 +10,7 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { ENTRY_FAULT } from "../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import {
   requirePartialInstallable,
   requireInstallable,
@@ -120,7 +121,7 @@ const unsupportedConventionScenarios = [
   },
   { kind: "themes", relativePath: "themes", stat: "dir" },
   { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
-  { kind: "settings", relativePath: "settings.json", stat: { contents: "{}" } },
+  { kind: "settings", relativePath: "settings.json", stat: { contents: '{"agent":"reviewer"}' } },
 ] as const;
 
 function installableLocal(localRoot: string, description?: string): ResolvedPlugin {
@@ -141,9 +142,9 @@ function installableLocal(localRoot: string, description?: string): ResolvedPlug
 }
 
 // D-101-13 / D-09 -- that adding a named optional property did not narrow the
-// lenient unknown-key posture is pinned in `test/domain/manifest.test.ts`,
-// which runs PLUGIN_ENTRY_VALIDATOR / PLUGIN_MANIFEST_VALIDATOR directly. The
-// resolver never calls either validator on the entry (it reads named fields and
+// lenient unknown-key posture is pinned in `test/domain/components/plugin.test.ts`,
+// which runs PLUGIN_ENTRY_VALIDATOR and `entryFault` directly. The
+// resolver never calls either on the entry (it reads named fields and
 // casts the rest to `Record<string, unknown>`), so a resolver-level test cannot
 // observe schema leniency and would pass even under `additionalProperties: false`.
 
@@ -244,6 +245,79 @@ const LINKED_HOST_MANIFEST = '{"name":"host","defaultEnabled":false}';
 /** The materializable verdict's `defaultEnabled`, or the verdict itself when it is not one. */
 function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
   return resolved.state === "unavailable" ? resolved : resolved.defaultEnabled;
+}
+
+function settingsCases(): void {
+  for (const { withSkills, expectedState } of [
+    { withSkills: true, expectedState: "partially-available" },
+    { withSkills: false, expectedState: "unavailable" },
+  ]) {
+    test(`a manifest agent setting makes the plugin ${expectedState}`, async () => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [root]: "dir",
+        ...(withSkills && { [path.join(root, "skills")]: "dir" }),
+        [path.join(root, ".claude-plugin", "plugin.json")]: {
+          contents: '{"name":"p1","settings":{"agent":"reviewer"}}',
+        },
+      });
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), context);
+
+      // assert
+      assert.strictEqual(plugin.state, expectedState);
+      assert.deepStrictEqual(plugin.notes, ["contains settings"]);
+    });
+
+    test(`an empty settings file and an entry agent leave a plugin with skills=${withSkills} unchanged`, async () => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [root]: "dir",
+        ...(withSkills && { [path.join(root, "skills")]: "dir" }),
+        [path.join(root, "settings.json")]: { contents: "{}" },
+      });
+
+      // act
+      const plugin = await resolveStrict(pluginEntry({ settings: { agent: "reviewer" } }), context);
+
+      // assert
+      assert.strictEqual(plugin.state, "installable");
+      assert.ok(!plugin.notes.includes("contains settings"));
+    });
+  }
+
+  for (const kind of ["dir", null, "error"] as const) {
+    test(`does not open settings.json when its stat gives ${kind}`, async (t) => {
+      // arrange
+      const root = pathUnderMarketplace("./local");
+      const context = strictConflictContext(false);
+      const readFileText = t.mock.fn(() => Promise.resolve('{"agent":"reviewer"}'));
+
+      // act
+      const plugin = await resolveStrict(pluginEntry(), {
+        ...context,
+        readFileText,
+        statKind: async (candidate) => {
+          if (candidate !== path.join(root, "settings.json")) {
+            return context.statKind?.(candidate) ?? null;
+          }
+
+          if (kind === "error") {
+            throw new Error("stat failed");
+          }
+
+          return kind;
+        },
+      });
+
+      // assert
+      assert.strictEqual(plugin.state, "installable");
+      assert.strictEqual(readFileText.mock.callCount(), 0);
+    });
+  }
 }
 
 describe("resolveStrict", () => {
@@ -378,9 +452,12 @@ describe("resolveStrict", () => {
     await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-      '{"dependencies":["keeper","foo@~1.0.0"]}',
+      '{"name":"host","dependencies":["keeper","foo@~1.0.0"]}',
     );
-    await writeFile(path.join(pluginRoot, "plugin.json"), '{"dependencies":["fallback"]}');
+    await writeFile(
+      path.join(pluginRoot, "plugin.json"),
+      '{"name":"host","dependencies":["fallback"]}',
+    );
 
     // act
     const resolved = await resolveStrict(
@@ -398,19 +475,16 @@ describe("resolveStrict", () => {
       installable: false,
       name: "host",
       notes: ["malformed plugin.json: dependencies.1: Invalid input"],
+      refusal: "malformed plugin.json: dependencies.1: Invalid input",
     });
   });
 
-  test("strict resolution reports the isolated marketplace-entry dependencies defect ahead of an unrelated bad source", async () => {
-    // arrange -- domain/manifest.ts::normalizeDependencyEntries keeps the
-    // malformed `dependencies` value on the entry it isolates; the resolver
-    // must report THAT defect even when the entry's `source` is independently
-    // unclassifiable.
+  test("D-CPL5-08: strict resolution reports the fault of a refused entry ahead of its unknown source", async () => {
+    // arrange -- the stub of a refused entry has an unknown source. The
+    // resolver must report the fault that `domain/manifest.ts` found, and not
+    // that source.
     const context = resolveContext(marketplaceRoot, {});
-    const entry = pluginEntry({
-      source: 42,
-      dependencies: ["foo@~1.0.0"],
-    });
+    const entry = { ...pluginEntry({ source: 42 }), [ENTRY_FAULT]: "strict: must be boolean" };
 
     // act
     const resolved = await resolveStrict(entry, context);
@@ -420,7 +494,8 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["malformed marketplace entry: dependencies.0: Invalid input"],
+      notes: ["malformed marketplace entry: strict: must be boolean"],
+      refusal: "malformed marketplace entry: strict: must be boolean",
     });
   });
 
@@ -454,6 +529,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "__proto__",
       notes: ['malformed marketplace entry: plugin name "__proto__" is reserved'],
+      refusal: 'malformed marketplace entry: plugin name "__proto__" is reserved',
     });
   });
 
@@ -568,6 +644,65 @@ describe("resolveStrict", () => {
     ]);
   });
 
+  for (const [name, manifestName] of [
+    ["tools", "Tools"],
+    ["é", "e\u0301"],
+    ["tools", "tools"],
+    ["tools", undefined],
+  ] as const) {
+    test(
+      "keeps only a distinct manifest name for " + name + " and " + JSON.stringify(manifestName),
+      async () => {
+        // arrange
+        const root = pathUnderMarketplace("./local");
+        const context = resolveContext(marketplaceRoot, {
+          [root]: "dir",
+          ...(manifestName !== undefined && {
+            [path.join(root, ".claude-plugin", "plugin.json")]: {
+              contents: JSON.stringify({ name: manifestName }),
+            },
+          }),
+        });
+
+        // act
+        const plugin = await resolveStrict(pluginEntry({ name, source: "./local" }), context);
+
+        // assert
+        assert.strictEqual(plugin.state, "installable");
+        assert.strictEqual(plugin.name, name);
+        assert.strictEqual(
+          Object.hasOwn(plugin, "manifestName"),
+          manifestName !== undefined && manifestName !== name,
+        );
+        assert.strictEqual(plugin.manifestName, manifestName === name ? undefined : manifestName);
+      },
+    );
+  }
+
+  test("D-CPL5-02: a refused plugin.json name makes the plugin unavailable, and the note names the rule", async () => {
+    // arrange
+    const context = resolveContext(marketplaceRoot, {
+      [pathUnderMarketplace("./local")]: "dir",
+      [path.join(pathUnderMarketplace("./local"), ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "my plugin" }),
+      },
+    });
+
+    // act
+    const resolvedPlugin = await resolveStrict(pluginEntry({ source: "./local" }), context);
+
+    // assert
+    const note =
+      "refused plugin.json name: must not contain a space, a control character, or a direction character (U+0020)";
+    assert.deepStrictEqual(resolvedPlugin, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: [note],
+      refusal: note,
+    });
+  });
+
   test("PR-2(4) malformed plugin.json -> notInstallable", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {
@@ -582,11 +717,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   // HSRC-04 / D-RG2-01: with no plugin.json, the entry is the manifest, so its
@@ -677,6 +808,9 @@ describe("resolveStrict", () => {
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
+      [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+        contents: JSON.stringify({ name: "tools" }),
+      },
       [path.join(localRoot, "hooks", "hooks.json")]: {
         contents: JSON.stringify({
           hooks: {
@@ -693,6 +827,7 @@ describe("resolveStrict", () => {
     // assert
     assert.deepStrictEqual(resolvedPlugin, {
       state: "partially-available",
+      manifestName: "tools",
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
@@ -1845,6 +1980,8 @@ describe("resolveStrict", () => {
     }
   });
 
+  settingsCases();
+
   for (const scenario of unsupportedConventionScenarios) {
     test(`PR-4 discovers the unsupported ${scenario.kind} default location`, async () => {
       // arrange
@@ -1967,7 +2104,44 @@ describe("resolveStrict", () => {
       );
 
       // assert
-      assert.deepStrictEqual(resolvedPlugin, installableLocal(localRoot, description));
+      assert.deepStrictEqual(resolvedPlugin, {
+        ...installableLocal(localRoot, description),
+        ...(manifestJson.description && { manifestDisplay: { description: "From manifest" } }),
+      });
+    });
+  }
+
+  for (const [title, fields, entry, state] of [
+    ["bad name", { name: 7 }, {}, "unavailable"],
+    ["bad field", { defaultEnabled: 7 }, {}, "unavailable"],
+    ["strict conflict", {}, { strict: false, skills: "./skills" }, "unavailable"],
+    ["unsupported alone", { lspServers: { alpha: {} } }, {}, "unavailable"],
+    ["partial", { lspServers: { alpha: {} }, skills: "./skills" }, {}, "partially-available"],
+    ["malformed MCP", { mcpServers: [1] }, {}, "unavailable"],
+    ["missing hooks file", { hooks: "./missing.json" }, {}, "unavailable"],
+    [
+      "bad option key",
+      { userConfig: { "bad key": { type: "string", title: "Key", description: "Key" } } },
+      {},
+      "unavailable",
+    ],
+  ] as const) {
+    test(`D-CPL5-05: the resolver retains author text for ${title}`, async () => {
+      // arrange
+      const localRoot = pathUnderMarketplace("./local");
+      const context = resolveContext(marketplaceRoot, {
+        [localRoot]: "dir",
+        [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
+          contents: JSON.stringify({ name: "p1", displayName: "Label", ...fields }),
+        },
+      });
+
+      // act
+      const result = await resolveStrict(pluginEntry({ source: "./local", ...entry }), context);
+
+      // assert
+      assert.strictEqual(result.state, state);
+      assert.deepStrictEqual(result.manifestDisplay, { displayName: "Label" });
     });
   }
 
@@ -2353,10 +2527,8 @@ describe("resolveStrict", () => {
     assert.strictEqual(resolvedPlugin.defaultEnabled, false);
   });
 
-  // D-101-10: a non-boolean is an ordinary schema violation caught by
-  // PLUGIN_MANIFEST_VALIDATOR inside readManifest -- no bespoke error class, no
-  // coercion, and precedence is never consulted. Assert only the note PREFIX:
-  // the trailing detail is validator-generated and would make this brittle.
+  // D-101-10: `manifestFault` refuses a value that is no boolean -- no bespoke
+  // error class, no coercion, and precedence is never consulted.
   test("DFEN-01 non-boolean defaultEnabled in plugin.json -> unavailable + malformed plugin.json", async () => {
     // arrange
     const context = resolveContext(marketplaceRoot, {
@@ -2372,7 +2544,7 @@ describe("resolveStrict", () => {
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
     assert.deepStrictEqual(resolvedPlugin.notes, [
-      "malformed plugin.json: /defaultEnabled: must be boolean",
+      "malformed plugin.json: defaultEnabled: must be boolean",
     ]);
   });
 
@@ -2412,7 +2584,7 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
-        contents: JSON.stringify({ name: "p1", mcpServers: "x.mcp.json" }),
+        contents: JSON.stringify({ name: "p1", mcpServers: "./x.mcp.json" }),
       },
       [path.join(localRoot, "x.mcp.json")]: { contents: WRAPPED_MCP },
     });
@@ -3067,16 +3239,20 @@ describe("resolveStrict", () => {
 
   // D-CF1-06: a manifest that declares a replace kind beside its existing
   // conventional folder resolves to the declared path alone.
-  for (const kind of ["commands", "agents", "workflows"] as const) {
+  for (const [kind, declared] of [
+    ["commands", "custom"],
+    ["agents", "custom/new.md"],
+    ["workflows", "custom"],
+  ] as const) {
     test(`D-CF1-06 a manifest-declared ${kind} path replaces the existing ${kind}/ folder`, async () => {
       // arrange
       const localRoot = pathUnderMarketplace("./local");
       const context = resolveContext(marketplaceRoot, {
         [localRoot]: "dir",
         [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
-          contents: JSON.stringify({ name: "p1", [kind]: "./custom" }),
+          contents: JSON.stringify({ name: "p1", [kind]: `./${declared}` }),
         },
-        [path.join(localRoot, "custom")]: "dir",
+        [path.join(localRoot, declared)]: kind === "agents" ? { contents: "" } : "dir",
         [path.join(localRoot, kind)]: "dir",
       });
 
@@ -3099,7 +3275,7 @@ describe("resolveStrict", () => {
             commands: [],
             agents: [],
             workflows: [],
-            [kind]: ["custom"],
+            [kind]: [declared],
           },
           shadowedFolders: [kind],
         },
@@ -3182,7 +3358,7 @@ describe("resolveStrict", () => {
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: "skills" }) },
+      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: "./skills" }) },
       [path.join(localRoot, "skills")]: "dir",
     });
 
@@ -3704,11 +3880,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   // PURL-01: a materialized clone whose directory does not exist on disk still
@@ -3801,7 +3973,7 @@ describe("resolveStrict", () => {
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["custom/skills"] }) },
+      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["./custom/skills"] }) },
       [path.join(localRoot, "custom", "skills")]: "dir",
       // NOTE: /local/skills is intentionally absent.
     });
@@ -3830,7 +4002,7 @@ describe("resolveStrict", () => {
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["custom/skills"] }) },
+      [manifestPath]: { contents: JSON.stringify({ name: "p1", skills: ["./custom/skills"] }) },
       [path.join(localRoot, "custom", "skills")]: "dir",
       [path.join(localRoot, "skills")]: "dir", // default ALSO exists
     });
@@ -3860,7 +4032,7 @@ describe("resolveStrict", () => {
       [localRoot]: "dir",
       [manifestPath]: {
         // manifest declares "shared" AND "manifest-only"
-        contents: JSON.stringify({ name: "p1", skills: ["shared", "manifest-only"] }),
+        contents: JSON.stringify({ name: "p1", skills: ["./shared", "./manifest-only"] }),
       },
       [path.join(localRoot, "entry-only")]: "dir",
       [path.join(localRoot, "shared")]: "dir",
@@ -4514,7 +4686,7 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [manifestPath]: {
-        contents: JSON.stringify({ name: "p1", skills: ["shared", "manifest-only"] }),
+        contents: JSON.stringify({ name: "p1", skills: ["./shared", "./manifest-only"] }),
       },
       [path.join(localRoot, "skills")]: "dir",
     });
@@ -4651,7 +4823,7 @@ describe("resolveStrict", () => {
     const localRoot = path.join(temporaryMarketplace, "local");
     await mkdir(localRoot, { recursive: true });
     await writeFile(path.join(localRoot, ".claude-plugin"), "not a directory", "utf8");
-    await writeFile(path.join(localRoot, "plugin.json"), '{"defaultEnabled":false}');
+    await writeFile(path.join(localRoot, "plugin.json"), '{"name":"p1","defaultEnabled":false}');
     testContext.after(() => rm(temporaryMarketplace, { recursive: true, force: true }));
 
     // act
@@ -4696,7 +4868,7 @@ describe("resolveStrict", () => {
             filePath === localRoot ? "dir" : filePath === bareManifest ? "file" : null,
           );
         },
-        readFileText: () => Promise.resolve('{"defaultEnabled":false}'),
+        readFileText: () => Promise.resolve('{"name":"p1","defaultEnabled":false}'),
       };
 
       // act & assert: the stat failure reaches the caller's probe classifier
@@ -4768,7 +4940,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.deepStrictEqual(resolvedPlugin.notes, ["malformed plugin.json: (root): must be object"]);
+    assert.deepStrictEqual(resolvedPlugin.notes, ["malformed plugin.json: must be object"]);
   });
 
   test("resolveStrict propagates a non-Error manifest read rejection (not wrapped as malformed)", async () => {
@@ -4882,7 +5054,7 @@ describe("resolveStrict", () => {
     const localRoot = pathUnderMarketplace("./bare-manifest-only");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
-      [path.join(localRoot, "plugin.json")]: { contents: '{"defaultEnabled":false}' },
+      [path.join(localRoot, "plugin.json")]: { contents: '{"name":"p1","defaultEnabled":false}' },
     });
 
     // act
@@ -4907,9 +5079,9 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, ".claude-plugin", "plugin.json")]: {
-        contents: '{"defaultEnabled":false}',
+        contents: '{"name":"p1","defaultEnabled":false}',
       },
-      [path.join(localRoot, "plugin.json")]: { contents: '{"defaultEnabled":true}' },
+      [path.join(localRoot, "plugin.json")]: { contents: '{"name":"p1","defaultEnabled":true}' },
     });
 
     // act
@@ -4931,7 +5103,7 @@ describe("resolveStrict", () => {
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, ".claude-plugin", "plugin.json")]: { contents: "{ not json" },
-      [path.join(localRoot, "plugin.json")]: { contents: '{"defaultEnabled":true}' },
+      [path.join(localRoot, "plugin.json")]: { contents: '{"name":"p1","defaultEnabled":true}' },
     });
 
     // act
@@ -4942,11 +5114,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   test("MANF-04 a malformed bare plugin.json is reported rather than skipped", async () => {
@@ -4965,11 +5133,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.strictEqual(resolvedPlugin.notes.length, 1);
-    assert.ok(
-      resolvedPlugin.notes[0]?.startsWith("malformed plugin.json: "),
-      `notes: ${resolvedPlugin.notes.join(" / ")}`,
-    );
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin.json is not valid JSON"]);
   });
 
   // D-01-09: a bare `"file"` map value exists for statKind but rejects for
@@ -5415,6 +5579,42 @@ describe("requireInstallable", () => {
       },
     );
   });
+
+  for (const [gate, narrow] of [
+    [
+      "requireInstallable",
+      (plugin) => {
+        requireInstallable(plugin);
+      },
+    ],
+    [
+      "requirePartialInstallable",
+      (plugin) => {
+        requirePartialInstallable(plugin);
+      },
+    ],
+  ] satisfies readonly (readonly [string, (plugin: ResolvedPlugin) => void])[]) {
+    test(`D-CPL5-08: ${gate} hands on why an unavailable plugin is refused`, async () => {
+      // arrange
+      const refused = { ...pluginEntry({}), [ENTRY_FAULT]: "strict: must be boolean" };
+      const resolvedPlugin = await resolveStrict(refused, resolveContext(marketplaceRoot, {}));
+
+      // act & assert
+      assert.throws(
+        () => {
+          narrow(resolvedPlugin);
+        },
+        (error: unknown) => {
+          assert.ok(error instanceof PluginShapeError && error.shape.kind === "not-installable");
+          assert.strictEqual(
+            error.shape.refusal,
+            "malformed marketplace entry: strict: must be boolean",
+          );
+          return true;
+        },
+      );
+    });
+  }
 
   test("PR-6 requireInstallable(resolvedPlugin, 'update') throws with 'is no longer installable'", async () => {
     // arrange
@@ -6160,19 +6360,16 @@ describe("resolveStrict userConfig", () => {
     assert.deepStrictEqual(resolved.unsupported, ["themes"]);
   });
 
-  for (const { shape, userConfig, detail } of [
+  const malformedUserConfig = "malformed plugin.json: userConfig: Invalid input";
+
+  for (const { shape, userConfig } of [
     {
       shape: "the abbreviated option shape",
       userConfig: { mode: { type: "string", default: "fast" } },
-      detail: 'userConfig option "mode": field "title" is missing, field "description" is missing',
     },
-    { shape: "null", userConfig: null, detail: "userConfig is not an object" },
-    { shape: "false", userConfig: false, detail: "userConfig is not an object" },
-    {
-      shape: "an unknown option field",
-      userConfig: { mode: { ...modeOption, colour: "red" } },
-      detail: 'userConfig option "mode": field "colour" is not a known field',
-    },
+    { shape: "null", userConfig: null },
+    { shape: "false", userConfig: false },
+    { shape: "an unknown option field", userConfig: { mode: { ...modeOption, colour: "red" } } },
   ]) {
     test(`D-PG10-05 / D-PG10-20: ${shape} makes the plugin unavailable`, async () => {
       // arrange
@@ -6186,7 +6383,8 @@ describe("resolveStrict userConfig", () => {
         state: "unavailable",
         installable: false,
         name: "p1",
-        notes: [`malformed userConfig: ${detail}`],
+        notes: [malformedUserConfig],
+        refusal: malformedUserConfig,
       });
     });
   }
@@ -6202,9 +6400,7 @@ describe("resolveStrict userConfig", () => {
 
     // assert
     assert.strictEqual(resolved.state, "unavailable");
-    assert.deepStrictEqual(resolved.notes, [
-      'malformed userConfig: userConfig option "mode": field "title" is missing, field "description" is missing',
-    ]);
+    assert.deepStrictEqual(resolved.notes, [malformedUserConfig]);
     assert.throws(() => {
       requirePartialInstallable(resolved);
     }, PluginShapeError);
@@ -6219,6 +6415,22 @@ describe("resolveStrict userConfig", () => {
 
     // assert
     assert.strictEqual(resolved.state, "installable", resolved.notes.join(" / "));
+  });
+
+  test("D-PG10-05: without a plugin.json a malformed entry userConfig makes the plugin unavailable", async () => {
+    // arrange
+    const context = resolveContext(marketplaceRoot, { [localRoot]: "dir" });
+
+    // act
+    const resolved = await resolveStrict(pluginEntry({ userConfig: null }), context);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      state: "unavailable",
+      installable: false,
+      name: "p1",
+      notes: ["malformed userConfig: userConfig is not an object"],
+    });
   });
 
   test("D-PG10-05: with a plugin.json the entry's userConfig is ignored", async () => {

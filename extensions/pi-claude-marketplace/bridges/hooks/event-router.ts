@@ -54,6 +54,7 @@ import {
   MATCHER_RULES,
   type BucketAEvent,
 } from "../../domain/components/hook-events.ts";
+import { hookNameHolders } from "../../domain/components/hooks/name-holder.ts";
 import {
   parseHooksConfig,
   parseMatcher,
@@ -61,6 +62,7 @@ import {
   type HooksConfig,
   type ParsedMatcher,
 } from "../../domain/components/hooks.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
@@ -125,6 +127,7 @@ import {
   PROMPT_CONTEXT_EVENTS,
   type CacheEntry,
   type HookOrigin,
+  type HooksEntry,
   type PendingPromptContext,
   type PromptContextEvent,
   type RoutingEntry,
@@ -151,6 +154,7 @@ import {
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
+import type { HookNameClaim } from "../../domain/components/hooks/name-holder.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { MarketplaceOrigin } from "../../persistence/option-owner.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
@@ -345,6 +349,8 @@ function readSessionLaunchFacts(
  * orchestrators without losing call-site attribution.
  */
 export interface ReadAndCachePluginHooksOptions {
+  readonly prefix: string;
+  readonly installedAt: string;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly plugin: string;
@@ -397,6 +403,8 @@ async function readAndCachePluginHooksWith(
     scope: opts.scope,
     marketplace: opts.marketplace,
     pluginId: opts.plugin,
+    prefix: opts.prefix,
+    installedAt: opts.installedAt,
     resolvedSource: opts.resolvedSource,
     config: parsed.value,
     ifPredicates: parsed.ifPredicates,
@@ -675,10 +683,16 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
   // Collect every cache entry across both scopes in cross-plugin sort
   // order; declarationIndex is assigned during flatten.
-  const sortedEntries = collectAllCachedPlugins(routingState);
+  const claims = collectAllCachedPlugins(routingState).map((entry) => ({
+    ...hookClaim(entry),
+    entry,
+  }));
+  const holders = hookNameHolders(claims);
 
-  for (const cacheEntry of sortedEntries) {
-    flattenPluginIntoBuckets(cacheEntry, buckets, PLUGIN_HOOK_SOURCE);
+  for (const claim of claims) {
+    if (holders.get(claim.prefix) === claim) {
+      flattenPluginIntoBuckets(claim.entry, buckets, PLUGIN_HOOK_SOURCE);
+    }
   }
 
   // D-RG10-03: a skill's hooks run after every plugin's own hooks.
@@ -696,6 +710,7 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
 /** Route mutation operations bound to one extension-lifecycle runtime. */
 export interface HooksRouting {
+  readonly hookNameClaims: () => readonly HookNameClaim[];
   readonly readAndCachePluginHooks: (opts: ReadAndCachePluginHooksOptions) => Promise<void>;
   readonly removePluginConfigFromCache: (
     scope: Scope,
@@ -729,6 +744,7 @@ export interface HooksRouting {
 export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReader): HooksRouting {
   const routingState = createRoutingStateOperations(runtime);
   return {
+    hookNameClaims: () => Array.from(routingState.parsedConfigEntries().values(), hookClaim),
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
       await readAndCachePluginHooksWith(reader, routingState, opts);
     },
@@ -755,6 +771,11 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
     },
     pluginHookDrops: runtime.pluginHookDrops,
   };
+}
+
+function hookClaim(entry: CacheEntry): HookNameClaim {
+  const { scope, marketplace, pluginId, prefix, installedAt } = entry;
+  return { scope, prefix, installedAt, key: `${pluginId}@${marketplace}` };
 }
 
 /**
@@ -811,7 +832,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
  * stays continuous across every group and event of one plugin.
  */
 function pushGroupHandlers(
-  cacheEntry: CacheEntry,
+  cacheEntry: HooksEntry,
   bucket: RoutingEntry[],
   group: HooksConfig[BucketAEvent] extends readonly (infer G)[] ? G : never,
   position: { readonly claudeEvent: BucketAEvent; readonly groupIndex: number },
@@ -860,7 +881,7 @@ function pushGroupHandlers(
  * plugins' entries into the same bucket.
  */
 function flattenPluginIntoBuckets(
-  cacheEntry: CacheEntry,
+  cacheEntry: HooksEntry,
   buckets: Map<BucketAEvent, RoutingEntry[]>,
   source: HookSource,
 ): void {
@@ -1375,6 +1396,8 @@ function hydrateTargets(store: ScopeStore): RecordedHooksTarget[] {
           scope: loc.scope,
           marketplace: mpName,
           pluginId,
+          prefix: componentPrefix(pluginId, pluginRecord),
+          installedAt: pluginRecord.installedAt,
           resolvedSource: pluginRecord.resolvedSource,
           record: pluginRecord,
           origin: mpRecord,
@@ -1395,6 +1418,8 @@ function hydrateTargets(store: ScopeStore): RecordedHooksTarget[] {
  * corrupted record actually crosses.
  */
 interface HydrateOnePluginTarget {
+  readonly prefix: string;
+  readonly installedAt: string;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly pluginId: string;
@@ -1480,6 +1505,8 @@ async function tryHydrateOnePlugin(
     scope,
     marketplace,
     pluginId,
+    prefix: target.prefix,
+    installedAt: target.installedAt,
     resolvedSource: branded,
     config: result.value,
     ifPredicates: result.ifPredicates,
