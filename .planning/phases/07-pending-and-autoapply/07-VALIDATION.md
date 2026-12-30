@@ -60,3 +60,7 @@ At `6a28f17f9` with Node v26.15.1, `npm run check:merge` exited 0. The adapter p
 ## Wave 4 on 2026-12-29
 
 At `6db742e8b` with Node v26.15.1, `npm run check:merge` exited 0. Pending, Apply and 27 migrated browser features passed 513 adapter and 28 builtin scenarios. All 332 shared prototype checks passed. Logs are in `/var/tmp/pbt/review-07-w4-FsY43e`.
+
+## Wave 5 on 2026-12-29
+
+At `27e175f82` with Node v26.15.1, `npm run check:merge` exited 0. Pending, Apply, missing-config and browser Pending passed 99 adapter and 5 builtin scenarios. All three prototype cases matching the Pending title prefix passed. Logs are in `/var/tmp/pbt/review-07-w5-WIToHk`.

@@ -477,7 +477,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 - [x] 07-08-PLAN.md — Preserve marketplace, Configure, Retry and reload journeys.
 
 **Wave 5** *(after the previous wave)*
-- [ ] 07-09-PLAN.md — Show the production Pending plan and apply the selected scopes.
+- [x] 07-09-PLAN.md — Show the production Pending plan and apply the selected scopes.
 
 **Wave 6** *(after the previous wave)*
 - [ ] 07-10-PLAN.md — Verify all six tabs and migrate the comparison journeys.
