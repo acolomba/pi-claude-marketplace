@@ -2961,12 +2961,17 @@ for (const mode of [
       kept: /sweep complete\. Data kept\.\nMCP \[project\]: comments dropped/u,
       partial:
         /sweep incomplete\. Some data removed\. Restored claude-plugins\.json\. Rebuild incomplete\.\nUpdated lint@tools/u,
-      failed: /sweep complete\. Rebuild incomplete\.\nFailed lint@tools/u,
+      failed: /sweep complete\. Rebuild incomplete\.\n.*\nFailed lint@tools/u,
       stale: /Reset targets changed/u,
       throw: /Reset could not start/u,
       refused: /PI_CODING_AGENT_DIR/u,
     };
     assert.match(lines, expected[mode]);
+    assert.equal(message.mayRetry, mode === "partial");
+    if (mode === "failed") {
+      assert.match(lines, /\/claude:plugin apply --scope project/u);
+    }
+
     assert.equal(session.reloadDue, mode === "partial");
     assert.equal(
       message.isError,
@@ -2974,6 +2979,70 @@ for (const mode of [
     );
   });
 }
+
+test("a late failure leaves one finished Reset and one incomplete rebuild", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "reset-interrupted");
+  const session = createBrowserSession();
+  const browser = await mount(
+    cwd,
+    {
+      autoapply: () => Promise.resolve(),
+      pluginReset(_args, ctx, run, _view, request) {
+        assert.ok(request);
+        if (request.kind === "review") {
+          request.onReview({
+            keepData: false,
+            targets: [...projectReset.targets, { ...projectReset.targets[0], scope: "user" }],
+          });
+          return Promise.resolve();
+        }
+
+        notify(ctx, run, {
+          kind: "reconcile-applied-cascade",
+          marketplaces: [{ name: "tools", scope: "user", plugins: [updatedTo2("lint")] }],
+        });
+        request.onOutcome({
+          stale: false,
+          outcomes: [],
+          notices: [],
+          scopes: [
+            {
+              scope: "project",
+              swept: true,
+              effects: new Set(["generated"]),
+              rebuildFinished: false,
+            },
+            { scope: "user", swept: true, effects: new Set(["generated"]), rebuildFinished: true },
+          ],
+        });
+        throw new Error("PRIVATE8");
+      },
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  await openReset(browser);
+  await browser.choose();
+  browser.press(right);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.equal(session.messages.length, 1);
+  const [message] = session.messages;
+  assert.ok(message);
+  assert.equal(message.mayRetry, false);
+  assert.equal(session.reloadDue, true);
+  assert.match(
+    message.lines.join("\n"),
+    /Project: sweep complete\. Rebuild incomplete\.\n.*apply --scope project.*\nUser: sweep complete\.\nUpdated lint@tools/u,
+  );
+  assert.doesNotMatch(JSON.stringify(message), /PRIVATE8/u);
+});
 
 test("Reset identifies a new generation after Browse opens and rejects a shared scope before review", async (t) => {
   // arrange

@@ -125,6 +125,7 @@ import {
   isPending,
   isSameOffer,
   offerIn,
+  resetRetryScopes,
   retryExtent,
   retryNotice,
   retrySelection,
@@ -622,6 +623,7 @@ interface ResetMenu {
 interface ResetQuestion {
   readonly kind: "reset-review";
   readonly review: ResetReview;
+  readonly recovery?: true;
   readonly before: readonly Message[];
 }
 
@@ -670,12 +672,10 @@ function resetLines(review: ResetReview): string[] {
 
 function resetTargets(targets: ResetReview["targets"]): string[] {
   const lines: string[] = [];
-  for (const { scope, summary } of targets) {
+  for (const { scope, summary, refusedFile } of targets) {
     if (!summary) {
-      lines.push(
-        caption(scope) +
-          " excluded. Cannot safely read this scope. Check its configuration and state.json.",
-      );
+      const file = refusedFile ?? "its configuration and state.json";
+      lines.push(caption(scope) + " excluded. Check " + file + ".");
       continue;
     }
 
@@ -1475,7 +1475,7 @@ export class PluginBrowser {
   private epoch = 0;
   /** How many plugins this browser began to read. A read keeps its number. */
   private reads = 0;
-  private reading: boolean | "configuration" = false;
+  private reading: boolean | "configuration" | "reset" = false;
   private plans: readonly PendingScope[] | undefined;
   private retryScopes: readonly Scope[] = [];
   private autoapply: AutoapplySettings | string | undefined;
@@ -1979,7 +1979,9 @@ export class PluginBrowser {
     if (isMessage(record)) {
       this.push({ kind: "message", message: record });
       // An operation reads the lists again at its end.
-      if (record.mayRetry && record.selection.action === "import") {
+      if (record.mayRetry && record.selection.action === "reset") {
+        void this.retryReset(record.id, record.selection, false);
+      } else if (record.mayRetry && record.selection.action === "import") {
         void this.reviewImport(record.id, record.selection.remaining, false);
       } else if (record.mayRetry && record.selection.action === "apply") {
         void this.reviewApply(record.id, false);
@@ -2881,7 +2883,11 @@ export class PluginBrowser {
         void this.retry(message);
       },
     };
-    if (message.selection.action === "apply" || message.selection.action === "import") {
+    if (
+      message.selection.action === "apply" ||
+      message.selection.action === "import" ||
+      message.selection.action === "reset"
+    ) {
       return message.mayRetry && this.retryScopes.length ? [retry, dismiss] : [dismiss];
     }
 
@@ -2919,6 +2925,10 @@ export class PluginBrowser {
   private async retry(message: Message): Promise<void> {
     if (this.refuses()) {
       return;
+    }
+
+    if (message.selection.action === "reset") {
+      return this.retryReset(message.id, message.selection, true);
     }
 
     if (message.selection.action === "import") {
@@ -3234,7 +3244,7 @@ export class PluginBrowser {
           }
 
           this.back();
-          this.runReset(page.review);
+          this.runReset(page.review, page.recovery);
         });
         return this.heldItems(
           page.review.targets.some((target) => target.summary) ? buttons : buttons.slice(0, 1),
@@ -3426,11 +3436,68 @@ export class PluginBrowser {
     ]);
   }
 
+  private async retryReset(
+    id: number,
+    selection: Extract<Message["selection"], { action: "reset" }>,
+    confirm: boolean,
+  ): Promise<void> {
+    const remaining = confirm ? this.retryScopes : selection.remaining;
+    const scope = remaining.length === 1 ? at(remaining, 0) : "all";
+    this.retryScopes = [];
+    const { session } = this.options;
+    const before = session.messages;
+    const epoch = ++this.epoch;
+    this.reading = "reset";
+    this.dropFrame();
+    const review = await this.options.reviewReset(resetArgs(scope, selection.keepData));
+    const current =
+      selection.recovery && scope !== "all"
+        ? await this.options.reviewReset(resetArgs("all", selection.keepData))
+        : review;
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.reading = false;
+    if (session.view !== this || this.work || before !== session.messages) {
+      this.say("Reset changed. Open the message again.", true);
+      this.redraw();
+      return;
+    }
+
+    if (typeof review === "string" || typeof current === "string") {
+      this.say("Cannot preview Reset. Open the message again.", true);
+      this.redraw();
+      return;
+    }
+
+    this.retryScopes = resetRetryScopes(
+      remaining,
+      review,
+      selection.recovery ? current : undefined,
+    );
+    if (!this.retryScopes.length) {
+      session.retireRetry(id);
+      if (confirm) {
+        this.say("Nothing left to retry.", false);
+      }
+    } else if (confirm) {
+      this.push({
+        kind: "reset-review",
+        review,
+        before,
+        ...(selection.recovery && { recovery: true }),
+      });
+    }
+
+    this.redraw();
+  }
+
   private async readReset(page: ResetMenu, scope?: ScopeChoice): Promise<void> {
     const epoch = ++this.epoch;
     const { session } = this.options;
     const before = session.messages;
-    this.reading = true;
+    this.reading = "reset";
     this.dropFrame();
     const result =
       scope === undefined
@@ -3573,13 +3640,20 @@ export class PluginBrowser {
     return items;
   }
 
-  private runReset(review: ResetReview): void {
+  private runReset(review: ResetReview, recovery?: true): void {
     const { scope, keepData } = review;
     const selected = review.targets.map((target) => target.scope);
     const args = resetArgs(scope ?? "all", keepData);
     const where = resetScopeNames(review) + (selected.length === 1 ? " scope" : " scopes");
     this.submitScoped({
-      selection: { action: "reset", scope, keepData },
+      selection: {
+        action: "reset",
+        scope,
+        keepData,
+        ...((recovery ?? review.targets.some((target) => target.generation !== undefined)) && {
+          recovery: true,
+        }),
+      },
       selected,
       args,
       verb: "Resetting",
@@ -3632,7 +3706,7 @@ export class PluginBrowser {
   }: {
     selection:
       | { action: "import" | "apply"; scope: Scope | undefined }
-      | { action: "reset"; scope: Scope | undefined; keepData: boolean };
+      | { action: "reset"; scope: Scope | undefined; keepData: boolean; recovery?: true };
     selected: Scope[];
     args: string;
     verb: Work["verb"];
@@ -5875,7 +5949,7 @@ export class PluginBrowser {
     return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
   private scopedExtent(
-    selection: Extract<Message["selection"], { action: "apply" | "import" }>,
+    selection: Extract<Message["selection"], { action: "apply" | "import" | "reset" }>,
   ): string {
     const [first, second] = this.retryScopes;
     if (!first) {
@@ -5887,13 +5961,17 @@ export class PluginBrowser {
     }
 
     const where = second ? "both scopes" : caption(first) + " scope";
-    return "Retry reviews all remaining changes in " + where + ".";
+    return selection.action === "reset"
+      ? "Retry reviews a new Reset of " + where + "."
+      : "Retry reviews all remaining changes in " + where + ".";
   }
   private message(message: Message, room: number): Line[] {
     const page = this.messagePage(message, this.width - 9);
     const selection = this.retrySelection(message, this.markets);
     const extent =
-      (message.selection.action === "apply" || message.selection.action === "import") &&
+      (message.selection.action === "apply" ||
+        message.selection.action === "import" ||
+        message.selection.action === "reset") &&
       message.mayRetry
         ? this.scopedExtent(message.selection)
         : selection && retryExtent(selection, message.unfinished);
@@ -6630,6 +6708,14 @@ export class PluginBrowser {
   private resize(width: number, height: number): void {
     if (width !== this.width || height !== this.height) {
       this.pointer.cancel();
+      if (this.reading === "reset") {
+        this.epoch++;
+        this.reading = false;
+      }
+
+      if (this.page.kind === "reset-review") {
+        this.position.cursor = 0;
+      }
     }
 
     // A frame below the minimum size remaps the cursor but draws no items.

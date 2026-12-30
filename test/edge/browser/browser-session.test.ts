@@ -89,6 +89,34 @@ test("the next Reset retires only the repeated scope and preserves Keep data", (
   });
 });
 
+test("an unrelated Reset cannot restore a retired recovery action", () => {
+  // arrange
+  const session = createBrowserSession();
+  const id = session.add({
+    ...result("Interrupted."),
+    selection: {
+      action: "reset",
+      scope: undefined,
+      remaining: ["project"],
+      keepData: true,
+      recovery: true,
+    },
+    mayRetry: true,
+  });
+  session.retireRetry(id);
+
+  // act
+  session.add({
+    ...result("Reset User scope."),
+    scopes: ["user"],
+    selection: { action: "reset", scope: "user", remaining: [], keepData: false },
+  });
+
+  // assert
+  assert.equal(session.messages[1]?.mayRetry, false);
+  assert.deepEqual(session.messages[1]?.lines, ["Interrupted."]);
+});
+
 test("PBO-04: a session keeps every result, newest first, each with an id of its own", () => {
   // arrange
   const session = createBrowserSession();

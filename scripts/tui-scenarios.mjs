@@ -867,9 +867,14 @@ function referenceSteps({ name, steps }) {
 }
 
 async function replayReset(Browser, scenario, first, fixture, size, setup, palette) {
-  const route = scenario.steps
+  const route = sharedSteps(scenario, first)
     .slice(first + 1)
     .filter(({ text }) => !text.endsWith(" scope are remembered"));
+  if (firstOnlyInPi.has(scenario.name)) {
+    await replayEntry(Browser, fixture, size, route, setup, palette);
+    return;
+  }
+
   const end = route.findIndex(
     ({ text }) => text.startsWith("the browser reports ") || text.startsWith("the files of "),
   );
@@ -999,6 +1004,62 @@ async function replay(Browser, example, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Reset suggests Apply after a successful sweep and failed rebuild",
+    'the published plugin "app" of the marketplace "tools" has an unreadable skill file',
+  ],
+  [
+    "Reset rejects a changed target after opening a retry",
+    "another process holds the state lock of the project scope",
+  ],
+  [
+    "Reset restores a missing base file after Autoapply refuses an old record",
+    'the installation record of the project scope is rewritten as release "0.23.0" wrote it',
+  ],
+  [
+    "Reset leaves both scopes intact when an unreadable user record blocks Project",
+    /^the installation record of the project scope is rewritten /u,
+  ],
+  [
+    "Reset refuses aliased roots before showing a destructive action",
+    "this project's .pi folder is a symbolic link to pi's agent folder",
+  ],
+  [
+    "Reset removes marked servers without a project installation folder",
+    "the mcp.json file of the project scope holds this text, as release 0.19.2 wrote it:",
+  ],
+  [
+    "Reset keeps its result after closing during rebuild",
+    "the user confirms reset while the marketplace read is pending",
+  ],
+  [
+    "Reset activates the rebuilt skill and server",
+    'the user presses "Enter" in the plugin browser',
+  ],
+  [
+    "Reset refuses a changed preview",
+    "another session prepares these installation records before reset:",
+  ],
+  [
+    "Reset retries only unresolved recovery work",
+    "another session prepares these installation records before reset:",
+  ],
+  [
+    "Reset retries only the unfinished scope",
+    /^another process holds the state lock of the (?:user|project) scope$/u,
+  ],
+  [
+    "Reset reviews the incompatible scopes after Browse opens",
+    "another session prepares these installation records before reset:",
+  ],
+  [
+    "Reset honors a single choice during recovery",
+    "another session prepares these installation records before reset:",
+  ],
+  [
+    "Reset refuses an unsafe recovery without losing the other result",
+    "another session damages this project file before reset:",
+  ],
   [
     "Import retries the failed scope after a lock is released",
     "another process holds the state lock of the user scope",
@@ -1324,7 +1385,11 @@ const firstOnlyInPi = new Map([
 function sharedSteps({ name, steps }, first) {
   const tail = firstOnlyInPi.get(name);
   const end =
-    tail === undefined ? steps.length : steps.findIndex((s, i) => i > first && s.text === tail);
+    tail === undefined
+      ? steps.length
+      : steps.findIndex(
+          (s, i) => i > first && (tail instanceof RegExp ? tail.test(s.text) : s.text === tail),
+        );
   assert.ok(end > first, tail);
   // Only the first operation of the pin fails, so there is no lock to release.
   const shared = steps

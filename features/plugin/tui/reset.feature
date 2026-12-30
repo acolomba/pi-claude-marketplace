@@ -227,3 +227,379 @@ Feature: Plugin TUI reset
       1\u20131 of 1   Changes applied. Reload now ^R
       """
     Then the terminal has exposed no source credentials
+
+  Scenario Outline: Reset reviews the incompatible scopes after Browse opens
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When another session prepares these installation records before reset:
+      | project   | user   |
+      | <project> | <user> |
+    When the files of the project scope are remembered
+    When the files of the user scope are remembered
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "‹ Reset <targets>?" and "Cancel    Reset" without reload
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset <targets> <noun>." and "❯ Reset" without reload
+    Then the reset has <project effect> the notes of "app@tools" in the project scope
+    Then the reset has <user effect> the notes of "app@tools" in the user scope
+
+    Examples:
+      | project | user    | targets          | noun   | project effect | user effect |
+      | current | current | Project and User | scopes | deleted        | deleted     |
+      | earlier | current | Project          | scope  | deleted        | kept        |
+      | current | earlier | User             | scope  | kept           | deleted     |
+      | earlier | earlier | User and Project | scopes | deleted        | deleted     |
+
+  Scenario Outline: Reset honors a single choice during recovery
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When another session prepares these installation records before reset:
+      | project   | user   |
+      | <project> | <user> |
+    When the files of the <other> scope are remembered
+    When the user presses "Enter <keys> Enter" in the plugin browser
+    Then the browser reports "‹ Reset <choice>?" and "1 data entry." without reload
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset <choice> scope." and "❯ Reset" without reload
+    Then the reset has deleted the notes of "app@tools" in the <scope> scope
+    Then the files of the <other> scope are unchanged
+
+    Examples:
+      | project | user    | choice  | keys      | scope   | other   |
+      | earlier | current | Project | Down      | project | user    |
+      | current | earlier | User    | Down Down | user    | project |
+      | earlier | current | User    | Down Down | user    | project |
+      | current | earlier | Project | Down      | project | user    |
+
+  Scenario Outline: Reset refuses an unsafe recovery without losing the other result
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When another session damages this project file before reset:
+      | file   |
+      | <file> |
+    When the files of the project scope are remembered
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "Project excluded." and "Check <file>." without reload
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Project: sweep incomplete." and "User: sweep complete. Data removed." without reload
+    Then the files of the project scope are unchanged
+    Then the reset has deleted the notes of "app@tools" in the user scope
+    Then the terminal has exposed no source credentials
+
+    Examples:
+      | file                      |
+      | state.json                |
+      | claude-plugins.local.json |
+
+    @mcp
+    Examples:
+      | file                      |
+      | mcp-adapter.json          |
+      | mcp.json                  |
+
+  Scenario Outline: Reset refuses a changed preview
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When another session prepares these installation records before reset:
+      | project   | user    |
+      | <project> | current |
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "‹ Reset <targets>?" and "Cancel    Reset" without reload
+    Then the removal question highlights "Cancel"
+    When another session changes the reset target by "<change>"
+    When the files of the project scope are remembered
+    When the files of the user scope are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset targets changed." and "❯ Reset" without reload
+    Then the files of the project scope are unchanged
+    Then the files of the user scope are unchanged
+
+    Examples:
+      | project | targets          | change                    |
+      | earlier | Project          | repairing the record      |
+      | earlier | Project          | downgrading user          |
+      | current | Project and User | replacing a plugin        |
+      | current | Project and User | adding data               |
+      | current | Project and User | changing the declarations |
+
+  Scenario Outline: Reset retries only the unfinished scope
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When the user presses "<keys> Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When another process holds the state lock of the <scope> scope
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    When the other process releases the state lock of the <scope> scope
+    When the files of the <other> scope are remembered
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "<completed>: sweep complete. Data <action>." and "❯ Retry" without reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "‹ Reset <choice>?" and "<policy>" without reload
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser marks the row "Retry"
+    When the user presses "Enter Right Enter" in the plugin browser
+    Then the tab strip names "Messages (2)"
+    Then the browser reports "Reset <choice> scope." and "/claude:plugin reset --scope <flags>" without reload
+    Then the files of the <other> scope are unchanged
+    Then the reset has <effect> the notes of "app@tools" in the <scope> scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the browser reports "<choice>: sweep incomplete." and "❯ Dismiss message" without reload
+
+    Examples:
+      | scope   | other   | choice  | completed | keys                 | action  | policy                                      | flags               | effect  |
+      | project | user    | Project | User      | Enter End Space Home | kept    | Keep saved plugin data.                     | project --keep-data | kept    |
+      | user    | project | User    | Project   | Enter End Space Home | kept    | Keep saved plugin data.                     | user --keep-data    | kept    |
+      | project | user    | Project | User      | Enter                | removed | Delete saved plugin data before rebuilding. | project             | deleted |
+      | user    | project | User    | Project   | Enter                | removed | Delete saved plugin data before rebuilding. | user                | deleted |
+
+  Scenario: Reset retries only unresolved recovery work
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When another session prepares these installation records before reset:
+      | project | user    |
+      | earlier | current |
+    When the user presses "Enter Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When another process holds the state lock of the project scope
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    When the other process releases the state lock of the project scope
+    When another session changes the reset target by "repairing the record"
+    When the files of the project scope are remembered
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Project: sweep incomplete." and "❯ Dismiss message" without reload
+    Then the files of the project scope are unchanged
+
+  Scenario: Reset keeps its result after closing during rebuild
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given what the project scope holds is remembered before the reset
+    Given the user has deleted the installed skills of "app@tools" in the project scope
+    Given pi runs with the scripted model
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                    |
+      |       | bash | {"command": "until [ -e tool-may-end ]; do sleep 0.1; done"} |
+      | Done. |      |                                                              |
+    Given the user starts the prompt "Wait for the file" in pi's terminal, whose tool keeps running
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter Down Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user confirms reset while the marketplace read is pending
+    Then the browser reports "Work continues after close. See Messages." and "Resetting Project scope…" without reload
+    When the user presses "Down" while the browser works and sees "❯ Reload now"
+    When the user presses "Enter" while the browser works and sees "Still resetting Project scope. Wait for it to finish."
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user opens the plugin picker with "/claude:plugin browse" while an operation runs and sees "Resetting Project scope…"
+    When the pending browser read finishes
+    When the user presses "Left Left" in the plugin browser
+    Then the tab strip names "Messages (1)"
+    Then the browser reports "Reset Project scope." and "Reload to activate." with reload
+    Then the project scope holds what it held before the reset
+    When the user presses "Escape" in the plugin browser
+    When the tool of the running prompt ends
+
+  @mcp
+  Scenario: Reset activates the rebuilt skill and server
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has deleted the installed skills of "app@tools" in the user scope
+    Given the published plugin "app" of the marketplace "tools" has the stub mcp server "stub"
+    Given the browser terminal uses the active mcp implementation
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter Down Down Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Right" in the plugin browser
+    Then the removal question highlights "Reset"
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Reset User scope." and "❯ Reset" with reload
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has the skill "app-skill"
+    Then the running pi can call the stub mcp server of app
+
+  Scenario: Reset restores a missing base file after Autoapply refuses an old record
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left" in the plugin browser
+    Then the plugin browser marks the row "Autoapply"
+    When the user presses "Enter Down" in the plugin browser
+    When the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    When the user has deleted the config files of the project scope
+    When the user presses "Space" in the plugin browser
+    Then the browser reports "project scope refused" and "schema version 3" without reload
+    When the user presses "Escape Down Down Enter Enter" in the plugin browser
+    Then the browser reports "‹ Reset Project?" and "Restore missing claude-plugins.json from installed records." without reload
+    Then the removal question highlights "Cancel"
+    Then the "claude-plugins.json" file of the project scope does not exist
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset Project scope." and "❯ Reset" with reload
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Restored claude-plugins.json." and "Installed app@tools [project]" with reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+
+  Scenario Outline: Reset leaves both scopes intact when an unreadable user record blocks Project
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When the installation record of the project scope is rewritten <project>
+    When the installation record of the user scope is rewritten <user>
+    When the files of the project scope are remembered
+    When the files of the user scope are remembered
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "User excluded. Check state.json." and "Project excluded. Check state.json." without reload
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser marks the row "All"
+    Then the files of the project scope are unchanged
+    Then the files of the user scope are unchanged
+
+    Examples:
+      | project                                                 | user                                                |
+      | as release "0.23.0" wrote it                             | with a schema version this release does not read     |
+      | with a nonnumeric schema version before the reset        | with a schema version this release does not read     |
+      | with a schema version this release does not read          | with a schema version this release does not read     |
+
+  Scenario: Reset refuses aliased roots before showing a destructive action
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter" in the plugin browser
+    Then the plugin browser marks the row "All"
+    When this project's .pi folder is a symbolic link to pi's agent folder
+    When the files of the user scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "PI_CODING_AGENT_DIR" and "both scopes share one store" without reload
+    Then the files of the user scope are unchanged
+
+  @mcp
+  Scenario: Reset removes marked servers without a project installation folder
+    Given the published plugin "app" of the marketplace "tools" declares the mcp server "srv"
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter Down" in the plugin browser
+    Then the plugin browser marks the row "Project"
+    When the mcp.json file of the project scope holds this text, as release 0.19.2 wrote it:
+      """
+      {
+        "mcpServers": {
+          "mine": {
+            "command": "pi-features-users-own-mcp-server"
+          },
+          "srv": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/tools/plugins/app",
+              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/tools/app"
+            },
+            "_piClaudeMarketplace": {
+              "plugin": "app",
+              "marketplace": "tools"
+            }
+          }
+        }
+      }
+
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "‹ Reset Project?" and "MCP servers: 1." without reload
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the project scope has no browser installation record
+    Then the mcp configuration file "mcp.json" of the project scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "mine": {
+            "command": "pi-features-users-own-mcp-server"
+          }
+        }
+      }
+
+      """
+
+  Scenario: Reset suggests Apply after a successful sweep and failed rebuild
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the config bytes of the project scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter Down Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the published plugin "app" of the marketplace "tools" has an unreadable skill file
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Project: sweep complete. Data removed. Rebuild incomplete." and "❯ Dismiss message" without reload
+    Then the browser reports "/claude:plugin apply --scope project" and "Failed app@tools (permission denied)" without reload
+    Then the project scope has no installed plugins
+    Then the project scope holds no plugin data
+    Then the config bytes of the project scope are unchanged
+
+  Scenario: Reset rejects a changed target after opening a retry
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Saved." to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down" in the plugin browser
+    Then the plugin browser marks the row "Reset"
+    When the user presses "Enter Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When another process holds the state lock of the project scope
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    When the other process releases the state lock of the project scope
+    When the files of the user scope are remembered
+    When the user presses "Left Enter Enter" in the plugin browser
+    Then the browser reports "‹ Reset Project?" and "1 data entry." without reload
+    Then the removal question highlights "Cancel"
+    When another session changes the reset target by "adding data"
+    When the files of the project scope are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset targets changed." and "/claude:plugin reset --scope project" without reload
+    Then the files of the project scope are unchanged
+    Then the files of the user scope are unchanged

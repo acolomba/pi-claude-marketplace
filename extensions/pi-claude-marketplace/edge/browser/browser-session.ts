@@ -52,6 +52,7 @@ export interface Message {
     | Selection
     | {
         readonly action: "reset";
+        readonly recovery?: true;
         readonly scope: Scope | undefined;
         readonly remaining: readonly Scope[];
         readonly keepData: boolean;
@@ -169,7 +170,7 @@ export function createBrowserSession(): BrowserSession {
       ) {
         messages = messages.map((older) => {
           const prior = older.selection;
-          if (prior.action !== selection.action || !prior.remaining) {
+          if (!older.mayRetry || prior.action !== selection.action || !prior.remaining) {
             return older;
           }
 

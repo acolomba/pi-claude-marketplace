@@ -13,6 +13,7 @@ import {
   isDependencyIn,
   isPending,
   isSameOffer,
+  resetRetryScopes,
   retryExtent,
   retryNotice,
   retrySelection,
@@ -1377,6 +1378,45 @@ test("a configuration message cannot repeat a save", () => {
 
   // assert
   assert.equal(retry, undefined);
+});
+
+test("a Reset retry drops an excluded, repaired or completed scope", () => {
+  // arrange
+  const summary = {
+    writesBase: false,
+    installed: [],
+    marketplaces: ["tools"],
+    plugins: [],
+    generated: 0,
+    data: 0,
+    agents: 0,
+    servers: 0,
+    workflows: 0,
+    keptWorkflows: [],
+  };
+  const project = { scope: "project", summary } as const;
+  const user = { scope: "user", summary } as const;
+  const both = { keepData: false, targets: [project, user] };
+  const one = { keepData: false, targets: [project] };
+
+  // act
+  const pending = resetRetryScopes(["project"], one);
+  const excluded = resetRetryScopes(["project"], {
+    keepData: false,
+    targets: [{ scope: "project" }],
+  });
+  const cleared = resetRetryScopes(["project"], one, both);
+  const recovered = resetRetryScopes(["project"], one, {
+    keepData: false,
+    targets: [{ ...project, generation: "3" }],
+  });
+  const wider = resetRetryScopes(["project"], both);
+
+  // assert
+  assert.deepStrictEqual(
+    [pending, excluded, cleared, recovered, wider],
+    [["project"], [], [], ["project"], []],
+  );
 });
 
 test("a plugin retry cannot repeat a Reset", () => {
