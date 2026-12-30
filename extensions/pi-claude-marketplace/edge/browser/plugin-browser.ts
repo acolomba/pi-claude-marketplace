@@ -445,6 +445,8 @@ export interface PluginBrowserOptions {
     readonly lines: readonly string[];
     readonly isError: boolean;
     readonly warning?: boolean;
+    readonly failure?: string | undefined;
+    readonly remaining?: readonly Scope[];
     readonly reload: boolean;
   }>;
   readonly readAutoapply: () => Promise<AutoapplySettings | string>;
@@ -1322,11 +1324,6 @@ export class PluginBrowser {
   );
   private readonly sourceScopes = keepLast(sourceScopes);
   private readonly messagesIn = keepLast(messagesIn);
-  private readonly pendingIn = keepLast((plans: readonly PendingScope[], choice: ScopeChoice) =>
-    plans
-      .filter(({ scope }) => choice === "all" || choice === scope)
-      .flatMap(({ scope, rows }) => rows.map((row) => ({ scope, row }))),
-  );
   private readonly messageRows = perWidth(messageRows);
   private readonly messagePage = perWidth(messagePage);
   private readonly retrySelection = keepLast(retrySelection);
@@ -1345,6 +1342,7 @@ export class PluginBrowser {
   private reads = 0;
   private reading: boolean | "configuration" = false;
   private plans: readonly PendingScope[] | undefined;
+  private applyRetries: readonly Scope[] = [];
   private autoapply: AutoapplySettings | string | undefined;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
@@ -1842,7 +1840,9 @@ export class PluginBrowser {
     if (isMessage(record)) {
       this.push({ kind: "message", message: record });
       // An operation reads the lists again at its end.
-      if (record.mayRetry && !this.work) {
+      if (record.mayRetry && record.selection.action === "apply") {
+        void this.reviewApply(record.id, false);
+      } else if (record.mayRetry && !this.work) {
         void this.reread().then(() => {
           this.redraw();
         });
@@ -2738,6 +2738,10 @@ export class PluginBrowser {
         void this.retry(message);
       },
     };
+    if (message.selection.action === "apply") {
+      return message.mayRetry && this.applyRetries.length ? [retry, dismiss] : [dismiss];
+    }
+
     const canRetry =
       message.selection.action === "autoapply"
         ? message.mayRetry
@@ -2772,6 +2776,10 @@ export class PluginBrowser {
   private async retry(message: Message): Promise<void> {
     if (this.refuses()) {
       return;
+    }
+
+    if (message.selection.action === "apply") {
+      return this.reviewApply(message.id, true);
     }
 
     if (message.selection.action === "autoapply") {
@@ -3211,6 +3219,43 @@ export class PluginBrowser {
       this.redraw();
     }
   }
+  private async reviewApply(id: number, showPlan: boolean): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.applyRetries = [];
+    this.dropFrame();
+    const plans = await this.options.readPending().catch(() => []);
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.reading = false;
+    const message = this.options.session.messages.find((entry) => entry.id === id);
+    const selection = message?.selection;
+    if (selection?.action === "apply" && selection.remaining) {
+      this.applyRetries = selection.remaining.filter((scope) =>
+        plans.some((plan) => plan.scope === scope && plan.review),
+      );
+    }
+
+    if (!plans.length) {
+      this.say("Cannot read pending changes.", true);
+    } else if (showPlan) {
+      this.showApplyReview(plans);
+    }
+
+    this.redraw();
+  }
+  private showApplyReview(plans: readonly PendingScope[]): void {
+    const scopes = this.applyRetries;
+    if (!scopes.length) {
+      this.say("Nothing left to retry.", false);
+      return;
+    }
+
+    this.scopes.Pending = scopes.length === 1 ? at(scopes, 0) : "all";
+    this.openTab("Pending", plans);
+  }
   private pendingItems(): Item[] {
     if (!this.plans) {
       return [];
@@ -3269,20 +3314,21 @@ export class PluginBrowser {
       const where = scope ? caption(scope) + " scope" : "both scopes";
       let text = "Applied the changes of " + where + ".";
       if (outcome.isError || outcome.warning) {
-        text = (outcome.lines[0] ?? "Apply failed.") + " See Messages.";
+        text = (outcome.failure ?? outcome.lines[0] ?? "Apply failed.") + " See Messages.";
       }
 
       if (outcome.reload) {
         text += " Reload to activate.";
       }
 
+      const remaining = outcome.remaining ?? (outcome.isError ? selected : []);
       const id = session.add({
         lines: [text, ...outcome.lines],
         commands: [("/claude:plugin apply " + args).trimEnd()],
-        selection: { action: "apply", scope },
+        selection: { action: "apply", scope, remaining },
         scopes: selected,
         from: scope,
-        mayRetry: false,
+        mayRetry: remaining.length > 0,
         unfinished: undefined,
         isError: outcome.isError,
       });
@@ -4846,14 +4892,16 @@ export class PluginBrowser {
     return true;
   }
   /** Shows a tab. A click on one also leaves the pages above it. */
-  private openTab(tab: Tab): void {
+  private openTab(tab: Tab, plans?: readonly PendingScope[]): void {
     this.leaveNotice();
     this.dropFrame();
     this.editing = false;
     this.stack.length = 0;
     this.tab = tab;
     this.position = newPosition({ kind: "root" });
-    if (tab === "Pending") {
+    if (plans) {
+      this.plans = plans;
+    } else if (tab === "Pending") {
       void this.loadPending();
     } else if (tab === "Settings") {
       void this.loadAutoapply();
@@ -4980,6 +5028,10 @@ export class PluginBrowser {
   /** The item with the marker. On the page of a message, only an action in view has it. */
   private markedItem(): Item | undefined {
     const { position: pos, sheet } = this;
+    if (this.tab === "Pending" && pos.offset && this.items[pos.cursor]?.id === "apply") {
+      return undefined;
+    }
+
     const { cursor, isMarked } = sheet ? sheetView(pos, sheet) : { ...pos, isMarked: true };
     return isMarked ? this.items[cursor] : undefined;
   }
@@ -5188,15 +5240,19 @@ export class PluginBrowser {
   }
   /** Cuts out the visible part of a text and keeps its range and what can scroll. */
   private rowWindow<T>(rows: readonly T[], room: number): T[] {
-    const lastOffset = Math.max(0, rows.length - room);
+    const offset = this.windowOffset(rows.length, room);
+    return rows.slice(offset, offset + room);
+  }
+  private windowOffset(total: number, room: number): number {
+    const lastOffset = Math.max(0, total - room);
     const offset = Math.min(this.position.offset, lastOffset);
     this.position.offset = offset;
     if (lastOffset) {
-      this.scroller = { room, shown: room, total: rows.length, offset, lastOffset };
-      this.range = rangeText(offset, offset + room, rows.length);
+      this.scroller = { room, shown: room, total, offset, lastOffset };
+      this.range = rangeText(offset, offset + room, total);
     }
 
-    return rows.slice(offset, offset + room);
+    return offset;
   }
   private textWindow(rows: readonly string[], room: number): string[] {
     return this.rowWindow(rows, room).map((line) => "    " + line);
@@ -5434,10 +5490,22 @@ export class PluginBrowser {
     const visible = this.textWindow(rows, room);
     return this.scroller ? this.withScrollbar(visible, this.scroller) : visible;
   }
+  private applyExtent(): string {
+    const [first, second] = this.applyRetries;
+    if (!first) {
+      return "";
+    }
+
+    const where = second ? "both scopes" : caption(first) + " scope";
+    return "Retry reviews all remaining changes in " + where + ".";
+  }
   private message(message: Message, room: number): Line[] {
     const page = this.messagePage(message, this.width - 9);
     const selection = this.retrySelection(message, this.markets);
-    const extent = selection && retryExtent(selection, message.unfinished);
+    const extent =
+      message.selection.action === "apply" && message.mayRetry
+        ? this.applyExtent()
+        : selection && retryExtent(selection, message.unfinished);
     const text = extent ? [...page, ...proseRows(extent, this.width - 9)] : page;
     const sheet = { text: text.length, actions: this.items.length, room };
     this.sheet = sheet;
@@ -5493,28 +5561,24 @@ export class PluginBrowser {
     }
 
     const buttons = this.buttons();
-    if (this.items[0]?.id === "apply") {
-      top.push(at(buttons, 0));
-      buttons.shift();
+    const apply = this.items[0]?.id === "apply" ? buttons.shift() : undefined;
+    const plans = this.plans.filter(({ scope }) => this.scope === "all" || scope === this.scope);
+    const count = plans.reduce((total, plan) => total + plan.rows.length, 0);
+    const room = space - top.length - buttons.length;
+    const offset = this.windowOffset(count + Number(!!apply), room);
+    const lines: Line[] = apply && !offset ? [apply] : [];
+    let start = Math.max(0, offset - Number(!!apply));
+    for (const { scope, rows } of plans) {
+      const suffix = " [" + scope + "]";
+      for (const row of rows.slice(start, start + room - lines.length)) {
+        lines.push("    " + safeProse(cut(clean(row), this.width - 10 - suffix.length)) + suffix);
+      }
+
+      start = Math.max(0, start - rows.length);
     }
 
-    const rows = this.pendingIn(this.plans, this.scope);
-    const visible = this.rowWindow(rows, space - top.length - buttons.length);
-    const lines = visible.map(({ scope, row }) => {
-      const suffix = " [" + scope + "]";
-      return "    " + safeProse(cut(clean(row), this.width - 10 - suffix.length)) + suffix;
-    });
-    if (!rows.length) {
-      const where =
-        this.scope !== "all" && this.hasRecords("Pending")
-          ? " in " + caption(this.scope) + " scope"
-          : "";
-      const note = this.options.session.reloadDue ? "" : " Configuration edits appear here.";
-      lines.push(
-        ...proseRows("No pending changes" + where + "." + note, this.width - 9).map(
-          (line) => "    " + this.muted(line),
-        ),
-      );
+    if (!count) {
+      lines.push(...this.emptyPending());
     }
 
     return [
@@ -5522,6 +5586,16 @@ export class PluginBrowser {
       ...(this.scroller ? this.withScrollbar(lines, this.scroller) : lines),
       ...buttons,
     ];
+  }
+  private emptyPending(): string[] {
+    const where =
+      this.scope !== "all" && this.hasRecords("Pending")
+        ? " in " + caption(this.scope) + " scope"
+        : "";
+    const note = this.options.session.reloadDue ? "" : " Configuration edits appear here.";
+    return proseRows("No pending changes" + where + "." + note, this.width - 9).map((line) =>
+      this.options.session.reloadDue ? "    " + line : "  " + this.muted("  " + line),
+    );
   }
   private autoapplyRows(page: AutoapplyPage): Line[] {
     const settings = this.autoapply;

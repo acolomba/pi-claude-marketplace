@@ -52,6 +52,7 @@ export interface Message {
     | Selection
     | {
         readonly action: "apply";
+        readonly remaining?: readonly Scope[];
         readonly scope: Scope | undefined;
         readonly partial?: undefined;
         readonly plugin?: undefined;
@@ -143,6 +144,18 @@ export function createBrowserSession(): BrowserSession {
     add(message) {
       const id = nextId++;
       const { selection } = message;
+      if (selection.action === "apply") {
+        messages = messages.map((older) => {
+          const prior = older.selection;
+          if (prior.action !== "apply" || !prior.remaining) {
+            return older;
+          }
+
+          const remaining = prior.remaining.filter((scope) => !message.scopes.includes(scope));
+          return { ...older, mayRetry: remaining.length > 0, selection: { ...prior, remaining } };
+        });
+      }
+
       if (selection.action === "autoapply") {
         messages = messages.map((older) => {
           const prior = older.selection;

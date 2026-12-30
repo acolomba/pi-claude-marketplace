@@ -2411,12 +2411,142 @@ test("Pending keeps marketplace work and passes both reviews to one Apply, even 
   assert.deepEqual(reads, ["project", "user", "project", "user", "project", "user"]);
   const message = session.messages[0];
   assert.equal(message?.isError, true);
+  assert.deepEqual(message.selection, { action: "apply", scope: undefined, remaining: ["user"] });
   assert.equal(session.reloadDue, true);
   assert.match(
     message.lines.join(" "),
     /Updated lint@tools.*Skipped a hook\..*Command failed unexpectedly\./su,
   );
   assert.doesNotMatch(plan + JSON.stringify(message), /private/u);
+});
+
+test("A successful Apply leaves no Retry in history", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "apply-done");
+  const session = createBrowserSession();
+  const pluginApply: BrowseActionHandlers["pluginApply"] = (_args, ctx, run) => {
+    notify(ctx, run, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [{ name: "tools", scope: "user", plugins: [updatedTo2("lint")] }],
+    });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(
+    cwd,
+    { pending: pendingReport([]), pluginApply },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press(right, right, right);
+  await browser.settle();
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.equal(session.messages[0]?.mayRetry, false);
+  assert.ok(session.reloadDue);
+});
+
+test("Apply identifies the failed scope and the rollback phase without exposing the cause", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "apply-rollback");
+  const session = createBrowserSession();
+  const pluginApply: BrowseActionHandlers["pluginApply"] = (_args, ctx, run) => {
+    notify(ctx, run, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [
+        { name: "tools", scope: "project", plugins: [updatedTo2("lint")] },
+        {
+          name: "tools",
+          scope: "user",
+          plugins: [
+            {
+              name: "lint",
+              status: "failed",
+              severity: "error",
+              needsReload: false,
+              reasons: ["rollback partial"],
+              cause: new Error("private-option"),
+              rollbackPartial: [{ phase: "skills", cause: new Error("secret-token") }],
+            },
+          ],
+        },
+      ],
+    });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(
+    cwd,
+    { pending: pendingReport([]), pluginApply },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press(right, right, right);
+  await browser.settle();
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  const [message] = session.messages;
+  assert.ok(message?.isError);
+  assert.deepEqual(message.selection, { action: "apply", scope: undefined, remaining: ["user"] });
+  assert.match(message.lines.join("\n"), /Failed lint@tools \(rollback partial\) \[user\]/u);
+  assert.match(message.lines.join("\n"), /Rollback failed for skills/u);
+  assert.match(message.lines.join("\n"), /Updated lint@tools \[project\]/u);
+  assert.doesNotMatch(JSON.stringify(message), /private-option|secret-token/u);
+  assert.ok(session.reloadDue);
+});
+
+test("Apply names a marketplace failure even without a plugin row", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "apply-market");
+  const session = createBrowserSession();
+  const pluginApply: BrowseActionHandlers["pluginApply"] = (_args, ctx, run) => {
+    notify(ctx, run, {
+      kind: "reconcile-applied-cascade",
+      marketplaces: [
+        { name: "tools", scope: "project", plugins: [updatedTo2("lint")] },
+        {
+          name: "locked",
+          scope: "user",
+          plugins: [],
+          status: "failed",
+          severity: "error",
+          reasons: ["lock held"],
+        },
+      ],
+    });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(
+    cwd,
+    { pending: pendingReport([]), pluginApply },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press(right, right, right);
+  await browser.settle();
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  const [message] = session.messages;
+  assert.ok(message?.isError);
+  assert.match(message.lines[0] ?? "", /^Failed marketplace locked \[user\]/u);
+  assert.ok(message.lines.includes("Failed marketplace locked (lock held) [user]"));
+  assert.ok(session.reloadDue);
 });
 
 test("Pending keeps advisories without giving held or unreadable work an Apply action", async (t) => {

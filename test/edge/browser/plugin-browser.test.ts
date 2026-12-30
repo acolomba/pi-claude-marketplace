@@ -260,6 +260,50 @@ test("Pending cannot activate a hidden Reload before the plan is ready", async (
   assert.match(view.screen(), /❯ Apply Project changes/u);
 });
 
+test("Pending reads only visible rows and ignores Enter when Apply scrolls out of view", async () => {
+  // arrange
+  const counts: number[] = [];
+  for (const count of [100, 10000]) {
+    let reads = 0;
+    let starts = 0;
+    const rows = new Proxy(
+      Array.from({ length: count }, (_, i) => "Install item-" + String(i)),
+      {
+        get(target, key, receiver) {
+          if (/^\d+$/u.test(String(key))) {
+            reads++;
+          }
+
+          return Reflect.get(target, key, receiver) as unknown;
+        },
+      },
+    );
+    const view = setup(undefined, {
+      readPending: () => Promise.resolve([pending("project", rows)]),
+      applyPending: () => {
+        starts++;
+        return Promise.resolve({ isError: false, lines: [], reload: false });
+      },
+    });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+
+    // act
+    const top = await view.press(right, right, right);
+    const bottom = await view.press(end, enter);
+    counts.push(reads);
+
+    // assert
+    assert.match(top, /❯ Apply Project changes +↑\nInstall item-0/u);
+    assert.doesNotMatch(bottom, /Apply Project changes/u);
+    assert.ok(bottom.includes("Install item-" + String(count - 1)));
+    assert.equal(starts, 0);
+  }
+
+  assert.equal(counts[0], counts[1]);
+  assert.ok(counts.every((count) => count > 0 && count < 100));
+});
+
 test("Pending reads once and filters scrolled changes without touching marks or running a row", async () => {
   // arrange
   let reads = 0;
@@ -275,13 +319,15 @@ test("Pending reads once and filters scrolled changes without touching marks or 
 
   // act
   const top = await view.press(right, right, right);
+  view.key(down);
   const next = view.key(down);
+  view.key(up);
   const back = view.key(up);
   const last = view.key(end);
   const empty = await view.press(scopeKey, scopeKey, " ", "/", enter);
 
   // assert
-  assert.match(top, /❯ Apply Project changes\nInstall entry-0@tools \[project\]/u);
+  assert.match(top, /❯ Apply Project changes +↑\nInstall entry-0@tools \[project\]/u);
   assert.match(next, /Install entry-1@tools \[project\]/u);
   assert.doesNotMatch(next, /entry-0@/u);
   assert.equal(back, top);
@@ -396,6 +442,99 @@ test("a Pending read that ends on another tab cannot replace the next plan", asy
   assert.match(view.screen(), /Install lint@tools \[user\]/u);
   assert.doesNotMatch(view.screen(), /fmt@tools/u);
 });
+
+test("Retry reviews the whole unfinished scope and checks it again before showing Apply", async () => {
+  // arrange
+  const sent: string[] = [];
+  let plans = [pending("project"), pending("user")];
+  const view = setup(undefined, {
+    readPending: () => Promise.resolve(plans),
+    applyPending(scopes, args) {
+      sent.push(args);
+      if (!args) {
+        return Promise.resolve({
+          lines: ["Lock held."],
+          reload: true,
+          isError: true,
+          remaining: ["user"],
+        });
+      }
+
+      assert.deepEqual([...scopes], [["user", plans[1]?.review]]);
+      plans = [pending("project"), pending("user", [])];
+      return Promise.resolve({ lines: ["Disabled."], reload: true, isError: false });
+    },
+  });
+
+  // act
+  const message = await view.press(right, right, right, enter, right, enter);
+  plans = [pending("project"), pending("user", ["Uninstall lib@tools"])];
+  const review = await view.press(enter);
+
+  // assert
+  assert.match(message, /Retry reviews all remaining changes in User scope\.\n❯ Retry/u);
+  assert.match(review, /❯ Apply User changes\nUninstall lib@tools \[user\]/u);
+  assert.doesNotMatch(review, /Install fmt|private-target/u);
+  assert.deepEqual(sent, [""]);
+  await view.press(enter);
+  assert.deepEqual(sent, ["", "--scope user"]);
+  assert.deepEqual(
+    view.session.messages.map(({ mayRetry }) => mayRetry),
+    [false, false],
+  );
+  assert.equal(view.session.reloadDue, true);
+});
+
+for (const reason of ["settled", "unreadable", "left", "both", "dismissed"] as const) {
+  test("Apply checks the plan again on Retry when the scopes are " + reason, async () => {
+    // arrange
+    const plans = [pending("project"), pending("user")];
+    const read = delayedCommand<typeof plans>();
+    let wait = false;
+    const view = setup(undefined, {
+      readPending: () => (wait ? read.promise : Promise.resolve(plans)),
+      applyPending: () => Promise.resolve({ lines: ["Refused."], isError: true, reload: false }),
+    });
+    const message = await view.press(right, right, right, enter, right, enter);
+
+    // act
+    wait = true;
+    const waiting = await view.press(enter);
+    if (reason === "left") {
+      view.key(escape);
+    }
+
+    if (reason === "dismissed") {
+      view.session.clear();
+    }
+
+    if (reason === "unreadable") {
+      read.reject(new Error("private"));
+    } else {
+      read.resolve(reason === "settled" ? [pending("project", []), pending("user", [])] : plans);
+    }
+
+    await setImmediate();
+
+    // assert
+    assert.match(message, /Retry reviews all remaining changes in both scopes\./u);
+    assert.match(waiting, /Working…/u);
+    const screen = view.screen();
+    if (reason === "both") {
+      assert.match(screen, /❯ Apply all pending changes/u);
+    } else if (reason === "left") {
+      assert.doesNotMatch(screen, /‹ Message|Apply all pending/u);
+    } else {
+      assert.match(
+        screen,
+        reason === "unreadable" ? /Cannot read pending changes/u : /Nothing left to retry/u,
+      );
+      assert.doesNotMatch(screen, /❯ Retry|private/u);
+    }
+
+    assert.equal(view.session.messages.length, reason === "dismissed" ? 0 : 1);
+  });
+}
 
 test("Apply finishes after closing and leaves the next browser a warning in Messages", async () => {
   // arrange
