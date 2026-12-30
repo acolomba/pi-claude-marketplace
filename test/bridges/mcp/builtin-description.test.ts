@@ -15,8 +15,8 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 
 import {
-  readBuiltinServerDescription,
-  type BuiltinDescriptionSource,
+  readServerDescription,
+  type ServerDescriptionSource,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
 import { redactAbsolutePaths } from "../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -27,7 +27,7 @@ const BARE = "plugin.json";
 interface PluginTree {
   readonly root: string;
   readonly pluginRoot: string;
-  readonly source: BuiltinDescriptionSource;
+  readonly source: ServerDescriptionSource;
 }
 
 /**
@@ -72,7 +72,7 @@ test("ANAME-06: the wrapped plugin.json description wins over the entry's", asyn
   await writeManifestAt(tree, WRAPPED, JSON.stringify({ name: "demo", description: "Wrapped" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Wrapped");
@@ -84,7 +84,7 @@ test("ANAME-06: a bare plugin.json describes the plugin when no wrapped one is t
   await writeManifestAt(tree, BARE, JSON.stringify({ name: "demo", description: "Bare" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Bare");
@@ -97,7 +97,7 @@ test("D-01-07: a wrapped plugin.json without a description falls to the entry, n
   await writeManifestAt(tree, BARE, JSON.stringify({ name: "demo", description: "Bare" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Entry text");
@@ -127,7 +127,7 @@ for (const { title, text, lines } of [
     await writeManifestAt(tree, WRAPPED, text);
 
     // act
-    const description = await readBuiltinServerDescription(tree.source);
+    const description = await readServerDescription(tree.source);
 
     // assert
     assert.strictEqual(description, "Entry text");
@@ -140,7 +140,7 @@ test("ANAME-06: with no plugin.json the entry's description answers", async (t) 
   const tree = await pluginTree(t);
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Entry text");
@@ -151,7 +151,7 @@ test("ANAME-06: an empty entry description and no plugin.json give no descriptio
   const tree = await pluginTree(t, [{ name: "demo", source: "./plugins/demo", description: "" }]);
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, undefined);
@@ -168,7 +168,7 @@ test("D-PL2-24: a plugin.json link that leaves the boundary is not read and ends
   await writeManifestAt(tree, BARE, JSON.stringify({ description: "Bare" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Entry text");
@@ -184,7 +184,7 @@ test("D-01-06: a dangling plugin.json link is no manifest, so the next candidate
   await writeManifestAt(tree, BARE, JSON.stringify({ description: "Bare" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Bare");
@@ -199,7 +199,7 @@ test("D-01-06: a directory spelled as the wrapped plugin.json is no manifest", a
   await writeManifestAt(tree, BARE, JSON.stringify({ description: "Bare" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Bare");
@@ -215,7 +215,7 @@ test("D-01-07: a plugin.json that cannot be read ends the walk, is logged, and t
   await writeManifestAt(tree, BARE, JSON.stringify({ description: "Bare" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Entry text");
@@ -232,7 +232,7 @@ test("ANAME-06: an unreadable marketplace manifest still lets plugin.json answer
   await writeManifestAt(tree, WRAPPED, JSON.stringify({ description: "Wrapped" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Wrapped");
@@ -256,7 +256,7 @@ test("ANAME-06: a marketplace manifest that is a directory is logged and plugin.
   );
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Wrapped");
@@ -273,7 +273,7 @@ test("ANAME-06: a missing marketplace manifest logs nothing and plugin.json stil
   await writeManifestAt(tree, WRAPPED, JSON.stringify({ description: "Wrapped" }));
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Wrapped");
@@ -288,7 +288,7 @@ test("D-01-07: a plugin.json after the one that decides is not logged", async (t
   await writeManifestAt(tree, BARE, "{");
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Wrapped");
@@ -304,7 +304,7 @@ test("D-PL2-24: a plugin.json whose location cannot be resolved is logged and th
   await symlink(wrapped, wrapped);
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, "Entry text");
@@ -318,7 +318,7 @@ test("ANAME-06: a plugin the manifest no longer lists has no entry description",
   const tree = await pluginTree(t, [{ name: "other", source: "./plugins/other" }]);
 
   // act
-  const description = await readBuiltinServerDescription(tree.source);
+  const description = await readServerDescription(tree.source);
 
   // assert
   assert.strictEqual(description, undefined);

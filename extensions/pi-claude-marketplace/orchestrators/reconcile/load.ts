@@ -37,7 +37,8 @@
 //   - the MCP load step, the D-PG10-25 option hold-back; the load moves
 //     nothing out of `mcp.json` (RMV-03). A throw out of it becomes a failed
 //     row among the warnings, naming `mcp-adapter.json` or the `state.json`
-//     it read (NFR-2);
+//     it read (NFR-2). In a project Pi does not trust, it runs for the user
+//     scope only, so the load writes nothing to the project (D-PO1-06);
 //   - the per-session warnings: the unreadable declarer and the
 //     `{not in manifest}` warning (D-18);
 //   - the hook routing rebuild (DISP-02).
@@ -188,8 +189,9 @@ async function warnOtherGenerations(
 }
 
 /**
- * MGRT-02 / D-MB-12 / ISO-04: the MCP load step of a pi-subagents background
- * child and of a load over a shared store, which writes nothing.
+ * MGRT-02 / D-MB-12 / ISO-04 / D-PO1-06: the MCP load step of a pi-subagents
+ * background child, of a load over a shared store, and of the project scope in
+ * a project Pi does not trust. It writes nothing.
  */
 const NO_MCP_LOAD_STEP: McpLoadStep = () => Promise.resolve();
 
@@ -275,7 +277,8 @@ async function loadReconcileWithReader(
 /**
  * The read-only pass over `scopes`, project first, then the MCP load step's
  * notices, pending's block and the warnings. The MCP load step is
- * `opts.mcpLoadStep`. No scope prints nothing.
+ * `opts.mcpLoadStep`, and in a project Pi does not trust the project scope has
+ * none (D-PO1-06). No scope prints nothing.
  */
 async function readOnlyPass(
   reader: ReconcileStateReader,
@@ -299,7 +302,8 @@ async function readOnlyPass(
       scope,
       cwd: opts.cwd,
       mcpImplementation: opts.run.softDeps.mcpImplementation,
-      mcpLoadStep: opts.mcpLoadStep,
+      mcpLoadStep:
+        scope === "project" && !opts.projectTrusted ? NO_MCP_LOAD_STEP : opts.mcpLoadStep,
       configOutcomes,
     });
     if (readResult !== undefined || configOutcomes.length > 0) {

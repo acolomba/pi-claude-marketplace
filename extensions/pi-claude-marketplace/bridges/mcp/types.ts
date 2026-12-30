@@ -6,7 +6,7 @@
 // `UnstageMcpInput` records cannot drift apart across modules.
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { OwnedOptions } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { McpWrittenFile } from "../../shared/errors-bridges.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
@@ -50,10 +50,11 @@ export interface StageMcpInput {
   readonly env: ClaudeEnv;
   /**
    * The plugin's resolved options, or `undefined` for a plugin that declares
-   * no `userConfig`. A server whose fields name an option with no value is
-   * left out (D-PG10-21).
+   * no `userConfig`. The entry of a server whose fields name an option with
+   * no usable value is held back (D-PG10-21, D-PO1-05). A server whose
+   * `command`, `args`, or `url` names a saved secret gets no entry (D-PO5-03).
    */
-  readonly options: ResolvedOptions | undefined;
+  readonly options: OwnedOptions | undefined;
 }
 
 /**
@@ -65,20 +66,22 @@ export interface StagedMcpRecord {
   /**
    * The server's declared name, which state.json records. Its entry in
    * mcp-adapter.json sits under `generatedMcpServerKey(prefix, name)`
-   * (ANAME-01).
+   * (ANAME-01). A server that runs from memory has that name there and no
+   * entry (D-PO5-03).
    */
   readonly generatedName: string;
   /** Canonical source: "<pluginRoot>/.mcp.json" or "<pluginRoot>/<plugin>.json#mcpServers". */
   readonly sourcePath: string;
-  /** Absolute path to the scoped mcp-adapter.json the server landed in. */
+  /** Absolute path to the scoped mcp-adapter.json, also for a server with no entry in it. */
   readonly targetPath: string;
 }
 
 /** Discriminated commit-result shape. `stagedNames` aliases `recorded.map(r=>r.generatedName)`. */
 export interface StageMcpCommitResult {
   /**
-   * The staged servers' declared names. Each entry sits under
-   * `generatedMcpServerKey(prefix, name)` (ANAME-01).
+   * The staged servers' declared names, those that run from memory included
+   * (D-PO5-03). Each entry sits under `generatedMcpServerKey(prefix, name)`
+   * (ANAME-01).
    */
   readonly stagedNames: readonly string[];
   // W-05: callers read `recorded` to populate state.json. Order matches
@@ -98,8 +101,10 @@ export interface StageMcpCommitResult {
    * (AVAR-05), then the per-server `tool-rules-unenforced` notices, in
    * declared server order (ANAME-07), then one
    * `ca-file-removed` notice per server whose entry leaves out the user's
-   * `caFile` (D-PG9-14), then one `option-blocked` notice per server the
-   * stage left out for its options, in declared server order (D-PG10-21).
+   * `caFile` (D-PG9-14), then one `entry-fields-dropped` notice per server
+   * whose entry leaves for pi-mcp-adapter's memory and loses fields of the user
+   * (D-PO5-03), then one `option-blocked` notice per server the stage holds
+   * back for its options, in declared server order (D-PG10-21).
    * Distinct from `warnings`, which are hygiene notes
    * standalone commands do not show.
    */
@@ -110,9 +115,9 @@ export interface StageMcpCommitResult {
 export type PreparedMcpStaging = PreparedMcpNoop | PreparedMcpStaged;
 
 /**
- * AS-8 noop branch. No new servers AND no previous-ours -- prepare
- * decided to materialize nothing. Commit is a zero-op; abort is a
- * synchronous no-op.
+ * AS-8 noop branch. No entry to write AND no previous-ours -- prepare
+ * decided to materialize nothing. `result` still names the servers that run
+ * from memory (D-PO5-03). Commit is a zero-op; abort is a synchronous no-op.
  */
 export interface PreparedMcpNoop {
   readonly kind: "noop";

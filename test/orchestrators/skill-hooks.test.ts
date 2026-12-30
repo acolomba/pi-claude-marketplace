@@ -15,6 +15,7 @@ import {
 import {
   createSkillHookSession,
   NO_SKILL_HOOK_STARTER,
+  recordedPlugins,
   skillHooksStartOf,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
@@ -63,8 +64,20 @@ function guardPlugin(overrides: Partial<SkillHookPlugin> = {}): SkillHookPlugin 
   };
 }
 
+/** Where the marketplace `name` comes from. */
+function originOf(name: string) {
+  return {
+    name,
+    source: `/marketplaces/${name}`,
+    marketplaceRoot: `/marketplaces/${name}`,
+    manifestPath: `/marketplaces/${name}/.claude-plugin/marketplace.json`,
+  };
+}
+
 function stateWith(scope: "user" | "project", plugin: SkillHookPlugin): SkillHookState {
-  return { marketplaces: { fixtures: { scope, plugins: { demo: plugin } } } };
+  return {
+    marketplaces: { fixtures: { ...originOf("fixtures"), scope, plugins: { demo: plugin } } },
+  };
 }
 
 /**
@@ -755,15 +768,12 @@ describe("createSkillHookSession", () => {
     ]);
   });
 
-  test("D-RG10-01: a start of a project-scope skill in a trusted project routes it with the plugin's recorded options", async () => {
+  test("D-RG10-01: a start of a project-scope skill in a trusted project routes it", async () => {
     // arrange
     const runtime = createHooksRuntime();
     runtime.recordProjectTrust(CWD, true);
-    const userConfig = {
-      mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
-    };
     const starter = starterOver(runtime, {
-      "/work/.pi/pi-claude-marketplace": stateWith("project", guardPlugin({ userConfig })),
+      "/work/.pi/pi-claude-marketplace": stateWith("project", guardPlugin()),
     });
 
     // act
@@ -778,17 +788,38 @@ describe("createSkillHookSession", () => {
         pluginId: "demo",
         resolvedSource: "/plugins/demo",
         command: "guard-pre",
-        options: {
-          declared: true,
-          values: new Map([["mode", "fast"]]),
-          mcpValues: new Map([["mode", "fast"]]),
-          unsetRequired: [],
-          sensitive: new Set(),
-        },
+        options: NO_OPTIONS,
         origin: { kind: "skill", skill: "demo-guard", start: 1, group: 0, handler: 0 },
       },
     ]);
   });
+
+  for (const { name, userConfig } of [
+    {
+      name: "declares an option with a default",
+      userConfig: {
+        mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+      },
+    },
+    { name: "holds options that do not parse", userConfig: "not-an-object" },
+  ]) {
+    test(`D-PO1-04: a start of a skill whose plugin record ${name} routes its hook with no option`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const starter = starterOver(runtime, {
+        "/agent/pi-claude-marketplace": stateWith("user", guardPlugin({ userConfig })),
+      });
+
+      // act
+      await starter.start(guardStart(), context(false));
+
+      // assert
+      assert.deepStrictEqual(
+        routedHooks(runtime).map(({ command, options }) => ({ command, options })),
+        [{ command: "guard-pre", options: NO_OPTIONS }],
+      );
+    });
+  }
 
   test("D-RG10-03: a start of a project-scope skill in a project that Pi does not trust reads no state, routes nothing, and says why", async (t) => {
     // arrange
@@ -805,6 +836,25 @@ describe("createSkillHookSession", () => {
     assert.deepStrictEqual(lines, [
       "[skill-hooks] skill demo-guard starts no hooks: Pi does not trust the project",
     ]);
+  });
+
+  test("D-SI-01: a start of a project record's skill routes it as the user's in a store that both scopes share", async (t) => {
+    // arrange
+    restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
+    process.env.PI_CODING_AGENT_DIR = "/work/.pi";
+    const runtime = createHooksRuntime();
+    const starter = starterOver(runtime, {
+      "/agent/pi-claude-marketplace": stateWith("project", guardPlugin()),
+    });
+
+    // act
+    await starter.start(guardStart(), context(false));
+
+    // assert
+    assert.deepStrictEqual(
+      routedHooks(runtime).map(({ event, scope, pluginId }) => ({ event, scope, pluginId })),
+      [{ event: "PreToolUse", scope: "user", pluginId: "demo" }],
+    );
   });
 
   for (const { label, run } of [
@@ -1248,6 +1298,28 @@ describe("createSkillHookSession", () => {
     assert.deepStrictEqual(routedHooks(runtime), []);
     verify(dependencies);
     verify(ctx);
+  });
+});
+
+describe("recordedPlugins", () => {
+  test("gives every plugin with its marketplace, in the order of the records", () => {
+    // arrange
+    const marketplaces = {
+      fixtures: { ...originOf("fixtures"), scope: "user", plugins: { demo: "a", other: "b" } },
+      more: { ...originOf("more"), scope: "project", plugins: { demo: "c" } },
+    } as const;
+
+    const { fixtures, more } = marketplaces;
+
+    // act
+    const plugins = recordedPlugins({ marketplaces });
+
+    // assert
+    assert.deepStrictEqual(plugins, [
+      { marketplace: "fixtures", scope: "user", pluginId: "demo", plugin: "a", origin: fixtures },
+      { marketplace: "fixtures", scope: "user", pluginId: "other", plugin: "b", origin: fixtures },
+      { marketplace: "more", scope: "project", pluginId: "demo", plugin: "c", origin: more },
+    ]);
   });
 });
 

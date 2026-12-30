@@ -647,7 +647,16 @@ export function createForkRunner(
     };
 
     background.add(release);
-    const request = { requestId, agent, task: start.task, extensionBindings };
+    // D-PO2-02: pi-subagents' background runner replaces each `{previous}` of a
+    // task, in one pass, with the output of an earlier step, which a fork does
+    // not have. So the task sends a text that this pass turns back into
+    // `{previous}`, and the child gets the author's text and the saved values
+    // letter for letter. The scenario "A typed skill that forks in the background
+    // gives its child a saved value letter for letter, also with the text
+    // {previous}" checks it against the installed release. The waiting lane has
+    // no such pass.
+    const task = start.task.replaceAll("{previous}", "{prev{previous}ious}");
+    const request = { requestId, agent, task, extensionBindings };
     const spawn = spawnBackground(events, request);
     // A stop or a shutdown during the wait closes the reply channel and
     // withdraws nothing: pi-subagents has no cancel of a spawn request, so a

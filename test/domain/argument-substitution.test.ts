@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  assertInvocationSize,
   claudeEffort,
   hookEffortLevel,
   InvocationTooLargeError,
@@ -614,6 +615,25 @@ describe("substituteArguments", () => {
 
     // assert
     assert.strictEqual(content, body);
+  });
+});
+
+describe("assertInvocationSize", () => {
+  test("D-CF1-01: accepts exactly 4,000,000 characters and refuses one more", () => {
+    // act & assert
+    assert.doesNotThrow(() => {
+      assertInvocationSize(4_000_000);
+    });
+    assert.throws(
+      () => {
+        assertInvocationSize(4_000_001);
+      },
+      (error: unknown) => {
+        assert.ok(error instanceof InvocationTooLargeError);
+        assert.strictEqual(error.size, 4_000_001);
+        return true;
+      },
+    );
   });
 });
 

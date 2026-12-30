@@ -543,11 +543,12 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
       ],
       "limits": [
         {
-          "text": "Nobody can enter a value yet, so a component reads only the defaults that the plugin declares.",
+          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
           "requirement": "POPT-01"
         }
       ],

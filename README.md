@@ -32,10 +32,11 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 - Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
 - Workflows. Requires [@quintinshaw/pi-dynamic-workflows](https://pi.dev/packages/@quintinshaw/pi-dynamic-workflows). For more information, see [Workflow compatibility](docs/workflows-compatibility.md).
+- [User configuration](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) as [plugin options](#plugin-options).
 
 Plugins that contain both supported and unsupported components can be partially installed. A partially installed plugin may fail to work as intended.
 
-The `/claude:plugin` command manages Claude marketplaces and plugins, like Claude Code's `/plugin`. Desired-state configs in `[~/].pi/agent/claude-plugins[.local].json` make plugin installations automatic and repeatable. You can share these configs across machines or team members.
+The `/claude:plugin` command manages Claude marketplaces and plugins, like Claude Code's `/plugin`. Desired-state configs in `claude-plugins.json` files make plugin installations automatic and repeatable. You can share these configs across machines or team members.
 
 ## Prerequisites
 
@@ -169,7 +170,7 @@ This extension does not add an alias that is the name of another Pi command. If 
 
 #### MCP servers
 
-The model sees each tool of a plugin MCP server as `mcp__plugin_<plugin>_<server>__<tool>`. This is the name that Claude Code gives the tool. The name of the server depends on the MCP implementation that Pi runs:
+The model usually sees the same tool name as in Claude Code, `mcp__plugin_<plugin>_<server>__<tool>`. The server name depends on the MCP implementation that Pi runs.
 
 | MCP implementation | Server name                 |
 | ------------------ | --------------------------- |
@@ -189,8 +190,6 @@ These examples are for a plugin named `foo`:
 | `api`            | `plugin_foo_api`   | `plugin_foo_api_`   | `mcp__plugin_foo_api__<tool>`                                                                |
 | `my.db`          | `plugin_foo_my_db` | `plugin_foo_my_db_` | `mcp__plugin_foo_my_db__<tool>`                                                              |
 | `my-db`          | `plugin_foo_my-db` | `plugin_foo_my-db_` | `mcp__plugin_foo_my_db__<tool>` (built-in), `mcp__plugin_foo_my-db__<tool>` (pi-mcp-adapter) |
-
-Plugin hooks see the server part of a tool name as Claude Code writes it. For more information, see [Server and tool names](docs/mcp-compatibility.md#server-and-tool-names), [Name length](docs/mcp-compatibility.md#name-length), and [Tool name mapping](docs/hooks-compatibility.md#tool-name-mapping).
 
 ### Scoping
 
@@ -220,14 +219,14 @@ Install a partially available plugin. Put `--partial` first to enable argument c
 
 ## Plugin configuration files
 
-This extension tracks marketplaces and plugins in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
+This extension tracks marketplaces, plugins and plugin options in desired-state configuration files. A configuration file lists the marketplaces and plugins that you want installed and configured. Commands such as `marketplace add` and `install` update the config, and you can also edit it by hand. Each scope, user and project, has its own config:
 
 | Scope     | File path                         |
 | --------- | --------------------------------- |
 | `user`    | `~/.pi/agent/claude-plugins.json` |
 | `project` | `<cwd>/.pi/claude-plugins.json`   |
 
-For example:
+For example, in the user scope:
 
 ```json
 {
@@ -243,14 +242,21 @@ For example:
   },
   "plugins": {
     "feature-dev@claude-plugins-official": {},
+    "grafana-mcp@claude-plugins-official": {},
     "context7@context7-marketplace": {}
+  },
+  "pluginConfigs": {
+    "grafana-mcp@github.com/anthropics/claude-plugins-official": {
+      "marketplace": "claude-plugins-official",
+      "options": {
+        "grafana_url": "https://grafana.example.com"
+      }
+    }
   }
 }
 ```
 
 You can commit the project config to version control. Then you can install a standard set of plugins in a fresh checkout of the project.
-
-A load is the start of a session or a `/reload`. By default, a load does not install or remove anything.
 
 To see the changes that your configs need, run `/claude:plugin pending`. To apply them, run `/claude:plugin apply`. Then run `/reload` so that Pi loads the result.
 
@@ -262,7 +268,7 @@ To see the changes that your configs need, run `/claude:plugin pending`. To appl
 
 ### Autoapply
 
-To apply the configs at each load, turn on `autoapply`:
+By default, starting a session or running `/reload` does not install or remove plugins according to the config files. To apply your configuration automatically, turn on `autoapply`.
 
 ```text
 /claude:plugin autoapply on
@@ -294,7 +300,7 @@ Each scope has two layers. The base layer is `claude-plugins.json`. The local la
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-The desired state of a scope is its two configs merged. A value in the local config overrides the same value in the base config.
+Pi combines the base and local configurations in each scope. For marketplaces and plugins, local settings override the corresponding base settings.
 
 Commands write the base config of the user scope by default. To write the project scope, add `--scope project`. To write the local config, add `--local`:
 
@@ -344,6 +350,41 @@ When a marketplace renames a plugin, `/claude:plugin apply` installs it under it
 Run `/claude:plugin pending` to review the changes. With `autoapply` on, Pi makes them at each load without asking. Whether you run `apply` or turn on `autoapply`, Pi updates the config files that declare the plugin. If your team shares `.pi/claude-plugins.json`, commit the changes to that file.
 
 If an enabled plugin in the same scope still needs the old name, `apply` keeps the old plugin. The warning tells you which plugin needs it.
+
+## Plugin options
+
+A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` with its name and marketplace to see which options are set.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Run `/claude:plugin configure` without arguments to list options for all installed plugins, grouped by marketplace. The list marks secrets as `sensitive`. If a saved value fails validation, the list shows `{invalid}` and explains why. It never displays the values.
+
+To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+```
+
+You can also set options when you install the plugin. Use `--config` once per option.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+```
+
+In either case, run `/reload` for the changes to take effect.
+
+Pi saves your options in the user scope even if you install the plugin in the project scope. Secrets are stored separately.
+
+| Option        | File path                                 |
+| ------------- | ----------------------------------------- |
+| Non-sensitive | `~/.pi/agent/claude-plugins.json`         |
+| Sensitive     | `~/.pi/agent/claude-plugins.secrets.json` |
+
+> [!WARNING]
+> Do not commit, share, or sync `claude-plugins.secrets.json`. It holds your secrets as plain text. Any program that runs as you can read it.
 
 ## Command reference
 
@@ -508,6 +549,12 @@ Install a plugin with the `<plugin>@<marketplace>` format.
 /claude:plugin install context7@context7-marketplace
 ```
 
+Install a plugin and set its [options](#plugin-options). Use `--config` once per option.
+
+```text
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+```
+
 Install in the project scope instead of the user scope.
 
 ```text
@@ -515,6 +562,21 @@ Install in the project scope instead of the user scope.
 ```
 
 A plugin can declare other plugins it needs. The install adds them too, into the same scope. For more information, see [Dependency resolution](docs/dependency-resolution.md).
+
+#### plugin configure
+
+List options for all installed plugins or just one.
+
+```text
+/claude:plugin configure
+/claude:plugin configure grafana-mcp@claude-plugins-official
+```
+
+Set or change options by passing `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
+
+```text
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+```
 
 #### plugin update
 
@@ -663,7 +725,7 @@ The import skips plugins that Pi cannot install because of unsupported component
 
 ### Reset
 
-Reset builds a scope again from its config files. It updates those files for marketplace renames and removals. Reset removes the old plugin first, so a plugin that still requires the old name can fail to install. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Your own agents, MCP servers, and workflows stay.
+Reset builds a scope again from its config files. It updates those files for marketplace renames and removals. Reset removes the old plugin first, so a plugin that still requires the old name can fail to install. Run it after an extension upgrade that changes how the extension represents plugin components, or when the extension's files are corrupt. Reset deletes everything that the extension built for the scope, then adds every marketplace and plugin that the scope's config files declare. Reset keeps your own agents, MCP servers, workflows, and saved plugin options.
 
 ```text
 /claude:plugin reset

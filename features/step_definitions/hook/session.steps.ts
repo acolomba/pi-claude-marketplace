@@ -310,6 +310,17 @@ Given(
   },
 );
 
+// Pi copies its own environment into each hook's, and a Pi reads its
+// environment when it starts, so a variable that the user's shell exports needs
+// a Pi started with it.
+Given(
+  "pi runs with the scripted model and the environment variable {string} set to {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, variable: string, value: string) {
+    await this.usePiWithLaunchVariables({ [variable]: value });
+  },
+);
+
 // Pi reads the agent settings when it starts, so this precedes the profile
 // Pi. The file is new in the sandbox, and its release removes it.
 Given(

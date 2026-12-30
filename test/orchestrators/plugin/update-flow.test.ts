@@ -15719,7 +15719,7 @@ for (const { title, staging, cause } of [
       "D-RG17-15: a direct update refused for a skill's frontmatter reads unreadable and names the skill",
     staging: new StagedFrontmatterChangedError('skill "hello-greet"'),
     cause:
-      'skill "hello-greet" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+      'skill "hello-greet" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
   },
   {
     title:
@@ -16766,7 +16766,7 @@ test("autoupdate checks the new plugin and settled dependencies and preserves th
               declaresWorkflows: false,
               pluginRoot: path.join(marketplaceRoot, plugin),
               hasStagedHooks: false,
-              options: resolveOptions(undefined),
+              userConfig: undefined,
               fellBackToCurrentCopy: false,
               reEnabledFromRecord: false,
             },

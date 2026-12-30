@@ -28,6 +28,7 @@ import path from "node:path";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { UPDATE_IN_PROGRESS_NOTE } from "../domain/mcp-implementation.ts";
 import { githubSource, parsePluginSource, pathSource } from "../domain/source.ts";
 import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain/user-config.ts";
 import { withoutTagCommit } from "../domain/version.ts";
@@ -35,6 +36,7 @@ import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, StateGenerationError } from "../shared/errors.ts";
 
+import type { SavedPluginOptions } from "../domain/option-values.ts";
 import type { GitHubSource, HostedManifestSource, UrlSource } from "../domain/source.ts";
 import type { UserConfigSchema } from "../domain/user-config.ts";
 
@@ -369,19 +371,22 @@ export function unreadableUserConfigOf(
 
 /**
  * D-PG10-23: the one reader of a record's `userConfig`; `null` reads as no
- * options (D-PG10-14). D-PG10-25: a stored
- * value that does not parse is logged and reads as declared options with no
- * values, marked `unreadable`, so every option-dependent part fails closed:
- * the built-in MCP leaves out each server that names an option, no option
- * variable is set, and an exec-form hook that names an option is refused as
- * unreadable. The load holds back the record's pi-mcp-adapter entries that
- * name an option and reports the record (`option-withhold.ts`).
+ * options (D-PG10-14). D-PO1-03: `saved` holds what the user saved for the
+ * plugin; without it, each option resolves to its default. D-PG10-25: a stored
+ * `userConfig` that does not parse is logged and reads as declared options with
+ * no values, whatever the user saved. They are marked `unreadable`, so every
+ * option-dependent part fails closed: the built-in MCP leaves out each server
+ * that names an option, no option variable is set, and an exec-form hook that
+ * names an option is refused as unreadable. The load holds back the record's
+ * pi-mcp-adapter entries that name an option and reports the record
+ * (`option-withhold.ts`).
  */
 export function recordedOptionsOf(
   record: Pick<PluginInstallRecord, "userConfig">,
+  saved?: SavedPluginOptions,
 ): ResolvedOptions {
   if (record.userConfig === null) {
-    return resolveOptions(undefined);
+    return resolveOptions(undefined, saved);
   }
 
   const parsed = parseUserConfig(record.userConfig);
@@ -390,7 +395,7 @@ export function recordedOptionsOf(
     return { ...resolveOptions({}), unreadable: true };
   }
 
-  return resolveOptions(parsed.schema);
+  return resolveOptions(parsed.schema, saved);
 }
 
 /**
@@ -586,6 +591,49 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function isTextList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+// D-PO3-01: the start of the note that release 0.24.0 recorded beside the kind
+// `userConfig` for a required option without a value. No code writes it now.
+const EARLIER_UNSET_OPTION_NOTE = "required userConfig options have no default";
+
+/**
+ * D-PO3-01: leaves the kind `userConfig` and its note out of one record, and
+ * reads the record as fully installed when it was partial for that kind alone.
+ * A record that an interrupted update left behind stays not installable. A
+ * record of any other shape stays as it is, for the validator.
+ */
+function forgetUnsetOptionKind(record: unknown): void {
+  if (!isPlainObject(record) || !isPlainObject(record.compatibility)) {
+    return;
+  }
+
+  const { compatibility } = record;
+  const { notes, unsupported } = compatibility;
+  if (!isTextList(notes) || !isTextList(unsupported) || !unsupported.includes("userConfig")) {
+    return;
+  }
+
+  const otherKinds = unsupported.filter((kind) => kind !== "userConfig");
+  compatibility.unsupported = otherKinds;
+  compatibility.notes = notes.filter((note) => !note.startsWith(EARLIER_UNSET_OPTION_NOTE));
+  if (
+    compatibility.installable === false &&
+    otherKinds.length === 0 &&
+    !notes.includes(UPDATE_IN_PROGRESS_NOTE)
+  ) {
+    compatibility.installable = true;
+  }
+}
+
+function forgetUnsetOptionKinds(plugins: unknown): void {
+  if (isPlainObject(plugins)) {
+    Object.values(plugins).forEach(forgetUnsetOptionKind);
+  }
+}
+
 /** Throws the unreadable failure for the first validator error of `value`. */
 function assertStateShape(stateJsonPath: string, value: unknown): asserts value is ExtensionState {
   const [validationError] = STATE_VALIDATOR.Errors(value);
@@ -604,6 +652,10 @@ function assertStateShape(stateJsonPath: string, value: unknown): asserts value 
  * `StateGenerationError`. A root that is not a plain object, and a document of
  * the current generation that does not match the schema, are unreadable. Any
  * other I/O error throws. The read writes nothing.
+ *
+ * The kind that an earlier release recorded for an unset required option is
+ * left out of the value, and the file keeps it until another change saves the
+ * record (D-PO3-01).
  */
 export async function loadState(extensionRoot: string): Promise<ExtensionState> {
   const stateJsonPath = stateJsonPathFor(extensionRoot);
@@ -650,6 +702,7 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
     for (const [mpName, mp] of Object.entries(marketplaces)) {
       if (isPlainObject(mp)) {
         normalizeStoredSource(mpName, mp);
+        forgetUnsetOptionKinds(mp.plugins);
       }
     }
   }

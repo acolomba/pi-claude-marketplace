@@ -6,13 +6,20 @@
  * over its stdin and stdout. It answers `initialize`, lists one tool named by
  * its optional fourth argument (`echo` by default), and answers a `tools/call`
  * with `<tool>:<text>`, or `<tag>:<tool>:<text>` when its environment sets
- * `STUB_TAG`. When its environment sets `STUB_RESOURCE` to a name, it also
+ * `STUB_TAG`. When its environment sets `STUB_CALL_ERROR`, it answers each
+ * `tools/call` with that text as an error result. When its environment sets `STUB_OTHER_TOOL` to a name, it lists a
+ * second tool with that name (D-PO5-04). When its environment sets `STUB_RESOURCE` to a name, it also
  * declares the `resources` capability and offers one static text resource,
  * `stub://<name>` with the text `stub <name>`, through `resources/list` and
- * `resources/read` (D-PG9-10). When its environment sets
- * `STUB_DELAY_SECONDS`, it waits that many seconds before it answers a
- * `tools/call`. Any other request gets an empty result, and a notification
- * gets no reply. It appends every message it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
+ * `resources/read` (D-PG9-10). STUB_DELAY_SECONDS delays a tools/call. Any other request gets an empty result,
+ * and a notification gets no reply. When its environment sets
+ * `STUB_ENVIRONMENT_FILE` to a file name, it writes its whole environment into
+ * that file of the harness directory at its start, one `NAME=value` on a line,
+ * so a scenario sees what else the server got (OPTSEC-02). When its
+ * environment sets `STUB_REFUSAL`, it writes that text to its error output and
+ * exits with code 1 before it answers a message, as a server does that cannot
+ * start (D-PO5-06). It appends every message
+ * it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
  * server names it was started for and the name of the tool it lists, writes
  * its pid to `<harness dir>/mcp-stub-<pid>.pid`, and exits when its stdin
  * closes. The harness directory lies in the sandbox home, which the adapter
@@ -22,7 +29,7 @@
  * its log from.
  */
 
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -40,6 +47,9 @@ const FALLBACK_PROTOCOL_VERSION = "2025-06-18";
 
 /** The variable of the stub's environment that names its one text resource. */
 export const STUB_RESOURCE_VARIABLE = "STUB_RESOURCE";
+
+/** The variable of the stub's environment that names the second tool it lists. */
+export const STUB_OTHER_TOOL_VARIABLE = "STUB_OTHER_TOOL";
 
 /**
  * One message a stub received, as it logged it: the plugin and server it was
@@ -193,9 +203,21 @@ const ECHO_TOOL = {
   },
 };
 
+// The tools that the stub lists: `tool`, and a second one when a scenario names it.
+function toolsListResult(tool: string): unknown {
+  const other = process.env[STUB_OTHER_TOOL_VARIABLE];
+  const names = other === undefined || other === "" ? [tool] : [tool, other];
+  return { tools: names.map((name) => ({ ...ECHO_TOOL, name })) };
+}
+
 // A non-empty `STUB_TAG` in the stub's environment prefixes the answer, so a
 // scenario sees the value the adapter passed when it started the stub.
 function callResult(params: unknown, tool: string): unknown {
+  const error = process.env.STUB_CALL_ERROR;
+  if (error !== undefined && error !== "") {
+    return { content: [{ type: "text", text: error }], isError: true };
+  }
+
   const args = isRecord(params) && isRecord(params.arguments) ? params.arguments : {};
   const text = typeof args.text === "string" ? args.text : "";
   const tag = process.env.STUB_TAG;
@@ -218,7 +240,7 @@ function resultFor(method: unknown, params: unknown, tool: string): unknown {
     case "initialize":
       return initializeResult(params);
     case "tools/list":
-      return { tools: [{ ...ECHO_TOOL, name: tool }] };
+      return toolsListResult(tool);
     case "tools/call":
       return callResult(params, tool);
     case "resources/list":
@@ -230,6 +252,28 @@ function resultFor(method: unknown, params: unknown, tool: string): unknown {
   }
 }
 
+// Writes the whole environment of the stub, when a scenario asks for it.
+function recordEnvironment(harness: string): void {
+  const name = process.env.STUB_ENVIRONMENT_FILE;
+  if (name === undefined || name === "") {
+    return;
+  }
+
+  const lines = Object.entries(process.env).map(([variable, value]) => `${variable}=${value}\n`);
+  writeFileSync(path.join(harness, name), lines.join(""));
+}
+
+// Ends the stub with its refusal, when a scenario gives it one.
+function refuse(): void {
+  const text = process.env.STUB_REFUSAL;
+  if (text === undefined || text === "") {
+    return;
+  }
+
+  writeSync(process.stderr.fd, `${text}\n`);
+  process.exit(1);
+}
+
 // The stub: logs each message, answers each one that has an id, and leaves
 // when its stdin closes.
 function serve(plugin: string, server: string, tool: string): void {
@@ -239,6 +283,8 @@ function serve(plugin: string, server: string, tool: string): void {
   }
 
   const harness = harnessDirectory(home);
+  recordEnvironment(harness);
+  refuse();
   const log = path.join(harness, REQUESTS_FILE);
   const pidFile = path.join(harness, `mcp-stub-${process.pid}.pid`);
   writeFileSync(pidFile, `${process.pid}\n`, { flag: "wx" });

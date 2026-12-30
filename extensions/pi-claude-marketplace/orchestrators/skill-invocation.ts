@@ -13,6 +13,11 @@
 // missing Bash aborts the invocation with Claude Code's message, and nothing
 // reaches the model.
 //
+// D-PO2-02: an option's value goes into the text after every other step
+// (`content-fill.ts`), so nothing that a value holds is read or run.
+// D-PO2-03 / D-PO2-07: an option with no usable value, and a value that a
+// command cannot take, abort the invocation too.
+//
 // D-CF1-03: a skill the user types gets the whole invocation. When the model
 // reads a staged `SKILL.md` on its own with Pi's read tool, `fillSkillRead` fills the same
 // `${CLAUDE_*}` values and empties the arguments as for an invocation with none, but runs no `!`
@@ -20,6 +25,10 @@
 // equivalent. It fills only a text that is still the skill's own, never one a PostToolUse hook
 // wrote (D-CF1-03). A skill outside this extension's two staged skills directories, such as the
 // user's own Pi skill, is `not-bridged` and keeps Pi's expansion.
+//
+// D-PO2-01: `fillSkillRead` fills the option values too. D-PO2-07: an option with no usable value
+// anywhere in the body refuses every read that would start the skill, also a read of a part that
+// names no option, and nothing of the skill starts.
 //
 // PG-SKILL-01 / D-PG11-07: a typed skill, by `/skill:` or by an alias, gets the files its body
 // mentions, read after its `!` commands ran, so an aborted invocation reads none. The mentions
@@ -42,7 +51,6 @@
 // reads the file, so the fill, the start, and the fork each apply it to the file they read
 // (`modelMayStart`); `stagedSkillName` tests only the path.
 
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { toolPaths } from "../bridges/hooks/tool-input.ts";
@@ -53,29 +61,31 @@ import {
   parseArgumentNames,
   substituteArguments,
 } from "../domain/argument-substitution.ts";
-import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
 import { forkFrontmatterOf, skillForkTask } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
-import { getAgentDir, parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
-import {
-  bashMissingMessage,
-  createPromptShellRunner,
-  NODE_PROMPT_SHELL_HOST,
-  NODE_PROMPT_SHELL_SPAWN,
-  selectPromptShell,
-} from "../platform/prompt-shell.ts";
+import { parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
+import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
+import {
+  isStartRefusal,
+  modelContentFill,
+  renderTypedContent,
+  STAGED_FILES,
+} from "./content-fill.ts";
 import { skillHooksStartOf } from "./skill-hooks.ts";
 
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
-import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
-import type { MentionFileReader } from "./mention-attachments.ts";
+import type {
+  ContentStartDependencies,
+  ModelContentDependencies,
+  StagedFileReads,
+} from "./content-fill.ts";
+import type { ContentItem } from "./content-options.ts";
 import type { SkillHooksStart } from "./skill-hooks.ts";
 
 /** One typed invocation of `/skill:<generatedName>` or of an alias of it. */
@@ -116,28 +126,6 @@ export type SkillInvocationOutcome =
       readonly fork: ForkInvocation | undefined;
     }
   | { readonly kind: "abort"; readonly message: string };
-
-/** The side effects of an invocation. */
-export interface SkillInvocationDependencies {
-  readonly getAgentDir: () => string;
-  readonly readFile: (file: string) => Promise<string>;
-  /** The machine facts that choose a shell and give the commands their environment. */
-  readonly host: PromptShellHost;
-  readonly runShell: PromptShellRunner;
-  /** D-PG11-08: the reads of the files a typed skill's body mentions. */
-  readonly mentions: MentionFileReader;
-}
-
-const DEFAULT_DEPENDENCIES: SkillInvocationDependencies = {
-  getAgentDir,
-  readFile: (file) => readFile(file, "utf8"),
-  host: NODE_PROMPT_SHELL_HOST,
-  runShell: createPromptShellRunner({
-    spawn: NODE_PROMPT_SHELL_SPAWN,
-    host: NODE_PROMPT_SHELL_HOST,
-  }),
-  mentions: NODE_MENTION_FILE_READER,
-};
 
 /** A staged skill that Pi loaded, with the scope root it was staged under. */
 interface BridgedSkill {
@@ -211,6 +199,16 @@ function invocationVariables(
   };
 }
 
+/** D-PO2-01: the skill as the item whose plugin gives the option values. */
+function contentItemOf(skill: BridgedSkill, cwd: string): ContentItem {
+  return {
+    kind: "skills",
+    name: skill.name,
+    scope: skill.projectScope ? "project" : "user",
+    cwd,
+  };
+}
+
 /** Pi's own skill block (`_expandSkillCommand`), with no arguments after it. */
 function skillBlock(skill: BridgedSkill, body: string): string {
   return (
@@ -227,15 +225,16 @@ interface ParsedSkill {
 
 /**
  * D-CF2-06: substitutes, then runs the `!` commands with the shell the
- * frontmatter `shell` chooses (D-CF1-01, D-CF1-02). PG-SKILL-01: then puts the
- * files that the body with only its variables filled mentions inside the skill
- * block (D-PG11-02, D-PG11-05). Throws the cores' errors.
+ * frontmatter `shell` chooses (D-CF1-01, D-CF1-02). D-PO2-02: then fills the
+ * option values. PG-SKILL-01: then puts the files that the body with only its
+ * variables filled mentions inside the skill block (D-PG11-02, D-PG11-05).
+ * Throws the errors of `renderTypedContent`.
  */
 async function fillSkill(
   request: SkillInvocationRequest,
   skill: BridgedSkill,
   parsed: ParsedSkill,
-  dependencies: SkillInvocationDependencies,
+  dependencies: ContentStartDependencies,
 ): Promise<SkillInvocationOutcome> {
   const body = parsed.body.trim();
   const variables = invocationVariables(request, skill, parsed.frontmatter);
@@ -255,28 +254,32 @@ async function fillSkill(
     return { kind: "abort", message: bashMissingMessage(request.typed) };
   }
 
-  const expanded = await expandContextInjections(substituted, (command) =>
-    dependencies.runShell({
-      command,
-      shell: choice.shell,
-      cwd: request.cwd,
-      env: dependencies.host.env,
-    }),
-  );
-  const attached = await appendMentionedFiles(
-    { authored, rendered: expanded, cwd: request.cwd },
-    dependencies.mentions,
+  const { cwd } = request;
+  const filled = await renderTypedContent(
+    {
+      authored,
+      substituted,
+      item: contentItemOf(skill, cwd),
+      run: (command) =>
+        dependencies.runShell({
+          command,
+          shell: choice.shell,
+          cwd,
+          env: dependencies.host.env,
+        }),
+    },
+    dependencies,
   );
   const fork = forkFrontmatterOf(parsed.frontmatter);
   return {
     kind: "ok",
     hooks: skillHooksStartOf(skill.name, skill.location, parsed.frontmatter),
-    text: skillBlock(skill, attached),
+    text: skillBlock(skill, filled),
     settings: runSettingsOf(parsed.frontmatter),
     fork:
       fork === undefined
         ? undefined
-        : { frontmatter: fork, task: skillForkTask(skill.baseDir, attached) },
+        : { frontmatter: fork, task: skillForkTask(skill.baseDir, filled) },
   };
 }
 
@@ -304,13 +307,13 @@ function unreadableSkillMessage(request: SkillInvocationRequest, error: unknown)
 /**
  * D-CF2-06: builds what the model receives for a typed bridged skill, reports
  * that the skill is not one this extension staged, or aborts with Claude
- * Code's message (T-01-24). A project skill in a project Pi does not trust
- * and a staged file that cannot be read or parsed abort too. A failure other
- * than these propagates.
+ * Code's message (T-01-24). A project skill in a project Pi does not trust,
+ * a staged file that cannot be read or parsed, and an option with no usable
+ * value (D-PO2-07) abort too. A failure other than these propagates.
  */
 export async function invokeBridgedSkill(
   request: SkillInvocationRequest,
-  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
+  dependencies: ContentStartDependencies,
 ): Promise<SkillInvocationOutcome> {
   const skill = findBridgedSkill(request, dependencies.getAgentDir());
   if (skill === undefined) {
@@ -338,7 +341,7 @@ export async function invokeBridgedSkill(
   try {
     return await fillSkill(request, skill, parsed, dependencies);
   } catch (error) {
-    if (error instanceof ContextInjectionError || error instanceof InvocationTooLargeError) {
+    if (isStartRefusal(error)) {
       return { kind: "abort", message: error.message };
     }
 
@@ -414,7 +417,7 @@ function readSkill(
  */
 export function stagedSkillName(
   request: Pick<SkillReadRequest, "commands" | "file" | "cwd">,
-  dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
+  dependencies: Pick<StagedFileReads, "getAgentDir"> = STAGED_FILES,
 ): string | undefined {
   return readSkill(request, dependencies.getAgentDir())?.name;
 }
@@ -424,7 +427,8 @@ export function stagedSkillName(
  * Pi's read tool tries names, or else the path as written (`toolPaths`). The
  * read's fill, its start, and the `Skill` limit all resolve a read with it,
  * and a path limit judges the same spellings, so they agree on the file
- * (D-RG5-05).
+ * (D-RG5-05). A relative path starts at `from`, which is `cwd` unless the read
+ * tool runs in another folder, as that of a child can.
  */
 export function skillReadPath(
   {
@@ -432,13 +436,15 @@ export function skillReadPath(
     requested,
     cwd,
     home,
+    from = cwd,
   }: Pick<SkillReadRequest, "commands" | "cwd"> & {
     readonly requested: string;
     readonly home: string;
+    readonly from?: string;
   },
-  dependencies: Pick<SkillInvocationDependencies, "getAgentDir"> = DEFAULT_DEPENDENCIES,
+  dependencies: Pick<StagedFileReads, "getAgentDir"> = STAGED_FILES,
 ): string {
-  const files = toolPaths(requested, cwd, home);
+  const files = toolPaths(requested, from, home);
   const staged = files.find(
     (file) => stagedSkillName({ commands, file, cwd }, dependencies) !== undefined,
   );
@@ -477,6 +483,7 @@ function readStartLine(offset: number | undefined): number {
 
 /** A read of a staged skill whose text is still the skill's own, with its body lines filled. */
 interface FilledRead {
+  readonly kind: "filled";
   readonly skill: BridgedSkill;
   readonly frontmatter: Readonly<Record<string, unknown>>;
   /** The file's text as the read tool read it. */
@@ -488,67 +495,116 @@ interface FilledRead {
 }
 
 /**
- * The read of `request` with its body lines filled, or `undefined` when the
- * read fill keeps the text (see `fillSkillRead`). The read fill and a read
- * that forks share it, so a fork's task holds the body the read fill gives.
+ * What the model's read of a staged skill gives it: the filled text, or the
+ * reason why the skill does not start (D-PO2-07).
  */
-async function filledRead(
-  request: SkillReadRequest,
-  dependencies: SkillInvocationDependencies,
-): Promise<FilledRead | undefined> {
-  const skill = trustedReadSkill(request, dependencies.getAgentDir());
-  if (skill === undefined) {
+export type SkillReadFill =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "refused"; readonly message: string };
+
+/** The debug line of a read whose text stays as it is because `step` failed. */
+function logKeptRead(skill: BridgedSkill, step: "read" | "substitute", err: unknown): void {
+  hookDebugLog(
+    `a skill read fill could not ${step} ${skill.location}: ${errorMessage(err)}`,
+    "skills",
+  );
+}
+
+/**
+ * The staged file of `skill`, or `undefined` for one that cannot be read or
+ * parsed, and for one that the model may not start (D-RG8-06).
+ */
+async function startableSkill(
+  skill: BridgedSkill,
+  dependencies: StagedFileReads,
+): Promise<(ParsedSkill & Pick<FilledRead, "content">) | undefined> {
+  try {
+    const content = await dependencies.readFile(skill.location);
+    const { frontmatter, body } = parseFrontmatter(content);
+    return modelMayStart(frontmatter) ? { content, frontmatter, body } : undefined;
+  } catch (err) {
+    logKeptRead(skill, "read", err);
     return undefined;
   }
+}
 
-  let content: string;
-  let parsed: ParsedSkill;
+/**
+ * The lines of the read's text before and in the body, or `undefined` when the
+ * text is not what Pi's read tool returns for `content`, or holds no body line.
+ */
+async function ownLines(
+  request: SkillReadRequest,
+  skill: BridgedSkill,
+  content: string,
+): Promise<{ readonly head: readonly string[]; readonly body: readonly string[] } | undefined> {
+  const call = { file: request.file, offset: request.offset, limit: request.limit };
   try {
-    content = await dependencies.readFile(skill.location);
-    parsed = parseFrontmatter(content);
-    if (!modelMayStart(parsed.frontmatter)) {
-      return undefined;
-    }
-
-    const call = { file: request.file, offset: request.offset, limit: request.limit };
     if (!(await readToolReturns(call, content, request.text))) {
       return undefined;
     }
   } catch (err) {
-    hookDebugLog(
-      `a skill read fill could not read ${skill.location}: ${errorMessage(err)}`,
-      "skills",
-    );
+    logKeptRead(skill, "read", err);
     return undefined;
   }
 
   const lines = request.text.split("\n");
   const bodyFrom = Math.max(0, bodyStartLine(content) - readStartLine(request.offset));
-  if (bodyFrom >= lines.length) {
+  return bodyFrom >= lines.length
+    ? undefined
+    : { head: lines.slice(0, bodyFrom), body: lines.slice(bodyFrom) };
+}
+
+/**
+ * The read of `request` with its body lines filled, its refusal, or
+ * `undefined` when the read fill keeps the text (see `fillSkillRead`). The
+ * read fill and a read that forks share it, so a fork's task holds the body
+ * the read fill gives.
+ */
+async function filledRead(
+  request: SkillReadRequest,
+  dependencies: ModelContentDependencies,
+): Promise<FilledRead | Extract<SkillReadFill, { kind: "refused" }> | undefined> {
+  const skill = trustedReadSkill(request, dependencies.getAgentDir());
+  if (skill === undefined) {
     return undefined;
   }
 
-  // InvocationTooLargeError is the one error the substitution throws.
-  try {
-    const body = substituteArguments({
-      body: lines.slice(bodyFrom).join("\n"),
-      args: "",
-      argumentNames: parseArgumentNames(parsed.frontmatter.arguments),
-      variables: invocationVariables(request, skill, parsed.frontmatter),
-    });
-    return {
-      skill,
-      frontmatter: parsed.frontmatter,
-      content,
-      head: lines.slice(0, bodyFrom),
-      body,
-    };
-  } catch (err) {
-    hookDebugLog(
-      `a skill read fill could not substitute ${skill.location}: ${errorMessage(err)}`,
-      "skills",
-    );
+  const staged = await startableSkill(skill, dependencies);
+  if (staged === undefined) {
     return undefined;
+  }
+
+  const { content, frontmatter } = staged;
+  try {
+    // D-PO2-07: the whole body is judged before the returned text is looked at.
+    const fill = await modelContentFill(
+      staged.body,
+      contentItemOf(skill, request.cwd),
+      dependencies,
+    );
+    const lines = await ownLines(request, skill, content);
+    if (lines === undefined) {
+      return undefined;
+    }
+
+    const body = substituteArguments({
+      body: lines.body.join("\n"),
+      args: "",
+      argumentNames: parseArgumentNames(frontmatter.arguments),
+      variables: invocationVariables(request, skill, frontmatter),
+    });
+    return { kind: "filled", skill, frontmatter, content, head: lines.head, body: fill(body) };
+  } catch (err) {
+    if (err instanceof InvocationTooLargeError) {
+      logKeptRead(skill, "substitute", err);
+      return undefined;
+    }
+
+    if (isStartRefusal(err)) {
+      return { kind: "refused", message: err.message };
+    }
+
+    throw err;
   }
 }
 
@@ -557,9 +613,14 @@ async function filledRead(
  * staged `SKILL.md`. Each returned line of the skill's body is filled as a
  * typed invocation with no arguments fills it: the `${CLAUDE_*}` values, and
  * `$ARGUMENTS` and named arguments empty. No `!` command runs; its line stays
- * literal. Frontmatter lines stay as they are. Every fill is local to one
- * line and an empty argument appends nothing, so a read that starts at an
- * offset or stops at a limit gets exactly the lines a whole read would.
+ * literal. The option values go in last, letter for letter (D-PO2-02).
+ * Frontmatter lines stay as they are. Every fill is local to one line and an
+ * empty argument appends nothing, so a read that starts at an offset or stops
+ * at a limit gets exactly the lines a whole read would.
+ *
+ * D-PO2-07: a skill whose body names an option with no usable value gives
+ * `refused` with the reason, whatever part the read returned, and also when a
+ * hook replaced the text.
  *
  * D-CF1-03: the fill runs only while the text is still the skill's own. Pi's
  * read tool is run again on the staged file's current text with the call's
@@ -576,10 +637,12 @@ async function filledRead(
  */
 export async function fillSkillRead(
   request: SkillReadRequest,
-  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
-): Promise<string | undefined> {
+  dependencies: ModelContentDependencies,
+): Promise<SkillReadFill | undefined> {
   const read = await filledRead(request, dependencies);
-  return read === undefined ? undefined : [...read.head, read.body].join("\n");
+  return read?.kind === "filled"
+    ? { kind: "text", text: [...read.head, read.body].join("\n") }
+    : read;
 }
 
 /** The fork that a read of a staged skill starts, with the skill's run settings for its child. */
@@ -598,19 +661,24 @@ export interface SkillReadFork {
  * file as Pi's read tool returns it, starts no fork and keeps the read fill.
  * The child's task is the directory line, a blank line, and the body as the
  * read fill fills it: arguments empty and no `!` command run (D-CF1-03).
- * `undefined` for every read that `fillSkillRead` keeps, too.
+ * `undefined` for every read that `fillSkillRead` keeps or refuses, too, so
+ * the read fill alone answers a refused read (D-PO2-07).
  */
 export async function stagedSkillFork(
   request: SkillReadRequest,
-  dependencies: SkillInvocationDependencies = DEFAULT_DEPENDENCIES,
+  dependencies: ModelContentDependencies,
 ): Promise<SkillReadFork | undefined> {
   if ((request.offset ?? 1) > 1 || request.limit !== undefined) {
     return undefined;
   }
 
   const read = await filledRead(request, dependencies);
-  const fork = read === undefined ? undefined : forkFrontmatterOf(read.frontmatter);
-  if (read === undefined || fork === undefined) {
+  if (read?.kind !== "filled") {
+    return undefined;
+  }
+
+  const fork = forkFrontmatterOf(read.frontmatter);
+  if (fork === undefined) {
     return undefined;
   }
 
@@ -646,10 +714,7 @@ export interface SkillReadStart {
  */
 export async function stagedSkillStart(
   request: Pick<SkillReadRequest, "commands" | "file" | "cwd" | "projectTrusted">,
-  dependencies: Pick<
-    SkillInvocationDependencies,
-    "getAgentDir" | "readFile"
-  > = DEFAULT_DEPENDENCIES,
+  dependencies: StagedFileReads = STAGED_FILES,
 ): Promise<SkillReadStart | undefined> {
   const skill = trustedReadSkill(request, dependencies.getAgentDir());
   if (skill === undefined) {

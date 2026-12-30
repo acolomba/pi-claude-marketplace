@@ -6297,16 +6297,39 @@ describe("resolveStrict userConfig", () => {
     assert.strictEqual(Object.hasOwn(resolved, "declaredUserConfig"), false);
   });
 
-  test("D-PG10-06: required options with no default keep the plugin partially available", async () => {
+  for (const { title, components } of [
+    { title: "beside a skill", components: ["skills"] },
+    { title: "and no other component", components: [] },
+  ]) {
+    test(`D-PO3-01: required options without a default ${title} keep the plugin installable`, async () => {
+      // arrange
+      const userConfig = {
+        token: requiredOption("Token"),
+        mode: modeOption,
+        region: requiredOption("Region"),
+      };
+      const context = withManifest(
+        { userConfig },
+        Object.fromEntries(components.map((name) => [path.join(localRoot, name), "dir"] as const)),
+      );
+
+      // act
+      const resolved = await resolveStrict(pluginEntry(), context);
+
+      // assert
+      requireInstallable(resolved);
+      assert.strictEqual(resolved.state, "installable");
+      assert.deepStrictEqual(resolved.notes, []);
+      assert.deepStrictEqual(resolved.unsupported, []);
+      assert.deepStrictEqual(resolved.declaredUserConfig, userConfig);
+      assert.deepStrictEqual(Object.keys(resolved.declaredUserConfig), ["token", "mode", "region"]);
+    });
+  }
+
+  test("D-PO3-01: a required option without a default beside themes leaves the plugin partially available for themes alone", async () => {
     // arrange
     const context = withManifest(
-      {
-        userConfig: {
-          token: requiredOption("Token"),
-          mode: modeOption,
-          region: requiredOption("Region"),
-        },
-      },
+      { userConfig: { token: requiredOption("Token") }, themes: "./themes" },
       { [path.join(localRoot, "skills")]: "dir" },
     );
 
@@ -6316,33 +6339,8 @@ describe("resolveStrict userConfig", () => {
     // assert
     assert.strictEqual(resolved.state, "partially-available");
     requirePartialInstallable(resolved);
-    assert.deepStrictEqual(resolved.notes, [
-      "required userConfig options have no default: token, region",
-    ]);
-    assert.deepStrictEqual(resolved.unsupported, ["userConfig"]);
-    assert.deepStrictEqual(Object.keys(resolved.declaredUserConfig ?? {}), [
-      "token",
-      "mode",
-      "region",
-    ]);
-  });
-
-  test("D-PG10-06 / D-NSC-01: required options with no default and no other component make the plugin unavailable", async () => {
-    // arrange
-    const context = withManifest({
-      userConfig: { token: requiredOption("Token"), region: requiredOption("Region") },
-    });
-
-    // act
-    const resolved = await resolveStrict(pluginEntry(), context);
-
-    // assert
-    assert.deepStrictEqual(resolved, {
-      state: "unavailable",
-      installable: false,
-      name: "p1",
-      notes: ["required userConfig options have no default: token, region"],
-    });
+    assert.deepStrictEqual(resolved.unsupported, ["themes"]);
+    assert.deepStrictEqual(resolved.notes, ["contains themes"]);
   });
 
   test("D-PG10-04: a plugin that also declares themes is partially available for themes alone", async () => {

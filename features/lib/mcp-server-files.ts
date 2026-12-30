@@ -48,10 +48,12 @@ export interface StubMcpServer {
 
 /**
  * What a stub server entry may change (D-CF6-06): the plugin argument the
- * stub logs, which defaults to the plugin's name, and the `env` it declares.
+ * stub logs, which defaults to the plugin's name, the name of its one tool,
+ * which defaults to `echo`, and the `env` it declares.
  */
 interface StubServerOptions {
   readonly plugin?: string;
+  readonly tool?: string;
   readonly env?: Readonly<Record<string, string>>;
 }
 
@@ -77,7 +79,12 @@ function stubServerEntry(
 ): StubServerEntry {
   return {
     command: process.execPath,
-    args: [MCP_STUB_SERVER, options.plugin ?? plugin, server],
+    args: [
+      MCP_STUB_SERVER,
+      options.plugin ?? plugin,
+      server,
+      ...(options.tool === undefined ? [] : [options.tool]),
+    ],
     ...(options.env === undefined ? {} : { env: options.env }),
   };
 }
@@ -110,15 +117,16 @@ function isStringRecord(value: unknown): value is Readonly<Record<string, string
 function isStubOptions(value: unknown): value is StubServerOptions {
   return (
     isRecord(value) &&
-    Object.keys(value).every((key) => key === "plugin" || key === "env") &&
+    Object.keys(value).every((key) => ["plugin", "tool", "env"].includes(key)) &&
     (value.plugin === undefined || typeof value.plugin === "string") &&
+    (value.tool === undefined || typeof value.tool === "string") &&
     (value.env === undefined || isStringRecord(value.env))
   );
 }
 
 // The options of `value` when it is a stub marker, an object whose one own
 // member is `stub`, and undefined for any other value. A marker whose `stub`
-// is not a plain object of the optional `plugin` and `env` fails, naming
+// is not a plain object of the optional `plugin`, `tool`, and `env` fails, naming
 // `member`, so a typo in a scenario never writes a server as it is.
 function stubMarkerOptions(member: string, value: unknown): StubServerOptions | undefined {
   if (!isRecord(value) || Object.keys(value).join() !== "stub") {
@@ -128,12 +136,13 @@ function stubMarkerOptions(member: string, value: unknown): StubServerOptions | 
   const options = value.stub;
   if (!isStubOptions(options)) {
     throw new Error(
-      `the stub marker of "${member}" takes only "plugin" (a string) and "env" (strings): ${JSON.stringify(options)}`,
+      `the stub marker of "${member}" takes only "plugin" and "tool" (strings) and "env" (an object of strings): ${JSON.stringify(options)}`,
     );
   }
 
   return {
     ...(options.plugin === undefined ? {} : { plugin: options.plugin }),
+    ...(options.tool === undefined ? {} : { tool: options.tool }),
     ...(options.env === undefined ? {} : { env: Object.fromEntries(Object.entries(options.env)) }),
   };
 }

@@ -168,7 +168,7 @@ Feature: Slash command run tool limits
       | assistant   | tool call pi_claude_marketplace_list {}                                                          |
       | tool result | pi_claude_marketplace_list failed: Permission to use pi_claude_marketplace_list has been denied. |
 
-  Scenario: Installing a command whose limit an option value would replace is refused (D-RG17-09)
+  Scenario: A command keeps its limit on every tool, whatever the option in its argument hint holds (D-PO2-06)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -181,9 +181,7 @@ Feature: Slash command run tool limits
         "version": "1.0.0",
         "userConfig": {
           "mode": {
-            "type": "string",
-            "title": "Mode",
-            "description": "The mode.",
+            "type": "string", "title": "Mode", "description": "The mode.",
             "default": "a\ndisallowed-tools: Foo"
           }
         }
@@ -200,18 +198,20 @@ Feature: Slash command run tool limits
       Touch nothing.
       """
     Given the marketplace "fixtures" is added to the project scope
-    When the user runs "/claude:plugin install demo@fixtures --scope project"
-    Then the result has these fields:
-      | kind         | cascade                        |
-      | severity     | error                          |
-      | needs reload | false                          |
-      | summary      | A plugin operation has failed. |
-    Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons | scope   | version | cause chain                                                                                                                                                                                                                                                   | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed |         | project | 1.0.0   | command "demo:guard" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent, Map keys must be unique at line 4, column 1:\n\nargument-hint: a\ndisallowed-tools: Foo\n^\n | false           |       |                  |
-    Then the project scope has no installed plugins
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments            |
+      |       | read | {"path":"notes.txt"} |
+      | Kept. |      |                      |
+    When the user prompts "/demo:guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                 |
+      | user        | Touch nothing.                                       |
+      | assistant   | tool call read {"path":"notes.txt"}                  |
+      | tool result | read failed: Permission to use Read has been denied. |
 
-  Scenario: A command whose two limits name a folder with a # from an option refuses a write into it (D-RG17-09)
+  Scenario: A command whose limits name an option limits no folder (D-PO2-06)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -251,12 +251,12 @@ Feature: Slash command run tool limits
       | Kept. |       |                                          |
     When the user prompts "/demo:guard"
     Then the model call 3 receives these messages:
-      | role        | text                                                                             |
-      | user        | Leave the folder as it is.                                                       |
-      | assistant   | tool call write {"path":"docs #1/a.txt","content":"new"}                         |
-      | tool result | write failed: File is in a directory that is denied by your permission settings. |
-      | assistant   | tool call write {"path":"notes.txt","content":"new"}                             |
-      | tool result | write returned: Successfully wrote to notes.txt                                  |
+      | role        | text                                                     |
+      | user        | Leave the folder as it is.                               |
+      | assistant   | tool call write {"path":"docs #1/a.txt","content":"new"} |
+      | tool result | write returned: Successfully wrote to docs #1/a.txt      |
+      | assistant   | tool call write {"path":"notes.txt","content":"new"}     |
+      | tool result | write returned: Successfully wrote to notes.txt          |
 
   Scenario: A command whose Read rule names a file has a write of that file refused
     Given pi runs with the scripted model
@@ -370,3 +370,37 @@ Feature: Slash command run tool limits
       | tool result | read failed: Skill execution blocked by permission rules                                                     |
       | assistant   | tool call run_plugin_command {"command":"team:demo:deploy"}                                                  |
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                       |
+
+  Scenario: A command whose two limits name a project folder with a # refuses a write into it (D-RG17-09)
+    Given pi runs in the project subdirectory "docs #1" with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the project folder.
+      disallowed-tools: Edit(/${CLAUDE_PROJECT_DIR}/**), Write(/${CLAUDE_PROJECT_DIR}/**)
+      ---
+
+      Leave the folder as it is.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                               |
+      |       | write | {"path":"a.txt","content":"new"}        |
+      |       | write | {"path":"../notes.txt","content":"new"} |
+      | Kept. |       |                                         |
+    When the user prompts "/demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                             |
+      | user        | Leave the folder as it is.                                                       |
+      | assistant   | tool call write {"path":"a.txt","content":"new"}                                 |
+      | tool result | write failed: File is in a directory that is denied by your permission settings. |
+      | assistant   | tool call write {"path":"../notes.txt","content":"new"}                          |
+      | tool result | write returned: Successfully wrote to ../notes.txt                               |

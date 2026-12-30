@@ -51,7 +51,9 @@
  * them in the main Pi, and waits for pi-subagents' completion notice of the
  * fork's background run and for the main Pi's run that it starts to settle.
  * The fixture appends a marker line to each fork skill's body, so the
- * provider knows the fork's child by its task.
+ * provider knows the fork's child by its task, which the run returns. A run
+ * can give the plugin one option with a value that the user saved, which the
+ * fixture writes before the main Pi starts (D-PO2-02).
  *
  * `runRealStarts` has one main Pi make several starts, one after another. Each
  * start is a line that the user types or tool calls of the model, and names the
@@ -101,6 +103,7 @@ import { parseRecordingHooks, publishRecordingHooks } from "./hook-files.ts";
 import { HOOK_RUNS_LOG } from "./hook-recorder.ts";
 import { writeAdapterOnboardingSeed } from "./mcp-implementation.ts";
 import { publishStubMcpServer } from "./mcp-server-files.ts";
+import { readStubRequests, STUB_OTHER_TOOL_VARIABLE } from "./mcp-stub-server.ts";
 import { writeMarketplace } from "./path-marketplace.ts";
 import { runCommandPayloads, startSession } from "./pi-commands.ts";
 import {
@@ -117,6 +120,7 @@ import { SUBAGENT_NOTICE_CUSTOM_TYPE } from "./upstream/subagents.ts";
 import type { Companion } from "./companions.ts";
 import type { HookRun } from "./hook-recorder.ts";
 import type { McpProfile } from "./mcp-implementation.ts";
+import type { StubRequest } from "./mcp-stub-server.ts";
 import type { RpcGitEnvironment, RpcRecord, RpcRequest, RpcSandbox } from "./pi-process.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
@@ -164,7 +168,11 @@ const PLUGIN = "demo";
 const MCP_SERVER = "stub";
 
 /** The stub MCP server's tool, by the name a Claude agent grants it. */
-const MCP_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}__echo`;
+const STUB_TOOL = "echo";
+const MCP_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}__${STUB_TOOL}`;
+
+/** The tool that pi-mcp-adapter registers for the plugin's MCP server itself. */
+const MCP_SERVER_TOOL = `mcp__plugin_${PLUGIN}_${MCP_SERVER}_`;
 
 /** The message of the HTTP 400 answer to the final call of a failing child. */
 const STUB_MODEL_ERROR = "stub model error";
@@ -213,6 +221,8 @@ const HOOKS = [
 export interface ScriptedToolCall {
   readonly tool: string;
   readonly arguments: Readonly<Record<string, unknown>>;
+  /** Present when the child must not be offered the tool, so Pi refuses the call. */
+  readonly unoffered?: true;
 }
 
 /**
@@ -248,6 +258,14 @@ export interface RealChildFixtureOptions {
   readonly asyncByDefault?: boolean;
   /** Gives the plugin's MCP server `alwaysLoad: true`, so its tools are direct ones. */
   readonly mcpAlwaysLoad?: true;
+  /**
+   * A sensitive option that the plugin declares, with the value that the
+   * secrets file of the user holds for it. An argument of the plugin's MCP
+   * server names it, so the server runs without an entry (D-PO5-01).
+   */
+  readonly mcpArgumentSecret?: RealChildSavedOption;
+  /** The name of a second tool that the server of `mcpArgumentSecret` lists. */
+  readonly mcpOtherTool?: string;
   /** Turns pi-subagents' workflow scripts off, so that one call can hold an `options.chain`. */
   readonly workflowScripts?: false;
   /** A directory that holds the compile cache of every Pi of the run. */
@@ -277,6 +295,14 @@ export interface RealChildFixtureOptions {
   readonly variables?: Readonly<Record<string, string>>;
   /** Workflow scripts of the plugin, as name and text. The main Pi then loads the workflow engine. */
   readonly workflows?: readonly (readonly [string, string])[];
+  /** An option that the plugin declares, with the value the user saved for it. */
+  readonly savedOption?: RealChildSavedOption;
+}
+
+/** A string option of the plugin and its saved value. */
+export interface RealChildSavedOption {
+  readonly key: string;
+  readonly value: string;
 }
 
 /** A plugin skill that forks: its name, its whole skill file, and the tool calls of its child. */
@@ -396,6 +422,8 @@ export interface MainObservation {
   readonly mainSessionFile: string;
   /** Every hook run, in the order the hook processes appended them. */
   readonly hookRuns: readonly HookRun[];
+  /** Every tool call that the plugin's stub MCP server got, in order. */
+  readonly stubToolCalls: readonly StubRequest[];
   /** The names of the regular files at the top of the project, sorted. */
   readonly projectFiles: readonly string[];
 }
@@ -421,6 +449,8 @@ export interface RealForkObservation extends MainObservation {
   readonly noticeRunIds: readonly string[];
   /** Who sent each provider request, by the fork's marker, and the model it named, in order. */
   readonly providerRequests: readonly ForkProviderRequest[];
+  /** The task that each fork's child sent the provider first, in the order of the fork skills. */
+  readonly forkTasks: readonly string[];
 }
 
 /** One provider request of a real fork: the main Pi's or the fork child's, and its model. */
@@ -699,6 +729,63 @@ function launchingSkillText(name: string, limits: string): string {
   return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
 }
 
+// Declares the option `key`, with the members `more`, in the manifest of the
+// plugin in the folder `marketplace`.
+async function declareOption(
+  marketplace: string,
+  key: string,
+  more: Readonly<Record<string, boolean>>,
+): Promise<void> {
+  const file = path.join(marketplace, "plugins", PLUGIN, ".claude-plugin", "plugin.json");
+  const manifest = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
+  const option = { type: "string", title: key, description: `The ${key}.`, ...more };
+  await writeFile(file, JSON.stringify({ ...manifest, userConfig: { [key]: option } }));
+}
+
+// Declares the option `key` of the plugin in the folder `marketplace`, and
+// saves `value` for it in the config of the user scope at `agentDir`, under the
+// plugin name and that folder (D-PO-06).
+async function writeSavedOption(
+  marketplace: string,
+  agentDir: string,
+  { key, value }: RealChildSavedOption,
+): Promise<void> {
+  await declareOption(marketplace, key, { required: false });
+  const saved = { pluginConfigs: { [`${PLUGIN}@${marketplace}`]: { options: { [key]: value } } } };
+  await writeFile(path.join(agentDir, "claude-plugins.json"), JSON.stringify(saved));
+}
+
+// Declares the sensitive option `key` of the plugin in the folder
+// `marketplace`, names it in the last argument of the server in `mcpFile`, and
+// saves `value` for it in the secrets file of the user scope at `agentDir`,
+// under the plugin name and that folder (D-PO-06). The stub server takes its
+// tool as an argument before that one, and it lists the tool `otherTool` too when
+// that is given.
+async function writeArgumentSecret(
+  marketplace: string,
+  agentDir: string,
+  mcpFile: string,
+  { key, value }: RealChildSavedOption,
+  otherTool?: string,
+): Promise<void> {
+  await declareOption(marketplace, key, { sensitive: true });
+  const { mcpServers } = JSON.parse(await readFile(mcpFile, "utf8")) as {
+    readonly mcpServers: Readonly<Record<string, { readonly args: readonly string[] }>>;
+  };
+  const server = mcpServers[MCP_SERVER];
+  assert.ok(server !== undefined, "the plugin declares its stub mcp server");
+  const args = [...server.args, STUB_TOOL, `\${user_config.${key}}`];
+  const env = otherTool === undefined ? {} : { env: { [STUB_OTHER_TOOL_VARIABLE]: otherTool } };
+  const named = { ...server, args, ...env };
+  await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: named } }));
+  const saved = { marketplace: MARKETPLACE, options: { [key]: value } };
+  await writeFile(
+    path.join(agentDir, "claude-plugins.secrets.json"),
+    JSON.stringify({ pluginSecrets: { [`${PLUGIN}@${marketplace}`]: saved } }),
+    { mode: 0o600 },
+  );
+}
+
 async function writeWorkflowsAndUserAgents(
   plugin: string,
   agentDir: string,
@@ -761,6 +848,16 @@ async function createFixture(
     await writeFile(mcpFile, JSON.stringify({ mcpServers: { [MCP_SERVER]: server } }));
   }
 
+  if (options.mcpArgumentSecret !== undefined) {
+    await writeArgumentSecret(
+      marketplace,
+      agentDir,
+      mcpFile,
+      options.mcpArgumentSecret,
+      options.mcpOtherTool,
+    );
+  }
+
   const agentsDir = path.join(marketplace, "plugins", PLUGIN, "agents");
   await mkdir(agentsDir, { recursive: true });
   for (const agent of agents) {
@@ -787,6 +884,10 @@ async function createFixture(
     const skill = path.join(marketplace, "plugins", PLUGIN, "skills", name);
     await mkdir(skill, { recursive: true });
     await writeFile(path.join(skill, "SKILL.md"), `${text}\n${forkMarker(name)}\n`);
+  }
+
+  if (options.savedOption !== undefined) {
+    await writeSavedOption(marketplace, agentDir, options.savedOption);
   }
 
   const settings = {
@@ -1281,7 +1382,7 @@ async function detachedChild(agent: string, asyncDir: string): Promise<DetachedC
 }
 
 // Fails unless each request of the child of `agent` offered every tool of
-// `calls`, and the child sent the provider the results of all of them. Pi
+// `calls` but those that the child must not be offered, and the child sent the provider the results of all of them. Pi
 // answers a call to a tool that the session does not offer with an error
 // result and no tool event, so no hook would show such a call. A failure
 // names `answer`, what pi-subagents gave the call that launched the child.
@@ -1292,12 +1393,13 @@ function assertCallsAnswered(
   answer = "",
 ): void {
   const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
+  const unoffered = calls.filter((call) => call.unoffered === true).map(({ tool }) => tool);
   assert.deepStrictEqual(
     requests.map(({ tools }) =>
       calls.map(({ tool }) => tool).filter((tool) => !tools.includes(tool)),
     ),
-    requests.map(() => []),
-    `the child of ${agent} was offered every tool it calls`,
+    requests.map(() => unoffered),
+    `the child of ${agent} was offered the tools it calls`,
   );
   assert.ok(
     requests.some(({ toolResults }) => toolResults === calls.length),
@@ -1376,6 +1478,9 @@ async function observeMain(run: MainRun): Promise<MainObservation> {
     mainSessionId: run.mainSession.id,
     mainSessionFile: run.mainSession.file,
     hookRuns: await readHookRuns(run.fixture.harness),
+    stubToolCalls: (await readStubRequests(run.fixture.harness)).filter(
+      ({ method }) => method === "tools/call",
+    ),
     projectFiles: await projectFiles(run.fixture.sandbox.cwd),
   };
 }
@@ -1685,8 +1790,12 @@ export async function runRealFork(options: RealForkOptions): Promise<RealForkObs
       (record) => record.type === "agent_settled",
       CHILD_TIMEOUT_MS,
     );
+    const forkTasks: string[] = [];
     for (const { name, calls } of options.forkSkills) {
       const requests = run.provider.requests.filter(({ marker }) => marker === forkMarker(name));
+      forkTasks.push(
+        requests[0]?.userTexts.filter((text) => MARKER_PATTERN.test(text)).at(-1) ?? "",
+      );
       assert.ok(
         requests.some(({ toolResults }) => toolResults === calls.length),
         `the child of the fork ${name} sent the results of its ${calls.length} tool calls`,
@@ -1703,6 +1812,7 @@ export async function runRealFork(options: RealForkOptions): Promise<RealForkObs
         requester: marker !== undefined && script.has(marker) ? "fork child" : "main pi",
         model,
       })),
+      forkTasks,
     };
   });
 }
@@ -1839,10 +1949,17 @@ export async function runConcurrentRealSubagentChildren(
 }
 
 // The tool calls a table cell names, by the name a step uses for each.
+const SERVER_TOOL_CALL: ScriptedToolCall = {
+  tool: MCP_SERVER_TOOL,
+  arguments: { tool: STUB_TOOL, args: { text: "pg3" } },
+};
 const NAMED_CALLS: Readonly<Record<string, ScriptedToolCall>> = {
   bash: { tool: "bash", arguments: { command: "echo from-child" } },
   "failing read": { tool: "read", arguments: { path: "missing.txt" } },
   "stub mcp tool": { tool: MCP_TOOL, arguments: { text: "pg3" } },
+  "stub mcp server tool": SERVER_TOOL_CALL,
+  "unoffered stub mcp server tool": { ...SERVER_TOOL_CALL, unoffered: true },
+  "stub tool through mcp": { ...SERVER_TOOL_CALL, tool: "mcp" },
 };
 
 // A `write <file>` call writes the line `from-child` to the project file `file`.
@@ -1898,8 +2015,8 @@ function tableRecords(
  * gives an agent with an empty body. A
  * table without the `body` column gives every agent the body "Run the tools
  * the task names.". `tool calls` names the calls the agent's child makes, from
- * `bash`, `failing read`, `stub mcp tool`, and `write <file>`, separated by
- * commas. A `final model call` cell is `answers`, the default, or `fails`,
+ * `bash`, `failing read`, `stub mcp tool`, `stub mcp server tool`,
+ * `stub tool through mcp`, and `write <file>`, separated by commas. A `final model call` cell is `answers`, the default, or `fails`,
  * which answers the child's model call after its tool calls with an HTTP 400
  * error. An optional last column, `launching skill limits`, gives the
  * `disallowed-tools` of a skill that the user types to launch the child; an

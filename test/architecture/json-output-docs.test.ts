@@ -454,6 +454,7 @@ for (const kind of [
   "usage-error",
   "usage-info",
   "autoapply-status",
+  "plugin-options",
   "reload-started",
   "state-generation-refused",
   "scope-roots-refused",
@@ -698,22 +699,27 @@ function documentedFields(
 
 function assertReferenceInventory(guide: string, schema: SchemaNode): void {
   const sections = referenceSections(guide);
-  const members = schemaVariants(schema, schema);
-  const kinds = members.map((member) => member.properties?.kind?.const);
+  const members = new Map<string, SchemaNode[]>();
+  for (const member of schemaVariants(schema, schema)) {
+    const kind = member.properties?.kind?.const;
+    assert.ok(typeof kind === "string");
+    const variants = members.get(kind) ?? [];
+    variants.push(member);
+    members.set(kind, variants);
+  }
+
   assert.deepStrictEqual(
     [...sections.keys()]
       .filter((name) => name.startsWith("kind:"))
       .map((name) => name.slice(5))
       .sort(),
-    [...kinds].sort(),
+    [...members.keys()].sort(),
   );
-  for (const member of members) {
-    const kind = member.properties?.kind?.const;
-    assert.strictEqual(typeof kind, "string");
+  for (const [kind, variants] of members) {
     assert.deepStrictEqual(
-      [...documentedFields(sections, `kind:${String(kind)}`)].sort(),
-      [...schemaFields(member, schema)].sort(),
-      `Documented paths and requiredness for ${String(kind)}`,
+      [...documentedFields(sections, `kind:${kind}`)].sort(),
+      [...schemaFields({ anyOf: variants }, schema)].sort(),
+      `Documented paths and requiredness for ${kind}`,
     );
   }
 }

@@ -355,6 +355,7 @@ export const CENTRAL_ROW_POLICY = {
   "partially-installed": { markers: true, contentReasons: true },
   uninstalled: { markers: false, contentReasons: true },
   disabled: { markers: false, contentReasons: true },
+  configured: { markers: false, contentReasons: true },
   available: { markers: false, contentReasons: false },
   remote: { markers: false, contentReasons: false },
   unavailable: { markers: false, contentReasons: true },
@@ -584,7 +585,11 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
     };
   }
 
-  if (row.status === "uninstalled" || row.status === "will uninstall") {
+  if (
+    row.status === "uninstalled" ||
+    row.status === "will uninstall" ||
+    row.status === "configured"
+  ) {
     const { reasons, cause, ...rest } = row;
     return { ...rest, reasons: compose(reasons, undefined), ...remedyFailure(cause) };
   }
@@ -613,11 +618,11 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
 }
 
 /**
- * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13: the `failure` member of a realized
- * `disabled`, `uninstalled`, `updated`, `reinstalled`, or `partially-installed`
+ * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13 / D-PO1-07: the `failure` member of a realized
+ * `disabled`, `uninstalled`, `configured`, `updated`, `reinstalled`, or `partially-installed`
  * row, or of an update `skipped` or an `unavailable` row, whose producer set a
  * remedy, a refusal, or a disclosure `cause`, or no member. The cause names
- * plugin identifiers, which only the cause line may interpolate. A row without
+ * plugin identifiers or files, which only the cause line may interpolate. A row without
  * one keeps its byte-frozen form.
  */
 function remedyFailure(cause: Error | undefined): Pick<ResolvedRowFacts, "failure"> {
@@ -684,6 +689,7 @@ export const RAW_SURFACE_SEVERITY = {
   "usage-error": "error",
   "usage-info": "info",
   "autoapply-status": "info",
+  "plugin-options": "info",
   "reload-started": "info",
   "state-generation-refused": "error",
   "scope-roots-refused": "error",
@@ -700,6 +706,33 @@ export const RAW_SURFACE_SEVERITY = {
   "hook-notice": "info",
   "fork-result": "info",
 } as const satisfies Record<RawSurface["kind"], Severity>;
+
+/**
+ * Whether each raw kind, and the error of a command that threw, is the outcome
+ * of a command. A kind that is none can go out beside an outcome.
+ */
+export const IS_RAW_OUTCOME = {
+  "usage-error": true,
+  "usage-info": true,
+  "autoapply-status": true,
+  "plugin-options": true,
+  "reload-started": true,
+  "state-generation-refused": true,
+  "scope-roots-refused": true,
+  "internal-error": true,
+  diagnostic: false,
+  "scope-roots-shared": false,
+  "workflow-folder-shared": false,
+  "reconcile-aborted": false,
+  "plugin-path-skipped": false,
+  "state-generation-skipped": false,
+  "async-rewake-summary": false,
+  "stop-override-cap": false,
+  "mcp-config-notices": false,
+  "background-update": false,
+  "hook-notice": false,
+  "fork-result": false,
+} as const satisfies Record<RawSurface["kind"] | "internal-error", boolean>;
 
 /** D-13: a reconcile abort whose live cause has been serialized to text. */
 export interface ResolvedReconcileAborted {
@@ -788,6 +821,7 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
       return resolveBackgroundUpdate(surface);
     case "usage-info":
     case "autoapply-status":
+    case "plugin-options":
     case "async-rewake-summary":
     case "stop-override-cap":
     case "hook-notice":
@@ -802,8 +836,8 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
   }
 }
 
-// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: the
-// section order of the config notices.
+// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 /
+// D-PO5-04: the section order of the config notices.
 const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "comments-dropped",
   "left-unchanged",
@@ -812,6 +846,10 @@ const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "credentials-blanked",
   "tool-rules-unenforced",
   "ca-file-removed",
+  "entry-fields-dropped",
+  "server-name-taken",
+  "agent-grant-left-out",
+  "agent-not-updated",
   "option-blocked",
 ];
 
@@ -871,9 +909,14 @@ export function mcpConfigNoticeSurfaces(
   return surfaces;
 }
 
+function redactedAll(names: readonly string[]): readonly string[] {
+  return names.map((name) => redactCredentials(name));
+}
+
 /**
  * PMOD-04: a notice with each name it carries redacted. Scope, file, and kind
- * are closed sets; plugin, server, field, and variable names come from files.
+ * are closed sets; plugin, server, agent, tool, field, and variable names come
+ * from files.
  */
 function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice {
   switch (notice.kind) {
@@ -882,6 +925,7 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
       return notice;
     case "override-kept":
     case "tool-rules-unenforced":
+    case "entry-fields-dropped":
       return {
         ...notice,
         plugin: redactCredentials(notice.plugin),
@@ -890,18 +934,42 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
       };
     case "variables-missing":
     case "credentials-blanked":
+      return {
+        ...notice,
+        plugin: redactCredentials(notice.plugin),
+        server: redactCredentials(notice.server),
+        names: redactedAll(notice.names),
+      };
     case "option-blocked":
       return {
         ...notice,
         plugin: redactCredentials(notice.plugin),
+        marketplace: redactCredentials(notice.marketplace),
         server: redactCredentials(notice.server),
-        names: notice.names.map((name) => redactCredentials(name)),
+        names: redactedAll(notice.names),
+        ...(notice.undeclared === undefined ? {} : { undeclared: redactedAll(notice.undeclared) }),
       };
     case "ca-file-removed":
+    case "server-name-taken":
       return {
         ...notice,
         plugin: redactCredentials(notice.plugin),
         server: redactCredentials(notice.server),
+      };
+    case "agent-grant-left-out":
+      return {
+        ...notice,
+        plugin: redactCredentials(notice.plugin),
+        server: redactCredentials(notice.server),
+        agent: redactCredentials(notice.agent),
+        serverTool: redactCredentials(notice.serverTool),
+        tools: redactedAll(notice.tools),
+      };
+    case "agent-not-updated":
+      return {
+        ...notice,
+        plugin: redactCredentials(notice.plugin),
+        agent: redactCredentials(notice.agent),
       };
   }
 }

@@ -61,6 +61,7 @@ export type CatalogVerb =
   | "fetch"
   | "enable"
   | "disable"
+  | "configure"
   | "pending"
   | "apply"
   | "reset"
@@ -179,6 +180,15 @@ const LIMIT_FLAG_ENTRY: FlagEntry = {
   complete: true,
 };
 
+// D-PO3-03, D-PO3-07: `--config` takes one `KEY=VALUE` pair. The edge takes the
+// flag and its pairs out of an install line before any other step reads it.
+const CONFIG_FLAG_ENTRY: FlagEntry = {
+  name: "--config",
+  description: "Set an option of the plugin, KEY=VALUE",
+  parse: true,
+  complete: true,
+};
+
 // D-CPL4-01: the handlers accept the flag, so that a script that passes it still
 // runs, and read nothing from it.
 const MAP_MODEL_FLAG_ENTRY: FlagEntry = {
@@ -200,6 +210,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
     WRITE_TARGET_FLAG_ENTRY,
+    CONFIG_FLAG_ENTRY,
   ],
   update: [
     MAP_MODEL_FLAG_ENTRY,
@@ -228,6 +239,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   fetch: [],
   enable: [WRITE_TARGET_FLAG_ENTRY],
   disable: [WRITE_TARGET_FLAG_ENTRY],
+  configure: [],
   pending: [],
   apply: [],
   reset: [RESET_KEEP_DATA_FLAG_ENTRY],
@@ -304,6 +316,26 @@ export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
  */
 export const LIMIT_FLAG = LIMIT_FLAG_ENTRY.name;
 
+/** D-PO3-03: the flag of install that takes one `KEY=VALUE` pair. */
+export const CONFIG_FLAG = CONFIG_FLAG_ENTRY.name;
+
+/**
+ * Whether an argument is `--config` in one of the forms that a user types: the
+ * flag alone, joined with its pair by `=`, or in one pair of quotes with it.
+ */
+export function isConfigFlag(argument: string): boolean {
+  return argument === CONFIG_FLAG || /^--config[=\s]/.test(argument);
+}
+
+/**
+ * Whether an argument is `--config`, or holds it as a word after white space, as
+ * one quote around a reference, the flag, and its pair makes it (D-PO1-09). A
+ * path or a URL with spaces is no such argument.
+ */
+export function holdsConfigFlag(argument: string): boolean {
+  return isConfigFlag(argument) || /\s--config(?:[=\s]|$)/.test(argument);
+}
+
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
 
@@ -330,8 +362,12 @@ export function parseFlagNames(verb: CatalogVerb): Set<string> {
 /**
  * The parse-accepted long flags a handler passes through `extractLocalFlag`
  * for downstream consumption -- the verb's parse-set minus the scope-target
- * flag (which `extractLocalFlag` consumes itself).
+ * flag (which `extractLocalFlag` consumes itself) and minus `--config`, whose
+ * pairs leave the line before that scan (D-PO3-03). The scanner that install
+ * and update share would take it as a flag without a value.
  */
 export function passThroughFlagNames(verb: CatalogVerb): readonly string[] {
-  return CATALOG[verb].filter((f) => f.parse && f.name !== SCOPE_TARGET_FLAG).map((f) => f.name);
+  return CATALOG[verb]
+    .filter((f) => f.parse && f.name !== SCOPE_TARGET_FLAG && f.name !== CONFIG_FLAG)
+    .map((f) => f.name);
 }

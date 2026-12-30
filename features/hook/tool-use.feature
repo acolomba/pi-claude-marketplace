@@ -1240,6 +1240,29 @@ Feature: Hook tool use
       | PreToolUse  | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} |                | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"ping"} |                                                                                                                       | {project dir} |                 | any       | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"ping"} | {"content":[{"type":"text","text":"echo:ping"}],"structuredContent":{"content":[{"type":"text","text":"echo:ping"}]}} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  @adapter-only
+  Scenario: A hook runs once per call through the own proxy tool of a server with a long name (D-CF5-12)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event      | matcher |
+      | any  | PreToolUse | *       |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user"
+    Given the user has configured the hooks' stub mcp server "a-server-that-the-user-gave-a-name-that-is-longer-than-usual" in the mcp-adapter.json file of the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "a-server-that-the-user-gave-a-name-that-is-longer-than-usual" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool                                                             | arguments                                  |
+      |       | mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad72e4703f9 | {"tool": "echo", "args": {"text": "ping"}} |
+      | Done. |                                                                  |                                            |
+    When the user prompts "call the stub"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name                                                        | tool use id  | tool input      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | mcp___mcpns__h_a_server_that_the_user_gave_a_na_22ba8ad_128e460f | {tool use 1} | {"text":"ping"} | {project dir} |                 | any       | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   @builtin-only
   Scenario: A hook on a plugin MCP tool runs on every built-in call, the tool search included (MHK-01, MHK-02)
     Given the marketplace "fixtures" is published as a dir source

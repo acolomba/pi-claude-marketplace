@@ -86,6 +86,7 @@ import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { HookRun } from "../../lib/hook-recorder.ts";
+import type { StubRequest } from "../../lib/mcp-stub-server.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
 import type {
   MainObservation,
@@ -129,6 +130,7 @@ const REAL_CHILDREN_LOG = "real-pi-subagents-children";
 const REAL_MAIN_LOG = "real-pi-subagents-main";
 const REAL_PROJECT_FILES_LOG = "real-pi-subagents-project-files";
 const REAL_REQUESTS_LOG = "real-pi-subagents-requests";
+const REAL_STUB_CALLS_LOG = "real-pi-subagents-stub-calls";
 
 // A child session as a run of real children records it in the turn.
 interface RealChildSession {
@@ -339,6 +341,7 @@ function recordRealChildren(
       [REAL_MAIN_LOG, [main]],
       [REAL_PROJECT_FILES_LOG, observed.projectFiles],
       [REAL_REQUESTS_LOG, observed.requests],
+      [REAL_STUB_CALLS_LOG, observed.stubToolCalls],
     ]),
   });
 }
@@ -703,12 +706,46 @@ When(
   },
 );
 
+// D-PO5-04: the same run with an MCP server whose argument names a secret that
+// the user saved before the install, so the server runs without an entry.
+When(
+  "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret {string}, whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, secret: string, table: DataTable) {
+    await runRealChildren(this, asyncByDefault, table, {
+      mcpArgumentSecret: { key: "token", value: secret },
+    });
+  },
+);
+
+// D-PO5-04: the same run, whose server lists a second tool, so Pi still lists a tool
+// of it when an agent takes the first one away.
+When(
+  "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server that also has the tool {string} and whose argument names the saved secret {string}, whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (
+    this: ScenarioWorld,
+    asyncByDefault: string,
+    mcpOtherTool: string,
+    secret: string,
+    table: DataTable,
+  ) {
+    await runRealChildren(this, asyncByDefault, table, {
+      mcpArgumentSecret: { key: "token", value: secret },
+      mcpOtherTool,
+    });
+  },
+);
+
 // Launches a real child of each agent of `table` and keeps the run.
 async function runRealChildren(
   world: ScenarioWorld,
   asyncByDefault: string,
   table: DataTable,
-  server: { readonly mcpAlwaysLoad?: true } = {},
+  server: Pick<
+    RealChildFixtureOptions,
+    "mcpAlwaysLoad" | "mcpArgumentSecret" | "mcpOtherTool"
+  > = {},
 ): Promise<void> {
   const observed = await runRealSubagentChild({
     ...(await realChildFixture(world)),
@@ -1025,6 +1062,24 @@ Then(
       requestTextRows(this, ({ lastToolResults }) => lastToolResults, "result"),
       table.raw(),
     );
+  },
+);
+
+// D-PO5-04: every tool call that reached the stub MCP server of the real
+// children's plugin. A table with only its header states that none did.
+Then(
+  "the stub mcp server of the real children's plugin has received these tool calls:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const calls = (this.requireTurn().logs.get(REAL_STUB_CALLS_LOG) ??
+      []) as readonly StubRequest[];
+    const rows = calls.map(({ params }) => {
+      const { name, arguments: input } = params as {
+        readonly name: string;
+        readonly arguments: unknown;
+      };
+      return [name, JSON.stringify(input)];
+    });
+    assert.deepStrictEqual([["tool", "arguments"], ...rows], table.raw());
   },
 );
 

@@ -18,14 +18,23 @@ import {
   registerBackgroundAgentStarts,
 } from "./edge/agent-model.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
-import { registerCommandTool } from "./edge/command-tool.ts";
+import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
+import { registerSecretResults } from "./edge/secret-results.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
-import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
+import {
+  attachWithReadFill,
+  defaultSkillReadPorts,
+  registerSkillReadFill,
+  skillReadFillPorts,
+} from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
+import { invokeStagedCommand } from "./orchestrators/command-invocation.ts";
+import { createContentStartDependencies } from "./orchestrators/content-fill.ts";
+import { createContentOptions } from "./orchestrators/content-options.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   isForkChild,
@@ -45,13 +54,15 @@ import {
   runWithGitAbortSignal,
 } from "./orchestrators/marketplace/shared.ts";
 import { updateMarketplace } from "./orchestrators/marketplace/update.ts";
-import { agentGrantsStep } from "./orchestrators/mcp/agent-grants-step.ts";
+import { agentGrantsAfterLoad, agentGrantsStep } from "./orchestrators/mcp/agent-grants-step.ts";
 import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
 } from "./orchestrators/mcp/builtin-registration-step.ts";
 import { recordedMcpServerNames } from "./orchestrators/mcp/recorded-servers.ts";
+import { createRuntimeServers } from "./orchestrators/mcp/runtime-servers.ts";
 import { createMcpSessionMaterializer } from "./orchestrators/mcp/session-materialize.ts";
+import { createOptionSync } from "./orchestrators/option-sync.ts";
 import { watchHookNames } from "./orchestrators/plugin/hook-names.ts";
 import { createUpdateOperations } from "./orchestrators/plugin/operations.ts";
 import { composePackageInstallAbortScope } from "./orchestrators/plugin/package-install.ts";
@@ -64,14 +75,14 @@ import {
   reportApplyPasses,
 } from "./orchestrators/reconcile/apply.ts";
 import { createLoadReconcile } from "./orchestrators/reconcile/load.ts";
-import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/option-withhold.ts";
 import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
 import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { agentStart } from "./orchestrators/run-settings/start-limits.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
-import { scopeRootsProbe } from "./orchestrators/scope-roots.ts";
+import { projectScopeLoads, scopeRootsProbe } from "./orchestrators/scope-roots.ts";
+import { createSecretValues } from "./orchestrators/secret-values.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createSkillHookSession, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
 import { invokeBridgedSkill } from "./orchestrators/skill-invocation.ts";
@@ -80,6 +91,8 @@ import {
   createTypedRefusalResolver,
 } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
+import { readSavedOptions } from "./persistence/saved-options.ts";
+import { loadSecretsFile } from "./persistence/secrets-io.ts";
 import { loadState } from "./persistence/state-io.ts";
 import { workflowDirsRelation } from "./persistence/workflow-dirs.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
@@ -100,8 +113,10 @@ import { openNotificationRun, requireNotificationMode } from "./shared/notificat
 import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
+import type { MainSession, SkillReadFillPorts } from "./edge/skill-read.ts";
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
+import type { AgentGrantsNotice } from "./orchestrators/mcp/agent-grants-step.ts";
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
 import type { DirectoryRelation } from "./platform/directory-identity.ts";
 import type {
@@ -113,8 +128,14 @@ import type {
 import type { ChildHooksOffer, OfferedReports } from "./shared/child-hooks-slot.ts";
 
 // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
-// the one reader of its stored servers.
-const HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames };
+// the one reader of its stored servers. D-PO1-03: it takes the option values
+// that the user saved from their one reader.
+const HOOKS_HYDRATION = {
+  loadState,
+  readHooksJson,
+  readMcpServerNames: recordedMcpServerNames,
+  readSavedOptions,
+};
 
 /** D-FCH-01, D-FCH-02: one load's offer of its hooks to the children that run in Pi's process. */
 interface ChildHooksOffering {
@@ -135,21 +156,24 @@ interface ChildHooksOffering {
 /**
  * D-FCH-01, D-FCH-02: puts this load's hooks bridge where a child in Pi's
  * process finds it, and names the entry that finds it to pi-subagents.
- * `hooked` gives the keys of the plugins whose hooks this load holds.
+ * `held` gives the hooks that this load holds, with their option values.
+ * D-PO2-01: the offer also carries `readFill`, so a skill that such a child
+ * reads shows its variables and option values.
  */
 function createChildHooksOffering(
   pi: ExtensionAPI,
-  hooked: () => Iterable<string>,
+  held: Parameters<typeof createChildHooks>[0]["held"],
+  readFill: SkillReadFillPorts,
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
     id: "pi-claude-marketplace",
     path: fileURLToPath(new URL("./child-hooks.ts", import.meta.url)),
   });
-  let session: { readonly pi: ExtensionAPI; readonly ctx: ExtensionContext } | undefined;
+  let session: MainSession | undefined;
   let withdrawn = false;
 
   // A context throws once Pi replaced or disposed of its session.
-  function host(): typeof session {
+  function host(): MainSession | undefined {
     try {
       session?.ctx.sessionManager.getSessionId();
       return session;
@@ -166,11 +190,16 @@ function createChildHooksOffering(
     hydration: HOOKS_HYDRATION,
     host,
     expected: entry.registered,
-    hooked,
+    held,
     readLaunch: readForkLaunch,
     isFork: isForkChild,
   });
-  const own: ChildHooksOffer = { ...children, isOpen: stands };
+  // The slot tells the loads apart by `attach`, so it is one function per load.
+  const own: ChildHooksOffer = {
+    attach: attachWithReadFill(children.attach, host, readFill),
+    reports: children.reports,
+    isOpen: stands,
+  };
   const offered = offeredReports();
 
   // Pi loads the extension again for each session, so a late offer of an
@@ -248,7 +277,7 @@ function applyMcpAdapterEnvFrom(readCwd: () => string): void {
 }
 
 /**
- * D-PG10-23: runs one apply of the plugin option variables. A throw is
+ * D-PG10-23 / D-PO2-01: runs one apply of the plugin option values. A throw is
  * debug-logged and never escapes (NFR-2).
  */
 async function applyOptionVariablesWith(apply: () => Promise<void>): Promise<void> {
@@ -312,13 +341,20 @@ export default async function claudeMarketplaceExtension(
   // own `session_start`, so the values must exist before this extension's
   // handlers run.
   applyMcpAdapterEnvFrom(() => process.cwd());
-  // D-PG10-23: the user scope's option variables are set here, awaited, for
-  // the same reason. The project scope waits for the load's trust answer.
-  const optionVariables = createPluginOptionVariables({ loadState, env: process.env });
-  await applyOptionVariablesWith(optionVariables.applyUserScope);
-  // D-PG10-25: and for the same reason, a user-scope server that names an
-  // option of a record whose options do not parse is held back here.
-  await withholdUserOptionServersAtStartup(process.cwd(), process.env);
+  // D-PG10-23 / D-PO1-06: the user scope's option variables are set here,
+  // awaited, for the same reason, and its held-back servers follow the option
+  // values. The project scope waits for the trust answer of `session_start`.
+  const optionVariables = createPluginOptionVariables({
+    loadState,
+    readSavedOptions,
+    env: process.env,
+  });
+  const optionSync = createOptionSync({ variables: optionVariables, env: process.env });
+  await optionSync.atExtensionStart(process.cwd());
+  // D-PO2-01: one holder of the option values that content uses per extension
+  // load. Creating it reads nothing.
+  const contentOptions = createContentOptions({ loadState, readSavedOptions });
+  const contentStart = createContentStartDependencies(contentOptions.optionsOf);
   // D-RG5-07: a pi-subagents background child reads the tool limits of the
   // run that started it once, here, and only a child reads them, so a `pi`
   // that a Bash command starts ignores the variable. D-RG6-04: a fork's child
@@ -343,7 +379,9 @@ export default async function claudeMarketplaceExtension(
   const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
   // D-FCH-01, D-FCH-02: a background child offers nothing, because each child
   // has a Pi of its own there.
-  const childHooks = child ? undefined : createChildHooksOffering(pi, hookedPlugins);
+  const childHooks = child
+    ? undefined
+    : createChildHooksOffering(pi, heldHooks, skillReadFillPorts(contentStart));
   const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
@@ -354,8 +392,8 @@ export default async function claudeMarketplaceExtension(
   });
 
   // The offer is made before the runtime, and a child asks only later.
-  function hookedPlugins(): Iterable<string> {
-    return hooksRuntime.parsedConfigEntries().keys();
+  function heldHooks(): ReturnType<typeof hooksRuntime.parsedConfigEntries> {
+    return hooksRuntime.parsedConfigEntries();
   }
 
   const hooksRouting = createHooksRouting(hooksRuntime, { readHooksJson });
@@ -409,11 +447,31 @@ export default async function claudeMarketplaceExtension(
   // extension and stops at its `handled`: a refused line reaches no run
   // setting, hook, alias, command, or model call.
   registerTypedRefusal(pi, createTypedRefusalResolver(pi, pluginNames));
+  // D-PO5-04: the one live set of the keys of the MCP servers that this session
+  // registered with pi-mcp-adapter in memory. `runtimeServers` fills it, and the
+  // tool limits and the hooks bridge read it. No two keys of the set may have
+  // the same namespace in Pi (`adapterProxyName`).
+  const memoryServers = new Set<string>();
+  const runtimeServers = createRuntimeServers({ keys: memoryServers, env: process.env });
   // FMRUN-02: one judge of the run's tool limits per extension load. Creating
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
-  const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
+  const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits, {
+    memoryServers,
+  });
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
+  // D-PO5-06: Pi runs the handlers of an event in the order of their
+  // registration, and a PostToolUse hook must get the result of an MCP tool
+  // without the user's secrets. So this handler registers before the hooks bridge.
+  const secretValues = createSecretValues({
+    loadState,
+    readSavedOptions,
+    loadSecretsFile,
+    projectScopeLoads,
+    env: process.env,
+  });
+  registerSecretResults(pi, secretValues);
+
   // D-CPL4-04, D-CPL-08: the hooks see a call that starts agents as the model
   // wrote it, so one part of its handlers comes before the bridge and one after
   // the hooks and the tool limits. A background child shows no warning, because
@@ -452,12 +510,21 @@ export default async function claudeMarketplaceExtension(
     { loadState },
     { hooksRouting, completionCache },
   );
-  // D-MB-10: the MCP session steps that `session_start` runs, the built-in
-  // registration first and the agent grants second. Building it reads nothing
-  // from Pi (MSEL-01).
+  // D-PO5-04: what both runs of the agent grants step ask beside their input.
+  const agentGrantsOptions = {
+    env: process.env,
+    memoryServersOf: runtimeServers.memoryServersOf,
+  };
+  // What the run at `session_start` tells the user, until the load shows it.
+  const agentGrantsNotices: AgentGrantsNotice[] = [];
+  // D-MB-10: the MCP session steps that `session_start` runs, in this order.
+  // Building it reads nothing from Pi (MSEL-01).
   const materializeMcpSession = createMcpSessionMaterializer({
     builtinRegistrationStep,
-    agentGrantsStep: (input) => agentGrantsStep(input, process.env),
+    runtimeRegistrationStep: runtimeServers.atSessionStart,
+    agentGrantsStep: async (input) => {
+      agentGrantsNotices.push(...(await agentGrantsStep(input, agentGrantsOptions)));
+    },
   });
 
   // DISP-01 / DISP-02 / D-59-02 / D-59-03: register the hooks bridge at
@@ -492,6 +559,7 @@ export default async function claudeMarketplaceExtension(
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),
     isBackgroundRun: subagentBus.isBackgroundRun,
     ownModelSwitches,
+    memoryServers,
     ...(child
       ? {}
       : {
@@ -554,7 +622,7 @@ export default async function claudeMarketplaceExtension(
     // MCP servers to the hooks in this session. NFR-2: a failure here skips
     // only this stage.
     try {
-      await hooksHydration.refreshMcpServers(event.cwd, projectLoads);
+      await hooksHydration.refreshMcpServers(event.cwd, projectLoads, scopeRoots);
     } catch (err) {
       hookDebugLog(`MCP server refresh skipped: ${errorMessage(err)}`, "hydrate");
     }
@@ -583,9 +651,34 @@ export default async function claudeMarketplaceExtension(
     }
 
     // D-PG10-23: the project scope's option variables follow the load's trust
-    // answer and its scope-roots relation (ISO-04); the constant above is the
-    // only trust read.
-    await applyOptionVariablesWith(() => optionVariables.applyForLoad(event.cwd, projectLoads));
+    // answer and its scope-roots relation (ISO-04), read above.
+    // D-PO2-01: skills and commands use the values of this load.
+    await applyOptionVariablesWith(async () => {
+      const { cwd } = event;
+      await optionVariables.applyForLoad(cwd, projectLoads);
+      await contentOptions.load(cwd, projectLoads);
+    });
+
+    // D-PO5-03: the servers in pi-mcp-adapter's memory follow the records the
+    // load left, and each one connects, so its tools are there in the first
+    // turn. It comes before the late hooks, whose MCP tool hooks can call such
+    // a server. NFR-2: a failure here skips only this stage.
+    try {
+      await runtimeServers.afterLoad({ pi, ctx, snapshot: run });
+    } catch (err) {
+      hookDebugLog(
+        `MCP registration in memory after the load skipped: ${errorMessage(err)}`,
+        "mcp",
+      );
+    }
+
+    // D-PO5-04: the load can take the entry of a server away after the agent
+    // files were brought in line at `session_start`, so they follow once more,
+    // before the first agent can start. It catches its own failures (NFR-2).
+    await agentGrantsAfterLoad(
+      { pi, ctx, snapshot: run },
+      { ...agentGrantsOptions, earlier: agentGrantsNotices.splice(0) },
+    );
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
@@ -647,6 +740,15 @@ export default async function claudeMarketplaceExtension(
     },
   );
 
+  // D-PO1-06 / NFR-2: reading the context can throw, and the step cannot.
+  async function syncOptionsAt(ctx: ExtensionContext): Promise<void> {
+    try {
+      await optionSync.atSessionPoint(ctx.cwd, ctx.isProjectTrusted());
+    } catch (err) {
+      hookDebugLog(`plugin options sync skipped: ${errorMessage(err)}`, "mcp");
+    }
+  }
+
   // AVAR-01: refresh pi-mcp-adapter's variables from the session's cwd first,
   // outside the session id's try, so a session id failure cannot skip them.
   //
@@ -660,8 +762,11 @@ export default async function claudeMarketplaceExtension(
   // `ctx.sessionManager` be undefined); wrap so a throw never propagates past
   // session_start, matching the NFR-2 boundary discipline of the handlers above.
   //
+  // D-PO1-06: then the option values of both scopes are made ready, before
+  // pi-mcp-adapter reads them in its own `session_start`.
+  //
   // D-MB-10 / MSEL-01: then the MCP session steps run, the built-in
-  // registration first and the agent grants second. Pi emits `session_start`
+  // registration first and the agent grants last. Pi emits `session_start`
   // only after every extension has loaded, so this is the first point where the
   // inventory the steps read is complete; the factory itself reads none of it.
   // A mode failure skips the steps, and a session id failure does not.
@@ -673,6 +778,8 @@ export default async function claudeMarketplaceExtension(
     } catch (err) {
       hookDebugLog(`session env apply skipped: ${errorMessage(err)}`, "env");
     }
+
+    await syncOptionsAt(ctx);
 
     try {
       requireNotificationMode(ctx.mode);
@@ -689,20 +796,32 @@ export default async function claudeMarketplaceExtension(
   // nothing. `Math.random` is passed by reference, not called.
   const backgroundUpdate = createBackgroundUpdate({
     gate: backgroundGate,
-    pass: createBackgroundPass({
-      pi,
-      gate: backgroundGate,
-      completionCache,
-      beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
-      updateMarketplace,
-      installMissingDependencies,
-      runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
-    }),
+    // D-PO2-01: a plugin that the pass updated gets the option values of that moment.
+    pass: contentOptions.followAfter(
+      createBackgroundPass({
+        pi,
+        gate: backgroundGate,
+        completionCache,
+        beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
+        updateMarketplace,
+        installMissingDependencies,
+        runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
+      }),
+    ),
     env: process.env,
     random: Math.random,
   });
   pi.on("input", backgroundUpdate.onInput);
   pi.on("session_shutdown", backgroundUpdate.onShutdown);
+  // D-PO1-06: while pi-mcp-adapter loads first, only the end of a session is
+  // early enough for a value that the user edited by hand. `quit` ends the
+  // process and its variables. It comes after the background update, which gives
+  // up a scope's lock when it ends.
+  pi.on("session_shutdown", async (event, ctx) => {
+    if (event.reason !== "quit") {
+      await syncOptionsAt(ctx);
+    }
+  });
 
   registerClaudePluginCommand(
     pi,
@@ -721,14 +840,18 @@ export default async function claudeMarketplaceExtension(
       // D-PG10-11: after every command, whatever its outcome, the option
       // variables are applied again with the last load's working directory and
       // trust answer, so an install is usable before the next `/reload`.
+      // D-PO2-01: then a plugin that the command installed or changed gets the
+      // option values of that moment for its skills and commands.
       runForeground: (command) =>
-        backgroundGate.runForeground(async () => {
-          try {
-            await command();
-          } finally {
-            await applyOptionVariablesWith(optionVariables.applyAgain);
-          }
-        }),
+        backgroundGate.runForeground(
+          contentOptions.followAfter(async () => {
+            try {
+              await command();
+            } finally {
+              await applyOptionVariablesWith(optionVariables.applyAgain);
+            }
+          }),
+        ),
     },
   );
   registerClaudeMarketplaceTools(pi, completionCache);
@@ -737,7 +860,7 @@ export default async function claudeMarketplaceExtension(
     runRecord,
     forks,
     pluginNames,
-    invokeBridgedSkill,
+    (request) => invokeBridgedSkill(request, contentStart),
     randomUUID,
     skillHookStarter,
   );
@@ -747,17 +870,27 @@ export default async function claudeMarketplaceExtension(
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
   // FMRUN-04: a typed command that forks runs through the same runner.
-  registerCommandInvocation(pi, runRecord, forks);
+  registerCommandInvocation(pi, runRecord, forks, (request) =>
+    invokeStagedCommand(request, contentStart),
+  );
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
   // first, so PostToolUse hooks see the file as read. D-RG5-05: the read
   // starts the skill's run settings, and D-RG10-01 its hooks. D-RG6-01: a
   // whole read of a skill that forks waits for its child, and PostToolUse
   // hooks still see the file.
-  registerSkillReadFill(pi, runRecord, forks, pluginNames, defaultSkillReadPorts(skillHookStarter));
+  // D-PO2-01: the read shows the option values.
+  registerSkillReadFill(
+    pi,
+    runRecord,
+    forks,
+    pluginNames,
+    defaultSkillReadPorts(contentStart, skillHookStarter),
+  );
   // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
-  // call for a command that forks waits for its child.
-  registerCommandTool(pi, runRecord, forks);
+  // call for a command that forks waits for its child. D-PO2-01: its text shows
+  // the option values.
+  registerCommandTool(pi, runRecord, forks, commandToolPorts(contentStart));
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.

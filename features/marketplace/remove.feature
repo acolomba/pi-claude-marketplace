@@ -1071,3 +1071,116 @@ Feature: Marketplace remove
       | kind         | reconcile-pending-empty |
       | severity     | info                    |
       | needs reload | false                   |
+
+  Scenario: Removing a marketplace from the project scope keeps the saved options and the secrets of its plugins (D-PO-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | zebra | 1.0.0   |
+      | amber | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install zebra@tools --scope project", which did not fail
+    Given the user has run "/claude:plugin install amber@tools --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "amber@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin marketplace remove tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id          | name  | status      | reasons | scope   |
+      | tools            | project           | removed            | zebra@tools | zebra | uninstalled |         | project |
+      | tools            | project           | removed            | amber@tools | amber | uninstalled |         | project |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: Removing a marketplace from the user scope keeps the saved options and the secrets of its plugins (D-PO-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | zebra | 1.0.0   |
+      | amber | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install zebra@tools --scope user", which did not fail
+    Given the user has run "/claude:plugin install amber@tools --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "amber@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    When the user runs "/claude:plugin marketplace remove tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id          | name  | status      | reasons | scope |
+      | tools            | user              | removed            | zebra@tools | zebra | uninstalled |         | user  |
+      | tools            | user              | removed            | amber@tools | amber | uninstalled |         | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "amber@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: A plugin of a removed marketplace that the user installs again gets its saved options and its secrets (D-PO-05)
+    Given pi runs with the scripted model and saves its session
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | zebra | 1.0.0   |
+    Given the published plugin "zebra" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "zebra",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "zebra" of the marketplace "tools" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install zebra@tools --scope project", which did not fail
+    Given the user has run "/claude:plugin marketplace remove tools --scope project", which did not fail
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install zebra@tools --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                      | CLAUDE_PLUGIN_DATA                                       | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/tools/plugins/zebra | {project dir}/.pi/pi-claude-marketplace/data/tools/zebra | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |

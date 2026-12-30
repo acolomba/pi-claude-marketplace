@@ -29,6 +29,7 @@ Feature: Plugin install
       | --map-model | "install --map-model " | Accepted, but has no effect: an agent runs on the model of its file                              |
       | --partial   | "install --partial "   | Install over collisions and unsupported components (not unavailable)                             |
       | --local     | "install --local "     | Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json) |
+      | --config    | "install --config "    | Set an option of the plugin, KEY=VALUE                                                           |
 
   Scenario: An install records the options a plugin declares (D-PG10-23)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -44,9 +45,12 @@ Feature: Plugin install
       """
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind                   | cascade                                                                                   |
+      | severity               | info                                                                                      |
+      | needs reload           | true                                                                                      |
+      | unset options count    | 2                                                                                         |
+      | unset options required | 0                                                                                         |
+      | advisories             | 2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

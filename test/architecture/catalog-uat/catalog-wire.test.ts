@@ -39,6 +39,7 @@ import {
   notifyForkResult,
   notifyHookNotice,
   notifyMcpConfigNotices,
+  notifyPluginOptions,
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
@@ -146,6 +147,7 @@ const CATALOG_COMMANDS = new Map([
   ["/claude:plugin marketplace update [<name>]", "marketplace update"],
   ["/claude:plugin enable <plugin>@<marketplace>", "plugin enable"],
   ["/claude:plugin disable <plugin>@<marketplace>", "plugin disable"],
+  ["/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]", "plugin configure"],
   ["manual-recovery-anchors", "plugin disable"],
   ["planted section", "plugin"],
 ]);
@@ -177,6 +179,11 @@ const RAW_ORIGINS: Readonly<Record<RawSurface["kind"], NotificationOrigin>> = {
     kind: "command",
     commandId: "plugin autoapply",
     invocationId: "raw-autoapply-status",
+  },
+  "plugin-options": {
+    kind: "command",
+    commandId: "plugin configure",
+    invocationId: "raw-plugin-options",
   },
   diagnostic: { kind: "command", commandId: "plugin import", invocationId: "raw-diagnostic" },
   "scope-roots-shared": {
@@ -239,6 +246,27 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
     files: [
       { scope: "user", file: "claude-plugins.json" },
       { scope: "project", file: "claude-plugins.json", value: true },
+    ],
+  },
+  "plugin-options": {
+    kind: "plugin-options",
+    plugin: "demo@tools",
+    unread: [],
+    lists: [
+      {
+        scopes: ["user"],
+        options: [
+          { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+          {
+            key: "depth",
+            title: "Depth",
+            required: false,
+            sensitive: false,
+            state: "not-usable",
+            reason: "depth: It takes a number between 1 and 5.",
+          },
+        ],
+      },
     ],
   },
   diagnostic: {
@@ -350,6 +378,9 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       return;
     case "autoapply-status":
       notifyAutoapplyStatus(ctx, run, surface);
+      return;
+    case "plugin-options":
+      notifyPluginOptions(ctx, run, surface);
       return;
     case "diagnostic":
       notifyDiagnostic(ctx, run, surface.header, surface.lines);
@@ -568,6 +599,7 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "mcp-config-notices",
     "plugin-info",
     "plugin-info-cascade",
+    "plugin-options",
     "plugin-path-skipped",
     "plugin-search",
     "prune-committed-warning",
@@ -585,7 +617,7 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "usage-info",
     "workflow-folder-shared",
   ]);
-  assert.strictEqual(PRESENTED.length, 438);
+  assert.strictEqual(PRESENTED.length, 461);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -799,7 +831,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 420);
+    assert.strictEqual(new Set(emittedKeys).size, 442);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

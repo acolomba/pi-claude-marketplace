@@ -1,6 +1,6 @@
 # Agent compatibility
 
-This page compares how Claude Code and this extension run an agent of a plugin. It covers [the agent's name](#name), `model`, which says [on which model an agent runs](#model), `memory`, which lets an agent keep notes from one run to the next, two entries of `disallowedTools` that work on more than one tool, and seven settings that have no effect in Pi: `memory: local`, `maxTurns`, `isolation: worktree`, `omitClaudeMd`, `autoCompactWindow`, `experimental.cacheTtl` and `color`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
+This page compares how Claude Code and this extension run an agent of a plugin. It covers [the agent's name](#name), `model`, which says [on which model an agent runs](#model), `memory`, which lets an agent keep notes from one run to the next, the plugin options that you saved, two entries of `disallowedTools` that work on more than one tool, and seven settings that have no effect in Pi: `memory: local`, `maxTurns`, `isolation: worktree`, `omitClaudeMd`, `autoCompactWindow`, `experimental.cacheTtl` and `color`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
@@ -179,6 +179,36 @@ pi-subagents puts the project's notes into the prompt also when you do not trust
 
 An agent with `memory: user` takes its notes from one project into all the others. If such an agent worked in a repository that you do not trust, look into its folder under `agent-memory/` in Pi's agent folder afterwards.
 
+## Option values
+
+A plugin can declare options in `userConfig`, and you save a value with `/claude:plugin configure`, or with `--config` while you install the plugin. An agent shows it where its own text, or a skill in its `skills` list, holds `${user_config.KEY}` (D-PO2-01). An option with no saved value gives its default. For the rules of a value, see [Plugin options](env-vars.md#plugin-options). For what works differently in Claude Code, see [Differences from Claude Code](env-vars.md#differences-from-claude-code).
+
+The agent reads the letters that you saved. Nothing in them expands, no command in them runs, and a value that names a skill of the plugin stays as you wrote it (D-PO2-02, `features/agent/options.feature`). A sensitive option gives `[sensitive option 'KEY' not available in skill content]`. So does every option whose value stands in `claude-plugins.secrets.json`, also when the plugin does not mark it (D-PO4-04, `features/agent/options.feature`). No frontmatter field takes a value, so write the model, the tools, and the description of an agent without options (D-PO2-06).
+
+### When the file changes
+
+pi-subagents reads an agent from a file, so the value stands in that file as text. The extension writes it when you install, update, reinstall, or enable the plugin, with the values of that moment. When you save another value, run `/reload`. The extension then writes the file again before pi-subagents reads it (D-PO2-05, `features/agent/options.feature`). When another Pi process or command is changing the same scope at that moment, the load tries again at its end, a few times within a moment. If the scope is still locked then, the file keeps the old value, and the notice [`Agent not updated.`](output-catalog.md#agent-not-updated-d-po5-04) names the agent. Run `/reload` again.
+
+- If you edited the agent file yourself, your text stays, and it keeps the old value (`features/agent/options.feature`). No message tells you. To get the plugin's text with the new value, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, or `update` when the plugin has a new version. Both replace your edit.
+- If Pi does not trust the project, the files of the project's agents stay as they are.
+- If this project's `.pi` folder is also Pi's agent folder, every agent file stays as it is.
+- Release 0.24.0 wrote the default into the file, and a saved value does not reach that file. Run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data` once for each such plugin (D-PO2-08). A new session is not enough.
+
+### Values in a shared project
+
+An agent of a project-scope plugin has its file in the project, under `.pi/agents/`. The file holds your value as text, even though you saved it in your own user configuration. If you commit that file, everyone who can read the repository can read your value. No generated file holds a [secret](env-vars.md#secrets) (D-PO4-05, `features/plugin/secrets.feature`). When a value that is not a secret is private, keep the generated files under `.pi/agents/` out of a shared repository, and also `.pi/pi-claude-marketplace/agents-index.json`: it holds a hash of the text, from which someone can guess a short value.
+
+### When an option has no usable value
+
+The agent keeps `${user_config.KEY}` in its text and still runs, because nothing in Pi lets this extension stop it. There are two cases:
+
+- The option has no saved value and no default. No load warns about it. `/claude:plugin info` and `/claude:plugin configure <plugin>@<marketplace>` show it as `not set` (D-PO3-04, `features/plugin/options.feature`). See [When an option is not set](env-vars.md#when-an-option-is-not-set).
+- The saved value cannot be used. Each load shows a warning for the plugin, and `/claude:plugin info` names the option (D-PO2-07, `features/agent/options.feature`). See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
+
+Claude Code also keeps the reference of an option that is not set, but it writes a saved value that does not fit as it is. This extension keeps the reference for such a value. Reason: a project decision (D-PO1-02, D-PO2-07).
+
+A skill or a command that names a refused option does not start, and neither does one that names a `required` option with no value.
+
 ## Tools that an agent cannot use
 
 An agent's `disallowedTools` field names the tools that the agent must not get. Two entries work on more than the one tool that they name (D-RG17-08):
@@ -199,6 +229,16 @@ The commands that name [fields with no effect](#fields-that-have-no-effect) in a
 `mcp__*` works with and without a `tools` list, and under pi-mcp-adapter it also takes away the `mcp` tool, which can call any tool of any server. One kind of tool stays. pi-mcp-adapter can offer the tools of an MCP server that you configured yourself directly, and their names then have no `mcp__` by default, such as `srv_echo`. An agent with no `tools` list keeps such a tool. Not built yet (`agent.behavior.deny-every-mcp-tool`). A skill's `disallowed-tools` does not have this exception: there, `mcp__*` [refuses such a tool too](skills-commands-compatibility.md#disallowed-tools). Pi's built-in MCP has three tools for the resources of a server, such as `read_mcp_resource`. Their names do not match `mcp__*` either, and no run tried them in an agent.
 
 An agent with no `tools` list also keeps an MCP server that it denies by name, such as `mcp__srv` (AGTSERVERDENY-01). Not built yet (`agent.behavior.deny-one-mcp-server`). It keeps a single tool that it denies too, such as `mcp__srv__echo`, when the server is your own and not one of the plugin's. The generated file then holds a warning that the entry is ignored.
+
+A deny of a single tool leaves the `mcp` tool of pi-mcp-adapter. An agent with no `tools` list can call every tool of every server through it, also the denied one. Only `mcp__*` takes the `mcp` tool away.
+
+Under pi-mcp-adapter, a plugin server can lose its entry in `mcp-adapter.json` when you save a [secret](mcp-compatibility.md#servers-that-use-a-secret). Its tools then have other names. So when an agent denies a single tool of a server that names an option, the generated file excludes the tool under each name that pi-mcp-adapter can give it, together with the server's own proxy tool (D-PO5-04, `features/mcp-server/agent-grants.feature`). These limits remain:
+
+- For a tool with a long name, `excludeTools` holds a pattern on the first 55 characters of the name. The pattern can take away a second tool of the same server that starts in the same way.
+- When a server has two tools such as `get.it` and `get-it`, deny each one with the name that the server gives it. A deny of `get_it` misses both.
+- An agent that grants a whole server and denies one of its tools loses the grant while the server has no entry. The command or the load that takes the grant away says so in the notice `MCP tools of an agent left out.`
+
+See [Customizing generated agents](mcp-compatibility.md#customizing-generated-agents) for the rules of the grants.
 
 If a deny list takes away every tool of the agent's `tools` list, the install refuses the agent (AG-11). Claude Code runs such an agent with no tools. Not built yet (`agent.behavior.empty-tool-list`).
 
@@ -230,6 +270,7 @@ If you want a worktree for one run, ask the model to start the agent with `workt
 
 ## Further reading
 
+- [Claude Code plugin options](research/claude-plugin-options.md) -- the evidence for the part on option values: the runs and what was not verified.
 - [Claude Code agent memory, turns, and worktrees](research/claude-agent-memory.md) -- the evidence for this page: the runs, the tables of tools, names and values, the decisions, and what was not verified.
 - [Claude Code agent deny lists](research/claude-agent-tool-lists.md) -- the evidence for `*` and `mcp__*` in `disallowedTools`: the runs, how Pi and pi-subagents read an exclude list, and what was not verified.
 - [Claude Code subagents reference](https://code.claude.com/docs/en/sub-agents) -- the upstream reference for agent files.

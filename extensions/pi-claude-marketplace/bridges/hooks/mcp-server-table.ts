@@ -54,23 +54,25 @@ export type McpServerNamesReader = (
   plugin: string,
 ) => Promise<readonly string[]>;
 
-/** The servers of every enabled record of `locations`' scope in `state`, as `readNames` names them. */
+/**
+ * The servers of every enabled record of `marketplaces`, as `readNames` names
+ * them. The caller passes the marketplace records that belong to the store at
+ * `locations`.
+ */
 export async function mcpServerEntries(
-  state: ExtensionState,
+  marketplaces: readonly ExtensionState["marketplaces"][string][],
   locations: ScopedLocations,
   readNames: McpServerNamesReader,
 ): Promise<McpServerEntry[]> {
-  const records = Object.values(state.marketplaces)
-    .filter((marketplace) => marketplace.scope === locations.scope)
-    .flatMap((marketplace) =>
-      Object.entries(marketplace.plugins)
-        .filter(([, record]) => !isRecordedButDisabled(record))
-        .map(([plugin, record]) => ({
-          marketplace,
-          plugin,
-          prefix: componentPrefix(plugin, record),
-        })),
-    );
+  const records = marketplaces.flatMap((marketplace) =>
+    Object.entries(marketplace.plugins)
+      .filter(([, record]) => !isRecordedButDisabled(record))
+      .map(([plugin, record]) => ({
+        marketplace,
+        plugin,
+        prefix: componentPrefix(plugin, record),
+      })),
+  );
   const entries = await Promise.all(
     records.map(async ({ marketplace, plugin, prefix }) =>
       (await readNames(locations, marketplace, plugin)).flatMap(
@@ -83,13 +85,21 @@ export async function mcpServerEntries(
 
 // pi-mcp-adapter names a tool `mcp__<key>_<tool>`. A recovered full name is
 // compared in place of a cut one, and a cut inside the prefix names no server.
+// When the key of the tool's server is known, only the entry with exactly that key
+// serves the tool: a server of the user can have a name like that of a plugin's
+// server (D-PO5-04).
 function adapterServes(entry: McpServerEntry, tool: McpToolIdentity): boolean {
+  const key = tool.memoryServer ?? tool.reachedServer;
+  if (key !== undefined) {
+    return entry.adapterKey === key;
+  }
+
   return serverPrefixNames(`${MCP_TOOL_PREFIX}${entry.adapterKey}_`, tool);
 }
 
 /**
  * The server of `tool`: by its registered name under Pi's built-in MCP, else
- * by pi-mcp-adapter's key prefix. Nothing when no entry names it, or when two
+ * by its key in pi-mcp-adapter. Nothing when no entry names it, or when two
  * entries that name it are different servers.
  */
 export function findMcpServer(

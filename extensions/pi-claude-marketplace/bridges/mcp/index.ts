@@ -17,9 +17,11 @@ export {
   rollbackMcpReplacement,
 } from "./stage.ts";
 export { unstageMcpServers } from "./unstage.ts";
+export { memoryServerKeys } from "./memory-route.ts";
+export { optionBlockedNotice } from "./option-blocked-notice.ts";
 export { syncWithheldOptionServers } from "./option-withhold.ts";
-export type { RecordedOptionsReading } from "./option-withhold.ts";
-export { readBuiltinServerDescription } from "./builtin-description.ts";
+export type { OwnerServerFacts } from "./option-withhold.ts";
+export { readServerDescription } from "./builtin-description.ts";
 export { builtinServerConfig } from "./builtin-entry.ts";
 export { readMcpJsonServerNamespaces } from "./builtin-overrides.ts";
 export { syncBuiltinRegistrations } from "./builtin-registration.ts";

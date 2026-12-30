@@ -5,7 +5,8 @@
  * connection and of a refused `mcp-adapter.json` write, the `{git output}`
  * token that stands for git's own output, and the `{newer schema version}`
  * token of a `found` field and of the generation a warning or refusal text
- * names.
+ * names. Pins too that a config text has its folder tokens expanded and its
+ * references kept.
  */
 
 import assert from "node:assert/strict";
@@ -13,6 +14,7 @@ import { test } from "node:test";
 
 import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
+  expandFolders,
   MCP_ADAPTER_WRITE_ERROR_TOKEN,
   projectGitOutputLines,
   projectTokens,
@@ -219,4 +221,18 @@ test("reads git's output at the end of a notice line as the git output token", (
 
   // assert
   assert.strictEqual(projected, "  cause: Failed. -> git printed: {git output}\nnext line");
+});
+
+test("D-PO-06: expands the folder tokens of a config text and keeps every other brace", () => {
+  // arrange
+  const text = '{"demo@{home}/m": "{project dir} {agent dir} {git host} ${CLAUDE_PLUGIN_ROOT}"}';
+
+  // act
+  const expanded = expandFolders(text, runTokens());
+
+  // assert
+  assert.strictEqual(
+    expanded,
+    '{"demo@/sandbox/home/m": "/sandbox/project /sandbox/agent {git host} ${CLAUDE_PLUGIN_ROOT}"}',
+  );
 });

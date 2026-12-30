@@ -23,6 +23,7 @@ import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
+import { takeConfigPairs, type InstallPairs } from "./option-pairs.ts";
 import { parseInstallOrUpdateArgs, parsePluginRef } from "./shared.ts";
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
@@ -30,12 +31,31 @@ import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
-  "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]";
+  "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]";
 
 // The pass-through flags (D-65-05) derive from the catalog's install parse-set,
 // and `parseInstallOrUpdateArgs` consumes them; `--local` is consumed by
 // extractLocalFlag itself.
 const PASS_THROUGH_FLAGS = passThroughFlagNames("install");
+
+/**
+ * The member of the install that saves its option values (D-PO3-03), or no
+ * member for a line that gives none. Pi's trust answer is read for a save only.
+ */
+function optionValuesMember(
+  taken: InstallPairs,
+  ctx: Pick<Parameters<SubcommandHandler>[1], "isProjectTrusted">,
+): Pick<Parameters<ReturnType<typeof createInstallOperation>>[0], "optionValues"> {
+  return taken.kind === "read" && taken.pairs.length + taken.faults.length > 0
+    ? {
+        optionValues: {
+          pairs: taken.pairs,
+          faults: taken.faults,
+          projectTrusted: ctx.isProjectTrusted(),
+        },
+      }
+    : {};
+}
 
 /**
  * Factory: returns the async handler. The install renders from the router's
@@ -47,11 +67,22 @@ export function makeInstallHandler(
   completionCache: CompletionCache,
 ): SubcommandHandler {
   const installPlugin = createInstallOperation(hooksRouting, completionCache);
-  // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --partial argument prologue on purpose, so each handler reads top to bottom
   return async (args, ctx, run): Promise<void> => {
-    // Shared scanner; see edge/handlers/shared.ts. It passes the catalog-derived
-    // pass-through flags on verbatim, and the parse below consumes them.
-    const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, PASS_THROUGH_FLAGS);
+    // The pairs leave the line first, so no later step reads a typed value.
+    const taken = takeConfigPairs(args);
+    if (taken.kind === "refused") {
+      notifyUsageError(ctx, run, { message: taken.message, usage: USAGE });
+      return;
+    }
+
+    // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
+    // pass-through flags are downstream-consumed; pass through verbatim.
+    const localFlag = extractLocalFlag(
+      // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --partial argument prologue on purpose, so each handler reads top to bottom
+      taken.kind === "read" ? taken.residualArgs : args,
+      { ctx, run, usage: USAGE },
+      PASS_THROUGH_FLAGS,
+    );
     if (localFlag === undefined) {
       return;
     }
@@ -96,6 +127,7 @@ export function makeInstallHandler(
       applyDefaultEnabled: true,
       ...(partial && { partial: true }),
       ...(localFlag.local && { local: true }),
+      ...optionValuesMember(taken, ctx),
     });
   };
 }

@@ -9,7 +9,7 @@ import { PassThrough } from "node:stream";
 import { test, type TestContext } from "node:test";
 import { setImmediate as nextTurn } from "node:timers/promises";
 
-import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { createEventBus, SessionManager } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 import {
@@ -71,6 +71,7 @@ import type { SpawnDeps } from "../../../extensions/pi-claude-marketplace/bridge
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type {
   HooksBridge,
+  HooksHydration,
   HooksHydrationDeps,
   TypedExpansionResolver,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
@@ -88,6 +89,8 @@ import type {
   HooksConfig,
   ParsedMatcher,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
@@ -237,6 +240,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     });
     const userHooksPath = path.join(userLocations.hooksDir, "user-hooks", "hooks.json");
     const projectHooksPath = path.join(projectLocations.hooksDir, "project-hooks", "hooks.json");
@@ -1053,6 +1057,11 @@ function readStoredServerNames(
   return Promise.resolve(stored.map(({ name }) => name));
 }
 
+/** D-PO1-03: a reader of a store in which the user saved no option value. */
+function readNoSavedOptions(): Promise<SavedOptions> {
+  return Promise.resolve({ of: () => ({ kind: "none" }) });
+}
+
 /** An empty-state reader, so registration hydrates without touching disk state. */
 const EMPTY_STATE_READER: HooksHydrationDeps = {
   loadState(): Promise<ExtensionState> {
@@ -1060,6 +1069,7 @@ const EMPTY_STATE_READER: HooksHydrationDeps = {
   },
   readHooksJson,
   readMcpServerNames: readStoredServerNames,
+  readSavedOptions: readNoSavedOptions,
 };
 
 for (const mode of ["tui", "print", "json", "rpc"]) {
@@ -3351,7 +3361,6 @@ function skillStart(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
     pluginId: "alpha",
     skill: "review",
     resolvedSource: asAbsolutePluginRoot("/router/user/alpha"),
-    options: resolveOptions(undefined),
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
     },
@@ -3393,6 +3402,7 @@ test("a session selects one plugin for every event and keeps both plugins and th
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor: () => Promise.resolve({ kind: "noop" }),
@@ -4093,6 +4103,7 @@ test(
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).hydrateProjectScopeForCwd(root, true);
     createHooksRouting(runtime, { readHooksJson }).rebuildRoutingTables();
     const cache = Array.from(runtime.parsedConfigEntries().values()).map((entry) => ({
@@ -4148,6 +4159,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     };
     const config = makeConfig([{ event: "PreToolUse", handlers: 1, prefix: "cached" }]);
     const runtime = createHooksRuntime();
@@ -4240,6 +4252,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     };
     const previousDebug = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
     process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
@@ -4304,6 +4317,7 @@ for (const relation of [
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     });
 
     // act
@@ -4334,6 +4348,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   };
   const runtime = createHooksRuntime();
   const hooksHydration = createHooksHydration(runtime, hydrationReader);
@@ -4440,6 +4455,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     };
     const runtime = createHooksRuntime();
     const hydration = createHooksHydration(runtime, reader);
@@ -4484,6 +4500,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     };
     const runtime = createHooksRuntime();
     const hydration = createHooksHydration(runtime, reader);
@@ -4542,6 +4559,7 @@ test("runtime hydration stops before mirroring when registration advances its ge
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   };
   const runtime = createHooksRuntime();
   const hydration = createHooksHydration(runtime, reader);
@@ -4583,6 +4601,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     };
     const runtime = createHooksRuntime();
     const hydration = createHooksHydration(runtime, reader);
@@ -4621,6 +4640,7 @@ test("project hydration parses a plugin's hooks.json into the parsed-config cach
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   };
   const runtime = createHooksRuntime();
 
@@ -4676,6 +4696,7 @@ test("D-PG10-23 project hydration caches the options its record holds", async (t
       ),
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).hydrateProjectScopeForCwd(fixture.projectRoot, true);
 
   // assert
@@ -4697,8 +4718,133 @@ function fixtureStateReader(fixture: ProjectHookFixture): HooksHydrationDeps {
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   };
 }
+
+/** A hydration reader that saves the text "slow" as the option `mode` of `pluginId`. */
+function savedModeReader(
+  fixture: ProjectHookFixture,
+  pluginId: string,
+  readLocations: ScopedLocations[],
+): HooksHydrationDeps {
+  return {
+    ...fixtureStateReader(fixture),
+    readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
+      readLocations.push(user);
+      return Promise.resolve({
+        of: ({ id }) =>
+          id === pluginId
+            ? { kind: "values", values: new Map([["mode", "slow"]]) }
+            : { kind: "none" },
+      });
+    },
+  };
+}
+
+/** The fixture with `userConfig` stored on its one plugin. */
+function withStoredUserConfig(
+  fixture: ProjectHookFixture,
+  userConfig: StoredPlugin["userConfig"],
+): ProjectHookFixture {
+  return {
+    ...fixture,
+    state: makeScopeState({
+      scope: "project",
+      cwd: fixture.projectRoot,
+      plugins: {
+        owner: {
+          ...makeStoredPlugin({
+            root: path.join(fixture.root, "plugins", "owner"),
+            hooks: ["owner-hooks"],
+            hookEntries: [hookEntry("PreToolUse")],
+          }),
+          userConfig,
+        },
+      },
+    }),
+  };
+}
+
+const MODE_USER_CONFIG = {
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+} as const;
+
+for (const { title, hydrate } of [
+  {
+    title: "project hydration",
+    hydrate: (hydration: HooksHydration, fixture: ProjectHookFixture): Promise<unknown> =>
+      hydration.hydrateProjectScopeForCwd(fixture.projectRoot, true),
+  },
+  {
+    title: "factory hydration",
+    hydrate: (hydration: HooksHydration, fixture: ProjectHookFixture): Promise<unknown> =>
+      hydration.registerHooksBridge(makeRecordingPi().pi, { cwd: fixture.projectRoot }),
+  },
+]) {
+  test(`D-PO1-01: ${title} gives a project's plugin the values that one read of the user scope holds`, async (t) => {
+    // arrange
+    const fixture = withStoredUserConfig(
+      await makeProjectHookFixture(t, "saved-options", "PreToolUse"),
+      MODE_USER_CONFIG,
+    );
+    const runtime = createHooksRuntime();
+    const readLocations: ScopedLocations[] = [];
+    const reader = savedModeReader(fixture, "owner@catalog", readLocations);
+
+    // act
+    await hydrate(createHooksHydration(runtime, reader), fixture);
+
+    // assert
+    assert.deepStrictEqual(
+      Array.from(runtime.parsedConfigEntries().values(), (entry) => entry.options.values),
+      [new Map([["mode", "slow"]])],
+    );
+    assert.deepStrictEqual(
+      readLocations.map(({ scope, baseConfigJsonPath }) => ({ scope, baseConfigJsonPath })),
+      [
+        {
+          scope: "user",
+          baseConfigJsonPath: locationsFor("user", fixture.projectRoot).baseConfigJsonPath,
+        },
+      ],
+    );
+  });
+}
+
+test("D-LOC-01: project hydration reads no saved option for a project Pi does not trust", async (t) => {
+  // arrange
+  const fixture = await makeProjectHookFixture(t, "untrusted-saved-options", "PreToolUse");
+  const runtime = createHooksRuntime();
+  const readLocations: ScopedLocations[] = [];
+  const reader = savedModeReader(fixture, "owner@catalog", readLocations);
+
+  // act
+  await createHooksHydration(runtime, reader).hydrateProjectScopeForCwd(fixture.projectRoot, false);
+
+  // assert
+  assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
+  assert.deepStrictEqual(readLocations, []);
+});
+
+test("D-PG10-25: project hydration gives a record whose options do not parse no saved value", async (t) => {
+  // arrange
+  const fixture = withStoredUserConfig(
+    await makeProjectHookFixture(t, "unparsed-saved-options", "PreToolUse"),
+    "mode=fast",
+  );
+  const runtime = createHooksRuntime();
+  const reader = savedModeReader(fixture, "owner@catalog", []);
+
+  // act
+  await createHooksHydration(runtime, reader).hydrateProjectScopeForCwd(fixture.projectRoot, true);
+
+  // assert
+  assert.deepStrictEqual(
+    Array.from(runtime.parsedConfigEntries().values(), (entry) => entry.options),
+    [{ ...resolveOptions({}), unreadable: true }],
+  );
+});
 
 test("D-LOC-01 project hydration caches nothing in a project Pi does not trust", async (t) => {
   // arrange
@@ -4773,6 +4919,7 @@ test("D-LOC-01 readAndCachePluginHooks caches a project config once the hydrate 
     loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).hydrateProjectScopeForCwd(fixture.projectRoot, true);
 
   // act
@@ -4829,6 +4976,7 @@ test("project hydration stops before parsing a plugin's hooks.json read under a 
       );
     },
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
     readHooksJson(hooksJsonPath: string): Promise<string> {
       if (hooksJsonPath === fixture.hookPath) {
         runtime.advanceGeneration();
@@ -4848,6 +4996,57 @@ test("project hydration stops before parsing a plugin's hooks.json read under a 
   assert.strictEqual(runtime.currentGeneration(), 1);
   assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
   assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
+});
+
+test("D-PO1-03: project hydration reads no record when the read of the saved options advances the generation", async (t) => {
+  // arrange
+  const fixture = await makeProjectHookFixture(t, "stale-after-options-read", "PreToolUse");
+  const runtime = createHooksRuntime();
+  const readRoots: string[] = [];
+  const reader: HooksHydrationDeps = {
+    ...fixtureStateReader(fixture),
+    loadState(extensionRoot: string): Promise<ExtensionState> {
+      readRoots.push(extensionRoot);
+      return Promise.resolve(fixture.state);
+    },
+    readSavedOptions(): Promise<SavedOptions> {
+      runtime.advanceGeneration();
+      return readNoSavedOptions();
+    },
+  };
+
+  // act
+  await createHooksHydration(runtime, reader).hydrateProjectScopeForCwd(fixture.projectRoot, true);
+
+  // assert
+  assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
+  assert.deepStrictEqual(readRoots, []);
+});
+
+test("D-PO1-03: factory hydration reads no record when the read of the saved options advances the generation", async (t) => {
+  // arrange
+  const fixture = await makeProjectHookFixture(t, "stale-factory-options-read", "PreToolUse");
+  const runtime = createHooksRuntime();
+  const readRoots: string[] = [];
+  const reader: HooksHydrationDeps = {
+    ...fixtureStateReader(fixture),
+    loadState(extensionRoot: string): Promise<ExtensionState> {
+      readRoots.push(extensionRoot);
+      return Promise.resolve(fixture.state);
+    },
+    readSavedOptions(): Promise<SavedOptions> {
+      runtime.advanceGeneration();
+      return readNoSavedOptions();
+    },
+  };
+  const { pi } = makeRecordingPi();
+
+  // act
+  await createHooksHydration(runtime, reader).registerHooksBridge(pi, { cwd: fixture.projectRoot });
+
+  // assert
+  assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
+  assert.deepStrictEqual(readRoots, []);
 });
 
 test("D-PG6-07: project hydration names no server when the server read advances the generation", async (t) => {
@@ -4888,6 +5087,7 @@ test(
       },
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     };
     const runtime = createHooksRuntime();
     let advanceOnTheSessionStartRead = false;
@@ -4939,6 +5139,7 @@ test("separate runtimes keep their current callbacks live and route through thei
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   };
   const firstRuntime = createHooksRuntime();
   const secondRuntime = createHooksRuntime();
@@ -5030,6 +5231,7 @@ function makeInventoryPi(commands: readonly SlashCommandInfo[]): {
   const recording = makeRecordingPi();
   const reads = { getAllTools: 0, getCommands: 0 };
   const pi = Object.assign(recording.pi, {
+    events: createEventBus(),
     getAllTools(): ToolInfo[] {
       reads.getAllTools += 1;
       return [];
@@ -5145,6 +5347,154 @@ test("a new bridge load reads the proxy rule again and its stale handlers read n
   assert.deepStrictEqual(readsAfterStale, { getAllTools: 3, getCommands: 1 });
   assert.deepStrictEqual(reads, { getAllTools: 6, getCommands: 2 });
 });
+
+test("D-PO5-04: a hook of a registration with keys in memory sees Claude's name of a tool of such a server", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-memory-server-");
+  const cwd = path.join(root, "project");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeInventoryPi([adapterCommand()]);
+  const toolNames: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    memoryServers: new Set(["plugin_my-demo_srv_"]),
+    executor: (_entry, event) => {
+      toolNames.push((event as ToolCallEvent | ToolResultEvent).toolName);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  setMatchAllToolBuckets(runtime, cwd);
+  const toolName = "mcp__plugin_my_demo_srv___get_it";
+  const context = makeContext(cwd, root);
+
+  // act
+  await registeredHandler(registrations, "tool_call")({ ...PROXY_TOOL_CALL, toolName }, context);
+  await registeredHandler(registrations, "tool_result")(
+    { ...PROXY_TOOL_RESULT, toolName },
+    context,
+  );
+
+  // assert
+  assert.deepStrictEqual(toolNames, [
+    "mcp__plugin_my-demo_srv__get_it",
+    "mcp__plugin_my-demo_srv__get_it",
+  ]);
+});
+
+// Asks for approval of a call of the tool get-it, as pi-mcp-adapter does, and
+// gives the decision.
+function askForApproval(pi: ExtensionAPI): Promise<unknown> {
+  let answer: () => unknown = () => "unclaimed";
+  pi.events.emit("pi-mcp-adapter:tool-approval-request", {
+    requestId: "request-1",
+    serverName: "plugin_my-demo_srv_",
+    originalToolName: "get-it",
+    args: {},
+    origin: "direct",
+    claim: (handler: () => unknown) => {
+      answer = handler;
+      return true;
+    },
+  });
+  return Promise.resolve(answer());
+}
+
+for (const { title, memoryServers, opening, expected } of [
+  {
+    title: "a call of a server in memory runs the hooks just before the server gets it",
+    memoryServers: new Set(["plugin_my-demo_srv_"]),
+    opening: "tool_call",
+    expected: {
+      decision: "deny",
+      reason: "PreToolUse:mcp__plugin_my-demo_srv__get-it hook error: not here",
+    },
+  },
+  {
+    title: "a call before the session gave a context runs none",
+    memoryServers: new Set(["plugin_my-demo_srv_"]),
+    opening: "turn_start",
+    expected: "unclaimed",
+  },
+  {
+    title: "a registration without keys in memory checks no call",
+    memoryServers: undefined,
+    opening: "tool_call",
+    expected: "unclaimed",
+  },
+]) {
+  test(`D-PO5-04: ${title}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-reached-tool-");
+    const cwd = path.join(root, "project");
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeInventoryPi([adapterCommand()]);
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd,
+      ...(memoryServers !== undefined && { memoryServers }),
+      executor: () => Promise.resolve({ kind: "block", reason: "not here" }),
+    });
+    setMatchAllToolBuckets(runtime, cwd);
+    await registeredHandler(registrations, opening)(
+      { ...PROXY_TOOL_CALL, toolName: "bash" },
+      makeContext(cwd, root),
+    );
+
+    // act
+    const decision = await askForApproval(pi);
+
+    // assert
+    assert.deepStrictEqual(decision, expected);
+  });
+}
+
+for (const { title, opening, notices } of [
+  {
+    title: "the user reads that a hook did not run for a call that another extension answered",
+    opening: "tool_call",
+    notices: [
+      'A PreToolUse hook did not run for a call to the MCP server "plugin_my-demo_srv_", because another Pi extension answered or locked the approval request of pi-mcp-adapter. The hook did not stop the call. Remove that extension, or load it after pi-claude-marketplace, then run /reload.',
+      "pi-mcp-adapter announced an MCP call in a form that pi-claude-marketplace cannot read, so a PreToolUse hook for MCP tools may not have run for it. The call was not stopped. Update pi-claude-marketplace and pi-mcp-adapter, then run /reload.",
+    ],
+  },
+  {
+    title: "the user reads nothing about a call before the session gave a context",
+    opening: "turn_start",
+    notices: [],
+  },
+]) {
+  test(`D-PO5-04: ${title}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-unchecked-call-");
+    const cwd = path.join(root, "project");
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeInventoryPi([adapterCommand()]);
+    await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd,
+      memoryServers: new Set(["plugin_my-demo_srv_"]),
+      executor: () => Promise.resolve({ kind: "noop" }),
+    });
+    setMatchAllToolBuckets(runtime, cwd);
+    const shown: string[] = [];
+    await registeredHandler(registrations, opening)(
+      { ...PROXY_TOOL_CALL, toolName: "bash" },
+      makeContext(cwd, root, true, shown),
+    );
+
+    // act
+    pi.events.emit("pi-mcp-adapter:tool-approval-request", {
+      requestId: "request-1",
+      serverName: "plugin_my-demo_srv_",
+      originalToolName: "get-it",
+      args: {},
+      origin: "direct",
+      claim: () => false,
+    });
+    pi.events.emit("pi-mcp-adapter:tool-approval-request", undefined);
+
+    // assert
+    assert.deepStrictEqual(shown, notices);
+  });
+}
 
 // A foreground pi-subagents call, its one update, and its result, whose child
 // has the session file `sessionFile`.
@@ -5435,6 +5785,7 @@ test(
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
     });
@@ -5493,6 +5844,7 @@ test(
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
       executor: (entry) => {
@@ -5536,6 +5888,7 @@ for (const { relation, dispatchedScopes } of [
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
       executor: (entry) => {
@@ -5560,32 +5913,25 @@ for (const { relation, dispatchedScopes } of [
   });
 }
 
-test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots relation", async (t) => {
+test("ISO-04: a session_start in a project Pi does not trust runs only the user's SessionStart hooks", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const { root, projectRoot } = await makeSessionStartFixture(t);
   const dispatched: string[] = [];
   const { pi, registrations } = makeRecordingPi();
-  let registered = false;
   await createHooksHydration(runtime, {
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor: (entry) => {
       dispatched.push(entry.scope);
       return Promise.resolve({ kind: "noop" });
     },
-    scopeRootsRelation: () => {
-      if (registered) {
-        throw new Error("an untrusted project must not ask the scope-roots relation");
-      }
-
-      return Promise.resolve({ kind: "distinct" });
-    },
+    scopeRootsRelation: () => Promise.resolve({ kind: "distinct" }),
   });
-  registered = true;
 
   // act
   await registeredHandler(registrations, "session_start")(
@@ -5595,6 +5941,104 @@ test("ISO-04: a session_start in a project Pi does not trust asks no scope-roots
 
   // assert
   assert.deepStrictEqual(dispatched, ["user"]);
+});
+
+for (const { relation, trusted, dispatchedScopes } of [
+  { relation: { kind: "shared" }, trusted: true, dispatchedScopes: ["user"] },
+  { relation: { kind: "shared" }, trusted: false, dispatchedScopes: ["user"] },
+  { relation: { kind: "distinct" }, trusted: true, dispatchedScopes: [] },
+  {
+    relation: { kind: "uncertain", reason: "project scope root: ELOOP" },
+    trusted: true,
+    dispatchedScopes: [],
+  },
+] satisfies Array<{
+  relation: ScopeRootsRelation;
+  trusted: boolean;
+  dispatchedScopes: string[];
+}>) {
+  test(`D-SI-01: a project record in the user scope's store ${dispatchedScopes.length === 0 ? "runs no hook" : "runs its hook as the user's"} while the scope roots are ${relation.kind} and the project is ${trusted ? "trusted" : "not trusted"}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-shared-record-");
+    const projectRoot = path.join(root, "project");
+    const loc = locationsFor("user", projectRoot);
+    await stageScopeHooks(
+      "user",
+      projectRoot,
+      "demo",
+      makeConfig([{ event: "SessionStart", handlers: 1 }]),
+    );
+    const { marketplaces } = await loadState(loc.extensionRoot);
+    await saveState(
+      loc.extensionRoot,
+      makeScopeState({
+        scope: "project",
+        cwd: projectRoot,
+        plugins: marketplaces.catalog!.plugins,
+      }),
+    );
+    const dispatched: string[] = [];
+    const { pi, registrations } = makeRecordingPi();
+    await createHooksHydration(createHooksRuntime(), {
+      loadState,
+      readHooksJson,
+      readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
+    }).registerHooksBridge(pi, {
+      cwd: homedir(),
+      executor: (entry) => {
+        dispatched.push(entry.scope);
+        return Promise.resolve({ kind: "noop" });
+      },
+      scopeRootsRelation: () => Promise.resolve(relation),
+    });
+
+    // act
+    await registeredHandler(registrations, "session_start")(
+      { type: "session_start", reason: "startup" },
+      makeContext(projectRoot, root, trusted),
+    );
+
+    // assert
+    assert.deepStrictEqual(dispatched, dispatchedScopes);
+  });
+}
+
+test("D-SI-01 / NFR-2: a session_start whose read of a shared store fails keeps the hooks of the load and says why", async (t) => {
+  // arrange
+  const { root, projectRoot } = await makeSessionStartFixture(t);
+  const lines = captureDebugLog(t);
+  const dispatched: string[] = [];
+  const { pi, registrations } = makeRecordingPi();
+  let isStarted = false;
+  await createHooksHydration(createHooksRuntime(), {
+    loadState: (extensionRoot) =>
+      isStarted ? Promise.reject(new Error("the read failed")) : loadState(extensionRoot),
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
+  }).registerHooksBridge(pi, {
+    cwd: homedir(),
+    executor: (entry) => {
+      dispatched.push(entry.scope);
+      return Promise.resolve({ kind: "noop" });
+    },
+    scopeRootsRelation: () => Promise.resolve({ kind: "shared" }),
+  });
+  isStarted = true;
+
+  // act
+  await registeredHandler(registrations, "session_start")(
+    { type: "session_start", reason: "startup" },
+    makeContext(projectRoot, root),
+  );
+
+  // assert
+  assert.deepStrictEqual(dispatched, ["user"]);
+  assert.strictEqual(
+    lines.filter((line) => line.startsWith("[hooks] hydrate-user: loadState failed")).length,
+    1,
+  );
 });
 
 for (const mode of ["tui", "print", "json", "rpc"] as const) {
@@ -5622,6 +6066,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
       executor: (entry) => {
@@ -5680,6 +6125,7 @@ for (const failure of ["unknown-mode", "stale-mode"] as const) {
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
       executor: (entry) => {
@@ -5734,6 +6180,7 @@ for (const { rejectedRead, directories } of [
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
       executor: (entry) => {
@@ -5766,6 +6213,7 @@ test("SessionStart contains a dispatch failure after preparing both directories"
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor: (entry) => {
@@ -5797,6 +6245,7 @@ test("SessionStart runs for each session start that Pi sends, a repeat included 
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor: (entry, event, ctx) => {
@@ -5852,6 +6301,7 @@ for (const { reason, source } of [
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: projectRoot,
       executor: (entry, event) => {
@@ -5940,6 +6390,7 @@ async function resumeRouter(t: TestContext): Promise<{
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(host, {
     cwd: projectRoot,
     processStartedAt: 0,
@@ -6106,6 +6557,7 @@ async function launchRouter(
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     processStartedAt,
@@ -6852,6 +7304,7 @@ test("session_start on Pi reload prepares the shared directories and runs no Ses
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor: (entry) => {
@@ -7317,6 +7770,7 @@ test("SessionStart runs a repeat whose first event was skipped for its mode", as
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor: (entry) => {
@@ -7392,6 +7846,7 @@ test(
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: factoryRoot,
       executor,
@@ -7501,6 +7956,7 @@ test("D-LOC-01 session_start in a project Pi does not trust runs no project Sess
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: path.join(root, "factory-cwd"),
     executor,
@@ -7545,6 +8001,7 @@ test("session_start contains a lazy project cwd failure and still delegates safe
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: projectRoot,
     executor,
@@ -9073,6 +9530,7 @@ test(
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: root,
       executor: (entry) => {
@@ -9322,6 +9780,7 @@ function mcpStateReader(states: ReadonlyMap<string, ExtensionState>): HooksHydra
     },
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   };
 }
 
@@ -9466,7 +9925,7 @@ test("a refresh replaces both scopes' servers with the ones their state names no
   );
 
   // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, true);
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, true, { kind: "distinct" });
 
   // assert
   assert.deepStrictEqual(
@@ -9496,7 +9955,7 @@ test("a refresh names no server of a project Pi does not trust, nor of a scope w
   );
 
   // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, false);
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, false, { kind: "distinct" });
 
   // assert
   assert.deepStrictEqual(
@@ -9504,6 +9963,29 @@ test("a refresh names no server of a project Pi does not trust, nor of a scope w
     [undefined, undefined, undefined],
   );
 });
+
+for (const { relation, server } of [
+  { relation: { kind: "shared" }, server: { name: "plugin:demo:stub", source: "plugin" } },
+  { relation: { kind: "distinct" }, server: undefined },
+  { relation: { kind: "uncertain", reason: "project scope root: ELOOP" }, server: undefined },
+] satisfies Array<{ relation: ScopeRootsRelation; server: unknown }>) {
+  test(`D-SI-01: a refresh ${server === undefined ? "leaves out" : "names"} the servers of a project record in the user scope's store while the scope roots are ${relation.kind}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-router-mcp-refresh-shared-");
+    const runtime = createHooksRuntime();
+    const reader = mcpStateReader(
+      new Map([
+        [locationsFor("user", root).extensionRoot, mcpServerState("project", root, "demo")],
+      ]),
+    );
+
+    // act
+    await createHooksHydration(runtime, reader).refreshMcpServers(root, false, relation);
+
+    // assert
+    assert.deepStrictEqual(mcpServerOf(runtime, "demo"), server);
+  });
+}
 
 test("a refresh changes no server table when a server read advances the generation (D-PG6-07)", async (t) => {
   // arrange
@@ -9527,7 +10009,7 @@ test("a refresh changes no server table when a server read advances the generati
   };
 
   // act
-  await createHooksHydration(runtime, reader).refreshMcpServers(root, true);
+  await createHooksHydration(runtime, reader).refreshMcpServers(root, true, { kind: "distinct" });
 
   // assert
   assert.deepStrictEqual(
@@ -9968,6 +10450,7 @@ async function registerForegroundChild(
     loadState,
     readHooksJson,
     readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
   }).registerHooksBridge(pi, {
     cwd: homedir(),
     executor: (entry, ...rest) => {
@@ -10044,6 +10527,7 @@ for (const { title, claudeAgent, agentType } of [
         loadState,
         readHooksJson,
         readMcpServerNames: readStoredServerNames,
+        readSavedOptions: readNoSavedOptions,
       }).registerHooksBridge(pi, { cwd: homedir() });
       const { context } = childSessionContext(childFolder, undefined);
       await startChildSession(registrations, context);
@@ -10350,7 +10834,7 @@ for (const { title, trusted, relation, plugins } of [
 
     // assert
     assert.deepStrictEqual(fixture.plugins, plugins);
-    assert.deepStrictEqual(fixture.related, trusted ? [cwd] : []);
+    assert.deepStrictEqual(fixture.related, [cwd]);
   });
 }
 
@@ -10402,6 +10886,7 @@ test(
       loadState,
       readHooksJson,
       readMcpServerNames: readStoredServerNames,
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: homedir(),
       executor: () => Promise.resolve({ kind: "noop" }),

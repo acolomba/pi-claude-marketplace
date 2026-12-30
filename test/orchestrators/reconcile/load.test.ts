@@ -480,7 +480,7 @@ test("CFG-03 / D-06: an unparseable config is reported once, by pending's block 
         "\n" +
         "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
         "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
-        "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n" +
+        "    cause: JSON parse failed at line 1, column 2\n" +
         "\n" +
         "Reconcile pending: 2 failures",
       severity: "error",
@@ -1160,6 +1160,24 @@ test("MGRT-02 / D-MB-12: outside a pi-subagents background child, the load runs 
 
   // assert
   assert.deepStrictEqual(ran, ["project", "user"]);
+  assert.deepStrictEqual(notifications, [PENDING_HELLO]);
+  verifyBoundary();
+});
+
+test("D-PO1-06: in a project Pi does not trust, the MCP load step runs for the user scope only and the load still reports the project", async (t) => {
+  // arrange
+  const scope = await createHelloScope(t, "untrusted-mcp-load-step", undefined);
+  const { mcpLoadStep, ran } = recordingStep();
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await loadReconcile({
+    ...trustedLoadOptions(ctx, scope.cwd, mcpLoadStep),
+    projectTrusted: false,
+  });
+
+  // assert
+  assert.deepStrictEqual(ran, ["user"]);
   assert.deepStrictEqual(notifications, [PENDING_HELLO]);
   verifyBoundary();
 });

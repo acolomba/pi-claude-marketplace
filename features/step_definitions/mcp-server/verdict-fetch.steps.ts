@@ -1,7 +1,7 @@
 /**
- * @fileoverview Steps about the MCP servers a new revision of a git plugin
- * repository declares, which a fetch reads under the active MCP
- * implementation (P3-DC-25).
+ * @fileoverview Steps about a file that a new revision of a git plugin
+ * repository holds, such as the MCP servers that a fetch reads under the active
+ * MCP implementation (P3-DC-25), or a manifest that declares options.
  */
 
 import assert from "node:assert/strict";
@@ -14,10 +14,10 @@ import { pushPluginFile } from "../../lib/mcp-verdict-git.ts";
 import type { ScenarioWorld } from "../../support/world.ts";
 
 Given(
-  "the git repository {string} adds this .mcp.json to the plugin {string}:",
-  async function (this: ScenarioWorld, name: string, plugin: string, text: string) {
+  "the git repository {string} adds this {word} to the plugin {string}:",
+  async function (this: ScenarioWorld, name: string, file: string, plugin: string, text: string) {
     const before = this.requireGitRepository(name);
-    const { repository, pushedPath } = await pushPluginFile(before, plugin, ".mcp.json", text);
+    const { repository, pushedPath } = await pushPluginFile(before, plugin, file, text);
     this.recordGitRepository(repository);
     const { bareRepository, gitHome, revisions } = repository;
     assert.deepStrictEqual(

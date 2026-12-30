@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 
 import {
@@ -8,6 +9,7 @@ import {
   listedToolNames,
   preloadedSkillNames,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 import type { ConvertAgentInput } from "../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts";
@@ -4038,6 +4040,7 @@ describe("D-PG10-13 plugin options in the body", () => {
     const agent = convertAgent({
       ...input,
       options: {
+        ...resolveOptions({}),
         values: new Map([
           ["mode", "fast"],
           ["token", "abc123"],
@@ -4061,6 +4064,52 @@ describe("D-PG10-13 plugin options in the body", () => {
 
     // assert
     assert.strictEqual(agent.fileContent.slice(agent.frontmatter.length), `\n${OPTION_BODY}`);
+    assert.strictEqual(Object.hasOwn(agent, "optionBody"), false);
+  });
+
+  /** The agent whose text names `mode` and a skill, converted with `mode` saved. */
+  function agentWithMode(mode: string): ConvertedAgent {
+    const input = mcpAgentInput(
+      { description: "d ${user_config.mode}", skills: "rules" },
+      undefined,
+      undefined,
+      "Use acme:rules, ${CLAUDE_PLUGIN_ROOT}, ${user_config.mode}",
+    );
+    return convertAgent({
+      ...input,
+      knownSkills: ["acme-rules"],
+      skillPreloads: new Map([
+        ["acme-rules", { kind: "inline", text: "Rule ${user_config.mode}." }],
+      ]),
+      options: { ...resolveOptions({}), values: new Map([["mode", mode]]) },
+    });
+  }
+
+  test("D-PO2-02 / D-PO2-05: writes a value last, so no step reads it, and stores the text without it", () => {
+    // act
+    const agent = agentWithMode("acme:rules ${CLAUDE_PLUGIN_ROOT}");
+
+    // assert
+    const body =
+      "\nUse /skill:acme-rules, /root, acme:rules ${CLAUDE_PLUGIN_ROOT}\n\nRule acme:rules ${CLAUDE_PLUGIN_ROOT}.\n";
+    assert.strictEqual(agent.fileContent, agent.frontmatter + body);
+    assert.deepStrictEqual(agent.optionBody, {
+      template:
+        "\nUse /skill:acme-rules, /root, ${user_config.mode}\n\nRule ${user_config.mode}.\n",
+      writtenHash: createHash("sha256").update(body, "utf8").digest("hex"),
+    });
+  });
+
+  test("D-PO2-06: gives the same frontmatter whatever the value is", () => {
+    // act
+    const blocks = [agentWithMode("one").frontmatter, agentWithMode("two\n---\n").frontmatter];
+
+    // assert
+    assert.strictEqual(blocks[0], blocks[1]);
+    assert.strictEqual(
+      parseFrontmatter<{ description: string }>(blocks[0] ?? "").frontmatter.description,
+      "d ${user_config.mode}",
+    );
   });
 });
 
@@ -4150,3 +4199,110 @@ for (const [implementation, selector] of [
     assert.match(agent.fileContent, /^excludeTools: mcp__plugin_tools_srv__stop$/m);
   });
 }
+
+describe("denied tools of a server whose text names an option (D-PO5-04)", () => {
+  const A_EXCLUDES =
+    "mcp__plugin_acme_db__a,mcp__plugin_acme_db___a,mcp__plugin_acme_db___a_953e9375,mcp__plugin_acme_db_";
+  const B_EXCLUDES =
+    "mcp__plugin_acme_db__b,mcp__plugin_acme_db___b,mcp__plugin_acme_db___b_23bbb16c,mcp__plugin_acme_db_";
+
+  for (const { title, raw, toolsField, inheritSkills, warnings } of [
+    {
+      title: "with no tools list each name of the tool is excluded",
+      raw: { disallowedTools: "mcp__plugin_acme_db__a" },
+      toolsField: `excludeTools: ${A_EXCLUDES}\nallowNestedSubagents: true`,
+      inheritSkills: true,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+    {
+      title: "beside a grant of the whole server each name of the tool is excluded",
+      raw: { tools: "Read, mcp__plugin_acme_db", disallowedTools: "mcp__plugin_acme_db__a" },
+      toolsField: `tools: read,mcp:plugin_acme_db_\nexcludeTools: ${A_EXCLUDES}`,
+      inheritSkills: false,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+    {
+      title: "two denied tools name the server's own proxy once",
+      raw: { disallowedTools: "mcp__plugin_acme_db__b, mcp__plugin_acme_db__a" },
+      toolsField: `excludeTools: ${B_EXCLUDES},mcp__plugin_acme_db__a,mcp__plugin_acme_db___a,mcp__plugin_acme_db___a_953e9375\nallowNestedSubagents: true`,
+      inheritSkills: true,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+    {
+      title: "a denied tool of a server that the tools list does not grant excludes nothing",
+      raw: { tools: "Read", disallowedTools: "mcp__plugin_acme_db__a" },
+      toolsField: "tools: read",
+      inheritSkills: false,
+      warnings: [],
+    },
+    {
+      title: "a deny of every MCP tool keeps its two names",
+      raw: { disallowedTools: "mcp__*" },
+      toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
+      inheritSkills: true,
+      warnings: [],
+    },
+    {
+      title: "a deny of the whole server warns and excludes nothing",
+      raw: { disallowedTools: "mcp__plugin_acme_db" },
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      warnings: [
+        "disallowedTools entries with no Pi tool mapping (mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
+        MCP_ASYNC_WARNING_ITEM,
+      ],
+    },
+    {
+      title: "a denied tool of another server keeps its one name",
+      raw: { disallowedTools: "mcp__plugin_acme_plain__a, mcp__plugin_acme_db__a" },
+      toolsField: `excludeTools: mcp__plugin_acme_plain__a,${A_EXCLUDES}\nallowNestedSubagents: true`,
+      inheritSkills: true,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+  ]) {
+    test(title, () => {
+      // arrange
+      const async = warnings.includes(MCP_ASYNC_WARNING_ITEM) ? true : undefined;
+      const input = {
+        ...mcpAgentInput({ description: "d", ...raw }, ["db", "plain"], "adapter"),
+        optionServerNames: new Set(["db"]),
+      };
+
+      // act
+      const agent = convertAgent(input);
+
+      // assert
+      assert.strictEqual(
+        agent.fileContent,
+        expectedMcpAgentFile({ toolsField, inheritSkills, async, droppedTools: [], warnings }),
+      );
+    });
+  }
+
+  test("a denied tool keeps its one name in the form for Pi's built-in MCP", () => {
+    // arrange
+    const input = {
+      ...mcpAgentInput(
+        { description: "d", disallowedTools: "mcp__plugin_acme_db__a" },
+        ["db"],
+        "builtin",
+      ),
+      optionServerNames: new Set(["db"]),
+    };
+
+    // act
+    const agent = convertAgent(input);
+
+    // assert
+    assert.strictEqual(
+      agent.fileContent,
+      expectedMcpAgentFile({
+        toolsField: "excludeTools: mcp__plugin_acme_db__a\nallowNestedSubagents: true",
+        inheritSkills: true,
+        async: true,
+        droppedTools: [],
+        warnings: [BUILTIN_MCP_ASYNC_WARNING_ITEM],
+      }),
+    );
+  });
+});

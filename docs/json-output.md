@@ -36,8 +36,8 @@ jq -c -e -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "plugin-search", "usage-error", "usage-info", "autoapply-status",
-       "reload-started", "state-generation-refused", "scope-roots-refused",
-       "internal-error"]
+       "plugin-options", "reload-started", "state-generation-refused",
+       "scope-roots-refused", "internal-error"]
     | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
@@ -86,8 +86,8 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "plugin-search", "usage-error", "usage-info", "autoapply-status",
-       "reload-started", "state-generation-refused", "scope-roots-refused",
-       "internal-error"]
+       "plugin-options", "reload-started", "state-generation-refused",
+       "scope-roots-refused", "internal-error"]
     | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
@@ -184,7 +184,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-nine kind sections below.                                                                                            |
+| `kind`          | string            | required | Payload kind from the thirty-one kind sections below.                                                                                             |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -260,6 +260,7 @@ Command results or inventory, including an empty `marketplaces` array.
 | `needsApply`        | boolean `true`                            | optional | `pending` lists changes that `/claude:plugin apply` would make. |
 | `advisories`        | string[]                                  | optional | Advisory lines in caller order.                                 |
 | `retainedWorkflows` | [Retained workflow](#retained-workflow)[] | optional | Workflow staging retained for recovery.                         |
+| `unsetOptions`      | [Unset options](#unset-options)           | optional | Options of the installed plugin that are not set.               |
 
 <!-- /fields -->
 
@@ -473,6 +474,22 @@ What `/claude:plugin autoapply` shows: the effective `autoapply` value, the conf
 
 <!-- /fields -->
 
+#### plugin-options
+
+Without arguments, `/claude:plugin configure` returns a `plugins` array. With a plugin reference it returns that plugin's `plugin` and `lists` fields directly. Both forms omit saved values and defaults. Severity is `info` and `needsReload` is `false`. An unknown plugin gives a `cascade` with a failed row. See [Plugin options](env-vars.md#plugin-options).
+
+<!-- fields: kind:plugin-options -->
+
+<!-- use: common-fields -->
+
+| Field path | Type                                          | Presence    | Meaning                                                                                            |
+| ---------- | --------------------------------------------- | ----------- | -------------------------------------------------------------------------------------------------- |
+| `plugin`   | string                                        | conditional | Only for one plugin. Its ID is `<plugin>@<marketplace>`.                                           |
+| `lists`    | [Plugin option list](#plugin-option-list)[]   | conditional | Only for one plugin. Lists the project scope first.                                                |
+| `plugins`  | [Plugin option group](#plugin-option-group)[] | conditional | Only for the overview. One group per installed plugin with options. Empty if none declare options. |
+
+<!-- /fields -->
+
 #### diagnostic
 
 An out-of-band warning. It does not establish a command outcome.
@@ -592,7 +609,7 @@ The load found that this project's `.pi/workflows` folder is your user workflow 
 
 #### mcp-config-notices
 
-One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
+One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged, or about MCP servers of a plugin that are held back, are not started, or do not get everything that you or the plugin set for them, or about agents of a plugin whose files could not be brought up to date. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `entry-fields-dropped`, `server-name-taken`, `agent-grant-left-out`, `agent-not-updated`, `option-blocked`.
 
 <!-- fields: kind:mcp-config-notices -->
 
@@ -621,7 +638,7 @@ The one notice of a background update, which runs after the first message of a s
 
 #### hook-notice
 
-One notice that a plugin's hook shows the user: a hook's `systemMessage` as `<Event>[:<Tool>] says: <text>`, a blocked prompt, a blocked compaction, or a block on an event that cannot block. Its origin is `hook`, severity is always `info`, and `needsReload` is always `false`. A hook's text never reaches the model. A notice with empty text emits nothing.
+One notice that a plugin's hook shows the user: a hook's `systemMessage` as `<Event>[:<Tool>] says: <text>`, a blocked prompt, a blocked compaction, a block on an event that cannot block, or an MCP call that no `PreToolUse` hook checked. Its origin is `hook`, severity is always `info`, and `needsReload` is always `false`. A hook's text never reaches the model. A notice with empty text emits nothing.
 
 <!-- fields: kind:hook-notice -->
 
@@ -739,7 +756,7 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 | `description`     | string                              | optional | Description from the catalog entry or, if absent, from `plugin.json`.                                                                                                                                                                                                                                                                                                                               |
 | `partial`         | boolean                             | optional | Whether only part of the plugin is supported.                                                                                                                                                                                                                                                                                                                                                       |
 | `hint`            | RowHint                             | optional | Follow-up action hint.                                                                                                                                                                                                                                                                                                                                                                              |
-| `cause`           | [Cause](#cause)                     | optional | Explains a failure, remedy, marketplace rename or removal, or why a plugin cannot be installed. Updated, reinstalled and partially installed rows can report constraints. A successful row, including an installed row, can say whose hooks stopped or why its hooks do not run. An update that changes the component prefix warns about references, agent memory and MCP settings.                 |
+| `cause`           | [Cause](#cause)                     | optional | Explains a failure, remedy, marketplace rename or removal, or why a plugin cannot be installed. Updated, reinstalled and partially installed rows can report constraints. A configured row can report a fault after the save. A successful row can say whose hooks stopped or why its hooks do not run. A prefix change warns about references, agent memory and MCP settings.                      |
 | `leaks`           | string[]                            | optional | Paths left behind by failed cleanup, after redaction.                                                                                                                                                                                                                                                                                                                                               |
 | `rollbackPartial` | [Rollback phase](#rollback-phase)[] | optional | Rollback phases that did not finish.                                                                                                                                                                                                                                                                                                                                                                |
 | `componentNames`  | [Component names](#component-names) | optional | Old and new prefixes for a planned or completed change of component names.                                                                                                                                                                                                                                                                                                                          |
@@ -856,6 +873,7 @@ Each source has exactly one branch. Branch-specific fields are absent from the o
 | `tags`               | string[]                                          | optional    | Tags in the catalog.                                                                                                                                                                                                                                                       |
 | `notes`              | string[]                                          | optional    | Ordered advisory lines about marketplace renames or removals, component files and fields of `plugin.json` that have no effect.                                                                                                                                             |
 | `dependencies`       | string[]                                          | optional    | Dependency addresses with any version or SHA constraints, sorted by dependency name.                                                                                                                                                                                       |
+| `options`            | [Plugin option](#plugin-option)[]                 | optional    | The options that the plugin declares, in the order of its manifest, and whether each one is set. Absent for a plugin that declares none, and for a record whose options do not parse.                                                                                      |
 | `clone`              | [Clone note](#clone-note)                         | optional    | Transport of the GitHub clone that `info --fetch` ran for this row's scope.                                                                                                                                                                                                |
 | `componentsResolved` | boolean                                           | required    | Selects the resolved (`true`) or unresolved (`false`) branch.                                                                                                                                                                                                              |
 | `componentPrefix`    | string                                            | optional    | Prefix of component names when `componentsResolved` is true and the prefix differs from the plugin name.                                                                                                                                                                   |
@@ -938,20 +956,27 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 ### MCP config notice
 
-`kind` selects the branch. Branch-specific fields are absent from the other branches. Notices name fields, variables, and option keys, never their values.
+`kind` selects the branch. Branch-specific fields are absent from the other branches. Notices name fields, variables, tools, and option keys, never their values.
 
 <!-- fields: mcp-config-notice -->
 
-| Field path | Type     | Presence    | Meaning                                                                                                                                                                                 |
-| ---------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`     | string   | required    | McpConfigNoticeKind.                                                                                                                                                                    |
-| `scope`    | Scope    | required    | Scope of the config file.                                                                                                                                                               |
-| `file`     | string   | required    | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`.                                                                                                         |
-| `plugin`   | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                  |
-| `server`   | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, since `file` holds no entry for it.                                               |
-| `fields`   | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                             |
-| `names`    | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                       |
-| `reason`   | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server was left out. |
+| Field path    | Type     | Presence    | Meaning                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------- | -------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`        | string   | required    | McpConfigNoticeKind.                                                                                                                                                                                                                                                                                                                                                                                     |
+| `scope`       | Scope    | required    | Scope of the config file, or of the plugin when the notice has no `file`.                                                                                                                                                                                                                                                                                                                                |
+| `file`        | string   | conditional | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`. Always absent in `agent-grant-left-out` and `agent-not-updated`. Absent in `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, and `option-blocked` for a server that has no entry in the file. Absent in `server-name-taken` when `holder` is `installation` or `other`. Required for the other kinds. |
+| `plugin`      | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server` or `agent`.                                                                                                                                                                                                                                                                                        |
+| `server`      | string   | conditional | Required where `plugin` is, except for `agent-not-updated`. Name of the server in pi-mcp-adapter, which is the key of its entry when it has one. For `option-blocked`, the declared name of the server that is held back.                                                                                                                                                                                |
+| `marketplace` | string   | conditional | Required for `option-blocked`: marketplace of `plugin`.                                                                                                                                                                                                                                                                                                                                                  |
+| `fields`      | string[] | conditional | Required for `override-kept`, `tool-rules-unenforced`, and `entry-fields-dropped`. Field names, in their file order.                                                                                                                                                                                                                                                                                     |
+| `names`       | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                                                                                                                                                                                                                                        |
+| `reason`      | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back.                                                                                                                                                                                                                  |
+| `undeclared`  | string[] | optional    | For `option-blocked`: the keys of `names` that the plugin does not declare. Absent when there is none.                                                                                                                                                                                                                                                                                                   |
+| `holder`      | string   | conditional | Required for `server-name-taken`: McpServerNameHolder, what uses the name.                                                                                                                                                                                                                                                                                                                               |
+| `agent`       | string   | conditional | Required for `agent-grant-left-out` and `agent-not-updated`: name of the agent, such as `demo:runner`.                                                                                                                                                                                                                                                                                                   |
+| `serverTool`  | string   | conditional | Required for `agent-grant-left-out`: the tool name that stands for all tools of `server` in the tools of an agent.                                                                                                                                                                                                                                                                                       |
+| `tools`       | string[] | conditional | Required for `agent-grant-left-out`: the single tools of `server` that the agent's list names. Empty when the list grants the whole server and the agent denies a tool of it.                                                                                                                                                                                                                            |
+| `starts`      | boolean  | conditional | Required for `agent-grant-left-out`: `false` when no tool of the agent's list is left, so pi-subagents refuses the agent.                                                                                                                                                                                                                                                                                |
 
 <!-- /fields -->
 
@@ -1004,16 +1029,53 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 <!-- /fields -->
 
+### Plugin option group
+
+<!-- fields: plugin-option-group -->
+
+| Field path | Type                                        | Presence | Meaning                                                           |
+| ---------- | ------------------------------------------- | -------- | ----------------------------------------------------------------- |
+| `plugin`   | string                                      | required | The plugin ID, `<plugin>@<marketplace>`.                          |
+| `lists`    | [Plugin option list](#plugin-option-list)[] | required | Installations with the same source and declarations share a list. |
+
+<!-- /fields -->
+
+### Plugin option list
+
+<!-- fields: plugin-option-list -->
+
+| Field path | Type                              | Presence | Meaning                                                                                   |
+| ---------- | --------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `scopes`   | Scope[]                           | required | The scopes whose installation declares these options.                                     |
+| `options`  | [Plugin option](#plugin-option)[] | required | The options in the order of the plugin's manifest. Empty for a plugin that declares none. |
+
+<!-- /fields -->
+
+### Plugin option
+
+<!-- fields: plugin-option -->
+
+| Field path  | Type    | Presence | Meaning                                                                                                                                                                                                                     |
+| ----------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`       | string  | required | The key that `configure` takes.                                                                                                                                                                                             |
+| `title`     | string  | required | The title as the plugin's author wrote it. It can be empty.                                                                                                                                                                 |
+| `required`  | boolean | required | Whether the plugin marks the option as required.                                                                                                                                                                            |
+| `sensitive` | boolean | required | Whether the plugin marks the option as sensitive. `configure` saves such an option in `claude-plugins.secrets.json`.                                                                                                        |
+| `state`     | string  | required | `set`: the user saved a value that fits and is not empty. `not-set`: there is no such value, also when the option has a default. `not-usable`: the saved value does not fit. `unreadable`: the saved values cannot be read. |
+| `reason`    | string  | optional | Why the saved value does not fit, or why the saved values cannot be read. Present only with `not-usable` and `unreadable`. It holds no value.                                                                               |
+
+<!-- /fields -->
+
 ### Cause
 
 Each hidden character except a line break appears as its Unicode code point.
 
 <!-- fields: cause -->
 
-| Field path   | Type     | Presence | Meaning                                                                                                                                                                                                   |
-| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `causeChain` | string[] | required | The serialized cause, outermost first, with credentials and absolute paths redacted (D-SG-35). A git command failure yields up to three entries: its typed line, its remedy, and `git printed: <output>`. |
-| `truncated`  | boolean  | required | Whether serialization stopped before the whole chain was included.                                                                                                                                        |
+| Field path   | Type     | Presence | Meaning                                                                                                                                                                                                                                                                                       |
+| ------------ | -------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `causeChain` | string[] | required | The serialized cause, outermost first, with credentials and absolute paths redacted (D-SG-35). A git command failure yields up to three entries: its typed line, its remedy, and `git printed: <output>`. A `configure` row with refused options yields one entry for each reason (D-PO1-07). |
+| `truncated`  | boolean  | required | Whether serialization stopped before the whole chain was included.                                                                                                                                                                                                                            |
 
 <!-- /fields -->
 
@@ -1082,6 +1144,19 @@ All counts are nonnegative integers. The failure and warning counts are always p
 
 <!-- /fields -->
 
+### Unset options
+
+Only `plugin install` gives these numbers, for the plugin that the user named. They also stand on the result for a plugin that is already installed: under its `failed` row, and under the `skipped` row of an install that only adds a declaration. An option is set when the user's `claude-plugins.json` or `claude-plugins.secrets.json` holds a value for it that fits and is not empty. A default alone sets no option. The same result says the numbers as a line in `advisories`.
+
+<!-- fields: unset-options -->
+
+| Field path | Type                | Presence | Meaning                                                                      |
+| ---------- | ------------------- | -------- | ---------------------------------------------------------------------------- |
+| `count`    | nonnegative integer | required | Declared options that are not set.                                           |
+| `required` | nonnegative integer | required | Those of `count` that the plugin marks as required, also one with a default. |
+
+<!-- /fields -->
+
 ### Retained workflow
 
 <!-- fields: retained-workflow -->
@@ -1097,7 +1172,7 @@ All counts are nonnegative integers. The failure and warning counts are always p
 
 These are native wire values, including spaces and hyphens. They are not the labels produced by the text renderer. `Scope` is `user` or `project`.
 
-`PluginStatus`: `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `unavailable`, `upgradable`, `failed`, `skipped`, `manual recovery`, `will install`, `will uninstall`, `will enable`, `will disable`, `will update`, `disabled`, `partially-installed`, `partially-upgradable`, `partially-available`, `remote`.
+`PluginStatus`: `installed`, `updated`, `reinstalled`, `uninstalled`, `available`, `unavailable`, `upgradable`, `failed`, `skipped`, `manual recovery`, `will install`, `will uninstall`, `will enable`, `will disable`, `will update`, `disabled`, `partially-installed`, `partially-upgradable`, `partially-available`, `remote`, `configured`.
 
 `PluginInfoStatus`: `installed`, `available`, `remote`, `unavailable`, `partially-available`, `failed`, `partially-installed`, `disabled`.
 
@@ -1107,7 +1182,7 @@ These are native wire values, including spaces and hyphens. They are not the lab
 
 `CloneNoteKind`: `via-ssh` (`Cloning via SSH`), `via-https` (`Cloning via HTTPS`), `via-http` (`Cloning via HTTP`), `ssh-not-configured` (`SSH not configured, cloning via HTTPS`).
 
-`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `options not set`, `git missing`, `hook type mismatch`, `hook matcher mismatch`, `workflow folder shared`, `workflow name taken`, `workflow kept`, `removed from marketplace`, `renamed`.
+`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `git missing`, `hook type mismatch`, `hook matcher mismatch`, `workflow folder shared`, `workflow name taken`, `workflow kept`, `removed from marketplace`, `renamed`, `invalid options`, `requires config`.
 
 `McpServerStatus`: `connected`, `cached, connects on first use`, `needs authentication`, `pending approval`, `disabled`, `not connected`, `failed`, `status unknown`, `not loaded`, `overridden by project scope`, `overridden by mcp.json`, `project not trusted`.
 
@@ -1115,11 +1190,13 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 `Companion`: `pi-dynamic-workflows`, `pi-mcp-adapter`, `pi-subagents`, `mcp`, `builtin mcp`.
 
-`McpConfigNoticeKind`: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
+`McpConfigNoticeKind`: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `entry-fields-dropped`, `server-name-taken`, `agent-grant-left-out`, `agent-not-updated`, `option-blocked`.
 
 `McpCaFileRemovedReason`: `not-https`, `origin-changed`, `url-unresolved`, `entry-removed`.
 
-`McpOptionBlockedReason`: `unset`, `home-path`.
+`McpServerNameHolder`: `installation`, `user-file`, `project-file`, `other`.
+
+`McpOptionBlockedReason`: `unreadable`, `refused`, `too-long`, `unset`, `home-path`.
 
 ## Limitations
 

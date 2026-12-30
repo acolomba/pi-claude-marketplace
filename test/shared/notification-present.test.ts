@@ -176,6 +176,26 @@ describe("presentCascade", () => {
     assert.deepStrictEqual(presentation, expectedPresentation);
   });
 
+  test("D-PO3-02: copies the numbers of unset options the message carries", () => {
+    // arrange
+    const message: CascadeNotificationMessage = {
+      marketplaces: [],
+      unsetOptions: { count: 2, required: 1 },
+    };
+    const expectedPresentation: CascadePresentation = {
+      kind: "cascade",
+      envelope: { severity: "info", needsReload: false, needsApply: false, noOp: false },
+      marketplaces: [],
+      unsetOptions: { count: 2, required: 1 },
+    };
+
+    // act
+    const presentation = presentCascade(runWithNothingLoaded(), message, {});
+
+    // assert
+    assert.deepStrictEqual(presentation, expectedPresentation);
+  });
+
   test("PMOD-04 / D-07 redacts the credentials of advisory lines", () => {
     // arrange
     const message: CascadeNotificationMessage = {

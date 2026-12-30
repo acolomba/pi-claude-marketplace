@@ -47,7 +47,8 @@
 // more, at an `@` cursor and with an explicit scope, because the rest of its
 // branch configuration -- whether the bare `@<marketplace>` form is accepted,
 // and whether an explicit scope reaches the candidate map -- is invisible at a
-// plain plugin cursor.
+// plain plugin cursor. `configure` takes no scope and has a branch and a
+// candidate map of its own (D-PO3-07).
 //
 // `pluginRefBranchConfig` switches on an open `string` peeled from raw user
 // input and ends with a `default` arm, so this pair carries NO exhaustiveness
@@ -145,6 +146,16 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
   return [];
 }
 
+/** The option keys per scope. `held@hub` is in both scopes with other options. */
+function configurableOptionsFor(scope: Scope): ReadonlyMap<string, readonly string[]> {
+  return scope === "user"
+    ? new Map([
+        ["held@hub", ["mode", "model", "depth"]],
+        ["sealed@hub", ["token"]],
+      ])
+    : new Map([["held@hub", ["url", "mode"]]]);
+}
+
 /**
  * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
  * throw owned by the test context, which restores it after the case.
@@ -191,6 +202,9 @@ function seedResolver(t: TestContext): SeededResolver {
 
     pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
       Promise.resolve(manifestFor(scope, marketplace)),
+
+    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, readonly string[]>> =>
+      Promise.resolve(configurableOptionsFor(scope)),
   } satisfies LocationsResolver;
 
   return { completionCache: createCompletionCache(), resolver };
@@ -270,6 +284,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "autoapply", value: "autoapply " },
     { label: "enable", value: "enable " },
     { label: "disable", value: "disable " },
+    { label: "configure", value: "configure " },
     { label: "import", value: "import " },
     { label: "browse", value: "browse " },
     { label: "reload", value: "reload " },
@@ -294,16 +309,23 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
   ]);
 });
 
-test("offers no flag after reload (RELOADCMD-D1)", async (t) => {
-  // arrange
-  const { completionCache, resolver } = seedResolver(t);
+for (const prefix of [
+  "reload -",
+  "configure -",
+  "configure held@hub -",
+  "configure held@hub mode=slow --sc",
+]) {
+  test(`offers no flag for ${JSON.stringify(prefix)} (RELOADCMD-D1, D-PO1-07)`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
 
-  // act
-  const suggestions = await getArgumentCompletions("reload -", resolver, completionCache);
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
 
-  // assert
-  assert.deepStrictEqual(suggestions, []);
-});
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
 
 for (const { prefix, expected } of [
   { prefix: "ins", expected: [{ label: "install", value: "install " }] },
@@ -578,7 +600,149 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
       description:
         "Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json)",
     },
+    {
+      label: "--config",
+      value: "install --config ",
+      description: "Set an option of the plugin, KEY=VALUE",
+    },
   ]);
+});
+
+for (const prefix of [
+  "install --config ",
+  "install --config -",
+  "install fresh@hub --config ",
+  "install fresh@hub --config mode=",
+]) {
+  test(`D-PO3-07: offers an empty list after the option flag for ${JSON.stringify(prefix)}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+for (const { situation, prefix } of [
+  { situation: "a pair that ends in an open quote", prefix: 'install fresh@hub --config url="a -' },
+  {
+    situation: "an open quote that holds the text of a flag",
+    prefix: 'install fresh@hub --config url="a --scope ',
+  },
+  { situation: "an open quote after a pair", prefix: "install --config mode=slow 'fr" },
+  {
+    situation: "an open quote before the option flag",
+    prefix: "install 'fresh@hub --config mode=slow --",
+  },
+  { situation: "a pair joined to its flag", prefix: "install --config=mode=slow fr" },
+  { situation: "a pair in one pair of quotes with its flag", prefix: "install '--config a=b' --" },
+  { situation: "a quoted part of a value", prefix: 'install --config mode=a"b c" fr' },
+  { situation: "a flag in the place of a pair", prefix: "install --config --partial fr" },
+]) {
+  test(`D-PO3-03: offers an empty list on an install line with ${situation}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+for (const { situation, prefix, expected } of [
+  {
+    situation: "a flag and keeps two spaces and a tab in a value",
+    prefix: 'install fresh@hub  --config url="a  b\tc" --pa',
+    expected: [
+      {
+        label: "--partial",
+        value: 'install fresh@hub  --config url="a  b\tc" --partial ',
+        description: "Install over collisions and unsupported components (not unavailable)",
+      },
+    ],
+  },
+  {
+    situation: "a scope and keeps a line end in a value",
+    prefix: 'install fresh@hub --config "url=a\nb" --scope p',
+    expected: [
+      { label: "project", value: 'install fresh@hub --config "url=a\nb" --scope project ' },
+    ],
+  },
+  {
+    situation: "the plugins after a pair",
+    prefix: "install --config url=1 ",
+    expected: [
+      { label: "fresh@hub", value: "install --config url=1 fresh@hub " },
+      { label: "not-fetched@hub", value: "install --config url=1 not-fetched@hub " },
+    ],
+  },
+  {
+    situation: "a plugin after two pairs and keeps two spaces in a value",
+    prefix: `install --config url='a  b' --config "mode=x" fr`,
+    expected: [
+      { label: "fresh@hub", value: `install --config url='a  b' --config "mode=x" fresh@hub ` },
+    ],
+  },
+  {
+    situation: "the marketplace of a plugin after a pair",
+    prefix: "install --config url=1 fresh@",
+    expected: [{ label: "fresh@hub", value: "install --config url=1 fresh@hub " }],
+  },
+  {
+    situation: "a plugin of the typed scope and reads no flag from a value",
+    prefix: 'install --config url="--partial --scope user" --scope project lab-',
+    expected: [
+      {
+        label: "lab-fresh@lab",
+        value: 'install --config url="--partial --scope user" --scope project lab-fresh@lab ',
+      },
+    ],
+  },
+] satisfies readonly { situation: string; prefix: string; expected: readonly Suggestion[] }[]) {
+  test(`D-PO3-03: offers ${situation} on an install line`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, expected);
+  });
+}
+
+test("D-PO3-03: offers nothing after the plugin of an install line with a pair", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
+
+  // act
+  const suggestions = await getArgumentCompletions(
+    "install --config url=1 fresh@hub not",
+    resolver,
+    completionCache,
+  );
+
+  // assert
+  assert.strictEqual(suggestions, null);
+});
+
+test("D-PO3-07: still offers the flags of a verb that does not take the option flag after it", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
+
+  // act
+  const suggestions = await getArgumentCompletions("enable --config -", resolver, completionCache);
+
+  // assert
+  assert.deepStrictEqual(
+    suggestions?.map(({ label }) => label),
+    ["--scope", "--local"],
+  );
 });
 
 test("TC-3 offers only scope and preview flags for standalone prune", async (t) => {
@@ -851,6 +1015,14 @@ for (const { prefix, mode, expected } of [
       { label: "outdated@hub", value: "disable outdated@hub " },
     ],
   },
+  {
+    prefix: "configure ",
+    mode: "configure",
+    expected: [
+      { label: "held@hub", value: "configure held@hub " },
+      { label: "sealed@hub", value: "configure sealed@hub " },
+    ],
+  },
 ] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 completes plugin references for ${JSON.stringify(prefix)} through the ${mode} mode`, async (t) => {
     // arrange
@@ -894,6 +1066,7 @@ for (const { prefix, expected } of [
   { prefix: "info @", expected: [] },
   { prefix: "enable @", expected: [] },
   { prefix: "disable @", expected: [] },
+  { prefix: "configure @", expected: [] },
 ] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 offers ${String(expected.length)} bare marketplace target(s) for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
@@ -1093,6 +1266,147 @@ test("TC-6 / SCACHE-01: plugin references reach the resolver with the cache of t
 });
 
 // ---------------------------------------------------------------------------
+// D-PO3-07: `configure` completes a plugin with options, then its option keys.
+// ---------------------------------------------------------------------------
+
+for (const { situation, prefix, expected } of [
+  {
+    situation: "the plugins with options right after the command name",
+    prefix: "configure",
+    expected: [
+      { label: "held@hub", value: "configure held@hub " },
+      { label: "sealed@hub", value: "configure sealed@hub " },
+    ],
+  },
+  {
+    situation: "the plugin that starts with the typed word",
+    prefix: "configure he",
+    expected: [{ label: "held@hub", value: "configure held@hub " }],
+  },
+  {
+    situation: "nothing for an installed plugin without options",
+    prefix: "configure outdated",
+    expected: [],
+  },
+  {
+    situation: "the option keys of both scopes after the plugin",
+    prefix: "configure held@hub ",
+    expected: [
+      { label: "url=", value: "configure held@hub url=" },
+      { label: "mode=", value: "configure held@hub mode=" },
+      { label: "model=", value: "configure held@hub model=" },
+      { label: "depth=", value: "configure held@hub depth=" },
+    ],
+  },
+  {
+    situation: "the option key that starts with the typed word",
+    prefix: "configure held@hub d",
+    expected: [{ label: "depth=", value: "configure held@hub depth=" }],
+  },
+  {
+    situation: "nothing for a key in another letter case",
+    prefix: "configure held@hub D",
+    expected: [],
+  },
+  {
+    situation: "nothing for a word that holds an equals sign",
+    prefix: "configure held@hub mode=dummy-value-7",
+    expected: [],
+  },
+  {
+    situation: "a key behind a quoted value whose two spaces stay",
+    prefix: 'configure held@hub mode="a  b" mo',
+    expected: [{ label: "model=", value: 'configure held@hub mode="a  b" model=' }],
+  },
+  {
+    situation: "the one key that no pair on the line sets, a quoted pair and empty values included",
+    prefix: 'configure  held@hub  "url=a  b"  mode= depth= ',
+    expected: [{ label: "model=", value: 'configure  held@hub  "url=a  b"  mode= depth= model=' }],
+  },
+  {
+    situation: "a key that stands on the line in another letter case",
+    prefix: "configure held@hub MODE=dummy-value-7 mod",
+    expected: [
+      { label: "mode=", value: "configure held@hub MODE=dummy-value-7 mode=" },
+      { label: "model=", value: "configure held@hub MODE=dummy-value-7 model=" },
+    ],
+  },
+  {
+    situation: "a key that stands on the line only inside a value",
+    prefix: "configure held@hub url=a=mode mode",
+    expected: [
+      { label: "mode=", value: "configure held@hub url=a=mode mode=" },
+      { label: "model=", value: "configure held@hub url=a=mode model=" },
+    ],
+  },
+  {
+    situation: "nothing inside an open quote of a pair",
+    prefix: 'configure held@hub mode="a  mo',
+    expected: [],
+  },
+  {
+    situation: "nothing after the text of a flag inside an open quote",
+    prefix: 'configure held@hub url="a --scope ',
+    expected: [],
+  },
+  {
+    situation: "nothing for a word that starts with an open quote",
+    prefix: "configure held@hub 'mo",
+    expected: [],
+  },
+  {
+    situation: "the plugins behind leading spaces that stay",
+    prefix: "  configure",
+    expected: [
+      { label: "held@hub", value: "  configure held@hub " },
+      { label: "sealed@hub", value: "  configure sealed@hub " },
+    ],
+  },
+  {
+    situation: "a plugin behind two spaces that stay",
+    prefix: "configure  se",
+    expected: [{ label: "sealed@hub", value: "configure  sealed@hub " }],
+  },
+  {
+    situation: "the one option key of a plugin",
+    prefix: "configure sealed@hub ",
+    expected: [{ label: "token=", value: "configure sealed@hub token=" }],
+  },
+  {
+    situation: "nothing after the equals sign of a key",
+    prefix: "configure sealed@hub token=",
+    expected: [],
+  },
+  {
+    situation: "nothing for a pair with the value of a secret",
+    prefix: "configure sealed@hub token=dummy-value-7",
+    expected: [],
+  },
+  {
+    situation: "nothing after a plugin without options",
+    prefix: "configure outdated@hub ",
+    expected: [],
+  },
+  {
+    situation: "nothing after a reference without a marketplace",
+    prefix: "configure held ",
+    expected: [],
+  },
+  { situation: "nothing after a flag", prefix: "configure --scope ", expected: [] },
+] satisfies readonly { situation: string; prefix: string; expected: readonly Suggestion[] }[]) {
+  test(`D-PO3-07 offers ${situation}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, expected);
+  });
+}
+
+// ---------------------------------------------------------------------------
 // D-PL5-11: a leading `market` completes as `marketplace`, and every value
 // keeps the `market` the user typed.
 // ---------------------------------------------------------------------------
@@ -1269,10 +1583,21 @@ for (const { typed, labels, runs } of [
   { typed: "install --partial", labels: ["--partial"], runs: false },
   { typed: "install fresh@hub", labels: ["fresh@hub"], runs: true },
   { typed: "install @hub", labels: [], runs: false },
+  { typed: "install fresh@hub --config", labels: ["--config"], runs: false },
+  { typed: "install --config mode=slow --partial", labels: ["--partial"], runs: false },
+  { typed: "install --config mode=slow fresh@hub", labels: ["fresh@hub"], runs: true },
+  { typed: "install fresh@hub --config mode=slow --partial", labels: ["--partial"], runs: true },
+  { typed: `install --config url="a b" --partial`, labels: ["--partial"], runs: false },
+  { typed: `install --config url="a b" fresh@hub`, labels: ["fresh@hub"], runs: true },
   { typed: "uninstall", labels: ["held@hub"], runs: false },
   { typed: "info", labels: ["held@hub"], runs: false },
   { typed: "enable", labels: ["held@hub"], runs: false },
   { typed: "disable", labels: ["held@hub"], runs: false },
+  { typed: "configure", labels: ["held@hub"], runs: false },
+  { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: true },
+  { typed: "configure demo@fixtures ", labels: ["mode="], runs: false },
+  { typed: "configure demo@fixtures mode", labels: ["mode=", "model="], runs: false },
+  { typed: "configure demo@fixtures mode=slow", labels: ["mode=slow"], runs: true },
   { typed: "search --installed", labels: ["--installed"], runs: false },
   { typed: "search review --installed", labels: ["--installed"], runs: true },
   { typed: "search review --limit", labels: ["--limit"], runs: false },

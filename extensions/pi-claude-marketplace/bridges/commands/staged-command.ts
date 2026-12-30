@@ -16,10 +16,12 @@
 // so no author value can open a new key or close the block early, and a
 // replaced `description` can never sit beside a second one (Pi's YAML parser
 // refuses a duplicate key). The text after the source's closing fence is kept
-// byte for byte. CM-3 substitution, with the plugin options (D-PG10-13), and the
-// reference rewrite run on the source text before the rebuild. The source, or
-// its repair, decides the keys of the frontmatter, and a filled value that
-// would change them refuses the install (D-RG17-09).
+// byte for byte. CM-3 substitution, which writes the path variables, and the
+// reference rewrite run on the source text before the rebuild. Each option
+// reference stays as written, and every start fills the body (D-PO2-01). No
+// frontmatter field takes an option value (D-PO2-06). The source, or its
+// repair, decides the keys of the frontmatter, and a filled path that would
+// change them refuses the install (D-RG17-09).
 //
 // The rebuilt frontmatter ends with the install-time record (D-CF3-06,
 // `command-record.ts`). It is added after the substitution and the reference
@@ -55,13 +57,12 @@ import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { BridgeStagingError } from "../../shared/errors-bridges.ts";
 import { errorMessage } from "../../shared/errors.ts";
-import { substituteClaudeContent } from "../../shared/vars.ts";
+import { substituteClaudeVars } from "../../shared/vars.ts";
 
 import { withCommandRecord } from "./command-record.ts";
 
 import type { ReadableSkillSource } from "../../domain/skill-source-frontmatter.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
-import type { ClaudeContentOptions } from "../../shared/vars.ts";
 import type { CommandOverrides, DiscoveredCommand } from "./types.ts";
 
 /** What the writer needs besides the command: the install-time values. */
@@ -75,8 +76,6 @@ export interface StagedCommandContext {
    */
   readonly projectDir: string | undefined;
   readonly referenceNames: InstalledReferenceNames;
-  /** The plugin's options; `undefined` for a plugin that declares no `userConfig` (D-PG10-21). */
-  readonly options: ClaudeContentOptions | undefined;
 }
 
 /** The staged text of one command, with what the install reports about its source. */
@@ -288,7 +287,7 @@ function assertReadsBack(
  * the reference rewrite, then the rebuilt frontmatter with the D-CF3-08
  * description and the D-CF3-06 record, checked by a read-back, plus the
  * install lines of the source frontmatter (D-CF3-09, D-RG5-06). A failure
- * after the substitution propagates and refuses the install: a filled value
+ * after the substitution propagates and refuses the install: a filled path
  * gave text that Pi rejects or that has another structure (D-RG17-09).
  */
 export async function buildStagedCommand(
@@ -296,14 +295,12 @@ export async function buildStagedCommand(
   context: StagedCommandContext,
 ): Promise<StagedCommandText> {
   const source = await readCommandSource(command);
-  // D-PG10-13: Claude Code's commands are skills, so command content gets each
-  // `${user_config.KEY}` by the skills rule, in the same pass as the path variables.
   const vars = {
     pluginRoot: context.pluginRoot,
     pluginData: context.pluginDataDir,
     projectDir: context.projectDir,
   };
-  const fill = (text: string): string => substituteClaudeContent(text, vars, context.options);
+  const fill = (text: string): string => substituteClaudeVars(text, vars);
   const label = `command "${command.generatedName}"`;
   const filled = fillSkillSource(label, source, source.frontmatter, fill);
   const substituted = rewriteSourceReferences(filled, context.pluginName, context.referenceNames);

@@ -71,16 +71,11 @@ export function narrowProbeError(
  * `narrowResolverNotes` maps resolver notes to hooks, LSP, source, and
  * malformed-MCP reasons, or to the kind reasons of `narrowKindNotes` when every
  * note names a kind. `narrowUnsupportedKinds` maps typed kinds to hooks,
- * LSP, MCP, option, and generic component reasons. `kindToReason` owns the typed-kind
+ * LSP, MCP, and generic component reasons. `kindToReason` owns the typed-kind
  * mappings.
  */
 export type UnsupportedReason =
-  | "unsupported hooks"
-  | "lsp"
-  | "unsupported source"
-  | "unsupported component"
-  | "unsupported mcp"
-  | "options not set";
+  "unsupported hooks" | "lsp" | "unsupported source" | "unsupported component" | "unsupported mcp";
 
 /**
  * MCPR-03 / D-02 / SRC-01: the return-type envelope for `narrowResolverNotes`.
@@ -175,12 +170,6 @@ export const ENTRY_MALFORMED_NOTE = "malformed marketplace entry";
 export const USER_CONFIG_MALFORMED_NOTE = "malformed userConfig";
 
 /**
- * D-PG10-06: the prefix of `domain/plugin-resolver.ts`'s note for required
- * options with no default. The note ends with their keys, in declaration order.
- */
-export const USER_CONFIG_UNSET_NOTE = "required userConfig options have no default";
-
-/**
  * D-RG2-03: Claude Code's sentence for a marketplace entry with `strict: false`
  * that declares components beside a `plugin.json`, after `Plugin <name>`.
  * The resolver's note is `Plugin <name>` and this tail. A plugin name holds no
@@ -219,17 +208,16 @@ export function refusedManifestReason(
 const KIND_NOTE = /^contains ([A-Za-z]+)$/;
 
 /**
- * D-NSC-01 / D-90-05 / SURF-01 / D-PG10-06: the reason tokens of a plugin that is
+ * D-NSC-01 / D-90-05 / SURF-01: the reason tokens of a plugin that is
  * unavailable only for its unsupported kinds, or `undefined`.
  *
  * An unavailable resolution carries no kind list, only notes, so the kinds
  * travel in the notes: `decideResolution` in `domain/plugin-resolver.ts`
- * writes one note for each unsupported kind. A note names a kind in two forms
- * only: the whole note is `contains <kind>`, or the note starts with
- * `USER_CONFIG_UNSET_NOTE`, which names `userConfig`. Every structural defect
- * writes a note that names no kind, so a list in which every note names a kind
- * comes only from that arm. Each kind note must match as a whole: a structural
- * note can hold text an author chose, and it must never read as a kind note.
+ * writes one note for each unsupported kind. A note names a kind only when the
+ * whole note is `contains <kind>`. Every structural defect writes a note that
+ * names no kind, so a list in which every note names a kind comes only from
+ * that arm. A kind note must match as a whole: a structural note can hold text
+ * an author chose, and it must never read as a kind note.
  *
  * The answer is `narrowUnsupportedKinds` of the kinds in note order, so the
  * tokens, their order, and the removal of repeats match a partial row's. An
@@ -240,7 +228,7 @@ export function narrowKindNotes(
 ): readonly UnsupportedReason[] | undefined {
   const kinds: string[] = [];
   for (const note of notes) {
-    const kind = kindOfNote(note);
+    const kind = KIND_NOTE.exec(note)?.[1];
     if (kind === undefined) {
       return undefined;
     }
@@ -249,14 +237,6 @@ export function narrowKindNotes(
   }
 
   return kinds.length === 0 ? undefined : narrowUnsupportedKinds(kinds);
-}
-
-function kindOfNote(note: string): string | undefined {
-  if (note.startsWith(USER_CONFIG_UNSET_NOTE)) {
-    return "userConfig";
-  }
-
-  return KIND_NOTE.exec(note)?.[1];
 }
 
 /**
@@ -309,15 +289,10 @@ function classifyResolverNote(note: string): ResolverNoteReason {
     return "unreadable manifest";
   }
 
-  // D-PG10-05 / D-PG10-06: both option notes embed option keys, which are
-  // author text, so they too must run before the `lspServers` arm. Beside a
-  // structural note, the unset note reads as a `contains <kind>` note does.
+  // D-PG10-05: the option note embeds an option key, which is author text, so
+  // it too must run before the `lspServers` arm.
   if (note.startsWith(USER_CONFIG_MALFORMED_NOTE)) {
     return "invalid manifest";
-  }
-
-  if (note.startsWith(USER_CONFIG_UNSET_NOTE)) {
-    return "unsupported source";
   }
 
   if (note.includes("lspServers")) {
@@ -337,10 +312,10 @@ function classifyResolverNote(note: string): ResolverNoteReason {
  * byte-identical per-kind markers across every surface (SURF-01 cross-surface
  * parity), by construction rather than by three drift-prone copies.
  *
- * Mapping (HOOK-04 / D-58-02 / D-71-04 / D-90-05 / ANAME-07 / D-PG10-06):
+ * Mapping (HOOK-04 / D-58-02 / D-71-04 / D-90-05 / ANAME-07):
  * `lspServers` renders as `lsp`. A typed `hooks` kind renders the aggregate
- * `unsupported hooks` marker, a typed `mcpServers` kind the aggregate
- * `unsupported mcp` marker, and a typed `userConfig` kind `options not set`.
+ * `unsupported hooks` marker, and a typed `mcpServers` kind the aggregate
+ * `unsupported mcp` marker.
  * Every other typed kind renders `unsupported component` (D-90-05). This marker names the
  * component axis, unlike the source-axis `unsupported source` marker.
  * First-wins dedup matches `narrowResolverNotes` semantics (WR-01), so a
@@ -374,10 +349,9 @@ export function narrowUnsupportedKinds(
 // legitimately carries `hooks` and `mcpServers` (SUPPORTED kinds flagged as
 // dropped) alongside the `UnsupportedKind` literals, so no closed union spans
 // the real input.
-// D-90-05 / WINV-03 / ANAME-07 / D-PG10-06: four kinds have dedicated
-// mappings: `lspServers` -> `lsp`, `hooks` -> `unsupported hooks`,
-// `mcpServers` -> `unsupported mcp` and `userConfig` -> `options not set`
-// (a required option has no default). A kind outside these carve-outs collapses to
+// D-90-05 / WINV-03 / ANAME-07: three kinds have dedicated mappings:
+// `lspServers` -> `lsp`, `hooks` -> `unsupported hooks`, and
+// `mcpServers` -> `unsupported mcp`. A kind outside these carve-outs collapses to
 // `unsupported component`. This result names the component axis instead of
 // borrowing the source-axis token.
 function kindToReason(kind: string): UnsupportedReason {
@@ -391,10 +365,6 @@ function kindToReason(kind: string): UnsupportedReason {
 
   if (kind === "mcpServers") {
     return "unsupported mcp";
-  }
-
-  if (kind === "userConfig") {
-    return "options not set";
   }
 
   return "unsupported component";

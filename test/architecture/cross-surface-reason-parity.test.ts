@@ -105,10 +105,6 @@ for (const { note, reason } of [
     reason: "invalid manifest",
   },
   {
-    note: "required userConfig options have no default: lspServers, source",
-    reason: "options not set",
-  },
-  {
     note: "Plugin demo has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location.",
     reason: "invalid manifest",
   },
@@ -181,11 +177,6 @@ for (const { kind, note, reason } of [
   { kind: "lspServers", note: "contains lspServers", reason: "lsp" },
   { kind: "monitors", note: "contains monitors", reason: "unsupported component" },
   { kind: "themes", note: "contains themes", reason: "unsupported component" },
-  {
-    kind: "userConfig",
-    note: "required userConfig options have no default: lspServers, source",
-    reason: "options not set",
-  },
 ] as const) {
   test(`keeps the install, list, and info component surfaces equal for ${kind}`, () => {
     // arrange

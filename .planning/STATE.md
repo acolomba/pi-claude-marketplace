@@ -6,10 +6,10 @@ current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
 stopped_at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
-last_updated: "2026-12-30T03:10:39.005Z"
+last_updated: "2026-12-30T04:14:07.752Z"
 last_activity: 2026-12-29
-last_activity_desc: Phase 5 passed all seven automated acceptance checks.
-state_head: ea568ca5c6b33671fdde694029440c621a75e296
+last_activity_desc: "Phase 5 opened as PR #408 after all seven automated acceptance checks passed."
+state_head: 951bec5fb978b7c9fa499da0d74df1c301cabad3
 progress:
   total_phases: 24
   completed_phases: 5
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 6 — Hook Matching and Sources
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-29 — Phase 5 passed all seven automated acceptance checks.
+Last activity: 2026-12-29 -- Phase 5 opened as PR #408 after all seven automated acceptance checks passed.
 
 
 ## Known Snags for the Next Close
@@ -100,6 +100,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 77 | Publish a prebuilt bundle so Pi starts faster (PR #393, outside GSD; D-BND-01, D-BND-02) | 2026-12-25 | 744f1c72 | — | — |
 | 78 | Suggest skill aliases before the user types a colon (PR #392, outside GSD; D-ALM-01) | 2026-12-25 | 18371541 | — | — |
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
+| 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 
 ## Operator Next Steps
 

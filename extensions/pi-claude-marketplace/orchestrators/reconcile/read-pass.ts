@@ -20,12 +20,12 @@
 //     `mcp-adapter.json` or the `state.json` the step read, and the scope's
 //     pass goes on (NFR-2).
 //   - Per scope, `openScopePass` runs the read pass, then the MCP load step,
-//     the D-PG10-25 hold-back of option-naming entries; the load moves nothing
+//     the D-PO1-05 hold-back of option-naming entries; the load moves nothing
 //     out of `mcp.json` (RMV-03). `closeScopePass` reports the unreadable
 //     declarer, the plugins of a marketplace Claude Code refuses, the delisted
-//     plugins, and the plugins whose recorded options do not parse, and
-//     rebuilds the hook routing table. A caller's own steps run between the
-//     two.
+//     plugins, and the plugins whose recorded options do not parse or whose
+//     saved option values are refused (D-PO1-08), and rebuilds the hook routing
+//     table. A caller's own steps run between the two.
 //   - IL-2 / RECON-04: `notifyScopePasses` sends the MCP load step's notices
 //     through `notifyMcpConfigNotices`, then at most one cascade for both
 //     scopes (`notifyScopeOutcomes`).
@@ -37,6 +37,7 @@ import path from "node:path";
 
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
@@ -51,12 +52,12 @@ import { settleMoveCascade, withPlannedInstallsLanded } from "./convergence.ts";
 import {
   reportDelistedPlugins,
   reportRefusedMarketplaces,
+  reportRefusedOptions,
   reportUnreadableDeclarer,
-  reportUnreadableOptions,
 } from "./delisted-plugins.ts";
 import { buildScopeSatisfactionVerdict, verdictAfterToggles } from "./dependency-verdict.ts";
 import { buildReconcileAppliedCascade } from "./notify.ts";
-import { withholdUnreadableOptionServers } from "./option-withhold.ts";
+import { syncOptionServers } from "./option-withhold.ts";
 import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
 import {
   composeLayerMarketplaceCause,
@@ -471,8 +472,8 @@ export function readPassFailureOutcome(
 }
 
 /**
- * D-PG10-25 / D-MB-12 / NFR-2: runs one scope's MCP load step: the injected
- * step, or the hold-back of the entries whose record's options do not parse
+ * D-PO1-05 / D-MB-12 / NFR-2: runs one scope's MCP load step: the injected
+ * step, or the hold-back of the entries whose options have no usable value
  * when none is injected. A pi-subagents child injects one that does nothing,
  * so its load writes no MCP file. A throw out of the step becomes one failed
  * row in `outcomes`, so it stops neither the scope's pass nor the other
@@ -483,7 +484,7 @@ async function runMcpLoadStep(
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
   const { mcpLoadStep, ...stepInput } = input;
-  const step = mcpLoadStep ?? withholdUnreadableOptionServers;
+  const step = mcpLoadStep ?? syncOptionServers;
   try {
     await step(stepInput);
   } catch (err) {
@@ -584,7 +585,7 @@ export interface ScopePassInput extends ScopePassAccumulators {
   /** D-P3-03: the run's active MCP implementation, which the read pass plans under. */
   readonly mcpImplementation: ActiveMcpImplementation;
   /**
-   * D-PG10-25: the injected MCP load step; the option hold-back when absent,
+   * D-PO1-05: the injected MCP load step; the option hold-back when absent,
    * and a no-op in a pi-subagents child (D-MB-12). A throw out of it becomes
    * a failed row in `outcomes` naming the file that failed (NFR-2).
    */
@@ -598,7 +599,7 @@ export interface ScopePassInput extends ScopePassAccumulators {
 }
 
 /**
- * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
+ * WR-01 / D-PO1-05 / CFG-03: opens one scope's pass. Runs the read pass, then
  * the MCP load step -- also when the config is invalid, never after a read
  * pass that threw. A throw out of the MCP load step becomes a failed row in
  * `outcomes` naming the file that failed, never among the config rows, and
@@ -648,9 +649,11 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
  * walk's row, which names a delisted plugin whose installed copy cannot be
  * read with the fuller cause. The rows for the plugins of a marketplace Claude
  * Code refuses come before the delisted rows, so a refused plugin gets one row
- * (D-PL5-28). The `{unreadable}` rows of the plugins whose recorded options do
- * not parse follow them (D-PG10-25). The routing rebuild runs last, so the next Pi
- * event fires against a bucket that reflects the scope after the pass.
+ * (D-PL5-28). The rows of the plugins whose recorded options do not parse
+ * (D-PG10-25) or whose saved option values are refused (D-PO1-08) follow them.
+ * The saved values stand in the user scope's config for both scopes (D-PO1-01).
+ * The routing rebuild runs last, so the next Pi event fires against a bucket
+ * that reflects the scope after the pass.
  */
 export async function closeScopePass(
   scope: Scope,
@@ -662,7 +665,8 @@ export async function closeScopePass(
   reportUnreadableDeclarer(scope, readResult, outcomes);
   await reportRefusedMarketplaces(scope, readResult.state, outcomes);
   await reportDelistedPlugins(scope, readResult, outcomes);
-  reportUnreadableOptions(scope, readResult.state, outcomes);
+  const saved = await readSavedOptions(locationsFor("user", cwd));
+  reportRefusedOptions(scope, readResult.state, saved, outcomes);
   await rebuildScopeRoutingTableIsolated(scope, cwd, hooksRouting, outcomes);
 }
 

@@ -810,16 +810,11 @@
     {
       "id": "skill.variable.user_config",
       "capability": "Is replaced by the value of an option of the plugin, written as `${user_config.<option>}`. The value of a sensitive option never goes into the text: a short remark stands there.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
-        "features/slash-command/options.feature :: A typed command shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)"
-      ],
-      "limits": [
-        {
-          "text": "The text always gets the default of the option, because a user cannot set another value.",
-          "requirement": "POPT-01"
-        }
+        "features/slash-command/options.feature :: A typed command shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)",
+        "features/plugin/options.feature :: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"

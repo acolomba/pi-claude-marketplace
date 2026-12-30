@@ -454,3 +454,196 @@ Feature: Plugin uninstall
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.0.0   | true    |
+
+  Scenario: Uninstalling a plugin from the project scope keeps its saved options and its secrets (D-PO-05)
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: Uninstalling a plugin from the user scope keeps its saved options and its secrets (D-PO-05)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user  | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: Uninstalling with --prune keeps the saved options and the secrets of the dependency that goes too (D-PO-05)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "app@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "app@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin uninstall app@tools --scope project --prune"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status      | reasons           | scope   | version |
+      | tools            | project           | app@tools | app  | uninstalled |                   | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | uninstalled | dependency pruned | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "app@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: Uninstalling with --keep-data keeps the saved options and the secrets beside the data directory (D-PO-05)
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project --keep-data"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons   | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | data kept | project | 1.0.0   |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+
+  Scenario: A plugin that the user installs again after an uninstall gets its saved options and its secrets (D-PO-05)
+    Given pi runs with the scripted model and saves its session
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has run "/claude:plugin uninstall demo@fixtures --scope project", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: Uninstalling a plugin from the project scope does not need the lock of the user scope (D-PO-05)
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
+      """
+    Given another process holds the state lock of the user scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the project scope has no installed plugins
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: Uninstalling a plugin leaves a secrets file that cannot be read as it is (D-PO-05)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user  | 1.0.0   |
+    Then the user scope has no installed plugins
+    Then the secrets file of the user scope has the mode 644 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
+      """

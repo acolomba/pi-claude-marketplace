@@ -42,6 +42,7 @@ import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/
 import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 
 import type * as HooksBarrel from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 
 type Public<Name extends keyof typeof HooksBarrel> = Name;
 
@@ -56,10 +57,16 @@ void ({} satisfies { readonly retired?: HooksBarrel.ReadAndCachePluginHooksOptio
 // @ts-expect-error the barrel does not expose the HooksRuntime type
 void ({} satisfies { readonly retired?: HooksBarrel.HooksRuntime });
 
+/** D-PO1-03: a reader of a store in which the user saved no option value. */
+function readNoSavedOptions(): Promise<SavedOptions> {
+  return Promise.resolve({ of: () => ({ kind: "none" }) });
+}
+
 void ({
   loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
   readHooksJson: () => Promise.resolve("{}"),
   readMcpServerNames: () => Promise.resolve([]),
+  readSavedOptions: readNoSavedOptions,
 } satisfies Parameters<typeof createHooksHydration>[1]);
 
 // @ts-expect-error the barrel keeps accumulateStream internal

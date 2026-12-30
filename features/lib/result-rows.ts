@@ -9,7 +9,8 @@
  * of an info fan-out are rows too: a `marketplace-info-cascade`'s are
  * marketplace rows, and a `plugin-info-cascade`'s are plugin rows. So are the
  * `plugins` of a `background-update`, one row per updated plugin, and the
- * `plugins` of a `plugin-search`, one row per match. A search's
+ * `plugins` of a `plugin-search`, one row per match. The `plugins` of a
+ * `plugin-options` result hold one row per plugin with options. A search's
  * `marketplaces` are the catalogs it could not read. The `plugins` of a
  * `workflow-folder-shared` are plain plugin ids, so they are an envelope
  * field, one cell of the results table.
@@ -117,8 +118,8 @@ export function envelopeFields(
 /**
  * Returns one record per plugin row of `result`: the blocks of a plugin info
  * fan-out, named as the fields of a single plugin-info result are, the
- * plugins a background update moved, or the plugin rows of a result with
- * marketplace blocks. Fails on any other result.
+ * plugins a background update moved, the matches of a search, the plugins
+ * with options, or the plugin rows of a result with marketplace blocks.
  */
 export function pluginRowRecords(
   result: NotificationPayload,
@@ -128,7 +129,11 @@ export function pluginRowRecords(
     return infoBlockRecords(result.blocks, tokens);
   }
 
-  if (result.kind === "background-update" || result.kind === "plugin-search") {
+  if (
+    result.kind === "background-update" ||
+    result.kind === "plugin-search" ||
+    (result.kind === "plugin-options" && "plugins" in result)
+  ) {
     return result.plugins.map((row) => fieldRecord(flatten(row, tokens)));
   }
 
@@ -168,8 +173,8 @@ export function marketplaceRowRecords(
  * Returns the plugin row records of every result, in order. An MCP config
  * notice has no rows: its notices are envelope fields. A result with no row
  * array at all, such as an `internal-error` after a cascade, has no row to
- * miss either. A search's rows are its matches. Any other result without
- * marketplace blocks fails, so no row goes unseen.
+ * miss either. A search lists its matches and configure lists plugins with
+ * options. Any other result without marketplace blocks fails, so no row goes unseen.
  */
 export function resultsRowRecords(
   results: readonly NotificationPayload[],
@@ -182,7 +187,10 @@ export function resultsRowRecords(
 
     // A search's plugins are its matches. A search that could not read a
     // catalog has a marketplace row too, which fails below, so none goes unseen.
-    if (result.kind === "plugin-search" && result.marketplaces.length === 0) {
+    if (
+      (result.kind === "plugin-search" && result.marketplaces.length === 0) ||
+      (result.kind === "plugin-options" && "plugins" in result)
+    ) {
       return pluginRowRecords(result, tokens);
     }
 

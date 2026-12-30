@@ -20,6 +20,7 @@ import {
   notifyBackgroundUpdate,
   notifyDiagnostic,
   notifyMcpConfigNotices,
+  notifyPluginOptions,
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
@@ -56,6 +57,7 @@ import type {
   CascadeNotificationMessage,
   NotificationMessage,
   PluginInfoRow,
+  PluginNotificationMessage,
   PluginSearchMessage,
   UsageErrorMessage,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -5652,6 +5654,139 @@ test("UAT-03 / RLD-05: a (disabled) inventory row stamping needsReload:false sta
   assert.equal(args[0], `● claude-plugins-official [user]\n  ◍ foo-plugin v1.2.3 (disabled)`);
 });
 
+for (const { title, row, rendered } of [
+  {
+    title: "shows the version, no bracket for the block's own scope, and the /reload line",
+    row: {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      scope: "user",
+      severity: "info",
+      needsReload: true,
+    },
+    rendered: ["● fixtures [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes"],
+  },
+  {
+    title: "shows no /reload line when it asks for none, and the bracket of another scope",
+    row: {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      scope: "project",
+      severity: "info",
+      needsReload: false,
+    },
+    rendered: ["● fixtures [user]\n  ● demo [project] v1.0.0 (configured)"],
+  },
+  {
+    title: "shows its cause below it and keeps its status and its severity",
+    row: {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      severity: "warning",
+      needsReload: true,
+      reasons: ["unreadable"],
+      cause: new Error("mcp-adapter.json cannot be read"),
+    },
+    rendered: [
+      "A plugin operation needs attention.\n\n" +
+        "● fixtures [user]\n  ● demo v1.0.0 (configured) {unreadable}\n" +
+        "    cause: mcp-adapter.json cannot be read\n\n/reload to pick up changes",
+      "warning",
+    ],
+  },
+] as const satisfies readonly {
+  title: string;
+  row: PluginNotificationMessage;
+  rendered: readonly string[];
+}[]) {
+  test(`D-PO1-07: a configured row ${title}`, (t) => {
+    // arrange
+    const ctx = createContext(t);
+    const run = runWithAllLoaded();
+
+    // act
+    notify(ctx, run, { marketplaces: [{ name: "fixtures", scope: "user", plugins: [row] }] });
+
+    // assert
+    assert.deepStrictEqual(
+      ctx.ui.notify.mock.calls.map((call) => call.arguments),
+      [rendered],
+    );
+  });
+}
+
+for (const { title, fault, faultFields } of [
+  { title: "without a cause", fault: {}, faultFields: {} },
+  {
+    title: "with a cause",
+    fault: { cause: new Error("mcp-adapter.json cannot be read") },
+    faultFields: {
+      cause: { causeChain: ["mcp-adapter.json cannot be read"], truncated: false },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  },
+]) {
+  test(`D-PO1-07: writes a configured row ${title} as JSON`, () => {
+    // arrange
+    const capture = createJsonCapture();
+    const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+    const ctx = {
+      mode: "json",
+      hasUI: false,
+      get ui() {
+        return capture.ui;
+      },
+    };
+    const row = {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      severity: "info",
+      needsReload: true,
+      ...fault,
+    } satisfies PluginNotificationMessage;
+
+    // act
+    notify(ctx, run, { marketplaces: [{ name: "fixtures", scope: "user", plugins: [row] }] });
+
+    // assert
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+          kind: "cascade",
+          severity: "info",
+          needsReload: true,
+          marketplaces: [
+            {
+              name: "fixtures",
+              scope: "user",
+              plugins: [
+                {
+                  status: "configured",
+                  name: "demo",
+                  id: "demo@fixtures",
+                  reasons: [],
+                  version: "1.0.0",
+                  scope: "user",
+                  ...faultFields,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    capture.assertValid();
+  });
+}
+
 test("D-54-01 / ENBL idempotency: (skipped) {already enabled} row routes to info severity (benign reason)", (t) => {
   // arrange
   const ctx = createContext(t);
@@ -7400,6 +7535,55 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
   // act
   notifyMcpConfigNotices(ctx, runWithNothingLoaded(), [
     {
+      kind: "option-blocked",
+      scope: "user",
+      plugin: "hello",
+      server: "srv",
+      marketplace: "mp",
+      names: ["mode"],
+      reason: "unset",
+    },
+    {
+      kind: "agent-not-updated",
+      scope: "user",
+      plugin: "hello",
+      agent: "hello:runner",
+    },
+    {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      agent: "hello:runner",
+      serverTool: "mcp__plugin_hello_srv_",
+      tools: ["echo"],
+      starts: true,
+    },
+    {
+      kind: "server-name-taken",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      holder: "project-file",
+    },
+    {
+      kind: "entry-fields-dropped",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      fields: ["caFile"],
+    },
+    {
+      kind: "ca-file-removed",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      reason: "not-https",
+    },
+    {
       kind: "tool-rules-unenforced",
       scope: "user",
       file: "mcp-adapter.json",
@@ -7461,6 +7645,30 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
       ],
       [
         'MCP server tool rules not enforced.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json declares tool permission rules that pi-mcp-adapter does not enforce: toolPermissions. Its tools run without these rules.',
+        "warning",
+      ],
+      [
+        'MCP server caFile removed.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json is not an https server, so its entry no longer holds your caFile: pi-mcp-adapter accepts a caFile only on an https server.',
+        "warning",
+      ],
+      [
+        'MCP server fields dropped.\n\nServer "plugin_hello_srv_" from hello no longer has an entry in the user-scope mcp-adapter.json, because its command, arguments, or address hold a secret. It runs without an entry, and these fields that you set on the entry do not apply to it: caFile.',
+        "warning",
+      ],
+      [
+        'MCP server name taken.\n\nServer "plugin_hello_srv_" from hello in the user scope was not started, because the project-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.',
+        "warning",
+      ],
+      [
+        'MCP tools of an agent left out.\n\nAgent "hello:runner" from hello in the user scope does not get these tools of the server "plugin_hello_srv_": echo. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_hello_srv_ in the tools of a pi-subagents agent override.',
+        "warning",
+      ],
+      [
+        'Agent not updated.\n\nAgent "hello:runner" from hello in the user scope was not brought up to date, because another Pi process or command was changing the same scope. Until then, pi-subagents can refuse to start it, or it can use an earlier option value. Run /reload.',
+        "warning",
+      ],
+      [
+        'MCP server left out.\n\nServer "srv" from hello is held back in the user scope, because it names plugin options that have no value: mode. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.',
         "warning",
       ],
     ],
@@ -7552,6 +7760,38 @@ test("AAP-04: autoapply status dispatch renders the effective value at info seve
     "Autoapply: off (default)\n\nclaude-plugins.json [user]: not set",
     "info",
   ]);
+});
+
+test("D-PO3-05: the option list of a plugin goes out at info severity", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyPluginOptions(ctx, runWithNothingLoaded(), {
+    kind: "plugin-options",
+    plugin: "demo@tools",
+    unread: [],
+    lists: [
+      {
+        scopes: ["user"],
+        options: [
+          { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+        ],
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    ctx.ui.notify.mock.calls.map((call) => call.arguments),
+    [
+      [
+        "● tools [user]\n  ● demo\n    ● url (required, set)\n      Server URL\n\n" +
+          "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
+        "info",
+      ],
+    ],
+  );
 });
 
 test("RELOADCMD-D1: reload-started delivers nothing to Pi's terminal", (t) => {

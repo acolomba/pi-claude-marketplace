@@ -16,6 +16,11 @@
 // already holds those bytes -- no rename loop, no EXDEV risk. Abort is a
 // synchronous no-op because prepare wrote nothing to disk.
 //
+// D-PO5-03: a server whose `command`, `args`, or `url` names a saved secret
+// gets no entry, because an entry would show the secret. pi-mcp-adapter runs it
+// from its memory, where `orchestrators/mcp/runtime-servers.ts` registers it.
+// Such a server is checked, reported, and recorded as any other.
+//
 // RMV-03: a stage, its commit, its replace and its rollback never read or
 // write the scope's `mcp.json`. A marked entry an earlier release left there
 // stays byte for byte until `/claude:plugin reset` removes it (RST-05). The
@@ -57,15 +62,20 @@ import {
   restoredOverrideNames,
   storedChoicesFor,
   withMovedServerKeys,
+  withoutMemoryServers,
   withPluginServersKeepingChoices,
   type McpConfigDoc,
 } from "./adapter-doc.ts";
 import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
-import { ownedOptionVariables } from "./adapter-escape.ts";
+import { withAdapterOptionValues } from "./adapter-escape.ts";
+import { adapterSubstitution } from "./adapter-substitution.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
+import { entryFieldsDroppedNotices } from "./entry-fields-notice.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
+import { memoryServerKeys } from "./memory-route.ts";
+import { optionBlockedNotice } from "./option-blocked-notice.ts";
+import { withHeldBackState } from "./option-withhold.ts";
 import { safeSet } from "./safe-set.ts";
-import { adapterFieldEncoder } from "./substitute.ts";
 
 import type {
   McpCaFileRemovedNotice,
@@ -80,12 +90,13 @@ import type {
 } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { McpFieldEncoder, McpSubstitutionContext, VariableReport } from "./substitute.ts";
+import type { VariableReport } from "./substitute.ts";
 import type {
   McpReplacement,
   PreparedMcpStaged,
   PreparedMcpStaging,
   StageMcpCommitResult,
+  RawMcpDoc,
   StageMcpInput,
   StagedMcpRecord,
 } from "./types.ts";
@@ -222,47 +233,95 @@ function caFileRemovedNotices(
   }));
 }
 
-/** A server the stage leaves out for its options, by its declared name (D-PG10-21). */
-type OptionBlockedServer = Pick<McpOptionBlockedNotice, "server" | "names" | "reason">;
-
 /**
- * D-PG10-21: the servers the stage writes, and those it leaves out because
- * their fields name options with no value, each in declared order. A left-out
- * server takes no part in the keys, the collision check, or the record.
+ * D-PO1-05: the input with the variable names inside its option values filled,
+ * so the checks, the entries, and the process variables of one stage all read
+ * the text that pi-mcp-adapter will use.
  */
-function partitionOptionBlocked(input: StageMcpInput): {
-  readonly servers: Record<string, unknown>;
-  readonly blocked: readonly OptionBlockedServer[];
-} {
-  const servers: Record<string, unknown> = {};
-  const blocked: OptionBlockedServer[] = [];
-  for (const [server, config] of Object.entries(input.servers)) {
-    const block = mcpOptionBlock(config, input.options);
-    if (block === undefined) {
-      safeSet(servers, server, config);
-    } else {
-      blocked.push({ server, names: block.keys, reason: block.reason });
-    }
-  }
-
-  return { servers, blocked };
+function withFilledOptions(input: StageMcpInput): StageMcpInput {
+  const { options, env } = input;
+  return options === undefined
+    ? input
+    : { ...input, options: withAdapterOptionValues(options, env) };
 }
 
-/** D-PG10-21: one notice per server the stage left out for its options. */
-function optionBlockedNotices(
-  blocked: readonly OptionBlockedServer[],
-  scope: Scope,
+/**
+ * D-PG10-21 / D-PO1-05: one notice for each server whose options keep it from
+ * running, in declared order.
+ */
+function optionBlockedServers(input: StageMcpInput): readonly McpOptionBlockedNotice[] {
+  const { env, locations, marketplaceName, options, pluginName, servers } = input;
+  if (options === undefined) {
+    return [];
+  }
+
+  return Object.entries(servers).flatMap(([server, config]) => {
+    const block = mcpOptionBlock(config, options, env);
+    const subject = {
+      scope: locations.scope,
+      file: "mcp-adapter.json",
+      plugin: pluginName,
+      marketplace: marketplaceName,
+      server,
+    } as const;
+    return block === undefined ? [] : [optionBlockedNotice(subject, block, options)];
+  });
+}
+
+/** One plugin's servers in the two places that they run from, by generated key. */
+interface ServerPlaces {
+  /** The servers that get an entry in `mcp-adapter.json`. */
+  readonly inFile: Readonly<Record<string, unknown>>;
+  /** D-PO5-03: the servers that pi-mcp-adapter runs from its memory. */
+  readonly inMemory: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * D-PO5-03: where each server runs. One that its options keep from running gets
+ * a held-back entry, also when it names a secret. `safeSet` keeps every key an
+ * own property (WR-01).
+ */
+function serverPlaces(
+  keyed: Readonly<Record<string, unknown>>,
+  memory: ReadonlySet<string>,
+): ServerPlaces {
+  const inFile: Record<string, unknown> = {};
+  const inMemory: Record<string, unknown> = {};
+  for (const [key, config] of Object.entries(keyed)) {
+    safeSet(memory.has(key) ? inMemory : inFile, key, config);
+  }
+
+  return { inFile, inMemory };
+}
+
+/**
+ * D-PO5-03: the member `file` of a notice about the server `key`. A server that
+ * runs from memory has no entry that the user could look at.
+ */
+function fileOfServer(
+  key: string,
+  { inMemory }: ServerPlaces,
+): Pick<McpVariablesMissingNotice, "file"> {
+  return Object.hasOwn(inMemory, key) ? {} : { file: "mcp-adapter.json" };
+}
+
+/**
+ * D-PO1-05: the stamped entries, those of the blocked servers in the state
+ * that the sync of a load gives them. `safeSet` keeps every key an own
+ * property (WR-01).
+ */
+function withHeldBackEntries(
+  stamped: Readonly<Record<string, unknown>>,
+  blocked: readonly McpOptionBlockedNotice[],
   pluginName: string,
-): McpOptionBlockedNotice[] {
-  return blocked.map(({ server, names, reason }) => ({
-    kind: "option-blocked",
-    scope,
-    file: "mcp-adapter.json",
-    plugin: pluginName,
-    server,
-    names,
-    reason,
-  }));
+): Record<string, unknown> {
+  const heldBack = new Set(blocked.map(({ server }) => generatedMcpServerKey(pluginName, server)));
+  const entries: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(stamped)) {
+    safeSet(entries, key, withHeldBackState(entry, heldBack.has(key)));
+  }
+
+  return entries;
 }
 
 /**
@@ -322,18 +381,21 @@ function overrideRestoredNotices(
  */
 function variableNotices(
   reports: ReadonlyMap<string, VariableReport>,
+  places: ServerPlaces,
   scope: Scope,
   pluginName: string,
 ): (McpVariablesMissingNotice | McpCredentialsBlankedNotice)[] {
-  const fact = { scope, file: "mcp-adapter.json", plugin: pluginName } as const;
-  return [...reports].flatMap(([server, report]) => [
-    ...(report.missing.length > 0
-      ? [{ kind: "variables-missing", ...fact, server, names: report.missing } as const]
-      : []),
-    ...(report.blanked.length > 0
-      ? [{ kind: "credentials-blanked", ...fact, server, names: report.blanked } as const]
-      : []),
-  ]);
+  return [...reports].flatMap(([server, report]) => {
+    const fact = { scope, ...fileOfServer(server, places), plugin: pluginName, server };
+    return [
+      ...(report.missing.length > 0
+        ? [{ kind: "variables-missing", ...fact, names: report.missing } as const]
+        : []),
+      ...(report.blanked.length > 0
+        ? [{ kind: "credentials-blanked", ...fact, names: report.blanked } as const]
+        : []),
+    ];
+  });
 }
 
 /**
@@ -344,6 +406,7 @@ function variableNotices(
  */
 function toolRuleNotices(
   keyed: Readonly<Record<string, unknown>>,
+  places: ServerPlaces,
   scope: Scope,
   pluginName: string,
 ): McpToolRulesUnenforcedNotice[] {
@@ -354,7 +417,7 @@ function toolRuleNotices(
           {
             kind: "tool-rules-unenforced",
             scope,
-            file: "mcp-adapter.json",
+            ...fileOfServer(server, places),
             plugin: pluginName,
             server,
             fields,
@@ -465,41 +528,112 @@ function overStoredChoices(
   return merged;
 }
 
+/** The next document of one stage, and what its servers have to report. */
+interface StagedEntries {
+  readonly next: RawMcpDoc;
+  /** Whether a server in memory took something out of the document or put its off state there. */
+  readonly isMemoryMove: boolean;
+  readonly warnings: readonly string[];
+  readonly notices: readonly McpConfigNotice[];
+}
+
 /**
- * The substitution and the encoder of one plugin's adapter entries. The
- * CLAUDE_PROJECT_DIR arm is decided here, once (MENV-03): project scope
- * resolves `${CLAUDE_PROJECT_DIR}` at install to the project root `cwd` (NOT
- * scopeRoot); user scope carries `undefined`, so the reference stays in the
- * entry for Pi's process to supply at runtime (AVAR-01). `env` is the
- * caller's environment, which Claude's rule reads to decide which variables
- * are set (AVAR-02, D-08-06).
- *
- * D-PG10-11 / D-PG10-23: each option becomes a reference to its owned process
- * variable, and `env` gains each such variable with the escaped text Pi's
- * process holds for it, so the `caFile` origin rule and the OAuth decision
- * read an option as the adapter will. The name and the text come from the
- * function the process variables use, so a restage of an unchanged plugin
- * writes the same reference.
+ * The next document with an entry for each server of `places.inFile` and none
+ * for the others, with the notices that `prepareStageMcpServers` describes past
+ * the comment notice.
  */
-function adapterSubstitution(input: StageMcpInput): {
-  readonly substitution: McpSubstitutionContext;
-  readonly encoder: McpFieldEncoder;
-} {
-  const { locations, cwd, options } = input;
-  const variables = ownedOptionVariables(
-    { scope: locations.scope, marketplace: input.marketplaceName, plugin: input.pluginName },
-    options?.mcpValues ?? new Map<string, string>(),
-  );
-  const owned = [...variables.values()];
-  return {
-    substitution: {
+function stagedEntries(
+  input: StageMcpInput,
+  read: McpConfigDoc,
+  keyed: Readonly<Record<string, unknown>>,
+  places: ServerPlaces,
+): StagedEntries {
+  const { locations, cwd, marketplaceName, pluginName } = input;
+  const { scope } = locations;
+  const declared = Object.keys(keyed);
+  const inMemory = new Set(Object.keys(places.inMemory));
+  const { config, dropped } = withoutMemoryServers(read, pluginName, marketplaceName, inMemory);
+  const { ours, overlays, keptOverrides } = partitionServers(config, pluginName, marketplaceName);
+
+  // AFILE-06: each new entry carries the user's fields from the entry it
+  // replaces. A marker-less override stub under the selected key wins over the
+  // plugin's previous marked entry. The new entry keeps the absorbed stub, or
+  // the override the plugin's previous entry kept, in its marker. Overlays and
+  // the plugin's entries under the selected key never share a name. D-08-02:
+  // a key with no previous entry of the plugin carries the choice the store
+  // keeps for it, below an absorbed stub's fields; the write consumes it.
+  // Object spread defines own data properties, so a server named `__proto__`
+  // stays an own key (WR-01).
+  const entryKeys = Object.keys(places.inFile);
+  const stored = storedChoicesFor(config, pluginName, marketplaceName, entryKeys);
+  const stamping = {
+    pluginName,
+    marketplaceName,
+    ...adapterSubstitution({
+      scope,
+      marketplace: marketplaceName,
+      plugin: pluginName,
       pluginRoot: input.pluginRoot,
       pluginData: input.pluginData,
-      projectDir: locations.scope === "project" ? cwd : undefined,
-      env: { ...input.env, ...Object.fromEntries(owned.map(({ name, value }) => [name, value])) },
-      options,
-    },
-    encoder: adapterFieldEncoder(new Map([...variables].map(([key, { name }]) => [key, name]))),
+      cwd,
+      env: input.env,
+      options: input.options,
+      servers: Object.values(input.servers),
+    }),
+    description: input.description,
+  };
+  const running = stampServers({
+    ...stamping,
+    servers: places.inFile,
+    previous: { ...stored, ...ours, ...overStoredChoices(overlays, stored) },
+    keptOverrides: { ...keptOverrides, ...overlays },
+  });
+  // D-PO5-03: a server in memory is stamped only for its reports and warnings.
+  const memory = stampServers({
+    ...stamping,
+    servers: places.inMemory,
+    previous: {},
+    keptOverrides: {},
+  });
+  const reports = new Map([...running.variableReports, ...memory.variableReports]);
+  // The notices keep the declared order over both places.
+  const orderedReports = new Map(
+    [...reports].sort(([left], [right]) => declared.indexOf(left) - declared.indexOf(right)),
+  );
+  const blocked = optionBlockedServers(input);
+  const stamped = withHeldBackEntries(running.stamped, blocked, input.prefix);
+  const leavingCaFiles = leavingCaFileServers(config, pluginName, marketplaceName, stamped);
+
+  return {
+    // Keep theirs verbatim; replace ours with stamped (or drop ours when
+    // there are no new servers).
+    next: withPluginServersKeepingChoices(config, pluginName, marketplaceName, stamped),
+    isMemoryMove: config !== read,
+    warnings: [...running.warnings, ...memory.warnings],
+    // AFILE-06: each absorbed override with fields the new entry does not carry
+    // is reported first, then each override a dropped entry writes back.
+    // AVAR-04 / AVAR-05: each server's missing-variable and withheld-credential
+    // notices follow, then ANAME-07: each server's unenforced tool-rule notice.
+    // D-PG9-14: each server whose entry left out the user's caFile follows, then
+    // each entry the stage removed with a caFile the stored choices do not keep.
+    // D-PO5-03: each server that moved into memory and lost fields of the user.
+    // D-PG10-21: each server held back for its options comes last.
+    notices: Object.freeze<McpConfigNotice[]>([
+      ...overrideKeptNotices(stamped, overlays, scope, pluginName),
+      ...overrideRestoredNotices(config, entryKeys, { scope, pluginName, marketplaceName }),
+      ...variableNotices(orderedReports, places, scope, pluginName),
+      ...toolRuleNotices(keyed, places, scope, pluginName),
+      ...caFileRemovedNotices(
+        [
+          ...running.caFileRemoved,
+          ...leavingCaFiles.map((server) => ({ server, reason: "entry-removed" as const })),
+        ],
+        scope,
+        pluginName,
+      ),
+      ...entryFieldsDroppedNotices({ scope, plugin: pluginName }, dropped),
+      ...blocked,
+    ]),
   };
 }
 
@@ -519,12 +653,15 @@ function adapterSubstitution(input: StageMcpInput): {
  * server that declares tool permission rules (ANAME-07), then one
  * `ca-file-removed` notice per server whose entry leaves out the user's
  * `caFile`, or that the stage removes with a `caFile` nothing keeps
- * (D-PG9-14), then one `option-blocked` notice per server left out because
- * its fields name a plugin option with no value; such a server is in no
- * entry, collision check, or record (D-PG10-21). AS-8 noop
- * short-circuits when there is nothing to add, remove or move -- in
- * that case `commitPreparedMcp` writes no file (PRD success criterion: AS-8
- * noop produces no `mcp-adapter.json`). It never reads the scope's `mcp.json`
+ * (D-PG9-14), then one `entry-fields-dropped` notice per server whose entry
+ * leaves for pi-mcp-adapter's memory and loses fields of the user (D-PO5-03),
+ * then one `option-blocked` notice per server that a plugin
+ * option keeps from running; such a server is checked, written, and recorded
+ * as any other, and its entry is held back (D-PG10-21, D-PO1-05). A server
+ * that runs from memory is checked and recorded too, and it gets no entry
+ * (D-PO5-03). AS-8 noop short-circuits when there is no entry to write and
+ * nothing previously-ours -- in that case `commitPreparedMcp` writes no file
+ * (PRD success criterion: AS-8 noop produces no `mcp-adapter.json`). It never reads the scope's `mcp.json`
  * (RMV-03).
  *
  * Throws `McpConfigFileError` when the target cannot be read and there are
@@ -532,16 +669,14 @@ function adapterSubstitution(input: StageMcpInput): {
  * source defines a new key in full.
  */
 export async function prepareStageMcpServers(
-  input: StageMcpInput,
+  given: StageMcpInput,
   outgoingPlugin?: string,
 ): Promise<PreparedMcpStaging> {
+  const input = withFilledOptions(given);
   const { locations, cwd, marketplaceName, pluginName } = input;
-  const { servers, blocked } = partitionOptionBlocked(input);
-  const blockedNotices = optionBlockedNotices(blocked, locations.scope, pluginName);
   // ANAME-01: entries, collisions and notices use the generated keys; the
   // record keeps the declared names.
-  const declaredNames = Object.keys(servers);
-  const keyed = keyedServers(input, servers);
+  const keyed = keyedServers(input, input.servers);
   const newKeys = Object.keys(keyed);
 
   // Refuse an unreadable file before the record loses the old prefix,
@@ -560,7 +695,7 @@ export async function prepareStageMcpServers(
       scope: locations.scope,
       file: "mcp-adapter.json",
     };
-    return noopStaging([leftUnchanged, ...blockedNotices]);
+    return noopStaging([leftUnchanged]);
   }
 
   const before = partitionServers(original, pluginName, marketplaceName);
@@ -593,46 +728,20 @@ export async function prepareStageMcpServers(
     });
   }
 
-  // A server waiting for an option can still have a stub or a stored choice.
-  if (newKeys.length === 0 && Object.keys(before.ours).length === 0 && config === original) {
-    return noopStaging(blockedNotices);
-  }
-
-  const { ours, overlays, keptOverrides } =
-    config === original ? before : partitionServers(config, pluginName, marketplaceName);
-  // AFILE-06: each new entry carries the user's fields from the entry it
-  // replaces. A marker-less override stub under the selected key wins over the
-  // plugin's previous marked entry. The new entry keeps the absorbed stub, or
-  // the override the plugin's previous entry kept, in its marker. Overlays and
-  // the plugin's entries under the selected key never share a name. D-08-02:
-  // a key with no previous entry of the plugin carries the choice the store
-  // keeps for it, below an absorbed stub's fields; the write consumes it.
-  // Object spread defines own data properties, so a server named `__proto__`
-  // stays an own key (WR-01).
-  const stored = storedChoicesFor(config, pluginName, marketplaceName, newKeys);
-  const {
-    stamped,
-    warnings: stampWarnings,
-    variableReports,
-    caFileRemoved,
-  } = stampServers({
-    servers: keyed,
-    pluginName,
-    marketplaceName,
-    ...adapterSubstitution(input),
-    previous: { ...stored, ...ours, ...overStoredChoices(overlays, stored) },
-    keptOverrides: { ...keptOverrides, ...overlays },
-    description: input.description,
-  });
-
-  // Keep theirs verbatim; replace ours with stamped (or drop ours when
-  // there are no new servers).
-  const next = withPluginServersKeepingChoices(config, pluginName, marketplaceName, stamped);
+  const { ours } = partitionServers(config, pluginName, marketplaceName);
+  const { options, env } = given;
+  const servers = Object.entries(input.servers);
+  const places = serverPlaces(
+    keyed,
+    memoryServerKeys({ pluginName: input.prefix, servers, options, env }),
+  );
+  const { next, isMemoryMove, warnings, notices } = stagedEntries(input, config, keyed, places);
 
   // W-05: callers read `recorded` to populate state.json. `sourcePath`
   // is the canonical provenance the install path passes in (e.g.
   // "<pluginRoot>/.mcp.json" or "<pluginRoot>/<plugin>.json#mcpServers");
   // when omitted we fall back to a synthetic `<plugin>#mcpServers` tag.
+  const declaredNames = Object.keys(input.servers);
   const sourcePath = input.sourcePath ?? `${pluginName}#mcpServers`;
   const recorded: readonly StagedMcpRecord[] = Object.freeze(
     declaredNames.map((generatedName) => ({
@@ -641,52 +750,41 @@ export async function prepareStageMcpServers(
       targetPath: locations.mcpAdapterJsonPath,
     })),
   );
-
-  // AFILE-04: the writer drops JSONC comments, so a rewritten target whose
-  // bytes held comments is reported. The noop branches write nothing and keep
-  // the comments. AFILE-06: each absorbed override with fields the new entry
-  // does not carry is reported after them, then each override a dropped entry
-  // writes back. AVAR-04 / AVAR-05: each server's missing-variable and
-  // withheld-credential notices follow, then ANAME-07: each server's
-  // unenforced tool-rule notice. D-PG9-14: each server whose entry left out
-  // the user's caFile follows, then each entry the stage removed with a caFile
-  // the stored choices do not keep. D-PG10-21: each server left out for its
-  // options comes last.
-  const notices = Object.freeze<McpConfigNotice[]>([
-    ...commentsDroppedNotices(config.hadComments, locations.scope),
-    ...overrideKeptNotices(stamped, overlays, locations.scope, pluginName),
-    ...overrideRestoredNotices(config, newKeys, {
-      scope: locations.scope,
-      pluginName,
-      marketplaceName,
-    }),
-    ...variableNotices(variableReports, locations.scope, pluginName),
-    ...toolRuleNotices(keyed, locations.scope, pluginName),
-    ...caFileRemovedNotices(
-      [
-        ...caFileRemoved,
-        ...leavingCaFileServers(config, pluginName, marketplaceName, stamped).map((server) => ({
-          server,
-          reason: "entry-removed" as const,
-        })),
-      ],
-      locations.scope,
-      pluginName,
-    ),
-    ...blockedNotices,
-  ]);
   const result: StageMcpCommitResult = {
     stagedNames: Object.freeze([...declaredNames]),
     recorded,
-    warnings: Object.freeze(stampWarnings.map((message) => hygieneWarning(message))),
+    warnings: Object.freeze(warnings.map((message) => hygieneWarning(message))),
     notices,
   };
 
+  // AS-8 noop: no entry to write AND nothing previously-ours. Don't materialize
+  // the file; commit returns the result without touching disk. Servers that run
+  // from memory are recorded here too (D-PO5-03), unless the stored choice of one
+  // of them turns it off, because the file has to say so.
+  if (
+    Object.keys(places.inFile).length === 0 &&
+    Object.keys(ours).length === 0 &&
+    !isMemoryMove &&
+    config === original
+  ) {
+    return { kind: "noop", result };
+  }
+
+  // AFILE-04: the writer drops JSONC comments, so a rewritten target whose
+  // bytes held comments is reported. The noop branches write nothing and keep
+  // the comments.
+  const written: StageMcpCommitResult = {
+    ...result,
+    notices: Object.freeze([
+      ...commentsDroppedNotices(config.hadComments, locations.scope),
+      ...notices,
+    ]),
+  };
   return {
     kind: "staged",
     locations,
-    stagedNames: result.stagedNames,
-    result,
+    stagedNames: written.stagedNames,
+    result: written,
     _nextDoc: next,
   };
 }

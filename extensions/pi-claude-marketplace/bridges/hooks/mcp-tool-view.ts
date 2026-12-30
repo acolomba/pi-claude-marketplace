@@ -10,10 +10,14 @@
 //
 // The view reads nothing when it is created, so a bridge generation can make
 // one at registration (MSEL-01), and nothing for a tool whose name is not an
-// MCP name. It keeps no tool cache across events: a server that reconnects
-// registers its tools again. It keeps one answer for its generation: whether
-// pi-mcp-adapter's proxy rule applies. That answer comes from the first probe
-// whose reads all succeed (MHK-02, D-P5-06, D-P5-07, HOOKTOOLREAD-01).
+// MCP name. For a server that this session registered with pi-mcp-adapter in
+// memory, the view names the key that it was registered under, from the tool's
+// namespace (D-PO5-04). It reads the keys at each call, because a server can be
+// registered after the view was made. It keeps no tool cache across events: a
+// server that reconnects registers its tools again. It keeps one answer for
+// its generation: whether pi-mcp-adapter's proxy rule applies. That answer
+// comes from the first probe whose reads all succeed (MHK-02, D-P5-06, D-P5-07,
+// HOOKTOOLREAD-01).
 //
 // The view also answers whether a tool named `subagent` or `subagent_<name>`
 // is pi-subagents' own, from the tool's source (D-RG4-01, D-RG4-02). It reads
@@ -22,17 +26,24 @@
 // or `workflow_control` is pi-dynamic-workflows' own (D-RG5-04).
 
 import { SUBAGENT_TOOL_NAME } from "../../domain/components/hooks/agent-call.ts";
-import { MCP_TOOL_PREFIX } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import {
+  MCP_TOOL_PREFIX,
+  memoryProxyKey,
+  SEGMENT_SEPARATOR,
+} from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { adapterProxyName } from "../../domain/mcp-implementation.ts";
 import { BUILTIN_MCP_SOURCE_PATH } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { openNotificationSnapshot } from "../../shared/notification-run.ts";
 
 import { createAgentToolSource, createWorkflowToolSource } from "./agent-tool-source.ts";
+import { gatewayServers } from "./gateway-servers.ts";
 
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ExtensionAPI, PiInventory } from "../../platform/pi-api.ts";
 import type { AgentToolProof, AgentToolSource, ToolSourceProof } from "./agent-tool-source.ts";
+import type { GatewayServers } from "./gateway-servers.ts";
 
 type PiTool = ReturnType<ExtensionAPI["getAllTools"]>[number];
 
@@ -62,8 +73,20 @@ function isWorkflowToolName(piName: string): boolean {
 
 /** The dispatch-time view of the tools Pi lists. */
 export interface HookToolView {
+  /**
+   * D-PO5-04: the keys of the servers that this session registered with
+   * pi-mcp-adapter in memory. The set is live.
+   */
+  readonly memoryServers: ReadonlySet<string>;
   /** The tool the event names `piName`, read from Pi's tool list once per call. */
   identify(piName: string): McpToolIdentity;
+  /**
+   * D-PO5-04: the servers of `memoryServers` that pi-mcp-adapter can reach for
+   * `spelling`, a tool that a call of its gateway names without a server. It
+   * reads Pi's tool list only while a server runs in memory. A read that throws
+   * rules no server out, and no server is certain then.
+   */
+  gatewayServers(spelling: string): GatewayServers;
   /**
    * MHK-02, D-P5-06: whether pi-mcp-adapter is the active MCP implementation,
    * so that its proxy rule (D-CF5-12) applies. Under Pi's built-in MCP, or
@@ -95,15 +118,45 @@ function asPiNames(piName: string): McpToolIdentity {
   return { piName, builtinServer: undefined };
 }
 
-// D-P5-01: a tool counts as a tool of Pi's built-in MCP only when Pi's own
-// loader registered it and its namespace keeps the server's registered name.
-function hookToolFor(piName: string, tool: PiTool | undefined): McpToolIdentity {
-  const server = tool?.namespace?.aliases?.[0];
-  if (tool?.sourceInfo.path !== BUILTIN_MCP_SOURCE_PATH || server === undefined) {
-    return asPiNames(piName);
+// D-PO5-04: the registered key of the server of `piName`: the key whose
+// namespace Pi lists the tool in, or, for a tool with no namespace, the longest
+// key whose namespace starts the name. A server's own proxy tool is no tool of
+// that server.
+function memoryServerFor(
+  piName: string,
+  tool: PiTool | undefined,
+  memoryServers: ReadonlySet<string>,
+): string | undefined {
+  if (memoryProxyKey(piName, memoryServers) !== undefined) {
+    return undefined;
   }
 
-  return { piName, builtinServer: server };
+  const namespace = tool?.namespace?.name;
+  if (namespace !== undefined) {
+    return memoryProxyKey(namespace, memoryServers);
+  }
+
+  return [...memoryServers]
+    .filter((key) => piName.startsWith(`${adapterProxyName(key)}${SEGMENT_SEPARATOR}`))
+    .sort((first, second) => second.length - first.length)[0];
+}
+
+// D-P5-01: a tool counts as a tool of Pi's built-in MCP only when Pi's own
+// loader registered it and its namespace keeps the server's registered name.
+function hookToolFor(
+  piName: string,
+  tool: PiTool | undefined,
+  memoryServers: ReadonlySet<string>,
+): McpToolIdentity {
+  const server = tool?.namespace?.aliases?.[0];
+  if (tool?.sourceInfo.path === BUILTIN_MCP_SOURCE_PATH && server !== undefined) {
+    return { piName, builtinServer: server };
+  }
+
+  const memoryServer = memoryServerFor(piName, tool, memoryServers);
+  return memoryServer === undefined
+    ? asPiNames(piName)
+    : { piName, builtinServer: undefined, memoryServer };
 }
 
 // HOOKTOOLREAD-01: Pi's own reads, with each read that throws recorded in
@@ -141,6 +194,19 @@ function createReadFailureReporter(): (error: unknown) => void {
   };
 }
 
+/** What a view asks beside Pi. */
+export interface HookToolViewSources {
+  /** Proves pi-subagents' own tools (D-RG4-01). */
+  readonly agentSource?: AgentToolSource;
+  /** Proves pi-dynamic-workflows' own tools (D-RG5-04). */
+  readonly workflowSource?: ToolSourceProof;
+  /**
+   * D-PO5-04: the live set of the keys that this session registered in memory.
+   * A child in Pi's own process has no MCP server and passes none.
+   */
+  readonly memoryServers?: ReadonlySet<string> | undefined;
+}
+
 /**
  * D-P5-01: the view over the tools `pi` lists. `identify` reads nothing when
  * there is no Pi API or the name is not an MCP name; otherwise it reads the
@@ -169,13 +235,16 @@ function createReadFailureReporter(): (error: unknown) => void {
  * pi-dynamic-workflows' own.
  *
  * OBS-01: the first failed read of a generation, in `identify`, in
- * `agentTool`, or in a probe, writes one `mcp` debug line. Nothing reaches the
- * user.
+ * `gatewayServers`, in `agentTool`, or in a probe, writes one `mcp` debug line.
+ * Nothing reaches the user.
  */
 export function createHookToolView(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands"> | undefined,
-  agentSource: AgentToolSource = createAgentToolSource(),
-  workflowSource: ToolSourceProof = createWorkflowToolSource(),
+  {
+    agentSource = createAgentToolSource(),
+    workflowSource = createWorkflowToolSource(),
+    memoryServers = new Set(),
+  }: HookToolViewSources = {},
 ): HookToolView {
   const reportReadFailure = createReadFailureReporter();
   let proxyRule: boolean | undefined;
@@ -202,6 +271,7 @@ export function createHookToolView(
   );
 
   return {
+    memoryServers,
     proxyRuleApplies() {
       if (proxyRule !== undefined) {
         return proxyRule;
@@ -233,10 +303,24 @@ export function createHookToolView(
         return hookToolFor(
           piName,
           pi.getAllTools().find((tool) => tool.name === piName),
+          memoryServers,
         );
       } catch (error: unknown) {
         reportReadFailure(error);
         return asPiNames(piName);
+      }
+    },
+    gatewayServers(spelling) {
+      const keys = [...memoryServers];
+      if (pi === undefined || keys.length === 0) {
+        return { keys, certain: false };
+      }
+
+      try {
+        return gatewayServers(spelling, keys, pi.getAllTools());
+      } catch (error: unknown) {
+        reportReadFailure(error);
+        return { keys, certain: false };
       }
     },
     agentTool: async (piName) => (await agentToolProof(piName)) === "own",

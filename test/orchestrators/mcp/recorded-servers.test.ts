@@ -308,6 +308,40 @@ describe("recordedMcpServers", () => {
       "[mcp] recorded MCP servers unreadable: cannot read the MCP servers of p1@mp: uncontained",
     ]);
   });
+  for (const { title, pluginRoot, kind } of [
+    { title: "reads the servers of a project record", pluginRoot: "plugin", kind: "recorded" },
+    {
+      title: "refuses the servers of a project record outside its marketplace",
+      pluginRoot: "../elsewhere",
+      kind: "unreadable",
+    },
+  ]) {
+    test(`D-SI-01 / NFR-10: ${title} in a store that both scopes share`, async (t) => {
+      // arrange
+      const marketplace = await marketplaceListing(t);
+      process.env.PI_CODING_AGENT_DIR = path.join(marketplace.locations.cwd, ".pi");
+      const record: PluginInstallRecord = {
+        ...installRecord(path.join(marketplace.marketplaceRoot, pluginRoot)),
+        mcpServerConfigs: [{ name: "a", config: { command: "node" } }],
+      };
+
+      // act
+      const recorded = await recordedMcpServers(projectMarketplaceSource(marketplace, record));
+
+      // assert
+      assert.deepStrictEqual(
+        recorded,
+        kind === "recorded"
+          ? {
+              kind: "recorded",
+              servers: [{ name: "a", config: { command: "node" } }],
+              bundle: false,
+            }
+          : { kind: "unreadable" },
+      );
+    });
+  }
+
   test("UF-1: returns the stored servers of a path record of a cloned marketplace inside its checkout", async (t) => {
     // arrange
     const marketplace = await marketplaceListing(t, "checkout");

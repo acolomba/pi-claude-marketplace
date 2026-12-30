@@ -200,6 +200,199 @@ test("reads the tool list again for each MCP tool event", () => {
   verify(pi);
 });
 
+const MEMORY_KEY = "plugin_demo_srv_";
+
+/** A tool that pi-mcp-adapter lists as `name` in `namespace`. */
+function deferredTool(name: string, namespace: string): ToolInfo {
+  return { ...toolInfo(name), namespace: { name: namespace } } satisfies ToolInfo;
+}
+
+for (const { description, listed, keys, server } of [
+  {
+    description: "a tool in the namespace of a registered key",
+    listed: deferredTool("mcp__plugin_demo_srv___echo", "mcp__plugin_demo_srv_"),
+    keys: [MEMORY_KEY],
+    server: MEMORY_KEY,
+  },
+  {
+    description: "a tool whose server's namespace is a hash",
+    listed: deferredTool(
+      `mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a4_e1a133dd`,
+      `mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a466835b6c3`,
+    ),
+    keys: [MEMORY_KEY, `plugin_demo_${"s".repeat(47)}_`],
+    server: `plugin_demo_${"s".repeat(47)}_`,
+  },
+  {
+    description: "a tool with no namespace whose name starts with that of a registered key",
+    listed: toolInfo("mcp__plugin_demo_srv___echo"),
+    keys: [MEMORY_KEY],
+    server: MEMORY_KEY,
+  },
+  {
+    description: "a tool with no namespace by the longest key that its name starts with",
+    listed: toolInfo("mcp__plugin_demo_srv___x___echo"),
+    keys: ["plugin_demo_srv___x_", MEMORY_KEY],
+    server: "plugin_demo_srv___x_",
+  },
+]) {
+  test(`names the registered key of ${description} (D-PO5-04)`, () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([listed]);
+    const hookToolView = createHookToolView(pi, { memoryServers: new Set(keys) });
+
+    // act
+    const tool = hookToolView.identify(listed.name);
+
+    // assert
+    assert.deepStrictEqual(tool, {
+      piName: listed.name,
+      builtinServer: undefined,
+      memoryServer: server,
+    });
+    verify(pi);
+  });
+}
+
+for (const { description, listed, keys } of [
+  {
+    description: "the server's own proxy tool",
+    listed: toolInfo("mcp__plugin_demo_srv_"),
+    keys: [MEMORY_KEY],
+  },
+  {
+    description: "the own proxy tool of a server whose key starts with that of another server",
+    listed: toolInfo("mcp__plugin_demo_srv___x_"),
+    keys: [MEMORY_KEY, "plugin_demo_srv___x_"],
+  },
+  {
+    description: "a tool of another extension in another namespace",
+    listed: deferredTool("mcp__plugin_demo_srv___echo", "mcp__other"),
+    keys: [MEMORY_KEY],
+  },
+  {
+    description: "a tool of a server from the file, whose key starts alike",
+    listed: deferredTool("mcp__plugin_demo_srv2__echo", "mcp__plugin_demo_srv2_"),
+    keys: [MEMORY_KEY],
+  },
+]) {
+  test(`names no registered key for ${description} (D-PO5-04)`, () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools()).thenReturn([listed]);
+    const hookToolView = createHookToolView(pi, { memoryServers: new Set(keys) });
+
+    // act
+    const tool = hookToolView.identify(listed.name);
+
+    // assert
+    assert.deepStrictEqual(tool, { piName: listed.name, builtinServer: undefined });
+    verify(pi);
+  });
+}
+
+for (const { description, keys, reads, certain } of [
+  {
+    description: "the only registered key as certain, because Pi lists its tool,",
+    keys: [MEMORY_KEY],
+    reads: 1,
+    certain: true,
+  },
+  {
+    description: "each of two registered keys",
+    keys: [MEMORY_KEY, "plugin_demo_other_"],
+    reads: 1,
+    certain: false,
+  },
+  {
+    description: "none and reads nothing with no registered key",
+    keys: [],
+    reads: 0,
+    certain: false,
+  },
+]) {
+  test(`gives ${description} for a tool that a gateway call names (D-PO5-04)`, () => {
+    // arrange
+    const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+    when(() => pi.getAllTools())
+      .thenReturn([deferredTool("mcp__plugin_demo_srv___echo", "mcp__plugin_demo_srv_")])
+      .times(reads);
+    const hookToolView = createHookToolView(pi, { memoryServers: new Set(keys) });
+
+    // act
+    const reached = hookToolView.gatewayServers("echo");
+
+    // assert
+    assert.deepStrictEqual(reached, { keys, certain });
+    verify(pi);
+  });
+}
+
+test("gives each registered key for a gateway call without an extension API (D-PO5-04)", () => {
+  // arrange
+  const hookToolView = createHookToolView(undefined, { memoryServers: new Set([MEMORY_KEY]) });
+
+  // act
+  const reached = hookToolView.gatewayServers("get-it");
+
+  // assert
+  assert.deepStrictEqual(reached, { keys: [MEMORY_KEY], certain: false });
+});
+
+test("gives each registered key with one debug line when the tool read throws (D-PO5-04, HOOKTOOLREAD-01)", (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools()).thenThrow(new Error("no session"));
+  const hookToolView = createHookToolView(pi, { memoryServers: new Set([MEMORY_KEY]) });
+
+  // act
+  const reached = hookToolView.gatewayServers("get-it");
+
+  // assert
+  assert.deepStrictEqual(reached, { keys: [MEMORY_KEY], certain: false });
+  assert.deepStrictEqual(logged, [READ_FAILURE_LINE]);
+  verify(pi);
+});
+
+test("keeps the server of a built-in MCP tool beside a registered key (D-PO5-04)", () => {
+  // arrange
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools()).thenReturn([hookDemoBuiltinTool()]);
+  const hookToolView = createHookToolView(pi, { memoryServers: new Set([`${SERVER}_`]) });
+
+  // act
+  const tool = hookToolView.identify(PI_NAME);
+
+  // assert
+  assert.deepStrictEqual(tool, { piName: PI_NAME, builtinServer: SERVER });
+  verify(pi);
+});
+
+test("names a key that is registered after the view was made (D-PO5-04)", () => {
+  // arrange
+  const memoryServers = new Set<string>();
+  const listed = deferredTool("mcp__plugin_demo_srv___echo", "mcp__plugin_demo_srv_");
+  const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
+  when(() => pi.getAllTools())
+    .thenReturn([listed])
+    .times(2);
+  const hookToolView = createHookToolView(pi, { memoryServers });
+
+  // act
+  const before = hookToolView.identify(listed.name);
+  memoryServers.add(MEMORY_KEY);
+  const after = hookToolView.identify(listed.name);
+
+  // assert
+  assert.deepStrictEqual(
+    [before.memoryServer, after.memoryServer, hookToolView.memoryServers],
+    [undefined, MEMORY_KEY, new Set([MEMORY_KEY])],
+  );
+  verify(pi);
+});
+
 for (const { description, commands, applies } of [
   { description: "pi-mcp-adapter is", commands: () => [adapterCommand()], applies: true },
   { description: "Pi's built-in MCP is", commands: () => [builtinMcpCommand()], applies: false },
@@ -401,7 +594,7 @@ for (const own of [true, false]) {
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
     when(() => pi.getAllTools()).thenReturn([toolInfo("bash"), subagentTool()]);
     const asked: string[] = [];
-    const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+    const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(own, asked) });
 
     // act
     const agentTool = await hookToolView.agentTool("subagent");
@@ -429,7 +622,7 @@ for (const piName of [
         subagentTool(piName),
       ]);
       const asked: string[] = [];
-      const hookToolView = createHookToolView(pi, agentToolSource(own, asked));
+      const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(own, asked) });
 
       // act
       const agentTool = await hookToolView.agentTool(piName);
@@ -448,7 +641,7 @@ for (const proof of ["own", "foreign", "unknown"] as const) {
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
     when(() => pi.getAllTools()).thenReturn([subagentTool()]);
     const asked: string[] = [];
-    const hookToolView = createHookToolView(pi, agentToolSource(proof, asked));
+    const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(proof, asked) });
 
     // act
     const answer = await hookToolView.agentToolProof("subagent");
@@ -466,7 +659,7 @@ test("D-RG5-04: proves nothing about the subagent tool when the read of Pi's too
   const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
   when(() => pi.getAllTools()).thenThrow(new Error("no tools"));
   const asked: string[] = [];
-  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+  const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(true, asked) });
 
   // act
   const answer = await hookToolView.agentToolProof("subagent");
@@ -490,7 +683,7 @@ for (const { label, piName, tools } of [
     }
 
     const asked: string[] = [];
-    const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+    const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(true, asked) });
 
     // act
     const answer = await hookToolView.agentToolProof(piName);
@@ -510,9 +703,12 @@ for (const { name, proof } of ["workflow", "workflow_control"].flatMap((name) =>
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
     when(() => pi.getAllTools()).thenReturn([workflowTool(name)]);
     const asked: string[] = [];
-    const hookToolView = createHookToolView(pi, agentToolSource(true, []), (sourcePath) => {
-      asked.push(sourcePath);
-      return Promise.resolve(proof);
+    const hookToolView = createHookToolView(pi, {
+      agentSource: agentToolSource(true, []),
+      workflowSource: (sourcePath) => {
+        asked.push(sourcePath);
+        return Promise.resolve(proof);
+      },
     });
 
     // act
@@ -529,9 +725,12 @@ test("D-RG5-04: proves a tool of another name foreign as a workflow tool, with n
   // arrange
   const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
   const asked: string[] = [];
-  const hookToolView = createHookToolView(pi, agentToolSource(true, asked), (sourcePath) => {
-    asked.push(sourcePath);
-    return Promise.resolve("own");
+  const hookToolView = createHookToolView(pi, {
+    agentSource: agentToolSource(true, asked),
+    workflowSource: (sourcePath) => {
+      asked.push(sourcePath);
+      return Promise.resolve("own");
+    },
   });
 
   // act
@@ -554,7 +753,7 @@ test("reads the package of a source path once for the subagent and subagent_laun
     read.push(file);
     return Promise.resolve({ kind: "read", text: '{"name":"pi-subagents"}', truncated: false });
   });
-  const hookToolView = createHookToolView(pi, agentSource);
+  const hookToolView = createHookToolView(pi, { agentSource });
 
   // act
   const answers = [
@@ -573,7 +772,7 @@ for (const piName of ["Agent", "Subagent", "subagents", "my_subagent_launch", "b
     // arrange
     const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
     const asked: string[] = [];
-    const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+    const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(true, asked) });
 
     // act
     const agentTool = await hookToolView.agentTool(piName);
@@ -588,7 +787,7 @@ for (const piName of ["Agent", "Subagent", "subagents", "my_subagent_launch", "b
 test("answers false for the subagent tool when there is no Pi API to read (D-RG4-01)", async () => {
   // arrange
   const asked: string[] = [];
-  const hookToolView = createHookToolView(undefined, agentToolSource(true, asked));
+  const hookToolView = createHookToolView(undefined, { agentSource: agentToolSource(true, asked) });
 
   // act
   const agentTool = await hookToolView.agentTool("subagent");
@@ -603,7 +802,7 @@ test("answers false for a subagent tool that Pi does not list (D-RG4-01)", async
   const pi = mock<ToolSource>({ exactParams: true, name: "extension api" });
   when(() => pi.getAllTools()).thenReturn([toolInfo("bash")]);
   const asked: string[] = [];
-  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+  const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(true, asked) });
 
   // act
   const agentTool = await hookToolView.agentTool("subagent");
@@ -622,7 +821,7 @@ test("answers false with one debug line when the tool read throws (D-RG4-01, HOO
     .thenThrow(new Error("no session"))
     .times(2);
   const asked: string[] = [];
-  const hookToolView = createHookToolView(pi, agentToolSource(true, asked));
+  const hookToolView = createHookToolView(pi, { agentSource: agentToolSource(true, asked) });
 
   // act
   const answers = [

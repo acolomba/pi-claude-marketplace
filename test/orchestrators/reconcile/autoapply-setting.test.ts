@@ -425,7 +425,7 @@ test("AAP-04 / D-03: set into an absent base config beside an invalid local conf
         "Some operations have failed.\n\n" +
         "⊘ claude-plugins.local.json [project] (failed) {invalid manifest}\n" +
         "  ⊘ claude-plugins.local.json (failed) {invalid manifest}\n" +
-        "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n\n" +
+        "    cause: JSON parse failed at line 1, column 2\n\n" +
         "Reconcile pending: 2 failures",
       severity: "error",
     },
@@ -434,57 +434,10 @@ test("AAP-04 / D-03: set into an absent base config beside an invalid local conf
   verifyBoundary();
 });
 
-for (const { name, bytes, reason, cause } of [
-  {
-    name: "not valid JSON",
-    bytes: "{",
-    reason: "unparseable",
-    cause:
-      "state.json at state.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-  },
-  {
-    name: "of an unsupported schema version",
-    bytes: '{"schemaVersion":99,"marketplaces":{}}',
-    reason: "unreadable",
-    cause:
-      "state.json at state.json has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --keep-data to rebuild it.",
-  },
-]) {
-  test(`AAP-04: set into the base config of a scope whose state.json is ${name} fails on state.json and writes nothing`, async (t) => {
-    // arrange
-    const tree = await createTree(t, "set-state-unreadable");
-    await writeUnder(tree.user.stateJsonPath, bytes);
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-    // act
-    await setAutoapply({
-      ctx,
-      run: runWithNothingLoaded(),
-      cwd: tree.cwd,
-      projectTrusted: true,
-      enabled: true,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "A plugin operation has failed.\n\n" +
-          "● state.json [user]\n" +
-          `  ⊘ state.json (failed) {${reason}}\n` +
-          `    cause: ${cause}`,
-        severity: "error",
-      },
-    ]);
-    await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
-    verifyBoundary();
-  });
-}
-
-test("AAP-04: set into a local config reads no state, so an unreadable state.json does not stop it", async (t) => {
+test("AAP-04 / D-03: set in a project Pi does not trust reports the project's invalid config that stopped the write", async (t) => {
   // arrange
-  const tree = await createTree(t, "set-local-no-state");
-  await writeUnder(tree.user.stateJsonPath, "{");
+  const tree = await createTree(t, "set-untrusted-invalid");
+  await writeUnder(tree.project.baseConfigJsonPath, "{");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
@@ -492,8 +445,7 @@ test("AAP-04: set into a local config reads no state, so an unreadable state.jso
     ctx,
     run: runWithNothingLoaded(),
     cwd: tree.cwd,
-    projectTrusted: true,
-    local: true,
+    projectTrusted: false,
     enabled: true,
   });
 
@@ -501,12 +453,15 @@ test("AAP-04: set into a local config reads no state, so an unreadable state.jso
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "Set autoapply to on in claude-plugins.local.json [user].\n\n" +
-        "Autoapply: on (claude-plugins.local.json [user])\n\n" +
-        "claude-plugins.local.json [user]: on",
-      severity: "info",
+        "Some operations have failed.\n\n" +
+        "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
+        "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
+        "    cause: JSON parse failed at line 1, column 2\n\n" +
+        "Reconcile pending: 2 failures",
+      severity: "error",
     },
   ]);
+  await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
   verifyBoundary();
 });
 

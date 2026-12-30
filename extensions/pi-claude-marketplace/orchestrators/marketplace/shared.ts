@@ -39,7 +39,7 @@ import { removeHookConfig } from "../../bridges/hooks/index.ts";
 import { unstageMcpServers } from "../../bridges/mcp/index.ts";
 import { unstagePluginSkills } from "../../bridges/skills/index.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
-import { componentPrefix, generatedMcpServerKey } from "../../domain/name.ts";
+import { generatedMcpServerKey } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
@@ -395,6 +395,12 @@ export interface UnstageOutcome {
     readonly commands: readonly string[];
     readonly agents: readonly string[];
     readonly hooks: readonly string[];
+    /**
+     * Every server that the record declares, in record order, once the MCP slot
+     * returned. The record is the list of the plugin's servers: a server can run
+     * without an entry in the file (D-PO5-03), so the removed entries do not say
+     * which servers are gone.
+     */
     readonly mcpServers: readonly string[];
     readonly workflows: readonly string[];
   };
@@ -434,42 +440,52 @@ export function mcpConfigNoticesMember(notices: readonly McpConfigNotice[]): {
 
 /**
  * Whether `notice` describes what the unstage of `plugin` in `scope` removed;
- * `removed` holds the keys of the dropped entries.
+ * `removed` holds the keys of the dropped servers.
  */
 function describesUnstaged(
   notice: McpConfigNotice,
   scope: Scope,
   plugin: string,
+  prefix: string,
   removed: ReadonlySet<string>,
 ): boolean {
   if (notice.scope !== scope) {
     return false;
   }
 
-  if (notice.kind === "option-blocked") {
-    return notice.plugin === plugin;
+  switch (notice.kind) {
+    case "option-blocked":
+      return notice.plugin === plugin && removed.has(generatedMcpServerKey(prefix, notice.server));
+    case "variables-missing":
+    case "credentials-blanked":
+    case "tool-rules-unenforced":
+    case "ca-file-removed":
+    case "entry-fields-dropped":
+    case "server-name-taken":
+    case "agent-grant-left-out":
+      // Two plugins can have a server with one key, and a `server-name-taken`
+      // notice can be about just that, so the key alone does not name the server.
+      return notice.plugin === plugin && removed.has(notice.server);
+    case "comments-dropped":
+    case "left-unchanged":
+    case "override-kept":
+    case "override-restored":
+    case "agent-not-updated":
+      return false;
   }
-
-  return (
-    (notice.kind === "variables-missing" ||
-      notice.kind === "credentials-blanked" ||
-      notice.kind === "tool-rules-unenforced" ||
-      notice.kind === "ca-file-removed") &&
-    removed.has(notice.server)
-  );
 }
 
 /**
- * AVAR-04 / ANAME-07 / D-PG9-14: appends an unstage's MCP config notices to a
- * command's notices, in place. It first drops the `variables-missing`,
- * `credentials-blanked`, `tool-rules-unenforced` and `ca-file-removed` notices
- * of the servers the unstage removed, because they describe entries that the
- * scope's mcp-adapter.json no longer holds. `droppedServers` holds declared
- * names, as `UnstageOutcome.dropped.mcpServers` does. D-PG10-21: it drops
- * every `option-blocked` notice of the unstaged plugin and scope, whatever
- * its server, because a blocked server is in no recorded list and so is never
- * among the dropped servers. File notices stay, because the files were still
- * rewritten.
+ * AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 / D-PO5-04: appends an
+ * unstage's MCP config notices to a command's notices, in place. It first drops
+ * the `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`,
+ * `ca-file-removed`, `entry-fields-dropped`, `server-name-taken`,
+ * `agent-grant-left-out` and `option-blocked` notices of the servers the
+ * unstage removed, because they describe servers that the command took away
+ * again. `droppedServers` holds declared names, as
+ * `UnstageOutcome.dropped.mcpServers` does, and so does the `server` of an
+ * `option-blocked` notice; the other kinds name the server's key. File notices
+ * stay, because the files were still rewritten.
  */
 export function foldUnstageNotices(
   notices: McpConfigNotice[],
@@ -485,7 +501,8 @@ export function foldUnstageNotices(
     unstaged.droppedServers.map((name) => generatedMcpServerKey(unstaged.prefix, name)),
   );
   const standing = notices.filter(
-    (notice) => !describesUnstaged(notice, unstaged.scope, unstaged.plugin, removed),
+    (notice) =>
+      !describesUnstaged(notice, unstaged.scope, unstaged.plugin, unstaged.prefix, removed),
   );
   notices.splice(0, notices.length, ...standing, ...unstaged.notices);
 }
@@ -495,23 +512,6 @@ function writtenMcpFilesMember(files: readonly McpWrittenFile[]): {
   readonly writtenMcpFiles?: readonly McpWrittenFile[];
 } {
   return files.length === 0 ? {} : { writtenMcpFiles: files };
-}
-
-/**
- * TR-03 / ANAME-01: the record's declared server names whose entry the MCP
- * unstage removed, in record order. An entry sits under
- * `generatedMcpServerKey(prefix, name)`, or under the declared name itself
- * when it was staged under that name.
- */
-function droppedMcpServers(
-  prefix: string,
-  declaredNames: readonly string[],
-  removedNames: readonly string[],
-): string[] {
-  const removed = new Set(removedNames);
-  return declaredNames.filter(
-    (name) => removed.has(generatedMcpServerKey(prefix, name)) || removed.has(name),
-  );
 }
 
 /**
@@ -613,11 +613,7 @@ export async function cascadeUnstagePlugin(
       marketplaceName: marketplace,
       pluginName: plugin,
     });
-    dropped.mcpServers = droppedMcpServers(
-      componentPrefix(plugin, installedPlugin),
-      installedPlugin.resources.mcpServers,
-      mcpResult.removedNames,
-    );
+    dropped.mcpServers = [...installedPlugin.resources.mcpServers];
     mcpConfigNotices = mcpResult.notices;
     writtenMcpFiles = mcpResult.written;
 

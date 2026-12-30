@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { readBuiltinServerDescription as peerReadBuiltinServerDescription } from "../../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
+import { readServerDescription as peerReadServerDescription } from "../../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
 import { builtinServerConfig as peerBuiltinServerConfig } from "../../../extensions/pi-claude-marketplace/bridges/mcp/builtin-entry.ts";
 import { readMcpJsonServerNamespaces as peerReadMcpJsonServerNamespaces } from "../../../extensions/pi-claude-marketplace/bridges/mcp/builtin-overrides.ts";
 import { syncBuiltinRegistrations as peerSyncBuiltinRegistrations } from "../../../extensions/pi-claude-marketplace/bridges/mcp/builtin-registration.ts";
@@ -10,7 +10,7 @@ import {
   builtinServerConfig,
   commitPreparedMcp,
   prepareStageMcpServers,
-  readBuiltinServerDescription,
+  readServerDescription,
   readMcpJsonServerNamespaces,
   replacePreparedMcp,
   rollbackMcpReplacement,
@@ -142,15 +142,15 @@ describe("MCP barrel runtime bindings", () => {
     assert.strictEqual(boundarySyncBuiltinRegistrations, expectedSyncBuiltinRegistrations);
   });
 
-  test("re-exports readBuiltinServerDescription from the built-in description module", () => {
+  test("re-exports readServerDescription from the built-in description module", () => {
     // arrange
-    const expectedReadBuiltinServerDescription = peerReadBuiltinServerDescription;
+    const expectedReadServerDescription = peerReadServerDescription;
 
     // act
-    const boundaryReadBuiltinServerDescription = readBuiltinServerDescription;
+    const boundaryReadServerDescription = readServerDescription;
 
     // assert
-    assert.strictEqual(boundaryReadBuiltinServerDescription, expectedReadBuiltinServerDescription);
+    assert.strictEqual(boundaryReadServerDescription, expectedReadServerDescription);
   });
 
   test("re-exports readMcpJsonServerNamespaces from the built-in overrides module", () => {

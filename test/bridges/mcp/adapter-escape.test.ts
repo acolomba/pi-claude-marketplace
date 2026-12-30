@@ -6,7 +6,10 @@ import {
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
+  withAdapterOptionValues,
+  withCurrentOptionVariables,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
 import type { Segment } from "../../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 
@@ -30,6 +33,14 @@ function ref(name: string): Segment {
 function refWithDefault(name: string, fallback: string): Segment {
   return { kind: "ref", name, fallback };
 }
+
+/** The process variable of an option, from its joined scope, marketplace, plugin, and key. */
+function ownedName(joined: string): string {
+  const hex = createHash("sha256").update(joined).digest("hex").slice(0, 16);
+  return `PI_CLAUDE_MARKETPLACE_OPTION_${hex}`;
+}
+
+const OPTION = ownedName("user\0mp\0plug\0opt");
 
 const ROWS: readonly SerializeRow[] = [
   {
@@ -81,10 +92,10 @@ const ROWS: readonly SerializeRow[] = [
     written: "x${PI_CM_R}",
   },
   {
-    title: "AVAR-03: does not guard a reference after a reference",
-    segments: [text("{"), ref("PI_CM_A"), ref("PI_CM_B")],
+    title: "AVAR-05: guards each reference after a reference",
+    segments: [text("{"), ref("PI_CM_A"), ref("PI_CM_B"), ref("PI_CM_C")],
     secret: false,
-    written: `{${SPLIT}\${PI_CM_A}\${PI_CM_B}`,
+    written: `{${SPLIT}\${PI_CM_A}${SPLIT}\${PI_CM_B}${SPLIT}\${PI_CM_C}`,
   },
   ...["env:K", "nv:K", "v:K", ":K", ":0", "K", "_x", "0", "}"].map((completion): SerializeRow => ({
     title: `AVAR-03: guards ${completion} after a reference`,
@@ -99,10 +110,16 @@ const ROWS: readonly SerializeRow[] = [
     written: `\${PI_CM_R}${following}`,
   })),
   {
-    title: "AVAR-03: does not guard a : between two references",
+    title: "AVAR-05: guards a : between two references",
     segments: [ref("PI_CM_A"), text(":"), ref("PI_CM_B")],
     secret: false,
-    written: "${PI_CM_A}:${PI_CM_B}",
+    written: `\${PI_CM_A}${SPLIT}:\${PI_CM_B}`,
+  },
+  {
+    title: "AVAR-03: does not guard a longer separator between two references",
+    segments: [ref("PI_CM_A"), text("://"), ref("PI_CM_B")],
+    secret: false,
+    written: "${PI_CM_A}://${PI_CM_B}",
   },
   {
     title: "AVAR-03: guards the start of a merged run after a reference",
@@ -177,23 +194,64 @@ const ROWS: readonly SerializeRow[] = [
     written: `\${PI_CM_V:-$en}${SPLIT}${completion}`,
   })),
   {
-    title:
-      "D-CF1-13: guards a default that could complete a marker begun by the reference before it",
+    title: "D-CF1-13: guards a reference with a default after a reference",
     segments: [ref("PI_CM_R"), refWithDefault("PI_CM_V", "v:K")],
     secret: false,
     written: `\${PI_CM_R}${SPLIT}\${PI_CM_V:-v:K}`,
-  },
-  {
-    title: "D-CF1-13: does not guard a default that cannot complete a marker after a reference",
-    segments: [ref("PI_CM_R"), refWithDefault("PI_CM_V", "/x")],
-    secret: false,
-    written: "${PI_CM_R}${PI_CM_V:-/x}",
   },
   {
     title: "D-CF1-13: guards a reference after a default that ends in a partial trigger",
     segments: [refWithDefault("PI_CM_V", "p{en"), ref("PI_CM_R")],
     secret: false,
     written: `\${PI_CM_V:-p{en}${SPLIT}\${PI_CM_R}`,
+  },
+  {
+    title: "D-08-04: leaves a reference after an option unguarded",
+    segments: [ref(OPTION), ref("PI_CM_R")],
+    secret: true,
+    written: `\${${OPTION}}\${PI_CM_R}`,
+  },
+  {
+    title: "D-08-04: leaves a : between an option and a reference unguarded",
+    segments: [ref(OPTION), text(":"), ref("PI_CM_R")],
+    secret: true,
+    written: `\${${OPTION}}:\${PI_CM_R}`,
+  },
+  {
+    title: "D-08-04: leaves the start of a name after an option unguarded",
+    segments: [ref(OPTION), text("K")],
+    secret: true,
+    written: `\${${OPTION}}K`,
+  },
+  {
+    title: "AVAR-05: guards an option after a reference",
+    segments: [ref("PI_CM_R"), ref(OPTION)],
+    secret: true,
+    written: `\${PI_CM_R}${SPLIT}\${${OPTION}}`,
+  },
+  {
+    title: "AVAR-05: guards an option after a partial trigger",
+    segments: [text("$en"), ref(OPTION), text("v:K")],
+    secret: true,
+    written: `$en${SPLIT}\${${OPTION}}v:K`,
+  },
+  {
+    title: "AVAR-05: guards a reference after a reference with an empty text between them",
+    segments: [ref("PI_CM_R"), text(""), ref("PI_CM_S")],
+    secret: false,
+    written: `\${PI_CM_R}${SPLIT}\${PI_CM_S}`,
+  },
+  {
+    title: "AVAR-05: escapes a trigger that two texts form around an empty text",
+    segments: [text("$"), text(""), text("{PI_CM_K}")],
+    secret: false,
+    written: `$${SPLIT}{PI_CM_K}`,
+  },
+  {
+    title: "AVAR-05: guards a reference after a partial trigger and an empty text",
+    segments: [text("$en"), text(""), ref("PI_CM_R")],
+    secret: false,
+    written: `$en${SPLIT}\${PI_CM_R}`,
   },
   {
     title: "AVAR-03: doubles a leading ! in a secret field",
@@ -315,12 +373,81 @@ describe("serializeLiteral", () => {
   }
 });
 
-describe("ownedOptionVariables", () => {
-  function ownedName(joined: string): string {
-    const hex = createHash("sha256").update(joined).digest("hex").slice(0, 16);
-    return `PI_CLAUDE_MARKETPLACE_OPTION_${hex}`;
-  }
+describe("withAdapterOptionValues", () => {
+  test("D-PO1-05 / AVAR-05: fills each value once, in map order, and withholds a name that a plain or a remote field withholds", () => {
+    // arrange
+    const mcpValues = new Map([
+      ["url", "https://${HOST}/api"],
+      ["remote", "[${AWS_SECRET_ACCESS_KEY}]"],
+      ["plain", "[${MCP_CLIENT_SECRET}]"],
+      ["note", "as written"],
+    ]);
+    const env = {
+      HOST: "${OTHER}",
+      OTHER: "not read",
+      AWS_SECRET_ACCESS_KEY: "dummy-remote-credential",
+      MCP_CLIENT_SECRET: "dummy-plain-credential",
+    };
 
+    // act
+    const filled = withAdapterOptionValues({ ...resolveOptions({}), mcpValues }, env);
+
+    // assert
+    assert.deepStrictEqual(
+      [...filled.mcpValues],
+      [
+        ["url", "https://${OTHER}/api"],
+        ["remote", "[]"],
+        ["plain", "[]"],
+        ["note", "as written"],
+      ],
+    );
+  });
+
+  test("D-PO1-05: fills the MCP values of the options and keeps the rest", () => {
+    // arrange
+    const options = resolveOptions({
+      tool: { type: "string", title: "Tool", description: "The tool.", default: "${TOOLS}/run" },
+      key: { type: "string", title: "Key", description: "The key.", required: true },
+    });
+
+    // act
+    const filled = withAdapterOptionValues(options, { TOOLS: "/opt" });
+
+    // assert
+    assert.deepStrictEqual(filled, { ...options, mcpValues: new Map([["tool", "/opt/run"]]) });
+  });
+
+  test("D-PO1-05: refuses an option whose filled and escaped text is too long for its variable", () => {
+    // arrange
+    const mcpValues = new Map([
+      ["grown", "${WORD}".repeat(5000)],
+      ["escaped", "$env:".repeat(4000)],
+      ["short", "${WORD}"],
+    ]);
+    const env = { WORD: "a word of thirty characters ok" };
+
+    // act
+    const filled = withAdapterOptionValues({ ...resolveOptions({}), mcpValues }, env);
+
+    // assert
+    assert.deepStrictEqual(filled, {
+      ...resolveOptions({}),
+      mcpValues: new Map([["short", "a word of thirty characters ok"]]),
+      refused: new Map(
+        ["grown", "escaped"].map((key) => [
+          key,
+          {
+            cause: "length",
+            reason: `${key} is too long for an environment variable (over 128 KB).`,
+          },
+        ]),
+      ),
+    });
+  });
+});
+
+describe("ownedOptionVariables", () => {
   test("D-PG10-23: names each option of the MCP value map by scope, marketplace, plugin, and key, in map order", () => {
     // arrange
     const mcpValues = new Map([
@@ -361,6 +488,25 @@ describe("ownedOptionVariables", () => {
     );
   });
 
+  for (const tail of ["$", "$e", "$en", "$env", "{", "{e", "{en", "{env"]) {
+    test(`AVAR-05: ends a value with the split token after ${tail}, which the next text could complete`, () => {
+      // arrange
+      const mcpValues = new Map([["part", `x${tail}`]]);
+
+      // act
+      const variables = ownedOptionVariables(
+        { scope: "user", marketplace: "mp", plugin: "plug" },
+        mcpValues,
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        [...variables],
+        [["part", { name: ownedName("user\0mp\0plug\0part"), value: `x${tail}${SPLIT}` }]],
+      );
+    });
+  }
+
   test("D-PG10-23: gives nothing for an empty MCP value map", () => {
     // arrange
     const mcpValues = new Map<string, string>();
@@ -373,5 +519,27 @@ describe("ownedOptionVariables", () => {
 
     // assert
     assert.deepStrictEqual([...variables], []);
+  });
+});
+
+describe("withCurrentOptionVariables", () => {
+  test("D-PO1-06: gives the variables of the values now, and no other option variable", () => {
+    // arrange
+    const mode = ownedName("user\0mp\0plug\0mode");
+    const env = {
+      HOME: "/home/u",
+      [mode]: "old",
+      [ownedName("user\0mp\0plug\0lost")]: "old",
+    };
+
+    // act
+    const current = withCurrentOptionVariables(
+      env,
+      { scope: "user", marketplace: "mp", plugin: "plug" },
+      new Map([["mode", "{env:X}"]]),
+    );
+
+    // assert
+    assert.deepStrictEqual(current, { HOME: "/home/u", [mode]: `{env:${SPLIT}X}` });
   });
 });

@@ -440,7 +440,7 @@
           "decision": "D-MB-08"
         },
         {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "text": "A hook that matches Pi's tool name can receive that name. A hook selected only by Claude Code's name receives the Claude Code name.",
           "requirement": "PLDG-07"
         },
         {
@@ -620,7 +620,7 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-failure.feature :: A failed MCP result ignores both replacement fields",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name that pi-mcp-adapter shortened, where Claude Code gives the full name (PG-MCP-02, D-PG1-08)"
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PostToolUseFailure hooks see the full Claude Code name of a tool that pi-mcp-adapter shortened (PG-MCP-02, D-PG1-08, D-PO5-04)"
       ],
       "limits": [
         {
@@ -628,7 +628,7 @@
           "requirement": "PHIO-02"
         },
         {
-          "text": "The field is missing when the extension cannot tell the server: for a name that pi-mcp-adapter shortened and that no hook names in full, and for a name that two servers share.",
+          "text": "The field is absent when the hook cannot identify the server unambiguously.",
           "decision": "D-PG6-07"
         }
       ],
@@ -661,19 +661,15 @@
       "scenarios": [
         "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
         "features/hook/tool-failure.feature :: A failed MCP result ignores both replacement fields",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name that pi-mcp-adapter shortened, where Claude Code gives the full name (PG-MCP-02, D-PG1-08)"
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PostToolUseFailure hooks see the full Claude Code name of a tool that pi-mcp-adapter shortened (PG-MCP-02, D-PG1-08, D-PO5-04)"
       ],
       "limits": [
-        {
-          "text": "With pi-mcp-adapter, an MCP tool whose full name has more than 64 characters shows its shortened name, unless a hook of the event names it in full.",
-          "decision": "D-PG1-08"
-        },
         {
           "text": "With Pi's built-in MCP, each `-` in the last part of an MCP tool's name becomes `_`, so `echo-text` shows as `echo_text`.",
           "decision": "D-MB-08"
         },
         {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "text": "A hook that matches Pi's tool name can receive that name. A hook selected only by Claude Code's name receives the Claude Code name.",
           "requirement": "PLDG-07"
         },
         {
@@ -745,11 +741,11 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)"
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PreToolUse hook on every tool sees the name pi-mcp-adapter shortened, and a hook on the server its full Claude Code name (PG-MCP-02, D-PG1-08, D-PO5-04)"
       ],
       "limits": [
         {
-          "text": "The field is missing when the extension cannot tell the server: for a name that pi-mcp-adapter shortened and that no hook names in full, and for a name that two servers share.",
+          "text": "The field is absent when the hook cannot identify the server unambiguously.",
           "decision": "D-PG6-07"
         }
       ],
@@ -799,12 +795,12 @@
         "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
         "features/hook/tool-use.feature :: A Glob hook rewrites the search pattern",
         "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)",
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PreToolUse hook on every tool sees the name pi-mcp-adapter shortened, and a hook on the server its full Claude Code name (PG-MCP-02, D-PG1-08, D-PO5-04)",
         "features/hook/mcp-tool-names.feature :: A hook on a built-in tool matches the server as Pi registered it and sees the tool segment folded (MHK-01, D-MB-08)"
       ],
       "limits": [
         {
-          "text": "With pi-mcp-adapter, an MCP tool whose full name has more than 64 characters shows its shortened name, unless a hook of the event names it in full.",
+          "text": "Before a call, a wildcard hook can see the name that pi-mcp-adapter shortened. A hook selected only by the full Claude Code name sees that full name.",
           "decision": "D-PG1-08"
         },
         {
@@ -812,7 +808,7 @@
           "decision": "D-MB-08"
         },
         {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "text": "A hook that matches Pi's tool name can receive that name. A hook selected only by Claude Code's name receives the Claude Code name.",
           "requirement": "PLDG-07"
         },
         {

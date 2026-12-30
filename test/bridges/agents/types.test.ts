@@ -75,13 +75,17 @@ const stageAgentsInput: StageAgentsInput = {
   knownSkills: ["pi-claude-marketplace-acme-testing"],
   cwd: "/project",
   options: undefined,
-  mcpGrantForms: { active: "none", declaredMcpServers: {} },
+  mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
 } satisfies StageAgentsInput;
 void stageAgentsInput;
 
 const stageAgentsInputWithGrantForms: StageAgentsInput = {
   ...stageAgentsInput,
-  mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+  mcpGrantForms: {
+    active: "builtin",
+    declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set<string>(),
+  },
 } satisfies StageAgentsInput;
 void stageAgentsInputWithGrantForms;
 
@@ -127,6 +131,18 @@ const stageAgentsCommitResult: StageAgentsCommitResult = {
   recorded: [stagedAgentRecord],
   warnings: [{ kind: "hygiene", message: "dropped unsupported tool WebFetch" }],
   failed: [unstageAgentFailure],
+  notices: [
+    {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "acme",
+      agent: "acme:reviewer",
+      server: "plugin_acme_db_",
+      serverTool: "mcp__plugin_acme_db_",
+      tools: ["query"],
+      starts: true,
+    },
+  ],
 } satisfies StageAgentsCommitResult;
 void stageAgentsCommitResult;
 
@@ -137,6 +153,7 @@ const preparedAgentsNoop: PreparedAgentsNoop = {
     recorded: [],
     warnings: [],
     failed: [],
+    notices: [],
   },
 } satisfies PreparedAgentsNoop;
 void preparedAgentsNoop;
@@ -205,7 +222,7 @@ const stageAgentsInputWithoutCwd: StageAgentsInput = {
   pluginRoot: "/plugin",
   pluginDataDir: "/data/official/acme",
   agentsDirs: [],
-  mcpGrantForms: { active: "none", declaredMcpServers: {} },
+  mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
 };
 void stageAgentsInputWithoutCwd;
 const { mcpGrantForms: _grantForms, ...stageAgentsInputWithoutGrantForms } = stageAgentsInput;

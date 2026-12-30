@@ -3,7 +3,6 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { installOptionalDependencies } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/optional-dependencies.ts";
@@ -81,7 +80,7 @@ function member(name: string, extra: Partial<CascadeMemberOutcome> = {}): Cascad
     declaresWorkflows: false,
     pluginRoot: `/clones/${name}`,
     hasStagedHooks: false,
-    options: resolveOptions(undefined),
+    userConfig: undefined,
     fellBackToCurrentCopy: false,
     reEnabledFromRecord: false,
     ...extra,

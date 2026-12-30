@@ -165,7 +165,7 @@ for (const [field, limit] of [
 }
 
 describe("openPluginFacts", () => {
-  test("writes one file of format 10 that holds the time, a hash of the check values, and the facts", async (t) => {
+  test("writes one file of format 11 that holds the time, a hash of the check values, and the facts", async (t) => {
     // arrange
     t.mock.timers.enable({ apis: ["Date"], now: CHECKED_AT });
     const request = await seedFactsRequest(t);
@@ -189,7 +189,7 @@ describe("openPluginFacts", () => {
 
     // assert
     const expected = {
-      schemaVersion: 10,
+      schemaVersion: 11,
       checkedAt: 1_788_004_800_000,
       stamp: createHash("sha256").update(checkValues).digest("hex"),
       facts: {
@@ -725,6 +725,7 @@ describe("openPluginFacts", () => {
 
   for (const { name, edit } of [
     { name: "of format 9", edit: { schemaVersion: 9 } },
+    { name: "of format 10", edit: { schemaVersion: 10 } },
     { name: "with a position that has a leading zero", edit: { facts: { "00": RESOLVED } } },
     {
       name: "with a reason that no read gives",

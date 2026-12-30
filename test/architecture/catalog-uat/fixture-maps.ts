@@ -7,6 +7,7 @@ import { MARKETPLACE_REMOVE_FIXTURES } from "./fixtures/marketplace-remove.ts";
 import { MARKETPLACE_UPDATE_FIXTURES } from "./fixtures/marketplace-update.ts";
 import { PLUGIN_APPLY_FIXTURES } from "./fixtures/plugin-apply.ts";
 import { PLUGIN_BOOTSTRAP_FIXTURES } from "./fixtures/plugin-bootstrap.ts";
+import { PLUGIN_CONFIGURE_FIXTURES } from "./fixtures/plugin-configure.ts";
 import { PLUGIN_DISABLE_FIXTURES } from "./fixtures/plugin-disable.ts";
 import { PLUGIN_ENABLE_FIXTURES } from "./fixtures/plugin-enable.ts";
 import { PLUGIN_FETCH_FIXTURES } from "./fixtures/plugin-fetch.ts";
@@ -59,6 +60,7 @@ export const FIXTURE_MAPS: readonly FixtureMap[] = [
   MARKETPLACE_UPDATE_FIXTURES,
   PLUGIN_ENABLE_FIXTURES,
   PLUGIN_DISABLE_FIXTURES,
+  PLUGIN_CONFIGURE_FIXTURES,
   MARKETPLACE_AUTOUPDATE_FIXTURES,
   MARKETPLACE_NOAUTOUPDATE_FIXTURES,
 ];

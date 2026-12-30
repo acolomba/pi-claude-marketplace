@@ -53,6 +53,7 @@ const PLUGIN_STATUSES = {
   "partially-upgradable": true,
   "partially-available": true,
   remote: true,
+  configured: true,
 } as const satisfies Record<PluginStatus, true>;
 
 /** The statuses a plugin-info row can hold. */
@@ -160,7 +161,6 @@ const REASONS = {
   "already added": true,
   "requires mcp": true,
   "requires builtin mcp": true,
-  "options not set": true,
   "git missing": true,
   "hook type mismatch": true,
   "hook matcher mismatch": true,
@@ -171,6 +171,8 @@ const REASONS = {
   "removed from marketplace": true,
   // D-CPL5-09: the catalog names a successor.
   renamed: true,
+  "invalid options": true,
+  "requires config": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {
@@ -394,6 +396,12 @@ const ENVELOPE_FIELDS = {
   summary: Type.Optional(Type.String()),
 };
 
+/** D-PO3-02: how many options of an installed plugin are not set. */
+const UNSET_OPTIONS = Type.Object(
+  { count: COUNT, required: COUNT },
+  { additionalProperties: false },
+);
+
 /**
  * D-04: a cascade. `marketplaces: []` is the empty cascade. Exported for the
  * JSON strategy's cascade overload, which reads its static type.
@@ -408,6 +416,7 @@ export const CASCADE_PAYLOAD_SCHEMA = Type.Object(
     marketplaces: Type.Array(MARKETPLACE_BLOCK),
     advisories: Type.Optional(Type.Array(Type.String())),
     retainedWorkflows: Type.Optional(Type.Array(RETAINED_WORKFLOW)),
+    unsetOptions: Type.Optional(UNSET_OPTIONS),
   },
   { additionalProperties: false },
 );
@@ -490,10 +499,29 @@ const HOOK_ENTRY = Type.Union([
   ),
 ]);
 
+/** D-PO3-05: one declared option of a plugin and its state. It has no value (D-PO1-09). */
+const PLUGIN_OPTION = Type.Object(
+  {
+    key: Type.String(),
+    title: Type.String(),
+    required: Type.Boolean(),
+    sensitive: Type.Boolean(),
+    state: Type.Union([
+      Type.Literal("set"),
+      Type.Literal("not-set"),
+      Type.Literal("not-usable"),
+      Type.Literal("unreadable"),
+    ]),
+    reason: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+
 /**
  * WIRE-04 / WIRE-06: the fields both plugin-info row arms carry. `id` is
  * `<name>@<marketplaceName>`, `reasons` is always present, and `dependencies`
- * holds the pre-rendered plugin addresses the info text prints. D-SG-22:
+ * holds the pre-rendered plugin addresses the info text prints. D-PO3-06:
+ * `options` is present only for a plugin that declares options. D-SG-22:
  * `clone` is the note of the GitHub clone an `info --fetch` ran.
  */
 const PLUGIN_INFO_ROW_FIELDS = {
@@ -514,6 +542,7 @@ const PLUGIN_INFO_ROW_FIELDS = {
   tags: Type.Optional(STRINGS),
   notes: Type.Optional(STRINGS),
   dependencies: Type.Optional(STRINGS),
+  options: Type.Optional(Type.Array(PLUGIN_OPTION)),
   clone: Type.Optional(CLONE),
 };
 
@@ -741,6 +770,39 @@ const AUTOAPPLY_STATUS_PAYLOAD = Type.Object(
   { additionalProperties: false },
 );
 
+const PLUGIN_OPTION_GROUP_FIELDS = {
+  plugin: Type.String(),
+  lists: Type.Array(
+    Type.Object(
+      {
+        scopes: Type.Array(SCOPE),
+        options: Type.Array(PLUGIN_OPTION),
+      },
+      { additionalProperties: false },
+    ),
+  ),
+};
+
+/** A targeted list names one plugin. An overview holds `plugins`. */
+const PLUGIN_OPTIONS_PAYLOAD = Type.Union([
+  Type.Object(
+    {
+      ...RAW_ENVELOPE_FIELDS,
+      kind: Type.Literal("plugin-options"),
+      ...PLUGIN_OPTION_GROUP_FIELDS,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      ...RAW_ENVELOPE_FIELDS,
+      kind: Type.Literal("plugin-options"),
+      plugins: Type.Array(Type.Object(PLUGIN_OPTION_GROUP_FIELDS, { additionalProperties: false })),
+    },
+    { additionalProperties: false },
+  ),
+]);
+
 const DIAGNOSTIC_PAYLOAD = Type.Object(
   {
     ...RAW_ENVELOPE_FIELDS,
@@ -797,9 +859,18 @@ const MCP_NOTICE_SUBJECT_FIELDS = {
 };
 
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG10-21: one MCP config
- * notice. It names fields, variables, and option keys, never their values
- * (AVAR-05).
+ * D-PO5-03: a notice has no `file` when its server has no entry there, and a
+ * `server-name-taken` notice has none when no entry there has the name.
+ */
+const MCP_SERVER_NOTICE_SUBJECT_FIELDS = {
+  ...MCP_NOTICE_SUBJECT_FIELDS,
+  file: Type.Optional(MCP_NOTICE_SUBJECT_FIELDS.file),
+};
+
+/**
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 /
+ * D-PO5-04: one MCP config notice. It names fields, variables, tools, and
+ * option keys, never their values (AVAR-05).
  */
 const MCP_CONFIG_NOTICE = Type.Union([
   Type.Object(
@@ -811,15 +882,27 @@ const MCP_CONFIG_NOTICE = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object(
-    { kind: Type.Literal("variables-missing"), ...MCP_NOTICE_SUBJECT_FIELDS, names: STRINGS },
+    {
+      kind: Type.Literal("variables-missing"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      names: STRINGS,
+    },
     { additionalProperties: false },
   ),
   Type.Object(
-    { kind: Type.Literal("credentials-blanked"), ...MCP_NOTICE_SUBJECT_FIELDS, names: STRINGS },
+    {
+      kind: Type.Literal("credentials-blanked"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      names: STRINGS,
+    },
     { additionalProperties: false },
   ),
   Type.Object(
-    { kind: Type.Literal("tool-rules-unenforced"), ...MCP_NOTICE_SUBJECT_FIELDS, fields: STRINGS },
+    {
+      kind: Type.Literal("tool-rules-unenforced"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      fields: STRINGS,
+    },
     { additionalProperties: false },
   ),
   Type.Object(
@@ -836,11 +919,58 @@ const MCP_CONFIG_NOTICE = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object(
+    { kind: Type.Literal("entry-fields-dropped"), ...MCP_NOTICE_SUBJECT_FIELDS, fields: STRINGS },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("server-name-taken"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      holder: Type.Union([
+        Type.Literal("installation"),
+        Type.Literal("user-file"),
+        Type.Literal("project-file"),
+        Type.Literal("other"),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("agent-grant-left-out"),
+      scope: SCOPE,
+      plugin: Type.String(),
+      server: Type.String(),
+      agent: Type.String(),
+      serverTool: Type.String(),
+      tools: STRINGS,
+      starts: Type.Boolean(),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("agent-not-updated"),
+      scope: SCOPE,
+      plugin: Type.String(),
+      agent: Type.String(),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
     {
       kind: Type.Literal("option-blocked"),
-      ...MCP_NOTICE_SUBJECT_FIELDS,
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      marketplace: Type.String(),
       names: STRINGS,
-      reason: Type.Union([Type.Literal("unset"), Type.Literal("home-path")]),
+      undeclared: Type.Optional(STRINGS),
+      reason: Type.Union([
+        Type.Literal("unreadable"),
+        Type.Literal("refused"),
+        Type.Literal("too-long"),
+        Type.Literal("unset"),
+        Type.Literal("home-path"),
+      ]),
     },
     { additionalProperties: false },
   ),
@@ -1012,6 +1142,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   USAGE_ERROR_PAYLOAD,
   USAGE_INFO_PAYLOAD,
   AUTOAPPLY_STATUS_PAYLOAD,
+  PLUGIN_OPTIONS_PAYLOAD,
   DIAGNOSTIC_PAYLOAD,
   ASYNC_REWAKE_SUMMARY_PAYLOAD,
   STOP_OVERRIDE_CAP_PAYLOAD,

@@ -747,10 +747,9 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
       },
     },
 
-    // D-PG10-06: list-surface inventory row for a plugin installed with
-    // `--partial` while a required option has no default. The typed
-    // `userConfig` kind rides `{options not set}`; the keys ride `info`.
-    "partially-installed-inventory-options": {
+    // D-PO1-08: list-surface inventory row for a plugin with a saved option
+    // value that does not fit. The key and the reason ride `info`.
+    "installed-inventory-invalid-options": {
       pi: piWithBothLoaded(),
       message: {
         marketplaces: [
@@ -760,10 +759,13 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
             details: { autoupdate: true },
             plugins: [
               {
-                status: "partially-installed",
-                name: "deploy-tools",
+                status: "installed",
+                name: "deploy-kit",
                 version: "1.0.0",
-                reasons: ["options not set"],
+                dependencies: [],
+                reasons: ["invalid options"],
+                severity: "info",
+                needsReload: false,
               },
             ],
           },

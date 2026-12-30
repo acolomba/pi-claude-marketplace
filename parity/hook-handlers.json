@@ -95,15 +95,10 @@
     {
       "id": "hook.behavior.option-variables",
       "capability": "Gives a hook each option that the user set for the plugin as `CLAUDE_PLUGIN_OPTION_<KEY>`, so a script can read it.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/process.feature :: A hook receives each plugin option that has a default as CLAUDE_PLUGIN_OPTION_KEY (PG-CORE-03)"
-      ],
-      "limits": [
-        {
-          "text": "Only the default of an option is used, because no value can be set yet.",
-          "requirement": "POPT-01"
-        }
+        "features/hook/process.feature :: A hook receives each plugin option that has a default as CLAUDE_PLUGIN_OPTION_KEY (PG-CORE-03)",
+        "features/plugin/options.feature :: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)"
       ],
       "note": "Claude Code gives a hook only the values that the user saved. Here a default counts as saved (D-PG10-19).",
       "claudeCode": "2.1.358",
@@ -1224,16 +1219,11 @@
     {
       "id": "hook.variable.user_config",
       "capability": "Stands for an option of the plugin, as `${user_config.<key>}` in the `command` and the `args` of a hook that has `args`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/process.feature :: An exec-form hook receives plugin options in its arguments (PG-CORE-03)",
-        "features/hook/failures.feature :: An exec-form hook that names a plugin option with no value fails with Claude Code's message (D-PG10-08)"
-      ],
-      "limits": [
-        {
-          "text": "The hook gets the default of the option and no other value, because a user cannot set one yet.",
-          "requirement": "POPT-01"
-        }
+        "features/hook/failures.feature :: An exec-form hook that names an option that its plugin does not declare does not start (D-PG10-08, D-PO3-04)",
+        "features/plugin/options.feature :: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)"
       ],
       "note": "A default counts as a saved value here, and in Claude Code it does not (D-PG10-19).",
       "claudeCode": "2.1.358",

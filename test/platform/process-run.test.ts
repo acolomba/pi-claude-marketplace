@@ -8,6 +8,7 @@ import {
   findOnWindowsPath,
   NODE_PROCESS_HOST,
   runProcess,
+  windowsPathDirectories,
 } from "../../extensions/pi-claude-marketplace/platform/process-run.ts";
 
 import { createHermeticEnvironment } from "./hermetic-environment.ts";
@@ -1144,6 +1145,18 @@ function windowsHost(files: readonly string[], probes: string[]): ProcessHost {
 
 const NPM_LOOKUP = { extensions: [".exe", ".cmd"] } as const;
 const GIT_EXTENSIONS = [".exe", ".cmd", ".bat"] as const;
+
+describe("windowsPathDirectories", () => {
+  test("D-PL9-18: gives the absolute directories of Path in order, without their quotes", () => {
+    // act
+    const directories = windowsPathDirectories({
+      Path: '"C:\\Quoted Dir";;.;relative\\bin;C:\\tools',
+    });
+
+    // assert
+    assert.deepStrictEqual(directories, ["C:\\Quoted Dir", "C:\\tools"]);
+  });
+});
 
 describe("findOnWindowsPath", () => {
   test("D-PL9-18: reads Path in any case, strips its quotes, and never probes an empty, current, or relative entry", async () => {

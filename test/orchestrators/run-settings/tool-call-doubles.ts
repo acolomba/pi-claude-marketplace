@@ -72,9 +72,18 @@ export function limitsOf(rules: readonly string[]): readonly ToolLimit[] {
   return createLimitCompiler([])(rules, quietContext()).limits;
 }
 
+/** A tool view that may be asked only for the keys that the session registered in memory. */
+function viewDouble(memoryServers: ReadonlySet<string> = new Set()): HookToolView {
+  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  when(() => view.memoryServers)
+    .thenReturn(memoryServers)
+    .anyTimes();
+  return view;
+}
+
 /** A tool view that answers the source proof of `toolName` once with `proof`. */
 export function provingView(toolName: string, proof: Promise<AgentToolProof>): HookToolView {
-  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  const view = viewDouble();
   when(() => view.agentToolProof(toolName))
     .thenReturn(proof)
     .times(1);
@@ -83,16 +92,16 @@ export function provingView(toolName: string, proof: Promise<AgentToolProof>): H
 
 /** A tool view that answers once what the source of the workflow tool `toolName` proves. */
 export function workflowView(toolName: string, proof: Promise<AgentToolProof>): HookToolView {
-  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  const view = viewDouble();
   when(() => view.workflowToolProof(toolName))
     .thenReturn(proof)
     .times(1);
   return view;
 }
 
-/** A tool view that the judge may not call. */
+/** A tool view that the judge may ask for no tool and no proxy rule. */
 export function quietView(): HookToolView {
-  return mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  return viewDouble();
 }
 
 /** A `subagent` call that starts one child. */
@@ -109,9 +118,27 @@ export function adapterTool(piName: string): McpToolIdentity {
   return { piName, builtinServer: undefined };
 }
 
+/** The key of the server that `memoryView` holds as registered in memory. */
+export const MEMORY_KEY = "plugin_demo_srv_";
+
+/**
+ * A tool view of a session that registered `key` in memory, under
+ * pi-mcp-adapter: it places the tool `piName` on that server.
+ */
+export function memoryView(piName: string, key = MEMORY_KEY): HookToolView {
+  const view = viewDouble(new Set([key]));
+  when(() => view.proxyRuleApplies())
+    .thenReturn(true)
+    .anyTimes();
+  when(() => view.identify(piName))
+    .thenReturn({ piName, builtinServer: undefined, memoryServer: key })
+    .anyTimes();
+  return view;
+}
+
 /** A tool view that places `piName` once as `tool`. */
 export function placingView(piName: string, tool: McpToolIdentity): HookToolView {
-  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  const view = viewDouble();
   when(() => view.identify(piName))
     .thenReturn(tool)
     .times(1);
@@ -120,7 +147,7 @@ export function placingView(piName: string, tool: McpToolIdentity): HookToolView
 
 /** A tool view that answers once whether pi-mcp-adapter's proxy rule applies. */
 export function proxyView(applies: boolean): HookToolView {
-  const view = mock<HookToolView>({ exactParams: true, name: "hook tool view" });
+  const view = viewDouble();
   when(() => view.proxyRuleApplies())
     .thenReturn(applies)
     .times(1);

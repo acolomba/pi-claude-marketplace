@@ -23,9 +23,17 @@ interface PayloadMember {
   };
 }
 
+interface PayloadVariants {
+  readonly anyOf: readonly PayloadMember[];
+}
+
 interface WireSchemaDocument {
   readonly $schema: string;
-  readonly anyOf: readonly PayloadMember[];
+  readonly anyOf: readonly (PayloadMember | PayloadVariants)[];
+}
+
+function variants(member: PayloadMember | PayloadVariants): readonly PayloadMember[] {
+  return "anyOf" in member ? member.anyOf : [member];
 }
 
 interface PackageManifest {
@@ -78,7 +86,7 @@ test("the committed schema lists each payload kind in declared order with schema
   const committed = await committedSchemaDocument();
 
   // act
-  const members = committed.anyOf.map((member) => ({
+  const members = committed.anyOf.flatMap(variants).map((member) => ({
     kind: member.properties.kind.const,
     schemaVersion: member.properties.schemaVersion.const,
   }));
@@ -100,6 +108,8 @@ test("the committed schema lists each payload kind in declared order with schema
     { kind: "usage-error", schemaVersion: 1 },
     { kind: "usage-info", schemaVersion: 1 },
     { kind: "autoapply-status", schemaVersion: 1 },
+    { kind: "plugin-options", schemaVersion: 1 },
+    { kind: "plugin-options", schemaVersion: 1 },
     { kind: "diagnostic", schemaVersion: 1 },
     { kind: "async-rewake-summary", schemaVersion: 1 },
     { kind: "stop-override-cap", schemaVersion: 1 },
@@ -119,7 +129,7 @@ test("the committed schema lists each payload kind in declared order with schema
   ]);
 });
 
-test("the committed schema has exactly 30 payload members", async () => {
+test("the committed schema has exactly 31 payload members", async () => {
   // arrange
   const committed = await committedSchemaDocument();
 
@@ -127,7 +137,7 @@ test("the committed schema has exactly 30 payload members", async () => {
   const memberCount = committed.anyOf.length;
 
   // assert
-  assert.strictEqual(memberCount, 30);
+  assert.strictEqual(memberCount, 31);
 });
 
 test("a committed schema missing one payload kind fails the drift comparison", async () => {
@@ -149,13 +159,18 @@ for (const field of ["origin", "severity", "needsReload"] as const) {
     const built = wireSchema.buildWireSchemaDocument();
 
     // act
-    const missing = committed.anyOf.filter((member) => !member.required.includes(field));
+    const missing = committed.anyOf
+      .flatMap(variants)
+      .filter((member) => !member.required.includes(field));
+    const omitField = (member: PayloadMember) => ({
+      ...member,
+      required: member.required.filter((key) => key !== field),
+    });
     const planted = {
       ...committed,
-      anyOf: committed.anyOf.map((member) => ({
-        ...member,
-        required: member.required.filter((key) => key !== field),
-      })),
+      anyOf: committed.anyOf.map((member) =>
+        "anyOf" in member ? { anyOf: member.anyOf.map(omitField) } : omitField(member),
+      ),
     };
 
     // assert

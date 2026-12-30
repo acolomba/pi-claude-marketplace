@@ -6,9 +6,12 @@ import {
   AgentTargetOccupiedError,
   BridgeStagingError,
   CommandNameError,
+  ContentOptionsUnavailableError,
   McpConfigFileError,
   McpServerCollisionError,
   McpServerKeyCollisionError,
+  OptionInCommandError,
+  RefusedPluginOptionError,
   ShellFormOptionReferenceError,
   SkillFrontmatterNodeError,
   StagedFrontmatterChangedError,
@@ -623,7 +626,7 @@ describe("StagedFrontmatterChangedError", () => {
       {
         name: "StagedFrontmatterChangedError",
         message:
-          'command "acme:deploy" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+          'command "acme:deploy" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
         cause,
       },
     );
@@ -794,23 +797,26 @@ describe("SkillFrontmatterNodeError", () => {
 });
 
 describe("UnsetPluginOptionError", () => {
-  test("D-PG10-08: states Claude Code's message with the key in both places and keeps the key", () => {
-    // act
-    const error = new UnsetPluginOptionError("token");
+  for (const { remedies, message } of [
+    { remedies: [], message: `Plugin option "token" isn't set.` },
+    { remedies: ["Set it."], message: `Plugin option "token" isn't set. Set it.` },
+    {
+      remedies: ["Set it.", "Run /reload."],
+      message: `Plugin option "token" isn't set. Set it. Run /reload.`,
+    },
+  ]) {
+    test(`D-PO3-04: names the option, states ${remedies.length} remedies after it, and keeps the key`, () => {
+      // act
+      const error = new UnsetPluginOptionError("token", remedies);
 
-    // assert
-    assert.ok(error instanceof Error);
-    assert.deepStrictEqual(
-      { name: error.name, message: error.message, key: error.key },
-      {
-        name: "UnsetPluginOptionError",
-        message:
-          `Plugin option "token" isn't set. Open /plugin manage to configure it, or check ` +
-          `that the plugin's userConfig schema declares "token".`,
-        key: "token",
-      },
-    );
-  });
+      // assert
+      assert.ok(error instanceof Error);
+      assert.deepStrictEqual(
+        { name: error.name, message: error.message, key: error.key },
+        { name: "UnsetPluginOptionError", message, key: "token" },
+      );
+    });
+  }
 });
 
 describe("UnreadablePluginOptionsError", () => {
@@ -829,6 +835,88 @@ describe("UnreadablePluginOptionsError", () => {
           `demo@fixtures do not parse. Disable and enable the plugin to restore them.`,
         plugin: "demo@fixtures",
         key: "token",
+      },
+    );
+  });
+});
+
+describe("RefusedPluginOptionError", () => {
+  test("D-PO1-04: names the key, then gives the reason word for word, and keeps both", () => {
+    // arrange
+    const reason = "count: It takes a number between 1 and 5.";
+
+    // act
+    const error = new RefusedPluginOptionError("count", reason);
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, key: error.key, reason: error.reason },
+      {
+        name: "RefusedPluginOptionError",
+        message:
+          'Plugin option "count" has no usable value. count: It takes a number between 1 and 5.',
+        key: "count",
+        reason,
+      },
+    );
+  });
+
+  for (const { title, reason } of [
+    { title: "a reason that ends with a period", reason: "count: It takes a number." },
+    { title: "a reason with no period", reason: "count: It takes a number" },
+  ]) {
+    test(`D-PO2-07: puts the remedies after ${title}, with one period between them`, () => {
+      // act
+      const error = new RefusedPluginOptionError("count", reason, ["Do this.", "Then that."]);
+
+      // assert
+      assert.deepStrictEqual(
+        { message: error.message, reason: error.reason },
+        {
+          message:
+            'Plugin option "count" has no usable value. count: It takes a number. Do this. Then that.',
+          reason,
+        },
+      );
+    });
+  }
+});
+
+describe("OptionInCommandError", () => {
+  test("D-PO2-03: names the option and what its value holds, and keeps the key", () => {
+    // act
+    const error = new OptionInCommandError("dir");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, key: error.key },
+      {
+        name: "OptionInCommandError",
+        message:
+          `Plugin option "dir" can't go into a shell command, because its value holds "$(", ` +
+          "a backtick, or a line break.",
+        key: "dir",
+      },
+    );
+  });
+});
+
+describe("ContentOptionsUnavailableError", () => {
+  test("D-PO2-07: names the skill or the command and gives the reason, and keeps both", () => {
+    // act
+    const error = new ContentOptionsUnavailableError("demo-greet", "nothing owns it.");
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, item: error.item, reason: error.reason },
+      {
+        name: "ContentOptionsUnavailableError",
+        message: `Can't read the plugin options that "demo-greet" names: nothing owns it.`,
+        item: "demo-greet",
+        reason: "nothing owns it.",
       },
     );
   });

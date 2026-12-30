@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { InvalidGitHubBaseUrlError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   gitHubAddressOf,
+  gitHubRepositoryNameOf,
   gitHubInsteadOfPairs,
   gitHubOverrideHost,
   gitHubSubmoduleInsteadOfPairs,
@@ -454,6 +455,7 @@ describe("gitHubAddressOf", () => {
     { address: "https://github.com/acme", reason: "its path has one segment" },
     { address: "https://github.com/acme/tools/extra", reason: "its path has three segments" },
     { address: "https://github.com/-acme/tools", reason: "its owner starts with a dash" },
+    { address: "https://github.com/acme_corp/tools", reason: "its owner holds an underscore" },
     { address: "https://github.com/acme/tools/.", reason: "its path ends in /." },
     { address: "https://github.com/acme/..", reason: "its path ends in /.." },
     { address: "https://github.com", reason: "it has no path" },
@@ -491,6 +493,40 @@ describe("gitHubAddressOf", () => {
     // assert
     assert.deepStrictEqual(gitHubAddress, { prefix: "git@github.com:", repository: "acme/tools" });
   });
+});
+
+describe("gitHubRepositoryNameOf", () => {
+  for (const { address, expectedName } of [
+    { address: "https://github.com/Acme/Tools.git", expectedName: "acme/tools" },
+    { address: "git@github.com:Acme_corp/Tools.git", expectedName: "acme_corp/tools" },
+    { address: "https://github.com/acme-/tools", expectedName: "acme-/tools" },
+    { address: "ssh+git://git@github.com/acme/tools", expectedName: "acme/tools" },
+  ]) {
+    test(`D-PO5-07: names the repository of ${address} ${expectedName}`, () => {
+      // act
+      const name = gitHubRepositoryNameOf(address);
+
+      // assert
+      assert.strictEqual(name, expectedName);
+    });
+  }
+
+  for (const { address, reason } of [
+    { address: "https://gitlab.com/acme_corp/tools", reason: "its host is not GitHub" },
+    { address: "https://github.com/acme corp/tools", reason: "its owner holds a space" },
+    { address: "https://github.com/acme.corp/tools", reason: "its owner holds a dot" },
+    { address: "https://github.com/acme_corp/..", reason: "its path ends in /.." },
+    { address: "https://github.com/acme_corp/tools/extra", reason: "its path has three segments" },
+    { address: "acme_corp/tools", reason: "it is a bare owner/repo" },
+  ]) {
+    test(`D-PO5-07: names no repository of ${address} because ${reason}`, () => {
+      // act
+      const name = gitHubRepositoryNameOf(address);
+
+      // assert
+      assert.strictEqual(name, undefined);
+    });
+  }
 });
 
 describe("gitHubOverrideHost", () => {

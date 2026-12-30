@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { secretFieldCommand } from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import {
   abortPreparedMcp,
   commitPreparedMcp,
@@ -10,7 +11,12 @@ import {
   replacePreparedMcp,
   rollbackMcpReplacement,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import {
+  ownedOptions,
+  ownedOptionVariableName,
+  resolveOptions,
+  type OwnedOptions,
+} from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   McpConfigFileError,
@@ -23,24 +29,120 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 
 import type { PreparedMcpStaging } from "../../../extensions/pi-claude-marketplace/bridges/mcp/types.ts";
 
+/** The process variable of an option of `acme` in the project scope. */
+function ownedAcmeVariable(key: string): string {
+  return ownedOptionVariableName({
+    scope: "project",
+    marketplace: "catalog",
+    plugin: "acme",
+    key,
+  });
+}
+
+/** What `resolveOptions` gives for `acme`, with the key of its saved entry. */
+function acmeOptions(...saved: Parameters<typeof resolveOptions>): OwnedOptions {
+  return ownedOptions(resolveOptions(...saved), {
+    id: "acme@catalog",
+    key: "acme@/marketplaces/catalog",
+    marketplace: "catalog",
+  });
+}
+
 // D-PG10-20: the full option shape; `token` is required and has no default.
-const TOKEN_REQUIRED_OPTIONS = resolveOptions({
+const TOKEN_REQUIRED_OPTIONS = acmeOptions({
   token: { type: "string", title: "Token", description: "The token.", required: true },
 });
 
 // D-PG10-20: the full option shape; `mode` has a default that no entry may hold.
-const MODE_OPTIONS = resolveOptions({
+const MODE_OPTIONS = acmeOptions({
   mode: { type: "string", title: "Mode", description: "The mode.", default: "fast-default" },
 });
 
 // D-PG10-20: the full option shape; the options a remote server names.
-const REMOTE_OPTIONS = resolveOptions({
+const REMOTE_OPTIONS = acmeOptions({
   host: { type: "string", title: "Host", description: "The host.", default: "acme.example" },
   team: { type: "string", title: "Team", description: "The team.", default: "core" },
 });
 
 // The owned process variable of `mode` for the project-scope `acme@catalog`.
 const OWNED_MODE = "PI_CLAUDE_MARKETPLACE_OPTION_a0ba2c2ce4d56fd8";
+const OWNED_TOKEN = "PI_CLAUDE_MARKETPLACE_OPTION_400fb519bff3c38a";
+const OWNED_TOOL = "PI_CLAUDE_MARKETPLACE_OPTION_ebcf683594ec5dcd";
+
+/** The entry that a project-scope stage of `acme` writes for a stdio server that it holds back. */
+function heldBackEntry(cwd: string, fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    ...fields,
+    env: {
+      CLAUDE_PLUGIN_ROOT: path.join(cwd, "plugins", "acme"),
+      CLAUDE_PLUGIN_DATA: path.join(cwd, "data", "acme"),
+    },
+    directTools: "search",
+    toolPrefix: "mcp",
+    requestTimeoutMs: 1_800_000,
+    lifecycle: "lazy-keep-alive",
+    openUi: false,
+    disabled: true,
+    _piClaudeMarketplace: {
+      plugin: "acme",
+      marketplace: "catalog",
+      defaultFields: { requestTimeoutMs: 1_800_000, lifecycle: "lazy-keep-alive", openUi: false },
+      withheld: {},
+    },
+  };
+}
+
+/** An entry that a stage of `acme` held back, whose marker keeps `withheld`. */
+function heldBackEntryWith(withheld: Record<string, unknown>): Record<string, unknown> {
+  const { _piClaudeMarketplace: marker, ...entry } = heldBackEntry("/project", { command: "node" });
+  return { ...entry, _piClaudeMarketplace: { ...(marker as object), withheld } };
+}
+
+/** The options of `acme` with the secret `token` and the other required option `region`. */
+function secretOptions(saved: Record<string, string>): OwnedOptions {
+  const option = { type: "string", title: "Option", description: "An option.", required: true };
+  return acmeOptions(
+    {
+      token: { ...option, type: "string", sensitive: true },
+      region: { ...option, type: "string" },
+    },
+    { kind: "values", values: new Map(Object.entries(saved)) },
+  );
+}
+
+/** A server that names the secret of `secretOptions` in an argument. */
+const KEYED_SERVERS = {
+  keyed: { command: "node", args: ["--token", "${user_config.token}"] },
+};
+
+/** Stages `servers` of `acme`, whose secret `token` is saved unless `options` says more. */
+function prepareSecretAcme(
+  {
+    locations,
+    cwd,
+    env = {},
+    options = secretOptions({ token: "dummy-value-7" }),
+  }: {
+    readonly locations: ReturnType<typeof locationsFor>;
+    readonly cwd: string;
+    readonly env?: Record<string, string>;
+    readonly options?: OwnedOptions;
+  },
+  servers: Record<string, unknown>,
+): Promise<PreparedMcpStaging> {
+  return prepareStageMcpServers({
+    locations,
+    cwd,
+    marketplaceName: "catalog",
+    pluginName: "acme",
+    prefix: "acme",
+    pluginRoot: path.join(cwd, "plugins", "acme"),
+    pluginData: path.join(cwd, "data", "acme"),
+    env,
+    options,
+    servers,
+  });
+}
 
 async function createProjectScope(
   t: TestContext,
@@ -3314,7 +3416,7 @@ describe("prepareStageMcpServers", () => {
     assert.strictEqual(storedBytes, expectedBytes);
   });
 
-  test("D-PG10-21: leaves out a server that names an option with no value, and stages, records, and reports the others", async (t) => {
+  test("D-PO1-05: holds back a server that names an option with no value, and stages, records, and reports it beside the others", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-");
 
@@ -3337,17 +3439,20 @@ describe("prepareStageMcpServers", () => {
 
     // assert
     assert.ok(prepared.kind === "staged");
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
     assert.deepStrictEqual(
       {
-        keys: Object.keys(prepared._nextDoc.mcpServers ?? {}),
+        keyed: servers.plugin_acme_keyed_,
+        plainDisabled: servers.plugin_acme_plain_?.disabled,
         stagedNames: prepared.result.stagedNames,
         recorded: prepared.result.recorded.map(({ generatedName }) => generatedName),
         notices: prepared.result.notices,
       },
       {
-        keys: ["plugin_acme_plain_"],
-        stagedNames: ["plain"],
-        recorded: ["plain"],
+        keyed: heldBackEntry(cwd, { command: "node", args: ["--token", `\${${OWNED_TOKEN}}`] }),
+        plainDisabled: undefined,
+        stagedNames: ["keyed", "plain"],
+        recorded: ["keyed", "plain"],
         notices: [
           {
             kind: "option-blocked",
@@ -3355,6 +3460,7 @@ describe("prepareStageMcpServers", () => {
             file: "mcp-adapter.json",
             plugin: "acme",
             server: "keyed",
+            marketplace: "catalog",
             names: ["token"],
             reason: "unset",
           },
@@ -3363,9 +3469,433 @@ describe("prepareStageMcpServers", () => {
     );
   });
 
-  test("D-PG10-21: a stage whose every server is left out removes the plugin's earlier entries", async (t) => {
+  test("D-PO5-01: holds back a server that names a missing secret in its arguments, with the variable in its entry", async (t) => {
     // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-drop-");
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-secret-");
+    const options = secretOptions({});
+
+    // act
+    const prepared = await prepareSecretAcme({ locations, cwd, options }, KEYED_SERVERS);
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    assert.deepStrictEqual(
+      { doc: prepared._nextDoc, notices: prepared.result.notices },
+      {
+        doc: {
+          mcpServers: {
+            plugin_acme_keyed_: heldBackEntry(cwd, {
+              command: "node",
+              args: ["--token", `\${${OWNED_TOKEN}}`],
+            }),
+          },
+        },
+        notices: [
+          {
+            kind: "option-blocked",
+            scope: "project",
+            file: "mcp-adapter.json",
+            plugin: "acme",
+            server: "keyed",
+            marketplace: "catalog",
+            names: ["token"],
+            reason: "unset",
+          },
+        ],
+      },
+    );
+  });
+
+  for (const { title, server } of [
+    { title: "command", server: { command: "${user_config.token}/bin" } },
+    { title: "an argument", server: { command: "node", args: ["${user_config.token}"] } },
+    {
+      title: "url",
+      server: { type: "http", url: "https://x.example/mcp?key=${user_config.token}" },
+    },
+  ]) {
+    test(`D-PO5-03: a server with its saved secret in ${title} is recorded and makes no file, also as the only one`, async (t) => {
+      // arrange
+      const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-only-");
+
+      // act
+      const prepared = await prepareSecretAcme({ locations, cwd }, { keyed: server });
+      const committed = await commitPreparedMcp(prepared);
+
+      // assert
+      assert.strictEqual(prepared.kind, "noop");
+      assert.deepStrictEqual(committed, {
+        stagedNames: ["keyed"],
+        recorded: [
+          {
+            generatedName: "keyed",
+            sourcePath: "acme#mcpServers",
+            targetPath: locations.mcpAdapterJsonPath,
+          },
+        ],
+        warnings: [],
+        notices: [],
+      });
+      assert.strictEqual(await pathExists(locations.mcpAdapterJsonPath), false);
+    });
+  }
+
+  for (const { title, text } of [
+    {
+      title: "a file with comments and the entry of the user",
+      text: '{\n  // mine\n  "mcpServers": { "mine": { "command": "mine" } }\n}\n',
+    },
+    {
+      title: "the user's stub under the key of the server",
+      text: '{"mcpServers": {"plugin_acme_keyed_": {"disabled": true}}}',
+    },
+  ]) {
+    test(`D-PO5-03: a stage of only a server in memory keeps every byte of ${title}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-bytes-");
+      await writeSource(locations.mcpAdapterJsonPath, text);
+
+      // act
+      const prepared = await prepareSecretAcme({ locations, cwd }, KEYED_SERVERS);
+      const committed = await commitPreparedMcp(prepared);
+
+      // assert
+      assert.deepStrictEqual(
+        [await readFile(locations.mcpAdapterJsonPath, "utf8"), committed.notices],
+        [text, []],
+      );
+    });
+  }
+
+  test("D-PO5-03: beside a server in memory, another server has the entry of a stage without it, and a second stage writes nothing", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-beside-");
+    const plain = { command: "node", args: ["plain.js"] };
+    const alone = await prepareSecretAcme({ locations, cwd }, { plain });
+    assert.ok(alone.kind === "staged");
+
+    // act
+    const prepared = await prepareSecretAcme({ locations, cwd }, { ...KEYED_SERVERS, plain });
+    const committed = await commitPreparedMcp(prepared);
+    const written = {
+      text: await readFile(locations.mcpAdapterJsonPath, "utf8"),
+      file: await fileIdentity(locations.mcpAdapterJsonPath),
+    };
+    await commitPreparedMcp(
+      await prepareSecretAcme({ locations, cwd }, { ...KEYED_SERVERS, plain }),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      {
+        doc: JSON.parse(written.text) as unknown,
+        stagedNames: committed.stagedNames,
+        recorded: committed.recorded.map(({ generatedName }) => generatedName),
+      },
+      { doc: alone._nextDoc, stagedNames: ["keyed", "plain"], recorded: ["keyed", "plain"] },
+    );
+    assert.deepStrictEqual(await fileIdentity(locations.mcpAdapterJsonPath), written.file);
+  });
+
+  for (const { title, before } of [
+    {
+      title: "in the entry that leaves",
+      before: {
+        mcpServers: {
+          plugin_acme_keyed_: heldBackEntryWith({ disabled: true }),
+          mine: { command: "mine" },
+        },
+      },
+    },
+    {
+      title: "before an uninstall",
+      before: {
+        mcpServers: { mine: { command: "mine" } },
+        _piClaudeMarketplace: {
+          serverChoices: {
+            plugin_acme_keyed_: {
+              plugin: "acme",
+              marketplace: "catalog",
+              fields: { disabled: true },
+            },
+          },
+        },
+      },
+    },
+  ]) {
+    test(`D-PO5-03 / D-08-02: a server in memory that the user turned off ${title} stays off in the form of pi-mcp-adapter`, async (t) => {
+      // arrange
+      const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-leaves-");
+      await writeSource(locations.mcpAdapterJsonPath, JSON.stringify(before));
+
+      // act
+      const prepared = await prepareSecretAcme({ locations, cwd }, KEYED_SERVERS);
+
+      // assert
+      assert.ok(prepared.kind === "staged");
+      assert.deepStrictEqual(
+        { doc: prepared._nextDoc, stagedNames: prepared.stagedNames },
+        {
+          doc: {
+            mcpServers: { mine: { command: "mine" }, plugin_acme_keyed_: { disabled: true } },
+          },
+          stagedNames: ["keyed"],
+        },
+      );
+    });
+  }
+
+  test("D-PO5-03 / AFILE-05: another source's full definition of the key refuses a server in memory", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-collision-");
+    const sourcePath = path.join(cwd, ".mcp.json");
+    await writeSource(
+      sourcePath,
+      JSON.stringify({ mcpServers: { plugin_acme_keyed_: { command: "theirs" } } }),
+    );
+
+    // act
+    const error = await rejectionOf(prepareSecretAcme({ locations, cwd }, KEYED_SERVERS));
+
+    // assert
+    assert.ok(error instanceof McpServerCollisionError);
+    assert.strictEqual(error.message.includes(sourcePath), true);
+  });
+
+  test("D-PO5-03 / D-PO1-05: a server that its options block has a held-back entry, also with a saved secret in its arguments", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-blocked-");
+    const args = ["${user_config.token}", "${user_config.region}"];
+
+    // act
+    const prepared = await prepareSecretAcme(
+      { locations, cwd },
+      { keyed: { command: "node", args } },
+    );
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    assert.deepStrictEqual(
+      { doc: prepared._nextDoc, notices: prepared.result.notices },
+      {
+        doc: {
+          mcpServers: {
+            plugin_acme_keyed_: heldBackEntry(cwd, {
+              command: "node",
+              args: [`\${${OWNED_TOKEN}}`, `\${${ownedAcmeVariable("region")}}`],
+            }),
+          },
+        },
+        notices: [
+          {
+            kind: "option-blocked",
+            scope: "project",
+            file: "mcp-adapter.json",
+            plugin: "acme",
+            server: "keyed",
+            marketplace: "catalog",
+            names: ["region"],
+            reason: "unset",
+          },
+        ],
+      },
+    );
+  });
+
+  test("D-PO5-03: names the fields that a server loses as it moves into memory after the caFile notices and before the held-back servers", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-dropped-");
+    const marker = { plugin: "acme", marketplace: "catalog" };
+    const caFile = "/etc/pki/user/ca-bundle.pem";
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          plugin_acme_web_: {
+            url: "https://x.example/mcp",
+            caFile,
+            _piClaudeMarketplace: { ...marker, keptOverride: { directTools: true } },
+          },
+          plugin_acme_plain_: {
+            url: "https://y.example/mcp",
+            caFile,
+            _piClaudeMarketplace: marker,
+          },
+        },
+      }),
+    );
+    const web = { type: "http", url: "https://x.example/${user_config.token}" };
+    const plain = { command: "node" };
+    const blocked = { command: "node", args: ["${user_config.missing}"] };
+
+    // act
+    const prepared = await prepareSecretAcme({ locations, cwd }, { web, plain, blocked });
+
+    // assert
+    const fact = { scope: "project", file: "mcp-adapter.json", plugin: "acme" };
+    assert.deepStrictEqual(prepared.result.notices, [
+      { kind: "ca-file-removed", ...fact, server: "plugin_acme_plain_", reason: "not-https" },
+      {
+        kind: "entry-fields-dropped",
+        ...fact,
+        server: "plugin_acme_web_",
+        fields: ["caFile", "directTools"],
+      },
+      {
+        kind: "option-blocked",
+        ...fact,
+        marketplace: "catalog",
+        server: "blocked",
+        names: ["missing"],
+        undeclared: ["missing"],
+        reason: "unset",
+      },
+    ]);
+  });
+
+  test("D-PO5-03: the notices of a server in memory name no file and stand in the declared order", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-notices-");
+    const web = {
+      type: "http",
+      url: "https://x.example/${user_config.token}/${PI_CM_UNSET}/${CLAUDE_CODE_OAUTH_TOKEN}",
+      toolPermissions: { echo: "blocked" },
+    };
+    const plain = { command: "node", args: ["${PI_CM_UNSET}"] };
+
+    // act
+    const prepared = await prepareSecretAcme(
+      { locations, cwd, env: { CLAUDE_CODE_OAUTH_TOKEN: "dummy-token" } },
+      { web, plain },
+    );
+
+    // assert
+    const fact = { scope: "project", plugin: "acme" };
+    assert.deepStrictEqual(prepared.result.notices, [
+      {
+        kind: "variables-missing",
+        ...fact,
+        server: "plugin_acme_web_",
+        names: ["PI_CM_UNSET"],
+      },
+      {
+        kind: "credentials-blanked",
+        ...fact,
+        server: "plugin_acme_web_",
+        names: ["CLAUDE_CODE_OAUTH_TOKEN"],
+      },
+      {
+        kind: "variables-missing",
+        ...fact,
+        file: "mcp-adapter.json",
+        server: "plugin_acme_plain_",
+        names: ["PI_CM_UNSET"],
+      },
+      {
+        kind: "tool-rules-unenforced",
+        ...fact,
+        server: "plugin_acme_web_",
+        fields: ["toolPermissions"],
+      },
+    ]);
+  });
+
+  test("D-PO5-01 / D-PO5-02: stages a server with a saved secret in its env or its header as a command, and writes no entry for one that names it in its arguments", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-secret-env-");
+    const token = { type: "string", title: "Token", description: "The token." } as const;
+    const options = acmeOptions(
+      { token: { ...token, sensitive: true }, note: { ...token, sensitive: true }, mode: token },
+      {
+        kind: "values",
+        values: new Map([
+          ["token", "dummy-value-7"],
+          ["mode", "fast"],
+        ]),
+      },
+    );
+    const env = {
+      TOKEN: "t ${user_config.token}",
+      NOTE: "${user_config.note}",
+      MODE: "${user_config.mode}",
+    };
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options,
+      servers: {
+        keyed: { command: "node", env },
+        web: {
+          type: "http",
+          url: "https://x.example",
+          headers: { "X-Key": "${user_config.token}" },
+        },
+        shown: { command: "node", args: ["${user_config.token}"] },
+      },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
+    const user = locationsFor("user", cwd);
+    const saved = {
+      plugin: "acme@/marketplaces/catalog",
+      secretsFile: user.secretsJsonPath,
+      configFile: user.baseConfigJsonPath,
+    };
+    assert.deepStrictEqual(
+      {
+        env: servers.plugin_acme_keyed_?.env,
+        disabled: servers.plugin_acme_keyed_?.disabled,
+        headers: servers.plugin_acme_web_?.headers,
+        auth: servers.plugin_acme_web_?.auth,
+        shown: servers.plugin_acme_shown_,
+        notices: prepared.result.notices,
+        holdsSecret: JSON.stringify(prepared).includes("dummy-value-7"),
+      },
+      {
+        env: {
+          CLAUDE_PLUGIN_ROOT: path.join(cwd, "plugins", "acme"),
+          CLAUDE_PLUGIN_DATA: path.join(cwd, "data", "acme"),
+          TOKEN: secretFieldCommand({
+            ...saved,
+            fieldClass: "plain",
+            parts: [
+              { kind: "text", text: "t " },
+              { kind: "secret", key: "token" },
+            ],
+          }),
+          NOTE: `\${${ownedAcmeVariable("note")}}`,
+          MODE: `\${${ownedAcmeVariable("mode")}}`,
+        },
+        disabled: undefined,
+        headers: {
+          "X-Key": secretFieldCommand({
+            ...saved,
+            fieldClass: "remote",
+            parts: [{ kind: "secret", key: "token" }],
+          }),
+        },
+        auth: "oauth",
+        shown: undefined,
+        notices: [],
+        holdsSecret: false,
+      },
+    );
+  });
+
+  test("D-PO1-05: a restage of a server whose option lost its value replaces its running entry with a held-back one", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-lost-");
     await writeSource(
       locations.mcpAdapterJsonPath,
       '{"mcpServers":{"plugin_acme_keyed_":{"command":"old","_piClaudeMarketplace":{"plugin":"acme","marketplace":"catalog"}}}}',
@@ -3387,113 +3917,20 @@ describe("prepareStageMcpServers", () => {
 
     // assert
     assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      { nextDoc: prepared._nextDoc, result: prepared.result },
-      {
-        nextDoc: { mcpServers: {} },
-        result: {
-          stagedNames: [],
-          recorded: [],
-          warnings: [],
-          notices: [
-            {
-              kind: "option-blocked",
-              scope: "project",
-              file: "mcp-adapter.json",
-              plugin: "acme",
-              server: "keyed",
-              names: ["token"],
-              reason: "unset",
-            },
-          ],
-        },
-      },
-    );
-  });
-
-  test("D-PG10-21: a stage whose every server is left out, with no earlier entry, writes no file and reports it", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-noop-");
-
-    // act
-    const prepared = await prepareStageMcpServers({
-      locations,
-      cwd,
-      marketplaceName: "catalog",
-      pluginName: "acme",
-      prefix: "acme",
-      pluginRoot: path.join(cwd, "plugins", "acme"),
-      pluginData: path.join(cwd, "data", "acme"),
-      env: {},
-      options: TOKEN_REQUIRED_OPTIONS,
-      servers: { keyed: { type: "http", url: "https://${user_config.token}.example/mcp" } },
-    });
-    await commitPreparedMcp(prepared);
-
-    // assert
-    assert.deepStrictEqual(prepared, {
-      kind: "noop",
-      result: {
-        stagedNames: [],
-        recorded: [],
-        warnings: [],
-        notices: [
-          {
-            kind: "option-blocked",
-            scope: "project",
-            file: "mcp-adapter.json",
-            plugin: "acme",
-            server: "keyed",
-            names: ["token"],
-            reason: "unset",
-          },
-        ],
+    assert.deepStrictEqual(prepared._nextDoc, {
+      mcpServers: {
+        plugin_acme_keyed_: heldBackEntry(cwd, { command: `\${${OWNED_TOKEN}}` }),
       },
     });
-    assert.strictEqual(await pathExists(locations.mcpAdapterJsonPath), false);
   });
 
-  test("D-PG10-21: a left-out server's key takes no part in the collision check", async (t) => {
+  test("D-PO1-05: a restage of a server that the user disabled leaves the user's choice in the entry", async (t) => {
     // arrange
-    const { cwd, home } = await createHermeticEnvironment(t, "mcp-stage-option-blocked-collision-");
-    const locations = locationsFor("user", cwd);
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-user-disabled-");
     await writeSource(
-      path.join(home, ".agents", "mcp.json"),
-      '{"mcpServers":{"plugin_acme_keyed_":{"command":"user"}}}',
+      locations.mcpAdapterJsonPath,
+      '{"mcpServers":{"plugin_acme_keyed_":{"command":"old","disabled":true,"_piClaudeMarketplace":{"plugin":"acme","marketplace":"catalog"}}}}',
     );
-
-    // act
-    const prepared = await prepareStageMcpServers({
-      locations,
-      cwd,
-      marketplaceName: "catalog",
-      pluginName: "acme",
-      prefix: "acme",
-      pluginRoot: path.join(cwd, "plugins", "acme"),
-      pluginData: path.join(cwd, "data", "acme"),
-      env: {},
-      options: TOKEN_REQUIRED_OPTIONS,
-      servers: {
-        keyed: { command: "node", env: { TOKEN: "${user_config.token}" } },
-        plain: { command: "node" },
-      },
-    });
-
-    // assert
-    assert.ok(prepared.kind === "staged");
-    assert.deepStrictEqual(
-      {
-        stagedNames: prepared.result.stagedNames,
-        notices: prepared.result.notices.map(({ kind }) => kind),
-      },
-      { stagedNames: ["plain"], notices: ["option-blocked"] },
-    );
-  });
-
-  test("D-PG10-21: an unreadable file with every server left out is left unchanged and the servers are reported", async (t) => {
-    // arrange
-    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-unreadable-");
-    await writeSource(locations.mcpAdapterJsonPath, "[]\n");
 
     // act
     const prepared = await prepareStageMcpServers({
@@ -3510,18 +3947,82 @@ describe("prepareStageMcpServers", () => {
     });
 
     // assert
-    assert.deepStrictEqual(prepared.result.notices, [
-      { kind: "left-unchanged", scope: "project", file: "mcp-adapter.json" },
+    assert.ok(prepared.kind === "staged");
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
+    assert.deepStrictEqual(
       {
-        kind: "option-blocked",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "acme",
-        server: "keyed",
-        names: ["token"],
-        reason: "unset",
+        disabled: servers.plugin_acme_keyed_?.disabled,
+        marker: servers.plugin_acme_keyed_?._piClaudeMarketplace,
       },
-    ]);
+      {
+        disabled: true,
+        marker: {
+          plugin: "acme",
+          marketplace: "catalog",
+          defaultFields: {
+            requestTimeoutMs: 1_800_000,
+            lifecycle: "lazy-keep-alive",
+            openUi: false,
+          },
+        },
+      },
+    );
+  });
+
+  test("D-PO1-05: refuses a server that it would hold back when another source defines its key", async (t) => {
+    // arrange
+    const { cwd, home } = await createHermeticEnvironment(t, "mcp-stage-option-blocked-collision-");
+    const locations = locationsFor("user", cwd);
+    const agentsPath = path.join(home, ".agents", "mcp.json");
+    await writeSource(agentsPath, '{"mcpServers":{"plugin_acme_keyed_":{"command":"user"}}}');
+
+    // act
+    const collision: unknown = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options: TOKEN_REQUIRED_OPTIONS,
+      servers: { keyed: { command: "node", env: { TOKEN: "${user_config.token}" } } },
+    }).catch((error: unknown) => error);
+
+    // assert
+    assert.ok(collision instanceof McpServerCollisionError);
+    assert.deepStrictEqual(
+      { serverName: collision.serverName, owningPath: collision.owningPath },
+      { serverName: "plugin_acme_keyed_", owningPath: agentsPath },
+    );
+  });
+
+  test("D-PO1-05: refuses an unreadable file when every server would be held back", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-unreadable-");
+    await writeSource(locations.mcpAdapterJsonPath, "[]\n");
+
+    // act & assert
+    await assert.rejects(
+      prepareStageMcpServers({
+        locations,
+        cwd,
+        marketplaceName: "catalog",
+        pluginName: "acme",
+        prefix: "acme",
+        pluginRoot: path.join(cwd, "plugins", "acme"),
+        pluginData: path.join(cwd, "data", "acme"),
+        env: {},
+        options: TOKEN_REQUIRED_OPTIONS,
+        servers: { keyed: { command: "${user_config.token}" } },
+      }),
+      (error: unknown) => {
+        assert.ok(error instanceof McpConfigFileError);
+        assert.strictEqual(error.filePath, locations.mcpAdapterJsonPath);
+        return true;
+      },
+    );
   });
 
   test("D-PG10-11: a staged entry whose argument names an option holds a reference and no option value", async (t) => {
@@ -3617,6 +4118,149 @@ describe("prepareStageMcpServers", () => {
     assert.deepStrictEqual(
       { caFile: servers.plugin_acme_remote_?.caFile, notices: prepared.result.notices },
       { caFile: "/etc/pki/user/ca-bundle.pem", notices: [] },
+    );
+  });
+
+  test("D-PO1-05: a command whose option holds a variable set to a home path is held back, and nothing names the variable", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-filled-home-");
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: { PI_CM_TOOLS: "~/tools" },
+      options: acmeOptions({
+        tool: {
+          type: "string",
+          title: "Tool",
+          description: "The tool.",
+          default: "${PI_CM_TOOLS}",
+        },
+      }),
+      servers: { local: { command: "${user_config.tool}" } },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    assert.deepStrictEqual(
+      { nextDoc: prepared._nextDoc, notices: prepared.result.notices },
+      {
+        nextDoc: {
+          mcpServers: {
+            plugin_acme_local_: heldBackEntry(cwd, { command: `\${${OWNED_TOOL}}` }),
+          },
+        },
+        notices: [
+          {
+            kind: "option-blocked",
+            scope: "project",
+            file: "mcp-adapter.json",
+            plugin: "acme",
+            server: "local",
+            marketplace: "catalog",
+            names: ["tool"],
+            reason: "home-path",
+          },
+        ],
+      },
+    );
+  });
+
+  test("D-PO1-05: a restage keeps the user's caFile for a url whose host is a variable inside an option", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-filled-ca-file-");
+    await writeSource(
+      locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          plugin_acme_remote_: {
+            url: "https://acme.example/v1/mcp",
+            caFile: "/etc/pki/user/ca-bundle.pem",
+            _piClaudeMarketplace: { plugin: "acme", marketplace: "catalog" },
+          },
+        },
+      }),
+    );
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: { PI_CM_HOST: "acme.example" },
+      options: acmeOptions({
+        host: { type: "string", title: "Host", description: "The host.", default: "${PI_CM_HOST}" },
+      }),
+      servers: { remote: { type: "http", url: "https://${user_config.host}/v2/mcp" } },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
+    assert.deepStrictEqual(
+      { caFile: servers.plugin_acme_remote_?.caFile, notices: prepared.result.notices },
+      { caFile: "/etc/pki/user/ca-bundle.pem", notices: [] },
+    );
+  });
+
+  test("D-PO1-06: a header whose option lost its value leaves auth out, although Pi's process still holds the old value", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-auth-lost-");
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: { [OWNED_TOKEN]: "old" },
+      options: TOKEN_REQUIRED_OPTIONS,
+      servers: {
+        remote: {
+          type: "http",
+          url: "https://acme.example/mcp",
+          headers: { "X-Token": "${user_config.token}" },
+        },
+      },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    assert.strictEqual(
+      JSON.stringify(prepared._nextDoc),
+      JSON.stringify({
+        mcpServers: {
+          plugin_acme_remote_: {
+            url: "https://acme.example/mcp",
+            headers: { "X-Token": `\${${OWNED_TOKEN}}` },
+            directTools: "search",
+            toolPrefix: "mcp",
+            requestTimeoutMs: 300_000,
+            openUi: false,
+            disabled: true,
+            _piClaudeMarketplace: {
+              plugin: "acme",
+              marketplace: "catalog",
+              defaultFields: { requestTimeoutMs: 300_000, openUi: false },
+              authLeftOut: true,
+              withheld: {},
+            },
+          },
+        },
+      }),
     );
   });
 
@@ -4360,7 +5004,7 @@ describe("MCP server prefix changes", () => {
         ...input,
         previousPrefix: "tools",
         servers,
-        options: resolveOptions({
+        options: acmeOptions({
           token: { type: "string", title: "Token", description: "Token.", default: "acme" },
         }),
       });
@@ -4392,7 +5036,24 @@ describe("MCP server prefix changes", () => {
     assert.strictEqual(await readFile(file, "utf8"), "[]");
   });
 
-  test("an option wait without a choice creates no file and preserves existing bytes", async (t) => {
+  test("a renamed plugin keeps its secret-bearing server in memory under the new prefix", async (t) => {
+    // arrange
+    const input = await fixture(t);
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      ...input,
+      servers: KEYED_SERVERS,
+      options: secretOptions({ token: "dummy-value-7" }),
+    });
+
+    // assert
+    assert.strictEqual(prepared.kind, "noop");
+    assert.deepStrictEqual(prepared.result.stagedNames, ["keyed"]);
+    assert.strictEqual(await pathExists(input.locations.mcpAdapterJsonPath), false);
+  });
+
+  test("an option wait writes a held-back entry and a repeated stage preserves its bytes", async (t) => {
     // arrange
     const input = await fixture(t);
     const blocked = {
@@ -4404,10 +5065,13 @@ describe("MCP server prefix changes", () => {
 
     // act & assert
     await commitPreparedMcp(await prepareStageMcpServers(blocked));
-    assert.strictEqual(await pathExists(file), false);
-    await writeSource(file, "// mine\n{}");
+    const first = await readFile(file, "utf8");
+    const parsed = JSON.parse(first) as {
+      mcpServers: { plugin_tools_server_: { disabled: boolean } };
+    };
+    assert.strictEqual(parsed.mcpServers.plugin_tools_server_.disabled, true);
     await commitPreparedMcp(await prepareStageMcpServers(blocked));
-    assert.strictEqual(await readFile(file, "utf8"), "// mine\n{}");
+    assert.strictEqual(await readFile(file, "utf8"), first);
   });
 
   for (const [label, other] of [

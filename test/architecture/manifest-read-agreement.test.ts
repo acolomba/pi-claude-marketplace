@@ -22,7 +22,7 @@
  *     install cascade resolves a plugin's dependencies through. It answers the
  *     same question `info` renders, against the same planted tree, so the two
  *     cannot disagree about which file declares what a plugin depends on.
- *   - `bridges/mcp/builtin-description.ts::readBuiltinServerDescription`, the
+ *   - `bridges/mcp/builtin-description.ts::readServerDescription`, the
  *     description Pi's built-in MCP shows for a plugin's servers, which it
  *     reads from the first manifest location present. Each planted manifest
  *     describes the plugin by its own location, so the returned text names
@@ -41,7 +41,7 @@ import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { readBuiltinServerDescription } from "../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
+import { readServerDescription } from "../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
 import {
   requireInstallable,
   resolveStrict,
@@ -116,7 +116,7 @@ async function plantPlugin(
  * the `marketplace.json` that lists the plugin, as an in-place path source.
  */
 async function readDescription(marketplaceRoot: string): Promise<string | undefined> {
-  return readBuiltinServerDescription({
+  return readServerDescription({
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
     pluginName: ENTRY.name,
@@ -410,10 +410,11 @@ for (const { label, prepare } of [
 
 /** The manifest a link inside the plugin leads to; it outranks the bare one. */
 const LINKED_MANIFEST = JSON.stringify({
-  name: "alpha",
+  name: "linked",
   version: "3.0.0",
   defaultEnabled: true,
   dependencies: ["linked-dep@mp"],
+  optionalDependencies: ["linked-optional"],
   description: "linked manifest",
 });
 
@@ -422,7 +423,7 @@ const FOLLOWED = {
   resolved: { state: "installable", defaultEnabled: true },
   version: "3.0.0",
   notifications: [
-    "● mp [user] <no autoupdate>\n  ○ alpha v3.0.0 (available)\n    linked manifest\n    dependencies: linked-dep@mp",
+    "● mp [user] <no autoupdate>\n  ○ alpha v3.0.0 (available)\n    linked manifest\n    component prefix: linked\n    dependencies: linked-dep@mp",
   ],
   declaration: declares("linked-dep"),
   description: "linked manifest",
@@ -581,8 +582,17 @@ for (const { label, plant, expected } of [
     const description = await readDescription(marketplaceRoot);
 
     // assert
-    assert.strictEqual(optional.kind, expected.description === undefined ? "unusable" : "found");
-    assert.strictEqual(name, expected.description === undefined ? undefined : "alpha");
+    if (expected.description === undefined) {
+      assert.strictEqual(optional.kind, "unusable");
+      assert.strictEqual(name, undefined);
+    } else {
+      assert.deepStrictEqual(optional, {
+        kind: "found",
+        dependencies: expected === FOLLOWED ? [{ name: "linked-optional" }] : [],
+      });
+      assert.strictEqual(name, expected === FOLLOWED ? "linked" : "alpha");
+    }
+
     assert.deepStrictEqual(
       { resolved, version, notifications, declaration, description },
       expected,

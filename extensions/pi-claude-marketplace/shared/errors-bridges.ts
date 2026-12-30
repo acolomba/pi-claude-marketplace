@@ -226,12 +226,13 @@ export class BridgeStagingError extends Error {
 /**
  * D-RG17-09: the filled frontmatter of a skill or command does not parse, or
  * it reads other keys, tool limits or another agent than the author wrote.
+ * Install writes path values and names there, and no option value (D-PO2-06).
  * The message names the component and no path. `cause` is the parse error.
  */
 export class StagedFrontmatterChangedError extends BridgeStagingError {
   constructor(label: string, options?: ErrorOptions) {
     super(
-      `${label} cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`,
+      `${label} cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent`,
       options,
     );
     this.name = "StagedFrontmatterChangedError";
@@ -323,26 +324,26 @@ export class SkillFrontmatterNodeError extends Error {
 }
 
 /**
- * D-PG10-08: an exec-form hook names `${user_config.KEY}` for a key with no
- * value, so the run fails before the spawn. The text is Claude Code's,
- * verbatim.
+ * D-PO3-04: a hook, a skill, or a command needs an option that has no value,
+ * so it does not start. `remedies` are the sentences that say what the user
+ * does about it. Claude Code's text names a command that Pi does not have, so
+ * this text is the extension's.
  */
 export class UnsetPluginOptionError extends Error {
   readonly key: string;
-  constructor(key: string) {
-    super(
-      `Plugin option "${key}" isn't set. Open /plugin manage to configure it, or check that ` +
-        `the plugin's userConfig schema declares "${key}".`,
-    );
+  constructor(key: string, remedies: readonly string[]) {
+    super([`Plugin option "${key}" isn't set.`, ...remedies].join(" "));
     this.name = "UnsetPluginOptionError";
     this.key = key;
   }
 }
 
 /**
- * D-PG10-25: an exec-form hook names `${user_config.KEY}`, and the install
- * record's stored `userConfig` does not parse, so no option has a value and
- * the run fails before the spawn. `plugin` is `<plugin>@<marketplace>`.
+ * D-PG10-25: a hook names an option, and the install record's stored
+ * `userConfig` does not parse, so no option has a value and the run fails
+ * before the spawn. `plugin` is `<plugin>@<marketplace>`. For a hook that
+ * names the option's variable, `key` is the rest of the variable's name,
+ * because the record does not tell which key gives it (D-PO1-04).
  * Claude Code has no install record, so the text is this extension's. It
  * stays short because the hook notice cuts it, and the load's `{unreadable}`
  * row gives the full commands.
@@ -358,6 +359,65 @@ export class UnreadablePluginOptionsError extends Error {
     this.name = "UnreadablePluginOptionsError";
     this.plugin = plugin;
     this.key = key;
+  }
+}
+
+/**
+ * D-PO1-04: a hook names an option that has no usable value, because the
+ * saved value does not fit the option or the saved values cannot be read. The
+ * run fails before the spawn. `reason` is the resolver's sentence word for
+ * word, and it never holds the saved value (D-PO1-09). The text is this
+ * extension's: Claude Code runs the hook with a value that does not fit.
+ *
+ * D-PO2-07: a skill or a command that names such an option does not start.
+ * `remedies` are the sentences that say what the user does about it; a hook
+ * gives none, because its notice cuts the text.
+ */
+export class RefusedPluginOptionError extends Error {
+  readonly key: string;
+  readonly reason: string;
+  constructor(key: string, reason: string, remedies: readonly string[] = []) {
+    const ended = remedies.length === 0 || reason.endsWith(".") ? reason : `${reason}.`;
+    super([`Plugin option "${key}" has no usable value.`, ended, ...remedies].join(" "));
+    this.name = "RefusedPluginOptionError";
+    this.key = key;
+    this.reason = reason;
+  }
+}
+
+/**
+ * D-PO2-03: a shell command that the author wrote in a skill or a command
+ * names an option whose value would add a command substitution or a line to
+ * it, so the start stops. Claude Code stops there too, and its text shows the
+ * command with the value in it. This text names only the option (D-PO1-09).
+ */
+export class OptionInCommandError extends Error {
+  readonly key: string;
+  constructor(key: string) {
+    super(
+      `Plugin option "${key}" can't go into a shell command, because its value holds "$(", ` +
+        "a backtick, or a line break.",
+    );
+    this.name = "OptionInCommandError";
+    this.key = key;
+  }
+}
+
+/**
+ * D-PO2-07: a skill or a command names an option, and the record of its plugin
+ * cannot be read or found. Nobody knows then which value the option has, or
+ * whether it is sensitive, so the start stops. `item` is the generated name of
+ * the skill or the command. Claude Code has no install record, so the text is
+ * this extension's. `reason` is a whole sentence.
+ */
+export class ContentOptionsUnavailableError extends Error {
+  readonly item: string;
+  readonly reason: string;
+  constructor(item: string, reason: string) {
+    super(`Can't read the plugin options that "${item}" names: ${reason}`);
+    this.name = "ContentOptionsUnavailableError";
+    this.item = item;
+    this.reason = reason;
   }
 }
 

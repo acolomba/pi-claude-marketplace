@@ -26,16 +26,42 @@
 // update writes the options again. The row names disable and enable, because a
 // reinstall without `--keep-data` deletes the plugin's data. Its option-dependent parts are refused
 // meanwhile.
+//
+// D-PO1-08: an enabled record with a saved option value that does not fit gets
+// an `{invalid options}` warning on every load, and one that declares an option
+// while the saved values cannot be read gets an `{unreadable}` warning. The
+// cause names each refused option and the way out, and never a saved value
+// (D-PO1-09). `list` and `info` take the reason and the sentences from here, so
+// all three say the same about one plugin.
+//
+// D-PO4-02: the user has two files with option values, and each can have a fault
+// of its own. A cause names each file that cannot be read with the options that
+// wait for it, then each saved value that does not fit, and then the ways out
+// in the same order. A fault of the secrets file concerns only the
+// sensitive options, so a plugin without one gets no row for it.
 
 import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
-import { unreadableUserConfigOf } from "../../persistence/state-io.ts";
+import { refusalsOf, undeclaredKeysOf } from "../../domain/user-config.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
+import { CauseListError } from "../../shared/errors.ts";
+import {
+  correctSavedOptions,
+  OPTION_STORE_FILES,
+  optionRemedies,
+} from "../../shared/option-remedies.ts";
 
 import type { MarketplaceManifestDocument } from "../../domain/manifest.ts";
+import type { RefusedOption, SavedPluginOptions } from "../../domain/option-values.ts";
 import type { ParsedSource } from "../../domain/source.ts";
-import type { ExtensionState } from "../../persistence/state-io.ts";
+import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { SavedOptions } from "../../persistence/saved-options.ts";
+import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { ContentReason } from "../../shared/notification-types.ts";
+import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { DeclarerReadFailure } from "../plugin/dependency-index.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
@@ -289,36 +315,176 @@ export async function reportDelistedPlugins(
 }
 
 /**
- * D-PG10-25: pushes one `{unreadable}` warning for every enabled record in
- * `state` (the read-pass snapshot) whose stored `userConfig` does not parse,
- * unless this pass already reported, uninstalled, or disabled that plugin. The
- * row reuses the walk's `plugin-declarer-unreadable` shape, with the parse
- * failure and the remedy as its cause.
+ * D-PG10-25: the cause of a record whose stored `userConfig` does not parse.
+ * It holds the parse failure and the remedy, as `configure` shows it too.
  */
-export function reportUnreadableOptions(
+export function unreadableOptionsCause(id: string, scope: Scope, detail: string): Error {
+  return new Error(
+    `The plugin options in the install record of ${id} do not parse (${detail}). ` +
+      `Run /claude:plugin disable ${id} --scope ${scope} and then ` +
+      `/claude:plugin enable ${id} --scope ${scope} to restore them.`,
+  );
+}
+
+/** The reasons that a plugin's row gives for its options (D-PG10-25, D-PO1-08). */
+export type OptionFaultReason = Extract<ContentReason, "unreadable" | "invalid options">;
+
+/** One option that has no value for a reason, under its key. */
+type OptionRefusal = RefusedOption & { readonly key: string };
+
+/** One of the user's files that cannot be read, with the options that wait for it. */
+interface UnreadStore {
+  readonly file: OptionStoreFile;
+  readonly reason: string;
+  readonly keys: readonly string[];
+}
+
+/** The refused options of a record: the declared ones in the order of its manifest, then the others. */
+function orderedRefusals(
+  record: Pick<PluginInstallRecord, "userConfig">,
+  options: ResolvedOptions,
+): readonly OptionRefusal[] {
+  const refusals = refusalsOf(options);
+  const keys = new Set([...Object.keys(record.userConfig ?? {}), ...refusals.keys()]);
+  return [...keys].flatMap((key) => {
+    const refused = refusals.get(key);
+    return refused === undefined ? [] : [{ key, ...refused }];
+  });
+}
+
+/** The files that cannot be read, `claude-plugins.json` first (D-PO4-02). */
+function unreadStoresOf(refusals: readonly OptionRefusal[]): readonly UnreadStore[] {
+  const waiting = refusals.filter((refusal) => refusal.cause === "store");
+  return OPTION_STORE_FILES.flatMap((file) => {
+    const [first, ...others] = waiting.filter((refusal) => refusal.file === file);
+    return first === undefined
+      ? []
+      : [{ file, reason: first.reason, keys: [first, ...others].map(({ key }) => key) }];
+  });
+}
+
+/** D-PO1-08: the reason that a row shows for the refused options, or nothing for none. */
+function refusalReasonOf(refused: readonly RefusedOption[]): OptionFaultReason | undefined {
+  if (refused.length === 0) {
+    return undefined;
+  }
+
+  return refused.some(({ cause }) => cause === "store") ? "unreadable" : "invalid options";
+}
+
+/**
+ * D-PO1-08 / D-PO4-02: what is wrong with the saved values of a plugin: one
+ * sentence for each file that cannot be read, with the options that wait for
+ * it, and then one for each value that does not fit. No sentence holds a saved
+ * value (D-PO1-09).
+ */
+function refusalSentences(refusals: readonly OptionRefusal[]): readonly string[] {
+  return [
+    ...unreadStoresOf(refusals).map(
+      ({ keys, reason }) =>
+        `The saved values of ${keys.join(", ")} cannot be read, because ${reason}.`,
+    ),
+    ...refusals.flatMap(({ cause, reason }) => (cause === "store" ? [] : [reason])),
+  ];
+}
+
+/**
+ * Installed rows report invalid values before missing required options.
+ * An unreadable record or store makes the saved values uncertain.
+ */
+export function optionFaultReasonsOf(
+  options: ResolvedOptions,
+): readonly (OptionFaultReason | "requires config")[] {
+  const refusal = refusalReasonOf([...refusalsOf(options).values()]);
+  if (options.unreadable === true || refusal === "unreadable") {
+    return ["unreadable"];
+  }
+
+  const reasons: (OptionFaultReason | "requires config")[] = [];
+  if (refusal !== undefined) {
+    reasons.push(refusal);
+  }
+
+  if (options.unsetRequired.length > 0) {
+    reasons.push("requires config");
+  }
+
+  return reasons;
+}
+
+/** D-PO1-08: the sentences about the refused options of a record, none for no refusal. */
+export function refusedOptionSentences(
+  record: Pick<PluginInstallRecord, "userConfig">,
+  options: ResolvedOptions,
+): readonly string[] {
+  return refusalSentences(orderedRefusals(record, options));
+}
+
+/** Why the options of one record need the user, with the cause of its row. */
+function optionFaultOf(
+  id: string,
+  scope: Scope,
+  record: PluginInstallRecord,
+  saved: SavedPluginOptions,
+): { readonly reason: OptionFaultReason; readonly cause: Error } | undefined {
+  const detail = unreadableUserConfigOf(record);
+  if (detail !== undefined) {
+    return { reason: "unreadable", cause: unreadableOptionsCause(id, scope, detail) };
+  }
+
+  const options = recordedOptionsOf(record, saved);
+  const refusals = orderedRefusals(record, options);
+  const reason = refusalReasonOf(refusals);
+  if (reason === undefined) {
+    return undefined;
+  }
+
+  const unfit = refusals.filter(({ cause }) => cause !== "store");
+  const keys = unfit.map(({ key }) => key);
+  const undeclared = undeclaredKeysOf(keys, options);
+  const savedRefused = unfit
+    .filter(({ key, cause }) => cause === "value" || undeclared.includes(key))
+    .map(({ key }) => key);
+  const awaited = unreadStoresOf(refusals).map(({ file }) => file);
+  const unread = options.unread?.filter((file) => !awaited.includes(file));
+  const cause = new CauseListError([
+    ...refusalSentences(refusals),
+    ...awaited.map((file) => correctSavedOptions(file)),
+    ...optionRemedies({ id, keys, savedRefused, undeclared, unread }),
+  ]);
+  return { reason, cause };
+}
+
+/**
+ * D-PG10-25 / D-PO1-08: pushes one warning for every enabled record in `state`
+ * (the read-pass snapshot) whose stored `userConfig` does not parse, or that
+ * has an option which `saved` leaves without a usable value, unless this pass
+ * already reported, uninstalled, or disabled that plugin. The row reuses the
+ * walk's `plugin-declarer-unreadable` shape, with the failure and the remedy as
+ * its cause.
+ */
+export function reportRefusedOptions(
   scope: Scope,
   state: ExtensionState | undefined,
+  saved: SavedOptions,
   outcomes: PerEntryOutcome[],
 ): void {
   for (const marketplace of Object.values(state?.marketplaces ?? {})) {
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
-      const detail = record.enabled ? unreadableUserConfigOf(record) : undefined;
+      const id = `${plugin}@${marketplace.name}`;
+      const fault = record.enabled
+        ? optionFaultOf(id, scope, record, saved.of(optionOwnerOf(plugin, marketplace)))
+        : undefined;
       if (
-        detail !== undefined &&
+        fault !== undefined &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {
-        const id = `${plugin}@${marketplace.name}`;
         outcomes.push({
           kind: "plugin-declarer-unreadable",
           scope,
           marketplace: marketplace.name,
           plugin,
-          reason: "unreadable",
-          cause: new Error(
-            `The plugin options in the install record of ${id} do not parse (${detail}). ` +
-              `Run /claude:plugin disable ${id} --scope ${scope} and then ` +
-              `/claude:plugin enable ${id} --scope ${scope} to restore them.`,
-          ),
+          ...fault,
         });
       }
     }

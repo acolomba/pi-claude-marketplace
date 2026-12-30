@@ -39,6 +39,7 @@ import { discoverPluginAgents } from "./discover.ts";
 import { convertAgentGrantForms } from "./grant-forms.ts";
 import { assertAgentNamesUnclaimed, partitionByOwner } from "./index-mutation.ts";
 import { isOwnedAgentFile } from "./marker.ts";
+import { leftOutNotices } from "./memory-grants.ts";
 import { readSkillPreloads } from "./skill-preload.ts";
 
 import type { AgentsIndexRow } from "../../persistence/agents-index-io.ts";
@@ -105,8 +106,8 @@ export async function prepareStagePluginAgents(
   const discoverWarnings: readonly string[] = discoverResult.warnings;
 
   // D-CF4-04: read the source of every skill an agent preloads, once, with
-  // the same project folder, options, and reference names the agent bodies
-  // get.
+  // the same project folder and reference names the agent bodies get. The
+  // conversion fills the options in both texts at once (D-PO2-05).
   const skillPreloads = await readSkillPreloads({
     discovered,
     knownSkills: knownSkills ?? [],
@@ -115,7 +116,6 @@ export async function prepareStagePluginAgents(
     pluginRoot,
     pluginDataDir,
     projectDir,
-    options,
     referenceNames: input.referenceNames ?? {
       skills: knownSkills ?? [],
       skillsByFolderName: new Map<string, string>(),
@@ -187,6 +187,7 @@ export async function prepareStagePluginAgents(
         recorded: Object.freeze([]),
         warnings: Object.freeze(aggregatedWarnings),
         failed: Object.freeze([]),
+        notices: Object.freeze([]),
       },
     };
   }
@@ -223,7 +224,11 @@ export async function prepareStagePluginAgents(
   try {
     await assertPathInside(locations.agentsStagingDir, stagingDir, "agents staging dir");
 
-    for (const { agent: c, recorded: grantForms } of conversions) {
+    for (const { agent: c, recorded: grantForms, memoryForm } of conversions) {
+      // D-PO5-04: the form that the file holds. The text of the agent follows the
+      // block of either form.
+      const held = memoryForm ?? c;
+      const content = held.frontmatter + c.fileContent.slice(c.frontmatter.length);
       const stagedFile = path.join(stagingDir, c.generatedName + ".md");
       // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
       await assertPathInside(stagingDir, stagedFile, "staged agent file");
@@ -232,7 +237,7 @@ export async function prepareStagePluginAgents(
       await assertPathInside(locations.agentsDir, targetFile, "agent target path");
 
       // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
-      await writeFile(stagedFile, c.fileContent, "utf8");
+      await writeFile(stagedFile, content, "utf8");
       stagedFilePaths.push({ from: stagedFile, to: targetFile });
 
       // Step 8: build new index entry.
@@ -246,10 +251,12 @@ export async function prepareStagePluginAgents(
         targetPath: targetFile,
         sourceHash: c.sourceHash,
         ...optionalOriginalModel(c.originalModel),
+        ...(c.optionBody !== undefined && { optionBody: c.optionBody }),
         droppedFields: [...c.droppedFields],
-        droppedTools: [...c.droppedTools],
-        warnings: [...c.warnings],
+        droppedTools: [...held.droppedTools],
+        warnings: [...held.warnings],
         ...grantForms,
+        ...(memoryForm !== undefined && { memoryForm }),
       };
       newEntries.push(entry);
     }
@@ -270,6 +277,13 @@ export async function prepareStagePluginAgents(
     recorded: Object.freeze(recorded),
     warnings: Object.freeze(aggregatedWarnings),
     failed: Object.freeze(ag5Failures),
+    notices: Object.freeze(
+      conversions.flatMap(({ memoryForm }) =>
+        memoryForm === undefined
+          ? []
+          : leftOutNotices({ scope: locations.scope, plugin: pluginName }, memoryForm),
+      ),
+    ),
   };
 
   return {

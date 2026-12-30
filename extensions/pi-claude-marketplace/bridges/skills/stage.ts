@@ -7,8 +7,11 @@
 //     `<extensionRoot>/skills-staging/<uuid>/` -- staging and target both
 //     live under `<extensionRoot>/`, guaranteeing same-FS atomicity for the
 //     per-skill `rename`.
-//   - D-08: substitution helper is `shared/vars.ts::substituteClaudeContent`
-//     (uniform across skills/commands/agents).
+//   - D-08: substitution helper is `shared/vars.ts::substituteClaudeVars`
+//     (uniform across skills/commands/agents). It fills the path variables
+//     alone. The staged file keeps each `${user_config.KEY}`: every start of
+//     the skill fills the body (D-PO2-01), and no field takes an option value
+//     (D-PO2-06).
 //   - RN-6: two source skills that elide to the same generated name are a
 //     first-wins skip plus a warning, decided in `domain/skill-discovery.ts`
 //     (D-141-04). Nothing here throws on a generated-name collision.
@@ -45,7 +48,7 @@ import { extractBodyAfterFrontmatter } from "../../shared/frontmatter-repair.ts"
 import { cleanupStaging } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { discoveryWarning } from "../../shared/staging-warnings.ts";
-import { substituteClaudeContent } from "../../shared/vars.ts";
+import { substituteClaudeVars } from "../../shared/vars.ts";
 
 import {
   descriptionLine,
@@ -247,7 +250,6 @@ interface SkillStagingContext {
   readonly pluginDataDir: string;
   /** SUB-02: the install cwd at project scope, `undefined` at user scope. */
   readonly projectDir: string | undefined;
-  readonly options: StageSkillsInput["options"];
   readonly locations: StageSkillsInput["locations"];
   readonly stagingRoot: string;
   readonly referenceNames: InstalledReferenceNames;
@@ -345,7 +347,7 @@ async function stageSkill(
       stagedDir,
     ),
   );
-  const fill = (text: string): string => substituteClaudeContent(text, skillVars, context.options);
+  const fill = (text: string): string => substituteClaudeVars(text, skillVars);
 
   // The parseable (gate-1 RETURN) arm applies the SK-3 name rewrite, then
   // layers the SKILL-02 / WTU-01 / WTU-02 augment arm on the parsed values;
@@ -506,7 +508,6 @@ export async function prepareStageSkills(
     pluginRoot,
     pluginDataDir,
     projectDir: locations.scope === "project" ? cwd : undefined,
-    options: input.options,
     locations,
     stagingRoot,
     // SKTK-01: the same-plugin reference targets this install materializes.

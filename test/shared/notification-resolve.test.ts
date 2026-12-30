@@ -903,6 +903,40 @@ describe("resolveRows", () => {
       },
     },
     {
+      title: "D-PO1-07: serializes the cause of a configured row and keeps its reasons",
+      row: {
+        status: "configured",
+        severity: "warning",
+        needsReload: true,
+        name: "alpha",
+        reasons: ["unreadable"],
+        cause: new Error("EACCES: permission denied"),
+      },
+      expectedRow: {
+        status: "configured",
+        severity: "warning",
+        needsReload: true,
+        name: "alpha",
+        reasons: ["unreadable"],
+        failure: {
+          cause: { causeChain: ["EACCES: permission denied"], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+    },
+    {
+      title: "gives a configured row without a cause no failure facts",
+      row: { status: "configured", severity: "info", needsReload: true, name: "alpha" },
+      expectedRow: {
+        status: "configured",
+        severity: "info",
+        needsReload: true,
+        name: "alpha",
+        reasons: [],
+      },
+    },
+    {
       title: "serializes the dependents cause of an uninstalled row",
       row: {
         status: "uninstalled",
@@ -2350,6 +2384,41 @@ describe("resolveRawSurface", () => {
     });
   });
 
+  test("D-PO3-05: keeps the option list of a plugin as the producer made it", () => {
+    // arrange
+    const surface = {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      unread: ["claude-plugins.secrets.json"],
+      lists: [
+        {
+          scopes: ["user"],
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+          ],
+        },
+      ],
+    } as const;
+
+    // act
+    const resolved = resolveRawSurface(surface);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      unread: ["claude-plugins.secrets.json"],
+      lists: [
+        {
+          scopes: ["user"],
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+          ],
+        },
+      ],
+    });
+  });
+
   test("keeps a plugin-path-skipped surface without a credential equal", () => {
     // arrange
     const surface = {
@@ -2618,6 +2687,50 @@ describe("resolveRawSurface", () => {
       },
     },
     {
+      requirement: "D-PO5-03",
+      notice: {
+        kind: "entry-fields-dropped",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "hello",
+        server: "plugin_hello_srv_",
+        fields: ["caFile"],
+      },
+    },
+    {
+      requirement: "D-PO5-03",
+      notice: {
+        kind: "server-name-taken",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "hello",
+        server: "plugin_hello_srv_",
+        holder: "user-file",
+      },
+    },
+    {
+      requirement: "D-PO5-04",
+      notice: {
+        kind: "agent-grant-left-out",
+        scope: "project",
+        plugin: "demo",
+        server: "plugin_demo_stub_",
+        agent: "demo:runner",
+        serverTool: "mcp__plugin_demo_stub_",
+        tools: ["echo"],
+        starts: true,
+      },
+    },
+    {
+      requirement: "D-PO5-04",
+      notice: {
+        kind: "agent-not-updated",
+        scope: "project",
+        plugin: "demo",
+        agent: "demo:runner",
+      },
+    },
+    {
       requirement: "D-PG10-21",
       notice: {
         kind: "option-blocked",
@@ -2625,6 +2738,7 @@ describe("resolveRawSurface", () => {
         file: "mcp-adapter.json",
         plugin: "hello",
         server: "srv",
+        marketplace: "mp",
         names: ["token"],
         reason: "unset",
       },
@@ -2714,8 +2828,10 @@ describe("resolveRawSurface", () => {
           file: "mcp-adapter.json",
           plugin: "https://u:tok@h/p",
           server: "https://u:tok@h/s",
+          marketplace: "https://u:tok@h/m",
           names: ["https://u:tok@h/k"],
           reason: "unset",
+          undeclared: ["https://u:tok@h/k"],
         },
       ],
     } as const;
@@ -2734,12 +2850,103 @@ describe("resolveRawSurface", () => {
           file: "mcp-adapter.json",
           plugin: "https://***@h/p",
           server: "https://***@h/s",
+          marketplace: "https://***@h/m",
           names: ["https://***@h/k"],
           reason: "unset",
+          undeclared: ["https://***@h/k"],
         },
       ],
     });
   });
+
+  for (const { notice, redacted } of [
+    {
+      notice: {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "https://u:tok@h/p",
+        server: "https://u:tok@h/s",
+        fields: ["https://u:tok@h/f"],
+      },
+      redacted: {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "https://***@h/p",
+        server: "https://***@h/s",
+        fields: ["https://***@h/f"],
+      },
+    },
+    {
+      notice: {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "https://u:tok@h/p",
+        server: "https://u:tok@h/s",
+        holder: "installation",
+      },
+      redacted: {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "https://***@h/p",
+        server: "https://***@h/s",
+        holder: "installation",
+      },
+    },
+    {
+      notice: {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "https://u:tok@h/p",
+        server: "https://u:tok@h/s",
+        agent: "https://u:tok@h/a",
+        serverTool: "https://u:tok@h/st",
+        tools: ["https://u:tok@h/t"],
+        starts: true,
+      },
+      redacted: {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "https://***@h/p",
+        server: "https://***@h/s",
+        agent: "https://***@h/a",
+        serverTool: "https://***@h/st",
+        tools: ["https://***@h/t"],
+        starts: true,
+      },
+    },
+    {
+      notice: {
+        kind: "agent-not-updated",
+        scope: "user",
+        plugin: "https://u:tok@h/p",
+        agent: "https://u:tok@h/a",
+      },
+      redacted: {
+        kind: "agent-not-updated",
+        scope: "user",
+        plugin: "https://***@h/p",
+        agent: "https://***@h/a",
+      },
+    },
+  ] as const) {
+    test(`PMOD-04 redacts a credential in each name a notice of the kind ${notice.kind} carries`, () => {
+      // act
+      const resolved = resolveRawSurface({
+        kind: "mcp-config-notices",
+        section: notice.kind,
+        notices: [notice],
+      });
+
+      // assert
+      assert.deepStrictEqual(resolved, {
+        kind: "mcp-config-notices",
+        section: notice.kind,
+        notices: [redacted],
+      });
+    });
+  }
 });
 
 describe("mcpConfigNoticeSurfaces", () => {
@@ -3101,6 +3308,7 @@ describe("mcpConfigNoticeSurfaces", () => {
       file: "mcp-adapter.json",
       plugin: "acme",
       server: "srv",
+      marketplace: "mp",
       names: ["token"],
       reason: "unset",
     } as const;
@@ -3119,6 +3327,68 @@ describe("mcpConfigNoticeSurfaces", () => {
     // assert
     assert.deepStrictEqual(surfaces, [
       { kind: "mcp-config-notices", section: "ca-file-removed", notices: [caFile] },
+      { kind: "mcp-config-notices", section: "option-blocked", notices: [blocked] },
+    ]);
+  });
+
+  test("D-PO5-03 / D-PO5-04: the notices on a server without an entry group between ca-file-removed and option-blocked", () => {
+    // arrange
+    const subject = {
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "acme",
+      server: "plugin_acme_srv_",
+    } as const;
+    const blocked = {
+      kind: "option-blocked",
+      ...subject,
+      marketplace: "mp",
+      names: ["token"],
+      reason: "unset",
+    } as const;
+    const agentGrant = {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "acme",
+      server: "plugin_acme_srv_",
+      agent: "acme:runner",
+      serverTool: "mcp__plugin_acme_srv_",
+      tools: ["echo"],
+      starts: true,
+    } as const;
+    const agentNotUpdated = {
+      kind: "agent-not-updated",
+      scope: "user",
+      plugin: "acme",
+      agent: "acme:runner",
+    } as const;
+    const nameTaken = {
+      kind: "server-name-taken",
+      scope: "user",
+      plugin: "acme",
+      server: "plugin_acme_srv_",
+      holder: "other",
+    } as const;
+    const fieldsDropped = { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] } as const;
+    const caFile = { kind: "ca-file-removed", ...subject, reason: "not-https" } as const;
+
+    // act
+    const surfaces = mcpConfigNoticeSurfaces([
+      blocked,
+      agentNotUpdated,
+      agentGrant,
+      nameTaken,
+      fieldsDropped,
+      caFile,
+    ]);
+
+    // assert
+    assert.deepStrictEqual(surfaces, [
+      { kind: "mcp-config-notices", section: "ca-file-removed", notices: [caFile] },
+      { kind: "mcp-config-notices", section: "entry-fields-dropped", notices: [fieldsDropped] },
+      { kind: "mcp-config-notices", section: "server-name-taken", notices: [nameTaken] },
+      { kind: "mcp-config-notices", section: "agent-grant-left-out", notices: [agentGrant] },
+      { kind: "mcp-config-notices", section: "agent-not-updated", notices: [agentNotUpdated] },
       { kind: "mcp-config-notices", section: "option-blocked", notices: [blocked] },
     ]);
   });

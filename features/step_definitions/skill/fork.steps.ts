@@ -18,7 +18,10 @@
  *
  * A stand-in for pi-subagents' launches answers a fork with no child, so a
  * scenario can hold a background run open; its log records the extension
- * bindings of each background launch.
+ * bindings and the task of each background launch.
+ *
+ * The task of a fork is compared as the child gets it, with no run token
+ * expanded, because `{previous}` in a task is text (D-PO2-02).
  *
  * In Pi's terminal, a typed fork waits while its child's tool runs. The steps
  * press Escape in each form that a terminal can send for the key.
@@ -119,6 +122,15 @@ When(
   },
 );
 
+// D-PO2-02: the plugin of a run of a real fork declares this option, and the
+// user saved this value for it, letter for letter.
+Given(
+  "the plugin of the real children has the option {string} with this saved value:",
+  function (this: ScenarioWorld, key: string, value: string) {
+    this.realChildSavedOption = { key, value };
+  },
+);
+
 // D-RG6-02: the fixture's plugin holds the skill `name` with the skill file
 // `text`, and the user types `line` in its main Pi; the fork's child calls
 // bash with `command`, then answers `Done.`.
@@ -132,6 +144,9 @@ When(
       piPath: git.PATH,
       compileCache: await realpath(path.join(environment.TMPDIR, "jiti")),
       extraHooks: this.realChildExtraHooks,
+      ...(this.realChildSavedOption === undefined
+        ? {}
+        : { savedOption: this.realChildSavedOption }),
       register: (release) => {
         this.onRelease(release);
       },
@@ -255,6 +270,21 @@ Then(
   },
 );
 
+// D-PO2-02: the whole task of the one background launch of the turn, as the
+// stand-in received it.
+Then(
+  "the stand-in received one background launch with this task:",
+  function (this: ScenarioWorld, task: string) {
+    const launches = (this.requireTurn().logs.get(SUBAGENT_LAUNCH_STAND_IN_LOG) ?? []) as readonly {
+      readonly task: unknown;
+    }[];
+    assert.deepStrictEqual(
+      launches.map((launch) => launch.task),
+      [task],
+    );
+  },
+);
+
 // D-RG7-06: the model that the registered definition of each background
 // launch of the turn names, as the stand-in received it.
 Then(
@@ -357,6 +387,24 @@ Then(
   function (this: ScenarioWorld, table: DataTable) {
     const files = realFork(this).projectFiles;
     assert.deepStrictEqual([["name"], ...files.map((file) => [file])], table.raw());
+  },
+);
+
+// D-PO2-02: each of these lines is a line of the task that the one fork's
+// child sent the provider first, letter for letter.
+Then(
+  "the task of the real fork's child holds these lines:",
+  function (this: ScenarioWorld, text: string) {
+    const { forkTasks } = realFork(this);
+    assert.strictEqual(forkTasks.length, 1, JSON.stringify(forkTasks));
+    const taken = new Set(forkTasks[0]?.split("\n"));
+    const lines = text.split("\n");
+    assert.deepStrictEqual(
+      lines.filter((line) => taken.has(line)),
+      lines,
+      `the task: ${JSON.stringify(forkTasks[0])}`,
+    );
+    this.markTurnCompared();
   },
 );
 

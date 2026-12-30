@@ -21,6 +21,7 @@ import {
   type Plural,
   type Single,
 } from "../../extensions/pi-claude-marketplace/shared/notify-context.ts";
+import { createJsonCapture } from "../edge/json-capture.ts";
 
 import { runWithNothingLoaded } from "./notification-run-seeds.ts";
 
@@ -212,6 +213,42 @@ test("APL-04 / D-14: a caller-supplied needsApply ends the cascade with the appl
   // assert
   verify(harness.ctx);
   verify(harness.ui);
+});
+
+test("D-PO3-02: passes the numbers of unset options on to the JSON form", () => {
+  // arrange
+  const capture = createJsonCapture();
+  const ctx = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+  const controlled = createControlledContext("Plugin inspect");
+
+  // act
+  notifyWithContext(ctx, run, controlled, [], undefined, "single", {
+    unsetOptions: { count: 2, required: 1 },
+  });
+
+  // assert
+  assert.deepStrictEqual(capture.entries, [
+    {
+      customType: "claude-plugin",
+      payload: {
+        schemaVersion: 1,
+        kind: "cascade",
+        origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+        severity: "info",
+        needsReload: false,
+        marketplaces: [],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+  ]);
+  capture.assertValid();
 });
 
 test("a one-row plural cascade retains its one-success tally", () => {

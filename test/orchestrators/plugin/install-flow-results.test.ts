@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import lockfile from "proper-lockfile";
+
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   addedMarketplaceBlocks,
@@ -23,6 +24,8 @@ import {
   promoteDependencyRecord,
   promotedRowOutcome,
   optionalDependenciesMember,
+  reportCaughtInstallOptions,
+  reportInstallOptions,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
   writeTurnedOnConfigEntries,
@@ -43,6 +46,7 @@ import {
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { savedKey, seedState } from "../scope-state-seeds.ts";
 
 import { makeCtx } from "./install-flow-fixture.ts";
 import { seedMarketplaceRecord } from "./marketplace-seed.ts";
@@ -50,6 +54,7 @@ import { seedMarketplaceRecord } from "./marketplace-seed.ts";
 import type { CascadeInstalledRow } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-cascade.messaging.ts";
 import type { CascadeMemberOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-cascade.ts";
 import type { CascadeFailureSink } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-cascade-context.ts";
+import type { ResultInstallOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts";
 import type {
   InstallFailureCapture,
   InstallLedgerSummary,
@@ -63,6 +68,8 @@ import type {
   PluginInstallRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { SoftDepStatus } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 const NO_OPTIONAL: OptionalDependencyRows = {
   declined: [],
@@ -81,6 +88,8 @@ const EMPTY_RESOURCES: PluginInstallRecord["resources"] = {
   skills: [],
   workflows: [],
 };
+/** The report of an install that has nothing to say about options. */
+const NO_OPTIONS = { details: {}, notices: [] };
 const REMOVAL_OPS = { rm: () => Promise.resolve() };
 
 function pluginRecord(overrides: Partial<PluginInstallRecord> = {}): PluginInstallRecord {
@@ -137,7 +146,7 @@ function cascadeMember(overrides: Partial<CascadeMemberOutcome> = {}): CascadeMe
     declaresWorkflows: false,
     pluginRoot: "/market/plugins/dep",
     hasStagedHooks: false,
-    options: resolveOptions(undefined),
+    userConfig: undefined,
     fellBackToCurrentCopy: false,
     reEnabledFromRecord: false,
     ...overrides,
@@ -404,7 +413,7 @@ describe("row outcomes", () => {
           marketplace: "mp",
           pluginRoot: "/market/plugins/app",
           hasStagedHooks: false,
-          options: resolveOptions(undefined),
+          userConfig: undefined,
         },
       ],
       resourcesChanged: true,
@@ -427,11 +436,13 @@ describe("row outcomes", () => {
           declaresAgents: true,
           declaresMcp: false,
           declaresWorkflows: true,
+          userConfig: undefined,
           materialized,
           ...(resourcesChanged && { componentNames: { from: "old", to: "app" } }),
           mcpConfigNotices: [],
         },
         orchestrated,
+        options: NO_OPTIONS,
       });
 
       // assert
@@ -456,6 +467,116 @@ describe("row outcomes", () => {
     });
   }
 
+  test("D-PO3-02: renders the lines on the options after a promotion's row", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    promotedRowOutcome({
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      promotion: {
+        version: "1.2.3",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        userConfig: undefined,
+        materialized: [],
+        mcpConfigNotices: [],
+      },
+      orchestrated: false,
+      options: { details: { advisories: ["One line.", "Another line."] }, notices: [] },
+      optional: NO_OPTIONAL,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● app v1.2.3 (installed) {already installed, dependency promoted}\n\n" +
+          "One line.\nAnother line.",
+      },
+    ]);
+  });
+
+  test("D-PO3-03: a promotion whose option values were not saved is a warning with that reason last", () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    promotedRowOutcome({
+      ctx,
+      run,
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      promotion: {
+        version: "1.2.3",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        userConfig: undefined,
+        materialized: [],
+        mcpConfigNotices: [],
+      },
+      orchestrated: false,
+      options: { ...NO_OPTIONS, reason: "lock held" },
+      optional: NO_OPTIONAL,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation needs attention.\n\n" +
+          "● mp [project]\n" +
+          "  ● app v1.2.3 (installed) {already installed, dependency promoted, lock held}",
+        severity: "warning",
+      },
+    ]);
+  });
+
+  for (const { reason, summary, severity } of [
+    { reason: undefined, summary: "", severity: undefined },
+    {
+      reason: "invalid options",
+      summary: "A plugin operation needs attention.\n\n",
+      severity: "warning",
+    },
+  ] as const) {
+    test(`D-PO3-03: a declaration-only install keeps its one reason and holds the lines, with ${reason ?? "no refusal"}`, () => {
+      // arrange
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      declaredRowOutcome({
+        ctx,
+        run,
+        marketplace: "mp",
+        scope: "project",
+        plugin: "app",
+        record: pluginRecord(),
+        mcpDependency: false,
+        reason: "already installed in base layer",
+        options: { details: { advisories: ["One line."] }, notices: [], reason },
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            `${summary}● mp [project]\n` +
+            "  ⊘ app v1.2.3 (skipped) {already installed in base layer}\n\nOne line.",
+          ...(severity !== undefined && { severity }),
+        },
+      ]);
+    });
+  }
+
   test("renders a declaration-only install from the stored record", () => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
@@ -473,6 +594,7 @@ describe("row outcomes", () => {
       record,
       mcpDependency: { kind: "mcp", runEvery: "builtin" },
       reason: "already installed in local layer",
+      options: NO_OPTIONS,
     });
 
     // assert
@@ -513,6 +635,7 @@ describe("row outcomes", () => {
         record,
         mcpDependency: false,
         reason: "already installed in base layer",
+        options: NO_OPTIONS,
       });
 
       // assert
@@ -542,6 +665,7 @@ describe("row outcomes", () => {
         record,
         mcpDependency: false,
         reason: "already installed in base layer",
+        options: NO_OPTIONS,
       });
 
       // assert
@@ -553,6 +677,544 @@ describe("row outcomes", () => {
         declaresMcp: false,
         declaresWorkflows: false,
       });
+    });
+  }
+});
+
+describe("reportInstallOptions", () => {
+  const schema = {
+    token: { type: "string", title: "Token", description: "The token.", required: true },
+    mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  } as const;
+
+  /** The options of an install of `app@mp` into the project scope. */
+  function requestFor(
+    cwd: string,
+    fields: Pick<ResultInstallOptions, "notifications" | "optionValues"> = {},
+  ): ResultInstallOptions {
+    const { ctx, run } = makeCtx();
+    return { ctx, run, cwd, scope: "project", marketplace: "mp", plugin: "app", ...fields };
+  }
+
+  /** The notice of a stage that held back a server of `plugin` in `scope`. */
+  function heldBack(scope: Scope, plugin = "app", marketplace = "mp"): McpConfigNotice {
+    return {
+      kind: "option-blocked",
+      scope,
+      file: "mcp-adapter.json",
+      plugin,
+      marketplace,
+      server: "tagged",
+      names: ["token"],
+      reason: "unset",
+    };
+  }
+
+  /** Records `app@mp` with the options of `schema` in both scopes, and declares it in the user's. */
+  async function seedApp(cwd: string): Promise<void> {
+    for (const scope of ["user", "project"] as const) {
+      await seedState(
+        locationsFor(scope, cwd).extensionRoot,
+        stateWith(pluginRecord({ userConfig: schema })),
+      );
+    }
+
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        marketplaces: { mp: { source: "./market" } },
+        plugins: { "app@mp": {} },
+      }),
+    );
+  }
+
+  for (const { label, declared, options, expected } of [
+    {
+      label: "nothing for a plugin without options",
+      declared: undefined,
+      options: {},
+      expected: {},
+    },
+    {
+      label: "nothing when every option has a saved value",
+      declared: schema,
+      options: { token: "dummy", mode: "slow" },
+      expected: {},
+    },
+    {
+      label: "the line and the numbers for the options without a saved value",
+      declared: schema,
+      options: { mode: "slow" },
+      expected: {
+        advisories: [
+          "1 userConfig option not yet set (1 required) -- run /claude:plugin configure app@mp KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 1 },
+      },
+    },
+  ]) {
+    test(`D-PO3-02: gives ${label}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-unset-options-");
+      await seedApp(cwd);
+      const { baseConfigJsonPath } = locationsFor("user", cwd);
+      const saved = JSON.stringify({
+        pluginConfigs: { [savedKey("app@mp", "/market")]: { options } },
+      });
+      await writeFile(baseConfigJsonPath, saved);
+      const notices = [heldBack("project")];
+
+      // act
+      const report = await reportInstallOptions(requestFor(cwd), {
+        schema: declared,
+        needsReload: true,
+        notices,
+      });
+
+      // assert
+      assert.deepStrictEqual(report, { details: expected, notices });
+      assert.strictEqual(await readFile(baseConfigJsonPath, "utf8"), saved);
+    });
+  }
+
+  test("D-PO-06: counts no saved value while the record of the target scope cannot be read", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-no-record-");
+    await seedApp(cwd);
+    await writeFile(locationsFor("project", cwd).stateJsonPath, "");
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      JSON.stringify({
+        pluginConfigs: { [savedKey("app@mp", "/market")]: { options: { token: "dummy" } } },
+      }),
+    );
+
+    // act
+    const { details } = await reportInstallOptions(requestFor(cwd), {
+      schema,
+      needsReload: true,
+      notices: [],
+    });
+
+    // assert
+    assert.deepStrictEqual(details.unsetOptions, { count: 2, required: 1 });
+  });
+
+  for (const { needsReload, saved } of [
+    { needsReload: true, saved: "Configuration saved." },
+    {
+      needsReload: false,
+      saved: "Configuration saved. Run /reload to use the new values.",
+    },
+  ]) {
+    test(`D-PO3-03: counts the unset options after a save, with a row that ${needsReload ? "asks" : "does not ask"} for a reload`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-save-options-");
+      await seedApp(cwd);
+
+      // act
+      const { details } = await reportInstallOptions(
+        requestFor(cwd, {
+          optionValues: {
+            pairs: [{ key: "token", text: "marked" }],
+            faults: [],
+            projectTrusted: true,
+          },
+        }),
+        { schema, needsReload, notices: [] },
+      );
+
+      // assert
+      assert.deepStrictEqual(details, {
+        advisories: [
+          saved,
+          "1 userConfig option not yet set -- run /claude:plugin configure app@mp KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
+      });
+    });
+  }
+
+  test("D-PO-06: saves for the source of the target scope while the user scope has another source", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-two-sources-");
+    await seedApp(cwd);
+    await seedState(
+      locationsFor("project", cwd).extensionRoot,
+      stateWith(pluginRecord({ userConfig: schema }), "/second"),
+    );
+
+    // act
+    const { details, reason } = await reportInstallOptions(
+      requestFor(cwd, {
+        optionValues: {
+          pairs: [{ key: "token", text: "marked" }],
+          faults: [],
+          projectTrusted: true,
+        },
+      }),
+      { schema, needsReload: true, notices: [] },
+    );
+    const written = JSON.parse(
+      await readFile(locationsFor("user", cwd).baseConfigJsonPath, "utf8"),
+    ) as Record<string, unknown>;
+
+    // assert
+    assert.strictEqual(reason, undefined);
+    assert.deepStrictEqual(details.unsetOptions, { count: 1, required: 0 });
+    assert.deepStrictEqual(written["pluginConfigs"], {
+      [savedKey("app@mp", "/second")]: { marketplace: "mp", options: { token: "marked" } },
+    });
+  });
+
+  test("D-PO3-03: gives only the line on the save when it sets every option", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-save-every-option-");
+    await seedApp(cwd);
+    const pairs = ["token", "mode"].map((key) => ({ key, text: "marked" }));
+
+    // act
+    const { details } = await reportInstallOptions(
+      requestFor(cwd, { optionValues: { pairs, faults: [], projectTrusted: true } }),
+      { schema, needsReload: true, notices: [] },
+    );
+
+    // assert
+    assert.deepStrictEqual(details, { advisories: ["Configuration saved."] });
+  });
+
+  test("D-PO3-03: gives the lines of a refusal and keeps the notices of the install", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-refuse-options-");
+    await seedApp(cwd);
+    const notices = [heldBack("project")];
+
+    // act
+    const report = await reportInstallOptions(
+      requestFor(cwd, {
+        optionValues: {
+          pairs: [{ key: "token", text: "marked" }],
+          faults: ["One argument is no pair."],
+          projectTrusted: true,
+        },
+      }),
+      { schema, needsReload: true, notices },
+    );
+
+    // assert
+    assert.deepStrictEqual(report, {
+      details: {
+        advisories: [
+          "--config was not applied, so no option value was saved. " +
+            "To save the values, run /claude:plugin configure app@mp KEY=VALUE.",
+          "One argument is no pair.",
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure app@mp KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+      reason: "invalid options",
+      notices,
+    });
+  });
+
+  test("D-PO4-03: gives the lines of a save that stopped halfway and keeps the notices of the install", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-partial-options-");
+    const secretSchema = { ...schema, token: { ...schema.token, sensitive: true } };
+    const user = locationsFor("user", cwd);
+    for (const scope of ["user", "project"] as const) {
+      await seedState(
+        locationsFor(scope, cwd).extensionRoot,
+        stateWith(pluginRecord({ userConfig: secretSchema })),
+      );
+    }
+
+    const target = path.join(cwd, "synced.json");
+    await writeFile(target, JSON.stringify({ schemaVersion: 1 }));
+    await symlink(target, user.baseConfigJsonPath);
+    const pairs = ["token", "mode"].map((key) => ({ key, text: "marked" }));
+    const notices = [heldBack("user")];
+
+    // act
+    const report = await reportInstallOptions(
+      requestFor(cwd, { optionValues: { pairs, faults: [], projectTrusted: true } }),
+      { schema: secretSchema, needsReload: true, notices },
+    );
+
+    // assert
+    assert.deepStrictEqual(report, {
+      details: {
+        advisories: [
+          "--config was applied in part. To save the rest, run /claude:plugin configure app@mp KEY=VALUE.",
+          "The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json " +
+            "could not be written. The value of mode is not saved. Make sure that the user's " +
+            "claude-plugins.json is writable, and then run the command again.",
+          "saveConfig contains symlink claude-plugins.json -> synced.json " +
+            "(parent: agent, target: claude-plugins.json).",
+          "1 userConfig option not yet set -- run /claude:plugin configure app@mp KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
+      },
+      reason: "unreadable",
+      notices,
+    });
+  });
+
+  test("D-PO3-03: an orchestrated install saves nothing and says nothing", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-orchestrated-options-");
+    await seedApp(cwd);
+    const { baseConfigJsonPath } = locationsFor("user", cwd);
+    const before = await readFile(baseConfigJsonPath, "utf8");
+    const notices = [heldBack("project")];
+
+    // act
+    const report = await reportInstallOptions(
+      requestFor(cwd, {
+        notifications: { mode: "orchestrated" },
+        optionValues: {
+          pairs: [{ key: "token", text: "marked" }],
+          faults: [],
+          projectTrusted: true,
+        },
+      }),
+      { schema, needsReload: true, notices },
+    );
+
+    // assert
+    assert.deepStrictEqual(report, { details: {}, notices });
+    assert.strictEqual(await readFile(baseConfigJsonPath, "utf8"), before);
+  });
+
+  const unchangedNotice = {
+    kind: "left-unchanged",
+    scope: "project",
+    file: "mcp-adapter.json",
+  } as const satisfies McpConfigNotice;
+  for (const { label, projectTrusted, adapterText, installed, expected } of [
+    {
+      label: "drops the plugin's held-back servers of each synced scope, and no other notice",
+      projectTrusted: true,
+      adapterText: undefined,
+      installed: [
+        heldBack("user"),
+        heldBack("project"),
+        heldBack("project", "lib"),
+        heldBack("project", "app", "tools"),
+      ],
+      expected: [heldBack("project", "lib"), heldBack("project", "app", "tools")],
+    },
+    {
+      label: "keeps the held-back server of a project that Pi does not trust",
+      projectTrusted: false,
+      adapterText: undefined,
+      installed: [heldBack("user"), heldBack("project")],
+      expected: [heldBack("project")],
+    },
+    {
+      label: "keeps the held-back server whose file the sync could not change, and says so once",
+      projectTrusted: true,
+      adapterText: "{ broken",
+      installed: [heldBack("project"), unchangedNotice],
+      expected: [heldBack("project"), unchangedNotice],
+    },
+    {
+      label: "adds the notice of a file that the sync could not change",
+      projectTrusted: true,
+      adapterText: "{ broken",
+      installed: [],
+      expected: [unchangedNotice],
+    },
+  ]) {
+    test(`D-PO3-03: after a save, ${label}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-option-notices-");
+      await seedApp(cwd);
+      if (adapterText !== undefined) {
+        await writeFile(locationsFor("project", cwd).mcpAdapterJsonPath, adapterText);
+      }
+
+      // act
+      const { notices } = await reportInstallOptions(
+        requestFor(cwd, {
+          optionValues: {
+            pairs: [{ key: "token", text: "marked" }],
+            faults: [],
+            projectTrusted,
+          },
+        }),
+        { schema, needsReload: true, notices: installed },
+      );
+
+      // assert
+      assert.deepStrictEqual(notices, expected);
+    });
+  }
+
+  test("D-PO3-03: a save whose servers could not follow gives the reason and keeps the notices", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-unsynced-options-");
+    await seedApp(cwd);
+    const project = locationsFor("project", cwd);
+    await writeFile(project.mcpAdapterJsonPath, JSON.stringify({ mcpServers: {} }));
+    const release = await lockfile.lock(project.extensionRoot, {
+      lockfilePath: project.stateLockFile,
+      realpath: false,
+    });
+    t.after(() => release());
+    const pairs = ["token", "mode"].map((key) => ({ key, text: "marked" }));
+
+    // act
+    const report = await reportInstallOptions(
+      requestFor(cwd, { optionValues: { pairs, faults: [], projectTrusted: true } }),
+      { schema, needsReload: true, notices: [heldBack("user"), heldBack("project")] },
+    );
+
+    // assert
+    assert.deepStrictEqual(report, {
+      details: {
+        advisories: [
+          "Configuration saved.",
+          "The option values are saved, but the project-scope mcp-adapter.json could not be " +
+            "brought up to date. Run /reload to try again.",
+          "Another pi-claude-marketplace operation is in progress for project scope " +
+            "(.state-lock). Retry after it completes.",
+        ],
+      },
+      reason: "lock held",
+      notices: [heldBack("project")],
+    });
+  });
+
+  const ALREADY_INSTALLED = new PluginShapeError({
+    kind: "already-installed",
+    plugin: "app",
+    marketplace: "mp",
+  });
+
+  for (const { label, optionValues, report } of [
+    {
+      label: "counts its unset options",
+      optionValues: undefined,
+      report: {
+        details: {
+          advisories: [
+            "2 userConfig options not yet set (1 required) -- run /claude:plugin configure app@mp KEY=VALUE.",
+          ],
+          unsetOptions: { count: 2, required: 1 },
+        },
+        notices: [heldBack("project")],
+      },
+    },
+    {
+      label: "saves the typed values, counts after the save, and names the reload",
+      optionValues: { pairs: [{ key: "token", text: "marked" }], faults: [], projectTrusted: true },
+      report: {
+        details: {
+          advisories: [
+            "Configuration saved. Run /reload to use the new values.",
+            "1 userConfig option not yet set -- run /claude:plugin configure app@mp KEY=VALUE.",
+          ],
+          unsetOptions: { count: 1, required: 0 },
+        },
+        reason: undefined,
+        notices: [],
+      },
+    },
+  ]) {
+    test(`D-PO3-02 / D-PO3-03: a plugin that is already installed ${label}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-caught-options-");
+      await seedApp(cwd);
+
+      // act
+      const actual = await reportCaughtInstallOptions(
+        requestFor(cwd, optionValues === undefined ? {} : { optionValues }),
+        ALREADY_INSTALLED,
+        [heldBack("project")],
+      );
+
+      // assert
+      assert.deepStrictEqual(actual, report);
+    });
+  }
+
+  for (const { label, err, notifications } of [
+    { label: "another failure", err: new Error("stopped"), notifications: undefined },
+    {
+      label: "another kind of plugin failure",
+      err: new PluginShapeError({ kind: "not-in-manifest", plugin: "app", marketplace: "mp" }),
+      notifications: undefined,
+    },
+    {
+      label: "another plugin that is already installed",
+      err: new PluginShapeError({ kind: "already-installed", plugin: "lib", marketplace: "mp" }),
+      notifications: undefined,
+    },
+    {
+      label: "a plugin of another marketplace that is already installed",
+      err: new PluginShapeError({ kind: "already-installed", plugin: "app", marketplace: "tools" }),
+      notifications: undefined,
+    },
+    {
+      label: "an orchestrated install of an installed plugin",
+      err: ALREADY_INSTALLED,
+      notifications: { mode: "orchestrated" as const },
+    },
+  ]) {
+    test(`D-PO3-03: ${label} saves nothing and says nothing about the options`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-other-failure-");
+      await seedApp(cwd);
+      const { baseConfigJsonPath } = locationsFor("user", cwd);
+      const before = await readFile(baseConfigJsonPath, "utf8");
+      const notices = [heldBack("project")];
+
+      // act
+      const report = await reportCaughtInstallOptions(
+        requestFor(cwd, {
+          ...(notifications !== undefined && { notifications }),
+          optionValues: {
+            pairs: [{ key: "token", text: "marked" }],
+            faults: [],
+            projectTrusted: true,
+          },
+        }),
+        err,
+        notices,
+      );
+
+      // assert
+      assert.deepStrictEqual(report, { details: {}, notices });
+      assert.strictEqual(await readFile(baseConfigJsonPath, "utf8"), before);
+    });
+  }
+
+  for (const { label, state } of [
+    { label: "declares no options", state: JSON.stringify(stateWith(pluginRecord())) },
+    {
+      label: "holds options that do not parse",
+      state: JSON.stringify(stateWith(pluginRecord({ userConfig: "broken" }))),
+    },
+    {
+      label: "is gone",
+      state: JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
+    },
+    { label: "stands in a state.json that does not load", state: "{ broken" },
+  ]) {
+    test(`D-PO3-02: gives no line for an installed plugin whose record ${label}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-no-options-");
+      const { extensionRoot } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(path.join(extensionRoot, "state.json"), state);
+
+      // act
+      const report = await reportCaughtInstallOptions(requestFor(cwd), ALREADY_INSTALLED, []);
+
+      // assert
+      assert.deepStrictEqual(report, { details: {}, notices: [] });
     });
   }
 });
@@ -649,10 +1311,53 @@ describe("promotion", () => {
       declaresAgents: true,
       declaresMcp: { kind: "mcp", runEvery: "adapter" },
       declaresWorkflows: false,
+      userConfig: {},
       materialized: [],
       mcpConfigNotices: [],
     });
   });
+
+  for (const { label, recorded, userConfig } of [
+    {
+      label: "the options that the record holds",
+      recorded: { mode: { type: "string", title: "Mode", description: "The mode." } },
+      userConfig: { mode: { type: "string", title: "Mode", description: "The mode." } },
+    },
+    {
+      label: "no options when those of the record do not parse",
+      recorded: { mode: { type: "string" } },
+      userConfig: undefined,
+    },
+  ]) {
+    test(`D-PO3-02: an enabled dependency promoted without materializing carries ${label}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-options-");
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({ provenance: "dependency", userConfig: recorded });
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        state: stateWith(record),
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: { runPhases, withLockedStateTransaction },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      assert.strictEqual(record.provenance, "explicit");
+      assert.deepStrictEqual(promotion?.userConfig, userConfig);
+    });
+  }
 
   for (const { label, hookEntries, declaresAgents } of [
     {
@@ -733,6 +1438,7 @@ describe("promotion", () => {
         declaresAgents,
         declaresMcp: false,
         declaresWorkflows: false,
+        userConfig: {},
         materialized: [],
         mcpConfigNotices: [],
       });
@@ -863,15 +1569,16 @@ describe("promotion", () => {
 
     // assert
     assert.deepStrictEqual(
-      promotion?.materialized.map(({ key, options, hasStagedHooks }) => ({
+      promotion?.materialized.map(({ key, userConfig: declared, hasStagedHooks }) => ({
         key,
-        options,
+        userConfig: declared,
         hasStagedHooks,
       })),
-      [{ key: "app@mp", options: resolveOptions(userConfig), hasStagedHooks: false }],
+      [{ key: "app@mp", userConfig, hasStagedHooks: false }],
     );
     assert.strictEqual(promotion?.version, "1.2.3");
     assert.deepStrictEqual(promotion?.componentNames, { from: "old", to: "app" });
+    assert.deepStrictEqual(promotion?.userConfig, userConfig);
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
   });
 
@@ -1010,6 +1717,7 @@ describe("promotion", () => {
         declaresAgents,
         declaresMcp,
         declaresWorkflows: false,
+        userConfig: undefined,
         materialized: [
           {
             key: "app@mp",
@@ -1017,7 +1725,7 @@ describe("promotion", () => {
             marketplace: "mp",
             pluginRoot: record.resolvedSource,
             hasStagedHooks: "hooksValue" in resolved,
-            options: resolveOptions(undefined),
+            userConfig: undefined,
           },
         ],
         mcpConfigNotices: [],
@@ -1208,7 +1916,7 @@ describe("cascade projections", () => {
     });
   });
 
-  test("D-PG10-10: a member's options leave its dependency row unchanged", () => {
+  test("D-PG10-10: a member's declared options leave its dependency row unchanged", () => {
     // arrange
     const softDeps = {
       piSubagentsLoaded: false,
@@ -1217,11 +1925,11 @@ describe("cascade projections", () => {
     } satisfies SoftDepStatus;
     const root = installedRow({ key: "app@mp" });
     const optioned = cascadeMember({
-      options: resolveOptions({
+      userConfig: {
         token: { type: "string", title: "Token", description: "The token.", default: "abc" },
-      }),
+      },
     });
-    const { options: _options, ...plain } = optioned;
+    const { userConfig: _userConfig, ...plain } = optioned;
 
     // act
     const withOptions = dependencyInstallsMember([], [root, optioned], "app@mp", softDeps);
@@ -1515,6 +2223,24 @@ describe("caught failures", () => {
     };
   }
 
+  test("D-PO3-02: renders the lines on the options after a failed row", () => {
+    // arrange
+    const { args, notifications } = failureArgs({ orchestrated: false });
+
+    // act
+    handleCaughtInstallFailure({ ...args, optionDetails: { advisories: ["One line."] } });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation has failed.\n\n" +
+          "● mp [project]\n  ⊘ app (failed)\n    cause: stopped\n\nOne line.",
+        severity: "error",
+      },
+    ]);
+  });
+
   test("rethrows an invalid GitHub base URL when no landed fact needs a row", () => {
     // arrange
     const invalid = new InvalidGitHubBaseUrlError("GITHUB_BASE_URL", "scheme");
@@ -1744,10 +2470,12 @@ describe("D-SG-22: clone notes on the install's rows", () => {
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
+        userConfig: undefined,
         materialized: [],
         mcpConfigNotices: [],
       },
       orchestrated: false,
+      options: NO_OPTIONS,
       notes: notesWith({ "app@mp": SSH_NOTE }),
     });
 
@@ -1957,10 +2685,12 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
+        userConfig: undefined,
         materialized: [],
         mcpConfigNotices: [],
       },
       orchestrated: false,
+      options: NO_OPTIONS,
       notes: notes(),
       addedMarketplaces: ["tools"],
     });
