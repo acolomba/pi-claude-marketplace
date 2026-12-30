@@ -204,7 +204,7 @@ Feature: Plugin TUI install results
       """
     When the user presses "Enter" in the plugin browser
     Then the browser reports "‹ Info" and "● app@tools [project]" with reload
-    When the user presses "Escape Escape Right Right Right Enter End" in the plugin browser
+    When the user presses "Escape Escape Left Left Enter End" in the plugin browser
     When the user resizes pi's terminal to 100 columns and 32 rows
     Then the last warning about "agent source" completes this message:
       """
@@ -467,7 +467,7 @@ Feature: Plugin TUI install results
       ❯ Fetch
       Info
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -539,7 +539,7 @@ Feature: Plugin TUI install results
       ❯ ○ app (available)  @tools  [project]
       1\u20131 of 1   Changes applied. Reload now ^R
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1147,7 +1147,7 @@ Feature: Plugin TUI install results
       12 available • 12 installed -- {home}/marketplaces/tools
       1\u20132 of 2   Changes applied. Reload now ^R
       """
-    When the user presses "Right Enter End" in the plugin browser
+    When the user presses "Left Left Left Left Enter End" in the plugin browser
     Then the last warning about "agent source" completes this message:
       """
       Installed app.
@@ -1264,7 +1264,7 @@ Feature: Plugin TUI install results
       ⊘ Install failed for app: dependency failed. See Messages.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1276,7 +1276,7 @@ Feature: Plugin TUI install results
       Retry
       Dismiss message
       """
-    When the user presses "Escape Left Left Left Enter Enter Up Space End Enter" in the plugin browser
+    When the user presses "Escape Right Right Enter Enter Up Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app

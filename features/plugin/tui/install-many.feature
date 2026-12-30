@@ -267,7 +267,7 @@ Feature: Plugin TUI install many
       """
     When the user presses "End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Installed kit in User scope. Failed: app."
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -713,7 +713,7 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Enter" in the plugin browser
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -778,7 +778,7 @@ Feature: Plugin TUI install many
     Then the project scope stages these skills and prompts:
       | kind  | name      |
       | skill | kit-skill |
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -905,7 +905,7 @@ Feature: Plugin TUI install many
     Then the project scope stages these skills and prompts:
       | kind  | name       |
       | skill | part-skill |
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -919,7 +919,7 @@ Feature: Plugin TUI install many
       Dismiss message
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Left Left Left i" in the plugin browser
+    When the user presses "Escape Right Right i" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 1 plugin
@@ -1304,7 +1304,7 @@ Feature: Plugin TUI install many
       | id         | version | enabled |
       | one@gits   | 1.0.0   | true    |
       | three@gits | 1.0.0   | true    |
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

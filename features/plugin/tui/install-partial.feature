@@ -90,7 +90,7 @@ Feature: Plugin TUI install partial
       ✓ Installed app. Omitted: unsupported hooks, unsupported mcp.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -192,7 +192,7 @@ Feature: Plugin TUI install partial
       ✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -521,7 +521,7 @@ Feature: Plugin TUI install partial
       ✓ Installed ghp. Omitted: unsupported mcp.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

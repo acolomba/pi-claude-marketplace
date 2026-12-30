@@ -297,7 +297,7 @@ Feature: Plugin TUI install scope
       ✓ Installed app. Omitted: unsupported hooks.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
