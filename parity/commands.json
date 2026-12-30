@@ -364,10 +364,17 @@
     {
       "id": "cli.plugin.install.accept-command",
       "capability": "Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can install the plugin with no question.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command.",
+          "read": "The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests."
+        }
+      ]
     },
     {
       "id": "cli.plugin.install.config",
@@ -411,11 +418,11 @@
     {
       "id": "cli.plugin.install.yes",
       "capability": "Accepts the install command that a marketplace declares, with no question before it runs.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "An install here asks nothing. The option gets a meaning when an install asks the user something, for example before it runs a command for PSRK-03.",
+      "state": "declined",
+      "decision": "D-CPL17-03",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install",
+      "note": "A blanket yes cannot approve an exact marketplace command."
     },
     {
       "id": "cli.plugin.list",
@@ -807,10 +814,17 @@
     {
       "id": "cli.plugin.update.accept-command",
       "capability": "Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command.",
+          "read": "The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests."
+        }
+      ]
     },
     {
       "id": "cli.plugin.update.json",
@@ -835,11 +849,11 @@
     {
       "id": "cli.plugin.update.yes",
       "capability": "Accepts an install command that changed since the plugin was installed, with no question before it runs.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "An update here asks nothing. The option gets a meaning when an update asks the user something, for example before it runs a command for PSRK-03.",
+      "state": "declined",
+      "decision": "D-CPL17-03",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update",
+      "note": "A blanket yes cannot approve an exact marketplace command."
     },
     {
       "id": "cli.plugin.validate",

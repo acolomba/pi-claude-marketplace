@@ -14,11 +14,10 @@
 // D-05-06 / NFR-5: every declaration is established through the same offline
 // read the install cascade uses -- `readDependencyDeclaration`, where the
 // plugin's own manifest outranks its marketplace entry and a git source is
-// read from the warm clone cache only. The only reads this module composes are
-// `loadMarketplaceManifest` (a memoized read of bytes already on disk),
-// `lookupDeclaredPlugin` (pure) and that declaration read (fs + warm clone
-// cache). Nothing here names a git surface, and the network-free gate pins
-// this file so nothing can.
+// read from the warm clone cache only. Installed snapshots have no catalog
+// tree. Their own manifest comes from the verified installed copy. Nothing
+// here names a git surface, and the network-free gate pins this file so
+// nothing can.
 //
 // DLS-01 / DLS-D1: a record its loaded manifest no longer lists is read from
 // its installed copy (`readInstalledCopyDeclaration`), because Pi keeps such a
@@ -312,9 +311,9 @@ function addressedDeclarations(
 /**
  * The catalog read of one record against its loaded marketplace manifest, in
  * the D-05-06 order: the entry's plugin root (own manifest first, entry
- * second), or the installed copy of a record the manifest no longer lists or
- * whose entry it refuses. A refused entry still answers with its own
- * `dependencies` when the installed copy has no manifest (D-CPL5-08).
+ * second), or the installed copy for snapshots, delisted records and refused
+ * entries. A listed entry still answers with its own `dependencies` when
+ * the installed copy has no manifest (D-CPL5-08).
  */
 async function readCatalogDeclarations(
   options: ScopeDeclarationDetailOptions,
@@ -326,7 +325,9 @@ async function readCatalogDeclarations(
   const declared = lookupDeclaredPlugin(manifest, name);
   const refused = declared.kind !== "absent" && entryFaultOf(declared.entry) !== undefined;
   const read =
-    declared.kind === "absent" || refused
+    declared.kind === "absent" ||
+    refused ||
+    ownValue(marketplace.plugins, name)?.snapshot !== undefined
       ? await readInstalledCopy(options, marketplace, name)
       : await readDependencyDeclaration({
           marketplaceRoot: marketplace.marketplaceRoot,
@@ -385,7 +386,7 @@ export async function readRecordDeclarations(
  * enable closure and the update preflight's holder walk read this way; every
  * other caller keeps `readRecordDeclarations`.
  *
- * A record with `resolvedSha` has its `resolvedSource` read, admitted only
+ * A snapshot or a record with `resolvedSha` has its `resolvedSource` read, admitted only
  * inside the one clone root that owns the record, as `installedCopyReadOptions`
  * chooses it (NFR-10), and bounded as D-PL2-17 says. A readable copy answers,
  * still flagged `delisted` when the loaded manifest no longer lists the
@@ -415,7 +416,7 @@ export async function readInstalledRecordDeclarations(
   }
 
   const record = ownValue(marketplace.plugins, name);
-  if (record?.resolvedSha === undefined) {
+  if (record?.resolvedSha === undefined && record?.snapshot === undefined) {
     return readCatalogDeclarations(options, marketplace, name, loaded.manifest);
   }
 
@@ -440,7 +441,7 @@ export async function readInstalledRecordDeclarations(
 }
 
 /**
- * DLS-01: a delisted record's declarations come from its installed copy, the
+ * The record's declarations come from its installed copy, the
  * root its install recorded (`resolvedSource`), admitted only inside the one
  * clone root that owns the record (NFR-10, D-PL2-12) and read inside Claude
  * Code's boundary (D-PL2-17).

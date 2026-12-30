@@ -138,33 +138,40 @@ test("spawns the command with its arguments verbatim, no shell, the request dire
   ]);
 });
 
-test("keeps the first 65536 characters of each stream of a package-manager run", async () => {
-  // arrange
-  const control = createProcessFake();
-  const runPackageManager = createPackageManagerRunner({
-    spawn: control.spawn,
-    timeoutMs: TIMEOUT_MS,
-    killGraceMs: KILL_GRACE_MS,
-    env: {},
-    host: LINUX_HOST,
-  });
+for (const { args, packJson } of [
+  { args: ["ci"], packJson: false },
+  { args: ["config", "get", "registry"], packJson: false },
+  { args: ["pack"], packJson: false },
+  { args: ["pack", "--json"], packJson: true },
+]) {
+  test(`keeps a larger stdout prefix only for pack JSON when running npm ${args.join(" ")}`, async () => {
+    // arrange
+    const control = createProcessFake();
+    const runPackageManager = createPackageManagerRunner({
+      spawn: control.spawn,
+      timeoutMs: TIMEOUT_MS,
+      killGraceMs: KILL_GRACE_MS,
+      env: {},
+      host: LINUX_HOST,
+    });
 
-  // act
-  const pending = runPackageManager(request);
-  control.writeStdout(`${"o".repeat(65_536)}npm notice`);
-  control.writeStderr(`${"e".repeat(65_536)}npm error`);
-  control.close(1);
-  const run = await pending;
+    // act
+    const pending = runPackageManager({ ...request, args });
+    control.writeStdout(`${"o".repeat(65_536)}npm notice`);
+    control.writeStderr(`${"e".repeat(65_536)}npm error`);
+    control.close(1);
+    const run = await pending;
 
-  // assert
-  assert.deepStrictEqual(run, {
-    code: 1,
-    stdout: "o".repeat(65_536),
-    stderr: "e".repeat(65_536),
-    timedOut: false,
-    truncated: ["stdout", "stderr"],
+    // assert
+    assert.deepStrictEqual(run, {
+      code: 1,
+      stdout: "o".repeat(65_536) + (packJson ? "npm notice" : ""),
+      stderr: "e".repeat(65_536),
+      timedOut: false,
+      truncated: packJson ? ["stderr"] : ["stdout", "stderr"],
+    });
   });
-});
+}
 
 test("runs on the platform and the Node binary of this process", () => {
   // arrange

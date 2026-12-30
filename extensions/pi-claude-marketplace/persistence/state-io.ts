@@ -28,6 +28,7 @@ import path from "node:path";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { SNAPSHOT_KEY } from "../domain/clone-key.ts";
 import { UPDATE_IN_PROGRESS_NOTE } from "../domain/mcp-implementation.ts";
 import { githubSource, parsePluginSource, pathSource } from "../domain/source.ts";
 import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain/user-config.ts";
@@ -97,6 +98,17 @@ const PERSISTED_HOOK_ENTRY_SCHEMA = Type.Object({
 const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   version: Type.String(),
   resolvedSource: Type.String(),
+  // D-CPL17-01: the acquisition identity is independent of the path and the installed content.
+  snapshot: Type.Optional(
+    Type.Object(
+      {
+        key: Type.String({ pattern: SNAPSHOT_KEY.source }),
+        revision: Type.String({ pattern: "^hash-[a-f0-9]{12}$" }),
+        identity: Type.String({ pattern: "^[a-f0-9]{64}$" }),
+      },
+      { additionalProperties: false },
+    ),
+  ),
   // D-77-02 / PURL-09: the full 40-hex resolved commit sha for git-source
   // installs. OPTIONAL and additive -- NO schemaVersion bump (mirrors the
   // lastReconciledExtensionVersion precedent), so a record without it loads

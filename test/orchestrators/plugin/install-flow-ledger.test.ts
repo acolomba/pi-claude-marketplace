@@ -1095,7 +1095,7 @@ test("Orchestrated ATTR-01 / M1: marketplace absent in orchestrated mode -> fail
 // PI-4 -- non-installable plugin (e.g. github source is not installable)
 // ───────────────────────────────────────────────────────────────────────────
 
-test("PI-4: unsupported source (npm) -> V2 unavailable/{unsupported source}", async () => {
+test("PI-4: unsupported source (unknown kind) -> V2 unavailable/{unsupported source}", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-pi4-"));
     try {
@@ -1105,10 +1105,7 @@ test("PI-4: unsupported source (npm) -> V2 unavailable/{unsupported source}", as
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        // PR-2 / PURL-01: path + the three git kinds (url / git-subdir / github)
-        // are installable; `npm` stays out of scope and resolves the
-        // not-installable `unavailable {unsupported source}` variant.
-        rawSourceOverride: { source: "npm", package: "some-pkg" },
+        rawSourceOverride: { source: "future" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -13093,11 +13090,7 @@ test("FORCE-05: force cannot bypass an unavailable (structural) plugin", async (
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "p1",
-        // An `npm` source stays out of scope (PURL-01 widens only url /
-        // git-subdir / github) -> resolver returns the `unavailable` arm, which
-        // `requirePartialInstallable` still rejects (FORCE-05). Using npm (not a
-        // git kind) keeps this a pure structural rejection with no clone.
-        rawSourceOverride: { source: "npm", package: "some-pkg" },
+        rawSourceOverride: { source: "future" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -20855,4 +20848,72 @@ test("D-PO1-03: an install whose store of saved values cannot be read refuses th
     ],
   );
   assert.strictEqual(rebuilds.count, 1);
+});
+
+test("a producer runs once for dependency preview and installation", async (t) => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const cwd = await mkdtemp(path.join(tmpdir(), "source-preview-"));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const fixtureRepoDir = path.join(cwd, "plugin");
+    const marketplaceRoot = path.join(cwd, "marketplace");
+    const source = {
+      source: "command",
+      command: `echo run >> "${cwd}/runs" && echo "${fixtureRepoDir}"`,
+    };
+    await seedGitSourceMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      pluginName: "app",
+      source,
+      fixtureRepoDir,
+    });
+    await writeFile(
+      path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "app", version: "1.0.0", dependencies: ["lib"] }),
+    );
+    const lib = path.join(marketplaceRoot, "lib");
+    await mkdir(path.join(lib, ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(lib, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "lib", version: "1.0.0" }),
+    );
+    await mkdir(path.join(lib, "skills", "tool"), { recursive: true });
+    await writeFile(
+      path.join(lib, "skills", "tool", "SKILL.md"),
+      "---\nname: tool\n---\n\nLibrary.\n",
+    );
+    await writeFile(
+      path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "app", source },
+          { name: "lib", source: "./lib" },
+        ],
+      }),
+    );
+    const { ctx, run } = makeCtx();
+    const target = { scope: "project" as const, marketplace: "mp", plugin: "app" };
+
+    // act
+    const outcome = await installPlugin({
+      ...target,
+      ctx,
+      run,
+      cwd,
+      confirmSource: { ...target, confirm: () => Promise.resolve(true) },
+    });
+
+    // assert
+    assert.strictEqual(outcome.status, "installed");
+    const scope = await loadState(locationsFor("project", cwd).extensionRoot);
+    assert.deepStrictEqual(Object.keys(scope.marketplaces.mp?.plugins ?? {}).sort(), [
+      "app",
+      "lib",
+    ]);
+    assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\n");
+  });
 });

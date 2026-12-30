@@ -252,18 +252,29 @@
     {
       "id": "marketplace.entry.headers",
       "capability": "Gives the HTTP headers for the download of an `archive` source, for example to reach a private server.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url"
+      ]
     },
     {
       "id": "marketplace.entry.headersHelper",
       "capability": "Names a command that prints the HTTP headers for the download of an `archive` source, for a credential that expires.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Declining a header helper prevents the download",
+        "features/plugin/archive-source.feature :: Every archive headersHelper run asks for fresh approval"
+      ],
+      "limits": [
+        {
+          "text": "A helper requires a new confirmation in the terminal for each individual install or update.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.entry.hooks",
@@ -345,20 +356,15 @@
         "features/marketplace/submodules.feature :: Adding a marketplace fetches only the submodule that holds its plugin",
         "features/plugin/git-source.feature :: Installing a plugin from a github source clones its repository from the git host and names its clone transport",
         "features/plugin/git-source.feature :: Installing a plugin from a url source clones its repository from the git host",
-        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host"
+        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host",
+        "features/plugin/npm-source.feature :: Installing a registry plugin leaves its scripts idle",
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy"
       ],
       "limits": [
         {
-          "text": "A plugin from an npm package cannot be installed yet.",
-          "requirement": "PSRK-01"
-        },
-        {
-          "text": "A plugin from a zip file cannot be installed yet.",
-          "requirement": "PSRK-02"
-        },
-        {
-          "text": "A plugin from a command cannot be installed yet.",
-          "requirement": "PSRK-03"
+          "text": "Pi copies the directory into the plugin cache and refuses live links. A session loads the installed copy without running the command.",
+          "decision": "D-CPL17-03"
         }
       ],
       "claudeCode": "2.1.358",
@@ -571,60 +577,106 @@
     {
       "id": "marketplace.source.archive.sha256",
       "capability": "Gives the checksum of the zip file, and a download with another checksum is refused.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/archive-source.feature :: A wrong sha256 checksum leaves no plugin files",
+        "features/plugin/archive-source.feature :: An escaping ZIP entry leaves no plugin files"
+      ]
     },
     {
       "id": "marketplace.source.archive.source",
       "capability": "Marks the source of a plugin as a zip file on the web.",
-      "state": "open",
-      "requirement": "PSRK-02",
-      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/archive-source.feature :: A wrong sha256 checksum leaves no plugin files",
+        "features/plugin/archive-source.feature :: An escaping ZIP entry leaves no plugin files",
+        "features/plugin/archive-source.feature :: A failed archive update keeps the installed skill"
+      ]
     },
     {
       "id": "marketplace.source.archive.url",
       "capability": "Gives the `https` address from which the zip file of the plugin is downloaded.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/archive-source.feature :: A wrong sha256 checksum leaves no plugin files",
+        "features/plugin/archive-source.feature :: An escaping ZIP entry leaves no plugin files"
+      ]
     },
     {
       "id": "marketplace.source.command.command",
       "capability": "Gives the shell command that prints the folder of the plugin, which runs only after the user accepts it.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source",
+      "scenarios": [
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy",
+        "features/plugin/command-source.feature :: Declining a command leaves the plugin uninstalled",
+        "features/plugin/command-source.feature :: A command submitted by an automated client cannot approve itself",
+        "features/plugin/command-source.feature :: Changing an approved command asks again",
+        "features/plugin/command-source.feature :: An unchanged producer runs again without a second prompt"
+      ],
+      "limits": [
+        {
+          "text": "Only an individual terminal install or update can run a producer. Pi reuses approval for the exact command, plugin, marketplace and scope root. It does not rerun the producer at startup.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.source.command.mode",
       "capability": "Chooses whether the printed folder is copied, which is the default, or linked and used in place.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#copy-mode-and-link-mode"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#copy-mode-and-link-mode",
+      "scenarios": [
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy",
+        "features/plugin/command-source.feature :: A command cannot install a live link"
+      ],
+      "limits": [
+        {
+          "text": "Pi copies the directory into the plugin cache and refuses live links. A session loads the installed copy without running the command.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.source.command.source",
       "capability": "Marks the source of a plugin as a command on the computer of the user that prints the folder of the plugin.",
-      "state": "open",
-      "requirement": "PSRK-03",
-      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source",
+      "scenarios": [
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy",
+        "features/plugin/command-source.feature :: Declining a command leaves the plugin uninstalled",
+        "features/plugin/command-source.feature :: A command submitted by an automated client cannot approve itself",
+        "features/plugin/command-source.feature :: Changing an approved command asks again",
+        "features/plugin/command-source.feature :: An unchanged producer runs again without a second prompt"
+      ],
+      "limits": [
+        {
+          "text": "Only an individual terminal install or update can run a producer. Pi reuses approval for the exact command, plugin, marketplace and scope root. It does not rerun the producer at startup.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.source.command.timeout",
       "capability": "Says how many seconds the command may take before the install fails; without it, the limit is 60 seconds.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source",
+      "scenarios": [
+        "features/plugin/command-source.feature :: A producer that times out leaves no copy"
+      ]
     },
     {
       "id": "marketplace.source.directory.path",
@@ -879,35 +931,46 @@
     {
       "id": "marketplace.source.npm.package",
       "capability": "Names the npm package that holds the plugin, or gives the `https` link of its tarball.",
-      "state": "open",
-      "requirement": "PSRK-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: Installing a registry plugin leaves its scripts idle",
+        "features/plugin/npm-source.feature :: Updating and uninstalling an npm plugin runs no package scripts",
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.npm.registry",
       "capability": "Gives the address of the npm registry for a package that is not on the default one.",
-      "state": "open",
-      "requirement": "PSRK-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.npm.source",
       "capability": "Marks the source of a plugin as a package of npm. Claude Code knows the name for a marketplace too, but it cannot load one from npm.",
-      "state": "open",
-      "requirement": "PSRK-01",
-      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: Installing a registry plugin leaves its scripts idle",
+        "features/plugin/npm-source.feature :: Updating and uninstalling an npm plugin runs no package scripts",
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.npm.version",
       "capability": "Names the version, version range, or tag of the npm package to install; without it, the plugin comes from `latest`.",
-      "state": "open",
-      "requirement": "PSRK-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.pathPattern.pathPattern",

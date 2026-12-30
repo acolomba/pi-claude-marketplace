@@ -627,7 +627,7 @@ Feature: Plugin search
           { "name": "kit-available", "source": "./plugins/kit-available", "version": "1.0.0" },
           { "name": "kit-installed", "source": "./plugins/kit-installed", "version": "1.0.0" },
           { "name": "kit-partial", "source": "./plugins/kit-partial", "version": "1.0.0" },
-          { "name": "kit-unavailable", "source": { "source": "npm", "package": "kit-unavailable" }, "version": "1.0.0" }
+          { "name": "kit-unavailable", "source": { "source": "unknown" }, "version": "1.0.0" }
         ]
       }
       """
@@ -671,7 +671,7 @@ Feature: Plugin search
           { "name": "kit-available", "source": "./plugins/kit-available", "version": "1.0.0" },
           { "name": "kit-installed", "source": "./plugins/kit-installed", "version": "1.0.0" },
           { "name": "kit-partial", "source": "./plugins/kit-partial", "version": "1.0.0" },
-          { "name": "kit-unavailable", "source": { "source": "npm", "package": "kit-unavailable" }, "version": "1.0.0" }
+          { "name": "kit-unavailable", "source": { "source": "unknown" }, "version": "1.0.0" }
         ]
       }
       """

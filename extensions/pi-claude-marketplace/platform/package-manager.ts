@@ -24,8 +24,8 @@
 // D-21 / D-PL9-11: this module may import node:child_process, for its own
 // spawn binding. The rule pack's child-process-chokepoint rule and
 // test/architecture/no-shell-out.test.ts name every module that may.
-// D-PL9-10: only orchestrators/plugin/package-install.ts may import this
-// module (a BLOCK C zone in eslint.config.js).
+// D-PL9-10 and D-CPL-04: plugin installs and npm sources share this
+// launcher. eslint.config.js restricts its callers.
 
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -91,6 +91,9 @@ interface Launch {
 // A note uses at most 500 characters of the output, so a run keeps a bounded
 // prefix of each stream rather than everything npm prints.
 const OUTPUT_CAPTURE: OutputCapture = { limit: 65_536, keep: "head" };
+// npm pack --json lists every file. Allow about 330 characters per entry
+// at the archive writer's 100,000-entry limit, while still bounding the JSON.
+const PACK_CAPTURE: OutputCapture = { limit: 32 * 1024 * 1024, keep: "head" };
 
 // D-PL9-18: an .exe starts directly; an npm.cmd becomes npm-cli.js.
 const WINDOWS_LOOKUP = { extensions: [".exe", ".cmd"] } as const;
@@ -120,7 +123,10 @@ function startProcess(
       timeoutMs: options.timeoutMs,
       killGraceMs: options.killGraceMs,
       signal: request.signal,
-      stdout: OUTPUT_CAPTURE,
+      stdout:
+        request.command === "npm" && request.args[0] === "pack" && request.args.includes("--json")
+          ? PACK_CAPTURE
+          : OUTPUT_CAPTURE,
       stderr: OUTPUT_CAPTURE,
       // Node's default, so a package manager starts as it always did.
       windowsHide: false,

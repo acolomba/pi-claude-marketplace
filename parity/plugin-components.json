@@ -323,11 +323,13 @@
     {
       "id": "plugin.behavior.dependency-with-a-command-source",
       "capability": "Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source"
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: A dependency that needs a shell waits for a separate install",
+        "features/plugin/install-dependencies.feature :: A dependency with a header helper waits for a separate install"
+      ]
     },
     {
       "id": "plugin.behavior.lsp-server-limit-fields",
