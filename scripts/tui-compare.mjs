@@ -1142,7 +1142,7 @@ const lengths = {
   P2: 24,
   P5: 17,
   P6: 14,
-  P7: 36,
+  P7: 40,
   P8: 16,
   "P7-notice": 8,
   P9: 40,
@@ -1186,6 +1186,10 @@ const lengths = {
   "Z3-settings": 8,
   PN5: 18,
   PN6: 14,
+  "PN7-wide": 21,
+  "PN7-compact": 19,
+  "PN8-pending": 9,
+  "PN8-autoapply": 11,
   AA1: 11,
   AA2: 6,
   "AA3-ub": 13,
@@ -1761,13 +1765,22 @@ function checkRoute(scenario) {
 }
 
 // These routes shrink the terminal themselves, at every size.
-const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
+const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-") || id.startsWith("PN8-");
 
-// A resize inside a route stays at 120 by 40 only.
+// The wide pointer route needs its resizes at every size to hit non-neighbors.
 function droppedResizes({ id, columns }) {
   return columns === 120
     ? 0
-    : ({ E5: 1, I1: 1, MV4: 4, "MV4-hidden": 3, N14: 2, "U5-list": 1, "U10-names": 1 }[id] ?? 0);
+    : ({
+        E5: 1,
+        I1: 1,
+        MV4: 4,
+        "MV4-hidden": 3,
+        N14: 2,
+        "PN7-compact": 1,
+        "U5-list": 1,
+        "U10-names": 1,
+      }[id] ?? 0);
 }
 
 function checkMatrix(inventory, matrix) {
@@ -1801,7 +1814,7 @@ function checkMatrix(inventory, matrix) {
     const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
     const base = scenario.events.filter((event) => !resizes || !event.columns);
     assert.deepEqual(
-      ordered.map((event) => (event.restore === 2 ? { ...event, columns: 60, rows: 20 } : event)),
+      ordered.map((event) => (event.restore > 0 ? { ...event, columns: 60, rows: 20 } : event)),
       base,
       "reordered transition in " + cellId(cell),
     );

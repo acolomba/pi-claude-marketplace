@@ -3,6 +3,82 @@ Feature: Plugin TUI terminal
   The browser follows the terminal size and ignores input that cannot select a visible action.
   An isolated Pi terminal receives resize events, key releases and mouse input.
 
+  Scenario: The active tab survives a shrink and restore on Pending
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user resizes pi's terminal to 59 columns and 20 rows
+    Then the browser shows the resize message for 59 columns and 20 rows
+    When the terminal sends enter and up to the hidden form
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear
+      here.
+      """
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    Then the plugin browser shows these rows:
+      """
+      No pending changes. Configuration edits appear here.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: The active tab survives a shrink and restore on Autoapply
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Enter Down Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoapply
+      Scope       Base         Local
+      User        Inherit      Inherit
+      Project     Inherit    ❯ Inherit
+      Effective: Off · default
+      Apply configuration when Pi starts or reloads.
+      Inherit leaves the setting unset in this file.
+      Project overrides User. Local overrides Base.
+      """
+    When the user resizes pi's terminal to 59 columns and 20 rows
+    Then the browser shows the resize message for 59 columns and 20 rows
+    When the terminal sends enter and up to the hidden form
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoapply
+      Scope       Base         Local
+      User        Inherit      Inherit
+      Project     Inherit    ❯ Inherit
+      Effective: Off · default
+      Apply configuration when Pi starts or reloads.
+      Inherit leaves the setting unset in this file.
+      Project overrides User. Local overrides Base.
+      """
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    Then the plugin browser shows these rows:
+      """
+      ‹ Autoapply
+      Scope       Base         Local
+      User        Inherit      Inherit
+      Project     Inherit    ❯ Inherit
+      Effective: Off · default
+      Apply configuration when Pi starts or reloads.
+      Inherit leaves the setting unset in this file.
+      Project overrides User. Local overrides Base.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ Autoapply
+      Effective: Off · default
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: The browser uses its requested width when reopened
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "extras" offers these plugins:

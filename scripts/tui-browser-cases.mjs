@@ -3729,28 +3729,25 @@ cases.push(
     pointer("release", "⌕ lint", true),
     "Ctrl+W Ctrl+Y Back Back Exit",
   ]),
-  route(
-    "P7",
-    searchableInstalled,
-    [
-      "X",
-      ...click(tabTo("Installed", "›")),
-      ...click(tabTo("Browse", "‹")),
-      ...click("Filters ^F"),
-      ...click("‹ Filters"),
-      ...click("lint"),
-      ...click("Info"),
-      ...click("Info"),
-      ...click("‹ Info"),
-      "Home Enter",
-      ...click("( ) Local"),
-      ...click("‹ Install · lint"),
-      "Back Right Enter End Up Enter End Enter",
-      ...click("Cancel"),
-      "Back Back Exit",
-    ],
-    "The prototype has two more tabs, so only Pi clicks a tab that is not a neighbor.",
-  ),
+  route("P7", searchableInstalled, [
+    "X",
+    ...click(tabTo("Installed", "›")),
+    ...click(tabTo("Browse", "‹")),
+    ...click(tabTo("Installed", "›")),
+    ...click(tabTo("Browse", "‹")),
+    ...click("Filters ^F"),
+    ...click("‹ Filters"),
+    ...click("lint"),
+    ...click("Info"),
+    ...click("Info"),
+    ...click("‹ Info"),
+    "Home Enter",
+    ...click("( ) Local"),
+    ...click("‹ Install · lint"),
+    "Back Right Enter End Up Enter End Enter",
+    ...click("Cancel"),
+    "Back Back Exit",
+  ]),
   route(
     "P7-notice",
     searchable,
@@ -3943,6 +3940,53 @@ cases.push(
   route("PN6", empty, [
     "X Tab Tab Tab Tab Tab Tab",
     "Shift+Tab Shift+Tab Shift+Tab Shift+Tab Shift+Tab Shift+Tab Interrupt",
+  ]),
+  route("PN7-wide", empty, [
+    "X",
+    { name: "Wide strip with logo", columns: 88, rows: 24 },
+    ...click("Pending"),
+    ...click("Settings"),
+    ...click("Installed"),
+    ...click("Messages"),
+    ...click("Marketplaces"),
+    ...click("Browse"),
+    pointer("press", "Pending", true),
+    pointer("release", "Messages", true),
+    { name: "Wide strip without logo", columns: 80, rows: 24 },
+    pointer("press", "Pending", true),
+    { name: "Resize during press", columns: 100, rows: 32 },
+    pointer("release", "Pending", true),
+    "Exit",
+  ]),
+  route("PN7-compact", empty, [
+    "X",
+    { name: "Compact strip", columns: 60, rows: 20 },
+    ...click(tabTo("Installed", "›")),
+    ...click(tabTo("Marketplaces", "›")),
+    ...click(tabTo("Pending", "›")),
+    ...click(tabTo("Messages", "›")),
+    ...click(tabTo("Settings", "›")),
+    ...click(tabTo("Browse", "›")),
+    ...click(tabTo("Settings", "‹")),
+    pointer("press", tabTo("Browse", "›"), true),
+    pointer("release", tabTo("Messages", "‹"), true),
+    "Exit",
+  ]),
+  route("PN8-pending", empty, [
+    "X Right Right Right",
+    { name: "59x20", columns: 59, rows: 20 },
+    "Ignore",
+    ignored("Up"),
+    { name: "Recover Pending", columns: 60, rows: 20, restore: 3 },
+    "Exit",
+  ]),
+  route("PN8-autoapply", empty, [
+    "X Left Enter Down Right",
+    { name: "59x20", columns: 59, rows: 20 },
+    "Ignore",
+    ignored("Up"),
+    { name: "Recover Autoapply", columns: 60, rows: 20, restore: 4 },
+    "Back Exit",
   ]),
   route("AA3-ub", empty, [
     "X Left Enter Down Right",
@@ -4152,7 +4196,7 @@ const viewports = [
 const appearances = [{ theme: "dark" }, { theme: "light" }, { theme: "dark", noColor: true }];
 
 // These routes shrink the terminal themselves.
-const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
+const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-") || id.startsWith("PN8-");
 
 export function* journeys(scenario, all) {
   const size = shrinks(scenario) ? [60, 20] : [120, 40];
@@ -4168,9 +4212,9 @@ export function* journeys(scenario, all) {
     for (const [columns, rows] of viewports) {
       const events = shrinks(scenario)
         ? scenario.events.map((event) =>
-            event.restore === 2 ? { ...event, columns, rows } : event,
+            event.restore !== undefined ? { ...event, columns, rows } : event,
           )
-        : scenario.events.filter((event) => !event.columns);
+        : scenario.events.filter((event) => !event.columns || scenario.id === "PN7-wide");
       if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
@@ -6321,6 +6365,26 @@ const branches = [
     [["PN5", [], 16, "lost focus"]],
   ],
   ["navigation", "Tab and Shift Tab reach every root in order", [["PN6", [], 20, "lost row"]]],
+  [
+    "pointer",
+    "Pointer reaches each tab and cancels a stale press on the wide strip",
+    [["PN7-wide", [], 22, "lost row"]],
+  ],
+  [
+    "pointer",
+    "Pointer reaches each tab and cancels a stale press on the compact strip",
+    [["PN7-compact", [], 19, "lost focus"]],
+  ],
+  [
+    "terminal",
+    "The active tab survives a shrink and restore on Pending",
+    [["PN8-pending", [], 8, "lost row"]],
+  ],
+  [
+    "terminal",
+    "The active tab survives a shrink and restore on Autoapply",
+    [["PN8-autoapply", [], 8, "lost row"]],
+  ],
   [
     "autoapply",
     "Autoapply shows the winning file after each change",
