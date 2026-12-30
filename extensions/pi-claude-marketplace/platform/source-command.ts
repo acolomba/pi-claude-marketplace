@@ -16,7 +16,7 @@ async function runShell(request: ShellRequest, cwd: string, timeoutMs: number): 
   const windows = launcher.host.platform === "win32";
   const run = await runProcess(launcher, {
     command: windows
-      ? path.win32.join(request.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe")
+      ? path.win32.join(request.env.SystemRoot ?? String.raw`C:\Windows`, "System32", "cmd.exe")
       : "/bin/sh",
     args: windows ? ["/d", "/s", "/c", command] : ["-c", command],
     cwd,

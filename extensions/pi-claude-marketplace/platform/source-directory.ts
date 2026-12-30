@@ -11,6 +11,8 @@ interface CopyBudget {
   readonly signal?: AbortSignal | undefined;
 }
 
+const DEFAULT_COPY_LIMITS = Object.freeze({ entries: 20000, bytes: 256 * 1024 * 1024 });
+
 async function copyFile(
   source: string,
   target: string,
@@ -83,7 +85,7 @@ export async function copySourceDirectory(
   tree: string,
   cwd: string,
   signal?: AbortSignal,
-  limits = { entries: 20000, bytes: 256 * 1024 * 1024 },
+  limits: { entries: number; bytes: number } = DEFAULT_COPY_LIMITS,
 ): Promise<string> {
   try {
     const source = await realpath(directory);
