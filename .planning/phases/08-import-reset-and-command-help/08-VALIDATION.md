@@ -63,3 +63,7 @@ At `2b30a5508` with Node v26.15.1, `npm run check:merge` exited 0. The first two
 ## Wave 5 on 2026-12-30
 
 At `3322467cb` with Node v26.15.1, `npm run check:merge` exited 0. Three runs hit a set_model timeout during the subagent ownership test. The complete check passed with five workers after host load fell. Startup, removal and browser Reset cases passed 69 adapter, three builtin and five pin checks on identical inputs in /var/tmp/pbt/review-08-w5b-jLC3Z1. Logs are in `/var/tmp/pbt/review-08-w5d-7z125l`.
+
+## Wave 6 on 2026-12-30
+
+At `41186a6cc` with Node v26.15.1, `npm run check:merge` exited 0. Import, Reset and affected Settings routes passed 140 adapter and five builtin scenarios, with 408 shared prototype checks. Logs are in `/var/tmp/pbt/review-08-w6-NIAnsp`.

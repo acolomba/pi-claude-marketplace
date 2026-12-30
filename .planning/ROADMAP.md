@@ -520,8 +520,8 @@ Plans:
 - [x] 08-07-PLAN.md — Preview and confirm a real Reset from Settings.
 
 **Wave 6** *(after the previous wave)*
-- [ ] 08-08-PLAN.md — Recover safely from changing or partially reset scopes.
-- [ ] 08-09-PLAN.md — Keep Reload and tab routes working beside Reset.
+- [x] 08-08-PLAN.md — Recover safely from changing or partially reset scopes.
+- [x] 08-09-PLAN.md — Keep Reload and tab routes working beside Reset.
 
 **Wave 7** *(after the previous wave)*
 - [ ] 08-10-PLAN.md — Open contextual Help and the current command reference.
