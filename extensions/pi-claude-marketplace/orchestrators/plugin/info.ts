@@ -81,6 +81,7 @@ import { entryDefect, resolutionFor, resolveStrict } from "../../domain/plugin-r
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
   parseEntrySource,
+  parseSnapshotSource,
   type GitBackedSource,
   type ParsedSource,
   type PathSource,
@@ -178,6 +179,7 @@ import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
 import {
   offeredManifestBoundary,
   readBoundedManifest,
+  readInstalledManifest,
   readShownManifest,
 } from "./own-manifest-read.ts";
 import {
@@ -1581,6 +1583,14 @@ async function buildBlock(args: {
   // D-CPL5-05: display fields prefer the entry. Dependencies keep D-01-32
   // precedence and defaultEnabled stays with the entry.
   async function offeredCopy() {
+    if (
+      installed?.record.snapshot !== undefined &&
+      installedCopy !== undefined &&
+      parseSnapshotSource(entry) !== undefined
+    ) {
+      return readInstalledManifest(manifestReader, installedCopy);
+    }
+
     const boundary = await offeredManifestBoundary(manifestReader, {
       marketplaceRoot: mpRecord.marketplaceRoot,
       source: parsedSource,
@@ -3100,7 +3110,10 @@ async function buildInstalledRow(opts: {
     // D-P3-05: the record's effective `unsupported` kinds for the run's implementation.
     return recordInstalledRow(
       { pluginName, version },
-      recordVerdictFacts(installed.verdict.effective.unsupported),
+      {
+        ...recordVerdictFacts(installed.verdict.effective.unsupported),
+        ...(dependencies !== undefined && { dependencies }),
+      },
       installed.inventory,
     );
   }
@@ -3537,6 +3550,11 @@ async function buildNotInstalledRow(opts: {
     mcpImplementation,
     fetchCtx,
   } = opts;
+  const snapshot = parseSnapshotSource(entry);
+  if (snapshot !== undefined && snapshot.kind !== "invalid") {
+    return withoutMcpDependency(buildRemoteNotInstalledRow(pluginName, version, dependencies));
+  }
+
   // RSTA-01 / RSTA-05 / D-80-04: a NOT-installed git-source entry (url /
   // git-subdir / github) is classified from its clone/mirror presence. Bare info
   // reads it fs-only: a COLD clone renders `(remote)` + `components: not

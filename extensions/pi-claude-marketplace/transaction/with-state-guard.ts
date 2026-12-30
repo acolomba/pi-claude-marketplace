@@ -33,6 +33,7 @@ import { mkdir } from "node:fs/promises";
 import lockfile from "proper-lockfile";
 
 import { loadState, saveState, type ExtensionState } from "../persistence/state-io.ts";
+import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, StateLockCompromisedError, StateLockHeldError } from "../shared/errors.ts";
 
 import type { ScopedLocations } from "../persistence/locations.ts";
@@ -247,4 +248,22 @@ function isLockHeldError(err: unknown): boolean {
     "code" in err &&
     (err as { code?: unknown }).code === "ELOCKED"
   );
+}
+
+// A pending snapshot has no state record yet. Use a separate lease beside its
+// future directory so an unrelated scope transaction cannot sweep the copy.
+const LEASE = { realpath: false, stale: 120_000 };
+
+export function reserveSnapshot(directory: string): Promise<() => Promise<void>> {
+  return lockfile.lock(directory, {
+    ...LEASE,
+    retries: 0,
+    onCompromised: (error: Error) => {
+      hookDebugLog("snapshot reservation: " + error.message);
+    },
+  });
+}
+
+export function snapshotReserved(directory: string): Promise<boolean> {
+  return lockfile.check(directory, LEASE);
 }

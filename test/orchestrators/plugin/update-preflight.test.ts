@@ -9,6 +9,7 @@ import lockfile from "proper-lockfile";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { createPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
+import { withSourceSnapshots } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/source-snapshot.ts";
 import {
   isUpdatePreflightOutcome,
   preparePluginUpdate,
@@ -23,6 +24,7 @@ import {
   CleanupLeakError,
   GitCommandError,
   InvalidGitHubBaseUrlError,
+  PluginUpdateConcurrencyError,
   StateLockHeldError,
 } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
@@ -673,7 +675,7 @@ test("reads a prepared candidate as unfinished so the update flow swaps it", asy
 
 test("keeps an unsupported candidate skipped with and without partial permission", async (t) => {
   // arrange
-  const source = { source: "npm", package: "example" };
+  const source = { source: "future" };
   const strictSeed = await seedUpdate({ installed: installedRecord("1.0.0"), source });
   const partialSeed = await seedUpdate({ installed: installedRecord("1.0.0"), source });
   t.after(() =>
@@ -3587,5 +3589,160 @@ test("D-SG-19: an update source with no transport context plans every clone step
       note: "ssh-not-configured",
       subject: "hello@mp",
     })),
+  );
+});
+
+test("prepares the approved plugin copy for the update", async (t) => {
+  // arrange
+  const command = "provide update";
+  const seed = await seedUpdate({
+    installed: installedRecord("1.0.0"),
+    source: { source: "command", command },
+  });
+  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+  const prepared = await withSourceSnapshots(seed.locations, undefined, () => prepare(seed), {
+    command: async (request, tree) => {
+      assert.strictEqual(request.command, command);
+      await cp(seed.pluginRoot, tree, { recursive: true });
+      return tree;
+    },
+  });
+
+  // act
+  const selected = "partition" in prepared ? prepared.partition : prepared.toVersion;
+
+  // assert
+  assert.strictEqual(selected, "2.0.0");
+  assert.ok(!("partition" in prepared));
+  assert.ok(prepared.snapshot);
+  assert.strictEqual(
+    prepared.installable.pluginRoot,
+    path.join(seed.locations.pluginClonesDir, prepared.snapshot.key),
+  );
+});
+
+for (const stale of [false, true]) {
+  test(`a disabled plugin ${stale ? "keeps a concurrent update" : "records the prepared snapshot"}`, async (t) => {
+    // arrange
+    const seed = await seedUpdate({
+      installed: installedRecord("1.0.0", false),
+      source: { source: "command", command: "provide" },
+    });
+    t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+    const adapter = async (_request: unknown, tree: string) => {
+      if (stale) {
+        const state = await loadState(seed.locations.extensionRoot);
+        const record = state.marketplaces.mp?.plugins.hello;
+        assert.ok(record);
+        record.updatedAt = "changed";
+        await saveState(seed.locations.extensionRoot, state);
+      }
+
+      await cp(seed.pluginRoot, tree, { recursive: true });
+      return tree;
+    };
+
+    // act
+    const candidate = withSourceSnapshots(seed.locations, undefined, () => prepare(seed), {
+      command: adapter,
+    });
+
+    // assert
+    if (stale) {
+      await assert.rejects(candidate, PluginUpdateConcurrencyError);
+      const state = await loadState(seed.locations.extensionRoot);
+      assert.strictEqual(state.marketplaces.mp?.plugins.hello?.updatedAt, "changed");
+    } else {
+      const outcome = await candidate;
+      assert.ok("partition" in outcome);
+      assert.strictEqual(outcome.partition, "skipped");
+      const state = await loadState(seed.locations.extensionRoot);
+      const record = state.marketplaces.mp?.plugins.hello;
+      assert.ok(record?.snapshot);
+      assert.strictEqual(
+        record.resolvedSource,
+        path.join(seed.locations.pluginClonesDir, record.snapshot.key),
+      );
+      assert.strictEqual(record.version, "2.0.0");
+    }
+  });
+}
+
+async function seedDisabledSnapshot() {
+  const seed = await seedUpdate({
+    installed: installedRecord("1.0.0", false),
+    source: { source: "command", command: "provide" },
+  });
+  const refresh = () =>
+    withSourceSnapshots(seed.locations, undefined, () => prepare(seed), {
+      command: async (_request, tree) => {
+        await cp(seed.pluginRoot, tree, { recursive: true });
+        return tree;
+      },
+    });
+  await refresh();
+  const state = await loadState(seed.locations.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record?.snapshot);
+  return { seed, state, record, refresh };
+}
+
+test("reinstall reads the installed command copy without running its producer again", async (t) => {
+  // arrange
+  const { seed, state, record } = await seedDisabledSnapshot();
+  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+  record.enabled = true;
+  await saveState(seed.locations.extensionRoot, state);
+
+  // act
+  const outcome = await prepare(seed, { policy: REINSTALL_POLICY, constraintGate: ADMITTING_GATE });
+
+  // assert
+  assert.ok(!("partition" in outcome));
+  assert.strictEqual(outcome.installable.pluginRoot, record.resolvedSource);
+  assert.deepStrictEqual(outcome.snapshot, record.snapshot);
+});
+
+test("a disabled plugin replaces a changed skill even when its version stays the same", async (t) => {
+  // arrange
+  const { seed, record, refresh } = await seedDisabledSnapshot();
+  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+  assert.ok(record.snapshot);
+  const skill = path.join("skills", "tool", "SKILL.md");
+  const changed = "---\nname: tool\n---\nNew instructions";
+  await writeFile(path.join(seed.pluginRoot, skill), changed);
+
+  // act
+  await refresh();
+
+  // assert
+  const next = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.ok(next?.snapshot);
+  assert.strictEqual(next.version, record.version);
+  assert.notStrictEqual(next.snapshot.revision, record.snapshot.revision);
+  assert.strictEqual(await readFile(path.join(next.resolvedSource, skill), "utf8"), changed);
+  await assert.rejects(readFile(path.join(record.resolvedSource, skill)), { code: "ENOENT" });
+});
+
+test("an update replaces a missing copy even when its revision is unchanged", async (t) => {
+  // arrange
+  const { seed, record, refresh } = await seedDisabledSnapshot();
+  t.after(() => rm(seed.cwd, { recursive: true, force: true }));
+  const intact = await refresh();
+  assert.ok("partition" in intact);
+  assert.strictEqual(intact.partition, "unchanged");
+  await rm(record.resolvedSource, { recursive: true });
+
+  // act
+  await refresh();
+
+  // assert
+  const repaired = (await loadState(seed.locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+  assert.ok(repaired?.snapshot);
+  assert.strictEqual(repaired.snapshot.revision, record.snapshot?.revision);
+  assert.notStrictEqual(repaired.resolvedSource, record.resolvedSource);
+  assert.strictEqual(
+    await readFile(path.join(repaired.resolvedSource, "skills", "tool", "SKILL.md"), "utf8"),
+    "---\nname: tool\n---\n",
   );
 });

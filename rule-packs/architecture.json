@@ -178,8 +178,11 @@
       "kind": "banned-call",
       "callees": ["fetch", "globalThis.fetch"],
       "files": ["extensions/pi-claude-marketplace/**"],
-      "exclude": ["extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts"],
-      "message": "IL-4 / NFR-5 / D-PL5-07 / D-SG-27: only platform/hosted-manifest-fetch.ts, for a hosted marketplace catalog, calls fetch."
+      "exclude": [
+        "extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts",
+        "extensions/pi-claude-marketplace/platform/archive-download.ts"
+      ],
+      "message": "IL-4 / NFR-5 / D-PL5-07 / D-SG-27 / D-CPL17-02: only hosted-manifest-fetch.ts for a hosted catalog and archive-download.ts for a plugin ZIP can call fetch."
     }
   ]
 }

@@ -18,6 +18,8 @@ import {
   StateLockHeldError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
+  reserveSnapshot,
+  snapshotReserved,
   withExistingScopeLock,
   withLockedStateTransaction,
   withStateGuard,
@@ -1056,4 +1058,35 @@ test("D-06 a body error on a compromised lock propagates by identity", async (t)
   // assert
   assert.strictEqual(thrownError, bodyError);
   assert.strictEqual(lock.releaseAttempts(), 0);
+});
+
+test("a snapshot reservation is visible before the directory exists", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(tmpdir(), "snapshot-lease-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const dir = path.join(root, "snapshot");
+
+  // act
+  const release = await reserveSnapshot(dir);
+  const held = await snapshotReserved(dir);
+  await release();
+
+  // assert
+  assert.strictEqual(held, true);
+  assert.strictEqual(await snapshotReserved(dir), false);
+});
+
+test("a lost snapshot lease does not throw from the heartbeat", async (t) => {
+  // arrange
+  t.mock.method(lockfile, "lock", (_dir: string, options: lockfile.LockOptions) => {
+    assert.ok(options.onCompromised);
+    options.onCompromised(new Error("expired"));
+    return Promise.resolve(() => Promise.resolve());
+  });
+
+  // act
+  const release = await reserveSnapshot("snapshot");
+
+  // assert
+  await assert.doesNotReject(release());
 });

@@ -194,7 +194,7 @@ export async function readBoundedManifest(
 /** NFR-10: the installed copy must lie inside its owning clone root. */
 export interface InstalledManifestOptions {
   readonly boundary: ManifestBoundary;
-  readonly ownerRoot: string;
+  readonly ownerRoot: string | undefined;
 }
 
 /**
@@ -216,7 +216,8 @@ export async function readInstalledManifest(
   reader: OwnManifestReader,
   options: InstalledManifestOptions,
 ): Promise<OwnManifestRead> {
-  return (await copyRootAdmitted(options.ownerRoot, options.boundary.pluginRoot))
+  return options.ownerRoot !== undefined &&
+    (await copyRootAdmitted(options.ownerRoot, options.boundary.pluginRoot))
     ? readBoundedManifest(reader, options.boundary)
     : UNUSABLE;
 }

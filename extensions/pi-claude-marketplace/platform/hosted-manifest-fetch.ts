@@ -2,7 +2,7 @@
 //
 // D-PL5-07: downloads a hosted marketplace catalog, one `marketplace.json`
 // served at an https URL, with the limits and the redirect policy Claude Code
-// applies to the same download. This is the only module that calls `fetch`.
+// applies to the same download.
 //
 // It sends no credential and no header of its own, because Claude Code's add
 // sends none. This module cannot import the Node network modules, so the
@@ -105,7 +105,7 @@ function isLocalIpv6(host: string): boolean {
  * names this machine, a link-local or private address, or a cloud metadata
  * service. A trailing dot is ignored, as DNS ignores it.
  */
-function isDisallowedHost(hostname: string): boolean {
+export function isDisallowedHost(hostname: string): boolean {
   const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
   if (host.startsWith("[")) {
     return isLocalIpv6(host.slice(1, -1));

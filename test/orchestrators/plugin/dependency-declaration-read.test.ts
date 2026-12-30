@@ -924,6 +924,42 @@ test("D-PL2-23 / NFR-10: a pinned copy under neither clone root is the fixed-det
   assert.deepStrictEqual(reader.opened, []);
 });
 
+test("an edited snapshot record cannot read another copy", async () => {
+  // arrange
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  const resolvedSource = path.join(CLONES_ROOT, "snapshot-" + "b".repeat(20) + "123456789abc");
+  const reader = buildReader({});
+  const options = installedCopyReadOptions(
+    { resolvedSource, snapshot: { key, revision: "hash-123456789abc" } },
+    OWNER_ROOTS,
+  );
+
+  // act
+  const read = await readInstalledCopyDeclaration({ ...options, reader });
+
+  // assert
+  assert.deepStrictEqual(read, ownManifestRefusal());
+  assert.deepStrictEqual(reader.opened, []);
+});
+
+test("a missing snapshot inside its scope is absent", async (t) => {
+  // arrange
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  const scope = await freshRoot(t, "missing-snapshot-");
+  const pluginClonesDir = path.join(scope, "extension", "copies");
+  const resolvedSource = path.join(pluginClonesDir, key);
+  const options = installedCopyReadOptions(
+    { resolvedSource, snapshot: { key, revision: "hash-123456789abc" } },
+    { ...OWNER_ROOTS, pluginClonesDir },
+  );
+
+  // act
+  const read = await readInstalledCopyDeclaration(options);
+
+  // assert
+  assert.deepStrictEqual(read, { kind: "absent" });
+});
+
 test("DLS-01: a missing installed copy under its owning root answers absent", async (testContext) => {
   // arrange
   const root = await freshRoot(testContext, "installed-copy-missing-");

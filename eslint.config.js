@@ -32,8 +32,10 @@ const MARKETPLACE_LEDGERS = [
  * It is the network seam of a plugin's own package install. NETWORK_SEAMS names
  * the git surface and does not list it.
  */
-const PACKAGE_INSTALL_SEAM =
-  "./extensions/pi-claude-marketplace/orchestrators/plugin/package-install.ts";
+const PACKAGE_INSTALL_SEAMS = [
+  "./extensions/pi-claude-marketplace/orchestrators/plugin/package-install.ts",
+  "./extensions/pi-claude-marketplace/platform/npm-source.ts",
+];
 
 /**
  * D-SG-01: the only module that may import platform/git-process.ts, the module
@@ -307,7 +309,7 @@ const IMPORT_DIRECTION_ZONES = [
 const PACKAGE_MANAGER_ZONE = {
   target: "./extensions/pi-claude-marketplace",
   from: ["./extensions/pi-claude-marketplace/platform/package-manager.ts"],
-  message: `D-PL9-10: only ${PACKAGE_INSTALL_SEAM} imports platform/package-manager.ts, the spawn runner of a plugin's own package install.`,
+  message: `D-PL9-10 and D-CPL17-01: only ${PACKAGE_INSTALL_SEAMS.join(" and ")} import platform/package-manager.ts, the spawn runner of a plugin's own package install.`,
 };
 
 /** BLOCK C: D-SG-01, the git process zone. */
@@ -555,10 +557,10 @@ export default tseslint.config(
     },
   },
   {
-    // Only this exact importer may reach the package runner. Keep all other
+    // Only these importers may reach the package runner. Keep all other
     // direction restrictions when adding the package-runner zone.
     files: ["extensions/pi-claude-marketplace/**/*.ts"],
-    ignores: [PACKAGE_INSTALL_SEAM.slice(2)],
+    ignores: PACKAGE_INSTALL_SEAMS.map((file) => file.slice(2)),
     rules: {
       "import-x/no-restricted-paths": [
         "error",
@@ -574,7 +576,7 @@ export default tseslint.config(
     // Flat config keeps only the last matching block's options, so this block
     // repeats the direction and package-runner zones for every other file.
     files: ["extensions/pi-claude-marketplace/**/*.ts"],
-    ignores: [PACKAGE_INSTALL_SEAM, ...GIT_PROCESS_IMPORTERS].map((file) => file.slice(2)),
+    ignores: [...PACKAGE_INSTALL_SEAMS, ...GIT_PROCESS_IMPORTERS].map((file) => file.slice(2)),
     rules: {
       "import-x/no-restricted-paths": [
         "error",
@@ -588,7 +590,7 @@ export default tseslint.config(
   {
     // The package seam may reach the package runner but not the git process
     // module.
-    files: [PACKAGE_INSTALL_SEAM.slice(2)],
+    files: PACKAGE_INSTALL_SEAMS.map((file) => file.slice(2)),
     rules: {
       "import-x/no-restricted-paths": [
         "error",

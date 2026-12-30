@@ -154,7 +154,7 @@ Feature: Plugin info
       | plugin version                 | 1.0.0                 |
       | severity                       | info                  |
 
-  Scenario: Info on a plugin from an npm source names it unavailable as an unsupported source
+  Scenario: Info reports an unknown plugin source as unsupported
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" publishes this manifest:
       """
@@ -162,7 +162,7 @@ Feature: Plugin info
         "name": "fixtures",
         "owner": { "name": "features" },
         "plugins": [
-          { "name": "npmp", "source": { "source": "npm", "package": "npmp" }, "version": "1.0.0" }
+          { "name": "npmp", "source": { "source": "unknown" }, "version": "1.0.0" }
         ]
       }
       """

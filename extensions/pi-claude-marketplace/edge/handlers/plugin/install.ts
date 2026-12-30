@@ -65,6 +65,7 @@ function optionValuesMember(
 export function makeInstallHandler(
   hooksRouting: InstallHooksRouting,
   completionCache: CompletionCache,
+  confirm?: (title: string, message: string) => Promise<boolean>,
 ): SubcommandHandler {
   const installPlugin = createInstallOperation(hooksRouting, completionCache);
   return async (args, ctx, run): Promise<void> => {
@@ -113,10 +114,12 @@ export function makeInstallHandler(
       return;
     }
 
+    const scope = flagged.scope ?? "user";
     await installPlugin({
       ctx,
       run,
-      scope: flagged.scope ?? "user",
+      scope,
+      ...(confirm !== undefined && { confirmSource: { ...ref, scope, confirm } }),
       cwd: ctx.cwd,
       marketplace: ref.marketplace,
       plugin: ref.plugin,

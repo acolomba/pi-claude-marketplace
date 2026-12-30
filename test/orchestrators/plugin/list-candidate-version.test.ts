@@ -370,3 +370,22 @@ test("VER-01: a warm git-subdir mirror that lacks the subdirectory carries no ve
     },
   });
 });
+
+test("reports a supported archive as cold without downloading it", async (t) => {
+  // arrange
+  const { marketplaceRoot, locations } = await candidateEnvironment(t);
+  const entry: ManifestPluginEntry = {
+    name: "archive",
+    source: { source: "archive", url: "https://plugins.example/scan.zip?token=private" },
+  };
+
+  // act
+  const candidate = await resolveListCandidate(
+    entry,
+    { marketplaceRoot, marketplaceName: MARKETPLACE_NAME, marketplaceSource: undefined },
+    locations,
+  );
+
+  // assert
+  assert.deepStrictEqual(candidate, { kind: "cold" });
+});
