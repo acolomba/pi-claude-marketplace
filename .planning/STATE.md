@@ -4,11 +4,11 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 07
 current_phase_name: Pending and Autoapply
-status: verifying
-stopped_at: Phase 7 ready for verification
-last_updated: "2026-12-30T10:12:39.934911+00:00"
+status: human_needed
+stopped_at: Phase 7 human review, group 1 of 3
+last_updated: "2026-12-30T10:21:56.536620+00:00"
 last_activity: 2026-12-30
-last_activity_desc: Phase 7 checks passed
+last_activity_desc: All Phase 7 automated checks passed, human review pending
 state_head: 72e6a17d9ed51bebb2e8c2645e74cdda8fb95216
 progress:
   total_phases: 9
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 
 Phase: 07 — Pending and Autoapply
 Plan: 12 of 12 complete
-Status: In verification
+Status: Awaiting human verification
 Last activity: 2026-12-30 — Phase 7 checks passed
 
 Progress: [████████░░] 78% of the milestone (7 of 9 phases complete)
@@ -163,6 +163,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-29T17:30:35.820295+00:00
-Stopped at: Phase 7 planned, ready for 07-01
-Resume file: .planning/ROADMAP.md
+Last session: 2026-12-30T10:21:56.536620+00:00
+Stopped at: Phase 7 human review, group 1 of 3
+Resume file: .planning/phases/07-pending-and-autoapply/07-VERIFICATION.md
