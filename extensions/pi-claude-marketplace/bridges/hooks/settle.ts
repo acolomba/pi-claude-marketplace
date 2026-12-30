@@ -492,7 +492,7 @@ function laneLabel(lane: StopLane): string {
 /**
  * HOOK-05 / D-CF5-14 / D-PG5-10: show the user each hook's non-empty
  * `systemMessage` as `<label> says: <text>`, in routing order, then the
- * failure notices of the hooks that failed without blocking, through the run
+ * blocks while the turn can still continue, then failures, through the run
  * the settle handler opened. A notice never reaches the model.
  */
 export function showStopNotices(
@@ -501,6 +501,7 @@ export function showStopNotices(
   run: NotificationRun,
   lane: StopLane,
   outcomes: readonly BucketOutcome[],
+  phase: "settling" | "observed",
 ): void {
   const label = laneLabel(lane);
   for (const { result } of outcomes) {
@@ -511,7 +512,7 @@ export function showStopNotices(
   }
 
   for (const { entry, result } of outcomes) {
-    if (result.kind === "block") {
+    if (phase === "settling" && result.kind === "block") {
       const reason = blockMessage(
         result.reason,
         hookDisplayName(entry.handlerDecl),
@@ -651,7 +652,7 @@ async function runStopBucket(
     return undefined;
   }
 
-  showStopNotices(runtime, target.ctx, target.run, lane, outcomes);
+  showStopNotices(runtime, target.ctx, target.run, lane, outcomes, "settling");
 
   // STOP-06 / D-88-05: any continue:false suppresses continuation. This is a
   // non-continuation outcome, so it resets the consecutive continuation

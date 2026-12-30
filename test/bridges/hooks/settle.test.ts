@@ -2992,9 +2992,17 @@ test("D-FCH-04: a foreground child that runs the end events of a child it observ
     pi,
     executor,
   );
-  showStopNotices(runtime, child.ctx, openNotificationRun(pi, { kind: "hook" }), CHILD_LANE, [
-    { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
-  ]);
+  showStopNotices(
+    runtime,
+    child.ctx,
+    openNotificationRun(pi, { kind: "hook" }),
+    CHILD_LANE,
+    [
+      { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
+      { entry: subagentStopEntry("late"), result: { kind: "block", reason: "already ended" } },
+    ],
+    "observed",
+  );
 
   // assert
   assert.strictEqual(runs.length, 1);
