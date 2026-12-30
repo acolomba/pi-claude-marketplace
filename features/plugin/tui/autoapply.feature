@@ -362,6 +362,32 @@ Feature: Plugin TUI autoapply
     Then the "claude-plugins.json" file of the project scope does not exist
     Then the config bytes of the user scope are unchanged
 
+  Scenario: A failed Autoapply message drops Retry when the file already matches
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Enter Down Right" in the plugin browser
+    When another process holds the state lock of the project scope
+    When the user presses "Space" in the plugin browser
+    Then the browser reports "lock held" and "Project     Inherit    ❯ Inherit" without reload
+    When the other process releases the state lock of the project scope
+    When a config in scope project and layer local, with this text:
+      """
+      {"autoapply":true}
+      """
+    When the user presses "Escape Left Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      """
+    When a config in scope project and layer local, with this text:
+      """
+      {"autoapply":false}
+      """
+    When the user presses "Escape Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Dismiss message
+      """
+
   Scenario: Autoapply preserves the files after a refusal for a changed generation
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

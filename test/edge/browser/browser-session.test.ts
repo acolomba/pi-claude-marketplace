@@ -180,6 +180,24 @@ test("Only the newest Autoapply request for a cell can offer Retry", () => {
   assert.equal(session.reloadDue, false);
 });
 
+test("Retiring Retry keeps the message and leaves other retries alone", () => {
+  // arrange
+  const session = createBrowserSession();
+  const first = { ...result("First"), mayRetry: true };
+  const second = { ...result("Second"), mayRetry: true };
+  const id = session.add(first);
+  const other = session.add(second);
+
+  // act
+  session.retireRetry(id);
+
+  // assert
+  assert.deepStrictEqual(session.messages, [
+    { ...second, id: other },
+    { ...first, id, mayRetry: false },
+  ]);
+});
+
 test("A later Apply replaces Retry only in the scopes it covered", () => {
   // arrange
   const session = createBrowserSession();

@@ -115,6 +115,7 @@ export interface BrowserSession {
   add(message: Omit<Message, "id">): number;
   /** Gives a message other lines, unless it is gone. */
   amend(id: number, lines: readonly string[]): void;
+  retireRetry(id: number): void;
   dismiss(id: number): void;
   clear(): void;
 }
@@ -172,6 +173,11 @@ export function createBrowserSession(): BrowserSession {
     },
     amend(id, lines) {
       messages = messages.map((message) => (message.id === id ? { ...message, lines } : message));
+    },
+    retireRetry(id) {
+      messages = messages.map((message) =>
+        message.id === id ? { ...message, mayRetry: false } : message,
+      );
     },
     dismiss(id) {
       messages = messages.filter((message) => message.id !== id);

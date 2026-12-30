@@ -1098,7 +1098,7 @@ test("Autoapply keeps option values out of a failed read and its message", async
     (ctx) => {
       when(() => ctx.isProjectTrusted())
         .thenReturn(true)
-        .times(6);
+        .times(7);
       return ctx;
     },
   );

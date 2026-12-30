@@ -219,6 +219,9 @@ function setup(
   };
 }
 
+const messageMenuOf = (screen: string) =>
+  screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
+
 function pending(scope: Scope, rows: string[] = ["Install fmt@tools"]) {
   const review = {
     targets: new Set(["private-target"]),
@@ -1143,14 +1146,52 @@ for (const failure of [false, true]) {
 
       // act
       const skipped = await view.press(enter);
+      const reopened = await view.press(enter);
 
       // assert
       assert.match(skipped, failure ? /⊘ Read failed\./u : /✓ Nothing left to retry\./u);
+      assert.deepEqual(
+        messageMenuOf(reopened),
+        failure ? ["❯ Retry", "Dismiss message"] : ["❯ Dismiss message"],
+      );
       assert.deepEqual(changes, ["on --scope user"]);
       assert.equal(view.session.messages.length, 1);
     },
   );
 }
+
+test("Opening a failed Autoapply message retires Retry when its file matches", async () => {
+  // arrange
+  const initial = settings();
+  let changed = false;
+  const view = setup(undefined, {
+    readAutoapply: () =>
+      Promise.resolve(
+        changed
+          ? {
+              ...initial,
+              files: [{ ...initial.files[0], value: true }, ...initial.files.slice(1)],
+            }
+          : initial,
+      ),
+    changeAutoapply: () => Promise.resolve("Lock held."),
+  });
+  await view.press(left, enter, " ", escape, left);
+
+  // act
+  changed = true;
+  const opened = await view.press(enter);
+  changed = false;
+  const reopened = await view.press(escape, enter);
+
+  // assert
+  assert.deepEqual(messageMenuOf(opened), ["❯ Dismiss message"]);
+  assert.equal(reopened, opened);
+  assert.deepEqual(
+    view.session.messages.map(({ mayRetry }) => mayRetry),
+    [false],
+  );
+});
 
 test("Autoapply can retry clearing an explicit Off", async () => {
   // arrange
@@ -5205,8 +5246,6 @@ const toScopes = [...toActions, down, enter];
 const toPrune = [...toActions, end, enter];
 const toReinstallAll = [...toActions, end, up, enter];
 const toMarketMessage = [...toMarket, down, down, down, enter, escape, right, right, enter];
-const messageMenuOf = (screen: string) =>
-  screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
 
 const addKey = "\x0e";
 const toAdd = [right, right, addKey, "a"];

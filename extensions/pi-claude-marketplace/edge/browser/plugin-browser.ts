@@ -1843,6 +1843,8 @@ export class PluginBrowser {
       // An operation reads the lists again at its end.
       if (record.mayRetry && record.selection.action === "apply") {
         void this.reviewApply(record.id, false);
+      } else if (record.mayRetry && record.selection.action === "autoapply") {
+        void this.reviewAutoapply(record.id, record.selection, false);
       } else if (record.mayRetry && !this.work) {
         void this.reread().then(() => {
           this.redraw();
@@ -2784,7 +2786,7 @@ export class PluginBrowser {
     }
 
     if (message.selection.action === "autoapply") {
-      return this.retryAutoapply(message.id, message.selection);
+      return this.reviewAutoapply(message.id, message.selection, true);
     }
 
     const isFresh = await this.reread();
@@ -3376,7 +3378,11 @@ export class PluginBrowser {
     this.saveAutoapply({ action: "autoapply", scope, local, value });
   }
 
-  private async retryAutoapply(id: number, selection: AutoapplyChange): Promise<void> {
+  private async reviewAutoapply(
+    id: number,
+    selection: AutoapplyChange,
+    retry: boolean,
+  ): Promise<void> {
     const epoch = ++this.epoch;
     this.reading = true;
     this.dropFrame();
@@ -3385,16 +3391,19 @@ export class PluginBrowser {
       return;
     }
 
-    this.back();
-    if (typeof status === "string") {
-      this.say(status, true);
-    } else {
-      const { scope, local, value } = selection;
-      const desired = value === "inherit" ? undefined : value === "on";
-      const pending = this.options.session.messages.some(
-        (message) => message.id === id && message.mayRetry,
-      );
-      if (!pending || autoapplyValue(status, scope, local) === desired) {
+    this.reading = false;
+    const { scope, local, value } = selection;
+    const desired = value === "inherit" ? undefined : value === "on";
+    const { session } = this.options;
+    if (typeof status !== "string" && autoapplyValue(status, scope, local) === desired) {
+      session.retireRetry(id);
+    }
+
+    if (retry) {
+      this.back();
+      if (typeof status === "string") {
+        this.say(status, true);
+      } else if (!session.messages.some((message) => message.id === id && message.mayRetry)) {
         this.say("Nothing left to retry.", false);
       } else if (!this.refuses()) {
         this.saveAutoapply(selection);
