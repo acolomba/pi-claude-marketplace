@@ -947,7 +947,7 @@ Feature: Plugin TUI remove marketplace
       ❯ Remove marketplace
       ⊘ Remove marketplace failed for tools: lock held. See Messages.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1045,7 +1045,7 @@ Feature: Plugin TUI remove marketplace
       | name  | source                    |
       | spare | {home}/marketplaces/spare |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Removed marketplace tools and uninstalled app.  [project]
@@ -1099,7 +1099,7 @@ Feature: Plugin TUI remove marketplace
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source                    |
       | tools | {home}/marketplaces/tools |
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Failed to remove 1 agent(s)" and "pi-claude-marketplace-lib-reviewer" with reload
     Then the browser reports "lib: source mismatch" and "The configuration still declares the marketplace." with reload
     When the user presses "Down Enter" in the plugin browser
@@ -1242,7 +1242,7 @@ Feature: Plugin TUI remove marketplace
       | notes.txt | Project notes |
     Then the files of the user scope are unchanged
     Then the browser reports "✓ Removed marketplace tools from Project scope and uninstalled app. Saved data may remain for tools [project]." and "❯ tools [user]" with reload
-    When the user presses "Right Enter" in the plugin browser
+    When the user presses "Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

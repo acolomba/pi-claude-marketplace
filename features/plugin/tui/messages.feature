@@ -10,7 +10,7 @@ Feature: Plugin TUI messages
       | app  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the tab strip names "Messages"
     Then the plugin browser has no search field
     Then the plugin browser shows these rows:
@@ -43,7 +43,7 @@ Feature: Plugin TUI messages
     When the user presses "End Enter Right Enter" in the plugin browser
     When the user presses "Escape Down Space" in the plugin browser
     Then the tab strip names "Messages (2)"
-    When the user presses "Right Right" in the plugin browser
+    When the user presses "Left Left Left" in the plugin browser
     Then the tab strip names "Messages (2)"
     Then the plugin browser shows these controls:
       """
@@ -79,17 +79,17 @@ Feature: Plugin TUI messages
     Given the user has run "/claude:plugin install fmt@extras --scope user"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Down Space" in the plugin browser
-    When the user presses "Right Right Ctrl+S" in the plugin browser
+    When the user presses "Left Left Left Ctrl+S" in the plugin browser
     Then the tab strip names "Messages (1)"
     Then the plugin browser shows these rows:
       """
       No messages in Project scope. Operation results appear here.
       Changes applied. Reload now ^R
       """
-    When the user presses "Left Left Enter" in the plugin browser
+    When the user presses "Right Right Right Enter" in the plugin browser
     When the user presses "End Up Enter" in the plugin browser
     When the user presses "End Enter Right Enter" in the plugin browser
-    When the user presses "Escape Right Right" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
     Then the tab strip names "Messages (2)"
     Then the plugin browser shows these controls:
       """
@@ -121,7 +121,7 @@ Feature: Plugin TUI messages
     When the user presses "End Up Enter" in the plugin browser
     When the user presses "End Enter Right Enter" in the plugin browser
     When the user presses "Escape Down Space" in the plugin browser
-    When the user presses "Right Right Down Enter" in the plugin browser
+    When the user presses "Left Left Left Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -167,7 +167,7 @@ Feature: Plugin TUI messages
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter Enter" in the plugin browser
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -179,10 +179,10 @@ Feature: Plugin TUI messages
       Changes applied. Reload now ^R
       """
     When the marketplace "tools" stops offering the plugin "app"
-    When the user presses "Escape Left Left Enter" in the plugin browser
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
     When the user presses "End Up Enter" in the plugin browser
     When the user presses "End Enter Right Enter" in the plugin browser
-    When the user presses "Right Right Enter" in the plugin browser
+    When the user presses "Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -216,7 +216,7 @@ Feature: Plugin TUI messages
     Given the user has run "/claude:plugin install lint@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Space Down Space Down Space" in the plugin browser
-    When the user presses "Right Right" in the plugin browser
+    When the user presses "Left Left Left" in the plugin browser
     Then the tab strip names "Messages (3)"
     When the user presses "Down Enter End Enter" in the plugin browser
     Then the tab strip names "Messages (2)"
@@ -250,7 +250,7 @@ Feature: Plugin TUI messages
     Then the tab strip names "Messages (100)"
     When the user presses "Space" 1 times in the plugin browser
     Then the tab strip names "Messages (100+)"
-    When the user presses "Right Right End" in the plugin browser
+    When the user presses "Left Left Left End" in the plugin browser
     Then the plugin browser marks the row "✓ Disabled lib.  [project]"
     Then the list shows the range "87\u2013101 of 101   Changes applied. Reload now ^R"
 
@@ -268,7 +268,7 @@ Feature: Plugin TUI messages
     When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     Then the tab strip names "Messages (1)"
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Installed app.  [project]
@@ -278,7 +278,7 @@ Feature: Plugin TUI messages
     When the user presses "Escape" in the plugin browser
     When the user reloads the closed browser's terminal
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the tab strip names "Messages"
     Then the plugin browser shows these rows:
       """
@@ -295,7 +295,7 @@ Feature: Plugin TUI messages
     Given the user has run "/claude:plugin install app@tools --scope project"
     Given the user has run "/claude:plugin install lib@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Space Down Space Right Right" in the plugin browser
+    When the user presses "Right Space Down Space Left Left Left" in the plugin browser
     Then the plugin browser shows these controls:
       """
       Scope ^S: (x) All  ( ) Project  ( ) User   Clear messages ^L
@@ -334,7 +334,7 @@ Feature: Plugin TUI messages
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter Enter" in the plugin browser
-    When the user presses "Escape Right Right Right Ctrl+L" in the plugin browser
+    When the user presses "Escape Left Left Ctrl+L" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Clear all messages?
@@ -350,7 +350,7 @@ Feature: Plugin TUI messages
       No messages. Operation results appear here.
       Changes applied. Reload now ^R
       """
-    When the user presses "Left Left" in the plugin browser
+    When the user presses "Right Right Right" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ● app (installed)  @tools  [project]
@@ -474,7 +474,7 @@ Feature: Plugin TUI messages
       | one  | github      | one        | false  |
     Given the marketplace "gits" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter Down Down Enter Escape Right Enter Enter Enter Enter" in the plugin browser
+    When the user presses "Right Right Enter Down Down Enter Escape Left Left Left Left Enter Enter Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -606,7 +606,7 @@ Feature: Plugin TUI messages
       Changes applied. Reload now ^R
       """
     When the user resizes pi's terminal to 100 columns and 32 rows
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -718,7 +718,7 @@ Feature: Plugin TUI messages
       ✓ ⚠ Content left out: lint, web, app and 1 more. Updated 5 plugins.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ ⚠ Content left out: lint, web, app and 1 more. Updated 5 plugins.  [project] [user]

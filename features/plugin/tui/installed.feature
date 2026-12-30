@@ -496,7 +496,7 @@ Feature: Plugin TUI installed
       ✓ Disabled app in Local.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Right Right Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -530,7 +530,7 @@ Feature: Plugin TUI installed
       | lib@tools | 1.0.0   | true    |
       | top@tools | 1.0.0   | true    |
     When the user presses "Down Space" in the plugin browser
-    When the user presses "Right Right Down Enter" in the plugin browser
+    When the user presses "Left Left Left Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message

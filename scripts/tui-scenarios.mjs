@@ -1079,7 +1079,7 @@ const firstOnlyInPi = new Map([
   ],
   [
     "Updating the marketplaces of one scope leaves the other alone",
-    'the user presses "Escape Right Enter" in the plugin browser',
+    'the user presses "Escape Left Left Left Left Enter" in the plugin browser',
   ],
   ["A refreshed catalog renews the counts and the offers", "the plugin browser shows these boxes:"],
   // The pin has no other Pi, so nothing there settles the second failure.
