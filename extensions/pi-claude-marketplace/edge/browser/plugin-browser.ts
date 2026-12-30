@@ -6099,7 +6099,7 @@ export class PluginBrowser {
     return itemHint(current, arrows, !!this.scroller, this.items.length);
   }
   private scrollHint(wide: boolean): string {
-    if (this.sheet) {
+    if (this.sheet || (this.tab === "Pending" && this.items.length)) {
       return wide ? "↑ ↓ scroll · Home/End bounds" : "↑↓ scroll · Home/End";
     }
 
@@ -6139,7 +6139,8 @@ export class PluginBrowser {
     }
 
     // Only a list that does not fit has more than one page (TUI-S41).
-    if (this.scroller && (this.sheet ?? this.position.shown.length) && !this.editing) {
+    const entries = this.tab === "Pending" ? this.items : this.position.shown;
+    if (this.scroller && (this.sheet ?? entries.length) && !this.editing) {
       help.push(wide ? "PgUp/PgDn page" : "PgUp/Dn");
     }
 

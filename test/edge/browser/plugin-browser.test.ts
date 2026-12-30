@@ -328,6 +328,8 @@ test("Pending reads once and filters scrolled changes without touching marks or 
 
   // assert
   assert.match(top, /❯ Apply Project changes +↑\nInstall entry-0@tools \[project\]/u);
+  assert.match(top, /↑ ↓ scroll · Enter apply\nPgUp\/Dn · ←→ tabs · Esc close/u);
+  assert.match(next, /↑↓ scroll · Home\/End\nPgUp\/Dn · ←→ tabs · Esc close/u);
   assert.match(next, /Install entry-1@tools \[project\]/u);
   assert.doesNotMatch(next, /entry-0@/u);
   assert.equal(back, top);
