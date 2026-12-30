@@ -484,7 +484,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 - [x] 07-11-PLAN.md — Handle diagnostics, changed plans, partial results, Retry and activation.
 
 **Wave 7** *(after the previous wave)*
-- [ ] 07-12-PLAN.md — Audit scenario evidence and document Pending and Autoapply.
+- [x] 07-12-PLAN.md — Audit scenario evidence and document Pending and Autoapply.
 
 ### Phase 8: Import, Reset and Command Help
 
@@ -511,7 +511,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 20/20 | Complete | 2026-12-29 |
 | 6.1. Plugin Options in the Terminal | 5/5 | Complete | 2026-12-29 |
-| 7. Pending and Autoapply | 0/TBD | Not started | - |
+| 7. Pending and Autoapply | 12/12 | In verification | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 
 ## Earlier Phases

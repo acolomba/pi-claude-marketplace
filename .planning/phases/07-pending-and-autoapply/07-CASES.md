@@ -94,14 +94,17 @@ On Node v26.15.1 the paired route matched Browse, Installed and Marketplaces in 
 
 ## Combined verification
 
-The orchestrator owns the following runs on the merged tree. Every transition outside the recorded focused runs remains unverified until the matching matrix is available.
+All final checks used Node v26.15.1 and commit `72e6a17d9` with `TMPDIR=/var/tmp/pbt`. Paths below are relative to that directory. Each positive command exited 0. Expected negative runs exited 1 at the named observations.
 
-| Required result | Combined evidence |
+| Check | Evidence |
 | --- | --- |
-| Revision, Node, `npm run check:merge`, `npm run test:cucumber`, modules, TUI and the production run without planning files | Pending |
-| All shared scenarios, probe, audit and comparison self-tests, negative focus, control and missing-transition runs | Pending |
-| `node scripts/tui-compare.mjs --all` and the [folder inventory](../../../docs/interactive-tui-harness.md#repeat-the-full-comparison) with all restored siblings and themes | Pending |
-| Four fresh unfiltered reports, `--record-cases`, review of the candidate and both `--audit-cases` commands | Pending |
+| `npm run check:merge` and `npm run test:cucumber` | Full phase check passed. 593 direct records, 4,939 adapter and 379 builtin scenarios. See `pbt-07-full-Edpxot/{merge,check}`. The first run caught three obsolete Messages shortcuts in apply-after-promotion.feature. Commit 3d415b047 fixed the inputs. |
+| `npm run test:modules` and `npm run test:tui` | Both passed. Dark and light screenshot journeys also passed in a production copy without Git or planning files. Logs in `pbt-07-full-Edpxot/{modules,tui,standalone.log}`. |
+| Shared replay and controls | `node scripts/tui-scenarios.mjs` passed 357 tests. Reference probe 3, comparison self-tests 40, audit self-tests 6. The separate `--negative focus`, `control` and `missing-transition` runs rejected cell 7/3, cell 39/33 and 11 of 12 frames. See `pbt-07-full-Edpxot` including each named log. |
+| Complete matrix | Sharded the full inventory of `node scripts/tui-compare.mjs --all` by exact `--case` folder names. `pbt-07-matrix-iEzwSt` holds four input lists and logs plus expected.json. All 9,224 primary folders and 16 restored siblings matched, each exactly once, across 577 visual cases. The four matrix.json reports in pi-tui-compare-{OlMJJc,M69Jop,EcxTyl,Ou1ZWP} each passed 2,310 folders. All 108,564 transitions matched their planned counts. The 14 admission cases run separately. |
+| Unfiltered `features/plugin/tui` proof | `pbt-07-evidence-iglrG5` contains four message reports run with `--parallel 7 --import scripts/tui-case-proof.mjs`, faults on then off. All 589 adapter and 25 builtin examples failed at their own targeted assertions and passed cleanly. The profiles overlap. These cover 591 distinct cases. `--record-cases` reproduced the committed file byte for byte. Both `--audit-cases` checks passed, with the report directory and without it. |
+
+The first unfiltered proof found stale assertion line numbers in the selected-run ledger. Every other field matched. Commit 72e6a17d9 updated 271 picker and eight operation locations after their definitions moved by 19 and 16 lines respectively. All checks above ran again on that commit. Pi shows the controlling layer on disables. The paired expectation uses the scoped fixture. Pi assertions check real state and effects. The standalone pin remains unchanged.
 
 ## Changed examples
 
