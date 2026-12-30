@@ -78,12 +78,10 @@ Feature: Plugin command source
       | kind  | name      |
       | skill | demo-scan |
 
-  Scenario: An unchanged command shows the previous approval
+  Scenario: An unchanged producer runs again without a second prompt
     When the user runs "/claude:plugin install demo@fixtures --scope project" in pi's terminal
     Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
     When the user accepts the plugin command
     Then the plugin producer ran once for "demo"
     When the user types "/claude:plugin update demo@fixtures --scope project" in pi's terminal and presses "Enter"
-    Then pi remembers the approved plugin command
-    When the user declines the plugin command
-    Then the plugin producer ran once for "demo"
+    Then the plugin producer runs a second time without a prompt

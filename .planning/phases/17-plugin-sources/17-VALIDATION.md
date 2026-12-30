@@ -74,7 +74,7 @@ The runner and harness already exist. Create the following cases at the start of
 
 ## Manual-Only Verifications
 
-All phase behaviors have automated verification. Use the actual terminal harness for consent and local stand-ins for every external service. A supplied digest, UI mode or existing grant cannot authenticate a caller. Require a fresh human answer on any direct TUI invocation whose authorship is ambiguous.
+All phase behaviors have automated verification. Use the actual terminal harness for consent and local stand-ins for every external service. A supplied digest, UI mode or existing grant cannot authenticate a caller. Only an eligible individual terminal install or update may reuse an exact saved producer authorization. Verify a fresh answer for each helper and each changed command.
 
 ## Validation Sign-Off
 

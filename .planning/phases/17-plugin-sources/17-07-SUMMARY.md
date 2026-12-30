@@ -30,7 +30,7 @@ key-files:
     - extensions/pi-claude-marketplace/edge/register.ts
     - extensions/pi-claude-marketplace/edge/handlers/plugin/update.ts
 key-decisions:
-  - "D-CPL17-03 requires fresh confirmation when Pi cannot verify the sender."
+  - "D-CPL17-03 allows an individual terminal request to reuse an exact producer approval. Helpers always ask."
   - "An explicit update refreshes the candidate. Reinstall and apply read an existing matching snapshot."
 requirements-completed: [PSRK-01, PSRK-02, PSRK-03]
 coverage:

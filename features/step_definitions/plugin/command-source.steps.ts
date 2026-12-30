@@ -130,15 +130,18 @@ Then(
   },
 );
 
-Then("pi remembers the approved plugin command", async function (this: ScenarioWorld) {
-  const tui = this.requireTuiSession();
-  await tui.waitForText("You approved this command before.", WAIT_MS);
-  const lines = tui.screenLines().map((line) => line.trim());
-  const start = lines.indexOf("Run this command for demo@fixtures?");
-  assert.deepStrictEqual(lines.slice(start, start + 4), [
-    "Run this command for demo@fixtures?",
-    "node $PRODUCER demo",
-    "You approved this command before.",
-    "It runs with your permissions and can access files and the network.",
-  ]);
-});
+Then(
+  "the plugin producer runs a second time without a prompt",
+  async function (this: ScenarioWorld) {
+    const tui = this.requireTuiSession();
+    await tui.waitForScreen(
+      (lines) => lines.some((line) => /up.to.date|Run this command for demo@fixtures/iu.test(line)),
+      WAIT_MS,
+      "the result of updating the approved plugin",
+    );
+    assert.ok(
+      !tui.screenLines().some((line) => line.includes("Run this command for demo@fixtures?")),
+    );
+    assert.strictEqual(await readFile(marker(this), "utf8"), "demo\ndemo\n");
+  },
+);

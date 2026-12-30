@@ -27,7 +27,7 @@ key-files:
     - extensions/pi-claude-marketplace/edge/handlers/plugin/install.ts
     - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-ledger.ts
 key-decisions:
-  - "D-CPL17-03 requires fresh confirmation when Pi cannot verify the sender."
+  - "D-CPL17-03 allows an individual terminal request to reuse an exact producer approval. Helpers always ask."
   - "D-CPL17-02 requires strict false and separate consent for each header helper."
 requirements-completed: [PSRK-02, PSRK-03]
 coverage:
@@ -83,7 +83,7 @@ status: complete
 ## Accomplishments
 
 - The bounded process runner closes stdin, enforces deadlines and discards unsafe output. A producer returns a single absolute directory. The copier checks links and rejects cycles, escapes, special files and empty sources.
-- Only an exact producer match in a private user record triggers the prior-approval message. Pi cannot identify the author of a slash invocation, so the user must confirm each execution. Helpers have no saved approval. They require strict false, a validated destination and a fresh answer.
+- On review the maintainer chose to reuse a matching producer approval. Only a direct individual install or update with a terminal UI can use it. The catalog entry is rechecked even when the prompt is skipped. A helper requires strict false, a validated destination and a fresh answer.
 - The registered terminal command passes confirmation only to its parsed target. Browser, background, model and noninteractive paths receive no such authority. The install ledger shares a prepared copy across preview and installation.
 
 ## Verification

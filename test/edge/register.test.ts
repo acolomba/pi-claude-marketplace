@@ -4175,7 +4175,7 @@ test("only a direct terminal install can ask to run the source", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "source-consent");
   const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
-  const command = 'touch started && echo "$HOME/missing"';
+  const command = `echo run >> "${cwd}/runs" && echo "$HOME/missing"`;
   const { manifestPath } = marketplaceRecordIn(cwd, "local");
   await mkdir(path.dirname(manifestPath), { recursive: true });
   await writeFile(
@@ -4220,16 +4220,14 @@ test("only a direct terminal install can ask to run the source", async (t) => {
   // assert
   const title = "Run this command for hello@local?";
   const warning = "It runs with your permissions and can access files and the network.";
-  assert.deepStrictEqual(prompts, [
-    [title, command + "\n" + warning],
-    [title, command + "\nYou approved this command before.\n" + warning],
-  ]);
+  assert.deepStrictEqual(prompts, [[title, command + "\n" + warning]]);
+  assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
   assert.strictEqual(notices.length, 4);
   assert.strictEqual(notices.join("").includes(command), false);
   verifyRegistrar();
 });
 
-test("only a named terminal update offers the command again after installation", async (t) => {
+test("only a named terminal update reuses the producer approval", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "update-source");
   const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
@@ -4273,10 +4271,7 @@ test("only a named terminal update offers the command again after installation",
 
   // assert
   const warning = "It runs with your permissions and can access files and the network.";
-  assert.deepStrictEqual(prompts, [
-    command + "\n" + warning,
-    command + "\nYou approved this command before.\n" + warning,
-  ]);
+  assert.deepStrictEqual(prompts, [command + "\n" + warning]);
   assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
   verifyRegistrar();
 });

@@ -99,24 +99,16 @@ function shellRequest(
     marketplace: marketplace.name,
     marketplaceIdentity: optionOwnerOf(entry.name, marketplace).key,
     plugin: entry.name,
-    ...(confirm !== undefined && {
-      confirmSource: {
-        ...confirm,
-        confirm: async (title: string, message: string) => {
-          if (!(await confirm.confirm(title, message))) {
-            return false;
-          }
-
-          const catalog = await loadMarketplaceManifest(marketplace.manifestPath);
-          const current = lookupDeclaredPlugin(catalog, entry.name);
-          return (
-            catalog.name === marketplace.name &&
-            current.kind === "declared" &&
-            JSON.stringify(current.entry) === JSON.stringify(entry)
-          );
-        },
-      },
-    }),
+    ...(confirm !== undefined && { confirmSource: confirm }),
+    isCurrent: async () => {
+      const catalog = await loadMarketplaceManifest(marketplace.manifestPath);
+      const current = lookupDeclaredPlugin(catalog, entry.name);
+      return (
+        catalog.name === marketplace.name &&
+        current.kind === "declared" &&
+        JSON.stringify(current.entry) === JSON.stringify(entry)
+      );
+    },
   };
 }
 

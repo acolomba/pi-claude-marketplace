@@ -260,9 +260,9 @@ export function registerClaudePluginCommand(
       const selected = selectClaudePluginRoute(args, handlers, ctx);
       // Pi can present the same UI in RPC. Keep the browser's handler separate.
       const confirm = (title: string, message: string): Promise<boolean> =>
-        ctx.hasUI ? ctx.ui.confirm(title, message) : Promise.resolve(false);
+        ctx.ui.confirm(title, message);
       let route = selected;
-      if (mode === "tui") {
+      if (mode === "tui" && ctx.hasUI) {
         if (selected.commandId === "plugin install") {
           route = {
             ...selected,

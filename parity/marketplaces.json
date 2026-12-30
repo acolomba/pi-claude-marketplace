@@ -622,11 +622,11 @@
         "features/plugin/command-source.feature :: Declining a command leaves the plugin uninstalled",
         "features/plugin/command-source.feature :: A command submitted by an automated client cannot approve itself",
         "features/plugin/command-source.feature :: Changing an approved command asks again",
-        "features/plugin/command-source.feature :: An unchanged command shows the previous approval"
+        "features/plugin/command-source.feature :: An unchanged producer runs again without a second prompt"
       ],
       "limits": [
         {
-          "text": "Pi remembers an approval but asks again because it cannot tell who submitted the command. Only an individual install or update in the terminal can ask.",
+          "text": "Only an individual terminal install or update can run a producer. Pi reuses approval for the exact command, plugin, marketplace and scope root. It does not rerun the producer at startup.",
           "decision": "D-CPL17-03"
         }
       ]
@@ -659,11 +659,11 @@
         "features/plugin/command-source.feature :: Declining a command leaves the plugin uninstalled",
         "features/plugin/command-source.feature :: A command submitted by an automated client cannot approve itself",
         "features/plugin/command-source.feature :: Changing an approved command asks again",
-        "features/plugin/command-source.feature :: An unchanged command shows the previous approval"
+        "features/plugin/command-source.feature :: An unchanged producer runs again without a second prompt"
       ],
       "limits": [
         {
-          "text": "Pi remembers an approval but asks again because it cannot tell who submitted the command. Only an individual install or update in the terminal can ask.",
+          "text": "Only an individual terminal install or update can run a producer. Pi reuses approval for the exact command, plugin, marketplace and scope root. It does not rerun the producer at startup.",
           "decision": "D-CPL17-03"
         }
       ]

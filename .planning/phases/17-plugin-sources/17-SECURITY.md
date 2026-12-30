@@ -25,7 +25,7 @@ The ten plans share the supply chain check. The auditor checked each mitigation 
 | T-17-04 | archive-download | critical | archive-download checks every destination, filters headers, drops headers across origins and replaces transport errors. |
 | T-17-05 | archive-zip | critical | archive-download verifies the digest before archive-zip extracts. archive-writer checks the final link destinations. |
 | T-17-06 | archive reader | high | archive-download shares a deadline across redirects and the response. archive-zip and archive-writer enforce the byte, count and ratio budgets. |
-| T-17-07 | source-consent | critical | edge/register and source-consent restrict prompts to the individual terminal target. A helper requires strict false and a fresh answer. |
+| T-17-07 | source-consent | critical | edge/register and source-consent require a named terminal target and live UI before looking up producer consent. A matching producer grant can skip the prompt. The catalog is rechecked on both paths. A helper requires strict false and a fresh answer. |
 | T-17-08 | source-approvals | critical | source-approvals checks ownership, permissions and links. source-consent checks the canonical scope before and after the prompt. |
 | T-17-09 | source-command | high | source-command filters helper variables and bounds both output streams. source-consent masks the query string. |
 | T-17-10 | source-snapshot | critical | source-snapshot checks the staging and destination paths, promotes by rename and removes temporary files. The failed ZIP update scenario compares files. |

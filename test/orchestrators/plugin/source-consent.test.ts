@@ -33,6 +33,7 @@ async function install(t: TestContext) {
     scopeRoot: agentDir,
     cwd,
     marketplaceIdentity: "local/path",
+    isCurrent: () => Promise.resolve(true),
     command: 'touch started && echo "$HOME/plugin"',
     confirmSource,
   };
@@ -97,7 +98,7 @@ describe("materializeCommand", () => {
     });
   }
 
-  test("asks again when Pi cannot prove who sent the same request", async (t) => {
+  test("reuses an exact approval for a second direct request", async (t) => {
     // arrange
     const { request, tree, cwd, prompts } = await install(t);
     const next = path.join(cwd, "next");
@@ -108,10 +109,40 @@ describe("materializeCommand", () => {
     await materializeCommand(request, next);
 
     // assert
-    assert.deepStrictEqual(prompts[1], [
-      "Run this command for hello@local?",
-      'touch started && echo "$HOME/plugin"\nYou approved this command before.\nIt runs with your permissions and can access files and the network.',
-    ]);
+    assert.strictEqual(prompts.length, 1);
+    assert.strictEqual(await readFile(path.join(next, "SKILL.md"), "utf8"), "skill");
+  });
+
+  test("rechecks the catalog even when the producer is already approved", async (t) => {
+    // arrange
+    const { request, tree, cwd, prompts } = await install(t);
+    const next = path.join(cwd, "next");
+    await mkdir(next);
+    await materializeCommand(request, tree);
+    const stale = { ...request, isCurrent: () => Promise.resolve(false) };
+
+    // act
+    await assert.rejects(materializeCommand(stale, next), /needs your approval/u);
+
+    // assert
+    assert.strictEqual(prompts.length, 1);
+    assert.deepStrictEqual(await readdir(next), []);
+  });
+
+  test("a stored approval does not authorize an indirect request", async (t) => {
+    // arrange
+    const { request, tree, cwd, prompts } = await install(t);
+    const next = path.join(cwd, "next");
+    await mkdir(next);
+    await materializeCommand(request, tree);
+    const { confirmSource: _confirmSource, ...indirect } = request;
+
+    // act
+    await assert.rejects(materializeCommand(indirect, next), /needs your approval/u);
+
+    // assert
+    assert.strictEqual(prompts.length, 1);
+    assert.deepStrictEqual(await readdir(next), []);
   });
 });
 

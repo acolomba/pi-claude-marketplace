@@ -18,6 +18,7 @@ export interface ConfirmSource {
 
 export interface SourceRequest extends ProducerTarget {
   readonly confirmSource?: ConfirmSource;
+  readonly isCurrent: () => Promise<boolean>;
   readonly signal?: AbortSignal;
 }
 
@@ -62,17 +63,15 @@ async function approve(request: Producer | Helper): Promise<void> {
   if ("url" in bound) {
     const url = new URL(bound.url);
     details.push(url.origin + url.pathname + (url.search === "" ? "" : "?[redacted]"));
-  } else if (approval?.matches === true) {
-    // Pi does not identify the author of a slash command. Even a match needs a fresh answer.
-    details.push("You approved this command before.");
   }
 
   const title = `Run this command for ${plugin}@${marketplace}?`;
-  if (!(await confirm(title, [...details, WARNING].join("\n")))) {
+  if (!approval?.matches && !(await confirm(title, [...details, WARNING].join("\n")))) {
     throw new Error(REFUSAL);
   }
 
   if (
+    !(await bound.isCurrent()) ||
     eligible(request).confirm !== confirm ||
     JSON.stringify(bound) !== JSON.stringify(request) ||
     (await realpath(request.scopeRoot)) !== scopeRoot
@@ -80,7 +79,9 @@ async function approve(request: Producer | Helper): Promise<void> {
     throw new Error(REFUSAL);
   }
 
-  await approval?.remember();
+  if (approval !== undefined && !approval.matches) {
+    await approval.remember();
+  }
 }
 
 /** Copies an approved producer's output into the operation's own staging directory. */

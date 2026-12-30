@@ -214,8 +214,8 @@ describe("withSourceSnapshots", () => {
     });
   }
 
-  for (const answer of ["accept", "decline", "changed"]) {
-    test(`rechecks the command after the prompt for ${answer}`, async (t) => {
+  for (const answer of ["accept", "changed"]) {
+    test(`checks the current catalog entry for ${answer}`, async (t) => {
       // arrange
       const { locations, request } = await fixture(t);
       const source = { kind: "command", command: "render", timeout: 60 } as const;
@@ -224,7 +224,7 @@ describe("withSourceSnapshots", () => {
         plugin: "demo",
         scope: "project" as const,
         marketplace: "tools",
-        confirm: () => Promise.resolve(answer !== "decline"),
+        confirm: () => Promise.resolve(true),
       };
       await writeFile(
         request.marketplace.manifestPath,
@@ -242,8 +242,8 @@ describe("withSourceSnapshots", () => {
         () => prepareSnapshot({ ...request, entry, source }),
         {
           command: async (options, tree) => {
-            const accepted = await options.confirmSource?.confirm("Title", "Body");
-            assert.strictEqual(accepted, answer === "accept");
+            assert.strictEqual(options.confirmSource, confirm);
+            assert.strictEqual(await options.isCurrent(), answer === "accept");
             return tree;
           },
         },
