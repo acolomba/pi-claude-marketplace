@@ -524,7 +524,7 @@ Plans:
 - [x] 08-09-PLAN.md — Keep Reload and tab routes working beside Reset.
 
 **Wave 7** *(after the previous wave)*
-- [ ] 08-10-PLAN.md — Open contextual Help and the current command reference.
+- [x] 08-10-PLAN.md — Open contextual Help and the current command reference.
 
 **Wave 8** *(after the previous wave)*
 - [ ] 08-11-PLAN.md — Verify every command, contextual shortcut and return path.

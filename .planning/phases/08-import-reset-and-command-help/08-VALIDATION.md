@@ -67,3 +67,7 @@ At `3322467cb` with Node v26.15.1, `npm run check:merge` exited 0. Three runs hi
 ## Wave 6 on 2026-12-30
 
 At `41186a6cc` with Node v26.15.1, `npm run check:merge` exited 0. Import, Reset and affected Settings routes passed 140 adapter and five builtin scenarios, with 408 shared prototype checks. Logs are in `/var/tmp/pbt/review-08-w6-NIAnsp`.
+
+## Wave 7 on 2026-12-30
+
+At `3e2a30f1c` with Node v26.15.1, `npm run check:merge` exited 0. Help passed 37 adapter scenarios and 31 prototype checks. The builtin profile selected no examples. Logs are in `/var/tmp/pbt/review-08-w7-fOMJNK`.
