@@ -51,7 +51,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · Enter details · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser marks the row "Install"
@@ -98,14 +98,14 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Space" in the plugin browser
     Then the plugin browser marks the row "[x] ⊖ formatter (partially-available)  @tools  [project]"
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Down Down" in the plugin browser
     When the user presses "Space" in the plugin browser, which changes nothing
@@ -113,7 +113,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right Enter End" in the plugin browser
     Then the plugin browser shows these rows:
@@ -198,13 +198,13 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "Escape Ctrl+F Down Space Escape" in the plugin browser
     Then the plugin browser shows these hints:
       """
       i install 2 (2 hidden) · Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Ctrl+F Down Space Escape Right Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -256,7 +256,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       i install 1 (1 hidden) · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "i" in the plugin browser
     Then the plugin browser shows these rows:
@@ -278,7 +278,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       i install 1 (1 hidden) · Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -299,7 +299,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right Down Enter Enter" in the plugin browser
     Then the plugin browser shows these boxes:
@@ -309,7 +309,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      Esc back
+      Esc back · ? help
       """
     When the user presses "i" in the plugin browser
     Then the plugin browser shows these rows:
@@ -354,7 +354,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -372,7 +372,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Ctrl+F Down Down Space Escape" in the plugin browser
     Then the plugin browser shows these boxes:
@@ -414,7 +414,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · i install 2 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user runs "/claude:plugin marketplace remove extras --scope project"
     Then the result lists these marketplaces:
@@ -430,7 +430,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · i install 1 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user runs "/claude:plugin marketplace add {home}/marketplaces/extras --scope project"
     Then the result lists these marketplaces:
@@ -463,7 +463,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 3 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right Down Enter Enter Enter Enter" in the plugin browser
     When the user presses "Home Left End Enter" in the plugin browser
@@ -493,7 +493,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "i Home Left End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -505,7 +505,7 @@ Feature: Plugin TUI selection
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
-      ← → tabs · Esc close
+      ← → tabs · Esc close · ? help
       """
     When the user presses "Right Right Down Enter Enter" in the plugin browser
     Then the plugin browser shows these boxes:

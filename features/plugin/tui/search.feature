@@ -240,7 +240,7 @@ Feature: Plugin TUI search
     Then the plugin browser shows these hints:
       """
       ↑ ↓ navigate · Space select · Enter details · type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "Up" in the plugin browser
     Then the search field shows "app|"
@@ -330,7 +330,7 @@ Feature: Plugin TUI search
     Then the plugin browser shows these hints:
       """
       type to search
-      ← → tabs · Esc clear search
+      ← → tabs · Esc clear search · ? help
       """
     When the user presses "Enter" in the plugin browser, which changes nothing
     When the user presses "Space" in the plugin browser, which changes nothing
@@ -483,6 +483,8 @@ Feature: Plugin TUI search
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Shift+Tab" in the plugin browser
     Then the plugin browser shows these rows:
@@ -575,7 +577,10 @@ Feature: Plugin TUI search
     Then the search field shows "a? i1|"
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin browser marks the row "○ app (available)  @tools  [project]"
-    When the user types "?" in the plugin browser, which changes nothing
+    When the user types "?" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "○ app (available)  @tools  [project]"
     Then the search field keeps "Search plugins…"
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
