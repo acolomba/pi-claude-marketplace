@@ -374,6 +374,16 @@ Then("the plugin browser shows these rows:", function (this: ScenarioWorld, expe
   );
 });
 
+Then(
+  "the plugin browser describes {string} with flags {string}",
+  function (this: ScenarioWorld, usage: string, flags: string) {
+    const [title, command, ...lines] = currentPickerScreen(this.requireTuiSession());
+    assert.deepStrictEqual([title, command], ["‹ Command help", usage]);
+    const headings = lines.filter((line) => line.startsWith("--"));
+    assert.equal(headings.join(" ") || "none", flags);
+  },
+);
+
 Then("the result identifies the browse invocation", function (this: ScenarioWorld) {
   browseInvocation(this);
 });

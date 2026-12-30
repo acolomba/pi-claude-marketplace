@@ -5,6 +5,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
   emptyHints,
+  pageHints,
   installHint,
   pluginHints,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/footer-hints.ts";
@@ -160,4 +161,19 @@ describe("pluginHints", () => {
       });
     }
   }
+});
+
+describe("pageHints", () => {
+  test("keeps the Help shortcut after the page keys only when it works", () => {
+    // arrange
+    const keys = ["←→ tabs", "Esc close"];
+
+    // act
+    const list = pageHints(keys, true);
+    const field = pageHints(keys, false);
+
+    // assert
+    assert.equal(list, "←→ tabs · Esc close · ? help");
+    assert.equal(field, "←→ tabs · Esc close");
+  });
 });

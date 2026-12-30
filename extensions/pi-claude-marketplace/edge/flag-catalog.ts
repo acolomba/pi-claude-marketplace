@@ -80,6 +80,23 @@ export type CatalogVerb =
   | "marketplace autoupdate"
   | "marketplace noautoupdate";
 
+/**
+ * Verbs that accept no flag at all, not even the global `--scope`. `bootstrap`,
+ * `browse`, `reload` (RELOADCMD-D1), and `marketplace help` reject every
+ * argument; `help` takes one topic name and rejects every flag. `configure` has
+ * no scope to choose, because there is one set of values (D-PO1-07). Suggesting
+ * `--scope` for any of them would offer a token its handler answers with a
+ * usage error.
+ */
+export const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
+  "bootstrap",
+  "browse",
+  "reload",
+  "help",
+  "configure",
+  "marketplace help",
+]);
+
 // The write-target flag, shared by install/update/uninstall/reinstall/enable/
 // disable. It selects the PHYSICAL config file within a scope: the local
 // config `claude-plugins.local.json` instead of the base config
@@ -258,7 +275,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   // the global `--scope`: `browse` and `marketplace help` reject any argument,
   // and `help` reads whatever follows as a topic name. `reload` rejects every
   // argument too (RELOADCMD-D1). They are catalog members so the drift guard
-  // sees them; `NO_FLAG_VERBS` in completions/provider.ts is what keeps
+  // sees them; `NO_FLAG_VERBS` is what keeps
   // `--scope` off their suggestions.
   browse: [],
   reload: [],
@@ -345,7 +362,7 @@ export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
  * after the global `--scope` base entry. Every entry carries a description
  * because `FlagEntry` requires one, so no presence test is needed here.
  */
-export function completionFlagEntries(verb: CatalogVerb): { name: string; description?: string }[] {
+export function completionFlagEntries(verb: CatalogVerb): { name: string; description: string }[] {
   return CATALOG[verb]
     .filter((f) => f.complete)
     .map((f) => ({ name: f.name, description: f.description }));

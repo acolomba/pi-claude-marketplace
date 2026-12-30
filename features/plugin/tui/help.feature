@@ -1,0 +1,103 @@
+Feature: Plugin TUI help
+
+  Help lists browser keys and plugin states. Opening a command shows what it does without running it.
+
+  Background:
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+
+  Scenario: Help opens from Settings and returns to Help
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      Autoapply
+      Effective: Off · default
+      Import
+      Add marketplaces and plugins from Claude Code
+      Reset
+      Preview a rebuild from the existing configuration
+      Reload now
+      Reload Pi even when no plugin changes are pending
+      ❯ Help
+      Keys, plugin states and the command reference
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "Help"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Help opens a reference from the current page
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser marks the row "[x] ○ app (available)  @tools  [project]"
+    When the user types "?" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Command help
+      /claude:plugin browse
+      Open the plugin browser with /claude:plugin or /claude:plugin browse.
+      Takes no scope.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "browse"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "[x] ○ app (available)  @tools  [project]"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario Outline: Help describes every plugin and marketplace command
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the files of the project scope are remembered
+    When the files of the user scope are remembered
+    When the user types "?" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user presses "Down" <moves> times in the plugin browser
+    Then the plugin browser marks the row "<command>"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser describes "/claude:plugin <usage>" with flags "<flags>"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "<command>"
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the files of the project scope are unchanged
+    Then the files of the user scope are unchanged
+
+    Examples:
+      | moves | command                   | usage                                                    | flags                                                                                  |
+      | 0     | bootstrap                 | bootstrap                                                | none                                                                                   |
+      | 1     | browse                    | browse                                                   | none                                                                                   |
+      | 2     | list                      | list [<marketplace>]                                     | --installed --available --unavailable --partial --remote --scope user\|project         |
+      | 3     | info                      | info <plugin>@<marketplace>                              | --fetch --scope user\|project                                                          |
+      | 4     | search                    | search <term>...                                         | --installed --available --unavailable --partial --remote --limit <n> --scope user\|project |
+      | 5     | install                   | install <plugin>@<marketplace>                           | --map-model --partial --local --config KEY=VALUE --scope user\|project                 |
+      | 6     | update                    | update [<plugin>@<marketplace> \| @<marketplace>]        | --map-model --partial --local --scope user\|project                                    |
+      | 7     | fetch                     | fetch [<plugin>@<marketplace> \| @<marketplace>]         | --scope user\|project                                                                  |
+      | 8     | reinstall                 | reinstall [<plugin>@<marketplace> \| @<marketplace>]     | --keep-data --local --scope user\|project                                              |
+      | 9     | enable                    | enable <plugin>@<marketplace>                            | --local --scope user\|project                                                          |
+      | 10    | disable                   | disable <plugin>@<marketplace>                           | --local --scope user\|project                                                          |
+      | 11    | uninstall                 | uninstall <plugin>@<marketplace>                         | --keep-data --prune --local --scope user\|project                                      |
+      | 12    | prune                     | prune                                                    | --dry-run --scope user\|project                                                        |
+      | 13    | pending                   | pending                                                  | --scope user\|project                                                                  |
+      | 14    | apply                     | apply                                                    | --scope user\|project                                                                  |
+      | 15    | reset                     | reset                                                    | --keep-data --scope user\|project                                                      |
+      | 16    | autoapply                 | autoapply [on\|off\|inherit]                             | --local --scope user\|project                                                          |
+      | 17    | import                    | import                                                   | --scope user\|project                                                                  |
+      | 18    | reload                    | reload                                                   | none                                                                                   |
+      | 19    | marketplace add           | marketplace add <source>                                 | --local --scope user\|project                                                          |
+      | 20    | marketplace remove        | marketplace remove <name>                                | --local --scope user\|project                                                          |
+      | 21    | marketplace info          | marketplace info <name>                                  | --scope user\|project                                                                  |
+      | 22    | marketplace list          | marketplace list                                         | --scope user\|project                                                                  |
+      | 23    | marketplace update        | marketplace update [<name>]                              | --scope user\|project                                                                  |
+      | 24    | marketplace autoupdate    | marketplace autoupdate [<name>]                          | --local --scope user\|project                                                          |
+      | 25    | marketplace noautoupdate  | marketplace noautoupdate [<name>]                        | --local --scope user\|project                                                          |
+      | 26    | configure                 | configure [<plugin>@<marketplace> [KEY=VALUE ...]]       | none                                                                                   |
+      | 27    | help                      | help [marketplace\|search]                               | none                                                                                   |
+      | 28    | marketplace help          | marketplace help                                         | none                                                                                   |
