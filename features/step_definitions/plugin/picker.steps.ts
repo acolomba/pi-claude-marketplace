@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 
@@ -144,10 +144,29 @@ Given(
   },
 );
 
+Given(
+  "a retained workflow in the project scope has one displaced envelope",
+  async function (this: ScenarioWorld) {
+    const root = path.join(
+      this.scopeRoot("project"),
+      "pi-claude-marketplace/workflows-staging/retained",
+    );
+    await mkdir(path.join(root, ".previous"), { recursive: true });
+    await writeFile(path.join(root, ".previous", "job.json"), "{}");
+    await utimes(root, 0, 0);
+  },
+);
+
 When(
   "the {word} file {string} becomes unreadable",
   async function (this: PickerWorld, scope: string, file: string) {
-    assert.ok(["claude-plugins.json", "claude-plugins.local.json"].includes(file));
+    assert.ok(
+      [
+        "claude-plugins.json",
+        "claude-plugins.local.json",
+        "pi-claude-marketplace/state.json",
+      ].includes(file),
+    );
     const target = path.join(this.scopeRoot(scope), file);
     const previous = existsSync(target) ? await readFile(target) : undefined;
     this.repair = () => (previous ? writeFile(target, previous) : rm(target));

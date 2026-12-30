@@ -477,7 +477,7 @@ function installDependencies({ plugins, installations }, record, offer, offered)
 }
 
 const pendingScenario =
-  /^Pending (?:ignores Browse|is empty|rows never)|^Apply runs only the displayed/u;
+  /^Pending (?:ignores Browse|is empty|rows never|scrolls a complete)|^Apply runs only the displayed/u;
 
 function readAutoapply(fixture, step, title) {
   const config = /^a config in scope (user|project) and layer (base|local), with this text:$/.exec(
@@ -2075,6 +2075,15 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Pending explains a blocked plan without Apply for a held move",
+  "Pending explains a blocked plan without Apply for a missing base file",
+  "Pending explains a blocked plan without Apply for an invalid layer",
+  "Pending explains a blocked plan without Apply for an unreadable record",
+  "Pending explains a blocked plan without Apply for a retained workflow",
+  "Pending keeps diagnostics beside actionable work in Project",
+  "Pending keeps diagnostics beside actionable work in User",
+  "Pending includes marketplace changes without plugin rows for an addition",
+  "Pending includes marketplace changes without plugin rows for a removal",
   "An Autoapply edit waits until the next load",
   "Autoapply preserves the files after a refusal for a malformed sibling",
   "Autoapply preserves the files after a refusal for a locked target",
