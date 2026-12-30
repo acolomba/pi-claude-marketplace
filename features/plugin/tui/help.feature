@@ -125,3 +125,90 @@ Feature: Plugin TUI help
       """
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Help keeps the same command after rewrap
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user types "?" in the plugin browser
+    When the user presses "Enter" in the plugin browser, which changes nothing
+    When the user types "?" in the plugin browser, which changes nothing
+    When the user turns the wheel up over the plugin browser, which changes nothing
+    When the user turns the wheel down over the plugin browser
+    When the user presses "PgDn PgUp Home" in the plugin browser
+    When the user drags the scrollbar thumb to the end
+    When the user clicks "marketplace update" in the plugin browser
+    Then the plugin browser marks the row "marketplace update"
+    When the user presses the pointer on "marketplace update"
+    When the user releases the pointer on "marketplace list"
+    Then the plugin browser marks the row "marketplace update"
+    When the user presses the pointer on "marketplace update"
+    When the user resizes pi's terminal to 80 columns and 24 rows
+    When the user releases the pointer on "marketplace update"
+    Then the plugin browser marks the row "marketplace update"
+    When the user clicks "marketplace update" in the plugin browser
+    Then the plugin browser describes "/claude:plugin marketplace update [<name>]" with flags "--scope user|project"
+    When the user types "?" in the plugin browser, which changes nothing
+    When the user resizes pi's terminal to 59 columns and 20 rows
+    Then the browser shows the resize message for 59 columns and 20 rows
+    When the terminal sends enter and up to the hidden form
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "marketplace update"
+    When the user presses "Up Enter" in the plugin browser
+    Then the plugin browser describes "/claude:plugin marketplace list" with flags "--scope user|project"
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "marketplace list"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "○ app  @tools  [project]"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario Outline: Help returns to the original action
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "<keys>" in the plugin browser
+    Then the plugin browser marks the row "<action>"
+    When the user types "?" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser describes "/claude:plugin browse" with flags "none"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "browse"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "<action>"
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+    Examples:
+      | keys                    | action             |
+      | Enter                   | Install            |
+      | Ctrl+F                  | [ ] Installed      |
+      | Right Right             | tools [project]    |
+      | Right Right Enter       | Browse plugins (1) |
+      | Right Right Enter Enter | ○ app (available)  [project] |
+      | Left Down               | Import             |
+      | Left Down Enter Down    | Project            |
+      | Left Down Down Enter    | All                |
+
+  Scenario Outline: Help restores an empty tab
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "<keys>" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      <empty>
+      """
+    When the user types "?" in the plugin browser
+    Then the plugin browser marks the row "bootstrap"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      <empty>
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+    Examples:
+      | keys              | empty                                                |
+      | Right             | No plugins installed. Install one from Browse.        |
+      | Right Right Right | No pending changes. Configuration edits appear here. |
+      | Left Left         | No messages. Operation results appear here.          |

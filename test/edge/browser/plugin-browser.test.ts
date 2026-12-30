@@ -20721,3 +20721,93 @@ test("Help in Settings opens a read-only reference by pointer and returns to Hel
   assert.equal(back, settings);
   assert.deepStrictEqual(view.calls, []);
 });
+
+for (const { title, keys, expected } of [
+  { title: "a message", keys: [...toMessage, down], expected: /❯ Dismiss message/u },
+  { title: "clearing messages", keys: toClearing, expected: /❯ Cancel/u },
+  { title: "uninstalling", keys: toRemoval, expected: /❯ Cancel/u },
+  {
+    title: "Autoapply",
+    keys: [left, enter, down, right],
+    expected: /Project +Inherit +❯ Inherit/u,
+  },
+  { title: "Installed", keys: [right], expected: /❯ ● held/u },
+]) {
+  test(`Help restores the focused control on ${title} without running it`, async () => {
+    // arrange
+    const view = await openRoute(keys);
+    const before = view.screen();
+    const calls = [...view.calls];
+
+    // act
+    const reference = await view.press("?", end, enter);
+    const restored = await view.press(escape, escape);
+
+    // assert
+    assert.match(before, expected);
+    assert.match(reference, /‹ Command help\n\/claude:plugin marketplace help/u);
+    assert.equal(restored, before);
+    assert.deepStrictEqual(view.calls, calls);
+  });
+}
+
+test("Help restores an unavailable offer with its filter still selected", async () => {
+  // arrange
+  const view = setup([market([plugin({ status: "unavailable" })])]);
+  const before = await view.press(filtersKey, down, down, " ", escape);
+
+  // act
+  const help = await view.press("?");
+  const after = await view.press(escape);
+
+  // assert
+  assert.match(before, /❯ ⊘ fmt/u);
+  assert.match(help, /‹ Help/u);
+  assert.equal(after, before);
+  assert.deepStrictEqual(view.calls, []);
+});
+
+test("Help ignores the release of a press on a command after a resize", async () => {
+  // arrange
+  const view = setup();
+  await view.press("?", end, up, up, up, up);
+  const cell = cellOf(view, "marketplace autoupdate");
+  point(view, "press", cell);
+
+  // act
+  view.terminal.columns = 60;
+  view.terminal.rows = 20;
+  const resized = view.screen();
+  point(view, "release", cell);
+  point(view, "click", cell);
+  const after = view.screen();
+
+  // assert
+  assert.match(resized, /❯ marketplace autoupdate/u);
+  assert.equal(after, resized);
+  assert.deepStrictEqual(view.calls, []);
+});
+
+test("Help waits for Pending and restores Apply without approving it", async () => {
+  // arrange
+  const read = delayedCommand<Awaited<ReturnType<PluginBrowserOptions["readPending"]>>>();
+  const view = setup(undefined, { readPending: () => read.promise });
+  const loading = await view.press(right, right, right);
+
+  // act
+  const waiting = view.key("?");
+  read.resolve([pending("project")]);
+  await setImmediate();
+  const ready = view.screen();
+  const help = view.key("?");
+  const restored = view.key(escape);
+
+  // assert
+  assert.doesNotMatch(loading, /\? help/u);
+  assert.equal(waiting, loading);
+  assert.match(ready, /❯ Apply Project changes/u);
+  assert.match(ready, /\? help/u);
+  assert.match(help, /‹ Help/u);
+  assert.equal(restored, ready);
+  assert.deepStrictEqual(view.calls, []);
+});
