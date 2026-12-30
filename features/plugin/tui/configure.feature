@@ -356,7 +356,13 @@ Feature: Plugin TUI configure
     When the user presses "Ctrl+U Ctrl+Y Enter" in the plugin options
     Then the plugin options return to the browser
     Then the browser reports "✓ Configured app." and "❯ Configure options" with reload
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Configured app.  [user]
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -366,7 +372,7 @@ Feature: Plugin TUI configure
       Dismiss message
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Left Left" in the plugin browser
+    When the user presses "Escape Right Right Right" in the plugin browser
     When the user types "a" in the plugin browser
     When the user presses "Ctrl+Y" in the search field
     Then the search field shows "a|"

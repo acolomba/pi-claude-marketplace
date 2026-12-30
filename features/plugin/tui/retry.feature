@@ -17,7 +17,7 @@ Feature: Plugin TUI retry
     Then the browser reports "❯ Enable autoupdate (2)" and "Scope: (x) All" without reload
     When the user presses "Enter" in the plugin browser
     Then the browser reports "Enable autoupdate failed in Project scope" and "Not started: User scope." without reload
-    When the user presses "Escape Escape Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Retry checks all declarations in both scopes." and "❯ Retry" without reload
     When the user presses "Enter" in the plugin browser
     Then the tab strip names "Messages (2)"
@@ -29,7 +29,7 @@ Feature: Plugin TUI retry
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the browser reports "Retry checks all declarations in User scope." and "❯ Retry" without reload
     When the user presses "Enter" in the plugin browser
     Then the browser reports "❯ ✓ Enabled autoupdate in User scope.  [user]" and "/claude:plugin marketplace autoupdate --scope user" without reload
@@ -61,7 +61,7 @@ Feature: Plugin TUI retry
       Info
       ⊘ Fetch failed for ghp: source missing. See Messages.
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -128,7 +128,7 @@ Feature: Plugin TUI retry
       Remove marketplace
       ⊘ Fetch failed for gits: source missing. See Messages.
       """
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -187,7 +187,7 @@ Feature: Plugin TUI retry
       ⊘ Install failed for ghp: source missing. See Messages.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -258,7 +258,7 @@ Feature: Plugin TUI retry
       Info
       ⊘ Install failed for app: lock held. See Messages.
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -322,7 +322,7 @@ Feature: Plugin TUI retry
       ✓ Disabled app.
       1\u20131 of 1   Changes applied. Reload now ^R
       """
-    When the user presses "Right Right Down Enter" in the plugin browser
+    When the user presses "Left Left Left Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -337,7 +337,7 @@ Feature: Plugin TUI retry
       Changes applied. Reload now ^R
       """
     When another process holds the state lock of the project scope
-    When the user presses "Escape Left Left Space Right Right Enter" in the plugin browser
+    When the user presses "Escape Right Right Right Space Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -397,7 +397,7 @@ Feature: Plugin TUI retry
       Info
       ⊘ Uninstall failed for app: lock held. See Messages.
       """
-    When the user presses "Escape Right Right Enter Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -484,7 +484,7 @@ Feature: Plugin TUI retry
       """
     When the other process releases the state lock of the project scope
     When the user has run "/claude:plugin uninstall other@tools --scope project"
-    When the user presses "Escape Right Right" in the plugin browser
+    When the user presses "Escape Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ⊘ Uninstall failed for app: lock held.  [project]
@@ -538,7 +538,7 @@ Feature: Plugin TUI retry
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
     Then the plugin browser waits until it says "⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages."
     When the git host stops holding the response body for the plugin "two"
-    When the user presses "Escape Right Enter Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Fetched 2 plugins of gits.  [project]
@@ -592,7 +592,7 @@ Feature: Plugin TUI retry
     Then the terminal has exposed no source credentials
     When the user presses "Down Enter" in the plugin browser
     Then the terminal has exposed no source credentials
-    When the user presses "Escape Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Open plugin
@@ -649,7 +649,7 @@ Feature: Plugin TUI retry
       ⊘ Disable failed for lib: lock held. See Messages.
       1\u20131 of 1
       """
-    When the user presses "Enter End Up Enter End Enter Right Enter Escape Right Right Down Enter" in the plugin browser
+    When the user presses "Enter End Up Enter End Enter Right Enter Escape Left Left Left Down Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Open plugin
@@ -688,7 +688,7 @@ Feature: Plugin TUI retry
     When the user presses "Right Right Enter Down Down" in the plugin browser
     When the installation record of the project scope is rewritten as release "0.23.0" wrote it
     When the user presses "Enter" in the plugin browser
-    When the user presses "Escape Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Left Enter" in the plugin browser
     Then the browser reports "Retry repeats the entire batch." and "/claude:plugin fetch @gits --scope project" without reload
     Then the message offers these actions:
       """
@@ -741,7 +741,7 @@ Feature: Plugin TUI retry
         [x] ○ app (available)  @tools  [project]
       ❯ [x] ○ kit (available)  @tools  [project]
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -781,7 +781,7 @@ Feature: Plugin TUI retry
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | kit@tools | 1.0.0   | true    |
-    When the user presses "Escape Left Left Left" in the plugin browser
+    When the user presses "Escape Right Right" in the plugin browser
     Then the plugin browser shows these hints:
       """
       Ctrl+F filters
@@ -831,7 +831,7 @@ Feature: Plugin TUI retry
       ⊘ Installed two in Project scope. Failed: one. See Messages.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
-    When the user presses "Right Right Right Enter" in the plugin browser
+    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -923,7 +923,7 @@ Feature: Plugin TUI retry
       ❯ Install 2 plugins
       ⊘ Install failed: lock held. See Messages.
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
     When the user runs "/claude:plugin install app@tools --scope project"
     Then the result lists these plugins:
@@ -958,7 +958,7 @@ Feature: Plugin TUI retry
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
     When the user runs "/claude:plugin install kit@tools --scope project"
     Then the result lists these plugins:
@@ -1007,7 +1007,7 @@ Feature: Plugin TUI retry
     Then the plugin browser waits until it says "⊘ Install failed for app: lock held. See Messages."
     When the marketplace "tools" has the stored url source "https://example.test/m?token=replacement" in the project scope
     When the other process releases the state lock of the project scope
-    When the user presses "Escape Right Right Right Enter Down Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -1230,7 +1230,7 @@ Feature: Plugin TUI retry
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
     When the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
       | name   | event        | matcher |
@@ -1262,7 +1262,7 @@ Feature: Plugin TUI retry
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
     When the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -1304,7 +1304,7 @@ Feature: Plugin TUI retry
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
     When the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -1399,7 +1399,7 @@ Feature: Plugin TUI retry
     When the marketplace "tools" offers these plugins from git repositories:
       | name | source kind | repository | pinned |
       | zed  | github      | zed        | false  |
-    When the user presses "Escape Right Right Right Enter Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -1458,7 +1458,7 @@ Feature: Plugin TUI retry
     When the marketplace "tools" offers these plugins from git repositories:
       | name | source kind | repository | pinned |
       | zed  | github      | zed        | false  |
-    When the user presses "Escape Right Right Right Enter Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ⊘ Nothing installed. Failed: kit. Needs Partial: app.  [project]
@@ -1484,7 +1484,7 @@ Feature: Plugin TUI retry
       ❯ Retry
       Dismiss message
       """
-    When the user presses "Escape Left Left Left i Down Space End Enter" in the plugin browser
+    When the user presses "Escape Right Right i Down Space End Enter" in the plugin browser
     Then the plugin browser waits until it says "✓ ⚠ Content left out. Installed 3 plugins."
     Then the installation record of the project scope holds these plugins:
       | id         | version | enabled |
@@ -1553,7 +1553,7 @@ Feature: Plugin TUI retry
       | tools       | app    |         |
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Enter Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Enter Enter Enter Escape Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1610,7 +1610,7 @@ Feature: Plugin TUI retry
       Info
       ⊘ Update failed for app: lock held. See Messages.
       """
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1655,7 +1655,7 @@ Feature: Plugin TUI retry
     Given another process holds the state lock of the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Enter Down Down Enter End Enter" in the plugin browser
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1706,7 +1706,7 @@ Feature: Plugin TUI retry
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Enter Down Down Enter Space End Enter" in the plugin browser
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1751,7 +1751,7 @@ Feature: Plugin TUI retry
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Enter Down Enter Space End Enter" in the plugin browser
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1815,7 +1815,7 @@ Feature: Plugin TUI retry
     Given the git host answers 404 for the marketplace "gits"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Ctrl+A Enter Down Enter" in the plugin browser
-    When the user presses "Escape Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -1934,7 +1934,7 @@ Feature: Plugin TUI retry
       | one@gits   | 1.0.0   | true    |
       | three@more | 1.0.0   | true    |
       | two@gits   | 1.0.0   | true    |
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -2055,7 +2055,7 @@ Feature: Plugin TUI retry
     When the git host serves the plugin "one" again
     When the git host serves the plugin "two" again
     When the git host holds its answer for the plugin "one"
-    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Left Enter" in the plugin browser
     When the user presses "Enter", which reads the lists and then says "Updating one@gits: 0 of 2 done"
     Then the git host is holding a request for "one"
     Then the browser says "Updating one@gits: 0 of 2 done" above its hints
@@ -2069,7 +2069,7 @@ Feature: Plugin TUI retry
       | one@gits  | 2.0.0   | true    |
       | two@gits  | 2.0.0   | true    |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Right" in the plugin browser
+    When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Updated 2 plugins.  [project]
@@ -2112,7 +2112,7 @@ Feature: Plugin TUI retry
       ⊘ Prune failed: lock held. See Messages.
       """
     Then the files of the user scope are unchanged
-    When the user presses "Escape Escape Right Right Enter" in the plugin browser
+    When the user presses "Escape Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
@@ -2167,7 +2167,7 @@ Feature: Plugin TUI retry
       Info
       ⊘ Install failed for app: lock held. See Messages.
       """
-    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the user presses "Escape Left Left Enter" in the plugin browser
     Then the plugin browser marks the row "Open plugin"
     When the other process releases the state lock of the user scope
     When a config in scope user and layer local, with these plugins:
