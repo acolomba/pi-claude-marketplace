@@ -474,3 +474,32 @@ for (const { report, market = "gits", text, causes = [], isError = true } of [
     assert.deepStrictEqual(end, { text, causes, isError });
   });
 }
+
+test("Import continues after close and tells another browser to wait", () => {
+  // arrange
+  const work: Work = {
+    verb: "Importing",
+    target: "from Claude Code",
+    place: "",
+    from: undefined,
+    start: {},
+    mark: 0,
+    isRunning: true,
+  };
+
+  // act
+  const rows = [
+    workRow(work, 80),
+    stillRow(work, 80),
+    closeHint(work, true),
+    closeHint(work, false),
+  ];
+
+  // assert
+  assert.deepEqual(rows, [
+    "Importing from Claude Code…",
+    "Still importing from Claude Code. Wait for it to finish.",
+    "Work continues after close. See Messages.",
+    "Closing leaves the other browser's work running.",
+  ]);
+});

@@ -24,6 +24,24 @@ Given(
   },
 );
 
+Given(
+  "the browser uses the project claude folder for user settings",
+  function (this: ScenarioWorld) {
+    this.setTuiVariable("CLAUDE_CONFIG_DIR", path.join(this.tokens.projectDir, ".claude"));
+  },
+);
+
+Given(
+  "the local claude code settings of the project enable {string}",
+  async function (this: ScenarioWorld, plugin: string) {
+    const file = path.join(this.tokens.projectDir, ".claude", "settings.local.json");
+    const bytes = JSON.stringify({ enabledPlugins: { [plugin]: true } });
+    await writeFile(file, bytes, { flag: "wx" });
+    this.onRelease(() => rm(file, { force: true }));
+    assert.equal(await readFile(file, "utf8"), bytes);
+  },
+);
+
 // A scope that no command has touched has no state file at all, so the shared
 // record steps, which read an existing record, cannot state it.
 Then(

@@ -1,6 +1,6 @@
 /** @fileoverview Admission, offline catalogs and scoped dispatch in Pi's live overlay. */
 import assert from "node:assert/strict";
-import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
@@ -255,6 +255,8 @@ for (const [scope, expected] of [
   });
 }
 
+const right = "\x1b[C";
+
 for (const { title, prepare, expected } of [
   {
     title: "a shared root",
@@ -271,6 +273,37 @@ for (const { title, prepare, expected } of [
     expected: /project scope refused: this release does not read its state\.json/u,
   },
 ]) {
+  test("Import hides Retry when a fresh check finds " + title, async (t) => {
+    // arrange
+    const { cwd, agentDir } = await createHermeticEnvironment(t, "retry-gate-");
+    const session = createBrowserSession();
+    session.add({
+      lines: ["Import failed."],
+      commands: ["/claude:plugin import"],
+      selection: { action: "import", scope: undefined, remaining: ["project"] },
+      scopes: ["project", "user"],
+      isError: true,
+      mayRetry: true,
+      unfinished: undefined,
+      from: undefined,
+    });
+    const browser = await mount(cwd, {}, undefined, undefined, session);
+    await prepare(cwd, agentDir);
+    const file = locationsFor("project", cwd).stateJsonPath;
+    const before = await readFile(file).catch(() => undefined);
+
+    // act
+    browser.press(right, right, right, right);
+    const details = await browser.choose();
+    await browser.close();
+
+    // assert
+    assert.ok(details.includes("❯ Dismiss message"), details.join("\n"));
+    assert.equal(details.includes("❯ Retry"), false);
+    assert.deepEqual(await readFile(file).catch(() => undefined), before);
+    assert.equal(session.messages.length, 1);
+  });
+
   test("refuses browser Import before reading settings with " + title, async (t) => {
     // arrange
     const { cwd, agentDir } = await createHermeticEnvironment(t, "gated-import-");
@@ -542,7 +575,6 @@ const home = "\x1b[H";
 const end = "\x1b[F";
 const down = "\x1b[B";
 const up = "\x1b[A";
-const right = "\x1b[C";
 const escape = "\x1b";
 
 async function mount(
@@ -1144,6 +1176,49 @@ function inspectAny(events: string[] = []): SubcommandHandler {
   };
 }
 
+for (const remaining of [["project"], ["project", "user"]] as const) {
+  test(
+    "Import rechecks settings when opening a failure for " + remaining.join(" and "),
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "review-import");
+      const session = createBrowserSession();
+      session.add({
+        lines: ["Import failed."],
+        commands: ["/claude:plugin import"],
+        selection: { action: "import", scope: undefined, remaining },
+        scopes: ["project", "user"],
+        isError: true,
+        mayRetry: true,
+        unfinished: undefined,
+        from: undefined,
+      });
+      const browser = await mount(cwd, {}, undefined, undefined, session);
+      await mkdir(path.join(cwd, ".claude"));
+      await writeFile(
+        path.join(cwd, ".claude", "settings.json"),
+        JSON.stringify({
+          extraKnownMarketplaces: { tools: { directory: "./tools" } },
+        }),
+      );
+
+      // act
+      browser.press(right, right, right, right);
+      const details = await browser.choose();
+      await browser.close();
+
+      // assert
+      assert.ok(details.includes("❯ Retry"), details.join("\n"));
+      assert.ok(
+        details.includes("Retry checks all current Claude Code settings in Project scope."),
+      );
+      await assert.rejects(readFile(locationsFor("project", cwd).stateJsonPath), {
+        code: "ENOENT",
+      });
+    },
+  );
+}
+
 test("Import keeps both scopes, dependencies and notices without copying private diagnostics", async (t) => {
   // arrange
   const session = createBrowserSession();
@@ -1178,7 +1253,7 @@ test("Import keeps both scopes, dependencies and notices without copying private
             { kind: "marketplace", name: "tools", status: "added" },
             { kind: "plugin", name: "app@tools", status: "installed" },
           ],
-          dependencies: [{ marketplace: "tools", name: "lib", status: "installed" }],
+          dependencies: [{ marketplace: "tools", name: "lib@tools", status: "installed" }],
           needsReload: true,
           notices: ["comments-dropped"],
         });
@@ -1229,6 +1304,64 @@ test("Import keeps both scopes, dependencies and notices without copying private
     action: "import",
     scope: undefined,
     remaining: ["user"],
+  });
+  assert.equal(session.reloadDue, true);
+});
+
+test("Import distinguishes replacements and enables from additions before interruption", async (t) => {
+  // arrange
+  const session = createBrowserSession();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      autoapply: () => Promise.resolve(),
+      import: makeBrowseImport((_args, _ctx, _run, _view, observe) => {
+        assert.ok(observe);
+        const entries = [
+          { kind: "marketplace", name: "tools" },
+          { kind: "plugin", name: "app@tools" },
+        ] as const;
+        observe({ stage: "planned", scope: "project", entries });
+        observe({ stage: "planned", scope: "user", entries });
+        observe({
+          stage: "interrupted",
+          scope: "project",
+          outcomes: [
+            { ...entries[0], status: "updated" },
+            { ...entries[1], status: "enabled" },
+          ],
+          needsReload: true,
+          dependencies: [{ marketplace: "tools", name: "lib", status: "installed" }],
+          diagnostics: ["post-install-warning"],
+        });
+        throw new Error("private option");
+      }),
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press("\x1b[D", down, enter);
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepEqual(session.messages[0]?.lines, [
+    "Import failed. See Messages. Reload to activate.",
+    "Project: 2 discovered, 0 added, 1 updated, 1 enabled, 0 skipped, 0 failed.",
+    "Updated marketplace tools [project]",
+    "Enabled plugin app@tools [project]",
+    "Installed dependency lib@tools [project]",
+    "User: 2 discovered, not attempted.",
+    "Diagnostic [project]: post install warning",
+    "Import stopped unexpectedly.",
+  ]);
+  assert.deepEqual(session.messages[0]?.selection, {
+    action: "import",
+    scope: undefined,
+    remaining: ["project", "user"],
   });
   assert.equal(session.reloadDue, true);
 });
@@ -1327,7 +1460,13 @@ test("Import distinguishes a warning from a failure in the selected scope", asyn
           stage: "finished",
           scope: "user",
           outcomes: [
-            { kind: "plugin", name: "app@tools", status: "unavailable", reason: "unavailable" },
+            {
+              kind: "plugin",
+              name: "app@tools",
+              status: "unavailable",
+              reason: "unavailable",
+              reasons: ["not in manifest"],
+            },
           ],
           needsReload: false,
           diagnostics: ["post-install-warning"],
@@ -1350,7 +1489,7 @@ test("Import distinguishes a warning from a failure in the selected scope", asyn
   assert.deepEqual(session.messages[0]?.lines, [
     "Import finished with warnings. See Messages.",
     "User: 1 discovered, 0 added, 1 skipped, 0 failed.",
-    "Unavailable plugin app@tools [user] (unavailable)",
+    "Unavailable plugin app@tools [user] (not in manifest)",
     "Diagnostic [user]: post install warning",
   ]);
   assert.equal(session.messages[0]?.isError, false);

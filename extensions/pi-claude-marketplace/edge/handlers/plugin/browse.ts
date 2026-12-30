@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { parsePluginSource, type ParsedSource } from "../../../domain/source.ts";
+import { pendingImportScopes } from "../../../orchestrators/import/index.ts";
 import {
   missingMarketplaceDownload,
   resolvesToRecord,
@@ -175,16 +176,30 @@ function importRows({ scope, outcomes, dependencies }: ImportResult, discovered:
   const skipped = outcomes.filter(
     (row) => row.status === "skipped" || row.status === "unavailable",
   ).length;
-  const added = outcomes.length - failed - skipped;
+  const updated = outcomes.filter((row) => row.status === "updated").length;
+  const enabled = outcomes.filter((row) => row.status === "enabled").length;
+  const added = outcomes.length - failed - skipped - updated - enabled;
+  const counts = [
+    `${discovered} discovered`,
+    `${added} added`,
+    ...(updated ? [`${updated} updated`] : []),
+    ...(enabled ? [`${enabled} enabled`] : []),
+    `${skipped} skipped`,
+    `${failed} failed`,
+  ];
   return [
-    `${caption(scope)}: ${discovered} discovered, ${added} added, ${skipped} skipped, ${failed} failed.`,
-    ...outcomes.map(({ kind, name, status, reason }) => {
-      const why = reason ? " (" + reason.replaceAll("-", " ") + ")" : "";
+    caption(scope) + ": " + counts.join(", ") + ".",
+    ...outcomes.map(({ kind, name, status, reason, reasons }) => {
+      const detail = reasons?.join(", ") ?? reason?.replaceAll("-", " ");
+      const why = detail ? " (" + detail + ")" : "";
       return caption(status) + " " + kind + " " + name + suffix + why;
     }),
     ...(dependencies ?? []).map(
       ({ name, marketplace, status }) =>
-        caption(status) + " dependency " + name + "@" + marketplace + suffix,
+        caption(status) +
+        " dependency " +
+        (name.includes("@") ? name : name + "@" + marketplace) +
+        suffix,
     ),
   ];
 }
@@ -194,6 +209,9 @@ function importReport(
   items: readonly TuiPresentation[],
 ): ScopedResult {
   const counts = new Map<Scope, number>();
+  const unfinished = new Set<Scope>();
+  let hasChanges = false;
+  let hasEntries = false;
   const lines: string[] = [];
   const diagnostics: string[] = [];
   const notices: string[] = [];
@@ -201,6 +219,8 @@ function importReport(
   for (const event of events) {
     if (event.stage === "planned") {
       counts.set(event.scope, event.entries.length);
+      unfinished.add(event.scope);
+      hasEntries ||= event.entries.length > 0;
       continue;
     }
 
@@ -208,26 +228,38 @@ function importReport(
     const discovered = counts.get(scope);
     assert.ok(discovered !== undefined);
     lines.push(...importRows(event, discovered));
+    counts.delete(scope);
+    hasChanges ||= event.outcomes.some(
+      ({ status }) => status !== "skipped" && status !== "unavailable",
+    );
     changed ||= event.needsReload;
     if (event.stage === "finished" && !event.outcomes.some((row) => row.status === "failed")) {
-      counts.delete(scope);
+      unfinished.delete(scope);
     }
 
-    for (const code of event.diagnostics ?? []) {
-      diagnostics.push("Diagnostic [" + scope + "]: " + code.replaceAll("-", " "));
-    }
-
-    for (const notice of event.notices ?? []) {
-      notices.push("MCP [" + scope + "]: " + notice.replaceAll("-", " "));
-    }
+    diagnostics.push(
+      ...(event.diagnostics ?? []).map(
+        (code) => "Diagnostic [" + scope + "]: " + code.replaceAll("-", " "),
+      ),
+    );
+    notices.push(
+      ...(event.notices ?? []).map(
+        (notice) => "MCP [" + scope + "]: " + notice.replaceAll("-", " "),
+      ),
+    );
   }
 
-  const remaining = [...counts.keys()];
+  for (const [scope, discovered] of counts) {
+    lines.push(`${caption(scope)}: ${discovered} discovered, not attempted.`);
+  }
+
+  const remaining = [...unfinished];
   const isError = remaining.length > 0 || items.some((item) => item.severity === "error");
   return {
     lines: [...lines, ...diagnostics, ...notices, ...items.flatMap(importFailure)],
     remaining,
     isError,
+    ...(!hasChanges && { success: hasEntries ? "No changes to import." : "No items to import." }),
     failure: isError ? "Import failed." : "Import finished with warnings.",
     warning: items.some((item) => item.severity === "warning"),
     reload: needsReload(items) || changed,
@@ -1743,6 +1775,18 @@ export function makeBrowseHandler(
             },
             readPending,
             applyPending,
+            async reviewImport(scopes) {
+              let pending: readonly Scope[] | undefined;
+              const args = scopes.length === 1 ? "--scope " + scopes.join("") : "";
+              const handler: SubcommandHandler = async () => {
+                pending = await pendingImportScopes(ctx.cwd, scopes);
+              };
+
+              await captureTuiPresentations(ctx, run, (derived) =>
+                runThroughGates({ commandId: "plugin import", handler, args }, ctx, derived),
+              );
+              return pending;
+            },
             async importSettings(scope) {
               const events: ImportObservation[] = [];
               const items = await handlers.import(scope, ctx, run, (event) => {

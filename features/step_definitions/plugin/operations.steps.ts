@@ -86,6 +86,15 @@ When(
 );
 
 When(
+  "the user starts import while the project settings read is pending",
+  async function (this: HeldWorld) {
+    const file = path.join(this.tokens.projectDir, ".claude", "settings.json");
+    this.releaseRead = await holdPickerRead(this.requireTuiSession(), file, inputOf("Enter"));
+    this.onRelease(async () => this.releaseRead?.());
+  },
+);
+
+When(
   "the user starts the autoapply save while its {word} read is pending",
   async function (this: HeldWorld, stage: string) {
     assert.ok(stage === "first" || stage === "result");

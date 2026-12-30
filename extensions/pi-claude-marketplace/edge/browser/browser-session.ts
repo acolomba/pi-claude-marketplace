@@ -153,10 +153,10 @@ export function createBrowserSession(): BrowserSession {
     add(message) {
       const id = nextId++;
       const { selection } = message;
-      if (selection.action === "apply") {
+      if (selection.action === "apply" || selection.action === "import") {
         messages = messages.map((older) => {
           const prior = older.selection;
-          if (prior.action !== "apply" || !prior.remaining) {
+          if (prior.action !== selection.action || !prior.remaining) {
             return older;
           }
 
