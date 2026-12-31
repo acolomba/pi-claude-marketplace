@@ -44,3 +44,27 @@ In an isolated Pi home, run a helper once and merge its headers by case-insensit
 The adapter's requestHeadersCommand ran twelve times over the same two connections. Each invocation received a request envelope with bodyBase64 on stdin. Pi's built-in transport accepts a map with known names. Neither registration API exposes a shared pre-connect callback for arbitrary keys. Registration-time execution could run before first use and leave stale credentials on reconnect. Escape returned values as literals for each client.
 
 In the same isolated setup a URL query value equal to the synthetic ANTHROPIC_API_KEY reached the helper as REDACTED under both team and token. Changing only the key's value in the environment preserved the original query value. The command received BUILD_COLOR, while ANTHROPIC_API_KEY, OPENAI_API_KEY, WEB_TOKEN and GITHUB_TOKEN were absent.
+
+## User MCP policy on 2026-12-31
+
+Claude Code 2.1.358 in the isolated setup above. Put one rule at a time in the temporary CLAUDE_CONFIG_DIR/settings.json and use an HTTP plugin with a header script that records every run. For these trials the model stub ends the turn if the tool list is empty. All seven trials exited 0. The name of the server in the plugin was trial. The plugin name was trial.
+
+| User rule | Helper ran and server initialized |
+| --- | --- |
+| None | Yes |
+| Empty allowedMcpServers | No |
+| Deny serverName trial | Yes |
+| Deny serverName plugin:trial:trial | No |
+| Allow serverName trial | No |
+| Allow serverUrl matching the loopback origin plus /* | Yes |
+| Deny serverUrl matching the loopback origin plus /* | No |
+
+The [policy reference](https://code.claude.com/docs/en/managed-mcp#how-a-server-is-evaluated) gives a deny rule priority. It also gives a transport-specific allow rule priority over a name in the same list. High confidence for the tested plugin URL rules. These trials did not test command arguments, environment expansion, or administrator policy.
+
+## Hook call API review on 2026-12-31
+
+In Pi 1.11.0, dist/core/extensions/types.d.ts exposes executeTool on ExtensionToolContext. Ordinary hook listeners receive ExtensionContext. In pi-mcp-adapter 7.0.1, index.ts defines McpRuntimeToolCallRequest without a cancellation signal. Its event listener passes undefined as the signal to executeCall and turns a failed tool result into an error with the failure code. The existing hook deadline can stop waiting locally.
+
+Additional trials used the same settings file and binary. A URL allow entry with the exact origin and no path matched /mcp. A pattern for the same host without a port did not match the ephemeral port. An explicit wildcard port matched. Uppercase /MCP did not match /mcp. A single star matched. An allow entry with serverName plugin:trial:trial did not admit the plugin server, in line with the documented allow-name grammar.
+
+For stdio, set the command to python3 and the arguments to `${CLAUDE_PLUGIN_ROOT}/helper.py`, one and two. The script recorded each launch and exited without a handshake. With a user serverCommand entry containing the full expanded path and all arguments in order, the allowlist admitted the launch and the denylist prevented it. A command alone or a command with a literal plugin-root placeholder did not match either list. A deny entry missing the last argument did not match. All eight runs exited 0.
