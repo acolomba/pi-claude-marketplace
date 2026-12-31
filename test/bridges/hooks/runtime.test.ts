@@ -340,6 +340,27 @@ test("preserves replacement order and returns collection snapshots", () => {
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), []);
 });
 
+test("disableAllHooks hides routes across rebuilds until hooks resume", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const first = routingEntry("first", 0);
+  const second = routingEntry("second", 1);
+  runtime.setRoutingBucket("PreToolUse", [first]);
+
+  // act
+  runtime.setHooksDisabled(true);
+  const disabled = runtime.getRoutingBucket("PreToolUse");
+  runtime.setRoutingBucket("PreToolUse", [second]);
+  const rebuilt = runtime.getRoutingBucket("PreToolUse");
+  runtime.setHooksDisabled(false);
+  const restored = runtime.getRoutingBucket("PreToolUse");
+
+  // assert
+  assert.deepStrictEqual(disabled, []);
+  assert.deepStrictEqual(rebuilt, []);
+  assert.deepStrictEqual(restored, [second]);
+});
+
 test("D-RG14-05: only a real turn enables HTTP and MCP tool SessionEnd hooks in its runtime", () => {
   // arrange
   const runtime = createHooksRuntime();

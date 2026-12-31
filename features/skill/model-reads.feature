@@ -97,10 +97,10 @@ Feature: Skill model reads
       | 2    | assistant   | tool call read {"path":"{home}/marketplaces/fixtures/plugins/demo/skills/status/SKILL.md"}                                                                                                                                             |
       | 2    | tool result | read returned: ---\nname: status\ndescription: Reports the status.\narguments: [target]\n---\n\nSession ${CLAUDE_SESSION_ID} at effort ${CLAUDE_EFFORT}.\nArguments [$ARGUMENTS], target [$target], first [$0].\nStatus: !`printf ran` |
 
-  Scenario: A read hook on a skill file sees the staged text while the model gets the filled text
+  Scenario: A Skill hook on a staged skill file sees the staged text while the model gets the filled text
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name    | event       | matcher |
-      | observe | PostToolUse | Read    |
+      | observe | PostToolUse | Skill   |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
@@ -111,7 +111,7 @@ Feature: Skill model reads
     When the user prompts "Check the status."
     Then the hooks record these runs:
       | event       | session | tool name | tool use id  | duration ms    | tool input                                                                                    | tool response                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PostToolUse | first   | Read      | {tool use 1} | {milliseconds} | {"file_path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md"} | {"type":"text","file":{"filePath":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md","content":"---\\nname: demo-status\\ndescription: Reports the status.\\narguments: [target]\\npi-claude-marketplace: {\\"names\\":[\\"demo:status\\",\\"status\\"],\\"pluginRoot\\":\\"{home}/marketplaces/fixtures/plugins/demo\\",\\"pluginData\\":\\"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo\\"}\\n---\\n\\nSession ${CLAUDE_SESSION_ID} at effort ${CLAUDE_EFFORT}.\\nArguments [$ARGUMENTS], target [$target], first [$0].\\nStatus: !`printf ran`","startLine":1,"numLines":10,"totalLines":10}} | {project dir} |                 | observe   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUse | first   | Skill     | {tool use 1} | {milliseconds} | {"skill":"demo-status"} | {"type":"text","file":{"filePath":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md","content":"---\\nname: demo-status\\ndescription: Reports the status.\\narguments: [target]\\npi-claude-marketplace: {\\"names\\":[\\"demo:status\\",\\"status\\"],\\"pluginRoot\\":\\"{home}/marketplaces/fixtures/plugins/demo\\",\\"pluginData\\":\\"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo\\"}\\n---\\n\\nSession ${CLAUDE_SESSION_ID} at effort ${CLAUDE_EFFORT}.\\nArguments [$ARGUMENTS], target [$target], first [$0].\\nStatus: !`printf ran`","startLine":1,"numLines":10,"totalLines":10}} | {project dir} |                 | observe   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role        | text                                                                                                                                                                                                                                                                                                                                                                                          |
       | 1    | user        | Check the status.                                                                                                                                                                                                                                                                                                                                                                             |
@@ -119,10 +119,10 @@ Feature: Skill model reads
       | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md"}                                                                                                                                                                                                                                                                                       |
       | 2    | tool result | read returned: ---\nname: demo-status\ndescription: Reports the status.\narguments: [target]\npi-claude-marketplace: {"names":["demo:status","status"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nSession {uuid} at effort low.\nArguments [], target [], first [$0].\nStatus: !`printf ran` |
 
-  Scenario: A read hook's replacement of a skill file reaches the model as the hook wrote it, with no variable filled
+  Scenario: A Skill hook's replacement of a skill file reaches the model as the hook wrote it, with no variable filled
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name    | event       | matcher | form   | output                                                                                                                                                                                                                                                                                         |
-      | replace | PostToolUse | Read    | script | {"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"type":"text","file":{"content":"Head 1 at effort ${CLAUDE_EFFORT}.\\nHead 2.\\nHead 3.\\nHead 4.\\nHead 5.\\nHead 6 at effort ${CLAUDE_EFFORT}.\\nTail 7 at effort ${CLAUDE_EFFORT}, arguments [$ARGUMENTS]."}}}} |
+      | replace | PostToolUse | Skill   | script | {"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"type":"text","file":{"content":"Head 1 at effort ${CLAUDE_EFFORT}.\\nHead 2.\\nHead 3.\\nHead 4.\\nHead 5.\\nHead 6 at effort ${CLAUDE_EFFORT}.\\nTail 7 at effort ${CLAUDE_EFFORT}, arguments [$ARGUMENTS]."}}}} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
@@ -331,7 +331,7 @@ Feature: Skill model reads
       | 4    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                   |
     Then the session holds no entry of the type "claude-skill-hooks"
 
-  Scenario: A skill that the model reads shows its saved value and keeps its tool limit when a read hook adds feedback (D-PO2-01, D-CF5-11)
+  Scenario: A skill that the model reads shows its saved value and keeps its tool limit when a Skill hook adds feedback (D-PO2-01, D-CF5-11)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -354,7 +354,7 @@ Feature: Skill model reads
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name | event       | matcher | form   | output                                         |
-      | post | PostToolUse | Read    | script | {"decision":"block","reason":"check the note"} |
+      | post | PostToolUse | Skill   | script | {"decision":"block","reason":"check the note"} |
     Given a config in scope user and layer base, with this text:
       """
       {
@@ -374,7 +374,7 @@ Feature: Skill model reads
       | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                         |
       | user        | Report the note.                                                                                                                                                                                                                                                                                                                                                                                                             |
       | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                                                                                                                                                                                                                                                                     |
-      | tool result | read returned: ---\nname: demo-options\ndescription: Reports the note.\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:options","options"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: blue\nPostToolUse:Read hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/post.sh": check the note |
+      | tool result | read returned: ---\nname: demo-options\ndescription: Reports the note.\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:options","options"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: blue\nPostToolUse:Skill hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/post.sh": check the note |
       | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                                                                                                     |
       | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                                                                                                                                                                                       |
 

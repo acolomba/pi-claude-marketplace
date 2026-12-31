@@ -28,7 +28,7 @@ import { agentToolResponse } from "../tool-result-agent.ts";
 import { fileToolResponse } from "../tool-result-files.ts";
 import { searchShellToolResponse } from "../tool-result-search-shell.ts";
 
-import { toolFactFields } from "./tool-event-facts.ts";
+import { fileResultEvent, toolFactFields } from "./tool-event-facts.ts";
 
 import type { ClaudeEffort } from "../../../domain/argument-substitution.ts";
 import type { ToolResultEvent } from "../../../platform/pi-api.ts";
@@ -78,7 +78,7 @@ export function translatePostToolUse(
     tool_use_id: event.toolCallId,
     tool_response:
       agentToolResponse(event) ??
-      fileToolResponse(event, ctx.cwd) ??
+      fileToolResponse(fileResultEvent(event), ctx.cwd) ??
       searchShellToolResponse(event, ctx.cwd) ??
       nativeToolResponse(event),
     ...toolFactFields(event),

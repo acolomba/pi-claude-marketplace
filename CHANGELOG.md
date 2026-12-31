@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+- Plugin hooks now match session events by regular expression and recognize more Pi tools. (#411)
+
+  - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.
+  - An incomplete `if` rule or an MCP server prefix no longer runs a hook. Use the full MCP tool name in `if`.
+  - A read of an installed skill's staged `SKILL.md` now matches only `Skill`. To cover skill invocations and ordinary reads, use `Skill|Read`.
+  - `SendMessage` hooks now receive the recipient in `to`, and `ToolSearch` hooks receive the result limit in `max_results`.
+  - A `TaskStop` hook can now read and change `task_id` when Pi stops one subagent.
+  - To stop all plugin hooks, set `"disableAllHooks": true` in `claude-plugins.json` and run `/reload`.
+
 - Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
 
   - `omitClaudeMd` skips both instruction files and keeps Git status.

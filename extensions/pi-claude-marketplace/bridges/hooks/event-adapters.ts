@@ -71,15 +71,12 @@ import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 
 import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
-import {
-  isAgentSubagentCall,
-  SUBAGENT_TOOL_NAME,
-} from "../../domain/components/hooks/agent-call.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
 
+import { changesEquivalentTool } from "./equivalent-tool.ts";
 import {
   hookBlockingErrorText,
   hookDisplayName,
@@ -88,17 +85,20 @@ import {
   hookStoppedText,
   promptStoppedText,
 } from "./hook-labels.ts";
+import { fileResultEvent } from "./payloads/tool-event-facts.ts";
 import {
   HOOK_CONTEXT_MESSAGE_TYPE,
   sessionStartValues,
   type SessionStartContextDetails,
 } from "./session-start-context.ts";
 import { decodeAgentToolInput } from "./tool-input-agent.ts";
-import { decodeHookToolInput } from "./tool-input.ts";
+import { decodeEquivalentToolInput } from "./tool-input-equivalent.ts";
+import { type DecodedToolInput, decodeHookToolInput } from "./tool-input.ts";
 import { renderFileToolOutput } from "./tool-output-files.ts";
 import { renderSearchShellToolOutput } from "./tool-output-search-shell.ts";
 
 import type { BucketAEvent, SessionStartSource } from "../../domain/components/hook-events.ts";
+import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type {
   AgentMessage,
   ExtensionAPI,
@@ -130,7 +130,9 @@ export interface HookAdapterContext {
   readonly ctx: ExtensionContext;
   readonly pi: ExtensionAPI | undefined;
   readonly attributedTo: RoutingEntry | undefined;
-  readonly tools: Pick<HookToolView, "agentTool">;
+  readonly tools: Pick<HookToolView, "agentTool" | "stagedSkillName">;
+  /** Pi's original name and the operation the guards checked before a rewrite. */
+  readonly tool?: McpToolIdentity | undefined;
   /** D-PO5-04: whether the call can reach another server than the one its tool names. */
   readonly otherServers?: boolean;
 }
@@ -360,46 +362,52 @@ async function adaptToolCallMutation(
   }
 
   if (result.updatedInput !== undefined) {
-    const decoded =
-      event.hookAgentCall === undefined
-        ? decodeHookToolInput(
-            event.toolName,
-            event.input,
-            result.updatedInput,
-            context.ctx.cwd,
-            homedir(),
-          )
-        : decodeAgentToolInput(event.input, result.updatedInput, event.hookAgentCall);
-    if (decoded.kind !== "accepted") {
-      notifyIgnoredToolInputRewrite(event, context, decoded.category);
-    } else if (await startsUnseenAgentCall(event, decoded.input, context)) {
-      notifyIgnoredToolInputRewrite(event, context, "value");
-    } else if (decoded.input !== event.input) {
-      replaceToolCallInput(event, decoded.input);
-    }
+    await applyToolRewrite(result.updatedInput, event, context);
   }
 
   return undefined;
 }
 
-// D-RG4-02: the hooks saw a call of pi-subagents' own `subagent` tool that
-// starts no single child, so no `Agent` hook ran on it. A rewrite that makes
-// it start one child would start a child that no `Agent` guard saw, which
-// Claude Code never allows: there a rewrite cannot change the tool that runs.
-// A foreign tool named `subagent` is not pi-subagents', so its rewrite stays
-// as given (D-RG4-01).
-async function startsUnseenAgentCall(
+function decodeToolRewrite(
   event: ToolCallEvent & HookToolFacts,
-  rewritten: Record<string, unknown>,
+  updatedInput: unknown,
+  piName: string,
+  cwd: string,
+): DecodedToolInput {
+  if (event.hookAgentCall !== undefined) {
+    return decodeAgentToolInput(event.input, updatedInput, event.hookAgentCall);
+  }
+
+  return event.hookEquivalentCall === undefined
+    ? decodeHookToolInput(piName, event.input, updatedInput, cwd, homedir())
+    : decodeEquivalentToolInput(event.input, updatedInput, event.hookEquivalentCall);
+}
+
+async function applyToolRewrite(
+  updatedInput: unknown,
+  event: ToolCallEvent & HookToolFacts,
   context: HookAdapterContext,
-): Promise<boolean> {
-  return (
+): Promise<void> {
+  const tool = context.tool ?? { piName: event.toolName };
+  const decoded = decodeToolRewrite(event, updatedInput, tool.piName, context.ctx.cwd);
+  if (decoded.kind !== "accepted") {
+    notifyIgnoredToolInputRewrite(event, context, decoded.category);
+    return;
+  }
+
+  if (decoded.input === event.input) {
+    return;
+  }
+
+  if (
     event.hookAgentCall === undefined &&
-    event.toolName === SUBAGENT_TOOL_NAME &&
-    rewritten !== event.input &&
-    isAgentSubagentCall(rewritten) &&
-    (await context.tools.agentTool(event.toolName))
-  );
+    (await changesEquivalentTool(tool, decoded.input, context.tools, context.pi, context.ctx.cwd))
+  ) {
+    notifyIgnoredToolInputRewrite(event, context, "value");
+    return;
+  }
+
+  replaceToolCallInput(event, decoded.input);
 }
 
 // Shows one hook notice from an adapter, a foreground child's in the main
@@ -554,7 +562,7 @@ export function adaptToolResultResult(
     case "mutate":
       return event.isError
         ? failedResultPatch(result)
-        : toolResultPatch(result.updatedToolOutput, event, context.ctx.cwd);
+        : toolResultPatch(result.updatedToolOutput, fileResultEvent(event), context.ctx.cwd);
 
     case "stop":
       hookDebugLog(

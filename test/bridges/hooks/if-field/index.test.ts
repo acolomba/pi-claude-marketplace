@@ -53,7 +53,12 @@ type ExpectedIfPredicate =
       readonly homedir: string;
     }
   | { readonly kind: "mcp-literal"; readonly toolName: string }
-  | { readonly kind: "mcp-server-prefix"; readonly serverPrefix: string };
+  | { readonly kind: "tool"; readonly name: string }
+  | {
+      readonly kind: "search";
+      readonly piName: "grep" | "find";
+      readonly matches: (pattern: string) => boolean;
+    };
 
 void (true satisfies Same<CompileIfPredicateContext, ExpectedCompileIfPredicateContext>);
 void (true satisfies Same<IfPredicate, ExpectedIfPredicate>);
@@ -100,7 +105,7 @@ void ({
   homedir: "/home/user",
 } satisfies IfPredicate);
 void ({ kind: "mcp-literal", toolName: "mcp__files__read" } satisfies IfPredicate);
-void ({ kind: "mcp-server-prefix", serverPrefix: "mcp__files__" } satisfies IfPredicate);
+void ({ kind: "tool", name: "read" } satisfies IfPredicate);
 
 // @ts-expect-error match-all predicates do not carry Bash metadata
 void ({ kind: "match-all", bashGlob: typeEvidenceBashGlob } satisfies IfPredicate);
@@ -117,9 +122,9 @@ void ({
 } satisfies IfPredicate);
 // @ts-expect-error MCP literal predicates require toolName rather than serverPrefix
 void ({ kind: "mcp-literal", serverPrefix: "mcp__files__" } satisfies IfPredicate);
-// @ts-expect-error MCP server-prefix predicates require serverPrefix rather than toolName
+// @ts-expect-error MCP conditions require the full tool name
 void ({ kind: "mcp-server-prefix", toolName: "mcp__files__read" } satisfies IfPredicate);
-// @ts-expect-error the predicate vocabulary has exactly nine discriminants
+// @ts-expect-error unknown kinds are outside the predicate vocabulary
 void ({ kind: "unknown" } satisfies IfPredicate);
 
 const AGENT_CALL_TOOL: McpToolIdentity = {
@@ -398,106 +403,71 @@ for (const { prefix, mode, here } of pathRuleRows) {
   });
 }
 
-test("partitions empty, unknown-prefix, and MCP boundary declarations", () => {
-  // arrange
-  const compileContext = {
-    homedir: "/home/plugin-user",
-    cwd: "/workspace/plugin",
-    projectRoot: "/workspace/plugin",
-  } satisfies CompileIfPredicateContext;
-  const rows = [
-    { declaration: "  \t ", event: "PreToolUse", reason: "empty" },
-    { declaration: "Grep(src/**)", event: "PreToolUse", reason: "unknown prefix" },
-    { declaration: "Cd(/tmp)", event: "PreToolUse", reason: "unsupported tool prefix" },
-    { declaration: "plain", event: "PreToolUse", reason: "unrecognized shape" },
-    { declaration: "mcp____tool", event: "PreToolUse", reason: "underscore server prefix" },
-    { declaration: "mcp__server__", event: "PreToolUse", reason: "trailing underscore prefix" },
-    { declaration: "mcp__bad.server__tool", event: "PreToolUse", reason: "invalid server" },
-    { declaration: "mcp__server__bad.tool", event: "PreToolUse", reason: "invalid tool" },
-    { declaration: "mcp__", event: "PreToolUse", reason: "empty server prefix" },
-    { declaration: "mcp__bad.server", event: "PreToolUse", reason: "invalid server prefix" },
-  ] as const satisfies ReadonlyArray<{
-    readonly declaration: string;
-    readonly event: BucketAEvent;
-    readonly reason: string;
-  }>;
-  const expected = [
-    { declaration: "  \t ", event: "PreToolUse", reason: "empty", predicate: MATCH_ALL_IF },
-    {
-      declaration: "Grep(src/**)",
-      event: "PreToolUse",
-      reason: "unknown prefix",
-      predicate: MATCH_ALL_IF,
-    },
-    {
-      declaration: "Cd(/tmp)",
-      event: "PreToolUse",
-      reason: "unsupported tool prefix",
-      predicate: MATCH_ALL_IF,
-    },
-    {
-      declaration: "plain",
-      event: "PreToolUse",
-      reason: "unrecognized shape",
-      predicate: MATCH_ALL_IF,
-    },
-    {
-      declaration: "mcp____tool",
-      event: "PreToolUse",
-      reason: "underscore server prefix",
-      predicate: { kind: "mcp-server-prefix", serverPrefix: "mcp____tool__" },
-    },
-    {
-      declaration: "mcp__server__",
-      event: "PreToolUse",
-      reason: "trailing underscore prefix",
-      predicate: { kind: "mcp-server-prefix", serverPrefix: "mcp__server____" },
-    },
-    {
-      declaration: "mcp__bad.server__tool",
-      event: "PreToolUse",
-      reason: "invalid server",
-      predicate: MATCH_ALL_IF,
-    },
-    {
-      declaration: "mcp__server__bad.tool",
-      event: "PreToolUse",
-      reason: "invalid tool",
-      predicate: MATCH_ALL_IF,
-    },
-    {
-      declaration: "mcp__",
-      event: "PreToolUse",
-      reason: "empty server prefix",
-      predicate: MATCH_ALL_IF,
-    },
-    {
-      declaration: "mcp__bad.server",
-      event: "PreToolUse",
-      reason: "invalid server prefix",
-      predicate: MATCH_ALL_IF,
-    },
-  ];
+for (const rule of [
+  "",
+  "  \t ",
+  "Cd(/tmp)",
+  "Bash(echo",
+  "mcp____tool",
+  "mcp__server__",
+  "mcp__bad.server__tool",
+  "mcp__server__bad.tool",
+  "mcp__",
+  "mcp__bad.server",
+  "mcp__*",
+  "mcp__files__get_*",
+  "Grep(output_mode:content)",
+  "Bash(run_in_background:true)",
+  "PowerShell(timeout:100)",
+  "Read(offset:10)",
+  "Write(content:text)",
+  "Edit(replace_all:true)",
+  "Glob(path:src)",
+  "Skill(deploy)",
+]) {
+  test(`the condition ${JSON.stringify(rule)} selects no call`, () => {
+    // arrange
+    const context = { homedir: "/home", cwd: "/project", projectRoot: "/project" };
 
-  // act
-  const compiledRows = rows.map(({ declaration, event, reason }) => ({
-    declaration,
-    event,
-    reason,
-    predicate: compileIfPredicate(declaration, event, compileContext),
-  }));
+    // act
+    const predicate = compileIfPredicate(rule, "PreToolUse", context);
 
-  // assert
-  assert.deepStrictEqual(compiledRows, expected);
-  assert.strictEqual(compiledRows[0]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[1]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[2]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[3]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[6]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[7]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[8]?.predicate, MATCH_ALL_IF);
-  assert.strictEqual(compiledRows[9]?.predicate, MATCH_ALL_IF);
-});
+    // assert
+    assert.deepStrictEqual(predicate, { kind: "no-call" });
+  });
+}
+
+for (const { rule, toolName, pattern, fires } of [
+  { rule: "Read", toolName: "read", fires: true },
+  { rule: "Read", toolName: "write", fires: false },
+  { rule: "MultiEdit", toolName: "edit", fires: true },
+  { rule: "Glob(*.ts)", toolName: "find", pattern: "lib/**/*.ts", fires: true },
+  { rule: "Glob(*.ts)", toolName: "grep", pattern: "lib/**/*.ts", fires: false },
+  { rule: "Grep(https://*)", toolName: "grep", pattern: "https://docs.example", fires: true },
+  { rule: "Grep(abc)", toolName: "grep", pattern: "abcd", fires: false },
+  { rule: "Grep(abc)", toolName: "grep", pattern: "abc", fires: true },
+  { rule: "Grep(*)", toolName: "grep", fires: false },
+  { rule: "Grep(*)", toolName: "grep", pattern: 42, fires: false },
+  { rule: "read", toolName: "read", fires: false },
+]) {
+  test(`${rule} selects ${toolName} with pattern ${String(pattern)}: ${fires}`, () => {
+    // arrange
+    const context = { homedir: "/home", cwd: "/project", projectRoot: "/project" };
+    const predicate = compileIfPredicate(rule, "PreToolUse", context);
+    const event = { toolName, input: { pattern } };
+
+    // act
+    const selected = ifFires(
+      predicate,
+      event,
+      { cwd: context.cwd } as ExtensionContext,
+      "PreToolUse",
+    );
+
+    // assert
+    assert.strictEqual(selected, fires);
+  });
+}
 
 for (const event of [
   "SessionStart",
@@ -534,7 +504,7 @@ for (const event of [
   });
 }
 
-test("D-CF5-23: compiles a blank if condition on a session event to match-all", () => {
+test("D-CF5-23: a blank condition skips the session hook", () => {
   // arrange
   const compileContext = {
     homedir: "/home/plugin-user",
@@ -546,10 +516,10 @@ test("D-CF5-23: compiles a blank if condition on a session event to match-all", 
   const predicate = compileIfPredicate("  ", "SessionStart", compileContext);
 
   // assert
-  assert.strictEqual(predicate, MATCH_ALL_IF);
+  assert.deepStrictEqual(predicate, { kind: "tool-less-event" });
 });
 
-test("compiles MCP literals and both server-prefix forms exactly", () => {
+test("only a full MCP name selects a tool", () => {
   // arrange
   const compileContext = {
     homedir: "/home/plugin-user",
@@ -559,8 +529,8 @@ test("compiles MCP literals and both server-prefix forms exactly", () => {
   const declarations = ["mcp__files__read", "mcp__files", "mcp__files__*"] as const;
   const expected = [
     { kind: "mcp-literal", toolName: "mcp__files__read" },
-    { kind: "mcp-server-prefix", serverPrefix: "mcp__files__" },
-    { kind: "mcp-server-prefix", serverPrefix: "mcp__files__" },
+    { kind: "no-call" },
+    { kind: "no-call" },
   ];
 
   // act
@@ -572,7 +542,7 @@ test("compiles MCP literals and both server-prefix forms exactly", () => {
   assert.deepStrictEqual(compiledPredicates, expected);
 });
 
-test("writes each fall-open line of a compile to the log it is given", () => {
+test("unreadable deny rules keep their whole-tool limit and report it", () => {
   // arrange
   const lines: string[] = [];
   const compileContext = {
@@ -588,11 +558,11 @@ test("writes each fall-open line of a compile to the log it is given", () => {
 
   // act
   const predicates = [
-    compileIfPredicate(" ", "PreToolUse", compileContext, { log }),
-    compileIfPredicate("Bash(x)", "SessionStart", compileContext, { log }),
-    compileIfPredicate("Bash(git push", "PreToolUse", compileContext, { log }),
-    compileIfPredicate("Read(src/**)", "PreToolUse", compileContext, { log }),
-    compileIfPredicate("Grep(TODO)", "PreToolUse", compileContext, { log }),
+    compileIfPredicate(" ", "PreToolUse", compileContext, { log, mode: "deny" }),
+    compileIfPredicate("Bash(x)", "SessionStart", compileContext, { log, mode: "deny" }),
+    compileIfPredicate("Bash(git push", "PreToolUse", compileContext, { log, mode: "deny" }),
+    compileIfPredicate("Read(src/**)", "PreToolUse", compileContext, { log, mode: "deny" }),
+    compileIfPredicate("Grep(TODO)", "PreToolUse", compileContext, { log, mode: "deny" }),
   ];
 
   // assert
@@ -604,7 +574,7 @@ test("writes each fall-open line of a compile to the log it is given", () => {
     MATCH_ALL_IF,
   ]);
   assert.deepStrictEqual(lines, [
-    "compileIfPredicate: empty if value on PreToolUse; falling open",
+    'compileIfPredicate: unrecognized if shape ""; falling open',
     'compileIfPredicate: if value "Bash(x)" on non-tool event SessionStart; the hook never runs',
     'compileIfPredicate: unrecognized if shape "Bash(git push"; falling open',
     'compileIfPredicate: Read path glob compile failed for "Read(src/**)": case-owned path compiler failure; falling open',
@@ -612,7 +582,7 @@ test("writes each fall-open line of a compile to the log it is given", () => {
   ]);
 });
 
-test("falls open when path predicate compilation throws", () => {
+test("selects no hook when path predicate compilation throws", () => {
   // arrange
   const compileContext = {
     homedir: "/home/plugin-user",
@@ -626,7 +596,7 @@ test("falls open when path predicate compilation throws", () => {
   const predicate = compileIfPredicate("Read(src/**)", "PreToolUse", compileContext);
 
   // assert
-  assert.strictEqual(predicate, MATCH_ALL_IF);
+  assert.deepStrictEqual(predicate, { kind: "no-call" });
 });
 
 test("evaluates Bash matches, misses, and missing commands independently", () => {
@@ -1680,7 +1650,7 @@ test("evaluates MCP literal equality, server membership, and wrong servers", () 
   const expected = [
     { name: "literal equality", fires: true },
     { name: "literal mismatch", fires: false },
-    { name: "server member", fires: true },
+    { name: "server member", fires: false },
     { name: "wrong server", fires: false },
   ];
 
@@ -1721,7 +1691,7 @@ test("ANAME-02: compiles the delivered plugin tool name as an MCP literal that f
 });
 
 for (const declaration of ["mcp__plugin_acme_db", "mcp__plugin_acme_db__*"]) {
-  test(`ANAME-02: compiles ${declaration} to the delivered server prefix and fires only on its tools`, () => {
+  test(`ANAME-02: ${declaration} selects no tool, even on its own server`, () => {
     // arrange
     const compileContext = {
       homedir: "/home/plugin-user",
@@ -1731,9 +1701,9 @@ for (const declaration of ["mcp__plugin_acme_db", "mcp__plugin_acme_db__*"]) {
     const extensionContext = { cwd: compileContext.cwd } as ExtensionContext;
     const toolNames = ["mcp__plugin_acme_db__query", "mcp__plugin_acme_db2__query", "mcp"];
     const expectedOutcome = {
-      predicate: { kind: "mcp-server-prefix", serverPrefix: "mcp__plugin_acme_db__" },
+      predicate: { kind: "no-call" },
       outcomes: [
-        { toolName: "mcp__plugin_acme_db__query", fires: true },
+        { toolName: "mcp__plugin_acme_db__query", fires: false },
         { toolName: "mcp__plugin_acme_db2__query", fires: false },
         { toolName: "mcp", fires: false },
       ],
@@ -1780,13 +1750,13 @@ for (const { declaration, piName, server, fires } of [
     declaration: "mcp__plugin_hook-demo_stub-server",
     piName: "mcp__plugin_hook_demo_stub_server__echo",
     server: "plugin_hook-demo_stub-server",
-    fires: true,
+    fires: false,
   },
   {
     declaration: "mcp__plugin_hook-demo_stub-server__*",
     piName: "mcp__plugin_hook_demo_stub_server__echo",
     server: "plugin_hook-demo_stub-server",
-    fires: true,
+    fires: false,
   },
   {
     declaration: "mcp__plugin_hook_demo_stub_server",
@@ -1847,7 +1817,7 @@ test("matches no MCP arm on an event with no tool name when no tool is given", (
   assert.deepStrictEqual(fired, [false, false]);
 });
 
-test("dispatches all nine predicate arms in stable row order", () => {
+test("dispatches every predicate arm in stable row order", () => {
   // arrange
   const compileContext = {
     homedir: "/home/plugin-user",
@@ -1893,9 +1863,16 @@ test("dispatches all nine predicate arms in stable row order", () => {
       eventName: "PreToolUse",
     },
     {
-      name: "mcp-server-prefix",
-      predicate: compileIfPredicate("mcp__files__*", "PreToolUse", compileContext),
-      event: { toolName: "mcp__files__write", input: {} },
+      name: "tool",
+      predicate: compileIfPredicate("Skill", "PreToolUse", compileContext),
+      tool: { piName: "read", builtinServer: undefined, equivalent: "Skill" },
+      event: { toolName: "read", input: {} },
+      eventName: "PreToolUse",
+    },
+    {
+      name: "search",
+      predicate: compileIfPredicate("Glob(*.ts)", "PreToolUse", compileContext),
+      event: { toolName: "find", input: { pattern: "a.ts" } },
       eventName: "PreToolUse",
     },
     {
@@ -1926,7 +1903,8 @@ test("dispatches all nine predicate arms in stable row order", () => {
     { name: "powershell", predicateKind: "powershell", fires: true },
     { name: "path-tool", predicateKind: "path-tool", fires: true },
     { name: "mcp-literal", predicateKind: "mcp-literal", fires: true },
-    { name: "mcp-server-prefix", predicateKind: "mcp-server-prefix", fires: true },
+    { name: "tool", predicateKind: "tool", fires: true },
+    { name: "search", predicateKind: "search", fires: true },
     { name: "agent-call", predicateKind: "agent-call", fires: true },
     { name: "no-call", predicateKind: "no-call", fires: false },
   ];

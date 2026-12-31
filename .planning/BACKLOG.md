@@ -4990,7 +4990,9 @@ Updated 2026-11-02 (`209a4ba`): the user decided to match Claude Code 2.1.316's 
 
 Updated 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03): an `mcp_tool` hook with `onFailure: "block"` checks the fields of its output (`hookOutputForm` in `domain/components/hooks/mcp-tool-answer.ts`), and this item stays open for command and HTTP hooks.
 
-## HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event
+## ~~HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event~~ -- CLOSED
+
+**CLOSED 2026-12-30** Whitespace selects no call. The configuration feature covers a prompt with and without the condition.
 
 Noted by component-features Phase 5 (D-CF5-23). A whitespace-only `if` on an event with no tool still compiles to match-all, so the hook runs. Claude Code skips only a non-empty `if`, so check what it does with whitespace before changing it.
 
@@ -5110,7 +5112,9 @@ Noted 2026-11-05 (mcp-builtin, P2-DC-46, D-MB-29). When another extension regist
 
 Narrowed 2026-11-06 (quick 261106-m02): a registration Pi refuses now reads `not loaded` in `info`. Two cases stay open. A foreign registration whose config equals the plugin server's makes the sync attempt nothing, so no refusal is noted and `info` reads that server's state. And a changed config that Pi rejects while an older registration of this extension stays listed reads `not loaded` although the older server still runs (T-m02-05). The PR #303 review closed the second case: a refused re-registration now removes the older registration, so `not loaded` matches what runs. The first case stays open.
 
-## HOOKTOOLSEARCH-01: name Pi's `tool_search` as Claude Code's `ToolSearch` in hooks
+## ~~HOOKTOOLSEARCH-01: name Pi's `tool_search` as Claude Code's `ToolSearch` in hooks~~ -- CLOSED
+
+**CLOSED 2026-12-30** ToolSearch now selects Pi’s built-in tool_search. The built-in MCP resource scenario covers it.
 
 Noted 2026-11-05 (mcp-builtin, P5-DC-09, P5-DC-35, 05-CONTEXT deferred ideas). Hooks see Pi's `tool_search` tool under Pi's name, so a matcher written for Claude Code's `ToolSearch` does not fire. The milestone deferred this because Phase 5 covered MCP tool names only. Candidate direction: map the name in hook stdin and matchers, and change the `*` rows on `tool_search` in `features/hook/tool-use.feature`.
 
@@ -5809,7 +5813,9 @@ Questions to settle first:
 
 For each tool that lands: map it in both tool-name tables (the hook table and `TOOL_MAP` in `bridges/agents/convert.ts`), send the Claude-shaped `tool_input`, and add a scenario that fails without it. `pi-code` registers its own versions of these tools, and its `docs/` folder lists how each differs from Claude Code (`docs/competitive-analysis/pi-code.md`).
 
-## HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed
+## ~~HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed~~ -- CLOSED
+
+**CLOSED 2026-12-30** The maintainer chose to retain refusal of malformed sources and entries under D-CPL6-02.
 
 Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 keeps a plugin `partly loaded` when one hook source is malformed: a named file that is missing, is not JSON, or lacks the `hooks` wrapper, or a path that leaves the plugin directory. It runs the hooks of the other sources. In an inline object, it ignores only the bad entry (a bad event value, an unknown event, an unknown hook type, or a matcher that is not a string) with a warning, and the plugin stays `enabled` (`docs/research/claude-hook-sources.md`, section 7). This extension makes such a plugin `unavailable {unsupported hooks}`, because corrupt data refuses the command, and an unknown inline event makes the plugin `partially-available`. A change would revisit D-RG2-02: it needs a way to report a partly loaded plugin that is still installable, which `info` does not show today.
 

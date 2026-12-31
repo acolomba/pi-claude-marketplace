@@ -61,6 +61,21 @@ describe("hookToolInputOf (D-RG4-03)", () => {
     });
   }
 
+  test("uses the verified Pi tool to translate a call for a hook", () => {
+    // arrange
+    const event = {
+      toolName: "TaskStop",
+      input: { ids: ["run-1"] },
+      hookEquivalentCall: { piName: "subagent_stop" },
+    };
+
+    // act
+    const toolInput = hookToolInputOf(event, "/work", "/home/user");
+
+    // assert
+    assert.deepStrictEqual(toolInput, { task_id: "run-1" });
+  });
+
   for (const toolName of ["read", "Agent", "subagent"]) {
     test(`gives the ${toolName} tool without the Agent call fact the input toHookToolInput gives`, () => {
       // arrange
