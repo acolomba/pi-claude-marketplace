@@ -44,3 +44,12 @@ Both gates ran on clean `ae459adad3595b4eacb4b076409919896b9ea436`, Node v26.15.
 
 - `TEST_CONCURRENCY=6 timeout 2400 npm run check:merge` exited 0 on 2026-12-30 at 20:05:47 UTC. The combined tree passed static checks, unpaired tests, integration tests and full direct coverage with 574 LCOV records.
 - The first adapter attempt on this commit passed the reload scenarios but timed out waiting for the wake hook in features/hook/async.feature:508. That scenario passed all 16 steps alone. With the shared test lock in place, `npm run test:cucumber` exited 0 on 2026-12-31 at 00:09:28 UTC (December 30 local). Adapter seed 694340 passed 4,521 scenarios and 61,686 steps. Built-in seed 31182 passed 359 scenarios and 5,144 steps. All 32 hooks passed in each profile. No deadline or assertion was relaxed.
+
+## D-CPL19-02 selection follow-up
+
+The old terminal failed the new scenario in features/plugin/option-form.feature at 40 columns and 12 rows. All seven terminal scenarios then passed 123 steps with seed 678650. The option-form, edit-options and install pairs passed direct coverage. The second review used Pi's fullscreen compositor with a taller footer, widgets and a resize. Both long labels and the selection were visible.
+
+Final clean commit `0618c0a2fd7e016c9c4eecfbc9559615b6a98ab1`, Node v26.15.1, 2026-12-31 UTC. Only planning Markdown changed after the gates.
+
+- `TEST_CONCURRENCY=6 timeout 2400 npm run check:merge` exited 0 at 01:12:47. Static checks, unpaired tests, integration tests and direct coverage passed with 574 LCOV records.
+- `npm run test:cucumber` ran under the shared test lock and exited 0 at 03:37:31. Adapter seed 719576 passed 4,522 scenarios and 61,702 steps. Built-in seed 197536 passed 359 scenarios and 5,144 steps. Both profiles passed all 32 hooks.

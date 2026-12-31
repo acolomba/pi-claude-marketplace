@@ -608,13 +608,14 @@ Plans:
   2. `configure <plugin>` changes a value, the plugin's components use it after `/reload`, and it is still there after an update (POPT-01).
   3. A sensitive option is masked while the user types, no output shows it, and the shared config file does not hold it (POPT-02).
   4. A dialog that the user cancels saves no value (POPT-01).
-**Plans**: 6/6 plans complete
+**Plans**: 7/7 plans complete
 - [x] 19-01-PLAN.md
 - [x] 19-02-PLAN.md
 - [x] 19-03-PLAN.md
 - [x] 19-04-PLAN.md
 - [x] 19-05-PLAN.md
 - [x] 19-06-PLAN.md
+- [x] 19-07-PLAN.md
 
 #### Phase 20: Plugin Commands
 
@@ -866,7 +867,7 @@ Plans:
 | 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
 | 17. Plugin Sources | 0/TBD | Not started | - |
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
-| 19. Plugin Options | 6/6 | Complete | 2026-12-30 |
+| 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
 | 20. Plugin Commands | 0/TBD | Not started | - |
 | 21. MCP Servers | 0/TBD | Not started | - |
 | 22. Workflows | 0/TBD | Not started | - |

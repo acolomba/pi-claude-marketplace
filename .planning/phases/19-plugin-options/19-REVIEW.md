@@ -25,6 +25,10 @@ Fallow identified three private signature types and one complex initializer duri
 
 The independent review of `44ea5e7ec` found no blocking issues. The picker reads the command-hook flag written by the hook bridge. Older enabled records can supply the same information from the staged copy. If an older installation is disabled, the fixed choice stays hidden until enable or reinstall. Explicit pairs still work.
 
-Page keys scroll without changing selection. An arrow key can move the selection offscreen. The reviewer reproduced this and checked the measured Claude Code result in section I of docs/research/claude-plugin-options-form.md. Page Up and Page Down reveal the rest of the form.
+The initial implementation matched the offscreen selection observed in Claude Code. D-CPL19-02 supersedes that behavior.
 
 The first full check exposed three stale assertions on entire saved records. Commit `5d994c0c4` added commandHook to the expected install, disable and reinstall records. The full comparisons remain in place.
+
+## Review of selection tracking
+
+The maintainer approved automatic scrolling on navigation. The first fix could leave a distinguishing label suffix below the screen or lose the selected line behind footer widgets. The overlay now measures the selected block and uses the full terminal height. The reviewer verified distinct staging and production token labels, manual paging, masked edits and a fullscreen resize from 12 to 7 rows with two widgets and an extra status line. No blocker remained.
