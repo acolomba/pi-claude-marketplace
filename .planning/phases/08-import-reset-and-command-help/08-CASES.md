@@ -35,6 +35,7 @@ All five Settings actions and the contextual Help hints are active. No controls 
 | IM5–IM12 | Use the same menu with a disabled record, absent settings, a marketplace alone or an existing User dependency. The raw replay checks the command at dispatch. | Count skipped and failed items, redact credentials, retry only failed work, retire settled Retry, retain one result across close and activate the skill and server. |
 | IM13 | With app already installed in Project, open Import on All. The raw replay checks the command and the return to Import. | Damage the Project Base file, then repair it. Retry saves only Project declarations, leaves User bytes intact and requests no reload. |
 | IM14 | With app disabled, import Project. The raw replay checks the scoped command and the return to Import. | Make Project read-only, then writable. Retry must persist enabled in Base after the installation record has already changed. |
+| IM15, IM16 | Start as in IM14 and repair the Project declaration by hand. | Before Messages opens, the repair leaves only Dismiss. If Retry is already visible, pressing Enter reports nothing left to retry. Both cases preserve configuration and installation record bytes. |
 | RS1–RS4 | Left, Down twice, Enter. Review All or one scope with Keep data on or off. Cancel starts selected. The raw replay checks the common question and the resulting command. | Check the real preview, both scope snapshots, data-only removal, rebuilt files, saved options and other owners. |
 | RS5–RS8, RS10, RS14 | Stop at Reset before another session changes generations, damages a file or changes a target. | Check each target set and exclusion. Preserve the untouched scope. Refuse stale consent and drop a resolved Retry. |
 | RS9, RS11, RS12, RS17, RS18 | Enter the scope menu and set Keep data when requested. The raw replay can reach the question before a held lock, a delayed read or a changed skill. | Review unfinished work afresh, preserve completed effects, reject a changed retry target and keep the result across close. Check activation or a scoped Apply repair after a failed rebuild. |
@@ -61,7 +62,9 @@ The [review fixes](08-REVIEW-FIX.md) changed nine examples. Their selected repor
 
 The [second review](08-REVIEW-FIX-2.md) added IM14-enable and RS20-links. Replay with `node scripts/tui-scenarios.mjs '^(Import retries a failed enable declaration|Reset All removes reviewed hard links across scopes)$'`, then `node scripts/tui-compare.mjs --case IM14-enable,RS20-links`. The 120×40 replays and the 60×20, 80×24 and 100×32 variants matched 52 transitions in `/var/tmp/pbt/pi-tui-compare-MaDnN6`. In `/var/tmp/pbt/browser-selected.8aGoWo` the first fault left the User data entry `two`. The second changed the saved Project enablement back to false. Both adapter scenarios passed without the faults.
 
-The **expected** matrix has 679 journeys, 10,856 primary folders and 16 restored siblings. Give each primary folder to exactly one shard. Each K10-refuse run creates its own restored sibling. The [guide](../../../docs/interactive-tui-harness.md#repeat-the-full-comparison) separates the 14 admission cases and direct A8-configure from paired journeys. Of 694 production examples, 692 use adapter and 30 use builtin. The overlap is 28 examples. Reserve fresh directories on the combined tree for complete pin replay, the 10,872 paired folders and four unfiltered reports. Record the full ledger, audit with and without the reports, and run the project gates there.
+The [third review](08-REVIEW-3.md) added IM15-before and IM16-visible. Replay with `node scripts/tui-scenarios.mjs '^Import retires Retry after a manual repair (before opening Messages|while Retry is visible)$'`, then `node scripts/tui-compare.mjs --case IM14-enable,IM15-before,IM16-visible`. The two manual repairs use IM14's disabled installation, Project import command and return to Import. The three wide routes and six smaller variants matched 57 transitions in `/var/tmp/pbt/pi-tui-compare-eQQehW`. Selected adapter reports in `/var/tmp/pbt/browser-selected.DlDVez` first caught a stale Retry in IM16 at step 20, then in IM15 at step 18. Both clean runs preserved the manually repaired files.
+
+The **expected** matrix has 681 journeys, 10,888 primary folders and 16 restored siblings. Give each primary folder to exactly one shard. Each K10-refuse run creates its own restored sibling. The [guide](../../../docs/interactive-tui-harness.md#repeat-the-full-comparison) separates the 14 admission cases and direct A8-configure from paired journeys. Of 696 production examples, 694 use adapter and 30 use builtin. The overlap is 28 examples. Reserve fresh directories on the combined tree for complete pin replay, the 10,904 paired folders and four unfiltered reports. Record the full ledger, audit with and without the reports, and run the project gates there.
 
 ## Current examples
 
@@ -341,11 +344,13 @@ Each title links to its feature. Follow the steps with the tuple in column order
 | IM7 | [Import adds only a marketplace](../../../features/plugin/tui/import.feature#L427) | `[]` | A | 15 lost row |
 | IM8 | [Import keeps credentials out of results](../../../features/plugin/tui/import.feature#L465) | `[]` | A | 19 unmasked marketplace |
 | IM9 | [Import retries the failed scope after a lock is released](../../../features/plugin/tui/import.feature#L511) | `[]` | A | 19 lost retry |
-| IM10 | [Import drops a resolved retry](../../../features/plugin/tui/import.feature#L638) | `[]` | A | 23 stale retry |
-| IM11 | [Import still reports a slow operation after close](../../../features/plugin/tui/import.feature#L671) | `[]` | A | 30 duplicate result |
-| IM12 | [Import activates the installed skill and server](../../../features/plugin/tui/import.feature#L723) | `[]` | AB | 19 lost notice |
-| IM13-repair | [Import retries only the scope whose declarations were not saved](../../../features/plugin/tui/import.feature#L598) | `[]` | A | 19 wrong import scope |
+| IM10 | [Import drops a resolved retry](../../../features/plugin/tui/import.feature#L690) | `[]` | A | 23 stale retry |
+| IM11 | [Import still reports a slow operation after close](../../../features/plugin/tui/import.feature#L723) | `[]` | A | 30 duplicate result |
+| IM12 | [Import activates the installed skill and server](../../../features/plugin/tui/import.feature#L775) | `[]` | AB | 19 lost notice |
+| IM13-repair | [Import retries only the scope whose declarations were not saved](../../../features/plugin/tui/import.feature#L650) | `[]` | A | 19 wrong import scope |
 | IM14-enable | [Import retries a failed enable declaration](../../../features/plugin/tui/import.feature#L566) | `[]` | A | 23 unsaved enable |
+| IM15-before | [Import retires Retry after a manual repair before opening Messages](../../../features/plugin/tui/import.feature#L598) | `[]` | A | 18 stale retry |
+| IM16-visible | [Import retires Retry after a manual repair while Retry is visible](../../../features/plugin/tui/import.feature#L623) | `[]` | A | 20 stale retry |
 
 ### install-configuration.feature
 

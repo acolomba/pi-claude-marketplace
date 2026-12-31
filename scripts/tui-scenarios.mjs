@@ -929,18 +929,25 @@ async function replayImport(Browser, scenario, first, fixture, size, setup, pale
   ]);
   const repair = "Import retries only the scope whose declarations were not saved";
   const enable = "Import retries a failed enable declaration";
+  // Manual repairs happen after the same failed Project import.
+  const initial = [
+    "Import retires Retry after a manual repair before opening Messages",
+    "Import retires Retry after a manual repair while Retry is visible",
+  ].includes(scenario.name)
+    ? enable
+    : scenario.name;
   const seeds = new Map([
     [enable, [["app", "tools", "project", false]]],
     [repair, [["app", "tools", "project", true]]],
     ["Import counts skipped and failed items separately", [["app", "tools", "project", false]]],
     ["Import activates the installed skill and server", [["lib", "tools", "user", true]]],
   ]);
-  assert.deepEqual(installed, seeds.get(scenario.name) ?? []);
+  assert.deepEqual(installed, seeds.get(initial) ?? []);
   const common = result < 0 ? route : route.slice(0, result);
   const setupStep = new Map([
     [repair, "a config in scope project and layer base, with this text:"],
     [enable, "the project scope folder becomes read-only for import"],
-  ]).get(scenario.name);
+  ]).get(initial);
   if (setupStep) {
     // The pin has no Base file. Check dispatch and the return to Import.
     assert.equal(common.shift().text, setupStep);
@@ -949,13 +956,13 @@ async function replayImport(Browser, scenario, first, fixture, size, setup, pale
 
   await replayEntry(ImportBrowser, fixture, size, common, setup, palette);
   const command =
-    scenario.name === enable
+    initial === enable
       ? "/claude:plugin import --scope project"
       : route
           .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
           .find((line) => line.startsWith("/claude:plugin import"));
   const all =
-    scenario.name === repair ||
+    initial === repair ||
     common.some(({ text }) => text === 'the plugin browser marks the row "All"');
   assert.deepEqual(commands, result < 0 ? [] : [all ? "/claude:plugin import" : command]);
 }

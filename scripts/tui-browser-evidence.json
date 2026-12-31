@@ -2110,6 +2110,26 @@
     23
   ],
   [
+    "IM15-before",
+    "adapter",
+    "7a96180217357997f6f1ccd51eac712063382fa99be14d524b73fc9a7a351e8b",
+    18,
+    "the browser reports \"Import failed.\" and \"❯ Dismiss message\" with reload",
+    "stale retry",
+    "plugin/picker.steps.ts:711",
+    19
+  ],
+  [
+    "IM16-visible",
+    "adapter",
+    "fb94f41155091e2bbcfdf57f38c9a3b68dffa7ddbdf8c299bfe184e6db819e0a",
+    20,
+    "the browser reports \"Nothing left to retry.\" and \"❯ Dismiss message\" with reload",
+    "stale retry",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
     "IM13-repair",
     "adapter",
     "14ce2be828200932873f2ef0abfafc3b3ccb8ba98ba25315c4f7ff91c540a0a4",

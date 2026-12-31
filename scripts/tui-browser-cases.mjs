@@ -4741,11 +4741,17 @@ cases.push(
     "X Left Down Enter",
     "Pi fails a Project declaration write and retries only that scope.",
   ),
-  route(
-    "IM14-enable",
-    catalog([tools(project)], [app], [held(project, false, app, false)]),
-    "X Left Down Enter Down",
-    "Pi blocks the Project declaration write and retries the pending enable.",
+  ...[
+    ["IM14-enable", "Pi blocks the Project declaration write and retries the pending enable."],
+    ["IM15-before", "Pi hides Retry after a manual repair before Messages opens."],
+    ["IM16-visible", "Pi checks for a manual repair when the user selects Retry."],
+  ].map(([id, boundary]) =>
+    route(
+      id,
+      catalog([tools(project)], [app], [held(project, false, app, false)]),
+      "X Left Down Enter Down",
+      boundary,
+    ),
   ),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
@@ -7989,6 +7995,16 @@ const branches = [
     "import",
     "Import retries a failed enable declaration",
     [["IM14-enable", [], 23, "unsaved enable"]],
+  ],
+  [
+    "import",
+    "Import retires Retry after a manual repair before opening Messages",
+    [["IM15-before", [], 18, "stale retry"]],
+  ],
+  [
+    "import",
+    "Import retires Retry after a manual repair while Retry is visible",
+    [["IM16-visible", [], 20, "stale retry"]],
   ],
   [
     "reload-now",

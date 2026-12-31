@@ -149,3 +149,18 @@ Expected coverage is 694 production examples, 692 adapter and 30 builtin with 28
 ## Threat Flags for the second follow-up
 
 None. Both faults change only disposable test data. No private paths or credential values entered the ledger.
+
+## Third review follow-up
+
+The [manual repair review](08-REVIEW-3.md) added two adapter scenarios. Initially the registry rejected the first title and both raw replays lacked the disabled Project fixture. IM15-before and IM16-visible now share IM14's initial conditions and dispatch check. Pi alone performs the read-only import, manual edit and retry checks.
+
+- IM15-before repairs the declaration before opening Messages. The failure stays visible with Dismiss selected. Replacing Dismiss with Retry failed step 18.
+- IM16-visible repairs the declaration after Retry appears. Enter reports nothing left to retry and selects Dismiss. The same fault failed step 20.
+
+Both clean scenarios preserved the Project configuration and installation record bytes. All 40 Gherkin steps passed. The selected reports at `/var/tmp/pbt/browser-selected.DlDVez` record revision `bddb6812f` and the working patch. The second recording matched byte for byte and the 722 previous records stayed intact. The standalone audit, six audit tests, 459 shared examples and 38 comparator self-tests passed. Nine [paired replays](08-CASES.md#evidence-and-replay) matched all 57 transitions.
+
+The inventory now has 696 production examples, 694 adapter and 30 builtin with 28 shared. The 681 paired journeys produce 10,888 primary folders and 16 restored siblings. The parent owns the unfiltered reports, complete matrix and phase gates.
+
+## Threat Flags for the third follow-up
+
+None. Both checks reuse the existing terminal fault in disposable homes. The ledger contains no private paths or credential values.

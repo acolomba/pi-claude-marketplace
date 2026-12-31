@@ -1256,6 +1256,8 @@ const lengths = {
   IM12: 4,
   "IM13-repair": 4,
   "IM14-enable": 5,
+  "IM15-before": 5,
+  "IM16-visible": 5,
   "Z4-busy": 6,
   "Z5-journey": 11,
   "V30-journey": 31,
