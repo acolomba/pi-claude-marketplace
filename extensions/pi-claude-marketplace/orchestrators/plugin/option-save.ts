@@ -568,7 +568,7 @@ async function saveOptions(
   for (const installation of installed) {
     const { scope, record } = installation;
     // D-PG10-14: `null` records a plugin that declares no options.
-    const declared = parseUserConfig(record.userConfig ?? {});
+    const declared = parseUserConfig(record.userConfig ?? {}, "installed");
     if (declared.kind === "malformed") {
       const cause = unreadableOptionsCause(owner.id, scope, declared.detail);
       return refusedIn(scope, "unreadable", [cause.message]);

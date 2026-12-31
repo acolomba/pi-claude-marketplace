@@ -499,7 +499,7 @@ export async function reportCaughtInstallOptions(
 
 /** The options that an install record holds, or none when they do not parse (D-PG10-25). */
 export function recordedUserConfigOf(record: PluginInstallRecord): UserConfigSchema | undefined {
-  const parsed = parseUserConfig(record.userConfig ?? {});
+  const parsed = parseUserConfig(record.userConfig ?? {}, "installed");
   return parsed.kind === "ok" ? parsed.schema : undefined;
 }
 

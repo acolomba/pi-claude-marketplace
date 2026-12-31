@@ -17,6 +17,7 @@ import {
   replaceUserConfig,
   userConfigFieldsOf,
 } from "../../persistence/state-io.ts";
+import { mcpBundleReader } from "../../platform/mcp-bundle.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   errorMessage,
@@ -551,6 +552,7 @@ async function resolveUpdateCandidate(
       marketplaceRoot: marketplace.marketplaceRoot,
       marketplaceName: marketplace.name,
       marketplaceSource: marketplace.source,
+      resolveMcpBundle: mcpBundleReader(options.locations),
       resolveSnapshotPluginRoot: async (source) => {
         const prepared = await prepareSnapshot({
           locations: options.locations,

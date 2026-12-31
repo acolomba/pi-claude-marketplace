@@ -33,8 +33,8 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Tool names and notification types in hooks](hook-tool-names.md) | 7 | 6 | 0 | 39 | 2 | 20 | 13 |
 | [The plugin manifest](manifest.md) | 12 | 4 | 0 | 0 | 3 | 12 | 29 |
 | [Marketplaces](marketplaces.md) | 11 | 17 | 0 | 0 | 2 | 13 | 51 |
-| [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
-| [Components and options of a plugin](plugin-components.md) | 11 | 5 | 0 | 0 | 6 | 0 | 27 |
+| [MCP servers](mcp-servers.md) | 30 | 14 | 0 | 1 | 1 | 1 | 16 |
+| [Components and options of a plugin](plugin-components.md) | 10 | 6 | 0 | 0 | 6 | 0 | 27 |
 | [Settings and environment variables](settings-and-variables.md) | 59 | 8 | 0 | 1 | 16 | 26 | 8 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |
 | [Skills](skills.md) | 21 | 10 | 0 | 2 | 1 | 3 | 25 |

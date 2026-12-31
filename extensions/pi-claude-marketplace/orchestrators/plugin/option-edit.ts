@@ -81,7 +81,7 @@ export async function hasEditableOptions(
   plugin: string,
   record: RecordOptions,
 ): Promise<boolean> {
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   if (parsed.kind !== "ok") {
     return false;
   }
@@ -102,7 +102,7 @@ async function schemaFor(
 ): Promise<UserConfigSchema | undefined> {
   const schemas = await Promise.all(
     installed.map(async ({ record, scope }) => {
-      const parsed = parseUserConfig(record.userConfig ?? {});
+      const parsed = parseUserConfig(record.userConfig ?? {}, "installed");
       if (parsed.kind !== "ok") {
         return undefined;
       }

@@ -18,6 +18,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { MCP_STUB_SERVER } from "./mcp-stub-server.ts";
+import { pluginArchive } from "./plugin-archive.ts";
 import {
   linkPublishedPluginFile,
   setPublishedEntryField,
@@ -304,4 +305,55 @@ async function readAdapterConfig(file: string): Promise<Readonly<Record<string, 
   }
 
   return document;
+}
+
+/** Packages the stub with a startup module that only exists inside the archive. */
+export async function publishMcpBundle(
+  published: PublishedMarketplace,
+  reference: string,
+  needsToken = false,
+): Promise<Buffer<ArrayBuffer>> {
+  const entry = stubServerEntry("demo", "stub");
+  const manifest = {
+    manifest_version: "0.3",
+    name: "stub",
+    version: "1.0.0",
+    description: "Bundled echo",
+    ...(needsToken && {
+      user_config: {
+        token: {
+          type: "string",
+          title: "Token",
+          description: "Access token",
+          required: true,
+          sensitive: true,
+        },
+      },
+    }),
+    author: { name: "features" },
+    server: {
+      type: "node",
+      entry_point: "start.mjs",
+      mcp_config: {
+        ...entry,
+        ...(needsToken && { env: { STUB_TAG: "${user_config.token}" } }),
+        args: ["--import", "${__dirname}/start.mjs", ...entry.args],
+      },
+    },
+  };
+  const zip = pluginArchive([
+    { name: "manifest.json", text: JSON.stringify(manifest) },
+    { name: "start.mjs", text: 'process.env.STUB_TAG ??= "bundled";' },
+  ]);
+  await publishStubServersFile(
+    published,
+    "demo",
+    ".claude-plugin/plugin.json",
+    JSON.stringify({ name: "demo", version: "1.0.0", mcpServers: reference }),
+  );
+  if (reference === "./server.mcpb") {
+    await writeFile(path.join(published.root, "plugins", "demo", "server.mcpb"), zip);
+  }
+
+  return zip;
 }

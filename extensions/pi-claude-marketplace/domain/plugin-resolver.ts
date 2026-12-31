@@ -854,7 +854,7 @@ function resolveUserConfig(
     return true;
   }
 
-  partial.declaredUserConfig = parsed.schema;
+  partial.declaredUserConfig = { ...partial.declaredUserConfig, ...parsed.schema };
   return false;
 }
 
@@ -987,7 +987,11 @@ async function runStructuralStages(args: {
     ),
     await resolveStrictMcp(
       { entry, manifest, pluginRoot, resolution: partial },
-      { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
+      {
+        statKind: statKindOf(ctx),
+        readFileText: readFileTextOf(ctx),
+        resolveMcpBundle: ctx.resolveMcpBundle,
+      },
     ),
     // Step 8b (HOOK-01 / D-57-04, HSRC-01 to HSRC-04): compose
     // `<pluginRoot>/hooks/hooks.json`, each element of the manifest `hooks`

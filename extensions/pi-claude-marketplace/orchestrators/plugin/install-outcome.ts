@@ -141,6 +141,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
+import { mcpBundleReader } from "../../platform/mcp-bundle.ts";
 import {
   WorkflowsUnstageRefusedError,
   WorkflowTargetOccupiedError,
@@ -923,6 +924,7 @@ async function preflightInstallResolve(
     marketplaceRoot: targetMp.marketplaceRoot,
     marketplaceName: marketplace,
     marketplaceSource: targetMp.source,
+    resolveMcpBundle: mcpBundleReader(locations),
     resolveSnapshotPluginRoot: async (source) => {
       const prepared = await prepareSnapshot({
         locations,

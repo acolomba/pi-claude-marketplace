@@ -460,10 +460,18 @@
     {
       "id": "plugin.behavior.options-of-an-mcp-bundle",
       "capability": "Asks for the settings that a bundled MCP server declares in its own `user_config`, and does not start the server while a required one has no value.",
-      "state": "open",
-      "requirement": "PMCP-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: A bundled server receives its saved token under its own name"
+      ],
+      "limits": [
+        {
+          "text": "A required setting only prevents startup if a server field references it. Use server.key for each setting.",
+          "requirement": "PMCP-02"
+        }
+      ]
     },
     {
       "id": "plugin.behavior.options-refused-in-a-shell-hook",

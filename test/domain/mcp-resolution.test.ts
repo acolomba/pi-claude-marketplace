@@ -1629,3 +1629,66 @@ test("MREC-01 / D-CF6-01: declares supported and blocked servers in merge order,
     ["last", { command: "python" }],
   ]);
 });
+
+test("merges a contained bundle and an HTTPS bundle in declaration order", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const sources: string[] = [];
+  const url = "https://plugins.example/db.dxt";
+  const manifest = { mcpServers: ["./db.mcpb", url] };
+
+  // act
+  const dirty = await resolveStrictMcp(
+    { entry: {}, manifest, pluginRoot: "/plugins/demo", resolution },
+    {
+      ...mcpFiles({}),
+      resolveMcpBundle: (source) => {
+        sources.push(source);
+        return Promise.resolve({ servers: { db: { command: source } }, options: {} });
+      },
+    },
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(sources, ["/plugins/demo/db.mcpb", url]);
+  assert.deepStrictEqual(resolution.mcpServers, { db: { command: url } });
+  assert.deepStrictEqual(resolution.unsupported, []);
+});
+
+test("ignores a bundle whose setting schema is invalid", async () => {
+  // arrange
+  const resolution = emptyResolution();
+
+  // act
+  await resolveStrictMcp(
+    { entry: { mcpServers: "./db.mcpb" }, manifest: null, pluginRoot: "/plugins/demo", resolution },
+    {
+      ...mcpFiles({}),
+      resolveMcpBundle: () =>
+        Promise.resolve({ servers: { db: { command: "node" } }, options: { "db.key": false } }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(resolution.mcpServers, {});
+  assert.deepStrictEqual(resolution.unsupported, ["mcpServers"]);
+});
+
+test("keeps the qualified options of a bundle", async () => {
+  // arrange
+  const resolution: McpResolution = emptyResolution();
+  const options = { "db.color": { type: "string", title: "Color", description: "Label color" } };
+
+  // act
+  await resolveStrictMcp(
+    { entry: { mcpServers: "./db.mcpb" }, manifest: null, pluginRoot: "/plugins/demo", resolution },
+    {
+      ...mcpFiles({}),
+      resolveMcpBundle: () => Promise.resolve({ servers: { db: { command: "node" } }, options }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(resolution.declaredUserConfig, options);
+});

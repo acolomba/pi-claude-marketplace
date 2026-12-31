@@ -34,20 +34,34 @@
     {
       "id": "mcp.behavior.bundle-at-an-address",
       "capability": "Downloads a packaged server, an `.mcpb` or `.dxt` file at an `https` address that `mcpServers` names, and starts the server in it.",
-      "state": "open",
-      "requirement": "PMCP-02",
-      "note": "The plugin is partially available today, and the server is left out. The download also needs a decision about the network.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: Built-in MCP calls a server from a downloaded DXT bundle"
+      ],
+      "limits": [
+        {
+          "text": "Use server.key to configure bundle fields. A bare key for a single server is not resolved.",
+          "requirement": "PMCP-02"
+        }
+      ]
     },
     {
       "id": "mcp.behavior.bundle-in-the-plugin",
       "capability": "Unpacks a packaged server, an `.mcpb` or `.dxt` file in the plugin that `mcpServers` names, and starts the server in it.",
-      "state": "open",
-      "requirement": "PMCP-02",
-      "note": "The plugin is partially available today, and the server is left out.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: The adapter calls a server from a local MCP bundle"
+      ],
+      "limits": [
+        {
+          "text": "Use server.key to configure bundle fields. A bare key for a single server is not resolved.",
+          "requirement": "PMCP-02"
+        }
+      ]
     },
     {
       "id": "mcp.behavior.changed-tool-list",

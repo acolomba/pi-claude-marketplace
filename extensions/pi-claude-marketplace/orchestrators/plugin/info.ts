@@ -1137,7 +1137,7 @@ function recordOptionStates(
   saved: SavedPluginOptions,
 ): readonly PluginOptionState[] {
   // D-PG10-14: `null` records a plugin that declares no options.
-  const declared = parseUserConfig(record.userConfig ?? {});
+  const declared = parseUserConfig(record.userConfig ?? {}, "installed");
   return declared.kind === "ok" ? optionStatesOf(declared.schema, saved) : [];
 }
 

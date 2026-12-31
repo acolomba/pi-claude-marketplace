@@ -23,9 +23,10 @@ import { isMcpBundle, MCP_SERVER_MAP_VALIDATOR } from "./components/mcp.ts";
 import { copyManifestBoundary, locateManifestCandidate } from "./manifest-containment.ts";
 import { profileFor } from "./mcp-implementation.ts";
 import { classifyMcpServer } from "./mcp-server-features.ts";
+import { parseUserConfig, type UserConfigSchema } from "./user-config.ts";
 
 import type { DroppedMcpServer, McpUnsupportedFeature } from "./mcp-server-features.ts";
-import type { StatKindReader } from "./resolver-types.ts";
+import type { ResolveContext, StatKindReader } from "./resolver-types.ts";
 
 /**
  * Mutable resolver fields owned by MCP resolution. `mcpServers` is the subset
@@ -41,9 +42,12 @@ export interface McpResolution {
   declaredMcpServers: Record<string, unknown>;
   droppedMcpServers?: DroppedMcpServer[];
   mcpBundle?: true;
+  declaredUserConfig?: UserConfigSchema;
 }
 
-interface McpResolutionDependencies {
+/** File readers and the optional materializer for declared sources. */
+export interface McpResolutionDependencies {
+  readonly resolveMcpBundle?: ResolveContext["resolveMcpBundle"];
   readonly statKind: StatKindReader;
   readonly readFileText: (path: string) => Promise<string>;
 }
@@ -283,8 +287,7 @@ async function locateReference(raw: string, pluginRoot: string): Promise<Located
 /**
  * Reads a reference string. Containment runs before any read, so an absolute
  * or escaping reference, and a link whose real target leaves the plugin
- * root, is never read (T-06-07). A bundle is never read
- * either. It makes the plugin partially available. Catalogs and plugin.json
+ * root, is never read (T-06-07). Only materializing callers supply a bundle reader. Catalogs and plugin.json
  * require a ./ prefix on file paths (D-CPL5-08). For direct callers a bare
  * file name still resolves from the plugin root.
  */
@@ -301,7 +304,28 @@ async function readReferencedMcp(merge: McpMerge, raw: string): Promise<void> {
   }
 
   if (isMcpBundle(raw)) {
-    merge.bundle = true;
+    const source = URL.canParse(raw.trim()) ? raw.trim() : located.absolutePath;
+    const bundle = await merge.dependencies.resolveMcpBundle?.(source);
+    if (bundle === undefined) {
+      merge.bundle = true;
+      return;
+    }
+
+    const parsed = parseUserConfig(bundle.options, "installed");
+    if (parsed.kind === "malformed") {
+      merge.bundle = true;
+      return;
+    }
+
+    if (Object.keys(parsed.schema).length > 0) {
+      merge.resolution.declaredUserConfig = {
+        ...merge.resolution.declaredUserConfig,
+        ...parsed.schema,
+      };
+    }
+
+    mergeServerMap(merge, bundle.servers);
+
     return;
   }
 
@@ -411,10 +435,7 @@ export async function resolveStrictMcp(
     readonly pluginRoot: string;
     readonly resolution: McpResolution;
   },
-  dependencies: {
-    readonly statKind: StatKindReader;
-    readonly readFileText: (path: string) => Promise<string>;
-  },
+  dependencies: McpResolutionDependencies,
 ): Promise<boolean> {
   const merge: McpMerge = {
     pluginRoot: input.pluginRoot,

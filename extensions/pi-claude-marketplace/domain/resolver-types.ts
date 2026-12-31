@@ -1,3 +1,4 @@
+import type { PreparedMcpBundle } from "../shared/types.ts";
 import type {
   DroppedHook,
   HooksConfig,
@@ -372,6 +373,9 @@ export type GitPluginRootResult =
 
 /** Injectable collaborators and root required by plugin resolution. */
 export interface ResolveContext {
+  /** Only plugin materialization can unpack or download MCP bundles (D-CPL21-01). */
+  readonly resolveMcpBundle?:
+    ((source: string) => Promise<PreparedMcpBundle | undefined>) | undefined;
   readonly marketplaceRoot: string;
   /**
    * The registered name of the marketplace that lists the plugin: the
