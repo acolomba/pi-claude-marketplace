@@ -1274,21 +1274,16 @@ Feature: Plugin TUI install results
       Retry
       Dismiss message
       """
-    When the user presses "Escape Right Right Enter Enter Up Space End Enter" in the plugin browser
+    When the user presses "Escape Right Right Space Down Space i End Enter Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ‹ app
-      Status:       ● installed
-      Marketplace:  tools
-      Scope:        project
-      Version:      1.0.0
-      Components: Skills
-      Disable plugin
-      Update now
-      Reinstall
-      Uninstall
-      ❯ Info
-      ✓ Installed app. lib@tools: Omitted: unsupported hooks.
+      ‹ Message
+      ⚠ Content left out. Installed 2 plugins.
+      app@tools: lib@tools: Omitted: unsupported hooks.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project --partial
+      /claude:plugin install lib@tools --scope project --partial
+      ❯ Dismiss message
       Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:

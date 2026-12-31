@@ -2892,7 +2892,7 @@
   [
     "U14-omits",
     "adapter",
-    "d91719f230cb48e8e6ee6bbb2df104c6db6778f3a8d225b0192591c866ba8abb",
+    "601a1d8ff67dcdd44b3364ccc408f8f2062ce020adf787c38958dbbcf138818d",
     13,
     "the plugin browser shows these rows:",
     "lost omission",
@@ -4492,7 +4492,7 @@
   [
     "P18",
     "adapter",
-    "0fe8a9b10bdad3fec709d7dd0bf042b2ac32f909db64e3d4c7964557bbc2e511",
+    "60dc6a58f9853f09f6fe1e7045c6153450bc38273cb2aa1570a7581a6d16a9ff",
     14,
     "the list shows the range \"13\\u201324 of 24\"",
     "wrong range",

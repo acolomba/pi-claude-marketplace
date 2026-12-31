@@ -897,6 +897,14 @@ function pinnedSteps({ name, steps }) {
   const copy = structuredClone(steps);
   const keys = pinnedKeys[name];
   for (const step of copy) {
+    if (name === "Long Info scrolls by wheel, scrollbar and keys") {
+      // The archived install form spends one row on its Partial checkbox.
+      step.text = step.text
+        .replace("Info 1\\u20136 of 20", "Info 1\\u20135 of 20")
+        .replace("Info 2\\u20137 of 20", "Info 2\\u20136 of 20")
+        .replace("Info 8\\u201313 of 20", "Info 7\\u201311 of 20");
+    }
+
     const press = /^the user presses "(.+)" in the plugin browser$/u.exec(step.text);
     if (press && keys?.[press[1]]) {
       step.text = step.text.replace(press[1], keys[press[1]]);

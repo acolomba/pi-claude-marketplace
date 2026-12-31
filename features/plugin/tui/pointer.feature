@@ -575,12 +575,12 @@ Feature: Plugin TUI pointer
     When the user presses "PgDn" in the plugin browser
     Then the list shows the range "13\u201324 of 24"
     When the user presses "Escape Up Enter" in the plugin browser
-    Then the list shows the range "Info 1\u20135 of 20"
+    Then the list shows the range "Info 1\u20136 of 20"
     When the user turns the wheel down over the plugin browser
-    Then the list shows the range "Info 2\u20136 of 20"
+    Then the list shows the range "Info 2\u20137 of 20"
     Then the plugin browser marks the row "Install"
     When the user presses "PgDn" in the plugin browser
-    Then the list shows the range "Info 7\u201311 of 20"
+    Then the list shows the range "Info 8\u201313 of 20"
     Then the plugin browser marks the row "Install"
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
