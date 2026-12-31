@@ -572,8 +572,11 @@ async function admitCommand(
   // D-07 first-wins dedup by generated command name.
   const winner = state.byGenerated.get(command.generatedName);
   if (winner === undefined) {
+    // Staging owns read errors so the ledger can report and roll back a failed command.
     const text =
-      command.kind === "file" ? await readFile(command.commandFile, "utf8") : command.content;
+      command.kind === "file"
+        ? await readFile(command.commandFile, "utf8").catch(() => "")
+        : command.content;
     const warning = commandSizeWarning(
       text,
       command.kind === "file" ? path.basename(command.commandFile) : command.sourceName,

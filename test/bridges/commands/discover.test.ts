@@ -1289,11 +1289,17 @@ test("skips file and inline commands with more than 64 KB of frontmatter", async
   const directory = await mkdtemp(path.join(tmpdir(), "command-discover-large-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const content = `---\ndescription: ${"x".repeat(65536)}\n---`;
-  await writeFile(path.join(directory, "slow.md"), content);
+  const promoted = `---\nbad: 'one' two\n---\n${content}`;
+  const commandFile = path.join(directory, "good.md");
+  await writeFile(commandFile, "Run.");
+  await writeFile(path.join(directory, "slow.md"), promoted);
   const resolved = resolvedPlugin(
     directory,
-    ["slow.md"],
-    [{ key: "big", content, origin: "manifest" }],
+    ["slow.md", "good.md"],
+    [
+      { key: "big", content, origin: "manifest" },
+      { key: "second", content: promoted, origin: "manifest" },
+    ],
   );
 
   // act
@@ -1301,10 +1307,11 @@ test("skips file and inline commands with more than 64 KB of frontmatter", async
 
   // assert
   assert.deepStrictEqual(discovery, {
-    discovered: [],
+    discovered: [{ kind: "file", sourceName: "good", generatedName: "acme:good", commandFile }],
     warnings: [
       'Skipped "slow.md" because its frontmatter exceeds 64 KB.',
       'Skipped "big" because its frontmatter exceeds 64 KB.',
+      'Skipped "second" because its frontmatter exceeds 64 KB.',
     ],
   });
 });
@@ -1326,5 +1333,24 @@ test("warns once for an escaping command map source", async (t) => {
   assert.deepStrictEqual(discovery, {
     discovered: [],
     warnings: ['Skipping "linked.md" because its link points outside the plugin directory.'],
+  });
+});
+
+test("leaves a command whose contents cannot be read for staging to report", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(tmpdir(), "command-discover-denied-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const commandFile = path.join(directory, "deploy.md");
+  await writeFile(commandFile, "Deploy.");
+  await chmod(commandFile, 0o000);
+  const resolved = resolvedPlugin(directory, ["deploy.md"]);
+
+  // act
+  const discovery = await discoverPluginCommands({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [{ kind: "file", sourceName: "deploy", generatedName: "acme:deploy", commandFile }],
+    warnings: [],
   });
 });

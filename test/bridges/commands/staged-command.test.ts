@@ -1202,16 +1202,18 @@ test("T-03-01 refuses a rebuilt frontmatter that Pi cannot read back", async (t)
   );
 });
 
-test("a malformed block cannot promote an oversized header to a command fork", async (t) => {
-  // arrange
-  const command = await commandWithSource(
-    t,
-    `---\nbad: 'one' two\n---\n---\ncontext: fork\ndescription: ${"z".repeat(65537)}\n---\nBody.`,
-  );
+for (const prefix of ["", "---\nbad: 'one' two\n---\n"]) {
+  test(`staging refuses an oversized command header after ${JSON.stringify(prefix)}`, async (t) => {
+    // arrange
+    const command = await commandWithSource(
+      t,
+      `${prefix}---\ncontext: fork\ndescription: ${"z".repeat(65537)}\n---\nBody.`,
+    );
 
-  // act & assert
-  await assert.rejects(buildStagedCommand(command, context), {
-    name: "BridgeStagingError",
-    message: 'Skipped "acme:deploy" because its frontmatter exceeds 64 KB.',
+    // act & assert
+    await assert.rejects(buildStagedCommand(command, context), {
+      name: "BridgeStagingError",
+      message: 'Skipped "acme:deploy" because its frontmatter exceeds 64 KB.',
+    });
   });
-});
+}
