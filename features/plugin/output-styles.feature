@@ -58,6 +58,9 @@ Feature: Plugin output styles
       | reply | tool | arguments |
       | Done. |      |           |
     When the user prompts "Help me read this."
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
     Then the system prompt of model call 1 has these counts of the given texts:
       | text                       | count |
       | Explain each change.       | 1     |
@@ -94,6 +97,9 @@ Feature: Plugin output styles
       | Done. |      |           |
       | Done. |      |           |
     When the user prompts "Summarize this."
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
     Then the system prompt of model call 1 has these counts of the given texts:
       | text                       | count |
       | Write short answers.       | 1     |
@@ -107,6 +113,9 @@ Feature: Plugin output styles
       | marketplace name | marketplace scope | id            | name | status   | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | disabled |         | user  | 1.0.0   |
     When the user prompts "Summarize this again."
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
     Then the system prompt of model call 1 has these counts of the given texts:
       | text                       | count |
       | Write short answers.       | 0     |
