@@ -115,8 +115,8 @@ Feature: Plugin output styles
     When the user prompts "Summarize this again."
     Then the model calls run on these models:
       | call | model       |
-      | 1    | faux/faux-1 |
-    Then the system prompt of model call 1 has these counts of the given texts:
+      | 2    | faux/faux-1 |
+    Then the system prompt of model call 2 has these counts of the given texts:
       | text                       | count |
       | Write short answers.       | 0     |
       | You are a coding assistant | 1     |
