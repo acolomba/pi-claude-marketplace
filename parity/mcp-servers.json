@@ -662,20 +662,20 @@
     {
       "id": "mcp.field.toolPermissions",
       "capability": "Gives a rule for each tool of a remote server: `allow`, `ask`, or `blocked`.",
-      "state": "open",
-      "requirement": "PMCP-06",
-      "note": "The server installs without the rules, and the install warns that they are not enforced. So a tool that the author blocked can be called today. Whether Claude Code applies them to the server of a plugin is not settled.",
+      "state": "declined",
+      "note": "Claude Code enforced these rules in the plugin trial. Pi uses the user's native controls. The extension warns about nonempty rules and leaves them out. A blocked tool may run.",
       "claudeCode": "2.1.358",
-      "source": "binary:toolPermissions"
+      "source": "binary:toolPermissions",
+      "decision": "D-CPL21-08"
     },
     {
       "id": "mcp.field.tools.permission_policy",
       "capability": "Gives a rule for one tool in the `tools` list of a remote server: `always_allow`, `always_ask`, or `always_deny`.",
-      "state": "open",
-      "requirement": "PMCP-06",
-      "note": "The server installs without the rules, and the install warns that they are not enforced. So a tool that the author denied can be called today. Whether Claude Code applies them to the server of a plugin is not settled.",
+      "state": "declined",
+      "note": "The extension warns and ignores this field. Claude Code 2.1.358 also allowed a plugin tool marked only with always_deny in the HTTP trial.",
       "claudeCode": "2.1.358",
-      "source": "sdk.d.ts#McpServerToolPolicy"
+      "source": "sdk.d.ts#McpServerToolPolicy",
+      "decision": "D-CPL21-08"
     },
     {
       "id": "mcp.field.type.http",
@@ -768,11 +768,11 @@
     {
       "id": "mcp.meta.requiresUserInteraction",
       "capability": "Asks the user before each call of a tool that the author of the server marked, whatever other rules allow.",
-      "state": "open",
-      "requirement": "PMCP-06",
-      "note": "Today the mark is not read, so the tool runs without a question.",
+      "state": "declined",
+      "note": "This flag does not trigger an approval prompt in the extension. The active client's native tool controls apply.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool"
+      "source": "https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool",
+      "decision": "D-CPL21-08"
     }
   ]
 }

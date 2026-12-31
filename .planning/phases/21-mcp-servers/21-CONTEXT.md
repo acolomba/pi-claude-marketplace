@@ -6,7 +6,7 @@ Only Phase 21 on features/gaps11. Phases 17 and 19 are present. Preserve both MC
 
 ## Decisions
 
-D-CPL21-01 authorizes local and HTTPS bundles with the existing archive safeguards. D-CPL21-02 settles plugin permissions. See 21-RESEARCH.md for the dated evidence and limitations.
+D-CPL21-01 authorizes local and HTTPS bundles with the existing archive safeguards. D-CPL21-08 supersedes D-CPL21-02. Keep native tool controls and the existing warnings. See 21-RESEARCH.md for the dated evidence and limitations.
 
 ## Decided autonomously
 

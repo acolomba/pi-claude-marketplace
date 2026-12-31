@@ -6,7 +6,7 @@ Each row is a field of an MCP server, a mark of one of its tools, or something t
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (23)
+## Open (20)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -30,11 +30,8 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `mcp.behavior.sign-in-with-oauth` | Signs the user in to a remote server in the browser, from the `/mcp` menu, and keeps the token for later sessions. This works, and no scenario proves it: a server that refuses a call without a token, the sign-in, and the call that then succeeds. It also has a limit: `/claude:plugin info` says that a server needs a sign-in and does not name the command that starts it. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers) |
 | `mcp.behavior.skills-of-a-server` | Offers the skills of a plugin server as `plugin_<plugin>_<server>:<skill>`, beside the skills that the plugin holds itself. | PMCP-04 | [2.1.358](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers) |
 | `mcp.behavior.tasks` | Lets a server take a long call as a task: the call returns at once, Claude goes on, and the result comes when the task ends. pi-mcp-adapter can do this, but only for a server whose entry names a newer protocol version, and the extension writes none. A `protocolVersion` that the user adds to the entry survives an update. Pi's built-in MCP has no tasks. | PMCP-12 | [2.1.358](https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server) |
-| `mcp.field.toolPermissions` | Gives a rule for each tool of a remote server: `allow`, `ask`, or `blocked`. The server installs without the rules, and the install warns that they are not enforced. So a tool that the author blocked can be called today. Whether Claude Code applies them to the server of a plugin is not settled. | PMCP-06 | 2.1.358 (`binary:toolPermissions`) |
-| `mcp.field.tools.permission_policy` | Gives a rule for one tool in the `tools` list of a remote server: `always_allow`, `always_ask`, or `always_deny`. The server installs without the rules, and the install warns that they are not enforced. So a tool that the author denied can be called today. Whether Claude Code applies them to the server of a plugin is not settled. | PMCP-06 | 2.1.358 (`sdk.d.ts#McpServerToolPolicy`) |
 | `mcp.meta.alwaysLoad` | Lets the author of a server mark one tool, `anthropic/alwaysLoad` in its `_meta`, to be in every request from the start or, with `false`, to wait for a search. Today only the field `alwaysLoad` of the whole server decides. | PMCP-10 | [2.1.358](https://code.claude.com/docs/en/mcp#mark-a-tool-to-load-upfront-or-stay-deferred) |
 | `mcp.meta.maxResultSizeChars` | Lets the author of a server raise the length that a result of one tool may have before it goes to a file, up to 500,000 characters. Today the limit of the MCP program holds for every tool. | PMCP-09 | [2.1.358](https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool) |
-| `mcp.meta.requiresUserInteraction` | Asks the user before each call of a tool that the author of the server marked, whatever other rules allow. Today the mark is not read, so the tool runs without a question. | PMCP-06 | [2.1.358](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool) |
 
 ## Works, with a limit (13)
 
@@ -66,13 +63,16 @@ The maintainer put this off. It does not count as closed.
 | `mcp.field.bareElicitationCapability` | Announces to a server that the user can answer questions without naming the kinds of dialog, for older servers that stop at the longer form. With pi-mcp-adapter, such a server is left out today. With Pi's built-in MCP it runs, and nothing about dialogs is announced to it. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/mcp#elicitation-modes-claude-code-declares) |
 | `mcp.field.type.ws` | Connects a remote server over a WebSocket, which stays open so that the server can also send by itself. Such a server is left out today, and the plugin is partially available. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/mcp#option-4-add-a-remote-websocket-server) |
 
-## Declined (1)
+## Declined (4)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `mcp.behavior.sampling` | Offers a server no way to ask for a reply of the model, so no server spends the user's tokens by itself. pi-mcp-adapter does offer it and asks the user first. Its one switch, `settings.sampling`, is for all servers of the user, so the extension leaves it alone. Pi's built-in MCP offers it to no server. | D-PG9-08 | 2.1.358 (`binary:sampling/createMessage`) |
+| `mcp.field.toolPermissions` | Gives a rule for each tool of a remote server: `allow`, `ask`, or `blocked`. Claude Code enforced these rules in the plugin trial. Pi uses the user's native controls. The extension warns about nonempty rules and leaves them out. A blocked tool may run. | D-CPL21-08 | 2.1.358 (`binary:toolPermissions`) |
+| `mcp.field.tools.permission_policy` | Gives a rule for one tool in the `tools` list of a remote server: `always_allow`, `always_ask`, or `always_deny`. The extension warns and ignores this field. Claude Code 2.1.358 also allowed a plugin tool marked only with always\_deny in the HTTP trial. | D-CPL21-08 | 2.1.358 (`sdk.d.ts#McpServerToolPolicy`) |
+| `mcp.meta.requiresUserInteraction` | Asks the user before each call of a tool that the author of the server marked, whatever other rules allow. This flag does not trigger an approval prompt in the extension. The active client's native tool controls apply. | D-CPL21-08 | [2.1.358](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool) |
 
 ## Not applicable (1)
 

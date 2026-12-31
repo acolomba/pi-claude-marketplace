@@ -660,7 +660,7 @@ Plans:
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
 **Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13, PMCP-14
-**Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
+**Decisions**: D-CPL21-08 keeps native tool controls and the ANAME-07 warnings after the plugin trial (PMCP-06). D-CPL21-01 covers HTTPS bundles (P-29, NFR-5).
 **Trial first**: PHEV-14. D-CPL21-04 leaves WebSockets and elicitation interception to the upstream clients after the relay trial. D-CPL21-05 runs header helpers at session registration.
 **Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
 **Success Criteria** (what must be TRUE):

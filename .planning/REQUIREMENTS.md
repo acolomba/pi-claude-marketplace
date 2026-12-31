@@ -164,7 +164,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
 - [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
 - [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25, P-18.
-- [ ] **PMCP-06**: The tool permission fields of a server hold for the model's calls (amends ANAME-07). **[decision]** Rows: P-21, P-22, P-49.
+- [x] **PMCP-06**: Keep native tool controls and the warnings for unenforced plugin rules (D-CPL21-08, ANAME-07). **[closed by decision]** Rows: P-21, P-22, P-49.
 - [ ] **PMCP-07**: A long MCP call moves to the background after the time that Claude Code sets, and a call to a remote server that may be repeated is sent once more after a lost connection. Rows: P-35, P-54, N-24.
 - [ ] **PMCP-08**: A tool of a server whose input schema the model API refuses does not stop the session: a schema with a choice at its top is flattened, and a broken one is left out and named. Rows: P-51, P-52.
 - [ ] **PMCP-09**: A long MCP result goes to a file by the limits of Claude Code, a tool can raise its own limit, and the model sees a picture in a result. Rows: P-46, P-47, P-50, N-21.
@@ -313,7 +313,7 @@ The roadmap fills this table.
 | PMCP-03 | Phase 21 | Pending |
 | PMCP-04 | Phase 21 | Pending |
 | PMCP-05 | Phase 21 | Pending |
-| PMCP-06 | Phase 21 | Pending |
+| PMCP-06 | Phase 21 | Declined by D-CPL21-08 |
 | PMCP-07 | Phase 21 | Pending |
 | PMCP-08 | Phase 21 | Pending |
 | PMCP-09 | Phase 21 | Pending |
