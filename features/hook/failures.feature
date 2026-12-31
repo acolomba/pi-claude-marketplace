@@ -22,7 +22,7 @@ Feature: Hook failures
       | UserPromptSubmit | first   | say done | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text     |
-      | info     | <notice> |
+      | warning  | <notice> |
 
     Examples:
       | exit code | stderr                                                                     | output     | timeout | sleep | notice |
@@ -53,7 +53,7 @@ Feature: Hook failures
     When the user prompts "say done"
     Then the hooks show the user these messages:
       | severity | text                                                                                                       |
-      | info     | UserPromptSubmit operation blocked by hook:\n[exit 1]: failed; blocking because onFailure is "block" |
+      | warning  | UserPromptSubmit operation blocked by hook:\n[exit 1]: failed; blocking because onFailure is "block" |
 
   Scenario: A failing prompt hook without onFailure lets the prompt through and shows its error
     Given pi runs with the scripted model
@@ -79,7 +79,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                    |
-      | info     | UserPromptSubmit hook error: Failed with non-blocking status code: boom |
+      | error    | UserPromptSubmit hook error: Failed with non-blocking status code: boom |
 
   Scenario: A prompt hook whose script is missing lets the prompt through and shows its error
     Given pi runs with the scripted model
@@ -105,7 +105,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                                                                                                            |
-      | info     | UserPromptSubmit hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project --keep-data to reinstall it. |
+      | error    | UserPromptSubmit hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project --keep-data to reinstall it. |
 
   Scenario: A stop hook whose script is missing lets the run end and shows its error
     Given pi runs with the scripted model
@@ -131,7 +131,7 @@ Feature: Hook failures
       | 1    | user | finish up |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                                                                                                |
-      | info     | Stop hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project --keep-data to reinstall it. |
+      | error    | Stop hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope project --keep-data to reinstall it. |
 
   Scenario: A succeeding prompt hook with onFailure block lets the prompt through
     Given pi runs with the scripted model
@@ -176,7 +176,7 @@ Feature: Hook failures
       | UserPromptSubmit | first   | say done | {project dir} |                 | observer  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                       |
-      | info     | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/missing-guard.sh]: failed; blocking because onFailure is "block" |
+      | warning  | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/missing-guard.sh]: failed; blocking because onFailure is "block" |
 
   Scenario: A prompt hook that cannot start lets the prompt through and shows its error
     Given pi runs with the scripted model
@@ -203,7 +203,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                          |
-      | info     | UserPromptSubmit hook error: Failed with non-blocking status code: Error occurred while executing hook command: spawn missing-guard.sh ENOENT |
+      | error    | UserPromptSubmit hook error: Failed with non-blocking status code: Error occurred while executing hook command: spawn missing-guard.sh ENOENT |
 
   Scenario: An exec-form hook that names an option that its plugin does not declare does not start (D-PG10-08, D-PO3-04)
     Given pi runs with the scripted model
@@ -230,7 +230,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                   |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. /claude:plugin configure cannot save token, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@fixt… |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. /claude:plugin configure cannot save token, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@fixt… |
 
   Scenario: An exec-form hook that names a plugin option of a record whose options do not parse fails as unreadable (D-PG10-25)
     Given pi runs with the scripted model
@@ -274,7 +274,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                             |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" can't be read: the options in the install record of demo@fixtures do not parse. Disable and enable the plugin to restore them. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" can't be read: the options in the install record of demo@fixtures do not parse. Disable and enable the plugin to restore them. |
 
   Scenario: A shell-form hook that reads an option's variable does not start while the record's options do not parse (D-PO1-04)
     Given pi runs with the scripted model
@@ -318,7 +318,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                             |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "TOKEN" can't be read: the options in the install record of demo@fixtures do not parse. Disable and enable the plugin to restore them. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "TOKEN" can't be read: the options in the install record of demo@fixtures do not parse. Disable and enable the plugin to restore them. |
 
   Scenario: A shell-form hook that names a plugin option is not run, with Claude Code's message (D-PG10-10)
     Given pi runs with the scripted model
@@ -355,7 +355,7 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                           |
-      | info     | UserPromptSubmit hook error: Failed to run: Hook from plugin demo@fixtures references ${user_config.*} in a shell-form command. The substituted value would be re-parsed by the shell. Use exec form instead {em dash} {"command": "<executab… |
+      | error    | UserPromptSubmit hook error: Failed to run: Hook from plugin demo@fixtures references ${user_config.*} in a shell-form command. The substituted value would be re-parsed by the shell. Use exec form instead {em dash} {"command": "<executab… |
 
   Scenario: An edit hook that fails for each pair of an edit shows its error once
     Given pi runs with the scripted model
@@ -381,7 +381,7 @@ Feature: Hook failures
       | PreToolUse | first   | Edit      | {tool use 1}#2 | {"file_path":"{project dir}/document.txt","old_string":"second","new_string":"two"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                   |
-      | info     | PreToolUse:Edit hook error: Failed with non-blocking status code: boom |
+      | error    | PreToolUse:Edit hook error: Failed with non-blocking status code: boom |
     Then the project file "document.txt" has the text "one\nmiddle\ntwo\n" after a tool hook
 
   Scenario: A SubagentStop hook whose script is missing lets the subagent end and shows its error
@@ -410,7 +410,7 @@ Feature: Hook failures
     When the user prompts "Have the notes reviewed."
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                                                                                               |
-      | info     | SubagentStop:demo:reviewer hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user --keep-data to reinstall it. |
+      | error    | SubagentStop:demo:reviewer hook error: Hook script appears to be missing {em dash} "${CLAUDE_PLUGIN_ROOT}/hooks/gone.sh" exited 2 with: python3: can't open file '/x/gone.py': [Errno 2] No such file or directory. Treating as non-blocking. Run /claude:plugin reinstall demo@fixtures --scope user --keep-data to reinstall it. |
     Then the model call 3 receives these messages:
       | role        | text                                                                                  |
       | user        | Have the notes reviewed.                                                              |
@@ -441,4 +441,4 @@ Feature: Hook failures
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                    |
-      | info     | UserPromptSubmit hook error: Failed with non-blocking status code: boom |
+      | error    | UserPromptSubmit hook error: Failed with non-blocking status code: boom |

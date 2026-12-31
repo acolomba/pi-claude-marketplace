@@ -557,6 +557,7 @@ async function prepareUpdateAgents(
     pluginRoot: installable.pluginRoot,
     pluginDataDir: inputs.pluginDataDir,
     agentsDirs: inputs.agentsDirs,
+    boundary: installable.boundary,
     knownSkills: inputs.skills.result.recorded.map((record) => record.generatedName),
     skillSources: inputs.skills.result.recorded,
     referenceNames: inputs.referenceNames,
@@ -1312,6 +1313,7 @@ async function commitUpdateHooks(
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
     hooksValue: installable.hooksValue,
+    boundary: installable.boundary,
     namedFiles: installable.hooksNamedFiles ?? [],
   });
   // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.

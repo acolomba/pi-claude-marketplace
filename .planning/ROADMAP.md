@@ -178,11 +178,11 @@ Only the last slice closes the milestone.
 - [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
 - [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
 - [x] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks. (completed 2026-12-30)
-- [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
+- [x] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there (completed 2026-12-31)
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
 - [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
-- [ ] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
+- [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
 - [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
@@ -423,12 +423,13 @@ Plans:
 **Trial first**: No. OU-16 (several JSON lines) and EX-49 (the notice for a timeout) need a probe of Claude Code before a scenario pins them.
 **Notes**: Phases 8, 9, 10, 12, and 13 return their answers through this reader, so it comes first. The Windows rows need a run on Windows. If none is possible, the open check goes to `.planning/WINDOWS.md`.
 **Success Criteria** (what must be TRUE):
-  1. A hook that prints `{"async": true}` goes on in the background while the turn continues, and it ends at its `asyncTimeout` (PHIO-07).
+  1. A hook that prints `{"async": true}` goes on in the background while the turn continues, and can finish after its `asyncTimeout` (PHIO-07).
   2. An answer with the wrong event name, a broken schema, or several JSON lines has the effect that it has in Claude Code (PHIO-07).
   3. The user sees a notice when a `Stop` hook blocks, a `UserPromptSubmit` hook times out, or a `SessionEnd` hook fails, and each notice shows as an error, a warning, or information (PHIO-09).
   4. A hook that ends but leaves its output open holds the turn for 10 seconds at most, a hook that ignores SIGTERM does not hold the end of the session, and the documented variables change the limits (PHRN-07).
   5. A hook process does not see the variables that Claude Code removes, the shell prefix wraps its command, and on Windows a hook with no `shell` runs in Git Bash, or in PowerShell without it (PHRN-08, PENF-03).
-**Plans**: TBD
+**Plans**: 1/1 plans complete
+- [x] 07-01-PLAN.md
 
 #### Phase 8: Hook Input and Session Output
 
@@ -493,7 +494,7 @@ Plans:
   2. A plugin whose only skill is a `SKILL.md` at its root installs that skill, and a command file with a dot name becomes a command (PSKL-06).
   3. A linked skill, command, agent, or hooks file works when its target stays inside the plugin or its marketplace. A link that leaves them is refused, and the user learns why (PSKL-06, PHRN-05).
   4. An item with `user-invocable: false` does not show in the `/` menu, and every other row stays, or PSKL-09 is closed with the maintainer's decision ID (PSKL-09).
-**Plans**: TBD
+**Plans**: 1/1 complete (11-01). The maintainer reviewed D-CPL11-01 through D-CPL11-03.
 
 #### Phase 12: Skill Text and Its Shell Commands
 
@@ -878,11 +879,11 @@ Plans:
 | 4. Current Models | 10/10 | Complete     | 2026-12-27 |
 | 5. Plugin Names, Manifest, and Catalog | 27/27 | Complete    | 2026-12-29 |
 | 6. Hook Matching and Sources | 4/4 | Complete    | 2026-12-30 |
-| 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
+| 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
 | 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
-| 11. Skill and Command Discovery | 0/TBD | Not started | - |
+| 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |

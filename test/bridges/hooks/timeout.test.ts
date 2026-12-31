@@ -768,3 +768,28 @@ test("HTYP-02: keeps an absent timeout of an agent hook quiet", (t) => {
   assert.strictEqual(timeoutSeconds, 60);
   assert.deepStrictEqual(lines, []);
 });
+
+test("uses the user's SessionEnd budget for default and declared timeouts", (t) => {
+  // arrange
+  const previous = process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS;
+    } else {
+      process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS = previous;
+    }
+  });
+  process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS = "3250";
+  const options = {
+    event: "SessionEnd",
+    pluginId: "cleanup",
+    lane: "blocking",
+    handlerType: "command",
+  } as const;
+
+  // act
+  const limits = [undefined, 6, 2].map((raw) => resolveTimeoutSeconds({ ...options, raw }));
+
+  // assert
+  assert.deepStrictEqual(limits, [3.25, 3.25, 2]);
+});

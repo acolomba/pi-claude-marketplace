@@ -643,7 +643,7 @@ Feature: Hook model switch
     When the user switches the model to "claude-opus-4-6" and prompts "hello"
     Then the hooks show the user these messages:
       | severity | text                                                                                     |
-      | info     | PostModelSwitch:claude-opus-4-6 hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: nope |
+      | error    | PostModelSwitch:claude-opus-4-6 hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: nope |
     Then the model receives these calls:
       | call | role | text  |
       | 1    | user | hello |
@@ -669,7 +669,7 @@ Feature: Hook model switch
     When the user switches the model to "claude-opus-4-6" and prompts "hello"
     Then the hooks show the user these messages:
       | severity | text                                                                                   |
-      | info     | PostModelSwitch:claude-opus-4-6 hook error: Failed with non-blocking status code: boom |
+      | error    | PostModelSwitch:claude-opus-4-6 hook error: Failed with non-blocking status code: boom |
     Then the model receives these calls:
       | call | role | text  |
       | 1    | user | hello |
@@ -696,8 +696,8 @@ Feature: Hook model switch
     When the user switches the model to "claude-opus-4-6" and prompts "hello"
     Then the hooks show the user these messages:
       | severity | text                                                                                    |
-      | info     | PostModelSwitch:claude-opus-4-6 hook error: HTTP 500 from http://{http hook host}/audit |
-      | info     | PostModelSwitch:claude-opus-4-6 hook error: HTTP 503 from http://{http hook host}/guard |
+      | error    | PostModelSwitch:claude-opus-4-6 hook error: HTTP 500 from http://{http hook host}/audit |
+      | error    | PostModelSwitch:claude-opus-4-6 hook error: HTTP 503 from http://{http hook host}/guard |
     Then the model receives these calls:
       | call | role | text  |
       | 1    | user | hello |

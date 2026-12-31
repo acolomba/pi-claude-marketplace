@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 7
-current_phase_name: Hook Process, Answers, and Notices
-status: paused
-stopped_at: Phase 19 verified. Phase 7 is in a separate worktree.
-last_updated: "2026-12-30T22:43:15.595Z"
-last_activity: 2026-12-30
-last_activity_desc: Verified all seven Phase 19 plans, including selection tracking under D-CPL19-02.
-state_head: da0ba9ae39bbc0979cae094c486ffb2f5bb5c97d
+current_phase: 8
+current_phase_name: Hook Input and Session Output
+status: ready_to_plan
+stopped_at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
+last_updated: "2026-12-31T19:19:59.050Z"
+last_activity: 2026-12-31
+last_activity_desc: "Phase 11 passed verification and maintainer review on features/gaps8."
+state_head: 912e4df142c19ef860be69e14b0513048c21ddc7
 progress:
   total_phases: 24
-  completed_phases: 9
-  total_plans: 91
-  completed_plans: 91
-  percent: 38
+  completed_phases: 11
+  total_plans: 93
+  completed_plans: 93
+  percent: 46
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 verified. Phase 7 is next.
+**Current focus:** Phase 11 verified. Phase 8 is next.
 
 ## Current Position
 
-Phase: 7 — Hook Process, Answers, and Notices
+Phase: 8 — Hook Input and Session Output
 Plan: Not started
-Status: Paused after Phase 19 verification
-Last activity: 2026-12-30 — Verified all seven Phase 19 plans, including selection tracking under D-CPL19-02.
+Status: Ready to plan
+Last activity: 2026-12-31 -- Phase 11 passed verification and maintainer review on features/gaps8.
 
 
 ## Known Snags for the Next Close
@@ -105,6 +105,9 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
 | 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
 | 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
+| 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
+| 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
+| 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
 
 ## Operator Next Steps
 
@@ -154,6 +157,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-30T13:00:28.488Z
-Stopped at: Phase 19 verified. Phase 7 is in a separate worktree.
-Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md
+Last session: 2026-12-31T19:19:59.050Z
+Stopped at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
+Resume file: None

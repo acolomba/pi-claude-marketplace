@@ -434,10 +434,9 @@ export interface PluginNames {
    */
   readonly commandClaudeNames: ReadonlyMap<string, ClaudeFormName>;
   /**
-   * D-RG8-03 / D-RG8-04: the Pi names of the loaded bridged skills
-   * (`skill:<generated name>`) and commands (the template name) whose staged
-   * frontmatter is not user-invocable. A staged file that cannot be read is
-   * not listed.
+   * Items the user may not type, keyed by `skill:<generated name>` or
+   * `command:<template name>`. A plugin named `skill` can give a template
+   * the same Pi name as a skill. An unreadable file gives no key.
    */
   readonly notUserInvocable: ReadonlySet<string>;
   /**
@@ -487,7 +486,7 @@ export async function loadPluginNames(
     commandClaudeNames: claudeNames(commandClaims),
     notUserInvocable: new Set([
       ...skillClaims.filter(refused).map(({ entry }) => `skill:${entry.name}`),
-      ...commandClaims.filter(refused).map(({ entry }) => entry.name),
+      ...commandClaims.filter(refused).map(({ entry }) => `command:${entry.name}`),
     ]),
     incomplete: unreadScope || [...skillClaims, ...commandClaims].some(({ unread }) => unread),
   };

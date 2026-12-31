@@ -19,11 +19,11 @@ import type { ComponentPathResolution } from "./component-paths.ts";
 import type { HooksConfig } from "./components/hooks/schema.ts";
 
 async function skillHooksValue(
-  skillDir: string,
+  skillFile: string,
   readFileText: (file: string) => Promise<string>,
 ): Promise<unknown> {
   try {
-    const source = await readFileText(path.join(skillDir, "SKILL.md"));
+    const source = await readFileText(skillFile);
     const { frontmatter } = parseSkillSourceFrontmatter(stripBom(source)).parsed;
     if (forkFrontmatterOf(frontmatter) !== undefined) {
       return undefined;
@@ -63,10 +63,12 @@ export async function resolveSkillHooks(
   const { prefix, pluginRoot, resolution } = args;
   const { discovered } = await discoverPluginSkills({
     pluginName: prefix,
-    resolved: { pluginRoot, componentPaths: resolution.componentPaths },
+    resolved: { pluginRoot, ...resolution },
   });
   const values = await Promise.all(
-    discovered.map(({ skillDir }) => skillHooksValue(skillDir, readers.readFileText)),
+    discovered.map(({ skillDir, skillFile }) =>
+      skillHooksValue(skillFile ?? path.join(skillDir, "SKILL.md"), readers.readFileText),
+    ),
   );
 
   // Resolution needs the partition only. The runtime compiles the predicates.

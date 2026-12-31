@@ -346,7 +346,11 @@ export async function discoverGeneratedNames(
     resolved,
   });
   const agentsDirs = resolvedAgentsDirs(resolved);
-  const agentsDiscovery = await discoverPluginAgents({ pluginName, agentsDirs });
+  const agentsDiscovery = await discoverPluginAgents({
+    pluginName,
+    agentsDirs,
+    boundary: resolved.boundary,
+  });
   const workflowsDiscovery = await discoverPluginWorkflows({
     pluginName,
     resolved,

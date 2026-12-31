@@ -8,8 +8,6 @@
 // it came from, which names its saved file when the text passes the
 // 10,000-character cap (D-PG5-14). A pure leaf over untrusted hook output.
 
-import { parseHookStdout } from "../wire-protocol.ts";
-
 import type { BucketAEvent } from "../../../domain/components/hook-events.ts";
 import type { HookContextSource } from "../context-cap.ts";
 
@@ -46,15 +44,29 @@ export function asyncAnswerTexts(
   stdout: string,
   event: BucketAEvent,
 ): readonly { readonly source: Exclude<HookContextSource, "stdout">; readonly text: string }[] {
-  const answer = answerCandidates(stdout).find((candidate) => {
+  let answer: Record<string, unknown> | undefined;
+  for (const candidate of answerCandidates(stdout)) {
     const parsed = jsonObject(candidate);
-    return parsed !== undefined && !("async" in parsed);
-  });
+    if (parsed !== undefined && !("async" in parsed)) {
+      answer = parsed;
+      break;
+    }
+  }
+
   if (answer === undefined) {
     return [];
   }
 
-  const { systemMessage, additionalContext } = parseHookStdout(0, answer, "", event);
+  // A malformed field cannot suppress the other text of an async answer.
+  const { systemMessage, hookSpecificOutput: specific } = answer;
+  const additionalContext =
+    typeof specific === "object" &&
+    specific !== null &&
+    "hookEventName" in specific &&
+    specific.hookEventName === event &&
+    "additionalContext" in specific
+      ? specific.additionalContext
+      : undefined;
   const fields = [
     ["systemMessage", systemMessage],
     ["additionalContext", additionalContext],

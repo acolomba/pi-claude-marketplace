@@ -41,7 +41,7 @@ Feature: Plugin command source
   Scenario: A producer that times out leaves no copy
     When the user runs "/claude:plugin install slow@fixtures --scope project" in pi's terminal
     Then pi asks to run "node $PRODUCER slow" for "slow@fixtures"
-    When the user accepts the plugin command
+    When the user accepts the slow plugin command
     Then the plugin producer ran once for "slow"
     Then the project scope has no installed plugins
 
@@ -92,7 +92,7 @@ Feature: Plugin command source
     When the user confirms the browser install
     Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
     Then the plugin producer has not run
-    When the user declines the plugin command
+    When the user declines the plugin command in the browser
     Then the plugin producer has not run
     Then the project scope has no installed plugins
     When the user presses "Escape" in the plugin browser
@@ -103,7 +103,7 @@ Feature: Plugin command source
     When the user confirms the browser install
     Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
     Then the plugin producer has not run
-    When the user accepts the plugin command
+    When the user accepts the plugin command in the browser
     Then the plugin producer ran once for "demo"
     Then the project scope stages these skills and prompts:
       | kind  | name      |

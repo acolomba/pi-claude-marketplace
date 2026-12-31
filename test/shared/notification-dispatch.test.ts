@@ -831,7 +831,7 @@ for (const { kind, outcome, emit } of [
     kind: "hook-notice",
     outcome: false,
     emit: (ctx, run) => {
-      notifyHookNotice(ctx, run, "UserPromptSubmit says: hi");
+      notifyHookNotice(ctx, run, "UserPromptSubmit says: hi", "info");
     },
   },
   {
@@ -7445,21 +7445,26 @@ test("empty rewake does not read mode or sink", () => {
   capture.assertValid();
 });
 
-test("HOOK-05 / D-CF5-14: hook notice dispatch shows each plain text as given at info and skips an empty one", (t) => {
+test("HOOK-05 / D-CF5-14: hook notice dispatch uses the severity of each notice and skips an empty one", (t) => {
   // arrange
   const ctx = createContext(t);
 
   // act
-  notifyHookNotice(ctx, runWithNothingLoaded(), "UserPromptSubmit says: hi");
-  notifyHookNotice(ctx, runWithNothingLoaded(), "");
-  notifyHookNotice(ctx, runWithNothingLoaded(), "UserPromptSubmit operation blocked by hook:\nno");
+  notifyHookNotice(ctx, runWithNothingLoaded(), "UserPromptSubmit says: hi", "info");
+  notifyHookNotice(ctx, runWithNothingLoaded(), "", "info");
+  notifyHookNotice(
+    ctx,
+    runWithNothingLoaded(),
+    "UserPromptSubmit operation blocked by hook:\nno",
+    "warning",
+  );
 
   // assert
   assert.deepStrictEqual(
     ctx.ui.notify.mock.calls.map((call) => call.arguments),
     [
       ["UserPromptSubmit says: hi", "info"],
-      ["UserPromptSubmit operation blocked by hook:\nno", "info"],
+      ["UserPromptSubmit operation blocked by hook:\nno", "warning"],
     ],
   );
 });
@@ -7478,8 +7483,8 @@ for (const mode of ["json", "rpc"]) {
     const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
 
     // act
-    notifyHookNotice(ctx, run, "");
-    notifyHookNotice(ctx, run, "PreToolUse:Bash says: checked");
+    notifyHookNotice(ctx, run, "", "info");
+    notifyHookNotice(ctx, run, "PreToolUse:Bash says: checked", "info");
 
     // assert
     assert.deepStrictEqual(capture.entries, [
@@ -7508,6 +7513,7 @@ test("hook notice dispatch strips terminal escapes and control characters but ke
     ctx,
     runWithNothingLoaded(),
     "Stop says: \u001b[31mred\u001b[0m\u001b]52;c;Y2xpcA==\u0007 a\rb\u0000c\u007fd\n\te",
+    "info",
   );
 
   // assert
@@ -7522,7 +7528,7 @@ test("hook notice dispatch shows nothing for a notice that holds only escapes", 
   const ctx = createContext(t);
 
   // act
-  notifyHookNotice(ctx, runWithNothingLoaded(), "\u001b[2J");
+  notifyHookNotice(ctx, runWithNothingLoaded(), "\u001b[2J", "info");
 
   // assert
   assert.deepStrictEqual(ctx.ui.notify.mock.calls, []);
@@ -7541,7 +7547,7 @@ test("hook notice dispatch appends the stripped text in json", () => {
   const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
 
   // act
-  notifyHookNotice(ctx, run, "PreToolUse:Bash says: \u001b]0;title\u0007checked");
+  notifyHookNotice(ctx, run, "PreToolUse:Bash says: \u001b]0;title\u0007checked", "info");
 
   // assert
   assert.deepStrictEqual(capture.entries, [
@@ -7577,7 +7583,7 @@ test("an empty hook notice does not read mode or sink", () => {
   const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
 
   // act
-  notifyHookNotice(ctx, run, "");
+  notifyHookNotice(ctx, run, "", "info");
 
   // assert
   assert.deepStrictEqual(capture.entries, []);

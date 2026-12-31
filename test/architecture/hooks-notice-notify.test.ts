@@ -48,6 +48,7 @@ test("HOOK-05 / D-CF5-14: a hook's system message notice is byte-equal to the do
     ctx,
     runWithNothingLoaded(),
     hookSaysText("UserPromptSubmit", "remember the tests"),
+    "info",
   );
 
   // assert

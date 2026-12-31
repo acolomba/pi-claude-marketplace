@@ -2393,6 +2393,13 @@ Feature: Plugin install dependencies
     When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
     Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
     When the user accepts the plugin command
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (installed)
+
+      /reload to pick up changes
+      """
     Then the plugin producer ran once for "demo"
     When the user runs "/claude:plugin install app@fixtures --scope project"
     Then the result has these fields:
@@ -2422,6 +2429,13 @@ Feature: Plugin install dependencies
     When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
     Then pi asks to run the helper for the archive
     When the user accepts the plugin command
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (installed)
+
+      /reload to pick up changes
+      """
     Then the archive host receives the helper's credential once
     When the user runs "/claude:plugin install app@fixtures --scope project"
     Then the result has these fields:

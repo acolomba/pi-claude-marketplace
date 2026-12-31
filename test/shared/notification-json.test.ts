@@ -3426,14 +3426,14 @@ const RAW_CASES: {
     },
   },
   "hook-notice": {
-    surface: { kind: "hook-notice", text: "PreToolUse:Bash says: checked" },
+    surface: { kind: "hook-notice", severity: "error", text: "PreToolUse:Bash hook error: failed" },
     expected: {
       schemaVersion: 1,
       origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
       kind: "hook-notice",
-      severity: "info",
+      severity: "error",
       needsReload: false,
-      text: "PreToolUse:Bash says: checked",
+      text: "PreToolUse:Bash hook error: failed",
     },
   },
   // FMRUN-04: the typed token and the result text, field by field.

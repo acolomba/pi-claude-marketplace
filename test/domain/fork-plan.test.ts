@@ -34,9 +34,11 @@ for (const { label, background, waits } of [
   { label: "the word false", background: "false", waits: true },
   { label: "the word no", background: "no", waits: true },
   { label: "true", background: true, waits: false },
-  { label: "the word False", background: "False", waits: false },
-  { label: "the word off", background: "off", waits: false },
-  { label: "zero", background: 0, waits: false },
+  { label: "the word False", background: "False", waits: true },
+  { label: "the word off", background: "off", waits: true },
+  { label: "the word No", background: "No", waits: true },
+  { label: "a quoted zero", background: "0", waits: true },
+  { label: "zero", background: 0, waits: true },
 ]) {
   test(`D-RG6-01: a fork whose background is ${label} ${waits ? "waits" : "does not wait"}`, () => {
     // act

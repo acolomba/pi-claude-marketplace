@@ -1209,7 +1209,9 @@ describe("fillSkillRead", () => {
 
   for (const { value, filled } of [
     { value: "true", filled: false },
-    { value: '"true"', filled: true },
+    { value: '"true"', filled: false },
+    { value: "Yes", filled: false },
+    { value: "off", filled: true },
   ]) {
     test(`D-RG8-06: a read of a skill whose disable-model-invocation is ${value} is ${filled ? "filled" : "kept as the plain file"}`, async () => {
       // arrange

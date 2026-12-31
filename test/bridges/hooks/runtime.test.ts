@@ -2048,3 +2048,37 @@ test("D-FCH-04: hooks are removed only when a state that was read does not list 
     },
   );
 });
+
+for (const [setting, allowed] of [
+  ["1", 1],
+  ["0", 12],
+  ["-1", 8],
+  ["bad", 8],
+  [" ", 8],
+] as const) {
+  test(`the Stop cap setting "${setting}" allows ${allowed} consecutive continuations in twelve attempts`, (t) => {
+    // arrange
+    const previous = process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP;
+    t.after(() => {
+      if (previous === undefined) {
+        delete process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP;
+      } else {
+        process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP = previous;
+      }
+    });
+    process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP = setting;
+    const runtime = createHooksRuntime();
+
+    // act
+    const transitions = Array.from({ length: 12 }, () => runtime.recordStopReentry());
+
+    // assert
+    assert.deepStrictEqual(
+      transitions,
+      Array.from({ length: 12 }, (_, index) => ({
+        reenter: index < allowed,
+        notifyCap: index === allowed,
+      })),
+    );
+  });
+}

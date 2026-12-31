@@ -265,7 +265,7 @@ Then("the user sees this http hook refusal:", function (this: ScenarioWorld, mes
       schemaVersion: 1,
       origin: { kind: "hook" },
       kind: "hook-notice",
-      severity: "info",
+      severity: "error",
       needsReload: false,
       text: expandServer(this, message),
     },

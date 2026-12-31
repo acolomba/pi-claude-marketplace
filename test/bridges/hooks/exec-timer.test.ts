@@ -568,3 +568,21 @@ test("an inert ladder never reports a fired timeout however often it is cancelle
   // assert
   assert.deepStrictEqual([firedBefore, firedAfter], [false, false]);
 });
+
+test("ends a session at its deadline even if the child ignores SIGTERM", (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const child = makeSpyChild();
+  const finished = t.mock.fn();
+  installTimerLadder(child, 1.5, "cleanup", finished);
+
+  // act
+  t.mock.timers.tick(1499);
+  const before = finished.mock.callCount();
+  t.mock.timers.tick(1);
+
+  // assert
+  assert.strictEqual(before, 0);
+  assert.strictEqual(finished.mock.callCount(), 1);
+  assert.deepStrictEqual(child.killCalls, ["SIGTERM", "SIGKILL"]);
+});
