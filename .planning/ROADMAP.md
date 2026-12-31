@@ -176,7 +176,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
 - [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
 - [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
-- [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
+- [x] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there (completed 2026-12-31)
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
 - [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
@@ -421,7 +421,8 @@ Plans:
   3. The user sees a notice when a `Stop` hook blocks, a `UserPromptSubmit` hook times out, or a `SessionEnd` hook fails, and each notice shows as an error, a warning, or information (PHIO-09).
   4. A hook that ends but leaves its output open holds the turn for 10 seconds at most, a hook that ignores SIGTERM does not hold the end of the session, and the documented variables change the limits (PHRN-07).
   5. A hook process does not see the variables that Claude Code removes, the shell prefix wraps its command, and on Windows a hook with no `shell` runs in Git Bash, or in PowerShell without it (PHRN-08, PENF-03).
-**Plans**: TBD
+**Plans**: 1/1 plans complete
+- [x] 07-01-PLAN.md
 
 #### Phase 8: Hook Input and Session Output
 
@@ -848,7 +849,7 @@ Plans:
 | 4. Current Models | 10/10 | Complete     | 2026-12-27 |
 | 5. Plugin Names, Manifest, and Catalog | 27/27 | Complete    | 2026-12-29 |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
-| 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
+| 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
 | 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |

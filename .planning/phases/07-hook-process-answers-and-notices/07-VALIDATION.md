@@ -1,8 +1,8 @@
 ---
 phase: 07
 slug: hook-process-answers-and-notices
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: 2026-12-30
 ---
@@ -19,3 +19,15 @@ Run the paired tests with `npm run test:coverage:direct -- <source>`. The commit
 | PHIO-09 | dispatch, settle, hook-labels, notification-grammar, notification-json | messages.feature, process.feature, session-end.feature, prompt-and-stop.feature |
 
 Windows ledger item 156 tracks the native Windows runs with and without Git Bash.
+
+## Sign-off
+
+All four tasks and all five requirements have passing automated coverage at 2b60f6373. The full adapter and builtin profiles passed. The five native Windows cases are manual follow-up under item 156, as the roadmap directs. The paired launch tests and the Unix PowerShell stand-in ran on Linux.
+
+## Validation Audit 2026-12-31
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |

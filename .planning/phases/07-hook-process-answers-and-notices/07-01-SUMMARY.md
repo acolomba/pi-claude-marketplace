@@ -1,0 +1,49 @@
+---
+phase: 07-hook-process-answers-and-notices
+plan: "01"
+subsystem: hooks
+tags: [hooks, async, shell, notifications]
+requires: []
+provides:
+  - Hook output validation and first-line asynchronous handoff
+  - Command deadlines, shell selection and credential filtering
+  - Severity on hook notices
+affects: [08, 09, 10, 12, 13]
+requirements-completed: [PHIO-07, PHIO-09, PHRN-07, PHRN-08, PENF-03]
+completed: 2026-12-31
+---
+
+# Hook process, answers and notices
+
+## Delivered
+
+- PHRN-08 and PENF-03. Shared command launch selects the requested interpreter, preserves exec arguments, applies the shell prefix and filters inherited credentials. Windows behavior has paired tests and five native cases queued under item 156.
+- PHIO-07. Synchronous answers have schema and event checks. JSON lines containing a hook answer count as a failure. Async text fields are independent. A first async line transfers the existing process and its streams to the registry.
+- PHRN-07. Timeouts discard late output. A ten-second post-exit drain bounds inherited pipes. SessionEnd respects the shared budget and releases the session even if the child ignores termination.
+- PHIO-09. Hook notices retain severity across the terminal and structured channels. The Stop cap is configurable. A completed child cannot continue, so an observed block only contributes to its debug count.
+
+The ledger closed 19 open rows and removed the resolved limits on 12 others. No row still names the five requirements. D-CPL7-01 through D-CPL7-03 record the decisions and the remaining review of the Pi login variable.
+
+## Commits and corrections
+
+Each commit passed its applicable hooks. No hook was bypassed.
+
+- 06fe16d24 implements the four tasks and resolves the review findings.
+- ab08d642a preserves D-RG4-04 for already completed children after the lifecycle test failed.
+- 2921c6781 checks the terminal error prefix and reports SessionStart errors explicitly in two scenarios.
+- 2b60f6373 adapts the compiler cache fix from cc806850b. Two different one-shot JSON scenarios timed out on cold compilation. Both passed in separate workers after they used the cache that the shared Pi warmed. Their timeouts remain unchanged.
+
+## Verification
+
+The final clean implementation was 2b60f63738eb4239b497eb6cf11574de2d43662b on Node v26.15.1, Linux, 2026-12-31 UTC.
+
+| Command | Exit | Scope |
+| --- | --- | --- |
+| TEST_CONCURRENCY=12 npm run check:merge | 0 | Static checks, unpaired tests, integration and all 574 direct coverage records, in 1,102 seconds under the 2,400-second limit |
+| npm run test:cucumber | 0 | Adapter seed 629089, 4,530 passed and five Windows skips. Builtin seed 341671, 359 passed. |
+
+The full profiles include the focused hook cases. Before the full runs, the ten review cases passed together with 154 steps. No dependency changed. The installed CLI established the async timeout unit and registration. Its exact termination time remains uncertain. The implementation begins termination at the configured deadline. See 07-RESEARCH.md.
+
+## Threat Flags
+
+The planned surfaces are child process launch, inherited credentials, hook replies, notices and the lifetime of background processes. The execution policy remains in force. The test harness reuses the existing compiler cache for hashed repository and peer sources. No new production network or disk boundary was added. See 07-SECURITY.md.
