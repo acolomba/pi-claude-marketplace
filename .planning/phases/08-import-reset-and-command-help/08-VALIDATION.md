@@ -71,3 +71,7 @@ At `41186a6cc` with Node v26.15.1, `npm run check:merge` exited 0. Import, Reset
 ## Wave 7 on 2026-12-30
 
 At `3e2a30f1c` with Node v26.15.1, `npm run check:merge` exited 0. Help passed 37 adapter scenarios and 31 prototype checks. The builtin profile selected no examples. Logs are in `/var/tmp/pbt/review-08-w7-fOMJNK`.
+
+## Wave 8 on 2026-12-30
+
+At `c19eab777` with Node v26.15.1, `npm run check:merge` exited 0. The changed feature files passed 478 adapter and 13 builtin scenarios. All 453 prototype checks passed after adding the Help row to the Import and Reset Settings expectations. Logs are in `/var/tmp/pbt/review-08-w8b-8NyfuU`.

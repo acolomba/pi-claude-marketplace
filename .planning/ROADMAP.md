@@ -527,9 +527,9 @@ Plans:
 - [x] 08-10-PLAN.md — Open contextual Help and the current command reference.
 
 **Wave 8** *(after the previous wave)*
-- [ ] 08-11-PLAN.md — Verify every command, contextual shortcut and return path.
-- [ ] 08-12-PLAN.md — Update Settings, Reload, search and pointer journeys for Help.
-- [ ] 08-13-PLAN.md — Verify marketplace, install and out-of-folder callers.
+- [x] 08-11-PLAN.md — Verify every command, contextual shortcut and return path.
+- [x] 08-12-PLAN.md — Update Settings, Reload, search and pointer journeys for Help.
+- [x] 08-13-PLAN.md — Verify marketplace, install and out-of-folder callers.
 
 **Wave 9** *(after the previous wave)*
 - [ ] 08-14-PLAN.md — Prove the changed journeys and update the selected evidence ledger.
