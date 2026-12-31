@@ -147,7 +147,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
-  "  autoapply [on|off] [--scope user|project] [--local]\n" +
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
@@ -174,7 +174,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
-  "  autoapply [on|off] [--scope user|project] [--local]\n" +
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +

@@ -54,6 +54,7 @@ import { collectPluginCloneCandidatesLocked } from "./clone-gc.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
 import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
+import { omitsMore } from "./omitted-parts.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import { hasRecordedSnapshot } from "./recorded-snapshot.ts";
 import {
@@ -88,6 +89,7 @@ import type { RenameOps } from "../marketplace/clone-swap.ts";
 import type { GitAuthBundle, GitHubSshOps, GitOps } from "../marketplace/shared.ts";
 import type {
   PluginUpdateFailedOutcome,
+  PluginUpdateOutcome,
   PluginUpdateSkippedOutcome,
   PluginUpdateUnchangedOutcome,
   UpdateConstraintDisclosure,
@@ -99,6 +101,7 @@ import type {
   UpdateTagPin,
 } from "./constraint-fold.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
+import type { ShownOffer } from "./omitted-parts.ts";
 import type { ConfirmSource } from "./source-consent.ts";
 import type { UpdateConstraintOptions } from "./update-constraint-gate.ts";
 
@@ -116,6 +119,28 @@ export interface UpdateCloneCacheSeam {
   readonly materializePluginCommitCopy: typeof materializePluginCommitCopy;
 }
 
+/** One installed plugin that an update command covers. */
+export interface UpdateTarget {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly plugin: string;
+}
+
+/**
+ * What a followed update says while it runs (PBL-07). `started` comes once, with every
+ * target in the order of the update, also when there is none. Then each target is `begun`
+ * and `settled`. A marketplace that cannot be synced ends the command, so its target and
+ * every later one never settle, and only the row of the marketplace says why.
+ */
+export type UpdateProgress =
+  | { readonly kind: "started"; readonly targets: readonly UpdateTarget[] }
+  | { readonly kind: "begun"; readonly target: UpdateTarget }
+  | {
+      readonly kind: "settled";
+      readonly target: UpdateTarget;
+      readonly outcome: PluginUpdateOutcome["partition"];
+    };
+
 /** Direct update request validated and classified by the update flow. */
 export interface UpdatePluginsOptions {
   readonly confirmSource?: Omit<ConfirmSource, "scope">;
@@ -130,6 +155,10 @@ export interface UpdatePluginsOptions {
   readonly cloneCacheSeam?: UpdateCloneCacheSeam;
   readonly local?: boolean;
   readonly partial?: boolean;
+  /** PBL-07: the offer that the form of the browser showed; the typed command has none. */
+  readonly shownOffer?: ShownOffer;
+  /** PBL-07: follows the targets for the browser; the typed command has none. */
+  readonly onProgress?: (event: UpdateProgress) => void;
   /**
    * D-SG-19: the command's GitHub transport context, which every plugin clone
    * and `ls-remote` of the command shares. The update root creates one when
@@ -227,6 +256,12 @@ export interface PreparePluginUpdateOptions {
   /** State I/O for the disabled-pin refresh; production callers omit it. */
   readonly stateTransaction?: LockedStateTransactionDeps;
   readonly partial?: boolean;
+  /**
+   * PBL-07: the offer that the user agreed to. A candidate that leaves out
+   * another part is declined. Absent, nothing is compared: the typed command,
+   * a cascade, and a dependency move leave it out.
+   */
+  readonly shownOffer?: ShownOffer;
   /**
    * D-P3-11: the MCP implementation of the calling run. The candidate gate
    * asks for `--partial` against this implementation's view. It is required,
@@ -1381,6 +1416,33 @@ async function canSkipCandidate(
   );
 }
 
+/**
+ * PBL-07: declines a candidate that leaves out a part which the form did not
+ * show. The row has no `--partial` hint, because the flag would not help. This
+ * also covers a disabled record that lacks parts, which needs no `--partial`.
+ *
+ * It notices what an info row names (`omitsMore`). The files of a plugin in a
+ * local folder can still change between this check and the copy. The
+ * dependencies that the update moves or brings in are not compared.
+ */
+function declineUnshownOmissions(
+  options: PreparePluginUpdateOptions,
+  { installable, fromVersion }: PreparedPluginUpdate,
+): PluginUpdateSkippedOutcome | undefined {
+  if (options.shownOffer === undefined) {
+    return undefined;
+  }
+
+  const view = resolutionFor(installable, options.mcpImplementation);
+  return omitsMore(view, options.shownOffer.row)
+    ? skippedCandidate(
+        { plugin: options.plugin, fromVersion },
+        ["the version leaves out a part that the form did not show"],
+        narrowUnsupportedKinds(view.unsupported),
+      )
+    : undefined;
+}
+
 /** Resolves, validates, and classifies one plugin before any staged replacement. */
 export async function preparePluginUpdate(
   options: PreparePluginUpdateOptions,
@@ -1525,8 +1587,22 @@ export async function preparePluginUpdate(
     ...(snapshot !== undefined && { snapshot }),
     ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
-  return isRecordedButDisabled(triaged.record) && options.judgeOnly !== true
-    ? finishDisabledPreflight(options, prepared, constraintFromVerdict(verdict))
+  return finishPreflight(options, prepared, constraintFromVerdict(verdict));
+}
+
+/** Declines a prepared candidate, settles it for a disabled record, or gives it to the swap. */
+async function finishPreflight(
+  options: PreparePluginUpdateOptions,
+  prepared: PreparedPluginUpdate,
+  constraint: UpdateConstraintDisclosure | undefined,
+): Promise<PreparedPluginUpdate | UpdatePreflightOutcome> {
+  const declined = declineUnshownOmissions(options, prepared);
+  if (declined !== undefined) {
+    return declined;
+  }
+
+  return isRecordedButDisabled(prepared.record) && options.judgeOnly !== true
+    ? finishDisabledPreflight(options, prepared, constraint)
     : prepared;
 }
 

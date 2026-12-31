@@ -5,6 +5,7 @@
 // and what the set left on disk.
 
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -188,6 +189,132 @@ test("AAP-04 / D-03: show with an invalid config reports it as the load does and
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: INVALID_USER_BASE, severity: "error" }]);
+  verifyBoundary();
+});
+
+test("inherit reports the user base value when Pi does not trust the project", async (t) => {
+  // arrange
+  const tree = await createTree(t, "inherit");
+  await writeUnder(tree.project.baseConfigJsonPath, '{"autoapply":true}');
+  await writeUnder(tree.user.baseConfigJsonPath, '{"autoapply":false}');
+  await writeUnder(tree.user.localConfigJsonPath, '{"autoapply":true,"schemaVersion":1}');
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await setAutoapply({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: false,
+    local: true,
+    enabled: "inherit",
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Autoapply: off (claude-plugins.json [user])\n\n" +
+        "claude-plugins.local.json [user]: not set",
+      severity: "info",
+    },
+  ]);
+  assert.strictEqual(
+    await readFile(tree.user.localConfigJsonPath, "utf8"),
+    '{\n  "schemaVersion": 1\n}\n',
+  );
+  verifyBoundary();
+});
+
+test("inherit keeps the file intact when the final rename fails", async (t) => {
+  // arrange
+  const tree = await createTree(t, "inherit-save");
+  const file = tree.user.localConfigJsonPath;
+  const bytes = '{"autoapply":true,"future":"kept"}';
+  await writeUnder(file, bytes);
+  const rename = fs.rename;
+  t.mock.method(fs, "rename", (...args: Parameters<typeof rename>) => {
+    if (args[1] === file) {
+      args[2](new Error("Cannot replace the local file."));
+      return;
+    }
+
+    rename(...args);
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await setAutoapply({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: true,
+    local: true,
+    enabled: "inherit",
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n" +
+        "● claude-plugins.local.json [user]\n" +
+        "  ⊘ claude-plugins.local.json (failed) {unreadable}\n" +
+        "    cause: Cannot replace the local file.",
+      severity: "error",
+    },
+  ]);
+  assert.strictEqual(await readFile(file, "utf8"), bytes);
+  await assert.rejects(readFile(tree.user.baseConfigJsonPath), { code: "ENOENT" });
+  verifyBoundary();
+});
+
+test("inherit stops if the lock is lost after reading the setting", async (t) => {
+  // arrange
+  const tree = await createTree(t, "inherit-lock");
+  const file = tree.user.localConfigJsonPath;
+  const bytes = '{"autoapply":false,"future":"kept"}';
+  await writeUnder(file, bytes);
+  const takeLock = lockfile.lock;
+  t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+    const release = await takeLock(...args);
+    t.after(() => release());
+    const parse = JSON.parse;
+    t.mock.method(JSON, "parse", (text: string) => {
+      const parsed: unknown = parse(text);
+      if (text === bytes) {
+        args[1]?.onCompromised?.(new Error("the lock file is gone"));
+      }
+
+      return parsed;
+    });
+    return release;
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await setAutoapply({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: true,
+    local: true,
+    enabled: "inherit",
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n" +
+        "● claude-plugins.local.json [user]\n" +
+        "  ⊘ claude-plugins.local.json (failed) {unreadable}\n" +
+        "    cause: The user scope state lock (.state-lock) was lost before the operation finished. Run the command again.",
+      severity: "error",
+    },
+  ]);
+  assert.strictEqual(await readFile(file, "utf8"), bytes);
+  await assert.rejects(readFile(tree.user.baseConfigJsonPath), { code: "ENOENT" });
   verifyBoundary();
 });
 

@@ -23,40 +23,37 @@ Feature: Plugin option form
 
   Scenario: Install masks the required token and saves it apart from the region
     When the user runs "/claude:plugin install demo@fixtures --scope user" in pi's terminal
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ (sensitive) Token*
-      Region
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, sensitive, unset
+      Region (region) · optional, unset
       Save
       Access token.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Next · Esc Cancel
       """
-    When the user types "dummy-123" in the plugin options form
-    Then the plugin options form shows:
+    When the user types "dummy-123" in the plugin options
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ (sensitive) Token *********
-      Region
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, sensitive, unset  *********
+      Region (region) · optional, unset
       Save
       Access token.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Next · Esc Cancel
       """
     When the user types "" in pi's terminal and presses "Enter"
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      (sensitive) Token *********
-      ❯ Region
+      Configure demo@fixtures [user]
+      Token (token) · required, sensitive, unset  *********
+      ❯ Region (region) · optional, unset
       Save
       Server region.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Save · Esc Cancel
       """
     When the user types "west" in pi's terminal and presses "Enter"
-    Then the plugin options form closes
+    Then the plugin options close
     Then pi's terminal has never printed "dummy-123"
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
@@ -81,17 +78,16 @@ Feature: Plugin option form
     Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-123"
     Given the user has run "/claude:plugin disable demo@fixtures --scope user"
     When the user runs "/claude:plugin enable demo@fixtures --scope user" in pi's terminal
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ Region
+      Configure demo@fixtures [user]
+      ❯ Region (region) · optional, unset
       Save
       Server region.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Save · Esc Cancel
       """
     When the user types "unsaved-region-56" in pi's terminal and presses "Escape"
-    Then the plugin options form closes
+    Then the plugin options close
     Then of all files below the home, the agent folder, and the project, these hold "unsaved-region-56":
       | file |
     Then the installation record of the user scope holds these plugins:
@@ -116,22 +112,20 @@ Feature: Plugin option form
     Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-123 --config region=east"
     Given the config and installation record bytes of the user scope are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user chooses "fixtures [user]" in the plugin picker
-    When the user chooses "[installed] demo" in the plugin picker
-    When the user chooses "Configure options" in the plugin picker
-    Then the plugin options form shows:
+    When the user presses "Right Enter End Up Up" in the plugin browser
+    When the user presses enter to open the plugin options
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ (sensitive) Token (unchanged)
-      Region east
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, sensitive, set  (unchanged)
+      Region (region) · optional, set  east
       Save
       Access token.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Next · Esc Cancel
       """
     When the user types "dummy-456" in pi's terminal and presses "Enter"
     When the user types "ern" in pi's terminal and presses "Escape"
-    Then the plugin options form closes
+    Then the plugin options close
     Then pi's terminal has never printed "dummy-123"
     Then pi's terminal has never printed "dummy-456"
     Then the config and installation record bytes of the user scope are unchanged
@@ -148,6 +142,36 @@ Feature: Plugin option form
         }
       }
 
+      """
+
+  Scenario: Configure saves another option while a required default remains unchanged
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "color": { "type": "string", "title": "Color", "description": "The color.", "required": true, "default": "blue" },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user presses "Enter" in the plugin options
+    When the user types "fast" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "fast" } } }
       """
 
   Scenario: Configure saves paths, a number, a switch and a choice
@@ -167,18 +191,17 @@ Feature: Plugin option form
       """
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ Count*
-      File
-      Folder
-      Loud false
-      Size small
+      Configure demo@fixtures [user]
+      ❯ Count (count) · required, unset
+      File (file) · optional, unset
+      Folder (dir) · optional, unset
+      Loud (loud) · optional, unset  ◀ false ▶
+      Size (size) · optional, unset  ◀ small ▶
       Save
       How many.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Next · Esc Cancel
       """
     When the user types "3" in pi's terminal and presses "Enter"
     When the user types "input.txt" in pi's terminal and presses "Enter"
@@ -187,7 +210,7 @@ Feature: Plugin option form
     When the user types "" in pi's terminal and presses "Enter"
     When the user types "" in pi's terminal and presses "Right"
     When the user types "" in pi's terminal and presses "Enter"
-    Then the plugin options form closes
+    Then the plugin options close
     Then pi's terminal shows this result of the command:
       """
       ● fixtures [user]
@@ -203,20 +226,19 @@ Feature: Plugin option form
   Scenario: Clearing an optional text in configure keeps the saved token
     Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-123 --config region=east"
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ (sensitive) Token (unchanged)
-      Region east
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, sensitive, set  (unchanged)
+      Region (region) · optional, set  east
       Save
       Access token.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Next · Esc Cancel
       """
     When the user types "" in pi's terminal and presses "Enter"
     When the user replaces the line with "" by pasting in pi's terminal
     When the user types "" in pi's terminal and presses "Enter"
-    Then the plugin options form closes
+    Then the plugin options close
     Then pi's terminal shows this result of the command:
       """
       ● fixtures [user]
@@ -261,18 +283,17 @@ Feature: Plugin option form
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     When the user resizes pi's terminal to 60 columns and 24 rows
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ Region
+      Configure demo@fixtures [user]
+      ❯ Region (region) · optional, unset
       Save
       Choose a region close to your users to reduce the time for
       each request.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Save · Esc Cancel
       """
     When the user types "" in pi's terminal and presses "Escape"
-    Then the plugin options form closes
+    Then the plugin options close
 
   Scenario: Enter reveals the next option below a wrapped field
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -294,7 +315,37 @@ Feature: Plugin option form
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     When the user resizes pi's terminal to 40 columns and 12 rows
     When the user types "" in pi's terminal and presses "Enter"
-    Then the plugin options form shows the selection "(sensitive) Token"
+    Then the plugin options show the selection "Token (token)"
     When the user types "dummy-789" in pi's terminal and presses "Escape"
-    Then the plugin options form closes
+    Then the plugin options close
     Then pi's terminal has never printed "dummy-789"
+
+  Scenario: Configure hides a fixed choice and keeps an editable option
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "region": { "type": "string", "title": "Region", "description": "The region.", "options": ["east"], "default": "east" },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [user]
+      ❯ Mode (mode) · optional, unset
+      Save
+      The mode.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "fast" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "fast" } } }
+      """

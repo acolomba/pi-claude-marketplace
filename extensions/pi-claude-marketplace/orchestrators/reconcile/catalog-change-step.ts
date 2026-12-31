@@ -12,6 +12,7 @@ import {
   readPassForScope,
   runScopeIsolated,
   type ReconcileStateReader,
+  type RebuildReview,
   readPassFailureOutcome,
 } from "./read-pass.ts";
 
@@ -25,6 +26,8 @@ import type {
 } from "./types.ts";
 
 export interface CatalogChangeStepOptions extends ApplyReconcileOptions {
+  reviewNeeded?: Scope;
+  readonly rebuild?: RebuildReview;
   readonly sweptPlugins?: ReadonlySet<string>;
   readonly cloneCandidates?: Set<string>;
   readonly previewTransports?: Map<string, PluginTransportContext>;
@@ -152,9 +155,16 @@ export async function settleCatalogChanges(
         opts.cwd,
         opts.run.softDeps.mcpImplementation,
         (input) => planCatalogChanges(input, { refused }),
+        opts.review?.scopes,
+        opts.rebuild,
       );
       outcomes.push(...current.invalidOutcomes);
     });
+  }
+
+  if (current.reviewNeeded) {
+    opts.reviewNeeded = scope;
+    return current;
   }
 
   return commitChanges(opts.cwd, scope, current, outcomes);

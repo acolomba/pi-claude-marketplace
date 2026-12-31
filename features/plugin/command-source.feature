@@ -85,3 +85,27 @@ Feature: Plugin command source
     Then the plugin producer ran once for "demo"
     When the user types "/claude:plugin update demo@fixtures --scope project" in pi's terminal and presses "Enter"
     Then the plugin producer runs a second time without a prompt
+
+  Scenario: Declining a source command keeps the browser open and runs nothing
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user confirms the browser install
+    Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
+    Then the plugin producer has not run
+    When the user declines the plugin command in the browser
+    Then the plugin producer has not run
+    Then the project scope has no installed plugins
+    When the user presses "Escape" in the plugin browser
+
+  Scenario: Approving a source command installs the plugin and keeps the browser open
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user confirms the browser install
+    Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
+    Then the plugin producer has not run
+    When the user accepts the plugin command in the browser
+    Then the plugin producer ran once for "demo"
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | demo-scan |
+    When the user presses "Escape" in the plugin browser

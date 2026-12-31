@@ -103,10 +103,15 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { SCOPE_TARGET_FLAG } from "../../../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
 import { makeInstallHandler as makeRuntimeInstallHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/install.ts";
+import { runOptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
 import { loadConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { loadState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
-import { savedKey } from "../../../orchestrators/scope-state-seeds.ts";
+import {
+  marketplaceRecord,
+  pluginRecord,
+  savedKey,
+} from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import {
@@ -115,6 +120,7 @@ import {
 } from "../../notification-boundary.ts";
 import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
+import type { OptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
 import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
@@ -131,11 +137,105 @@ import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/
 const MAP_MODEL_FLAG = "--map-model";
 const PARTIAL_FLAG = "--partial";
 
-function makeInstallHandler(): ReturnType<typeof makeRuntimeInstallHandler> {
+function makeInstallHandler(
+  open?: Parameters<typeof makeRuntimeInstallHandler>[2],
+): ReturnType<typeof makeRuntimeInstallHandler> {
   return makeRuntimeInstallHandler(
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
     createCompletionCache(),
+    open,
   );
+}
+
+test("checks the requested project after install and again when already installed", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "follow-up");
+  await seedBothScopes(workspace);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    4,
+    { value: workspace.cwd, reads: 4 },
+    8,
+  );
+  const run = runWithNothingLoaded();
+  const sessions: OptionSession[] = [];
+  const notices: number[] = [];
+  const install = makeInstallHandler((session) => {
+    assert.equal(session.ctx, ctx);
+    assert.equal(session.run, run);
+    sessions.push(session);
+    notices.push(notifications.length);
+    return Promise.resolve("skipped");
+  });
+
+  // act
+  await install("alpha@mp --scope project", ctx, run);
+  await install("alpha@mp --scope project", ctx, run);
+  await install("missing@mp", ctx, run);
+  await install("degraded@mp --partial", ctx, run);
+
+  // assert
+  const project = { plugin: "alpha", marketplace: "mp", scope: "project" };
+  assert.deepStrictEqual(
+    sessions.map(({ origin, target }) => ({ origin, target })),
+    [
+      { origin: "install", target: project },
+      { origin: "install", target: project },
+      { origin: "install", target: { plugin: "degraded", marketplace: "mp", scope: "user" } },
+    ],
+  );
+  assert.deepStrictEqual(notices, [1, 2, 4]);
+  verifyBoundary();
+});
+
+for (const repeat of [false, true]) {
+  test(`${repeat ? "a repeated install" : "a fresh install"} refuses a replacement source before Configure`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "replacement");
+    await seedBothScopes(workspace);
+    const command = "alpha@mp --scope project";
+    const run = runWithNothingLoaded();
+    if (repeat) {
+      const first = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+      await makeInstallHandler()(command, first.ctx, run);
+      first.verifyBoundary();
+    }
+
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+      2,
+      { value: workspace.cwd, reads: 2 },
+      3,
+    );
+    const install = makeInstallHandler(async (session) => {
+      assert.equal(notifications.length, 1);
+      const source = path.join(workspace.cwd, "replacement");
+      const alpha = {
+        ...pluginRecord(path.join(source, "alpha"), true),
+        userConfig: {
+          token: { type: "string", title: "Token", description: "Token.", required: true },
+        },
+      };
+      await mergeMarketplaceIntoState(
+        path.join(workspace.projectRoot, "pi-claude-marketplace"),
+        "mp",
+        marketplaceRecord("mp", "project", source, { alpha }),
+      );
+      return runOptionSession({
+        ...session,
+        mount: () => assert.fail("opened the replacement editor"),
+      });
+    });
+
+    // act
+    await install(command, ctx, run);
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      repeat ? /already installed/ : /alpha v1\.0\.0 \(installed\)/,
+    );
+    assert.match(notifications[1]?.message ?? "", /The installation or its options changed/);
+    verifyBoundary();
+  });
 }
 
 /** The prefix that finds the `originalModel` field of a generated agent (AG-7). */
@@ -1021,16 +1121,16 @@ test("a repeated install asks again for the required value that the user skipped
     version: "2.0.0",
     userConfig: { url: { type: "string", title: "URL", description: "The URL.", required: true } },
   });
-  const handler = makeInstallHandler();
+  const handler = makeInstallHandler(runOptionSession);
   function attempt() {
-    const boundary = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 }, 2);
+    const boundary = createNotificationBoundary(1, { value: workspace.cwd, reads: 2 }, 2);
     const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "form" });
     when(() => boundary.ctx.ui).thenReturn(ui);
     const form = It.willCapture<Parameters<typeof ui.custom>[0]>();
     when(() =>
       ui.custom(form, {
         overlay: true,
-        overlayOptions: { width: "100%", anchor: "bottom-center" },
+        overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
       }),
     ).thenResolve(undefined);
     return { ...boundary, ui };
@@ -1051,44 +1151,63 @@ test("a repeated install asks again for the required value that the user skipped
   verify(repeat.ui);
 });
 
-test("offers a source prompt for the selected plugin and scope", async (t) => {
-  // arrange
-  const workspace = await createHermeticWorkspace(t, "source");
-  await seedBothScopes(workspace);
-  const catalog = path.join(workspace.cwd, "mp-src-project", ".claude-plugin", "marketplace.json");
-  const source = { source: "command", command: "produce" };
-  await writeFile(
-    catalog,
-    JSON.stringify({
-      name: "mp",
-      owner: { name: "seed-owner" },
-      plugins: [{ name: "alpha", source }],
-    }),
-  );
-  const { ctx, verifyBoundary } = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
-  const prompts: string[][] = [];
-  const install = makeRuntimeInstallHandler(
-    createHooksRouting(createHooksRuntime(), { readHooksJson }),
-    createCompletionCache(),
-    (title, message) => {
+for (const fromBrowser of [false, true]) {
+  test(`offers a source prompt for the selected plugin and scope ${fromBrowser ? "from browser" : "from command"}`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "source");
+    await seedBothScopes(workspace);
+    const catalog = path.join(
+      workspace.cwd,
+      "mp-src-project",
+      ".claude-plugin",
+      "marketplace.json",
+    );
+    const source = { source: "command", command: "produce" };
+    await writeFile(
+      catalog,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "seed-owner" },
+        plugins: [{ name: "alpha", source }],
+      }),
+    );
+    const { ctx, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    const prompts: string[][] = [];
+    const confirm = (title: string, message: string) => {
       prompts.push([title, message]);
       return Promise.resolve(false);
-    },
-  );
+    };
 
-  // act
-  await install("alpha@mp --scope project", ctx, runWithNothingLoaded());
+    const install = makeRuntimeInstallHandler(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      fromBrowser ? undefined : confirm,
+    );
 
-  // assert
-  assert.deepStrictEqual(prompts, [
-    [
-      "Run this command for alpha@mp?",
-      "produce\nIt runs with your permissions and can access files and the network.",
-    ],
-  ]);
-  assert.deepStrictEqual(await readFootprint(workspace), {
-    project: EMPTY_SCOPE,
-    user: EMPTY_SCOPE,
+    // act
+    await install(
+      "alpha@mp --scope project",
+      ctx,
+      runWithNothingLoaded(),
+      undefined,
+      fromBrowser ? { confirm } : undefined,
+    );
+
+    // assert
+    assert.deepStrictEqual(prompts, [
+      [
+        "Run this command for alpha@mp?",
+        "produce\nIt runs with your permissions and can access files and the network.",
+      ],
+    ]);
+    assert.deepStrictEqual(await readFootprint(workspace), {
+      project: EMPTY_SCOPE,
+      user: EMPTY_SCOPE,
+    });
+    verifyBoundary();
   });
-  verifyBoundary();
-});
+}

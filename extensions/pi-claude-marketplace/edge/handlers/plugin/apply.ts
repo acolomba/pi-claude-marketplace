@@ -13,6 +13,7 @@
 import { withScopeOnlyArgs } from "./shared.ts";
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
+import type { ApplyReview } from "../../../orchestrators/reconcile/types.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { EdgeDeps } from "../../types.ts";
@@ -24,19 +25,23 @@ export interface ApplyHandlerDeps {
   readonly applyReconcile: EdgeDeps["applyReconcile"];
 }
 
-/** Builds the `apply` handler over the injected reconcile apply step. */
+/** Builds the Apply handler. Browser calls pass a review for one invocation. */
 export function makeApplyHandler(
   deps: ApplyHandlerDeps,
   hooksRouting: InstallHooksRouting,
-): SubcommandHandler {
-  return withScopeOnlyArgs(USAGE, async (scope, ctx, run): Promise<void> => {
-    await deps.applyReconcile({
-      ctx,
-      run,
-      cwd: ctx.cwd,
-      hooksRouting,
-      completionCache: deps.completionCache,
-      ...(scope !== undefined && { scope }),
+): (...params: [...Parameters<SubcommandHandler>, ApplyReview?]) => Promise<void> {
+  return (args, ctx, run, view, review) => {
+    const handle = withScopeOnlyArgs(USAGE, async (scope): Promise<void> => {
+      await deps.applyReconcile({
+        ctx,
+        run,
+        cwd: ctx.cwd,
+        hooksRouting,
+        completionCache: deps.completionCache,
+        ...(review && { review }),
+        ...(scope !== undefined && { scope }),
+      });
     });
-  });
+    return handle(args, ctx, run, view);
+  };
 }

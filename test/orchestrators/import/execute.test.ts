@@ -44,7 +44,10 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
-import { importClaudeSettings as importClaudeSettingsWithCache } from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
+import {
+  importClaudeSettings as importClaudeSettingsWithCache,
+  pendingImportScopes,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
 import { createInstallOperation } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts";
 import { planReconcile } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
@@ -81,8 +84,10 @@ import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bri
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   ClaudeImportExecutionResult,
+  EnableRepair,
   ImportClaudeSettingsOptions,
   ImportDeps,
+  ScopeObservation,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { McpDependency } from "../../../extensions/pi-claude-marketplace/shared/concerns/soft-dep.ts";
@@ -1278,6 +1283,7 @@ for (const { stored, title } of [
 test("D-PL10-25: rewrites a re-added marketplace in its owning local layer", async (t) => {
   // arrange
   const { cwd, project } = await createHermeticScopes(t, "recorded-different-local");
+  const observations: ScopeObservation[] = [];
   const baseBytes = configBytes({
     marketplaces: { mp: { source: "owner/old" } },
     plugins: { "two@mp": {} },
@@ -1292,6 +1298,9 @@ test("D-PL10-25: rewrites a re-added marketplace in its owning local layer", asy
 
   // act
   const importResult = await importClaudeSettings({
+    onScope: (event) => {
+      observations.push(event);
+    },
     ctx,
     run: runWithNothingLoaded(),
     cwd,
@@ -1322,6 +1331,16 @@ test("D-PL10-25: rewrites a re-added marketplace in its owning local layer", asy
   });
 
   // assert
+  assert.deepStrictEqual(observations.at(-1), {
+    stage: "finished",
+    scope: "project",
+    needsReload: true,
+    outcomes: [
+      { kind: "marketplace", name: "mp", status: "updated" },
+      { kind: "plugin", name: "one@mp", status: "installed" },
+      { kind: "plugin", name: "two@mp", status: "skipped", reason: "already-installed" },
+    ],
+  });
   assert.deepStrictEqual(importResult, {
     ...emptyImportResult(),
     addedMarketplaces: [added("mp", "project")],
@@ -1995,6 +2014,7 @@ for (const { cause, error, token, title, warning } of [
   test(`warns and keeps installing the batch when ${title}`, async (t) => {
     // arrange
     const { cwd } = await createHermeticScopes(t, "install-warning");
+    const observations: ScopeObservation[] = [];
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const attempted: string[] = [];
     const expectedResult: ClaudeImportExecutionResult = {
@@ -2007,6 +2027,9 @@ for (const { cause, error, token, title, warning } of [
 
     // act
     const importResult = await importClaudeSettings({
+      onScope: (event) => {
+        observations.push(event);
+      },
       ctx,
       run: runWithNothingLoaded(),
       cwd,
@@ -2036,6 +2059,23 @@ for (const { cause, error, token, title, warning } of [
     });
 
     // assert
+    assert.deepStrictEqual(observations.at(-1), {
+      stage: "finished",
+      scope: "project",
+      needsReload: true,
+      outcomes: [
+        { kind: "marketplace", name: "mp", status: "added" },
+        { kind: "plugin", name: "before@mp", status: "installed" },
+        {
+          kind: "plugin",
+          name: "target@mp",
+          status: "unavailable",
+          reason: warning.reason,
+          reasons: [token],
+        },
+        { kind: "plugin", name: "after@mp", status: "installed" },
+      ],
+    });
     assert.deepStrictEqual(importResult, expectedResult);
     assert.deepStrictEqual(notifications, [
       {
@@ -3907,6 +3947,7 @@ test("reports no changed resources when every install left the Pi resource set a
 test("UPD-DEP-D1 / WR-N5 / WR-3: lists every dependency change an install made beside its row", async (t) => {
   // arrange
   const { cwd } = await createHermeticScopes(t, "dependency-changes");
+  const observations: ScopeObservation[] = [];
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
   const expectedResult: ClaudeImportExecutionResult = {
     ...emptyImportResult(),
@@ -3917,6 +3958,9 @@ test("UPD-DEP-D1 / WR-N5 / WR-3: lists every dependency change an install made b
 
   // act
   const importResult = await importClaudeSettings({
+    onScope: (event) => {
+      observations.push(event);
+    },
     ctx,
     run: runWithNothingLoaded(),
     cwd,
@@ -3972,6 +4016,19 @@ test("UPD-DEP-D1 / WR-N5 / WR-3: lists every dependency change an install made b
   });
 
   // assert
+  assert.deepStrictEqual(observations.at(-1), {
+    stage: "finished",
+    scope: "user",
+    needsReload: true,
+    outcomes: [
+      { kind: "marketplace", name: "mp", status: "added" },
+      { kind: "plugin", name: "plugin@mp", status: "installed" },
+    ],
+    dependencies: [
+      { marketplace: "mp", name: "lib@mp", status: "updated" },
+      { marketplace: "mp", name: "ggg@mp", status: "installed" },
+    ],
+  });
   assert.deepStrictEqual(importResult, expectedResult);
   assert.deepStrictEqual(notifications, [
     {
@@ -4190,6 +4247,7 @@ test("installs every plugin in orchestrated mode and never opts in to the defaul
 test("abandons only the scope whose state cannot be read and records why", async (t) => {
   // arrange
   const { cwd, user } = await createHermeticScopes(t, "state unreadable");
+  const observations: ScopeObservation[] = [];
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
   const stateFailure = new Error(
     `state.json at ${user.stateJsonPath} is not valid JSON: bad input`,
@@ -4212,6 +4270,9 @@ test("abandons only the scope whose state cannot be read and records why", async
 
   // act
   const importResult = await importClaudeSettings({
+    onScope: (event) => {
+      observations.push(event);
+    },
     ctx,
     run: runWithNothingLoaded(),
     cwd,
@@ -4233,6 +4294,16 @@ test("abandons only the scope whose state cannot be read and records why", async
   });
 
   // assert
+  assert.deepStrictEqual(observations[2], {
+    stage: "finished",
+    scope: "user",
+    needsReload: false,
+    outcomes: [
+      { kind: "marketplace", name: "mp-user", status: "failed", reason: "settings-read-error" },
+      { kind: "plugin", name: "plugin@mp-user", status: "failed", reason: "settings-read-error" },
+    ],
+    diagnostics: ["settings-read-error"],
+  });
   assert.deepStrictEqual(importResult, expectedResult);
   assert.deepStrictEqual(notifications, [
     {
@@ -4253,11 +4324,164 @@ test("abandons only the scope whose state cannot be read and records why", async
   verifyBoundary();
 });
 
+test("keeps failed, unmappable and malformed entries private and separate", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "private");
+  const { ctx, verifyBoundary } = createNotificationBoundary(2);
+  const observations: ScopeObservation[] = [];
+  const source = "https://token:secret@example.test/repo.git";
+
+  // act
+  const imported = await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    onScope: (event) => {
+      observations.push(event);
+    },
+    deps: collaborators({
+      loadSettings: () =>
+        Promise.resolve(
+          claudeSettings({
+            enabledPlugins: {
+              "app@tools": true,
+              "off@tools": false,
+              "app@remote/path": true,
+              ["app@ghp_" + "Z".repeat(20)]: true,
+              malformed: true,
+            },
+            extraKnownMarketplaces: {
+              tools: { source: { source: "git", url: source } },
+              "remote/path": { file: source },
+              ["ghp_" + "Z".repeat(20)]: { file: source },
+            },
+          }),
+        ),
+      loadState: () => Promise.resolve(recordedState([])),
+      addMarketplace: () => Promise.reject(new Error(source)),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["user"],
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    imported.warnings.map(({ reason }) => reason),
+    ["marketplace-failed", "unmappable-marketplace-source", "unmappable-marketplace-source"],
+  );
+  assert.deepStrictEqual(observations, [
+    {
+      stage: "planned",
+      scope: "user",
+      entries: [
+        { kind: "marketplace", name: "tools" },
+        { kind: "marketplace", name: "(invalid name)" },
+        { kind: "marketplace", name: "***" },
+        { kind: "plugin", name: "app@tools" },
+        { kind: "plugin", name: "(invalid name)" },
+        { kind: "plugin", name: "app@***" },
+      ],
+    },
+    {
+      stage: "finished",
+      scope: "user",
+      outcomes: [
+        { kind: "marketplace", name: "tools", status: "failed", reason: "add-failed" },
+        {
+          kind: "marketplace",
+          name: "(invalid name)",
+          status: "skipped",
+          reason: "unmappable-marketplace-source",
+        },
+        {
+          kind: "marketplace",
+          name: "***",
+          status: "skipped",
+          reason: "unmappable-marketplace-source",
+        },
+        { kind: "plugin", name: "app@tools", status: "skipped", reason: "marketplace-failed" },
+        {
+          kind: "plugin",
+          name: "(invalid name)",
+          status: "skipped",
+          reason: "unmappable-marketplace-source",
+        },
+        {
+          kind: "plugin",
+          name: "app@***",
+          status: "skipped",
+          reason: "unmappable-marketplace-source",
+        },
+      ],
+      needsReload: false,
+      diagnostics: [
+        "malformed-plugin-ref",
+        "unmappable-marketplace-source",
+        "unmappable-marketplace-source",
+      ],
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("keeps completed work when the second scope throws during installation", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "private-interrupted");
+  const { ctx, verifyBoundary } = createNotificationBoundary(0);
+  const observations: ScopeObservation[] = [];
+  const invalid = new InvalidGitHubBaseUrlError("PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL", "scheme");
+
+  // act
+  await assert.rejects(
+    () =>
+      importClaudeSettings({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        onScope: (event) => {
+          observations.push(event);
+        },
+        deps: collaborators({
+          loadSettings: () => Promise.resolve(settingsForMp("app")),
+          loadState: () => Promise.resolve(recordedState([])),
+          addMarketplace: () => Promise.resolve(addedOutcome("mp")),
+          installPlugin: ({ scope }) =>
+            scope === "user" ? Promise.reject(invalid) : Promise.resolve(installedOutcome()),
+        }),
+        hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        selectedScopes: ["project", "user"],
+      }),
+    InvalidGitHubBaseUrlError,
+  );
+
+  // assert
+  const addedMarket = { kind: "marketplace", name: "mp", status: "added" };
+  assert.deepStrictEqual(observations.slice(2), [
+    {
+      stage: "finished",
+      scope: "project",
+      outcomes: [addedMarket, { kind: "plugin", name: "app@mp", status: "installed" }],
+      needsReload: true,
+    },
+    {
+      stage: "interrupted",
+      scope: "user",
+      outcomes: [
+        addedMarket,
+        { kind: "plugin", name: "app@mp", status: "failed", reason: "interrupted" },
+      ],
+      needsReload: false,
+    },
+  ]);
+  verifyBoundary();
+});
+
 test("keeps each selected scope's marketplaces and plugins independent and renders both blocks", async (t) => {
   // arrange
   const { cwd } = await createHermeticScopes(t, "two-scopes");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
   const calls: string[] = [];
+  const observations: ScopeObservation[] = [];
   const expectedResult: ClaudeImportExecutionResult = {
     ...emptyImportResult(),
     addedMarketplaces: [added("mp", "user"), added("mp", "project")],
@@ -4282,7 +4506,7 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
       loadSettings: (scope) =>
         Promise.resolve(
           claudeSettings({
-            enabledPlugins: { "plugin@mp": true },
+            enabledPlugins: { "plugin@mp": true, "off@mp": false },
             extraKnownMarketplaces: { mp: { directory: `./${scope}-mp` } },
           }),
         ),
@@ -4290,6 +4514,10 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
     }),
     hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
     selectedScopes: ["user", "project"],
+    onScope: (event) => {
+      observations.push(event);
+      calls.push(`${event.stage} ${event.scope}`);
+    },
   });
 
   // assert
@@ -4304,10 +4532,28 @@ test("keeps each selected scope's marketplaces and plugins independent and rende
     },
   ]);
   assert.deepStrictEqual(calls, [
+    "planned user",
+    "planned project",
     "add user ./user-mp",
     "install user plugin",
+    "finished user",
     "add project ./project-mp",
     "install project plugin",
+    "finished project",
+  ]);
+  const entries = [
+    { kind: "marketplace", name: "mp" },
+    { kind: "plugin", name: "plugin@mp" },
+  ];
+  const outcomes = [
+    { kind: "marketplace", name: "mp", status: "added" },
+    { kind: "plugin", name: "plugin@mp", status: "installed" },
+  ];
+  assert.deepStrictEqual(observations, [
+    { stage: "planned", scope: "user", entries },
+    { stage: "planned", scope: "project", entries },
+    { stage: "finished", scope: "user", outcomes, needsReload: true },
+    { stage: "finished", scope: "project", outcomes, needsReload: true },
   ]);
   verifyBoundary();
 });
@@ -6297,6 +6543,7 @@ test("IMP-07 / D-09: a lock another process takes after the read pass fails the 
 test("IMP-05: enables a plugin the scope records disabled and declares it enabled", async (t) => {
   // arrange
   const { cwd, project } = await createHermeticScopes(t, "enable-disabled");
+  const observations: ScopeObservation[] = [];
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
   const adapterNotice = {
     kind: "comments-dropped",
@@ -6307,6 +6554,9 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
 
   // act
   const importResult = await importClaudeSettings({
+    onScope: (event) => {
+      observations.push(event);
+    },
     ctx,
     run: runWithNothingLoaded(),
     cwd,
@@ -6338,6 +6588,18 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
   });
 
   // assert
+  assert.deepStrictEqual(observations.at(-1), {
+    stage: "finished",
+    scope: "project",
+    needsReload: true,
+    declarations: "repaired",
+    outcomes: [
+      { kind: "marketplace", name: "mp", status: "skipped", reason: "already-present" },
+      { kind: "plugin", name: "alpha@mp", status: "enabled" },
+      { kind: "plugin", name: "beta@mp", status: "enabled" },
+    ],
+    notices: ["comments-dropped"],
+  });
   assert.deepStrictEqual(enableCalls, ["project alpha@mp true", "project beta@mp true"]);
   assert.deepStrictEqual(importResult, {
     ...emptyImportResult(),
@@ -6657,10 +6919,14 @@ test("D-PL6-17: a settings marketplace whose source two records hold fails its p
 test("D-PL6-17: two settings marketplaces that give one record's source both reuse it", async (t) => {
   // arrange
   const { cwd, project } = await createHermeticScopes(t, "source-reused-twice");
+  const observations: ScopeObservation[] = [];
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
   const importResult = await importClaudeSettings({
+    onScope: (event) => {
+      observations.push(event);
+    },
     ctx,
     run: runWithNothingLoaded(),
     cwd,
@@ -6688,6 +6954,16 @@ test("D-PL6-17: two settings marketplaces that give one record's source both reu
   });
 
   // assert
+  assert.deepStrictEqual(observations.at(-1), {
+    stage: "finished",
+    scope: "project",
+    needsReload: false,
+    outcomes: [
+      { kind: "marketplace", name: "mp", status: "skipped", reason: "reused-source" },
+      { kind: "marketplace", name: "twin", status: "skipped", reason: "reused-source" },
+      { kind: "plugin", name: "plugin@mp", status: "failed", reason: "marketplace-not-added" },
+    ],
+  });
   assert.deepStrictEqual(importResult, {
     ...emptyImportResult(),
     unexpectedPluginFailures: [notAdded("plugin", "mp", "project")],
@@ -7579,6 +7855,349 @@ test("D-SG-22: an import names the clone each enable ran on its row, and an enab
       "/reload to pick up changes",
   );
   verifyBoundary();
+});
+
+async function failImportEnableWrite(
+  t: TestContext,
+  cwd: string,
+  project: ScopedLocations,
+  plugins: readonly string[],
+  keepLock = false,
+) {
+  const { ctx, verifyBoundary } = createNotificationBoundary(3);
+  const enabled = recordedState([
+    recordedMarketplace({
+      name: "mp",
+      scope: "project",
+      source: pathSource("./mp"),
+      plugins,
+    }),
+  ]);
+  await saveState(project.extensionRoot, enabled);
+  const observations: ScopeObservation[] = [];
+  const enableRepairs = new Map<Scope, EnableRepair[]>();
+  const onScope = Object.assign(
+    (event: ScopeObservation) => {
+      observations.push(event);
+    },
+    { enableRepairs },
+  );
+  let release: (() => Promise<void>) | undefined;
+  t.after(async () => {
+    await release?.();
+  });
+  const options = {
+    ctx,
+    cwd,
+    run: runWithNothingLoaded(),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"] as const,
+  };
+  await importClaudeSettings({
+    ...options,
+    onScope,
+    deps: collaborators({
+      loadSettings: () => Promise.resolve(settingsForMp(...plugins)),
+      loadState: () => Promise.resolve(stateWithDisabled(...plugins)),
+      setPluginEnabled: async ({ plugin }) => {
+        release ??= await lockfile.lock(project.extensionRoot, {
+          lockfilePath: project.stateLockFile,
+          realpath: false,
+        });
+        return { status: "enabled", name: plugin };
+      },
+    }),
+  });
+  assert.ok(release);
+  if (!keepLock) {
+    await release();
+    release = undefined;
+  }
+
+  return { enabled, observations, enableRepairs, onScope, options, verifyBoundary };
+}
+
+async function changeBeforeRetry(
+  change: string,
+  project: ScopedLocations,
+  disabled: string,
+): Promise<void> {
+  const layer = project.baseConfigJsonPath;
+  const marketplaces = { mp: { source: "./mp" } };
+  const key = "sample@mp";
+  if (change === "new layer") {
+    await writeFile(project.localConfigJsonPath, disabled);
+  } else if (change === "source") {
+    await writeFile(layer, disabled.replace("./mp", "./other"));
+  } else if (change === "disabled") {
+    await saveState(project.extensionRoot, stateWithDisabled("sample"));
+  } else if (change === "removed") {
+    await saveState(project.extensionRoot, recordedState([]));
+  } else if (change === "missing") {
+    await writeFile(layer, "{}");
+  } else if (change === "invalid base" || change === "invalid local") {
+    await writeFile(change === "invalid base" ? layer : project.localConfigJsonPath, "{");
+  } else if (change === "already enabled") {
+    await writeFile(layer, configBytes({ marketplaces, plugins: { [key]: { enabled: true } } }));
+  }
+}
+
+for (const change of [
+  "base",
+  "local",
+  "new layer",
+  "source",
+  "settings",
+  "second read",
+  "disabled",
+  "removed",
+  "missing",
+  "invalid base",
+  "invalid local",
+  "lock",
+  "already enabled",
+  "ordinary",
+  "missing key",
+]) {
+  test("failed Import enable declaration recovery: " + change, async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "retry-enable");
+    await createScopeRoots(project);
+    const key = "sample@mp";
+    const marketplaces = { mp: { source: "./mp" } };
+    const disabled = configBytes({
+      marketplaces,
+      plugins: { [key]: { enabled: false }, "other@mp": { enabled: false } },
+    });
+    const layer = change === "local" ? project.localConfigJsonPath : project.baseConfigJsonPath;
+    await writeFile(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces, plugins: { "other@mp": { enabled: false } } }),
+    );
+    if (change !== "missing key") {
+      await writeFile(layer, disabled);
+    }
+
+    const { enabled, observations, enableRepairs, onScope, options, verifyBoundary } =
+      await failImportEnableWrite(t, cwd, project, ["sample"], change === "lock");
+
+    await changeBeforeRetry(change, project, disabled);
+
+    const before = await readFile(layer, "utf8");
+    let reads = 0;
+
+    // act
+    const pending = await pendingImportScopes(cwd, ["project"], enableRepairs);
+    await importClaudeSettings({
+      ...options,
+      ...(change !== "ordinary" && { onScope }),
+      deps: collaborators({
+        loadSettings: () => {
+          reads += 1;
+          return Promise.resolve(
+            change === "settings" || (change === "second read" && reads > 1)
+              ? settingsForMp()
+              : settingsForMp("sample"),
+          );
+        },
+        loadState: () => Promise.resolve(enabled),
+      }),
+    });
+
+    // assert
+    const repaired = change === "base" || change === "local";
+    const done = repaired || change === "already enabled" || change === "missing key";
+    assert.deepStrictEqual(
+      pending,
+      ["missing key", "already enabled"].includes(change) ? [] : ["project"],
+    );
+    assert.equal(enableRepairs.size, done ? 0 : 1);
+    const last = observations.at(-1);
+    assert.ok(last?.stage === "finished");
+    const saved = change === "already enabled" ? undefined : "repaired";
+    assert.equal(last.declarations, done ? saved : "failed");
+    if (change !== "ordinary") {
+      assert.equal(last.needsReload, false);
+    }
+
+    if (repaired) {
+      const config = await loadMergedScopeConfig(project);
+      assert.equal(config.merged.plugins[key]?.entry.enabled, true);
+      assert.equal(config.merged.plugins["other@mp"]?.entry.enabled, false);
+    } else if (change !== "missing key") {
+      assert.equal(await readFile(layer, "utf8"), before);
+    }
+
+    verifyBoundary();
+  });
+}
+
+for (const manual of ["base", "local", "both", "none"]) {
+  test(
+    "Import retries only outstanding enable writes after manual correction in " + manual,
+    async (t) => {
+      // arrange
+      const { cwd, project } = await createHermeticScopes(t, "mixed-enable");
+      await createScopeRoots(project);
+      const settings = settingsForMp("alpha", "beta");
+      const marketplaces = { mp: { source: "./mp" } };
+      const base = (enabled: boolean) =>
+        configBytes({
+          marketplaces,
+          plugins: { "alpha@mp": { enabled }, "beta@mp": {} },
+        });
+      const local = (enabled: boolean) =>
+        configBytes({
+          marketplaces,
+          plugins: { "beta@mp": { enabled } },
+        });
+      await writeFile(project.baseConfigJsonPath, base(false));
+      await writeFile(project.localConfigJsonPath, local(false));
+      const { enabled, observations, enableRepairs, onScope, options, verifyBoundary } =
+        await failImportEnableWrite(t, cwd, project, ["alpha", "beta"]);
+      assert.equal(enableRepairs.get("project")?.length, 2);
+
+      // act
+      const offered = await pendingImportScopes(cwd, ["project"], enableRepairs);
+      if (manual === "base" || manual === "both") {
+        await writeFile(project.baseConfigJsonPath, base(true));
+      }
+
+      if (manual === "local" || manual === "both") {
+        await writeFile(project.localConfigJsonPath, local(true));
+      }
+
+      const afterEdit = await pendingImportScopes(cwd, ["project"], enableRepairs);
+      await writeUnder(
+        path.join(cwd, ".claude", "settings.json"),
+        JSON.stringify(settingsForMp("extra").settings),
+      );
+      const otherWork = await pendingImportScopes(cwd, ["project"], enableRepairs);
+      await importClaudeSettings({
+        ...options,
+        onScope,
+        deps: collaborators({
+          loadSettings: () => Promise.resolve(settings),
+          loadState: () => Promise.resolve(enabled),
+        }),
+      });
+
+      // assert
+      assert.deepStrictEqual(offered, ["project"]);
+      assert.deepStrictEqual(afterEdit, manual === "both" ? [] : ["project"]);
+      assert.deepStrictEqual(otherWork, ["project"]);
+      assert.equal(enableRepairs.size, 0);
+      const last = observations.at(-1);
+      assert.ok(last?.stage === "finished");
+      const expected = ["base", "local"].filter((layer) => manual !== layer && manual !== "both");
+      assert.deepStrictEqual(last.repairedLayers ?? [], expected);
+      assert.equal(last.declarations, expected.length ? "repaired" : undefined);
+      assert.equal(last.enableCorrections, undefined);
+      assert.equal(last.needsReload, false);
+      assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), base(true));
+      assert.equal(await readFile(project.localConfigJsonPath, "utf8"), local(true));
+      verifyBoundary();
+    },
+  );
+}
+
+test("Import retries the missing declarations of a failed Base write and reports only the repair", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "retry-repair");
+  const source = path.join(cwd, "plugins");
+  await writeUnder(
+    path.join(cwd, ".claude", "settings.json"),
+    settingsNaming(source, { "sample@fixture-mp": true }),
+  );
+  await createScopeRoots(project);
+  const state = recordedState([
+    recordedMarketplace({
+      name: "fixture-mp",
+      scope: "project",
+      source: pathSource(source),
+      plugins: ["sample"],
+    }),
+  ]);
+  await saveState(project.extensionRoot, state);
+  await writeFile(project.baseConfigJsonPath, "{");
+  const { ctx, verifyBoundary } = createNotificationBoundary(3);
+  const observations: ScopeObservation[] = [];
+  const opts = {
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+    onScope: (event: ScopeObservation) => {
+      observations.push(event);
+    },
+  } as const;
+
+  // act
+  await importClaudeSettings(opts);
+  const invalid = await pendingImportScopes(cwd, ["project"]);
+  await writeFile(project.baseConfigJsonPath, "{}");
+  const missing = await pendingImportScopes(cwd, ["project"]);
+  await importClaudeSettings(opts);
+  const resolved = await pendingImportScopes(cwd, ["project"]);
+
+  // assert
+  assert.deepStrictEqual([invalid, missing, resolved], [["project"], ["project"], []]);
+  assert.deepStrictEqual(
+    observations.flatMap((event) =>
+      event.stage === "finished" ? [[event.declarations, event.needsReload]] : [],
+    ),
+    [
+      ["failed", false],
+      ["repaired", false],
+    ],
+  );
+  assert.deepStrictEqual(await loadState(project.extensionRoot), state);
+  assert.deepStrictEqual(
+    await readFile(project.baseConfigJsonPath, "utf8"),
+    configBytes({
+      marketplaces: { "fixture-mp": { source } },
+      plugins: { "sample@fixture-mp": {} },
+    }),
+  );
+  verifyBoundary();
+});
+
+test("Retry reads current settings and records without taking a lock or making a declaration", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "retry");
+  const settings = path.join(cwd, ".claude", "settings.json");
+  const source = path.join(cwd, "plugins");
+  await writeUnder(settings, settingsNaming(source, { "sample@fixture-mp": true }));
+  const record = recordedMarketplace({
+    name: "fixture-mp",
+    scope: "project",
+    source: pathSource(source),
+    plugins: ["sample"],
+  });
+
+  // act
+  const missing = await pendingImportScopes(cwd, ["project", "user"]);
+  await createScopeRoots(project);
+  await saveState(project.extensionRoot, recordedState([record]));
+  const undeclared = await pendingImportScopes(cwd, ["project"]);
+  await writeUnder(settings, settingsNaming(source, { "another@fixture-mp": true }));
+  const added = await pendingImportScopes(cwd, ["project"]);
+  await writeUnder(settings, settingsNaming(cwd, {}));
+  const moved = await pendingImportScopes(cwd, ["project"]);
+  await writeUnder(settings, "{}");
+  const removed = await pendingImportScopes(cwd, ["project"]);
+
+  // assert
+  assert.deepEqual(missing, ["project"]);
+  assert.deepEqual(undeclared, ["project"]);
+  assert.deepEqual(added, ["project"]);
+  assert.deepEqual(moved, ["project"]);
+  assert.deepEqual(removed, []);
+  assert.deepEqual(await loadState(project.extensionRoot), recordedState([record]));
+  await assert.rejects(readFile(path.join(project.scopeRoot, "claude-plugins.json")), {
+    code: "ENOENT",
+  });
 });
 
 test("remembers only listed optional plugins turned off in the same scope with a declared marketplace", async (t) => {

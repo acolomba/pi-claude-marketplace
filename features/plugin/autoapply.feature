@@ -573,6 +573,96 @@ Feature: Plugin autoapply
       | id            |
       | demo@fixtures |
 
+  Scenario Outline: Inherit leaves the chosen file without an Autoapply key
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the <scope> scope
+    Given the marketplace "fixtures" is added to the <other scope> scope
+    Given a config in scope <scope> and layer <layer>, with this text:
+      """
+      {"autoapply":<setting>,"future":"kept"}
+      """
+    Given a config in scope <scope> and layer <sibling>, with this text:
+      """
+      { "autoapply" : true }
+      """
+    Given the installation record bytes of the <scope> scope are remembered
+    Given the config bytes of the <other scope> scope are remembered
+    Given the installation record bytes of the <other scope> scope are remembered
+    When the user runs "/claude:plugin autoapply <arguments>"
+    Then the result has these fields:
+      | kind         | autoapply-status                      |
+      | severity     | info                                  |
+      | needs reload | false                                 |
+      | enabled      | true                                  |
+      | source scope | <scope>                               |
+      | source file  | <source>                              |
+      | files        | [{"scope":"<scope>","file":"<file>"}] |
+    Then the "<file>" file of the <scope> scope holds this text:
+      """
+      {
+        "future": "kept"
+      }
+
+      """
+    Then the "<source>" file of the <scope> scope holds this text:
+      """
+      { "autoapply" : true }
+      """
+    Then the installation record bytes of the <scope> scope are unchanged
+    Then the config bytes of the <other scope> scope are unchanged
+    Then the installation record bytes of the <other scope> scope are unchanged
+
+    Examples:
+      | arguments                       | scope   | layer | file                      | setting | sibling | source                    | other scope |
+      | inherit                         | user    | base  | claude-plugins.json       | false   | local   | claude-plugins.local.json | project     |
+      | --scope user inherit            | user    | base  | claude-plugins.json       | true    | local   | claude-plugins.local.json | project     |
+      | inherit --local                 | user    | local | claude-plugins.local.json | false   | base    | claude-plugins.json       | project     |
+      | inherit --scope project         | project | base  | claude-plugins.json       | true    | local   | claude-plugins.local.json | user        |
+      | --scope project --local inherit | project | local | claude-plugins.local.json | false   | base    | claude-plugins.json       | user        |
+
+  Scenario Outline: Inherit does not create or replace an absent setting
+    Given a config in scope user and layer local, with this text:
+      """
+      {  "future": "kept" }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin autoapply <arguments>"
+    Then the result has these fields:
+      | kind         | autoapply-status                      |
+      | severity     | info                                  |
+      | needs reload | false                                 |
+      | enabled      | false                                 |
+      | files        | [{"scope":"<scope>","file":"<file>"}] |
+    Then the config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
+
+    Examples:
+      | arguments                       | scope   | file                      |
+      | inherit                         | user    | claude-plugins.json       |
+      | --local inherit                 | user    | claude-plugins.local.json |
+      | inherit --local --scope project | project | claude-plugins.local.json |
+
+  Scenario: Inherit keeps a plugin installed when its base config is missing
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has deleted the config files of the project scope
+    Given the files of the project scope are remembered
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin autoapply inherit --scope project"
+    Then the result has these fields:
+      | kind         | autoapply-status                                   |
+      | severity     | info                                               |
+      | needs reload | false                                              |
+      | enabled      | false                                              |
+      | files        | [{"scope":"project","file":"claude-plugins.json"}] |
+    Then the files of the project scope are unchanged
+    Then the config bytes of the user scope are unchanged
+
   Scenario: Autoapply refuses to write a config that is not valid and reports it as the load does
     Given a config in scope user and layer base, with this text:
       """
@@ -595,20 +685,29 @@ Feature: Plugin autoapply
       { "autoapply": 1 }
       """
 
-  Scenario Outline: Autoapply rejects an argument other than on or off
+  Scenario Outline: Autoapply rejects an argument other than on, off or inherit
+    Given a config in scope user and layer base, with this text:
+      """
+      { "autoapply": false }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
     When the user runs "/claude:plugin autoapply <arguments>"
     Then the result has these fields:
-      | kind         | usage-error                                                                 |
-      | severity     | error                                                                       |
-      | needs reload | false                                                                       |
-      | message      | <message>                                                                   |
-      | usage        | Usage: /claude:plugin autoapply [on\|off] [--scope user\|project] [--local] |
+      | kind         | usage-error                                                                          |
+      | severity     | error                                                                                |
+      | needs reload | false                                                                                |
+      | message      | <message>                                                                            |
+      | usage        | Usage: /claude:plugin autoapply [on\|off\|inherit] [--scope user\|project] [--local] |
+    Then the config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
 
     Examples:
-      | arguments | message                  |
-      | true      | Unknown argument "true". |
-      | on off    | Too many arguments.      |
-      | --bogus   | Unknown flag: "--bogus". |
+      | arguments   | message                  |
+      | true        | Unknown argument "true". |
+      | on off      | Too many arguments.      |
+      | inherit off | Too many arguments.      |
+      | --bogus     | Unknown flag: "--bogus". |
 
   Scenario: Autoapply on writes nothing while another config is invalid and reports that config as the load does
     Given a config in scope project and layer local, with this text:
@@ -679,6 +778,120 @@ Feature: Plugin autoapply
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario Outline: Inherit leaves every file alone when a layer is invalid
+    Given pi runs with the scripted model <profile>
+    Given a config in scope user and layer base, with this text:
+      """
+      {"autoapply":true,"pluginConfigs":{"demo@{home}/marketplaces/fixtures":{"options":{"mode":"fast"}}}}
+      """
+    Given a config in scope user and layer local, with this text:
+      """
+      {"future":"private-marker"}
+      """
+    Given a config in scope project and layer base, with this text:
+      """
+      {"autoapply":false}
+      """
+    Given a config in scope project and layer local, with this text:
+      """
+      {"autoapply":"private-invalid-value"}
+      """
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
+    When the user runs "/claude:plugin autoapply inherit <arguments>"
+    Then the result comes from the autoapply command
+    Then the result has these fields:
+      | kind           | cascade                      |
+      | severity       | error                        |
+      | needs reload   | false                        |
+      | summary        | Some operations have failed. |
+      | tally label    | Reconcile pending            |
+      | tally failures | 2                            |
+      | tally warnings | 0                            |
+    Then the result lists these plugins:
+      | marketplace name          | marketplace scope | marketplace status | marketplace reasons | id                                                  | name                      | status | reasons          | scope   | cause chain                                           | cause truncated | leaks | rollback partial |
+      | claude-plugins.local.json | project           | failed             | invalid manifest    | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | invalid manifest | project | schema validation failed: /autoapply: must be boolean | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
+
+    Examples:
+      | profile                                       | arguments               |
+      | and saves its session                         | --scope project --local |
+      | and saves its session                         | --scope project         |
+      | in a project the user marked "do not trust"   | --scope user            |
+
+  Scenario: Inherit can be retried after the lock is released
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+    Given a config in scope user and layer base, with this text:
+      """
+      { "autoapply" : true }
+      """
+    Given a config in scope user and layer local, with this text:
+      """
+      {"autoapply":false,"future":"private-marker"}
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the config bytes of the project scope are remembered
+    Given the installation record bytes of the project scope are remembered
+    Given another process holds the state lock of the user scope
+    When the user runs "/claude:plugin autoapply inherit --local"
+    Then the result comes from the autoapply command
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name          | marketplace scope | id                                                  | name                      | status | reasons   | scope | cause chain                                                                                                    | cause truncated | leaks | rollback partial |
+      | claude-plugins.local.json | user              | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | lock held | user  | Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+    Then the config bytes of the project scope are unchanged
+    Then the installation record bytes of the project scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } } }
+      """
+    When the other process releases the state lock of the user scope
+    When the user runs "/claude:plugin autoapply inherit --local"
+    Then the result comes from the autoapply command
+    Then the result has these fields:
+      | kind         | autoapply-status                                      |
+      | severity     | info                                                  |
+      | needs reload | false                                                 |
+      | enabled      | true                                                  |
+      | source scope | user                                                  |
+      | source file  | claude-plugins.json                                   |
+      | files        | [{"scope":"user","file":"claude-plugins.local.json"}] |
+    Then the "claude-plugins.local.json" file of the user scope holds this text:
+      """
+      {
+        "future": "private-marker"
+      }
+
+      """
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      { "autoapply" : true }
+      """
+    Then the config bytes of the project scope are unchanged
+    Then the installation record bytes of the project scope are unchanged
+    Then the project scope has no installed plugins
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } } }
+      """
+
   Scenario: An autoapply session says that the hooks of a second plugin with the same plugin.json name do not run
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -745,3 +958,124 @@ Feature: Plugin autoapply
     Then the session offers these skills:
       | command          | description           |
       | /skill:new-skill | A skill of new 1.0.0. |
+
+  Rule: Inherit reports the setting that takes effect after each clear
+
+    Background:
+      Given pi runs with the scripted model and saves its session
+      Given a config in scope user and layer base, with this text:
+        """
+        {"autoapply":true}
+        """
+      Given a config in scope project and layer local, with this text:
+        """
+        {"autoapply":false,"future":"private-marker"}
+        """
+
+    Scenario: Inherit reports the resulting setting in the terminal
+      When the user runs "/claude:plugin autoapply --scope project inherit --local" in pi's terminal
+      Then pi's terminal shows this result of the command:
+        """
+        Autoapply: on (claude-plugins.json [user])
+
+        claude-plugins.local.json [project]: not set
+        """
+      When the user types "/claude:plugin autoapply inherit" in pi's terminal and presses "Enter"
+      Then pi's terminal shows this result of the command:
+        """
+        Autoapply: off (default)
+
+        claude-plugins.json [user]: not set
+        """
+
+    Scenario: Inherit reports no output in print mode and clears each setting
+      When the user runs "/claude:plugin autoapply --local inherit --scope project" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      Then the "claude-plugins.local.json" file of the project scope holds this text:
+        """
+        {
+          "future": "private-marker"
+        }
+
+        """
+      Then the "claude-plugins.json" file of the user scope holds this text:
+        """
+        {"autoapply":true}
+        """
+      When the user runs "/claude:plugin autoapply inherit" in pi's print mode
+      Then pi's print mode exits with code 0 and prints nothing
+      Then the "claude-plugins.json" file of the user scope holds this text:
+        """
+        {}
+
+        """
+
+    Scenario: Inherit reports the resulting setting in rpc mode
+      When the user runs "/claude:plugin autoapply inherit --scope project --local"
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                         |
+        | severity     | info                                                     |
+        | needs reload | false                                                    |
+        | enabled      | true                                                     |
+        | source scope | user                                                     |
+        | source file  | claude-plugins.json                                      |
+        | files        | [{"scope":"project","file":"claude-plugins.local.json"}] |
+      When the user runs "/claude:plugin autoapply inherit"
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                |
+        | severity     | info                                            |
+        | needs reload | false                                           |
+        | enabled      | false                                           |
+        | files        | [{"scope":"user","file":"claude-plugins.json"}] |
+
+    Scenario: Inherit reports the resulting setting in json mode
+      When the user runs "/claude:plugin autoapply --local --scope project inherit" in pi's json mode
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                         |
+        | severity     | info                                                     |
+        | needs reload | false                                                    |
+        | enabled      | true                                                     |
+        | source scope | user                                                     |
+        | source file  | claude-plugins.json                                      |
+        | files        | [{"scope":"project","file":"claude-plugins.local.json"}] |
+      When the user runs "/claude:plugin autoapply inherit" in pi's json mode
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                |
+        | severity     | info                                            |
+        | needs reload | false                                           |
+        | enabled      | false                                           |
+        | files        | [{"scope":"user","file":"claude-plugins.json"}] |
+
+    Scenario: An absent Autoapply key leaves both a missing file and an existing file untouched
+      Given a config in scope user and layer local, with this text:
+        """
+        {  "future": "private-marker" }
+        """
+      Given the config bytes of the user scope are remembered
+      Given the config bytes of the project scope are remembered
+      When the user runs "/claude:plugin autoapply inherit --scope project" in pi's json mode
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                   |
+        | severity     | info                                               |
+        | needs reload | false                                              |
+        | enabled      | false                                              |
+        | source scope | project                                            |
+        | source file  | claude-plugins.local.json                          |
+        | files        | [{"scope":"project","file":"claude-plugins.json"}] |
+      When the user runs "/claude:plugin autoapply --local inherit"
+      Then the result comes from the autoapply command
+      Then the result has these fields:
+        | kind         | autoapply-status                                      |
+        | severity     | info                                                  |
+        | needs reload | false                                                 |
+        | enabled      | false                                                 |
+        | source scope | project                                               |
+        | source file  | claude-plugins.local.json                             |
+        | files        | [{"scope":"user","file":"claude-plugins.local.json"}] |
+      Then the config bytes of the user scope are unchanged
+      Then the config bytes of the project scope are unchanged

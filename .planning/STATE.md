@@ -86,6 +86,7 @@ earlier milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| debug_sessions | pi-startup-latency | investigating | 2026-12-31 | plugin-browser-tui |
 | verification_override | Phase 01 (identical scope roots): `human_needed`; letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 | verification_override | Phase 02 (shared workflow directories): `human_needed`; hard-link refusal on Android or AFS and letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 
@@ -110,6 +111,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
+- Continue the [Pi startup investigation](debug/pi-startup-latency.md) on the next affected host.
+
 - Review the decision rows of runtime-gaps and foreground-child-hooks that
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
@@ -133,6 +136,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Accumulated Context
 
 ### Roadmap Evolution
+
+- The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) closed on 2026-12-31 with all 55 requirements verified. [PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) carries the browser and its archive.
 
 - 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
   requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model

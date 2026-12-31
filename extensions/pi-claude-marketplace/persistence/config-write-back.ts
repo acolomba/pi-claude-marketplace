@@ -160,15 +160,25 @@ export async function writePluginOptions(
 }
 
 /**
- * AAP-04: write the top-level `autoapply` value. Every other member, and any
- * unknown forward-compat key, is preserved (D-09).
+ * Sets or removes the top-level `autoapply` key. Inherit leaves the file
+ * untouched if it has no setting.
  */
 export async function writeAutoapplyConfig(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
-  autoapply: boolean,
+  autoapply: boolean | "inherit",
 ): Promise<void> {
+  if (autoapply === "inherit") {
+    if (Object.hasOwn(current, "autoapply")) {
+      const patched = { ...current };
+      delete patched.autoapply;
+      await saveConfig(targetConfigPath, patched, scopeRoot);
+    }
+
+    return;
+  }
+
   await saveConfig(targetConfigPath, { ...current, schemaVersion: 1, autoapply }, scopeRoot);
 }
 

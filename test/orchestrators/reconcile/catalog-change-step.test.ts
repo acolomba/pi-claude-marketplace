@@ -10,6 +10,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { defaultPluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import {
+  type CatalogChangeStepOptions,
   installsAfterAdds,
   settleCatalogChanges,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/catalog-change-step.ts";
@@ -173,7 +174,7 @@ test("a refused preview and failed second read each report once and stop the sco
   // act
   const result = await settleCatalogChanges(
     reader,
-    options(cwd),
+    { ...options(cwd), review: { scopes: new Map(), onReviewNeeded: () => {} } },
     "project",
     { plan: proposed.plan, invalidOutcomes: [] },
     outcomes,
@@ -414,3 +415,19 @@ for (const mode of ["on", "off", "unwritable", "installed"]) {
     );
   });
 }
+
+test("a plan that needs another review stops before catalog writes", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "catalog-review-");
+  const opts: CatalogChangeStepOptions = options(cwd);
+  const outcomes: PerEntryOutcome[] = [];
+  const read = { plan: undefined, invalidOutcomes: [], reviewNeeded: true } as const;
+
+  // act
+  const result = await settleCatalogChanges({ loadState }, opts, "project", read, outcomes);
+
+  // assert
+  assert.equal(result, read);
+  assert.equal(opts.reviewNeeded, "project");
+  assert.deepEqual(outcomes, []);
+});

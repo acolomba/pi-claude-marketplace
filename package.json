@@ -132,6 +132,10 @@
     "test:modules": "node --import \"$PWD/scripts/isolated-pi-home.mjs\" --test --test-reporter=./scripts/test-reporter.mjs ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \"test/{bridges,domain,edge,orchestrators,persistence,platform,shared,transaction}/**/*.test.ts\" \"test/index.test.ts\"",
     "test:unpaired": "node --import \"$PWD/scripts/isolated-pi-home.mjs\" --test --test-reporter=./scripts/test-reporter.mjs ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \"test/architecture/**/*.test.ts\" \"test/{domain,platform}/**/*-fake.test.ts\"",
     "test:tui": "node scripts/tui-verify.mjs",
+    "tui:compare": "node scripts/tui-compare.mjs",
+    "tui:proof": "cucumber-js --import scripts/tui-case-proof.mjs",
+    "test:tui:reference": "node scripts/tui-reference.mjs --probe",
+    "tui:scenarios": "node scripts/tui-scenarios.mjs",
     "tui:harness": "node scripts/tui-harness.mjs",
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typescript/tsconfig.tsbuildinfo"
   },

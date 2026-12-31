@@ -97,11 +97,31 @@ Feature: Plugin missing config
       | kind  | name       |
       | skill | demo-skill |
 
-  Scenario: Autoapply on with no base config refuses on the missing base config and writes nothing (D-NBC-06)
+  Scenario: Inherit leaves missing Base and its installations intact while On refuses to create it
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has deleted the config files of the project scope
+    Given a config in scope project and layer local, with this text:
+      """
+      { "autoapply" : true }
+      """
+    Given the files of the project scope are remembered
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin autoapply --scope project inherit"
+    Then the result comes from the autoapply command
+    Then the result has these fields:
+      | kind         | autoapply-status                                   |
+      | severity     | info                                               |
+      | needs reload | false                                              |
+      | enabled      | true                                               |
+      | source scope | project                                            |
+      | source file  | claude-plugins.local.json                          |
+      | files        | [{"scope":"project","file":"claude-plugins.json"}] |
+    Then the files of the project scope are unchanged
+    Then the config bytes of the user scope are unchanged
+    Then the "claude-plugins.json" file of the project scope does not exist
     When the user runs "/claude:plugin autoapply on --scope project"
+    Then the result comes from the autoapply command
     Then the result has these fields:
       | kind           | cascade                      |
       | needs reload   | false                        |
@@ -114,6 +134,11 @@ Feature: Plugin missing config
       | marketplace name    | marketplace scope | marketplace status | marketplace reasons | id                                      | name                | status | reasons   | scope   | cause chain                                                                                                                                                                                                                                                                    | cause truncated | leaks | rollback partial |
       | claude-plugins.json | project           | failed             | not found           | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | not found | project | The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json. | false           |       |                  |
     Then the "claude-plugins.json" file of the project scope does not exist
+    Then the files of the project scope are unchanged
+    Then the config bytes of the user scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
 
   Scenario: A load writes no base config when the local config declares every record (D-NBC-06)
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/fixtures --scope project --local"

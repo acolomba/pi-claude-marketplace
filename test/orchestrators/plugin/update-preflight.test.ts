@@ -44,6 +44,7 @@ import type {
 import type { PluginUpdateSkippedOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { GitFailure } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import type { PluginInfoRow } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { TestContext } from "node:test";
 
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
@@ -204,6 +205,7 @@ async function prepare(
     readonly move?: Pick<PreparePluginUpdateOptions, "expectVersion" | "requesters">;
     readonly judgeOnly?: true;
     readonly cascadeGate?: Pick<PreparePluginUpdateOptions, "readRecordDegradeBaseline">;
+    readonly shownOffer?: PreparePluginUpdateOptions["shownOffer"];
   } = {},
   mcpImplementation: ActiveMcpImplementation = "none",
 ) {
@@ -231,6 +233,7 @@ async function prepare(
     ...options.move,
     ...(options.judgeOnly !== undefined && { judgeOnly: options.judgeOnly }),
     ...options.cascadeGate,
+    ...(options.shownOffer !== undefined && { shownOffer: options.shownOffer }),
   });
 }
 
@@ -1313,6 +1316,127 @@ test("admits a partial candidate only with explicit partial permission", async (
   assert.strictEqual(strictOutcome.partialUpgradable, true);
   assert.ok(!("partition" in partialOutcome));
   assert.strictEqual(partialOutcome.installable.state, "partially-available");
+});
+
+/** The row of an offer that leaves out an unsupported component, or nothing. */
+function offerRow(reasons: readonly ["unsupported component"] | readonly []): PluginInfoRow {
+  return {
+    status: "partially-available",
+    name: "hello",
+    reasons,
+    componentsResolved: true,
+    components: {},
+  };
+}
+
+/** A seed whose 2.0.0 candidate leaves out its themes. */
+async function seedThemesCandidate(
+  t: TestContext,
+  installed: SeedOptions["installed"],
+): Promise<Awaited<ReturnType<typeof seedUpdate>>> {
+  const pluginJson = { experimental: { themes: "./themes" } };
+  const seed = await seedUpdate({ installed: installed ?? installedRecord("1.0.0"), pluginJson });
+  t.after(() => rm(seed.cwd, { force: true, recursive: true }));
+  return seed;
+}
+
+const UNSHOWN_SKIP: PluginUpdateSkippedOutcome = {
+  partition: "skipped",
+  name: "hello",
+  fromVersion: "1.0.0",
+  notes: ["the version leaves out a part that the form did not show"],
+  reasons: ["unsupported component"],
+  declaresAgents: false,
+  declaresMcp: false,
+  declaresWorkflows: false,
+};
+
+for (const [title, enabled, partial, shownOffer] of [
+  ["an enabled plugin whose form showed a whole offer", true, true, { row: offerRow([]) }],
+  ["an enabled plugin whose form could not read the offer", true, true, {}],
+  ["a disabled plugin whose form showed a whole offer", false, false, { row: offerRow([]) }],
+  ["a disabled plugin whose form could not read the offer", false, false, {}],
+  ["a disabled plugin with Partial", false, true, {}],
+] as const) {
+  test(`PBL-07: declines to leave out a part for ${title}, and writes nothing`, async (t) => {
+    // arrange
+    const record = installedRecord("1.0.0", enabled);
+    const lacking = { ...record.compatibility, installable: false, unsupported: ["themes"] };
+    const seed = await seedThemesCandidate(t, {
+      ...record,
+      ...(!enabled && { compatibility: lacking }),
+    });
+    const before = await readFile(seed.locations.stateJsonPath, "utf8");
+
+    // act
+    const outcome = await prepare(seed, { partial, shownOffer });
+
+    // assert
+    assert.deepStrictEqual(outcome, UNSHOWN_SKIP);
+    assert.strictEqual(await readFile(seed.locations.stateJsonPath, "utf8"), before);
+  });
+}
+
+test("PBL-07: prepares a candidate that leaves out what the form showed", async (t) => {
+  // arrange
+  const seed = await seedThemesCandidate(t, installedRecord("1.0.0"));
+
+  // act
+  const outcome = await prepare(seed, {
+    partial: true,
+    shownOffer: { row: offerRow(["unsupported component"]) },
+  });
+
+  // assert
+  assert.ok(!("partition" in outcome));
+  assert.strictEqual(outcome.toVersion, "2.0.0");
+});
+
+test("PBL-07: asks for --partial before it compares the offer", async (t) => {
+  // arrange
+  const seed = await seedThemesCandidate(t, installedRecord("1.0.0"));
+
+  // act
+  const outcome = await prepare(seed, { shownOffer: {} });
+
+  // assert
+  assert.ok("partition" in outcome && outcome.partition === "skipped");
+  assert.strictEqual(outcome.partialUpgradable, true);
+});
+
+test("PBL-07: compares a server under the MCP implementation of the run", async (t) => {
+  // arrange
+  const seed = await seedSseCandidate(t);
+
+  // act
+  const builtin = await prepare(seed, { partial: true, shownOffer: {} }, "builtin");
+  const adapter = await prepare(seed, { partial: true, shownOffer: {} }, "adapter");
+
+  // assert
+  assert.deepStrictEqual(builtin, { ...UNSHOWN_SKIP, reasons: ["unsupported mcp"] });
+  assert.ok(!("partition" in adapter));
+});
+
+test("PBL-07: a held verdict and one of a current plugin come before the offer", async (t) => {
+  // arrange
+  const seed = await seedThemesCandidate(t, (pluginRoot) => ({
+    ...installedRecord("2.0.0"),
+    resolvedSource: pluginRoot,
+  }));
+  const options = { partial: true, shownOffer: {} } as const;
+
+  // act
+  const held = await prepare(seed, {
+    ...options,
+    constraintGate: () => Promise.resolve({ kind: "held", cause: "held back" }),
+  });
+  const current = await prepare(seed, options);
+
+  // assert
+  assert.ok("partition" in held && held.partition === "skipped");
+  assert.deepStrictEqual(held.reasons, ["dependents constrain"]);
+  assert.ok("partition" in current);
+  assert.strictEqual(current.partition, "unchanged");
 });
 
 /** A seed whose 2.0.0 candidate declares one sse server, which only Pi's built-in MCP blocks. */

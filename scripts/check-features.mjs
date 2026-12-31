@@ -304,7 +304,9 @@ function isAllowedFile(parts) {
     return depth <= 3 && name.endsWith(".ts") && !name.endsWith(".steps.ts");
   }
 
-  return depth === 2 && name.endsWith(".feature");
+  const pluginTui = depth === 3 && parts[0] === "plugin" && parts[1] === "tui";
+
+  return (depth === 2 || pluginTui) && name.endsWith(".feature");
 }
 
 function layoutFinding(parts, message) {
@@ -337,7 +339,7 @@ function entryFindings(entry, directories) {
     findings.push(
       layoutFinding(
         entry.parts,
-        "unexpected file: features/ holds <function>/<capability>.feature files and step_definitions, support, and lib modules",
+        "unexpected file: features/ holds <function>/<capability>.feature and plugin/tui/<capability>.feature files and step_definitions, support, and lib modules",
       ),
     );
   }
@@ -367,9 +369,9 @@ function kebabCase(text) {
 }
 
 function titleFindings(uri, feature) {
-  const match = /^features\/([^/]+)\/([^/]+)\.feature$/.exec(uri);
+  const match = /^features\/(.+)\.feature$/.exec(uri);
 
-  if (match === null || kebabCase(feature.name) === `${match[1]}-${match[2]}`) {
+  if (match === null || kebabCase(feature.name) === match[1].replaceAll("/", "-")) {
     return [];
   }
 
@@ -377,7 +379,7 @@ function titleFindings(uri, feature) {
     {
       path: uri,
       line: feature.location.line,
-      message: `feature title ${JSON.stringify(feature.name)} is not "<function> <capability>" of its file name (${layoutRule})`,
+      message: `feature title ${JSON.stringify(feature.name)} does not match its path (${layoutRule})`,
     },
   ];
 }

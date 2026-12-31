@@ -64,6 +64,7 @@ import { initGitTestCheckout } from "../../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { marketplaceRecord } from "../scope-state-seeds.ts";
 import {
   stateLockHeldCause as lockHeldCause,
   whileStateLockHeld as whileLockHeld,
@@ -3688,6 +3689,8 @@ test("MPA-01 (path source): a same-source add in the same scope is skipped as al
       await cp(fixtureMarketplaceDir("valid-marketplace"), localMpDir, { recursive: true });
 
       const { gitOps: gitOps1 } = createGitOps();
+      const outcomes: unknown[] = [];
+
       // act
       await addMarketplace({
         ctx: ctx1,
@@ -3707,9 +3710,13 @@ test("MPA-01 (path source): a same-source add in the same scope is skipped as al
         cwd,
         rawSource: localMpDir,
         gitOps: gitOps2,
+        onOutcome: (fact) => {
+          outcomes.push(fact);
+        },
       });
 
       // assert
+      assert.deepStrictEqual(outcomes, [{ name: "valid-marketplace", kind: "unchanged" }]);
       assert.deepStrictEqual(n2, [
         { message: "● valid-marketplace [project] (skipped) {already added}" },
       ]);
@@ -4512,8 +4519,12 @@ for (const { declaredLayer, targetLayer, firstLocal, secondLocal } of [
       // arrange
       const marketplaceRoot = await writeNamedPathMarketplace(cwd, "tools");
       const { gitOps, state: gitState } = createGitOps();
+      const outcomes: unknown[] = [];
       const first = makeCtx();
       await addMarketplace({
+        onOutcome: (fact) => {
+          outcomes.push(fact);
+        },
         ctx: first.ctx,
         run: first.run,
         scope: "project",
@@ -4527,6 +4538,9 @@ for (const { declaredLayer, targetLayer, firstLocal, secondLocal } of [
 
       // act
       await addMarketplace({
+        onOutcome: (fact) => {
+          outcomes.push(fact);
+        },
         ctx,
         run,
         scope: "project",
@@ -4537,6 +4551,10 @@ for (const { declaredLayer, targetLayer, firstLocal, secondLocal } of [
       });
 
       // assert
+      assert.deepStrictEqual(outcomes, [
+        { name: "tools", kind: "added" },
+        { name: "tools", kind: "declared" },
+      ]);
       assert.deepStrictEqual(notifications, [{ message: "● tools [project] (added)" }]);
       assert.strictEqual(
         await readFile(locations.baseConfigJsonPath, "utf8"),
@@ -4795,6 +4813,142 @@ async function arrangeLostCheckout(
   return record;
 }
 
+test("PBM-03: a recorded name prevents a repair even when the clone is missing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mp-add-existing-");
+  const locations = locationsFor("user", cwd);
+  const { ctx, run, notifications } = makeCtx();
+  const name = "claude-plugins-official";
+  await saveState(locations.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      [name]: {
+        ...marketplaceRecord(name, "user", await locations.sourceCloneDir(name), {}),
+        source: { kind: "github", raw: GITHUB_SOURCE, owner: "anthropics", repo: name },
+        addedFromCwd: cwd,
+      },
+    },
+  });
+  const { gitOps, state } = createGitOps();
+  const outcomes: unknown[] = [];
+
+  // act
+  await addMarketplace({
+    ctx,
+    run,
+    scope: "user",
+    cwd,
+    rawSource: GITHUB_SOURCE,
+    gitOps,
+    skipIfRecorded: name,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "unchanged" }]);
+  assert.deepStrictEqual(notifications, [
+    { message: "● claude-plugins-official [user] (skipped) {already added}" },
+  ]);
+  assert.deepStrictEqual(state.cloneCalls, []);
+  assert.equal(await pathExists(locations.baseConfigJsonPath), false);
+});
+
+test("PBM-03: a Project record with a different source stops a User add by name", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mp-add-in-project-");
+  const user = locationsFor("user", cwd);
+  const project = locationsFor("project", cwd);
+  const name = "claude-plugins-official";
+  await saveState(project.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { [name]: marketplaceRecord(name, "project", cwd, {}) },
+  });
+  const { ctx, run, notifications } = makeCtx();
+  const { gitOps, state } = createGitOps();
+  const outcomes: unknown[] = [];
+
+  // act
+  await addMarketplace({
+    ctx,
+    run,
+    scope: "user",
+    cwd,
+    rawSource: GITHUB_SOURCE,
+    gitOps,
+    skipIfRecorded: name,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "unchanged" }]);
+  assert.deepStrictEqual(notifications, [
+    { message: "● claude-plugins-official [user] (skipped) {already added}" },
+  ]);
+  assert.deepStrictEqual(state.cloneCalls, []);
+  assert.equal(await pathExists(user.stateJsonPath), false);
+  assert.equal(await pathExists(user.baseConfigJsonPath), false);
+});
+
+test("PBM-03: browser Bootstrap adds to User without creating a Project store", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mp-add-empty-");
+  const { ctx, run } = makeCtx();
+  const { gitOps } = createGitOps({ fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace") });
+  const name = "valid-marketplace";
+  const outcomes: unknown[] = [];
+
+  // act
+  await addMarketplace({
+    ctx,
+    run,
+    scope: "user",
+    cwd,
+    rawSource: GITHUB_SOURCE,
+    gitOps,
+    skipIfRecorded: name,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "added" }]);
+  assert.equal(await pathExists(locationsFor("project", cwd).extensionRoot), false);
+});
+
+test("PBM-03: unreadable Project state blocks Bootstrap before any download", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "mp-add-unreadable-");
+  const project = locationsFor("project", cwd);
+  await mkdir(project.extensionRoot, { recursive: true });
+  await writeFile(project.stateJsonPath, "{");
+  const { ctx, run } = makeCtx(0);
+  const { gitOps, state } = createGitOps();
+
+  // act
+  await assert.rejects(
+    addMarketplace({
+      ctx,
+      run,
+      scope: "user",
+      cwd,
+      rawSource: GITHUB_SOURCE,
+      gitOps,
+      skipIfRecorded: "claude-plugins-official",
+      rethrowPreconditionErrors: true,
+    }),
+    /state\.json .* is not valid JSON/u,
+  );
+
+  // assert
+  assert.deepStrictEqual(state.cloneCalls, []);
+  assert.equal(await pathExists(locationsFor("user", cwd).stateJsonPath), false);
+});
+
 test("D-PL5-17: re-adding a github marketplace whose checkout is gone re-clones it and keeps its plugins", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
@@ -4840,8 +4994,13 @@ test("D-PL5-17: a repair into a layer that does not declare the marketplace decl
       fixtureSourceDir: fixtureMarketplaceDir("valid-marketplace"),
     });
 
+    const outcomes: unknown[] = [];
+
     // act
     await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
       ctx,
       run,
       scope: "project",
@@ -4852,6 +5011,7 @@ test("D-PL5-17: a repair into a layer that does not declare the marketplace decl
     });
 
     // assert
+    assert.deepStrictEqual(outcomes, [{ name: "valid-marketplace", kind: "repaired" }]);
     assert.deepStrictEqual(notifications, [
       { message: `● valid-marketplace [project] (added)\n${OFFICIAL_NOTE}` },
     ]);
@@ -4911,10 +5071,23 @@ test("D-PL5-17 / WR-07: a repair whose state save fails removes the new checkout
       },
     });
 
+    const outcomes: unknown[] = [];
+
     // act
-    await addMarketplace({ ctx, run, scope: "project", cwd, rawSource: GITHUB_SOURCE, gitOps });
+    await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      rawSource: GITHUB_SOURCE,
+      gitOps,
+    });
 
     // assert
+    assert.deepStrictEqual(outcomes, []);
     assert.deepStrictEqual(notifications, [
       {
         message: `A marketplace operation has failed.\n\n⊘ ${GITHUB_SOURCE} [project] (failed) {unreadable}\n${OFFICIAL_NOTE}`,
@@ -7850,8 +8023,12 @@ test("D-PL5-10 / ADD-10: a hosted download answering HTTP 500 renders {network e
 test("D-PL5-17: re-adding a hosted marketplace whose download is gone downloads it again and keeps its plugins", async () => {
   await withTmpScope(async ({ cwd, locations }) => {
     // arrange
+    const outcomes: unknown[] = [];
     const first = makeCtx();
     await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
       ctx: first.ctx,
       run: first.run,
       scope: "project",
@@ -7874,6 +8051,9 @@ test("D-PL5-17: re-adding a hosted marketplace whose download is gone downloads 
 
     // act
     await addMarketplace({
+      onOutcome: (fact) => {
+        outcomes.push(fact);
+      },
       ctx,
       run,
       scope: "project",
@@ -7883,6 +8063,10 @@ test("D-PL5-17: re-adding a hosted marketplace whose download is gone downloads 
     });
 
     // assert
+    assert.deepStrictEqual(outcomes, [
+      { name: "valid-marketplace", kind: "added" },
+      { name: "valid-marketplace", kind: "repaired" },
+    ]);
     assert.deepStrictEqual(notifications, [{ message: "● valid-marketplace [project] (added)" }]);
     assert.deepStrictEqual(urls, [HOSTED_URL]);
     const repaired = (await loadState(locations.extensionRoot)).marketplaces["valid-marketplace"];

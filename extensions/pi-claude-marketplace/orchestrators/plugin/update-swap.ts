@@ -257,6 +257,8 @@ export interface ThreePhaseArgsBase {
   readonly env: ClaudeEnv;
   readonly local?: boolean;
   readonly partial?: boolean;
+  /** PBL-07: the offer that the user agreed to (`PreparePluginUpdateOptions`). */
+  readonly shownOffer?: NonNullable<PreparePluginUpdateOptions["shownOffer"]>;
   /**
    * D-P3-11 / D-P3-12: the MCP implementation of the calling run. The
    * preflight asks for `--partial` against its view, and the outcome reports

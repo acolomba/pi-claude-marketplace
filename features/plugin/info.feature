@@ -154,6 +154,31 @@ Feature: Plugin info
       | plugin version                 | 1.0.0                 |
       | severity                       | info                  |
 
+  Scenario: Info on a partially available plugin names the plugins that it depends on
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | demo | 1.0.0   | base         |
+      | base | 1.0.0   |              |
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info           |
+      | marketplace details autoupdate | false                 |
+      | marketplace name               | fixtures              |
+      | marketplace scope              | project               |
+      | needs reload                   | false                 |
+      | plugin components resolved     | true                  |
+      | plugin components skills       | demo-skill            |
+      | plugin dependencies            | base@fixtures         |
+      | plugin id                      | demo@fixtures         |
+      | plugin name                    | demo                  |
+      | plugin reasons                 | unsupported component |
+      | plugin status                  | partially-available   |
+      | plugin version                 | 1.0.0                 |
+      | severity                       | info                  |
+
   Scenario: Info reports an unknown plugin source as unsupported
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" publishes this manifest:

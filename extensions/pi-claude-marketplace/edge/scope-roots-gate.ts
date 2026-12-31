@@ -43,13 +43,13 @@ const READ_ONLY_COMMAND_IDS: ReadonlySet<CommandId> = new Set<CommandId>([
 ]);
 
 // The commands that only read unless one of their tokens asks for a write:
-// `info --fetch` fills the clone cache, and `autoapply on|off` writes a config.
+// `info --fetch` fills the clone cache, and `autoapply on|off|inherit` changes a setting.
 const WRITING_TOKENS: ReadonlyMap<CommandId, ReadonlySet<string>> = new Map<
   CommandId,
   ReadonlySet<string>
 >([
   ["plugin info", new Set(["--fetch"])],
-  ["plugin autoapply", new Set(["on", "off"])],
+  ["plugin autoapply", new Set(["on", "off", "inherit"])],
 ]);
 
 // In a shared store, the read view limits `configure` to listing options.
@@ -57,6 +57,9 @@ const WRITING_TOKENS: ReadonlyMap<CommandId, ReadonlySet<string>> = new Map<
 const CONFIGURE_COMMAND_ID: CommandId = "plugin configure";
 
 const USER_VIEW: ScopeReadView = { scope: "user" };
+
+/** A form submits its edits through its handler, so its arguments can be empty even on Save. */
+export type GatedCommandRoute = SelectedCommandRoute & { readonly writeIntent?: true };
 
 function isReadOnly(commandId: CommandId, args: string): boolean {
   if (READ_ONLY_COMMAND_IDS.has(commandId)) {
@@ -93,7 +96,7 @@ async function relationOf(
  * ungated command run with no probe.
  */
 export async function runThroughScopeRootsGate(
-  route: SelectedCommandRoute,
+  route: GatedCommandRoute,
   ctx: ExtensionCommandContext,
   run: NotificationRun,
   dispatch: (view?: ScopeReadView) => Promise<void>,
@@ -108,7 +111,7 @@ export async function runThroughScopeRootsGate(
     return dispatch();
   }
 
-  if (isReadOnly(route.commandId, route.args)) {
+  if (route.writeIntent !== true && isReadOnly(route.commandId, route.args)) {
     notifyScopeRootsShared(ctx, run, relation);
     return dispatch(USER_VIEW);
   }

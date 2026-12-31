@@ -17,6 +17,7 @@ import {
   crossScopeFlag,
   foldUnstageNotices,
   fsErrnoReason,
+  invalidStoredRecord,
   marketplaceFailureRows,
   marketplaceInOtherScope,
   marketplaceNotAddedMessage,
@@ -28,6 +29,8 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  InvalidStateJsonError,
+  InvalidStoredSourceError,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -1895,6 +1898,30 @@ test("crossScopeFlag claims nothing when both scopes miss", async (t) => {
 
   // assert
   assert.deepStrictEqual(flag, {});
+});
+
+test("identifies the rejected source by its state root across both list reads", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "source-scope-");
+  const project = new InvalidStoredSourceError(
+    locationsFor("project", cwd).extensionRoot,
+    "tools",
+    "hosted",
+  );
+  const user = new InvalidStoredSourceError(
+    locationsFor("user", cwd).extensionRoot,
+    "tools",
+    "url",
+  );
+
+  // act & assert
+  assert.deepEqual(invalidStoredRecord(cwd, project), { scope: "project", invalidJson: false });
+  assert.deepEqual(invalidStoredRecord(cwd, user), { scope: "user", invalidJson: false });
+  assert.deepEqual(
+    invalidStoredRecord(cwd, new InvalidStateJsonError(project.extensionRoot, new SyntaxError())),
+    { scope: "project", invalidJson: true },
+  );
+  assert.equal(invalidStoredRecord(cwd, new Error(project.message)), undefined);
 });
 
 test("loadVisibleMarketplaces preserves input record order in one selected scope", async (t) => {

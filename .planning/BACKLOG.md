@@ -6149,6 +6149,42 @@ Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `
 
 Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).
 
+## RECONUI-01: fine-grained reconciliation of installed plugins and configuration
+
+Noted 2026-12-20 during the [plugin browser prototype](spikes/029-plugin-browser-terminal/README.md) review.
+
+When a shared project configuration changes, let users review each difference
+and decide whether to adopt it. For example, if a teammate removes a plugin,
+offer to uninstall it or keep it in the project's Local configuration
+(`.pi/claude-plugins.local.json`). Preserve the marketplace declaration if the
+plugin needs it. Leave the shared configuration unchanged.
+
+Distinguish deferring a change from keeping a local preference. A deferred
+change stays pending. A saved local preference must survive the next Apply
+and reload without prompting again. Cover additions, removals and enablement,
+including dependencies and the effect of Autoapply. Decide how to handle
+choices the current configuration format cannot express.
+
+Today `apply` reconciles a whole scope or both scopes. Until the planner
+and the command support these choices, Pending shows a read-only plan.
+
+## ~~AAPINHERIT-01: support `on`, `off` and `inherit` in Autoapply~~ -- CLOSED
+
+Closed 2026-12-31. [Phase 7](milestones/plugin-browser-tui-phases/07-pending-and-autoapply/07-VERIFICATION.md) verified the four Settings cells, the typed command, scoped writes and effective values.
+
+Noted 2026-12-20 during the [Autoapply matrix review](sketches/MANIFEST.md) (TUI-S116).
+
+Extend `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]`
+so the browser can restore inheritance in any of the four configuration files.
+Keep `on` and `off` as explicit boolean values. With `inherit`, remove only
+the `autoapply` key from the selected file. If the key is already absent,
+leave the file alone. With no value, continue to show the settings.
+
+Report the effective value and its source using the existing precedence
+and project trust rules. For example, if User Base is On and Project Local
+is Off, clearing Project Local restores On when the other files inherit.
+If all four files inherit, the default is Off.
+
 ## NESTEDROOT-01: a user root inside the project's extension root
 
 Noted 2026-12-18 (scope-isolation, D-SI-01). The Pi agent folder can sit inside `<cwd>/.pi/pi-claude-marketplace/`, the project's extension root, for example through `PI_CODING_AGENT_DIR`. The two scope roots are then two folders and not one store, so the scope-roots check answers `distinct` and lets every command through, and a project `reset` deletes the extension root with the user scope inside it. Claude Code 2.1.352 does nothing here: it has no alias guard at all (`.planning/phases/01-identical-scope-roots/01-UPSTREAM.md`). The work: decide whether the check also refuses a user root inside the project's extension root, and test it with a nested agent folder.
@@ -6339,7 +6375,7 @@ Noted 2026-12-27 (plugin-options, user decision D-PO-05). An uninstall keeps a p
 
 ## ~~OPTFORM-01: no form in the terminal sets a plugin's options~~ -- CLOSED
 
-Closed 2026-12-30 by D-CPL19-01. See `features/plugin/option-form.feature`. Automatic reload is tracked by PCMD-05.
+Closed 2026-12-29 (plugin-browser-tui, D-PBT-16 to D-PBT-18, OPTDLG-01 through OPTDLG-08). The terminal and the browser share one form. `features/plugin/configure.feature` covers marketplace selection, direct editing, invalid values, masking and unchanged fields. `features/plugin/install-options.feature` and `features/plugin/tui/configure.feature` cover a missing requirement, an optional-only install followed by a manual edit and cancellation. `features/plugin/enable.feature` covers the separate Enable rule. Pi still needs `/reload` to use changes to an enabled plugin. D-CPL19-01 also covers the form in `features/plugin/option-form.feature`. PCMD-05 tracks automatic reload. The proposals below record the original discussion.
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-08). In the terminal, Claude Code opens a form for a plugin's `userConfig` options. This extension has only `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` and `install --config KEY=VALUE`, and `configure` with no value prints a list. The user moved the form out of plugin-options: the session that builds the plugin browser takes it after plugin-options is merged.
 

@@ -220,9 +220,18 @@ for (const { prefix, expected } of [
     expected: [
       { label: "on", value: "autoapply on " },
       { label: "off", value: "autoapply off " },
+      { label: "inherit", value: "autoapply inherit " },
     ],
   },
   { prefix: "autoapply of", expected: [{ label: "off", value: "autoapply off " }] },
+  {
+    prefix: "autoapply i",
+    expected: [{ label: "inherit", value: "autoapply inherit " }],
+  },
+  {
+    prefix: "autoapply --scope project --local inh",
+    expected: [{ label: "inherit", value: "autoapply --scope project --local inherit " }],
+  },
   {
     prefix: "autoapply --local o",
     expected: [
@@ -231,7 +240,7 @@ for (const { prefix, expected } of [
     ],
   },
 ]) {
-  test(`AAP-04 offers on and off after "${prefix}"`, async (t) => {
+  test(`AAP-04 offers matching values after "${prefix}"`, async (t) => {
     // arrange
     const { completionCache, resolver } = seedResolver(t);
 
@@ -243,16 +252,18 @@ for (const { prefix, expected } of [
   });
 }
 
-test("AAP-04 offers nothing after the autoapply value", async (t) => {
-  // arrange
-  const { completionCache, resolver } = seedResolver(t);
+for (const prefix of ["autoapply on ", "autoapply inherit "]) {
+  test(`AAP-04 offers no second value after "${prefix}"`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
 
-  // act
-  const suggestions = await getArgumentCompletions("autoapply on ", resolver, completionCache);
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
 
-  // assert
-  assert.strictEqual(suggestions, null);
-});
+    // assert
+    assert.strictEqual(suggestions, null);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // TC-1: the top-level subcommand vocabulary.
@@ -312,6 +323,11 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
 
 for (const prefix of [
   "reload -",
+  "browse --scope ",
+  "reload --scope p",
+  "help --scope ",
+  "marketplace help --scope ",
+  "market help --scope u",
   "configure -",
   "configure held@hub -",
   "configure held@hub mode=slow --sc",
@@ -535,6 +551,13 @@ for (const { prefix, expected } of [
     expected: [
       { label: "user", value: "install --scope user " },
       { label: "project", value: "install --scope project " },
+    ],
+  },
+  {
+    prefix: "autoapply inherit --scope ",
+    expected: [
+      { label: "user", value: "autoapply inherit --scope user " },
+      { label: "project", value: "autoapply inherit --scope project " },
     ],
   },
   { prefix: "install --scope u", expected: [{ label: "user", value: "install --scope user " }] },
@@ -1578,7 +1601,9 @@ for (const verb of ["info", "list", "update"]) {
 // ---------------------------------------------------------------------------
 
 for (const { typed, labels, runs } of [
-  { typed: "autoapply", labels: ["on", "off"], runs: true },
+  { typed: "autoapply", labels: ["on", "off", "inherit"], runs: true },
+  { typed: "autoapply inherit", labels: ["inherit"], runs: true },
+  { typed: "autoapply inh", labels: ["inherit"], runs: false },
   { typed: "autoapply on", labels: ["on"], runs: true },
   { typed: "autoapply o", labels: ["on", "off"], runs: false },
   { typed: "update", labels: ["held@hub"], runs: true },

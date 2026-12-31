@@ -48,26 +48,22 @@
       "capability": "Opens a panel in the terminal where the user browses the plugins of the marketplaces, installs one, and turns off, turns on, or uninstalls an installed one.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/browse.feature :: A bare plugin command opens the terminal picker on both scopes' marketplaces with the plugins each offers and has installed (D-BG-1201)",
-        "features/plugin/browse.feature :: Choosing User (global) in the terminal picker installs the plugin in the user scope (D-BG-1203)",
-        "features/plugin/browse.feature :: Choosing Disable in the terminal picker turns an installed plugin off",
-        "features/plugin/browse.feature :: Choosing Enable in the terminal picker turns a disabled plugin on",
-        "features/plugin/browse.feature :: Choosing Uninstall in the terminal picker uninstalls the plugin",
-        "features/plugin/option-form.feature :: The picker opens the saved options and Escape discards both edits"
+        "features/plugin/tui/browse.feature :: Both commands show the same local offers",
+        "features/plugin/tui/install.feature :: Repeated confirmation installs the plugin once",
+        "features/plugin/tui/installed.feature :: Space changes only the selected installation",
+        "features/plugin/tui/installed.feature :: Enabling a plugin names the dependencies that came back with it",
+        "features/plugin/tui/uninstall.feature :: Removing one installed plugin leaves its other scope intact",
+        "features/plugin/tui/configure.feature :: Disabled details open Configure options for the selected scope"
+      ],
+      "limits": [
+        {
+          "text": "The panel has no view of load errors or of the use of each skill.",
+          "requirement": "PCMD-03"
+        }
       ],
       "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
-      "limits": [
-        {
-          "text": "The panel has no view of the installed plugins alone, of load errors, or of the use of each skill.",
-          "requirement": "PCMD-03"
-        },
-        {
-          "text": "The panel starts with the marketplaces and has no search over the plugins of all of them. It cannot update a plugin, and it cannot add, update, or remove a marketplace.",
-          "requirement": "PLDG-07"
-        }
-      ]
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
     },
     {
       "id": "cli.behavior.reload-plugins",
@@ -157,9 +153,13 @@
       "scenarios": [
         "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
         "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
-        "features/plugin/option-form.feature :: Enter reveals the next option below a wrapped field"
+        "features/plugin/option-form.feature :: Enter reveals the next option below a wrapped field",
+        "features/plugin/configure.feature :: Choose the disabled plugin under the intended marketplace",
+        "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/configure.feature :: Configure keeps its noninteractive contracts"
       ],
-      "note": "Moving between fields brings the selection into view. Page Up and Page Down scroll independently (D-CPL19-02)."
+      "note": "In Pi, bare `configure` groups installed plugins by marketplace. Use `configure <plugin>@<marketplace>` to edit one directly or add `KEY=VALUE` pairs to save without opening the form (D-PBT-16)."
     },
     {
       "id": "cli.plugin.configure.json",
