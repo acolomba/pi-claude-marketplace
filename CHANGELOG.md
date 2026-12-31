@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Plugins can now load MCP servers from local or downloaded bundles and use a helper to set connection headers. (#417)
+
+  - Within each plugin, Pi keeps the first server for each matching URL or local launch.
+
 - Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
 
   - The slash menu hides skills and commands with `user-invocable: false`.
