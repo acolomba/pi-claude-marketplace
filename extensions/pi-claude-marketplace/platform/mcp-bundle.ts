@@ -26,7 +26,7 @@ const MANIFEST = Compile(
     }),
     user_config: Type.Optional(
       Type.Record(
-        Type.String({ pattern: "^[A-Za-z_]\\w*$" }),
+        Type.String({ pattern: String.raw`^[A-Za-z_]\w*$` }),
         Type.Object(
           {
             required: Type.Optional(Type.Boolean()),
