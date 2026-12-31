@@ -414,8 +414,8 @@
       ],
       "limits": [
         {
-          "text": "A plugin whose own hooks name such an event installs only with `--partial`. Claude Code installs it with a warning.",
-          "requirement": "PLDG-07"
+          "text": "Claude Code warns and skips the unknown event. Pi requires `--partial` for a plugin's own hooks. An unknown event in a skill hook does not require it.",
+          "decision": "D-CPL6-03"
         }
       ],
       "claudeCode": "2.1.358",

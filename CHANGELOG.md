@@ -6,6 +6,9 @@
 
   - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.
   - An incomplete `if` rule or an MCP server prefix no longer runs a hook. Use the full MCP tool name in `if`.
+  - A read of an installed skill's staged `SKILL.md` now matches only `Skill`. To cover skill invocations and ordinary reads, use `Skill|Read`.
+  - `SendMessage` hooks now receive the recipient in `to`, and `ToolSearch` hooks receive the result limit in `max_results`.
+  - A `TaskStop` hook can now read and change `task_id` when Pi stops one subagent.
   - To stop all plugin hooks, set `"disableAllHooks": true` in `claude-plugins.json` and run `/reload`.
 
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)

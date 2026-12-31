@@ -12524,9 +12524,10 @@ describe("equivalent tool calls", () => {
     ["^(?!TaskStop$).*", "subagent_stop", undefined],
     ["TaskStop", "subagent_stop", "TaskStop"],
     ["^TaskStop$", "subagent_stop", "TaskStop"],
-    ["Skill", "read", "read"],
-    ["^Read$", "read", "read"],
-    ["^Skill$", "read", "read"],
+    ["Skill", "read", "Skill"],
+    ["Read", "read", undefined],
+    ["^Read$", "read", undefined],
+    ["^Skill$", "read", "Skill"],
   ] as const) {
     test(`checks ${toolName} against ${matcher} with its proven source`, async () => {
       // arrange
@@ -12569,7 +12570,18 @@ describe("equivalent tool calls", () => {
         received,
         expectedName === undefined
           ? []
-          : [{ pluginId: "guard", event: createToolCallEvent(expectedName, input) }],
+          : [
+              {
+                pluginId: "guard",
+                event: {
+                  ...createToolCallEvent(expectedName, input),
+                  hookEquivalentCall:
+                    toolName === "read"
+                      ? { piName: "read", skillName: "demo-skill" }
+                      : { piName: toolName },
+                },
+              },
+            ],
       );
     });
   }

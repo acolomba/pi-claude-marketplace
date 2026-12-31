@@ -79,7 +79,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ### Hook matching and running (PHRN)
 
 - [x] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes, and a hook with a rule that Claude Code never runs is held back. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
-- [x] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Rows: TN-12 to TN-16, TN-18 to TN-24.
+- [x] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Defer the three Cron selectors until a session prompt scheduler exists (D-CPL6-04). Match installed skill reads only as Skill (D-CPL6-05) and translate equivalent inputs and rewrites (D-CPL6-06). Rows: TN-12 to TN-16, TN-18 to TN-24.
 - [x] **PHRN-03**: Keep `--partial` when a hook matcher selects only tools Pi lacks. Verify the existing behavior and record the exception to parity (D-CPL6-01). Row MA-30.
 - [x] **PHRN-04**: Preserve the existing refusal of malformed hook sources and entries. Keep bare event maps valid in the default `hooks/hooks.json` and require the wrapper for a named event file. Verify and document these exceptions (D-CPL6-02). Rows SRC-11, SRC-12, SRC-13.
 - [ ] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.

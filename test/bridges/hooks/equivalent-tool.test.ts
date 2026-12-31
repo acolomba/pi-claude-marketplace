@@ -29,9 +29,9 @@ describe("equivalentTool", () => {
     ["subagent_resume", { message: "go" }, "SendMessage"],
     ["subagent_resume", { message: " " }, undefined],
     ["subagent_resume", {}, undefined],
-    ["subagent_schedule", { op: "create" }, "CronCreate"],
-    ["subagent_schedule", { op: "delete" }, "CronDelete"],
-    ["subagent_schedule", { op: "list" }, "CronList"],
+    ["subagent_schedule", { op: "create" }, undefined],
+    ["subagent_schedule", { op: "delete" }, undefined],
+    ["subagent_schedule", { op: "list" }, undefined],
     ["subagent_schedule", { op: "run" }, undefined],
     ["subagent_status", {}, undefined],
     ["workflow", {}, "Workflow"],
@@ -49,7 +49,7 @@ describe("equivalentTool", () => {
       const result = await equivalentTool(call(name, input), tools, undefined, CWD);
 
       // assert
-      assert.strictEqual(result, expected);
+      assert.strictEqual(result?.name, expected);
     });
   }
 
@@ -96,12 +96,12 @@ describe("equivalentTool", () => {
       const result = await equivalentTool(call(name, {}), tools, pi, CWD);
 
       // assert
-      assert.strictEqual(result, expected);
+      assert.strictEqual(result?.name, expected);
     });
   }
 
   for (const [name, input, expected] of [
-    ["read", { path: "demo/SKILL.md" }, "Skill"],
+    ["read", { path: "demo/SKILL.md" }, { name: "Skill", skillName: "demo" }],
     ["read", { path: "other/SKILL.md" }, undefined],
     ["read", { path: "demo/README.md" }, undefined],
     ["read", {}, undefined],
@@ -124,7 +124,7 @@ describe("equivalentTool", () => {
       const result = await equivalentTool(call(name, input), tools, pi, CWD);
 
       // assert
-      assert.strictEqual(result, expected);
+      assert.deepStrictEqual(result, expected);
     });
   }
 
@@ -172,11 +172,11 @@ describe("equivalentTool", () => {
 
 describe("changesEquivalentTool", () => {
   for (const [piName, original, input, own, expected] of [
-    ["subagent_schedule", "CronList", { op: "delete" }, true, true],
-    ["subagent_schedule", "CronList", { op: "list" }, true, false],
-    ["subagent_schedule", undefined, { op: "run" }, true, false],
-    ["subagent_schedule", undefined, { op: "create" }, true, true],
-    ["subagent_schedule", undefined, { op: "create" }, false, false],
+    ["subagent_stop", "TaskStop", { interrupt: true }, true, true],
+    ["subagent_stop", "TaskStop", { ids: ["child"] }, true, false],
+    ["subagent_schedule", undefined, { op: "create" }, true, false],
+    ["subagent_stop", undefined, { ids: ["child"] }, true, true],
+    ["subagent_stop", undefined, { ids: ["child"] }, false, false],
     ["workflow", "Workflow", {}, true, false],
     ["read", undefined, { path: "demo/SKILL.md" }, true, true],
     ["read", "Skill", { path: "notes.txt" }, true, true],

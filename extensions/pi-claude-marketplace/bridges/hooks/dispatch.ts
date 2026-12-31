@@ -88,7 +88,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { promptFailure } from "./dispatch-prompt.ts";
-import { equivalentTool } from "./equivalent-tool.ts";
+import { type EquivalentTool, equivalentTool } from "./equivalent-tool.ts";
 import {
   adaptInputResult,
   adaptPreCompactResult,
@@ -198,8 +198,7 @@ export type HookExecutor = (
 // Whether a regex matcher fires on a name of `tool` that is known.
 function patternNamesTool(pattern: RegExp, tool: McpToolIdentity): boolean {
   if (tool.equivalent !== undefined) {
-    // Only a staged skill read keeps a second hook-visible operation.
-    return pattern.test(tool.equivalent) || (tool.piName === "read" && pattern.test("Read"));
+    return pattern.test(tool.equivalent);
   }
 
   if (EQUIVALENT_TOOL_NAMES.has(tool.piName)) {
@@ -236,7 +235,7 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
           return tool.agentCall === true;
         }
 
-        return EQUIVALENT_TOOL_NAMES.has(literal)
+        return tool.equivalent !== undefined || EQUIVALENT_TOOL_NAMES.has(literal)
           ? tool.equivalent === literal
           : toolLiteralNames(literal, tool);
       });
@@ -2138,7 +2137,7 @@ export function toolResultCompositeHandler(
     const verified = event.isError ? undefined : adapterResultTool(event.details);
     const check = equivalentTool(event, tools, pi, ctx.cwd);
     const equivalent = check === undefined ? undefined : await check;
-    if (equivalent === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+    if (equivalent?.name === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
       return undefined;
     }
 
@@ -2484,11 +2483,11 @@ function directToolView<T extends ToolCallEvent | ToolResultEvent>(
   runtime: HooksRuntime,
   event: T,
   tools: HookToolView,
-  equivalent: string | undefined,
+  equivalent: EquivalentTool | undefined,
   told: Partial<Pick<ToolResultFacts, "reached" | "verified">>,
 ): ToolEventView<T> {
   const tool = directToolIdentity(runtime, event.toolName, tools, told);
-  if (equivalent === AGENT_TOOL_NAME) {
+  if (equivalent?.name === AGENT_TOOL_NAME) {
     return {
       event: withToolFacts(
         { ...event, toolName: AGENT_TOOL_NAME },
@@ -2499,10 +2498,11 @@ function directToolView<T extends ToolCallEvent | ToolResultEvent>(
   }
 
   if (equivalent !== undefined) {
-    // A staged skill read still has Read's input and rewrite rules.
+    const { name: toolName, ...facts } = equivalent;
+    const hookEquivalentCall = { piName: event.toolName, ...facts };
     return {
-      event: event.toolName === "read" ? event : { ...event, toolName: equivalent },
-      tool: { ...tool, equivalent },
+      event: withToolFacts({ ...event, toolName }, { hookEquivalentCall }),
+      tool: { ...tool, equivalent: toolName },
     };
   }
 
@@ -2541,7 +2541,7 @@ function toolCallViews(
   runtime: HooksRuntime,
   event: ToolCallEvent,
   tools: HookToolView,
-  equivalent: string | undefined,
+  equivalent: EquivalentTool | undefined,
 ): readonly ToolEventView<ToolCallEvent>[] {
   const call = runtime.proxiedCall(event.toolCallId);
   if (call !== undefined) {
@@ -2606,7 +2606,7 @@ interface ToolResultFacts {
   readonly nested: boolean;
   /** D-PO5-04: whether pi-mcp-adapter asked about the call just before the server got it. */
   readonly asked: boolean;
-  readonly equivalent: string | undefined;
+  readonly equivalent: EquivalentTool | undefined;
   /** D-PO5-04: the tool that the call reached. */
   readonly reached: ReachedToolName | undefined;
   /** The tool that the adapter's result names. */
@@ -2671,7 +2671,7 @@ function hookEventViews(
   claudeEvent: CompositeDispatchEvent,
   event: unknown,
   tools: HookToolView,
-  equivalent: string | undefined,
+  equivalent: EquivalentTool | undefined,
 ): readonly HookEventView[] {
   return claudeEvent === "PreToolUse"
     ? toolCallViews(runtime, event as ToolCallEvent, tools, equivalent).map((seen) => ({

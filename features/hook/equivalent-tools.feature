@@ -42,6 +42,8 @@ Feature: Hook equivalent tools
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name    | event       | matcher | if            | form   | output                      |
+      | read    | PreToolUse  | Read    |               | script | {"systemMessage":"read"}    |
+      | path    | PreToolUse  | *       | Read          | script | {"systemMessage":"path"}    |
       | start   | PreToolUse  | Skill   | Skill         | script | {"systemMessage":"start"}   |
       | named   | PreToolUse  | *       | Skill(deploy) | script | {"systemMessage":"named"}   |
       | observe | PostToolUse | ^Skill$ |               | script | {"systemMessage":"observe"} |
@@ -58,10 +60,41 @@ Feature: Hook equivalent tools
     When the user prompts "Read both files and deploy."
     Then the hooks show the user these messages:
       | severity | text                            |
-      | info     | PreToolUse:Read says: start     |
-      | info     | PostToolUse:Read says: observe  |
+      | info     | PreToolUse:Read says: read      |
+      | info     | PreToolUse:Read says: path      |
       | info     | PreToolUse:Skill says: start    |
       | info     | PostToolUse:Skill says: observe |
+      | info     | PreToolUse:Skill says: start    |
+      | info     | PostToolUse:Skill says: observe |
+
+  Scenario: A TaskStop hook reads and rewrites a single target in Claude Code form
+    Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_stop", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event      | matcher  | form   | output                                                                                                              |
+      | rewrite | PreToolUse | TaskStop | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"task_id":"run-2"}}} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool          | arguments         |
+      |       | subagent_stop | {"ids":["run-1"]} |
+      | Done. |               |                   |
+    When the user prompts "Stop the run."
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | TaskStop  | {tool use 1} | {"task_id":"run-1"} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role        | text                                                          |
+      | 1    | user        | Stop the run.                                                 |
+      | 2    | user        | Stop the run.                                                 |
+      | 2    | assistant   | tool call subagent_stop {"ids":["run-1"]}                     |
+      | 2    | tool result | subagent_stop failed: No stoppable async run found for 'run-2'. |
 
   Scenario: Workflow hooks select the workflow engine
     Given pi runs with the scripted model and these companions:
@@ -119,7 +152,7 @@ Feature: Hook equivalent tools
       | info     | PreToolUse:TaskStop says: stop            |
       | info     | PostToolUseFailure:TaskStop says: failure |
 
-  Scenario: Cron hooks distinguish creating, listing and deleting schedules from running them
+  Scenario Outline: Cron hooks require partial installation even with pi-subagents
     Given pi runs with the scripted model, the tool allowlist "read,bash,subagent,subagent_schedule", and these companions:
       | companion    |
       | pi-subagents |
@@ -128,26 +161,25 @@ Feature: Hook equivalent tools
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name   | event      | matcher    | form   | output                     |
-      | create | PreToolUse | CronCreate | script | {"systemMessage":"create"} |
-      | list   | PreToolUse | CronList   | script | {"systemMessage":"list"}   |
-      | delete | PreToolUse | CronDelete | script | {"systemMessage":"delete"} |
+      | name  | event      | matcher   |
+      | guard | PreToolUse | <matcher> |
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
-    Given the user has reloaded pi
-    Given the scripted model plays these steps:
-      | reply | tool              | arguments                                         |
-      |       | subagent_schedule | {"op":"create","script":"return 1;","every":"1h"} |
-      |       | subagent_schedule | {"op":"run","id":"nightly"}                       |
-      |       | subagent_schedule | {"op":"list"}                                     |
-      |       | subagent_schedule | {"op":"delete","id":"nightly"}                    |
-      | Done. |                   |                                                   |
-    When the user prompts "Manage the schedules."
-    Then the hooks show the user these messages:
-      | severity | text                               |
-      | info     | PreToolUse:CronCreate says: create |
-      | info     | PreToolUse:CronList says: list     |
-      | info     | PreToolUse:CronDelete says: delete |
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status              | reasons           | hint            |
+      | fixtures         | project           | demo@fixtures | demo | partially-available | unsupported hooks | partial-install |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | matcher    |
+      | CronCreate |
+      | CronList   |
+      | CronDelete |
 
   @builtin-only
   Scenario: ToolSearch and resource hooks distinguish tool discovery, resource lists and reads

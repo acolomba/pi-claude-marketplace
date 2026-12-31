@@ -425,8 +425,10 @@
         "features/hook/configuration.feature :: An if path condition selects a read in the spellings that pi's read tool opens",
         "features/hook/configuration.feature :: An if path condition fires only on the tool that its rule names",
         "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names",
-        "features/hook/configuration.feature :: An if path condition reads its signs and letter case as Claude Code does"
+        "features/hook/configuration.feature :: An if path condition reads its signs and letter case as Claude Code does",
+        "features/hook/equivalent-tools.feature :: Skill hooks select staged skill reads and plugin commands"
       ],
+      "note": "A read of an installed skill's staged `SKILL.md` matches only `Skill`. An ordinary file named `SKILL.md` still matches `Read` (D-CPL6-05).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },
@@ -437,6 +439,7 @@
       "scenarios": [
         "features/hook/equivalent-tools.feature :: Skill hooks select staged skill reads and plugin commands"
       ],
+      "note": "A read of an installed skill's staged `SKILL.md` matches only `Skill`. An ordinary file named `SKILL.md` still matches `Read` (D-CPL6-05).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
     },

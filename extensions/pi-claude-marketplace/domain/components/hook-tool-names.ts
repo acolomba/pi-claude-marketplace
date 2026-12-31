@@ -90,9 +90,6 @@ export const EQUIVALENT_TOOL_NAMES: ReadonlySet<string> = new Set([
   "Skill",
   "TaskStop",
   "SendMessage",
-  "CronCreate",
-  "CronDelete",
-  "CronList",
 ]);
 
 const PI_TO_CLAUDE_TOOL_NAME_LOOKUP: ReadonlyMap<string, string> = new Map(

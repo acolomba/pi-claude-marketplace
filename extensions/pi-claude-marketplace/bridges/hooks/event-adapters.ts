@@ -85,13 +85,15 @@ import {
   hookStoppedText,
   promptStoppedText,
 } from "./hook-labels.ts";
+import { fileResultEvent } from "./payloads/tool-event-facts.ts";
 import {
   HOOK_CONTEXT_MESSAGE_TYPE,
   sessionStartValues,
   type SessionStartContextDetails,
 } from "./session-start-context.ts";
 import { decodeAgentToolInput } from "./tool-input-agent.ts";
-import { decodeHookToolInput } from "./tool-input.ts";
+import { decodeEquivalentToolInput } from "./tool-input-equivalent.ts";
+import { type DecodedToolInput, decodeHookToolInput } from "./tool-input.ts";
 import { renderFileToolOutput } from "./tool-output-files.ts";
 import { renderSearchShellToolOutput } from "./tool-output-search-shell.ts";
 
@@ -366,16 +368,28 @@ async function adaptToolCallMutation(
   return undefined;
 }
 
+function decodeToolRewrite(
+  event: ToolCallEvent & HookToolFacts,
+  updatedInput: unknown,
+  piName: string,
+  cwd: string,
+): DecodedToolInput {
+  if (event.hookAgentCall !== undefined) {
+    return decodeAgentToolInput(event.input, updatedInput, event.hookAgentCall);
+  }
+
+  return event.hookEquivalentCall === undefined
+    ? decodeHookToolInput(piName, event.input, updatedInput, cwd, homedir())
+    : decodeEquivalentToolInput(event.input, updatedInput, event.hookEquivalentCall);
+}
+
 async function applyToolRewrite(
   updatedInput: unknown,
   event: ToolCallEvent & HookToolFacts,
   context: HookAdapterContext,
 ): Promise<void> {
   const tool = context.tool ?? { piName: event.toolName };
-  const decoded =
-    event.hookAgentCall === undefined
-      ? decodeHookToolInput(tool.piName, event.input, updatedInput, context.ctx.cwd, homedir())
-      : decodeAgentToolInput(event.input, updatedInput, event.hookAgentCall);
+  const decoded = decodeToolRewrite(event, updatedInput, tool.piName, context.ctx.cwd);
   if (decoded.kind !== "accepted") {
     notifyIgnoredToolInputRewrite(event, context, decoded.category);
     return;
@@ -548,7 +562,7 @@ export function adaptToolResultResult(
     case "mutate":
       return event.isError
         ? failedResultPatch(result)
-        : toolResultPatch(result.updatedToolOutput, event, context.ctx.cwd);
+        : toolResultPatch(result.updatedToolOutput, fileResultEvent(event), context.ctx.cwd);
 
     case "stop":
       hookDebugLog(

@@ -214,48 +214,27 @@
     {
       "id": "hook.tool.CronCreate",
       "capability": "Selects the calls of the tool that plans a prompt for later in the same session.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/equivalent-tools.feature :: Cron hooks distinguish creating, listing and deleting schedules from running them"
-      ],
-      "limits": [
-        {
-          "text": "The companion schedules workflow scripts. Pi has no session prompt scheduler.",
-          "decision": "D-CPL-06"
-        }
-      ],
+      "state": "deferred",
+      "decision": "D-CPL6-04",
+      "note": "Pi lacks a session prompt scheduler. An exact matcher that names only Cron tools requires `--partial`, even with pi-subagents. See `features/hook/equivalent-tools.feature`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.CronDelete",
       "capability": "Selects the calls of the tool that cancels a planned prompt.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/equivalent-tools.feature :: Cron hooks distinguish creating, listing and deleting schedules from running them"
-      ],
-      "limits": [
-        {
-          "text": "The companion schedules workflow scripts. Pi has no session prompt scheduler.",
-          "decision": "D-CPL-06"
-        }
-      ],
+      "state": "deferred",
+      "decision": "D-CPL6-04",
+      "note": "Pi lacks a session prompt scheduler. An exact matcher that names only Cron tools requires `--partial`, even with pi-subagents. See `features/hook/equivalent-tools.feature`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.CronList",
       "capability": "Selects the calls of the tool that lists the planned prompts of the session.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/equivalent-tools.feature :: Cron hooks distinguish creating, listing and deleting schedules from running them"
-      ],
-      "limits": [
-        {
-          "text": "The companion schedules workflow scripts. Pi has no session prompt scheduler.",
-          "decision": "D-CPL-06"
-        }
-      ],
+      "state": "deferred",
+      "decision": "D-CPL6-04",
+      "note": "Pi lacks a session prompt scheduler. An exact matcher that names only Cron tools requires `--partial`, even with pi-subagents. The `subagent_schedule` tool lists schedules for workflow scripts. See `features/hook/rewrite-identity.feature`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -507,8 +486,11 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/tool-use.feature :: A Read hook receives and rewrites a Claude file input",
-        "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook"
+        "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook",
+        "features/hook/equivalent-tools.feature :: Skill hooks select staged skill reads and plugin commands",
+        "features/hook/rewrite-identity.feature :: A hook cannot turn an ordinary read into a staged skill invocation"
       ],
+      "note": "A read of an installed skill's staged `SKILL.md` counts only as `Skill` for hooks. Other file reads still match `Read` (D-CPL6-05).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#read-tool-behavior"
     },
@@ -618,6 +600,7 @@
           "decision": "D-CPL-06"
         }
       ],
+      "note": "A `SendMessage` hook receives Pi's `id` as `to` and keeps the `message` field (D-CPL6-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -670,6 +653,7 @@
       "scenarios": [
         "features/hook/equivalent-tools.feature :: Skill hooks select staged skill reads and plugin commands"
       ],
+      "note": "Pi starts an installed skill by reading its staged `SKILL.md`. Only `Skill` matches that invocation (D-CPL6-05). The `skill` field names the skill or plugin command (D-CPL6-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -756,7 +740,8 @@
       "capability": "Selects the calls of the tool that stops a task in the background, also a teammate or an agent.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/equivalent-tools.feature :: SendMessage and TaskStop hooks select messages and stops independently"
+        "features/hook/equivalent-tools.feature :: SendMessage and TaskStop hooks select messages and stops independently",
+        "features/hook/equivalent-tools.feature :: A TaskStop hook reads and rewrites a single target in Claude Code form"
       ],
       "limits": [
         {
@@ -764,6 +749,7 @@
           "decision": "D-CPL-06"
         }
       ],
+      "note": "For one subagent the hook can read and change `task_id`. For several it receives Pi's `ids` list (D-CPL6-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -790,6 +776,7 @@
       "scenarios": [
         "features/hook/equivalent-tools.feature :: ToolSearch and resource hooks distinguish tool discovery, resource lists and reads"
       ],
+      "note": "A `ToolSearch` hook receives Pi's `limit` as `max_results` and keeps the `query` field (D-CPL6-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },

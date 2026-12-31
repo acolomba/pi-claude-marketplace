@@ -17,12 +17,6 @@ import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-
 import type { ExtensionAPI, ToolCallEvent, ToolResultEvent } from "../../platform/pi-api.ts";
 import type { HookToolView } from "./mcp-tool-view.ts";
 
-const SCHEDULE_OPERATIONS = new Map<unknown, string>([
-  ["create", "CronCreate"],
-  ["delete", "CronDelete"],
-  ["list", "CronList"],
-]);
-
 function subagentOperation(event: {
   readonly toolName: string;
   readonly input: Record<string, unknown>;
@@ -39,14 +33,18 @@ function subagentOperation(event: {
         : undefined;
     case "subagent_stop":
       return event.input.interrupt === true ? undefined : "TaskStop";
-    case "subagent_schedule":
-      return SCHEDULE_OPERATIONS.get(event.input.op);
     default:
       return undefined;
   }
 }
 
 type Inventory = Pick<ExtensionAPI, "getAllTools" | "getCommands">;
+
+/** A staged read carries its verified skill name for the hook input. */
+export interface EquivalentTool {
+  readonly name: string;
+  readonly skillName?: string;
+}
 
 function readSkill(
   requested: unknown,
@@ -70,9 +68,14 @@ function readSkill(
   }
 
   const commands = pi.getCommands();
-  return files.some((file) => stagedSkillName({ commands, file, cwd }) !== undefined)
-    ? "Skill"
-    : undefined;
+  for (const file of files) {
+    const name = stagedSkillName({ commands, file, cwd });
+    if (name !== undefined) {
+      return name;
+    }
+  }
+
+  return undefined;
 }
 
 function localOperation(
@@ -80,16 +83,16 @@ function localOperation(
   tools: HookToolView,
   pi: Inventory,
   cwd: string,
-): string | undefined {
+): EquivalentTool | undefined {
   const source = () =>
     pi.getAllTools().find((tool) => tool.name === event.toolName)?.sourceInfo.path;
   switch (event.toolName) {
     case "tool_search":
-      return source() === "builtin:tool-search" ? "ToolSearch" : undefined;
+      return source() === "builtin:tool-search" ? { name: "ToolSearch" } : undefined;
     case "list_mcp_resources":
-      return source() === BUILTIN_MCP_SOURCE_PATH ? "ListMcpResourcesTool" : undefined;
+      return source() === BUILTIN_MCP_SOURCE_PATH ? { name: "ListMcpResourcesTool" } : undefined;
     case "read_mcp_resource":
-      return source() === BUILTIN_MCP_SOURCE_PATH ? "ReadMcpResourceTool" : undefined;
+      return source() === BUILTIN_MCP_SOURCE_PATH ? { name: "ReadMcpResourceTool" } : undefined;
     case "run_plugin_command": {
       const file = source();
       return file !== undefined &&
@@ -101,12 +104,15 @@ function localOperation(
               command.name === "claude:plugin" &&
               command.sourceInfo.path === file,
           )
-        ? "Skill"
+        ? { name: "Skill" }
         : undefined;
     }
 
-    case "read":
-      return readSkill(event.input.path, tools, pi, cwd);
+    case "read": {
+      const skillName = readSkill(event.input.path, tools, pi, cwd);
+      return skillName === undefined ? undefined : { name: "Skill", skillName };
+    }
+
     default:
       return undefined;
   }
@@ -118,16 +124,16 @@ export function equivalentTool(
   tools: HookToolView,
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands"> | undefined,
   cwd: string,
-): Promise<string | undefined> | undefined {
+): Promise<EquivalentTool | undefined> | undefined {
   const name = subagentOperation(event);
   if (name !== undefined) {
-    return tools.agentTool(event.toolName).then((own) => (own ? name : undefined));
+    return tools.agentTool(event.toolName).then((own) => (own ? { name } : undefined));
   }
 
   if (event.toolName === WORKFLOW_TOOL_NAME) {
     return tools
       .workflowToolProof(event.toolName)
-      .then((proof) => (proof === "own" ? "Workflow" : undefined));
+      .then((proof) => (proof === "own" ? { name: "Workflow" } : undefined));
   }
 
   try {
@@ -154,7 +160,7 @@ export async function changesEquivalentTool(
   if (piName === "read") {
     try {
       const next = pi === undefined ? undefined : readSkill(input.path, tools, pi, cwd);
-      return next !== equivalent;
+      return (next !== undefined) !== (equivalent === "Skill");
     } catch {
       return true;
     }

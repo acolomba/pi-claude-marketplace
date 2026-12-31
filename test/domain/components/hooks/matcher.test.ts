@@ -252,6 +252,9 @@ describe("parseMatcher", () => {
   for (const token of [
     "edit",
     "ListAgents",
+    "CronCreate",
+    "CronList",
+    "CronDelete",
     "WebFetch",
     "agent",
     "task",
