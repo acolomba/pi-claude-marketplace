@@ -154,18 +154,6 @@ function menuKey(target: PluginAliasTarget): string {
   return target.kind === "skill" ? aliasPiName(target) : `command:${target.name}`;
 }
 
-function refusedToken(
-  token: string,
-  alias: PluginAliasTarget | undefined,
-  hidden: ReadonlySet<string>,
-): boolean {
-  return (
-    hidden.has(`command:${token}`) ||
-    (token.startsWith("skill:") && hidden.has(token)) ||
-    (alias !== undefined && hidden.has(menuKey(alias)))
-  );
-}
-
 /** Wraps Pi's suggestions with the skill and command aliases, qualified and bare. */
 function aliasProvider(
   pi: ExtensionAPI,
@@ -192,14 +180,6 @@ function aliasProvider(
           await projectScopeLoads(cwd, ctx.isProjectTrusted()),
         );
         const visible = visibleSuggestions(pi, suggestions, notUserInvocable);
-        // Enter submits the first suggestion. At a complete refused name,
-        // keep an exact native match but never substitute a longer command.
-        const token = typed.slice(1);
-        const exact = aliases.get(token);
-        if (refusedToken(token, exact, notUserInvocable)) {
-          return visible?.items[0]?.value === token ? visible : null;
-        }
-
         if (typed.startsWith("/skill:")) {
           return visible;
         }

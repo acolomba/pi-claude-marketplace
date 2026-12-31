@@ -2450,7 +2450,7 @@ test("the menu leaves out a command alias that respells a dotted row when the al
   assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/my" });
 });
 
-test("D-RG8-04: a refused alias typed in full gets no row of a longer alias", async () => {
+test("a hidden alias leaves a longer alias available", async () => {
   // arrange
   const nativeItems = [{ value: "skill:demo-fan", label: "skill:demo-fan" }];
 
@@ -2466,11 +2466,14 @@ test("D-RG8-04: a refused alias typed in full gets no row of a longer alias", as
   );
 
   // assert
-  assert.strictEqual(suggestions, null);
+  assert.deepStrictEqual(suggestions, {
+    items: [{ value: "fanout", label: "fanout" }],
+    prefix: "/fan",
+  });
 });
 
 for (const token of ["demo:ship", "skill:demo-ship", "ship"]) {
-  test(`Enter on the hidden /${token} cannot submit a longer command`, async () => {
+  test(`a hidden /${token} leaves a longer completion available`, async () => {
     // arrange
     const longer = { value: token + "ping", label: token + "ping" };
 
@@ -2483,6 +2486,6 @@ for (const token of ["demo:ship", "skill:demo-ship", "ship"]) {
     );
 
     // assert
-    assert.strictEqual(suggestions, null);
+    assert.deepStrictEqual(suggestions, { items: [longer], prefix: "/" + token });
   });
 }

@@ -199,7 +199,7 @@ Feature: Slash command aliases
       | command     | argument hint | description            |
       | demo:health |               | Runs the health check. |
 
-  Scenario: A fully typed hidden command does not offer a longer command that Enter would run
+  Scenario: A hidden command leaves a longer command available at the full hidden name
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "ship-builds" with this command file:
       """
       ---
@@ -219,11 +219,7 @@ Feature: Slash command aliases
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    When the user types "/demo:ship-builds" in pi's terminal and presses "Enter"
-    Then pi's terminal shows this result of the command:
-      """
-      /demo:ship-builds
-
-      This skill can only be invoked by Claude, not directly by users. Ask Claude to use the "demo:ship-builds" skill for
-      you.
-      """
+    When the user types the slash command prefix "/demo:ship-builds" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command              | argument hint | description      |
+      | demo:ship-builds-now |               | Checks shipping. |

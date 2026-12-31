@@ -9,4 +9,4 @@ Reviewed 2026-12-30 against the installed Claude Code 2.1.358 and the versioned 
 
 ## Plan review
 
-The four requirements map to all thirteen open rows. The resolver already knows the source roots, and info has a separate preview reader that needs the same checks. Pi 1.11.0's editor confirms a selected slash completion before submitting. On an exact refused token, a longer suggestion must not become the submitted command. The autocomplete rows have no source IDs, so preserve same-name collisions using the native provider order. Independent third-party reorderings are outside the evidence.
+The four requirements map to all thirteen open rows. The resolver already knows the source roots, and info has a separate preview reader that needs the same checks. Pi 1.11.0's editor confirms a selected slash completion before submitting. The maintainer chose normal completion even when the prefix equals a hidden name. The autocomplete rows have no source IDs, so preserve same-name collisions using the native provider order. Independent third-party reorderings are outside the evidence.
