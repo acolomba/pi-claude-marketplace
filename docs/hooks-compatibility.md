@@ -1261,6 +1261,8 @@ The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature
 
 ## MCP tool hooks
 
+The extension uses pi-mcp-adapter for these calls. The adapter returns a failure code without the server's error text. A timeout stops the hook from waiting and discards any late answer. The server can keep working because the adapter accepts no cancellation signal on this call (D-CPL21-06).
+
 An `mcp_tool` hook calls one tool of a configured MCP server. If pi-mcp-adapter has not connected that server yet, the call connects it, which can start a local process or open a remote connection. Pi reads the tool's answer as it reads the output of a command hook. Before you install a plugin, read its `mcp_tool` hooks. The server gets what the hook's `input` names, such as your prompts, tool inputs and file contents. The server's answer can also change the input of a tool call, so a server can change the command that runs. The server can be remote. It can also be one of your own servers, because a hook can name any server that pi-mcp-adapter knows. Nothing asks you before the call, unless you set `approveTools` in pi-mcp-adapter.
 
 The hook needs pi-mcp-adapter. Without it, the action goes on unchecked, also with `onFailure: "block"`, and no notice appears. The marker `{requires pi-mcp-adapter}` on the plugin's row is your warning. Under Pi's built-in MCP the hook never runs.
@@ -1429,7 +1431,7 @@ The extension always stages the hook. The plugin's row depends on the MCP implem
 | Pi's built-in MCP     | refused without `--partial` | `(partially-installed) {unsupported hooks, requires pi-mcp-adapter}` |
 | none                  | no `--partial`              | `(installed) {requires pi-mcp-adapter}`                              |
 
-Under Pi's built-in MCP, `info` adds the note `mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension`. The hook type is not built yet there (`hook.type.mcp_tool.builtin-mcp`). A disabled plugin gets no note.
+Under Pi's built-in MCP, `info` adds the note `mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension`. D-CPL21-06 defers it until the client supports that call. A disabled plugin gets no note.
 
 If you add pi-mcp-adapter and restart Pi, the staged hook runs. You need no plugin command. pi-mcp-adapter turns Pi's built-in MCP off in your settings. If you remove the adapter, turn the built-in MCP on again, or no MCP server runs.
 
@@ -1456,7 +1458,7 @@ None of the three requests is sent.
 
 These come from Pi:
 
-- Under Pi's built-in MCP the hook does not run, because Pi's built-in MCP has no call for an extension today. Not built yet (`hook.type.mcp_tool.builtin-mcp`). No request to Pi exists (D-RG-02).
+- Under Pi's built-in MCP the hook does not run, because Pi's built-in MCP has no call for an extension today. D-CPL21-06 defers it until the client provides that call. No request to Pi exists (D-RG-02).
 - When Pi loads the adapter first, `SessionEnd` reads as not connected. Not decided yet (`hook.type.mcp_tool`). When Pi loads it last, the call also runs as Pi exits, where Claude Code makes none.
 
 These are project decisions:

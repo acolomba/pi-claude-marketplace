@@ -23,7 +23,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Agents](agents.md) | 11 | 16 | 0 | 5 | 0 | 11 | 33 |
 | [Commands](commands.md) | 32 | 17 | 3 | 0 | 3 | 7 | 14 |
 | [Hook events](hook-events.md) | 13 | 15 | 0 | 13 | 0 | 0 | 0 |
-| [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
+| [Hook handlers](hook-handlers.md) | 25 | 22 | 0 | 4 | 0 | 7 | 47 |
 | [Hook input of the other events](hook-input-other-events.md) | 57 | 0 | 0 | 40 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
 | [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |

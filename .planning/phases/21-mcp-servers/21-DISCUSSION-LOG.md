@@ -3,3 +3,5 @@
 The maintainer approved both bundle forms with existing safeguards over declining remote bundles. For tool permissions the maintainer chose the observed plugin behavior and a warning over enforcing both syntaxes. Use the existing archive reader with an explicit bundle root and inject materialization only in install and update. This keeps archive safety in one place and preserves network-free reads.
 
 The maintainer chose `server.key` in the existing plugin records (D-CPL21-03). After the transport trial the maintainer left WebSocket support and elicitation interception to the clients (D-CPL21-04). The approved header helper runs when the extension registers an enabled server in memory, with a refresh on reload (D-CPL21-05). It can run before first use. The adapter's request command would receive the body and run on every request. Both clients can reuse the headers in memory.
+
+D-CPL21-06 keeps the adapter hook path. The maintainer deferred the remaining MCP tool hook limitations to the clients.

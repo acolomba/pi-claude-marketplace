@@ -6,16 +6,14 @@ Each row is a type of hook, a field of one type, or a variable that a hook gets.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (28)
+## Open (25)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `hook.behavior.bash-tool-gets-the-session-variables` | Sets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION` also for the commands of the Bash tool, so a script that Claude runs can read them. Only the commands of hooks get them here. | PENF-02 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
-| `hook.behavior.mcp-tool-error-text` | Shows the error text of the MCP server when the tool of a hook fails, so the user can see what went wrong. pi-mcp-adapter does not pass the text on. The user reads a fixed sentence in its place. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#how-the-tools-result-is-read) |
 | `hook.behavior.mcp-tool-second-try` | Calls the tool a second time when the session with the MCP server was lost, in place of blocking the action. Proposed: declined. The first call may have run already, so a second one could do the same work twice. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/changelog#2-1-354) |
-| `hook.behavior.mcp-tool-stops-at-the-timeout` | Cancels the call at the MCP server when the time of the hook is over, so the tool does not go on working. The hook ends in time here, and its answer is dropped. The call at the server goes on, because pi-mcp-adapter takes no signal to cancel it. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.behavior.no-env-file-for-a-powershell-hook` | Gives a hook that runs in PowerShell no `CLAUDE_ENV_FILE`, because the lines of that file are read as shell code. Here such a hook gets the variable like every `SessionStart` hook. | PENF-01 | [2.1.358](https://code.claude.com/docs/en/hooks#persisted-variables-in-powershell-commands) |
 | `hook.behavior.windows-default-shell` | Runs a hook with no `shell` in Git Bash on Windows, and in PowerShell when Git Bash is not installed. | PHRN-08 | [2.1.358](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form) |
 | `hook.behavior.windows-without-git-bash` | Blocks the tool call when a `PreToolUse` hook with no `shell` fails on Windows without Git Bash, because a guard written for Bash cannot be trusted there. The requirement covers the shell that runs the hook. That a failure blocks the call follows from the same choice. | PHRN-08 | [2.1.358](https://code.claude.com/docs/en/hooks#failed-hooks-on-windows-without-git-bash) |
@@ -39,7 +37,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.handler.mcp_tool.statusMessage` | Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for. | PHIO-03 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.handler.prompt.statusMessage` | Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for. | PHIO-03 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.type.agent.SubagentStop` | Lets an agent check the work of a subagent before the subagent ends, and sends the subagent back when the check fails. A plugin with such a hook installs only with `--partial`, and the hook is left out. | PHRN-12 | [2.1.358](https://code.claude.com/docs/en/hooks#agent-based-hooks) |
-| `hook.type.mcp_tool.builtin-mcp` | Calls the tool of an MCP server for a hook also when no MCP companion is installed and Pi's own MCP serves the plugin. Under Pi's built-in MCP the hook does not run. A plugin with such a hook then installs only with `--partial`, and `info` says that the hook does not run. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields) |
 
 ## Works, with a limit (22)
 
@@ -70,13 +67,16 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.type.mcp_tool` | Calls a tool of an MCP server, and reads the text that the tool returns like the output of a command hook. It needs pi-mcp-adapter. The scenarios run with pi-mcp-adapter only. | An answer of more than 50 KB or 2,000 lines is not read. The hook then decides nothing, except that a call is refused on `PreToolUse`. Claude Code reads up to 16 MiB. Reason: PLDG-09<br>On `SessionEnd`, the call works only when Pi loads pi-mcp-adapter after this extension. Reason: PLDG-09<br>When the user sets `approveTools` for a server, pi-mcp-adapter also asks about the call of a hook. Claude Code skips such rules for a hook. Reason: PLDG-09<br>When pi-mcp-adapter starts with no saved list of tools, a call can fail after 30 seconds while another server hangs. Reason: PLDG-07<br>After a failed connection, pi-mcp-adapter refuses each call to that server for 60 seconds. Reason: PLDG-07<br>[A plugin's MCP server denies a Bash call before it runs](../../features/hook/mcp-tool-hooks.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
 | `hook.variable.CLAUDE_PROJECT_DIR` | Stands for the folder in which the session started, in the `command` and the `args` of a hook that has `args`. In a hook with no `args`, the shell reads the variable of the same name. | In a subagent that works in another folder, it is the folder of the subagent. Reason: PLDG-07<br>[An exec-form hook receives its arguments with Claude's path variables filled in](../../features/hook/process.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#reference-scripts-by-path) |
 
-## Deferred (1)
+## Deferred (4)
 
 The maintainer put this off. It does not count as closed.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.behavior.mcp-tool-error-text` | Shows the error text of the MCP server when the tool of a hook fails, so the user can see what went wrong. pi-mcp-adapter does not pass the text on. The user reads a fixed sentence in its place. | D-CPL21-06 | [2.1.358](https://code.claude.com/docs/en/hooks#how-the-tools-result-is-read) |
+| `hook.behavior.mcp-tool-stops-at-the-timeout` | Cancels the call at the MCP server when the time of the hook is over, so the tool does not go on working. The hook ends in time here, and its answer is dropped. The call at the server goes on, because pi-mcp-adapter takes no signal to cancel it. | D-CPL21-06 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.env.CLAUDE_ENV_FILE.CwdChanged` | Gives the file also to a `CwdChanged` hook, so the variables follow the working folder. The event does not run. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged) |
+| `hook.type.mcp_tool.builtin-mcp` | Calls the tool of an MCP server for a hook also when no MCP companion is installed and Pi's own MCP serves the plugin. Under Pi's built-in MCP the hook does not run. A plugin with such a hook then installs only with `--partial`, and `info` says that the hook does not run. | D-CPL21-06 | [2.1.358](https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields) |
 
 ## Not applicable (7)
 

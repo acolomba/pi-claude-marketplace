@@ -669,7 +669,7 @@ Plans:
   3. A server that the user and a plugin both declare connects once (PMCP-03).
   4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
   5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
-  6. MCP tool hooks run under both clients, receive tool error text and cancel the call on timeout (PHEV-14).
+  6. Keep the existing adapter hook path and record the client limitations under D-CPL21-04 and D-CPL21-06 (PHEV-14).
   7. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
 **Plans**: 5
 
