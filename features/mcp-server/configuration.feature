@@ -76,7 +76,7 @@ Feature: MCP server configuration
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers": {"plain": {"command": "pi-features-absent-mcp-server"}, "typed": {"type": "stdio", "command": "pi-features-absent-mcp-server"}, "events": {"type": "sse", "url": "https://example.invalid/sse"}, "stream": {"type": "streamable-http", "url": "https://example.invalid/mcp"}}}
+      {"mcpServers": {"plain": {"command": "pi-features-absent-mcp-server"}, "typed": {"type": "stdio", "command": "pi-features-absent-typed-server"}, "events": {"type": "sse", "url": "https://example.invalid/sse"}, "stream": {"type": "streamable-http", "url": "https://example.invalid/mcp"}}}
       """
     Given the marketplace "fixtures" is added to the user scope
     When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
@@ -106,7 +106,7 @@ Feature: MCP server configuration
             }
           },
           "plugin_demo_typed_": {
-            "command": "pi-features-absent-mcp-server",
+            "command": "pi-features-absent-typed-server",
             "env": {
               "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
               "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
@@ -1027,7 +1027,7 @@ Feature: MCP server configuration
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers": {"own": {"type": "http", "url": "http://127.0.0.1:9/mcp", "request_timeout_ms": 45000}, "both": {"type": "http", "url": "http://127.0.0.1:9/mcp", "timeout": 60000, "request_timeout_ms": 45000}}}
+      {"mcpServers": {"own": {"type": "http", "url": "http://127.0.0.1:9/mcp", "request_timeout_ms": 45000}, "both": {"type": "http", "url": "http://127.0.0.1:9/alt", "timeout": 60000, "request_timeout_ms": 45000}}}
       """
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
@@ -1056,7 +1056,7 @@ Feature: MCP server configuration
             }
           },
           "plugin_demo_both_": {
-            "url": "http://127.0.0.1:9/mcp",
+            "url": "http://127.0.0.1:9/alt",
             "requestTimeoutMs": 60000,
             "directTools": "search",
             "toolPrefix": "mcp",

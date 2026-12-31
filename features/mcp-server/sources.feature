@@ -590,3 +590,24 @@ Feature: MCP server sources
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  @mcp
+  Scenario: A plugin keeps the first server for a repeated URL or stdio launch (PMCP-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers":{"local":{"command":"pi-features-absent-mcp-server"},"web":{"type":"http","url":"http://127.0.0.1:9/mcp"}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with these stub mcp servers:
+      """
+      {"name":"demo","version":"1.0.0","mcpServers":{"copy":{"command":"pi-features-absent-mcp-server"},"alias":{"type":"http","url":"http://127.0.0.1:9/mcp","headers":{"X-Trial":"second"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Then the mcp-adapter.json file of the user scope names these mcp servers:
+      | name               |
+      | plugin_demo_local_ |
+      | plugin_demo_web_   |

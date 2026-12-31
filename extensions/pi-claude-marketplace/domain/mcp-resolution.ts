@@ -22,7 +22,7 @@ import { errorMessage, isErrnoException } from "../shared/errors.ts";
 import { isMcpBundle, MCP_SERVER_MAP_VALIDATOR } from "./components/mcp.ts";
 import { copyManifestBoundary, locateManifestCandidate } from "./manifest-containment.ts";
 import { profileFor } from "./mcp-implementation.ts";
-import { classifyMcpServer } from "./mcp-server-features.ts";
+import { checkClaudeShape, classifyMcpServer } from "./mcp-server-features.ts";
 import { parseUserConfig, type UserConfigSchema } from "./user-config.ts";
 
 import type { DroppedMcpServer, McpUnsupportedFeature } from "./mcp-server-features.ts";
@@ -371,6 +371,30 @@ async function readDeclaredMcp(merge: McpMerge, declared: unknown): Promise<void
   mergeServerMap(merge, declared);
 }
 
+// PMCP-03. Compare declarations before interpolation. Never log this key,
+// which can contain credentials. Blocked declarations keep their diagnostics.
+function repeatedLaunch(seen: Set<string>, entry: MergedServer): boolean {
+  const shape = checkClaudeShape(entry.config);
+  if ((shape.kind !== "stdio" && shape.kind !== "remote") || entry.blockedBy !== undefined) {
+    return false;
+  }
+
+  const key =
+    shape.kind === "remote"
+      ? JSON.stringify(shape.server.url)
+      : JSON.stringify([
+          shape.server.command,
+          shape.server.args ?? [],
+          Object.entries(shape.server.env ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+        ]);
+  if (seen.has(key)) {
+    return true;
+  }
+
+  seen.add(key);
+  return false;
+}
+
 /**
  * Keeps the merged servers pi-mcp-adapter supports in merge order and leaves
  * out each one it blocks whole, because the mcp phase stages that subset
@@ -379,7 +403,7 @@ async function readDeclaredMcp(merge: McpMerge, declared: unknown): Promise<void
  * hook handler (ANAME-07); it and `droppedMcpServers` hold the neutral
  * verdict, the servers every implementation blocks (D-P3-01), and
  * `resolutionFor` gives one implementation's view. Every merged server,
- * blocked or not, is also kept in merge order as declared, for the install
+ * apart from a repeated supported launch, is kept in merge order for the install
  * record (MREC-01, D-CF6-01), and a bundle sets `mcpBundle`, because no
  * merged server stands for it.
  *
@@ -393,8 +417,14 @@ function recordMergedServers(merge: McpMerge): void {
   const dropped: DroppedMcpServer[] = [];
   // `Object.fromEntries` defines own properties and `Object.entries` reads
   // them, so a server named `__proto__` stays a server.
+  const seen = new Set<string>();
   const merged = Object.fromEntries(merge.servers);
-  for (const [server, { config, blockedBy, neutralBlockedBy }] of Object.entries(merged)) {
+  for (const [server, entry] of Object.entries(merged)) {
+    if (repeatedLaunch(seen, entry)) {
+      continue;
+    }
+
+    const { config, blockedBy, neutralBlockedBy } = entry;
     declared.push([server, config]);
     if (blockedBy === undefined) {
       supported.push([server, config]);

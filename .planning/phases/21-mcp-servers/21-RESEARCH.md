@@ -68,3 +68,9 @@ In Pi 1.11.0, dist/core/extensions/types.d.ts exposes executeTool on ExtensionTo
 Additional trials used the same settings file and binary. A URL allow entry with the exact origin and no path matched /mcp. A pattern for the same host without a port did not match the ephemeral port. An explicit wildcard port matched. Uppercase /MCP did not match /mcp. A single star matched. An allow entry with serverName plugin:trial:trial did not admit the plugin server, in line with the documented allow-name grammar.
 
 For stdio, set the command to python3 and the arguments to `${CLAUDE_PLUGIN_ROOT}/helper.py`, one and two. The script recorded each launch and exited without a handshake. With a user serverCommand entry containing the full expanded path and all arguments in order, the allowlist admitted the launch and the denylist prevented it. A command alone or a command with a literal plugin-root placeholder did not match either list. A deny entry missing the last argument did not match. All eight runs exited 0.
+
+## Duplicate servers on 2026-12-31
+
+Ran Claude Code 2.1.358 with an isolated home, a local plugin, a scripted loopback model and no external network. Two HTTP declarations with the same URL and different headers produced just the first server's requests and tools. The second headersHelper never ran. With a personal server at that URL in --mcp-config, only the personal server connected.
+
+For stdio, used python3 with a script that logged its arguments before exiting. Compared three declarations. The first two shared the same arguments and the third had a different last argument. The first pair launched as often as the third alone, including when one declared type stdio and a timeout, or reversed the order of the same two environment keys. Different environment values gave three distinct launches. These observations cover declaration identity, not successful stdio handshakes.

@@ -63,6 +63,8 @@ An install, update, or reinstall fails if the new key is equal to the key of ano
 
 ## Server sources
 
+After merging by name, the extension keeps the first supported declaration of each launch within the plugin (PMCP-03). Remote servers match by URL, even with different headers. Local programs match when their command, arguments and environment agree. The comparison uses the declared strings before variable expansion. A server from another plugin or a user configuration can still connect separately.
+
 A plugin can declare its MCP servers in more than one place. This extension reads them in the order of Claude Code (D-CF6-01):
 
 1. The `.mcp.json` file at the plugin root.

@@ -480,7 +480,7 @@ test("D-CF6-01: keeps Claude Code's object order for integer-like server names a
     "/plugins/alpha/.mcp.json": {
       contents: JSON.stringify({
         b: { type: "ws", url: "wss://mcp.example.com/ws" },
-        "10": { command: "node" },
+        "10": { command: "python" },
       }),
     },
   });
@@ -1691,4 +1691,29 @@ test("keeps the qualified options of a bundle", async () => {
 
   // assert
   assert.deepStrictEqual(resolution.declaredUserConfig, options);
+});
+
+test("the first URL or stdio launch wins after name replacement (PMCP-03)", async () => {
+  const resolution = emptyResolution();
+  const first = { command: "node", args: ["one"], env: { A: "1", B: "2" } };
+  const web = { type: "http", url: "https://example.org" };
+  const distinct = {
+    first,
+    web,
+    differentArgs: { ...first, args: ["two"] },
+    differentEnv: { ...first, env: { A: "2", B: "1" } },
+  };
+  const manifest = {
+    mcpServers: {
+      ...distinct,
+      alias: { ...web, headers: { "X-Test": "second" } },
+      copy: { ...first, env: { B: "2", A: "1" } },
+    },
+  };
+  await resolveStrictMcp(
+    { entry: {}, manifest, pluginRoot: "/plugins/alpha", resolution },
+    mcpFiles({ "/plugins/alpha/.mcp.json": { contents: JSON.stringify({ first: web }) } }),
+  );
+  assert.deepEqual(resolution.mcpServers, distinct);
+  assert.deepEqual(resolution.declaredMcpServers, distinct);
 });
