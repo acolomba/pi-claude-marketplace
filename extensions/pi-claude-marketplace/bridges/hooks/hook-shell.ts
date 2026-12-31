@@ -85,7 +85,7 @@ function powerShell(host: PromptShellHost): string {
   return (
     modern ??
     path.win32.join(
-      host.env.SystemRoot ?? "C:\\Windows",
+      host.env.SystemRoot ?? String.raw`C:\Windows`,
       "System32",
       "WindowsPowerShell",
       "v1.0",
@@ -124,7 +124,8 @@ export function hookShell(
   }
 
   const prefix = host.env.CLAUDE_CODE_SHELL_PREFIX;
-  const wrapped = prefix ? `${prefix} '${command.replaceAll("'", "'\\''")}'` : command;
+  const escapedQuote = String.raw`'\''`;
+  const wrapped = prefix ? `${prefix} '${command.replaceAll("'", escapedQuote)}'` : command;
   const shell =
     typeof handler.shell === "string" && handler.shell !== "bash" ? handler.shell : (bash ?? true);
 
