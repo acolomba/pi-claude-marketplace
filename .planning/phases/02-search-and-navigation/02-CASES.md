@@ -53,7 +53,7 @@ Unless a row says otherwise, Project `tools` offers the plugins. A caret is writ
 | N3 | An empty search field passes the tab keys to the tabs | Right, Left, Tab and Shift+Tab leave an empty field for the next tab. With `li`, Left and Right move the caret and Tab does nothing. Pi only: both ends of the tab strip wrap, because the pin has three more tabs. |
 | N9 | Escape clears the search before it closes the browser | From a field with text, Escape clears it, leaves it and closes. From a committed search with the marker on `lint`, Escape clears it with the marker still on `lint`, then closes. |
 | N14 | A resize keeps the search text and the caret | `lint`, then Left. At 60 by 20 and again at 120 by 40 the field shows `lin\|t` over the same row. |
-| N18 | A question mark on a list starts no search | `a? i1`, one key at a time, is text in a field. Pi only: `?` on a list changes nothing. The pin opens Help. |
+| N18 | A question mark on a list starts no search | `a? i1`, one key at a time, is text in a field. During Phase 2 only the pin opened Help on `?` from a list. Since Phase 8 both open Help and Esc restores the selected plugin. |
 | P8 | A long catalog shows a scrollbar and reaches its last plugin | The catalog has 40 numbered plugins. End reaches `lib-40` with the thumb at the bottom. A search for `lib-40` leaves one row and no scrollbar. |
 
 The comparison of S20-long pastes 400 words, because 80 words fit in a large terminal. Like the pin, Pi puts no mark where the sentence is cut. In Filters a sentence that does not fit below the choices is out of view, on the pin and in Pi, and the hints stay there too.
@@ -413,7 +413,7 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | Selection checkbox and its columns, `Space select`, Partial, Map model and the rows that they take from the text of the install form, `Install` and the Partial note on the page of a partial or a remote plugin | Phase 4. All gone on 2026-12-25, see [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) |
 | `Actions ^A` on Installed, Update now, Reinstall, Update plugins, Reinstall plugins, Keep data, Prune | Phase 5. All gone on 2026-12-27, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md) |
 | `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6. Done on 2026-12-28 (06-01 through 06-06) |
-| `? help` | Phase 8 |
+| `? help` | Closed in Phase 8. See [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) |
 
 Four rules have no end, because each is a decided difference and not a hidden control:
 
