@@ -27,7 +27,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { splitToolList, toolNameOf } from "../../domain/tool-list.ts";
+import { disallowedToolTokens, splitToolList, toolNameOf } from "../../domain/tool-list.ts";
 import { loadAgentsIndex, saveAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { AgentTargetOccupiedError } from "../../shared/errors-bridges.ts";
 import { appendLeakToError, appendLeaks, errorMessage } from "../../shared/errors.ts";
@@ -150,7 +150,9 @@ export async function prepareStagePluginAgents(
   // (RMV-05).
   const conversions = discovered.map((d) => ({
     types: mainAgentTypes(d.raw.tools),
-    mcpDenials: splitToolList(d.raw.disallowedTools).filter((name) => name.startsWith("mcp__")),
+    mcpDenials: disallowedToolTokens(d.raw.disallowedTools).filter((name) =>
+      name.startsWith("mcp__"),
+    ),
     ...convertAgentGrantForms(
       {
         pluginName,

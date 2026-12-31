@@ -265,6 +265,30 @@ for (const { rule, toolName, input, refusal } of [
     refusal: undefined,
   },
   {
+    rule: "mcp__plugin_demo_db__private__write",
+    toolName: "mcp",
+    input: { tool: "write", server: "plugin_demo_db__private_" },
+    refusal: { block: true, reason: "Error: No such tool available: write" },
+  },
+  {
+    rule: "mcp__plugin_demo_db__private__write",
+    toolName: "mcp",
+    input: { tool: "write" },
+    refusal: { block: true, reason: "Error: No such tool available: write" },
+  },
+  {
+    rule: "mcp__plugin_demo_db__private__write",
+    toolName: "mcp",
+    input: { tool: "read", server: "plugin_demo_db__private_" },
+    refusal: undefined,
+  },
+  {
+    rule: "mcp__plugin_demo_db__private__*",
+    toolName: "mcp",
+    input: { tool: "read", server: "plugin_demo_db__private_" },
+    refusal: { block: true, reason: "Error: No such tool available: read" },
+  },
+  {
     rule: "mcp__plugin_demo_srv__files__read",
     toolName: "mcp",
     input: { tool: "files__read" },

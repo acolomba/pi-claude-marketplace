@@ -118,13 +118,13 @@ async function exists(filePath: string): Promise<boolean> {
 }
 
 describe("prepareStagePluginAgents", () => {
-  for (const { tools, types } of [
+  for (const { tools, types, cancel = false } of [
     {
       tools: "Read, Agent(reviewer, helper), Task(worker)",
       types: ["reviewer", "helper", "worker"],
     },
     { tools: "Agent(reviewer), Agent", types: null },
-    { tools: "Read", types: undefined },
+    { tools: "Read", types: undefined, cancel: true },
   ]) {
     test(`records the main agent's child types for ${tools}`, async (t) => {
       // arrange
@@ -134,7 +134,7 @@ describe("prepareStagePluginAgents", () => {
       );
       await writeFile(
         path.join(agentsSourceDir, "helper.md"),
-        `---\nname: helper\ndescription: Helps.\ntools: ${tools}\ndisallowedTools: mcp__plugin_tools_db__write\n---\nHelp.\n`,
+        `---\nname: helper\ndescription: Helps.\ntools: ${tools}\ndisallowedTools: mcp__plugin_tools_db__write${cancel ? ", *" : ""}\n---\nHelp.\n`,
       );
       const ops = createRemovalOps();
 
@@ -155,7 +155,10 @@ describe("prepareStagePluginAgents", () => {
       const { agents } = await loadAgentsIndex(locations);
 
       // assert
-      assert.deepStrictEqual(agents[0]?.mcpDenials, ["mcp__plugin_tools_db__write"]);
+      assert.deepStrictEqual(
+        agents[0]?.mcpDenials,
+        cancel ? undefined : ["mcp__plugin_tools_db__write"],
+      );
       assert.deepStrictEqual(
         agents.map((row) => row.agentTypes),
         [types],

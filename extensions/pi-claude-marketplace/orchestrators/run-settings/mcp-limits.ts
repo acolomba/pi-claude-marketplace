@@ -283,6 +283,32 @@ function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boo
     : !endsInLimitedTool(tool, key, limit.tool);
 }
 
+// A disk-backed server has no entry in memoryServers. Its key and a tool
+// can both contain __, so a proxy must pass every possible split of the rule.
+function proxyPassesRule(limit: McpLimit, scope: ProxyScope, tool: string): boolean {
+  if (!proxyPassesLimit(limit, scope, tool)) {
+    return false;
+  }
+
+  const name = limit.rule.slice(MCP_TOOL_PREFIX.length);
+  let split = name.indexOf(SEGMENT_SEPARATOR, limit.server.length + 1);
+  while (split >= 0) {
+    const suffix = name.slice(split + SEGMENT_SEPARATOR.length);
+    const candidate = {
+      ...limit,
+      server: name.slice(0, split),
+      tool: suffix === "*" ? undefined : suffix,
+    };
+    if (!proxyPassesLimit(candidate, scope, tool)) {
+      return false;
+    }
+
+    split = name.indexOf(SEGMENT_SEPARATOR, split + 1);
+  }
+
+  return true;
+}
+
 // A call through pi-mcp-adapter's proxy, named by its `input.tool`.
 function proxyRefusal(
   limits: readonly McpLimit[],
@@ -293,7 +319,7 @@ function proxyRefusal(
     return refuse(call.shown);
   }
 
-  return limits.every((limit) => proxyPassesLimit(limit, call.scope, call.tool))
+  return limits.every((limit) => proxyPassesRule(limit, call.scope, call.tool))
     ? undefined
     : refuse(call.tool);
 }
