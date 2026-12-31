@@ -665,10 +665,10 @@ Plans:
 **Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
 **Success Criteria** (what must be TRUE):
   1. A server with `headersHelper` connects under pi-mcp-adapter and under Pi's built-in MCP, and `docs/mcp-compatibility.md` names the difference (PMCP-01).
-  2. A plugin with a command with a leading `~`, a bundle in the plugin or at an address, or a server that still names `oauth.xaa` installs, and its tools answer (PMCP-02).
+  2. Run packaged and HTTPS bundles, accept --config for both and tolerate oauth.xaa. Preserve the leading tilde refusal under D-CPL21-11 and D-CPL21-12 (PMCP-02).
   3. A server that the user and a plugin both declare connects once (PMCP-03).
-  4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
-  5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
+  4. Use native resource tools and document the missing mentions and skills under D-CPL21-10 (PMCP-04).
+  5. Document native timeout, environment and tool controls under D-CPL21-08 and D-CPL21-11 (PMCP-05, PMCP-06).
   6. Keep the existing adapter hook path and record the client limitations under D-CPL21-04 and D-CPL21-06 (PHEV-14).
   7. Document the native server controls and the deliberate omission of Claude Code server lists under D-CPL21-07 (PMCP-13, PMCP-14).
 **Plans**: 5

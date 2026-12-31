@@ -100,15 +100,15 @@
       "limits": [
         {
           "text": "With pi-mcp-adapter, the model hears of the failure only when it connects the server or calls one of its tools, and not before.",
-          "requirement": "PMCP-11"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "With Pi's built-in MCP, the user is told that the server failed, and the model is not. Only a code mode script that calls one of its tools gets the reason.",
-          "requirement": "PMCP-11"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "With pi-mcp-adapter, a server that failed or needs a sign-in when its tools were first read is not started in later sessions, unless the cause was a temporary HTTP outage. It starts again when the model uses it or its definition changes.",
-          "requirement": "PMCP-11"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "With Pi's built-in MCP, `/claude:plugin info` shows `not connected` for a server that failed, one that still connects, and one that needs a sign-in.",
@@ -140,11 +140,11 @@
     {
       "id": "mcp.behavior.leading-tilde",
       "capability": "Passes a `command` or an argument that starts with `~` to the program as it is written.",
-      "state": "open",
-      "requirement": "PMCP-02",
+      "state": "declined",
       "note": "The server is left out today, and the plugin is partially available, because pi-mcp-adapter and Pi's built-in MCP would put the home folder in its place. When the `~` comes from the value of a variable, pi-mcp-adapter puts the home folder in its place, and Pi's built-in MCP does not run the server.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#mcp-servers"
+      "source": "https://code.claude.com/docs/en/plugins/components#mcp-servers",
+      "decision": "D-CPL21-11"
     },
     {
       "id": "mcp.behavior.long-call-goes-to-the-background",
@@ -218,11 +218,11 @@
     {
       "id": "mcp.behavior.missing-scope",
       "capability": "Says which permission is missing when a remote server refuses a call because the sign-in lacks a scope.",
-      "state": "open",
-      "requirement": "PMCP-11",
+      "state": "declined",
       "note": "Both MCP programs hold code that asks for the missing scope at a new sign-in, and it was read and not tried. Neither was found to name the scope to the user.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#add-a-scope-the-server-asks-for"
+      "source": "https://code.claude.com/docs/en/mcp#add-a-scope-the-server-asks-for",
+      "decision": "D-CPL21-11"
     },
     {
       "id": "mcp.behavior.path-without-a-dot",
@@ -270,20 +270,20 @@
     {
       "id": "mcp.behavior.prompts-as-commands",
       "capability": "Offers each prompt of a server as a command, `/mcp__plugin_<plugin>_<server>__<prompt>`, which sends the text of the prompt to Claude.",
-      "state": "open",
-      "requirement": "PMCP-12",
+      "state": "declined",
       "note": "With pi-mcp-adapter, a prompt runs under a longer name, `/mcp__mcp__plugin_<plugin>_<server>___<prompt>`, and no scenario shows it. Pi's built-in MCP offers no prompts.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#use-mcp-prompts-as-commands"
+      "source": "https://code.claude.com/docs/en/mcp#use-mcp-prompts-as-commands",
+      "decision": "D-CPL21-10"
     },
     {
       "id": "mcp.behavior.resource-in-a-prompt",
       "capability": "Adds a resource of a server to a prompt that names it as `@<server>:<uri>`, and offers the names while the user types.",
-      "state": "open",
-      "requirement": "PMCP-04",
+      "state": "declined",
       "note": "The model can already read the resource with a tool.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#reference-mcp-resources"
+      "source": "https://code.claude.com/docs/en/mcp#reference-mcp-resources",
+      "decision": "D-CPL21-10"
     },
     {
       "id": "mcp.behavior.resources-as-tools",
@@ -310,11 +310,18 @@
     {
       "id": "mcp.behavior.same-server-twice",
       "capability": "Connects a server once when a plugin and another source give the same URL or the same command.",
-      "state": "open",
-      "requirement": "PMCP-03",
-      "note": "Today each of them runs.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence"
+      "source": "https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: A plugin keeps the first server for a repeated URL or stdio launch (PMCP-03)"
+      ],
+      "limits": [
+        {
+          "text": "Only matching declarations within one plugin are combined, before variable expansion. Another plugin or a user configuration can still start the same server.",
+          "requirement": "PMCP-03"
+        }
+      ]
     },
     {
       "id": "mcp.behavior.sampling",
@@ -355,19 +362,20 @@
     {
       "id": "mcp.behavior.skills-of-a-server",
       "capability": "Offers the skills of a plugin server as `plugin_<plugin>_<server>:<skill>`, beside the skills that the plugin holds itself.",
-      "state": "open",
-      "requirement": "PMCP-04",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers"
+      "source": "https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers",
+      "decision": "D-CPL21-10",
+      "note": "The extension does not install skills from an MCP server."
     },
     {
       "id": "mcp.behavior.tasks",
       "capability": "Lets a server take a long call as a task: the call returns at once, Claude goes on, and the result comes when the task ends.",
-      "state": "open",
-      "requirement": "PMCP-12",
+      "state": "declined",
       "note": "pi-mcp-adapter can do this, but only for a server whose entry names a newer protocol version, and the extension writes none. A `protocolVersion` that the user adds to the entry survives an update. Pi's built-in MCP has no tasks.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server"
+      "source": "https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server",
+      "decision": "D-CPL21-10"
     },
     {
       "id": "mcp.behavior.tool-names",
@@ -507,7 +515,7 @@
       "limits": [
         {
           "text": "With pi-mcp-adapter, a header whose variable is not set arrives empty. Claude Code keeps the text `${VAR}`.",
-          "requirement": "PMCP-11"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "With pi-mcp-adapter, a server gets no sign-in with OAuth when a header is empty, names a variable without a value, or has text such as `_eu` directly after a variable, as in `${TEAM}_eu`.",
@@ -652,7 +660,7 @@
       "limits": [
         {
           "text": "Progress that the server reports starts the time again, so the field limits the silence between two messages and not the whole call.",
-          "requirement": "PMCP-05"
+          "decision": "D-CPL21-11"
         }
       ],
       "note": "No scenario shows a server that reports progress. The limit is read in the code of both MCP programs.",

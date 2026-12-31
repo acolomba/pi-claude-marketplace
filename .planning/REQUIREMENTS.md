@@ -160,17 +160,17 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ### MCP servers (PMCP)
 
 - [x] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
-- [ ] **PMCP-02**: D-CPL21-04 defers `ws` to the MCP clients. Support a leading `~`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. A path without `./` is refused, as in Claude Code. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
-- [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
-- [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
-- [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25, P-18.
+- [x] **PMCP-02**: Support local and HTTPS bundles, their options and legacy oauth.xaa. Reject bare paths. Defer WebSockets, keep the literal tilde refusal and accept --config for both bundle forms (D-CPL21-04, D-CPL21-11, D-CPL21-12). Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
+- [ ] **PMCP-03**: Keep the first matching launch within a plugin. Cross-source deduplication remains open for plugins and user configurations. Rows: P-30.
+- [x] **PMCP-04**: Use native resource tools. Omit resource mentions and server skills (D-CPL21-10). Rows: P-39, P-41.
+- [x] **PMCP-05**: Keep native timeouts and process environment rules (D-CPL21-11). Rows: N-18, N-19, N-20, N-25, P-18.
 - [x] **PMCP-06**: Keep native tool controls and the warnings for unenforced plugin rules (D-CPL21-08, ANAME-07). **[closed by decision]** Rows: P-21, P-22, P-49.
 - [x] **PMCP-07**: Use native call scheduling and retry rules. (D-CPL21-09) **[closed by decision]** Rows: P-35, P-54, N-24.
 - [x] **PMCP-08**: Leave schema validation and conversion to the client. (D-CPL21-09) **[closed by decision]** Rows: P-51, P-52.
 - [x] **PMCP-09**: Keep native output limits, file handling and image delivery. (D-CPL21-09) **[closed by decision]** Rows: P-46, P-47, P-50, N-21.
 - [x] **PMCP-10**: Keep native tool discovery and server-wide loading settings. (D-CPL21-09) **[closed by decision]** Rows: P-48, N-22.
-- [ ] **PMCP-11**: A server that fails is named to the model with its reason and tried again in the next session, a missing permission is asked for at the next sign-in, and an unset variable in a header stays as text. Rows: P-11, P-58, P-59.
-- [ ] **PMCP-12**: The prompts of a server run under the names of Claude Code, and a job that a server runs as an MCP task returns at once and gives its result later. Rows: P-36, P-40.
+- [x] **PMCP-11**: Keep native failure reports, sign-in, retry and header expansion (D-CPL21-11). Rows: P-11, P-58, P-59.
+- [x] **PMCP-12**: Keep native prompts and task negotiation (D-CPL21-10). Rows: P-36, P-40.
 - [x] **PMCP-13**: Use each MCP client's native disable switch. The adapter persists a project choice and built-in MCP keeps it for the session (D-CPL21-07). Rows: G-30.
 - [x] **PMCP-14**: Deliberately ignore Claude Code's user `allowedMcpServers` and `deniedMcpServers` lists (D-CPL21-07, supersedes this part of D-CPL-09). Administrator lists remain declined (D-CPL-05). Rows: `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`.
 
@@ -308,18 +308,18 @@ The roadmap fills this table.
 | PCMD-05 | Phase 20 | Pending |
 | PCMD-06 | Phase 20 | Pending |
 | PCMD-07 | Phase 20 | Pending |
-| PMCP-01 | Phase 21 | Pending |
-| PMCP-02 | Phase 21 | Pending |
-| PMCP-03 | Phase 21 | Pending |
-| PMCP-04 | Phase 21 | Pending |
-| PMCP-05 | Phase 21 | Pending |
+| PMCP-01 | Phase 21 | Implemented with D-CPL21-05 |
+| PMCP-02 | Phase 21 | Implemented with limits |
+| PMCP-03 | Phase 21 | Partial, cross-source work open |
+| PMCP-04 | Phase 21 | Native controls D-CPL21-10 |
+| PMCP-05 | Phase 21 | Native controls D-CPL21-11 |
 | PMCP-06 | Phase 21 | Declined by D-CPL21-08 |
-| PMCP-07 | Phase 21 | Pending |
-| PMCP-08 | Phase 21 | Pending |
-| PMCP-09 | Phase 21 | Pending |
-| PMCP-10 | Phase 21 | Pending |
-| PMCP-11 | Phase 21 | Pending |
-| PMCP-12 | Phase 21 | Pending |
+| PMCP-07 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-08 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-09 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-10 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-11 | Phase 21 | Native controls D-CPL21-11 |
+| PMCP-12 | Phase 21 | Native controls D-CPL21-10 |
 | PMCP-13 | Phase 21 | Native controls with limits |
 | PMCP-14 | Phase 21 | Declined by D-CPL21-07 |
 | PWFL-01 | Phase 22 | Pending |

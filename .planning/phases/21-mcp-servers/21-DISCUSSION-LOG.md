@@ -9,3 +9,5 @@ D-CPL21-06 keeps the adapter hook path. The maintainer deferred the remaining MC
 The maintainer initially chose Pi user settings.json for the server lists, then reviewed the adapter controls and chose to use only native server controls (D-CPL21-07). The extension ignores the Claude lists. A user who relies on a Claude denial must also disable the server in Pi.
 
 After reviewing individual tool controls the maintainer chose native enforcement and the existing warnings (D-CPL21-08). This supersedes D-CPL21-02. The adapter accepts patterns and can remember approvals for a session. The plugin cannot change the user's filters or approval settings.
+
+The maintainer chose native calls and results (D-CPL21-09), native protocol features (D-CPL21-10) and native launch and connection limits (D-CPL21-11). Install-time --config works with either bundle form (D-CPL21-12). Keep cross-source deduplication open. The resolver now keeps the first matching launch within a plugin.

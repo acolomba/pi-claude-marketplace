@@ -92,7 +92,7 @@ An MCP bundle is a ZIP file with a `manifest.json` at its root. A plugin can nam
 
 Install, update, reinstall and apply can download bundles while preparing the plugin (D-CPL21-01). The extension checks each redirect and applies the plugin archive limits to extraction. Ordinary startup and read-only commands do not download bundles. The server takes its name from the bundle manifest and its command from `server.mcp_config`. The extension expands `${__dirname}` to the extracted folder. A broken bundle leaves the plugin partially available.
 
-Use `--config stub.token=value` on install or `/claude:plugin configure demo@fixtures stub.token=value` for a server named `stub` that declares `token` in its bundle's `user_config`. You can use a bare key when only one bundle declares it and the plugin has no option by that name. A required setting needs a saved value even when the bundle supplies a default or no launch field references it. Sensitive settings use the plugin's secrets file. See [Servers that use a secret](#servers-that-use-a-secret).
+Pi accepts install-time `--config` for both bundled and downloaded servers (D-CPL21-12). [Claude Code](https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server) limits it to bundles packaged with the plugin. Use `--config stub.token=value` on install or `/claude:plugin configure demo@fixtures stub.token=value` for a server named `stub` that declares `token` in its bundle's `user_config`. You can use a bare key when only one bundle declares it and the plugin has no option by that name. A required setting needs a saved value even when the bundle supplies a default or no launch field references it. Sensitive settings use the plugin's secrets file. See [Servers that use a secret](#servers-that-use-a-secret).
 
 Claude Code and both MCP implementations here ignore the obsolete `oauth.xaa` field. Other OAuth settings still apply.
 
@@ -163,6 +163,10 @@ A name with unsupported characters can still be refused, as described under [Nam
 
 ## Connection lifecycle
 
+**A server can inherit secrets from your shell.** The extension ignores `CLAUDE_CODE_MCP_ALLOWLIST_ENV`. To limit inheritance with the adapter, set `inheritEnv: false` in the server entry. Explicitly configured environment values can still reference shell variables. Built-in MCP has no matching switch.
+
+The clients control sign-in, reports of missing permissions and retries after a failure (D-CPL21-11). The adapter can skip a failed server in later sessions. Built-in MCP reports connection failures to the user. A missing header variable expands to empty text with the adapter and stays literal with built-in MCP. Both restart timeouts on progress. Pi ignores `MCP_TIMEOUT`, `MCP_TOOL_TIMEOUT` and `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT`. The extension still refuses leading home paths that the clients would expand.
+
 Claude Code connects to the MCP servers of plugins in the background when a session starts. It keeps the connections for the whole session.
 
 Under pi-mcp-adapter, this extension writes `lifecycle: "lazy-keep-alive"` on the entry of a stdio plugin server, a server whose `type` is absent or `"stdio"` (D-PG9-01, which amends ANAME-05). It writes no `lifecycle` on the entry of a remote server, so pi-mcp-adapter uses its default, `lazy` (D-PG9-02). `features/mcp-server/configuration.feature` checks both entries.
@@ -182,6 +186,10 @@ A server without an entry gets the same defaults and your own values, but each l
 Pi's built-in MCP has no lazy mode for plugin servers. It connects every registered server when the session starts and keeps the connection, as Claude Code does. See [When the servers register](#when-the-servers-register).
 
 ## Features beyond tools
+
+Use a resource tool to read a server resource. Pi does not attach it from an `@server:uri` mention or install server skills. The adapter uses its own prompt names. Built-in MCP has no prompt commands. These differences are deliberate (D-CPL21-10).
+
+For a server with task support, you can set `protocolVersion` to `"auto"` in its adapter entry. The adapter negotiates tasks on a 2026-07-28 connection when the server advertises them. This can start another process for stdio negotiation, so the extension leaves the legacy default in place. Built-in MCP has no equivalent. See the adapter's `docs/servers.md`.
 
 An MCP server can offer more than tools, and a client can offer a server more than tool calls. The table says what a plugin server gets for each of these features under each implementation, and what Claude Code gives it. A cell is measured only when a cucumber scenario of this repository backs it. Every other cell says unmeasured and names the source that it was read from. The Claude Code cells come from the [MCP reference](https://code.claude.com/docs/en/mcp) and from a grep of the Claude Code binary.
 

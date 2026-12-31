@@ -434,7 +434,7 @@
       "limits": [
         {
           "text": "A server whose command or argument would start with `~` because of an option is left out, and the install says so.",
-          "requirement": "PMCP-02"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "An option inside the default of a variable, as in `${NAME:-${user_config.<key>}}`, is not replaced.",
@@ -470,7 +470,7 @@
       "limits": [
         {
           "text": "Install accepts --config for a downloaded bundle as well as for a local one. Claude Code limits this flag to local bundles.",
-          "requirement": "PMCP-02"
+          "decision": "D-CPL21-12"
         }
       ]
     },

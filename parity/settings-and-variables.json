@@ -196,10 +196,11 @@
     {
       "id": "env.var.CLAUDE_CODE_MCP_ALLOWLIST_ENV",
       "capability": "Starts an MCP server that is a program with only a few safe variables and its own `env`, and not with all variables of the shell.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
@@ -231,10 +232,11 @@
     {
       "id": "env.var.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
       "capability": "Sets after how many milliseconds without an answer or a sign of progress a call of an MCP tool ends with an error.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_CACHE_DIR",
@@ -576,18 +578,20 @@
     {
       "id": "env.var.MCP_TIMEOUT",
       "capability": "Sets how many milliseconds an MCP server may take to start. Without it, the limit is 30 seconds.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.MCP_TOOL_TIMEOUT",
       "capability": "Sets how many milliseconds a call of an MCP tool may take. Without it, the limit is about 28 hours.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET",
