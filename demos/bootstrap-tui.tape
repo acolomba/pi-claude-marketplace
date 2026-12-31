@@ -58,18 +58,6 @@ Wait+Screen@120s /Reloaded keybindings/
 Show
 Sleep 1800ms
 
-Type "/claude:plugin"
-Sleep 800ms
-Enter
-Wait+Screen@60s /Search plugins/
-Sleep 1200ms
-Right
-Wait+Screen@15s /feature-dev \(installed\)/
-Sleep 2800ms
-Escape
-Wait+Screen@15s /faux-1/
-Sleep 700ms
-
 Type "/fea"
 Wait+Screen@10s /→ feature-dev:feature-dev/
 Sleep 700ms
