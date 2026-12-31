@@ -283,11 +283,12 @@
     {
       "id": "hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY",
       "capability": "Starts the PowerShell of a hook by the rules for scripts that the computer has, when it is set to `1`. Without it, Claude Code starts PowerShell with `-ExecutionPolicy Bypass`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: deferred. The hook launcher leaves the execution policy of PowerShell in place, whatever the variable says.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars#variables"
+      "source": "https://code.claude.com/docs/en/env-vars#variables",
+      "scenarios": [
+        "features/hook/shells.feature :: A hook that selects powershell runs pwsh on a Unix host"
+      ]
     },
     {
       "id": "hook.env.CLAUDE_CODE_PROPAGATE_TRACEPARENT",

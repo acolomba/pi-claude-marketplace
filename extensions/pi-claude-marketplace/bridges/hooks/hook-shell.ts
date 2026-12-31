@@ -5,6 +5,7 @@ import {
   windowsGitBash,
   type PromptShellHost,
 } from "../../platform/prompt-shell.ts";
+import { upstreamFlagIsTrue } from "../../shared/upstream-flag.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { HookHandlerEntry } from "../../domain/components/hooks.ts";
@@ -59,6 +60,17 @@ function powerShellCommand(command: string, guard: boolean, implicit: boolean): 
   return implicit ? checked + requireProgram(script.length) : checked;
 }
 
+function powerShellArgs(env: NodeJS.ProcessEnv, script: string): string[] {
+  const respectPolicy = upstreamFlagIsTrue("CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY", env);
+  return [
+    "-NoProfile",
+    "-NonInteractive",
+    ...(respectPolicy ? [] : ["-ExecutionPolicy", "Bypass"]),
+    "-Command",
+    script,
+  ];
+}
+
 function powerShell(host: PromptShellHost): string {
   if (host.platform !== "win32") {
     return "pwsh";
@@ -96,12 +108,10 @@ export function hookShell(
   if (handler.shell === "powershell" || (missing && handler.shell === undefined)) {
     return {
       command: powerShell(host),
-      args: [
-        "-NoProfile",
-        "-NonInteractive",
-        "-Command",
+      args: powerShellArgs(
+        host.env,
         powerShellCommand(command, blockWithoutBash, handler.shell === undefined),
-      ],
+      ),
       shell: false,
       blockWithoutBash,
     };

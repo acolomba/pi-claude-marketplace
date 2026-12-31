@@ -6,7 +6,7 @@ Each row is a type of hook, a field of one type, or a variable that a hook gets.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (21)
+## Open (20)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -20,7 +20,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.env.CLAUDE_CODE_BASH_EDIT_DIFF` | Sets whether a `PostToolUse` hook gets the list of the files that changed while a Bash command ran: always with `1`, never with `0`. Proposed: deferred. The list itself does not reach a hook here yet (`hook.input.PostToolUse.tool_response.bashEditDiff`). | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME` | Skips a tool call that a hook has put off, when the session is resumed with `-p` and the variable is `1`. Proposed: deferred. A hook cannot put off a tool call here yet (`hook.output.PreToolUse.permissionDecision.defer`). | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL` | Drops a tool call that a hook has put off, when its tool is gone at the time the session is resumed with `-p`. Without it, the call stays, and a new prompt does not reach Claude. Proposed: deferred. A hook cannot put off a tool call here yet (`hook.output.PreToolUse.permissionDecision.defer`). | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
-| `hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY` | Starts the PowerShell of a hook by the rules for scripts that the computer has, when it is set to `1`. Without it, Claude Code starts PowerShell with `-ExecutionPolicy Bypass`. Proposed: deferred. The hook launcher leaves the execution policy of PowerShell in place, whatever the variable says. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_SESSION_ATTENDED` | Is a name in the program of Claude Code for which the documentation gives no meaning and no value. Proposed: declined. With no known meaning there is no right value to set. A value that Pi inherited reaches the hook as it is. | PLDG-09 | 2.1.358 (`binary:CLAUDE_CODE_SESSION_ATTENDED`) |
 | `hook.env.CLAUDE_ENV_FILE.Bash` | Runs the lines of the file before each Bash command of the session, so a hook can set a variable or the `PATH` for all of them. | PENF-01 | [2.1.358](https://code.claude.com/docs/en/hooks#persist-environment-variables) |
 | `hook.env.CLAUDE_ENV_FILE.FileChanged` | Gives the file also to a `FileChanged` hook, so the variables follow a changed file, such as `.envrc`. The event itself has its own row, in the area of the hook events. | PENF-01 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged) |
@@ -83,7 +82,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `hook.env.CLAUDE_CODE_PROPAGATE_TRACEPARENT` | Hands the trace of a request on to the commands of hooks, in `TRACEPARENT`, and to remote MCP servers, when the requests to the model go through a proxy of the user. | Pi has no trace of its requests that a hook could get.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_REMOTE` | Is `true` in a session that runs in the cloud of Claude Code, so a hook can act in another way there. | Pi has no such cloud sessions, and a hook reads a missing variable as a local session, which is right.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 
-## Works (56)
+## Works (57)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -98,6 +97,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.env.AI_AGENT` | Names the agent that started the command, so that a tool such as `gh` can say for whom it works. The value here is `pi`, because Pi sets it for itself. Claude Code sets a value that names Claude Code. | [A hook command finds the name of the agent that runs it in AI\_AGENT](../../features/hook/process.feature) | [2.1.358](https://code.claude.com/docs/en/changelog) |
 | `hook.env.CLAUDECODE` | Is `1` in each command that the session starts, so a script knows that it does not run in a plain terminal. | [An exec-form hook receives its arguments with Claude's path variables filled in](../../features/hook/process.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_CHILD_SESSION` | Is `1` in the environment of each hook command, so a script knows that a session started it. The commands of tools do not get it yet. That has its own row. | [An exec-form hook receives its arguments with Claude's path variables filled in](../../features/hook/process.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
+| `hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY` | Starts the PowerShell of a hook by the rules for scripts that the computer has, when it is set to `1`. Without it, Claude Code starts PowerShell with `-ExecutionPolicy Bypass`. | [A hook that selects powershell runs pwsh on a Unix host](../../features/hook/shells.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` | Lets the user give the `SessionEnd` hooks more or less time than the usual 1.5 seconds. | [A SessionEnd hook gets the extra time the user sets](../../features/hook/session-end.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_SESSION_ID` | Tells the hook the id of the session, the same as `session_id` in its input. | [An exec-form hook receives its arguments with Claude's path variables filled in](../../features/hook/process.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |
 | `hook.env.CLAUDE_CODE_SHELL_PREFIX` | Puts a command of the user before each shell command of a hook, for example to write a log of what ran. The prefix receives one argument with the whole shell command. PowerShell and commands with an `args` list run directly. | [The shell prefix receives the whole command as one argument](../../features/hook/shells.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars#variables) |

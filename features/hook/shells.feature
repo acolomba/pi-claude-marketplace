@@ -67,10 +67,12 @@ Feature: Hook shells
       | 1    | user | say done                                                     |
       | 1    | user | UserPromptSubmit hook additional context: [] [] [https://packages.invalid/simple] [retained] |
 
-  Scenario: A hook that selects powershell runs pwsh on a Unix host
+  Scenario Outline: A hook that selects powershell runs pwsh on a Unix host
     Given pi runs with a scripted model that reasons and inherits these variables:
       | name | value |
       | CLAUDE_CODE_SHELL_PREFIX | exit 1 |
+      | PATH | {home}/marketplaces/fixtures/plugins/demo/bin:/usr/bin:/bin |
+      | CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY | <respect> |
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -78,8 +80,7 @@ Feature: Hook shells
     Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
       """
       #!/bin/sh
-      while [ "$1" != "-Command" ]; do shift; done
-      printf "pwsh: %s" "$2" | head -n 1
+      printf "pwsh: %s" "$*" | head -n 1
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
@@ -101,7 +102,12 @@ Feature: Hook shells
     Then the model receives these calls:
       | call | role | text                                                         |
       | 1    | user | say done                                                     |
-      | 1    | user | UserPromptSubmit hook additional context: pwsh: Write-Output ${env:CLAUDE_PROJECT_DIR} |
+      | 1    | user | UserPromptSubmit hook additional context: pwsh: -NoProfile -NonInteractive <flags> Write-Output ${env:CLAUDE_PROJECT_DIR} |
+
+    Examples:
+      | respect | flags                            |
+      | 0       | -ExecutionPolicy Bypass -Command |
+      | 1       | -Command                         |
 
   Scenario: A hook with no shell on Windows with Git Bash runs bash
     Given pi runs on windows with git bash for hook commands

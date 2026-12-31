@@ -13,12 +13,8 @@ import {
 const GIT_BASH = String.raw`C:\Program Files\Git\bin\bash.exe`;
 const POWERSHELL = String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`;
 const GUARD = "\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 }; exit 1 }";
-const ARGS = [
-  "-NoProfile",
-  "-NonInteractive",
-  "-Command",
-  "check\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }",
-];
+const DEFAULT_FLAGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"];
+const ARGS = [...DEFAULT_FLAGS, "check\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }"];
 
 function windows(files: string[], env: NodeJS.ProcessEnv = {}): PromptShellHost {
   return {
@@ -80,8 +76,8 @@ test("uses PowerShell 7 on the absolute search path when Git Bash is absent", ()
   assert.strictEqual(plan.command, program);
   assert.strictEqual(plan.shell, false);
   assert.strictEqual(plan.blockWithoutBash, true);
-  assert.deepStrictEqual(plan.args.slice(0, 3), ["-NoProfile", "-NonInteractive", "-Command"]);
-  const script = plan.args[3] ?? "";
+  assert.deepStrictEqual(plan.args.slice(0, -1), DEFAULT_FLAGS);
+  const script = plan.args.at(-1) ?? "";
   assert.ok(script.startsWith("check" + GUARD));
   assert.match(script, /StartOffset -ge 5/);
   assert.match(script, /CommandExpressionAst/);
@@ -95,7 +91,7 @@ for (const { event, handler, block, args } of [
     event: "PreToolUse",
     handler: { shell: "powershell" },
     block: true,
-    args: ["-NoProfile", "-NonInteractive", "-Command", "check" + GUARD],
+    args: [...DEFAULT_FLAGS, "check" + GUARD],
   },
   { event: "PreToolUse", handler: { onFailure: "continue" }, block: false, args: ARGS },
   { event: "UserPromptSubmit", handler: {}, block: false, args: ARGS },
@@ -117,6 +113,24 @@ for (const { event, handler, block, args } of [
   });
 }
 
+for (const value of ["1", "true", "YES", "on"]) {
+  test(`leaves Windows PowerShell policy in force when the user sets ${value}`, () => {
+    // arrange
+    const host = windows([], { CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY: value });
+
+    // act
+    const plan = hookShell("check", { type: "command" }, "UserPromptSubmit", host);
+
+    // assert
+    assert.deepStrictEqual(plan.args, [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      "check\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }",
+    ]);
+  });
+}
+
 test("rewrites only braced path variables before PowerShell reads the hook", () => {
   // arrange
   const host = windows([]);
@@ -128,9 +142,7 @@ test("rewrites only braced path variables before PowerShell reads the hook", () 
 
   // assert
   assert.deepStrictEqual(plan.args, [
-    "-NoProfile",
-    "-NonInteractive",
-    "-Command",
+    ...DEFAULT_FLAGS,
     '& "${env:CLAUDE_PLUGIN_ROOT}/guard.ps1" ${env:CLAUDE_PLUGIN_DATA} ${env:CLAUDE_PROJECT_DIR} $CLAUDE_PROJECT_DIR ${CLAUDE_SESSION_ID}' +
       GUARD,
   ]);
