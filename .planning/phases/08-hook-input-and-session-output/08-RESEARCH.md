@@ -1,0 +1,3 @@
+# Hook trials
+
+Linux, Node v26.15.1, 2026-12-31. Ran node --import "$PWD/scripts/isolated-pi-home.mjs" tmp/08-draw.ts with a copy of startTuiFixture loading a session_start extension. A setWidget factory requested a redraw, wrote an OSC 2 title and BEL together through tui.terminal.write and returned an empty component. Removing the widget and setting a status rendered the new text. Exit 0, exactly one contiguous sequence. Pi interactive-mode.js setExtensionWidget calls the factory synchronously. The working indicator is absent during some hooks, so use independent setStatus keys to handle overlap and idle periods.
