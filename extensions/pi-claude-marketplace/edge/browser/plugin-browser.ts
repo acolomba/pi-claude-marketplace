@@ -456,7 +456,7 @@ export interface PluginBrowserOptions {
   readonly reviewReset: (args: string) => Promise<ResetReview | string>;
   readonly confirmReset: (args: string, review: ResetReview) => Promise<ScopedResult>;
   readonly reviewImport: (scopes: readonly Scope[]) => Promise<readonly Scope[] | undefined>;
-  readonly importSettings: (scope: ScopeChoice) => Promise<ScopedResult>;
+  readonly importSettings: (scope: ScopeChoice, retry: boolean) => Promise<ScopedResult>;
   readonly readPending: () => Promise<readonly PendingScope[]>;
   readonly applyPending: (
     scopes: ReadonlyMap<Scope, PendingReview>,
@@ -3611,7 +3611,7 @@ export class PluginBrowser {
       }
     } else if (retry) {
       this.back();
-      this.runScoped(scopes.length === 1 ? at(scopes, 0) : "all");
+      this.runScoped(scopes.length === 1 ? at(scopes, 0) : "all", true);
     } else {
       this.retryScopes = scopes;
     }
@@ -3710,7 +3710,7 @@ export class PluginBrowser {
   }
 
   /** All three commands can change several lists before a later scope fails. */
-  private runScoped(request: ReadonlyMap<Scope, PendingReview> | ScopeChoice): void {
+  private runScoped(request: ReadonlyMap<Scope, PendingReview> | ScopeChoice, retry = false): void {
     if (this.refuses()) {
       return;
     }
@@ -3737,7 +3737,9 @@ export class PluginBrowser {
       target: importing ? "from Claude Code" : "pending changes",
       success,
       run: () =>
-        importing ? this.options.importSettings(request) : this.options.applyPending(request, args),
+        importing
+          ? this.options.importSettings(request, retry)
+          : this.options.applyPending(request, args),
     });
   }
 

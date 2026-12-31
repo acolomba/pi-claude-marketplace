@@ -1332,6 +1332,56 @@ test("Import keeps both scopes, dependencies and notices without copying private
   assert.equal(session.reloadDue, true);
 });
 
+test("Import identifies the winning layer for unsaved enable declarations", async (t) => {
+  // arrange
+  const session = createBrowserSession();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      autoapply: () => Promise.resolve(),
+      import: makeBrowseImport((_args, _ctx, _run, _view, observe) => {
+        assert.ok(observe?.enableRepairs);
+        const retry = observe.enableRepairs.has("project");
+        observe.enableRepairs.set("project", []);
+        observe({ stage: "planned", scope: "project", entries: [] });
+        observe({
+          stage: "finished",
+          scope: "project",
+          outcomes: [],
+          declarations: retry ? "repaired" : "failed",
+          needsReload: false,
+          enableCorrections: [
+            { name: "app@tools", layer: "base" },
+            { name: "fmt@tools", layer: "local" },
+          ],
+        });
+        return Promise.resolve();
+      }),
+    },
+    undefined,
+    undefined,
+    session,
+  );
+
+  // act
+  browser.press("\x1b[D", down, enter, down);
+  await browser.choose();
+  browser.press("\x1b[D");
+  await browser.choose();
+  await browser.choose();
+  await browser.close();
+
+  // assert
+  assert.deepStrictEqual(session.messages[0]?.lines.slice(-2), [
+    "Repaired declarations in claude-plugins.json [project].",
+    "Repaired declarations in claude-plugins.local.json [project].",
+  ]);
+  assert.deepStrictEqual(session.messages[1]?.lines.slice(-2), [
+    "Check claude-plugins.json [project]. Review enabled: true for app@tools before retrying.",
+    "Check claude-plugins.local.json [project]. Review enabled: true for fmt@tools before retrying.",
+  ]);
+});
+
 for (const declarations of ["failed", "repaired"] as const) {
   test(
     "Import reports " + declarations + " declarations separately from skipped entries",

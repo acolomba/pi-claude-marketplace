@@ -563,6 +563,38 @@ Feature: Plugin TUI import
     When the user presses "Down Enter" in the plugin browser
     Then the browser reports "Failed marketplace tools [user] (lock held)" and "❯ Dismiss message" with reload
 
+  Scenario: Import retries a failed enable declaration
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true },
+        "extraKnownMarketplaces": { "tools": { "directory": "{home}/marketplaces/tools" } }
+      }
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the project scope folder becomes read-only for import
+    When the user presses "Left Down Enter Down Enter" in the plugin browser
+    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        | enabled |
+      | app@tools | false   |
+    When the project scope folder becomes writable again for import
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Check claude-plugins.json [project]. Review enabled: true for app@tools before retrying." and "❯ Retry" with reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Imported from Claude Code into Project scope." and "/claude:plugin import --scope project" with reload
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Repaired declarations in claude-plugins.json [project]." and "❯ Dismiss message" with reload
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        | enabled |
+      | app@tools | true    |
+
   Scenario: Import retries only the scope whose declarations were not saved
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"

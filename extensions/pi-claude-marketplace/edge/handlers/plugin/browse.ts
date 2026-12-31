@@ -180,7 +180,7 @@ type ImportResult = Exclude<ImportObservation, { stage: "planned" }>;
 
 // The cascade omits some skips. Use its owner's scoped facts, never raw settings or causes.
 function importRows(
-  { scope, outcomes, dependencies, declarations }: ImportResult,
+  { scope, outcomes, dependencies, declarations, enableCorrections }: ImportResult,
   discovered: number,
 ) {
   const suffix = " [" + scope + "]";
@@ -214,7 +214,15 @@ function importRows(
         suffix,
     ),
   ];
-  if (declarations) {
+  if (enableCorrections) {
+    const details = enableCorrections.map(({ name, layer }) => {
+      const file = layer === "base" ? "claude-plugins.json" : "claude-plugins.local.json";
+      return declarations === "repaired"
+        ? "Repaired declarations in " + file + suffix + "."
+        : "Check " + file + suffix + ". Review enabled: true for " + name + " before retrying.";
+    });
+    lines.push(...new Set(details));
+  } else if (declarations) {
     const action = declarations === "failed" ? "Failed to save" : "Repaired";
     lines.push(action + " declarations in claude-plugins.json" + suffix + ".");
   }
@@ -1562,6 +1570,8 @@ export function makeBrowseHandler(
   session: BrowserSession,
   completionCache?: CompletionCache,
 ): SubcommandHandler {
+  const enableRepairs: NonNullable<ImportClaudeSettingsOptions["onScope"]>["enableRepairs"] =
+    new Map();
   return async (args, ctx, run): Promise<void> => {
     if (rejectArguments(args, { ctx, run, usage: USAGE, surplus: "browse takes no arguments." })) {
       return;
@@ -1974,7 +1984,7 @@ export function makeBrowseHandler(
               let pending: readonly Scope[] | undefined;
               const args = scopes.length === 1 ? "--scope " + scopes.join("") : "";
               const handler: SubcommandHandler = async () => {
-                pending = await pendingImportScopes(ctx.cwd, scopes);
+                pending = await pendingImportScopes(ctx.cwd, scopes, enableRepairs);
               };
 
               await captureTuiPresentations(ctx, run, (derived) =>
@@ -1982,11 +1992,21 @@ export function makeBrowseHandler(
               );
               return pending;
             },
-            async importSettings(scope) {
+            async importSettings(scope, retry) {
+              if (!retry) {
+                for (const chosen of scope === "all" ? (["project", "user"] as const) : [scope]) {
+                  enableRepairs.delete(chosen);
+                }
+              }
+
               const events: ImportObservation[] = [];
-              const items = await handlers.import(scope, ctx, run, (event) => {
-                events.push(event);
-              });
+              const observe = Object.assign(
+                (event: ImportObservation) => {
+                  events.push(event);
+                },
+                { enableRepairs },
+              );
+              const items = await handlers.import(scope, ctx, run, observe);
               return importReport(events, items);
             },
             async readAutoapply(): Promise<AutoapplySettings | string> {

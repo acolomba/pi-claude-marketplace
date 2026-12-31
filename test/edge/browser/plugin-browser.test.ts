@@ -1535,7 +1535,8 @@ test("Import checks only scopes still unfinished when Retry is pressed", async (
   const calls: string[] = [];
   const view = setup([], {
     reviewImport: (scopes) => Promise.resolve(scopes),
-    importSettings: (scope) => {
+    importSettings: (scope, retry) => {
+      assert.equal(retry, true);
       calls.push(scope);
       return Promise.resolve({ lines: ["Imported."], isError: false, reload: false });
     },

@@ -84,6 +84,7 @@ import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bri
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type {
   ClaudeImportExecutionResult,
+  EnableRepair,
   ImportClaudeSettingsOptions,
   ImportDeps,
   ScopeObservation,
@@ -7772,6 +7773,164 @@ test("D-SG-22: an import names the clone each enable ran on its row, and an enab
   );
   verifyBoundary();
 });
+
+async function changeBeforeRetry(
+  change: string,
+  project: ScopedLocations,
+  disabled: string,
+): Promise<void> {
+  const layer = project.baseConfigJsonPath;
+  const marketplaces = { mp: { source: "./mp" } };
+  const key = "sample@mp";
+  if (change === "new layer") {
+    await writeFile(project.localConfigJsonPath, disabled);
+  } else if (change === "source") {
+    await writeFile(layer, disabled.replace("./mp", "./other"));
+  } else if (change === "disabled") {
+    await saveState(project.extensionRoot, stateWithDisabled("sample"));
+  } else if (change === "removed") {
+    await saveState(project.extensionRoot, recordedState([]));
+  } else if (change === "missing") {
+    await writeFile(layer, "{}");
+  } else if (change === "invalid base" || change === "invalid local") {
+    await writeFile(change === "invalid base" ? layer : project.localConfigJsonPath, "{");
+  } else if (change === "already enabled") {
+    await writeFile(layer, configBytes({ marketplaces, plugins: { [key]: { enabled: true } } }));
+  }
+}
+
+for (const change of [
+  "base",
+  "local",
+  "new layer",
+  "source",
+  "settings",
+  "second read",
+  "disabled",
+  "removed",
+  "missing",
+  "invalid base",
+  "invalid local",
+  "lock",
+  "already enabled",
+  "ordinary",
+  "missing key",
+]) {
+  test("failed Import enable declaration recovery: " + change, async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "retry-enable");
+    await createScopeRoots(project);
+    const { ctx, verifyBoundary } = createNotificationBoundary(3);
+    const key = "sample@mp";
+    const marketplaces = { mp: { source: "./mp" } };
+    const disabled = configBytes({
+      marketplaces,
+      plugins: { [key]: { enabled: false }, "other@mp": { enabled: false } },
+    });
+    const layer = change === "local" ? project.localConfigJsonPath : project.baseConfigJsonPath;
+    await writeFile(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces, plugins: { "other@mp": { enabled: false } } }),
+    );
+    if (change !== "missing key") {
+      await writeFile(layer, disabled);
+    }
+
+    const enabled = recordedState([
+      recordedMarketplace({
+        name: "mp",
+        scope: "project",
+        source: pathSource("./mp"),
+        plugins: ["sample"],
+      }),
+    ]);
+    await saveState(project.extensionRoot, enabled);
+    const observations: ScopeObservation[] = [];
+    const enableRepairs = new Map<Scope, EnableRepair[]>();
+    const onScope = Object.assign(
+      (event: ScopeObservation) => {
+        observations.push(event);
+      },
+      { enableRepairs },
+    );
+    let release: (() => Promise<void>) | undefined;
+    t.after(async () => {
+      await release?.();
+    });
+    const options = {
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      selectedScopes: ["project"] as const,
+    };
+    await importClaudeSettings({
+      ...options,
+      onScope,
+      deps: collaborators({
+        loadSettings: () => Promise.resolve(settingsForMp("sample")),
+        loadState: () => Promise.resolve(stateWithDisabled("sample")),
+        setPluginEnabled: async () => {
+          release = await lockfile.lock(project.extensionRoot, {
+            lockfilePath: project.stateLockFile,
+            realpath: false,
+          });
+          return { status: "enabled", name: "sample" };
+        },
+      }),
+    });
+    assert.ok(release);
+    if (change !== "lock") {
+      await release();
+      release = undefined;
+    }
+
+    await changeBeforeRetry(change, project, disabled);
+
+    const before = await readFile(layer, "utf8");
+    let reads = 0;
+
+    // act
+    const pending = await pendingImportScopes(cwd, ["project"], enableRepairs);
+    await importClaudeSettings({
+      ...options,
+      ...(change !== "ordinary" && { onScope }),
+      deps: collaborators({
+        loadSettings: () => {
+          reads += 1;
+          return Promise.resolve(
+            change === "settings" || (change === "second read" && reads > 1)
+              ? settingsForMp()
+              : settingsForMp("sample"),
+          );
+        },
+        loadState: () => Promise.resolve(enabled),
+      }),
+    });
+
+    // assert
+    const repaired = change === "base" || change === "local";
+    const done = repaired || change === "already enabled" || change === "missing key";
+    assert.deepStrictEqual(pending, change === "missing key" ? [] : ["project"]);
+    assert.equal(enableRepairs.size, done ? 0 : 1);
+    const last = observations.at(-1);
+    assert.ok(last?.stage === "finished");
+    assert.equal(last.declarations, done ? "repaired" : "failed");
+    if (change !== "ordinary") {
+      assert.equal(last.needsReload, false);
+    }
+
+    if (repaired) {
+      const config = await loadMergedScopeConfig(project);
+      assert.equal(config.merged.plugins[key]?.entry.enabled, true);
+      assert.equal(config.merged.plugins["other@mp"]?.entry.enabled, false);
+    } else if (change !== "missing key") {
+      assert.equal(await readFile(layer, "utf8"), before);
+    }
+
+    verifyBoundary();
+  });
+}
 
 test("Import retries the missing declarations of a failed Base write and reports only the repair", async (t) => {
   // arrange

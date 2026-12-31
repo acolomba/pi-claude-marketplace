@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
@@ -404,6 +405,7 @@ export type ScopeObservation =
       readonly scope: Scope;
       readonly outcomes: readonly ImportOutcome[];
       readonly declarations?: "failed" | "repaired";
+      readonly enableCorrections?: readonly { name: string; layer: "base" | "local" }[];
       readonly needsReload: boolean;
       readonly diagnostics?: readonly ImportDiagnosticCode[];
       readonly dependencies?: ReadonlyArray<{
@@ -414,9 +416,20 @@ export type ScopeObservation =
       readonly notices?: ReadonlyArray<McpConfigNotice["kind"]>;
     };
 
+/** Failed enable writes live only in the browser handler, outside Messages. */
+export interface EnableRepair {
+  readonly plugin: string;
+  readonly marketplace: string;
+  readonly declared: string;
+  readonly layer: "base" | "local";
+  readonly expected: string;
+}
+
 export interface ImportClaudeSettingsOptions {
   /** Private to this invocation. Neither the command result nor its messages carry these events. */
-  readonly onScope?: (event: ScopeObservation) => void;
+  readonly onScope?: ((event: ScopeObservation) => void) & {
+    readonly enableRepairs?: Map<Scope, EnableRepair[]>;
+  };
   readonly ctx: ExtensionContext;
   /**
    * D-05 / D-07: the command's run. The import cascade, the nested
@@ -1623,9 +1636,17 @@ function desiredConfigFor(scopePlan: ScopedImportPlan): MergedConfig {
 }
 
 /** Checks the settings without writing or locking. Execution plans again under its own lock. */
-export async function pendingImportScopes(cwd: string, scopes: readonly Scope[]): Promise<Scope[]> {
+export async function pendingImportScopes(
+  cwd: string,
+  scopes: readonly Scope[],
+  enableRepairs?: ReadonlyMap<Scope, unknown>,
+): Promise<Scope[]> {
   const pending = await Promise.all(
     scopes.map(async (scope) => {
+      if (enableRepairs?.has(scope)) {
+        return true;
+      }
+
       const { settings } = await defaultLoadSettings(scope, { cwd });
       const [desired] = buildClaudeImportPlan([{ scope, settings }]).scopes;
       if (!desired?.marketplacesToEnsure.length) {
@@ -1689,6 +1710,7 @@ type ImportReadPass =
        * the name the config declares it under.
        */
       readonly configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>;
+      readonly merged: MergedConfig;
     }
   | { readonly kind: "lock-held"; readonly error: StateLockHeldError };
 
@@ -1757,6 +1779,7 @@ async function readPassForImport(
           state: tx.state,
           plan: planReconcile(desiredConfigFor(scopePlan), tx.state, scope, verdict),
           configClaims: configClaimsByRecorded(config.merged.marketplaces, tx.state.marketplaces),
+          merged: config.merged,
         };
       },
       { loadState: async () => loadState(scope, opts.cwd) },
@@ -2053,7 +2076,138 @@ async function executeScopedPlan(
   // marketplace for REMOVAL and its plugins for UNINSTALL. The repair makes
   // a re-run converge CONSTRUCTIVELY (re-declare what import installed)
   // instead of destructively.
-  return writeBatchedConfigForScope(opts, result, scopePlan, read.configClaims);
+  const change = await writeBatchedConfigForScope(opts, result, scopePlan, read.configClaims);
+  if (change === "failed" && opts.onScope?.enableRepairs) {
+    const repairs = failedEnables(scopePlan, result, read);
+    if (repairs.length) {
+      opts.onScope.enableRepairs.set(scopePlan.scope, repairs);
+    }
+  }
+
+  return change;
+}
+
+// A changed winning declaration or Claude plan needs a new decision. Keep no source text.
+function enableFingerprint(
+  plan: ScopedImportPlan,
+  merged: MergedConfig,
+  declared: string,
+  plugin: string,
+  state: ExtensionState,
+  marketplace: string,
+): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify(
+        [
+          plan,
+          ownValue(state.marketplaces, marketplace)?.source,
+          ownValue(merged.marketplaces, declared),
+          ownValue(merged.plugins, plugin + "@" + declared),
+        ],
+        (_key, value: unknown) => {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) {
+            return value;
+          }
+
+          return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+        },
+      ),
+    )
+    .digest("hex");
+}
+
+function failedEnables(
+  plan: ScopedImportPlan,
+  result: MutableImportResult,
+  read: Extract<ImportReadPass, { kind: "planned" }>,
+): EnableRepair[] {
+  const repairs: EnableRepair[] = [];
+  for (const { plugin, marketplace } of result.installedPlugins.filter(
+    ({ scope, reenabled }) => scope === plan.scope && reenabled,
+  )) {
+    const declared = declaredNameFor(read.configClaims, marketplace);
+    const entry = ownValue(read.merged.plugins, plugin + "@" + declared);
+    const declaredEnabled = entry?.entry.enabled;
+    if (entry && declaredEnabled === false) {
+      repairs.push({
+        plugin,
+        marketplace,
+        declared,
+        layer: entry.source,
+        expected: enableFingerprint(plan, read.merged, declared, plugin, read.state, marketplace),
+      });
+    }
+  }
+
+  return repairs;
+}
+
+async function retryEnables(
+  opts: ImportRunOptions,
+  plan: ScopedImportPlan,
+  repairs: EnableRepair[],
+): Promise<boolean> {
+  const locations = locationsFor(plan.scope, opts.cwd);
+  try {
+    return await withLockedStateTransaction(locations, async ({ state }) => {
+      const { settings } = await settingsLoader(opts.deps)(plan.scope, { cwd: opts.cwd });
+      const current = buildClaudeImportPlan([{ scope: plan.scope, settings }]);
+      if (!isDeepStrictEqual(current.scopes, [plan])) {
+        return false;
+      }
+
+      const layers = await loadMergedScopeConfig(locations);
+      const pending: EnableRepair[] = [];
+      for (const repair of repairs) {
+        const { plugin, marketplace, declared, expected } = repair;
+        const key = plugin + "@" + declared;
+        const entry = ownValue(layers.merged.plugins, key);
+        const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
+        if (
+          !entry ||
+          layers.base.status === "invalid" ||
+          layers.local.status === "invalid" ||
+          !record ||
+          isRecordedButDisabled(record)
+        ) {
+          return false;
+        }
+
+        if (entry.entry.enabled === true) {
+          continue;
+        }
+
+        if (
+          enableFingerprint(plan, layers.merged, declared, plugin, state, marketplace) !== expected
+        ) {
+          return false;
+        }
+
+        pending.push(repair);
+      }
+
+      for (const layer of ["base", "local"] as const) {
+        const config = layers[layer];
+        const plugins = Object.fromEntries(
+          pending
+            .filter((r) => r.layer === layer)
+            .map((r) => [r.plugin + "@" + r.declared, { enabled: true }]),
+        );
+        if (config.status === "valid" && Object.keys(plugins).length) {
+          // eslint-disable-next-line no-await-in-loop -- both writes share the scope lock
+          await writeBatchedConfigEntries(config.config, config.filePath, locations.scopeRoot, {
+            marketplaces: {},
+            plugins,
+          });
+        }
+      }
+
+      return true;
+    });
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -2777,8 +2931,18 @@ async function runScope(
   const diagnostics = result.diagnostics.filter(({ scope }) => scope === plan.scope);
   let finished = false;
   let declarations: DeclarationChange;
+  const pending = opts.onScope.enableRepairs?.get(plan.scope);
   try {
-    declarations = await executeScopedPlan({ ...opts, replacements }, result, plan);
+    if (pending && !(await retryEnables(opts, plan, pending))) {
+      declarations = "failed";
+      finished = true;
+      return;
+    }
+
+    opts.onScope.enableRepairs?.delete(plan.scope);
+    declarations =
+      (await executeScopedPlan({ ...opts, replacements }, result, plan)) ??
+      (pending ? "repaired" : undefined);
     finished = true;
   } finally {
     const codes = [...diagnostics, ...changes.diagnostics()].map(({ code }) => code);
@@ -2788,10 +2952,18 @@ async function runScope(
       status: row.status,
     }));
     const notices = changes.notices().map(({ kind }) => kind);
+    const failed = opts.onScope.enableRepairs?.get(plan.scope);
+    const corrections = failed ?? (declarations === "repaired" ? pending : undefined);
     opts.onScope({
+      ...(corrections && {
+        enableCorrections: corrections.map(({ plugin, declared, layer }) => ({
+          name: safeIdentity(plugin + "@" + declared),
+          layer,
+        })),
+      }),
       stage: finished ? "finished" : "interrupted",
       scope: plan.scope,
-      outcomes: scopedOutcomes(plan, changes, replacements, finished),
+      outcomes: scopedOutcomes(plan, changes, replacements, finished && !failed),
       ...(declarations && { declarations }),
       needsReload:
         changes.installed().some((plugin) => plugin.resourcesChanged) ||
