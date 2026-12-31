@@ -185,7 +185,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
-- [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
+- [x] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents (completed 2026-12-31)
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
 - [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
@@ -569,7 +569,11 @@ Plans:
   2. A style that its plugin forces is on while the plugin is enabled, the install says so, and it ends when the plugin is disabled (PKND-02).
   3. A session that starts as a plugin agent has that agent's instructions, model, and tool limits, and starts no agent type that the agent's `tools` leave out (PAGT-07).
   4. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
-**Plans**: TBD
+**Plans**: 3/3 complete. See [the verification](phases/16-output-styles-and-the-main-agent/16-VERIFICATION.md).
+
+- [x] 16-01 Output style selection and forced styles
+- [x] 16-02 Main agent startup and tool limits
+- [x] 16-03 Skill listing budget
 
 #### Phase 17: Plugin Sources
 
@@ -873,7 +877,7 @@ Plans:
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
-| 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
+| 16. Output Styles and the Main Agent | 3/3 | Complete    | 2026-12-31 |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
 | 19. Plugin Options | 0/TBD | Not started | - |

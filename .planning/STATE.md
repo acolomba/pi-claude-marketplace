@@ -5,17 +5,17 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
-stopped_at: Phase 14 passed in a separate worktree. Phase 6 remains ready for planning.
-last_updated: "2026-12-31T00:14:03.020Z"
-last_activity: 2026-12-30
-last_activity_desc: Phase 14 completed separately on features/gaps4. The shared queue still starts at phase 6.
-state_head: be87e98a890856622562b57e3a3203bc22fc9b80
+stopped_at: Phase 16 passed in a separate worktree. Phase 6 remains ready for planning.
+last_updated: "2026-12-31T12:54:01.301Z"
+last_activity: 2026-12-31
+last_activity_desc: Phase 16 completed separately on features/gaps10. The shared queue still starts at phase 6.
+state_head: bbe1723fad274415161efa62894f62c9a39345e2
 progress:
   total_phases: 24
-  completed_phases: 7
-  total_plans: 80
-  completed_plans: 80
-  percent: 29
+  completed_phases: 8
+  total_plans: 83
+  completed_plans: 83
+  percent: 33
 ---
 
 # Project State
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 6 — Hook Matching and Sources
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-30 -- Phase 14 completed separately on features/gaps4. The shared queue still starts at phase 6.
+Last activity: 2026-12-31 — Phase 16 completed separately on features/gaps10. The shared queue still starts at phase 6.
 
 
 ## Known Snags for the Next Close
@@ -149,6 +149,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-30T22:11:47Z
-Stopped at: Phase 14 passed in a separate worktree. Phase 6 remains ready for planning.
+Last session: 2026-12-31T12:54:01Z
+Stopped at: Phase 16 passed in a separate worktree. Phase 6 remains ready for planning.
 Resume file: None
