@@ -28,3 +28,9 @@ Node 26.15.1, pi-mcp-adapter 7.0.1 McpServerManager.connect and Pi's @earendil-w
 3. On tools/call hold the request open and send an elicitation/create request with a different ID. Have the child intercept it and accept with the literal in content.arg. Return that value as the pending tool's text result. Assert the exact text at each client and close both connections.
 
 Both clients returned `~/literal`. This demonstrates bidirectional routing and literal argument preservation through the clients. The trial used a fixed answer. It did not test Pi dialogs, hook dispatch, permission checks, remote authentication, timeouts, or spawning a command with a tilde in its name. Arguments are visible to process inspection. Encoded arguments cannot carry secrets.
+
+## Bundle startup on 2026-12-31
+
+The [component reference](https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server) specifies local and HTTPS references and the bundle name. Repeated the isolated command above with plugin trial declaring ./server.mcpb, then ./server.dxt. Both ZIPs contained manifest.json (manifest_version 0.3, name db, server type node, entry_point server.js) and a script recording argv and exiting. The server.mcp_config args were `${__dirname}/server.js` and `${user_config.color}`. All runs exited 0. High confidence for startup, no protocol handshake in this trial.
+
+Claude Code 2.1.358 started plugin:trial:db with an absolute extracted script path and green for the optional string field color with default green. With required true and no saved value it reported “requires user configuration” and did not start the script, with or without a default. A bare server.dxt did not start.
