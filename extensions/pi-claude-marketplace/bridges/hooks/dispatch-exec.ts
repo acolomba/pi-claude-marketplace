@@ -300,25 +300,17 @@ interface BackgroundDispatch extends HookIdentity {
   readonly event: unknown;
 }
 
-function asyncSeconds(line: string): number | undefined {
+function requestsBackground(line: string): boolean {
   let answer: unknown;
   try {
     answer = JSON.parse(line);
   } catch {
-    return undefined;
+    return false;
   }
 
-  if (
-    typeof answer !== "object" ||
-    answer === null ||
-    !("async" in answer) ||
-    answer.async !== true
-  ) {
-    return undefined;
-  }
-
-  const ms = "asyncTimeout" in answer ? answer.asyncTimeout : undefined;
-  return typeof ms === "number" && Number.isFinite(ms) && ms >= 0 ? ms / 1_000 : 15;
+  return (
+    typeof answer === "object" && answer !== null && "async" in answer && answer.async === true
+  );
 }
 
 function timeoutResult(entry: RoutingEntry, seconds: number): HookExecResult {
@@ -444,14 +436,12 @@ async function spawnAndCollect(
 
         child.stdout.removeListener("data", checkFirstLine);
         const text = stdout.text();
-        const seconds = asyncSeconds(text.split("\n", 1).join(""));
-        if (seconds !== undefined && !ladder.fired() && claim()) {
+        if (requestsBackground(text.split("\n", 1).join("")) && !ladder.fired() && claim()) {
           const running: RunningHook = {
             child,
             dispatchId,
             stdout,
             stderr,
-            seconds,
             capturedGeneration,
             sessionId,
           };

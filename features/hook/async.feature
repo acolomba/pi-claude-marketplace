@@ -681,7 +681,7 @@ Feature: Hook async
       | UserPromptSubmit | first   | run the tool |                        |                  | {project dir} |                 | wake      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | Stop             | first   |              | Done.                  | false            | {project dir} |                 | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
-  Scenario: A hook moves to the background on its first line and stops at its asyncTimeout
+  Scenario: A hook moves to the background on its first line and finishes after its asyncTimeout
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -693,7 +693,7 @@ Feature: Hook async
         "hooks": {
           "UserPromptSubmit": [{
             "hooks": [
-              { "type": "command", "command": "trap 'printf stopped >> progress.txt; exit' TERM; printf started > progress.txt; echo '{\"async\":true,\"asyncTimeout\":2000}'; sleep 8; printf finished >> progress.txt", "timeout": 30 }
+              { "type": "command", "command": "trap 'printf stopped >> progress.txt; exit' TERM; printf started > progress.txt; echo '{\"async\":true,\"asyncTimeout\":125}'; sleep 2; printf finished >> progress.txt", "timeout": 30 }
             ]
           }]
         }
@@ -712,7 +712,7 @@ Feature: Hook async
       | 1    | user        | read progress                                                                       |
       | 2    | user        | read progress                                                                       |
       | 2    | assistant   | tool call bash {"command":"printf turn >> progress.txt; sleep 3; cat progress.txt"} |
-      | 2    | tool result | bash returned: startedturnstopped                                                   |
+      | 2    | tool result | bash returned: startedturnfinished                                                   |
 
   Scenario: An async rewake hook that exits 2 after its deadline cannot wake the model
     Given pi runs with the scripted model

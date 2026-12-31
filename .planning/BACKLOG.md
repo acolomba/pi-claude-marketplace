@@ -6505,8 +6505,10 @@ Claude Code drops a path such as `./../b` without a warning and loads the rest o
 
 **When to pick up:** when a plugin in use declares such a path.
 
-## ASYNCTIMEOUT-01: When Claude Code stops a hook that goes async on stdout
+## ~~ASYNCTIMEOUT-01: When Claude Code stops a hook that goes async on stdout~~ -- CLOSED
 
-Phase 7 review, 2026-12-31. Pi starts termination at the first-line `asyncTimeout` deadline (D-CPL7-03). On Linux, Claude Code 2.1.358 kept all eight hooks alive for 185 seconds, past both their registered and command timeouts. Closing print stdin triggered SIGTERM. Two interactive hooks survived `/exit` and finished naturally. In another run the model received 22-second results even with a 100 ms registration. Pi can lose those results.
+**CLOSED 2026-12-31** by maintainer review (D-CPL7-06). Pi accepts `asyncTimeout` without enforcing it, cancels the foreground timer at handoff and delivers late results. A stuck hook can keep running. Print shutdown remains a separate issue under ASYNCPRINTEXIT-01.
 
-**When to pick up:** Revisit D-CPL7-03 alongside ASYNCPRINTEXIT-01. Check for a later independent cutoff and decide how to preserve late answers while handling stuck children in each mode. See the [phase 7 probes](phases/07-hook-process-answers-and-notices/07-RESEARCH.md#first-line-async-lifetime).
+Claude Code 2.1.358 on Linux kept eight hooks alive for 185 seconds, past both their registered and command timeouts. Closing print stdin triggered SIGTERM. Two interactive hooks survived `/exit` and finished naturally. All eight hooks finished in a 75-second run spanning 19 turns.
+
+In a separate run, the stub held the first response for 18 seconds. Six of eight registrations expired before the model returned `end_turn` (100 ms, two seconds and the 15-second default). All eight hooks were still alive at the CLI result, completed naturally at 22 seconds and supplied markers to the next model request at 25 seconds. A later independent cutoff remains unproven. See the [phase 7 probes](phases/07-hook-process-answers-and-notices/07-RESEARCH.md#first-line-async-lifetime).

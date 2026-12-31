@@ -43,7 +43,7 @@ The final clean implementation was 9d8a8c0d2258088fed83befe393424ea41c56734 on N
 | TEST_CONCURRENCY=12 npm run check:merge | 0 | Static checks, unpaired tests, integration and all 574 direct coverage records, in 852 seconds under the 2,400-second limit |
 | npm run test:cucumber | 0 | Adapter seed 724579, 4,531 passed and five Windows skips. Builtin seed 545809, 359 passed. |
 
-The full profiles include the focused hook cases. Before the full runs, the ten review cases passed together with 154 steps. No dependency changed. The installed CLI established the async timeout unit and registration. Its exact termination time remains uncertain. The implementation begins termination at the configured deadline. See 07-RESEARCH.md.
+The full profiles include the focused hook cases. Before the full runs, the ten review cases passed together with 154 steps. No dependency changed. The installed CLI established the async timeout unit and registration. Follow-up probes showed that the command survives the deadline and the end of a turn. D-CPL7-06 lets the hook finish and deliver late answers. See 07-RESEARCH.md.
 
 ## Threat Flags
 

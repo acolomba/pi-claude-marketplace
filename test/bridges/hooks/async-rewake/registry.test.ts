@@ -6997,73 +6997,63 @@ for (const { title, notifyError, summaries, debug } of [
   );
 }
 
-for (const timedOut of [true, false]) {
-  test(`inherits a running hook and ${timedOut ? "drops its answer after timeout" : "delivers its answer"}`, async (t) => {
-    // arrange
-    t.mock.timers.enable({ apis: ["setTimeout"] });
-    const root = await mkdtemp(path.join(tmpdir(), "registry-running-"));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    const runtime = createHooksRuntime();
-    const child = createChild(24707);
-    t.after(() => {
-      destroyChild(child);
-    });
-    const pi = createPi();
-    const stdout = { text: () => '{"async":true}\n{"systemMessage":"ready"}' };
-
-    // act
-    const started = await spawnAndRegister(
-      runtime,
-      createEntry(root, { handlerDecl: { type: "command", command: "run" } }),
-      { toolName: "bash", input: {} },
-      createContext(root, "session", true).context,
-      pi.pi,
-      locationsFor("project", root),
-      {
-        spawnImpl: createSpawn(child.child, []),
-        pidTableWriter: () => Promise.resolve(),
-        running: {
-          capturedGeneration: runtime.currentGeneration(),
-          sessionId: "session",
-          dispatchId: "moved",
-          child: child.child,
-          stdout,
-          stderr: { text: () => "" },
-          seconds: 2,
-        },
-      },
-    );
-    if (timedOut) {
-      t.mock.timers.tick(2000);
-    }
-
-    child.emitClose(0);
-    await new Promise<void>((resolve) => {
-      setImmediate(resolve);
-    });
-
-    // assert
-    assert.strictEqual(started, true);
-    assert.strictEqual(child.stdin?.writableEnded, false);
-    assert.deepStrictEqual(child.signals, timedOut ? ["SIGTERM"] : []);
-    assert.deepStrictEqual(
-      pi.messages,
-      timedOut
-        ? []
-        : [
-            {
-              message: {
-                customType: "claude-hook-async-response",
-                content: "ready",
-                display: false,
-                details: { pluginId: "plugin-lifecycle", dispatchId: "moved" },
-              },
-              options: { deliverAs: "nextTurn" },
-            },
-          ],
-    );
+test("delivers a running hook's answer after its first-line asyncTimeout", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const root = await mkdtemp(path.join(tmpdir(), "registry-running-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const runtime = createHooksRuntime();
+  const child = createChild(24707);
+  t.after(() => {
+    destroyChild(child);
   });
-}
+  const pi = createPi();
+  const stdout = { text: () => '{"async":true,"asyncTimeout":125}\n{"systemMessage":"ready"}' };
+
+  // act
+  const started = await spawnAndRegister(
+    runtime,
+    createEntry(root, { handlerDecl: { type: "command", command: "run" } }),
+    { toolName: "bash", input: {} },
+    createContext(root, "session", true).context,
+    pi.pi,
+    locationsFor("project", root),
+    {
+      spawnImpl: createSpawn(child.child, []),
+      pidTableWriter: () => Promise.resolve(),
+      running: {
+        capturedGeneration: runtime.currentGeneration(),
+        sessionId: "session",
+        dispatchId: "moved",
+        child: child.child,
+        stdout,
+        stderr: { text: () => "" },
+      },
+    },
+  );
+  t.mock.timers.tick(22_000);
+
+  child.emitClose(0);
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+  // assert
+  assert.strictEqual(started, true);
+  assert.strictEqual(child.stdin?.writableEnded, false);
+  assert.deepStrictEqual(child.signals, []);
+  assert.deepStrictEqual(pi.messages, [
+    {
+      message: {
+        customType: "claude-hook-async-response",
+        content: "ready",
+        display: false,
+        details: { pluginId: "plugin-lifecycle", dispatchId: "moved" },
+      },
+      options: { deliverAs: "nextTurn" },
+    },
+  ]);
+});
 
 test("a rewake hook that traps SIGTERM and exits 2 after timeout cannot wake the model", async (t) => {
   // arrange
@@ -7121,7 +7111,6 @@ for (const when of ["before handoff", "by signal before handoff", "after handoff
           child: child.child,
           stdout: { text: () => '{"async":true}\n' },
           stderr: { text: () => "" },
-          seconds: 2,
         },
       },
     );

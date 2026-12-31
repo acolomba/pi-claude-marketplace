@@ -1044,17 +1044,17 @@
       "claudeCode": "2.1.358",
       "source": "sdk.d.ts#AsyncHookJSONOutput",
       "scenarios": [
-        "features/hook/async.feature :: A hook moves to the background on its first line and stops at its asyncTimeout"
+        "features/hook/async.feature :: A hook moves to the background on its first line and finishes after its asyncTimeout"
       ]
     },
     {
       "id": "hook.output.async.asyncTimeout",
-      "capability": "Limits the time of a hook that moved itself to the background.",
+      "capability": "Accepts a timeout in milliseconds on the first line. The hook can finish after that time.",
       "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "sdk.d.ts#AsyncHookJSONOutput",
       "scenarios": [
-        "features/hook/async.feature :: A hook moves to the background on its first line and stops at its asyncTimeout"
+        "features/hook/async.feature :: A hook moves to the background on its first line and finishes after its asyncTimeout"
       ]
     }
   ]

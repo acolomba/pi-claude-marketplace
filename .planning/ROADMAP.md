@@ -416,7 +416,7 @@ Plans:
 **Trial first**: No. OU-16 (several JSON lines) and EX-49 (the notice for a timeout) need a probe of Claude Code before a scenario pins them.
 **Notes**: Phases 8, 9, 10, 12, and 13 return their answers through this reader, so it comes first. The Windows rows need a run on Windows. If none is possible, the open check goes to `.planning/WINDOWS.md`.
 **Success Criteria** (what must be TRUE):
-  1. A hook that prints `{"async": true}` goes on in the background while the turn continues, and it ends at its `asyncTimeout` (PHIO-07).
+  1. A hook that prints `{"async": true}` goes on in the background while the turn continues, and can finish after its `asyncTimeout` (PHIO-07).
   2. An answer with the wrong event name, a broken schema, or several JSON lines has the effect that it has in Claude Code (PHIO-07).
   3. The user sees a notice when a `Stop` hook blocks, a `UserPromptSubmit` hook times out, or a `SessionEnd` hook fails, and each notice shows as an error, a warning, or information (PHIO-09).
   4. A hook that ends but leaves its output open holds the turn for 10 seconds at most, a hook that ignores SIGTERM does not hold the end of the session, and the documented variables change the limits (PHRN-07).

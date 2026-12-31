@@ -4088,12 +4088,12 @@ test("reports a prompt timeout even if the child then reports a missing script",
   assert.deepStrictEqual(outcome, { kind: "noop", failure: { kind: "timeout", seconds: 1 } });
 });
 
-for (const { line, milliseconds } of [
-  { line: '{"async":true}', milliseconds: 15000 },
-  { line: '{"async":true,"asyncTimeout":125}', milliseconds: 125 },
-  { line: '{"async":true,"asyncTimeout":"oops"}', milliseconds: 15000 },
+for (const line of [
+  '{"async":true}',
+  '{"async":true,"asyncTimeout":125}',
+  '{"async":true,"asyncTimeout":"oops"}',
 ]) {
-  test(`moves a split first line ${line} to the background with its own deadline`, async (t) => {
+  test(`moves a split first line ${line} to the background without a deadline`, async (t) => {
     // arrange
     t.mock.timers.enable({ apis: ["setTimeout"] });
     const runtime = createHooksRuntime();
@@ -4115,17 +4115,14 @@ for (const { line, milliseconds } of [
     child.stdout?.write(line.slice(0, 5));
     child.stdout?.write(line.slice(5) + "\r\n");
     const outcome = await pending;
-    t.mock.timers.tick(milliseconds - 1);
-    const early = [...child.killSignals];
-    t.mock.timers.tick(1);
-    await child.close(null, "SIGTERM");
+    t.mock.timers.tick(185_000);
+    await child.close(0);
 
     // assert
     assert.deepStrictEqual(outcome, { kind: "noop" });
     assert.strictEqual(typeof call.options.env?.PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH, "string");
     assert.strictEqual(boundary.calls.length, 1);
-    assert.deepStrictEqual(early, []);
-    assert.deepStrictEqual(child.killSignals, ["SIGTERM"]);
+    assert.deepStrictEqual(child.killSignals, []);
     verify(pi);
   });
 }

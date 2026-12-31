@@ -324,7 +324,6 @@ export interface RunningHook extends HookIdentity {
   readonly child: ChildProcess;
   readonly stdout: StreamText;
   readonly stderr: StreamText;
-  readonly seconds: number;
 }
 
 async function prepareLaunch(
@@ -430,14 +429,7 @@ export async function spawnAndRegister(
 
     const { stdout, stderr } = running ?? hookStreams(child, entry, exit.lane);
     const hookProcess = asGroupLeader(child, deps);
-    const ladder =
-      running === undefined
-        ? ladderFor(entry, exit.lane)(hookProcess)
-        : installTimerLadder(
-            hookProcess,
-            running.seconds,
-            `${entry.pluginId}/${entry.claudeEvent}`,
-          );
+    const ladder = ladderFor(entry, exit.lane)(hookProcess);
 
     const rewakeMessageField = entry.handlerDecl.rewakeMessage;
     const rewakeSummaryField = entry.handlerDecl.rewakeSummary;

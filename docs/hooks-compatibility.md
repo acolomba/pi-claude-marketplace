@@ -1460,7 +1460,7 @@ Set `CLAUDE_CODE_SHELL_PREFIX` to pass a shell hook command to a wrapper as one 
 
 Pi starts PowerShell hooks with `-ExecutionPolicy Bypass` by default, as Claude Code does. This applies only to the hook process. Set `CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY=1` to leave the effective policy in place. Only Windows enforces [PowerShell execution policies](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies).
 
-A command can print `{"async":true,"asyncTimeout":15000}` on its first line to let the turn continue. The time limit is in milliseconds. If a hook exits while a child still holds the output open, Pi waits up to ten seconds for that output. A `SessionEnd` hook that ignores the signal to stop cannot extend the session budget.
+A command can print `{"async":true,"asyncTimeout":15000}` on its first line to let the turn continue. Once the command moves to the background, Pi lets it finish even if its original timeout or the first line's `asyncTimeout` elapses. If a hook exits while a child still holds the output open, Pi waits up to ten seconds for that output. A `SessionEnd` hook that ignores the signal to stop cannot extend the session budget.
 
 Set `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP` to change the default limit of eight consecutive continuations. Zero removes the limit. A hook that always blocks can then keep the turn running indefinitely.
 
