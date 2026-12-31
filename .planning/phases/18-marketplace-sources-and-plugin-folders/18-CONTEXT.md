@@ -7,6 +7,7 @@ PSRK-04 extends the marketplace lifecycle. PSRK-05 is a decision requirement. Th
 - **D-CPL18-01:** Keep Pi's two persistent scopes and decline the cache, seed and temporary plugin controls.
 - **D-CPL18-02:** Save literal marketplace headers in the user secrets file.
 - **D-CPL18-03:** The maintainer approved sending headers to catalogs and same-origin archives, providing the helper with the URL and known name and requiring project trust before project helper use.
-- **D-CPL18-04:** Sparse checkouts skip submodule fetches. Pending maintainer review.
+- **D-CPL18-04:** The maintainer approved skipping submodules for sparse checkouts.
+- **D-CPL18-05:** A local marketplace declaration replaces the entire base declaration. Plugin fields still merge.
 
 </decisions>

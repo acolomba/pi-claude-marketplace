@@ -25,6 +25,7 @@ key-decisions:
   - D-CPL18-02 stores imported headers in user secrets.
   - D-CPL18-03 allows configured headers for catalogs and same-origin archives.
   - D-CPL18-04 skips submodules for sparse checkouts.
+  - D-CPL18-05 replaces marketplace entries as a whole across configuration layers.
 ---
 
 # Marketplace sources and plugin folders
@@ -37,4 +38,4 @@ A catalog helper can run during a background fetch with user permissions. Pi tru
 
 ## Decisions for review
 
-The maintainer declined cache relocation, read-only seed directories, session directories, mod watching and the session folder and URL flags. Inline catalogs reuse the hosted staging code with a reserved .invalid address as identity. Missing owner defaults to the marketplace name. A project must import its own credentials to use a protected catalog. See D-CPL18-01 through D-CPL18-04.
+The maintainer declined cache relocation, read-only seed directories, session directories, mod watching and the session folder and URL flags. Inline catalogs reuse the hosted staging code with a reserved .invalid address as identity. Missing owner defaults to the marketplace name. A project must import its own credentials to use a protected catalog. See D-CPL18-01 through D-CPL18-05.
