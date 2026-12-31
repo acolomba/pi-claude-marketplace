@@ -47,6 +47,10 @@ Feature: Marketplace sparse checkout
       }}}}
       """
     Given the user has run "/claude:plugin import --scope user"
+    Given the marketplace "tools" has the file "catalog/tools.json" at its root with this text:
+      """
+      {"owner":{"name":"fixtures"},"name":"tools","description":"New version","plugins":[]}
+      """
     Given the marketplace "tools" has the file "catalog/news.txt" at its root with this text:
       """
       New version
