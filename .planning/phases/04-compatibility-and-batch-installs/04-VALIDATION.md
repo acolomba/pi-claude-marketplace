@@ -1,7 +1,7 @@
 ---
 phase: "04"
 slug: compatibility-and-batch-installs
-status: complete
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-25"

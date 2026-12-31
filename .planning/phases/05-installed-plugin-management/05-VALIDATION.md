@@ -1,7 +1,7 @@
 ---
 phase: "05"
 slug: installed-plugin-management
-status: verified
+status: validated
 nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-26"

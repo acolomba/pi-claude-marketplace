@@ -105,7 +105,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Verify earlier phases against the accepted tree and audit the milestone.
+The milestone audit passed. Resolve the open pi-browser-readiness debug record with the maintainer before archival.
 
 After this milestone:
 
