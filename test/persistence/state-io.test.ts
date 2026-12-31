@@ -564,7 +564,30 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
   assert.deepStrictEqual(loadedState, storedState);
 });
 
-for (const extra of [{}, { manifestName: "tools" }, { heldSha: "a".repeat(40) }]) {
+test("refuses a snapshot key with a parent segment on reload", async (t) => {
+  // arrange
+  const root = await createExtensionRoot(t, "state-snapshot-");
+  const stored = storedStateWithPluginKeys({
+    snapshot: { key: "../other", revision: "hash-123456789abc", identity: "a".repeat(64) },
+  });
+  await writeFile(path.join(root, "state.json"), JSON.stringify(stored));
+
+  // act & assert
+  await assert.rejects(loadState(root), Error);
+});
+
+for (const extra of [
+  {},
+  {
+    snapshot: {
+      key: "snapshot-" + "b".repeat(20) + "123456789abc",
+      revision: "hash-123456789abc",
+      identity: "a".repeat(64),
+    },
+  },
+  { manifestName: "tools" },
+  { heldSha: "a".repeat(40) },
+]) {
   test(
     "preserves optional record fields across a save and reload with " + JSON.stringify(extra),
     async (t) => {

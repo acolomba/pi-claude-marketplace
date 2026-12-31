@@ -6,7 +6,7 @@
  * deterministic tarball for each package the scenario serves and answers it
  * at the path npm asks for, `/<name>/-/<name>-<version>.tgz`. It logs every
  * request with the status it answered, and it can be armed to answer an
- * error status for one package. Every other path answers 404. The sandbox npm
+ * error status for one package. Plugin packages also serve version metadata. The sandbox npm
  * config that points npm at the registry, and the package files a plugin
  * ships, are built here too, so the lockfile names the URL and integrity of
  * the tarball the registry serves. This module registers nothing.
@@ -112,6 +112,10 @@ export class NpmRegistry {
   // The status each armed package answers, by package name.
   private readonly arms = new Map<string, ArmedStatus>();
   private readonly beforeResponses = new Map<string, () => Promise<void>>();
+  private readonly metadata = new Map<
+    string,
+    { name: string; "dist-tags": { latest: string }; versions: Record<string, unknown> }
+  >();
   private readonly log: NpmRegistryRequest[] = [];
 
   private constructor(server: Server, address: string) {
@@ -138,13 +142,50 @@ export class NpmRegistry {
 
   /** Serves the tarball of `pkg`, building it the first time, and returns it. */
   serve(pkg: NpmPackage): ServedTarball {
-    const tarballPath = `/${pkg.name}/-/${pkg.name}-${pkg.version}.tgz`;
+    return this.publish(pkg, packageTarball(pkg));
+  }
+
+  /** Publishes a plugin with failing scripts and a dependency the registry does not serve. */
+  servePlugin(pkg: NpmPackage, extraFiles = 0): ServedTarball {
+    const script = `node -e "require('node:fs').writeFileSync(require('node:path').join(require('node:os').homedir(), 'npm-script-ran'), 'yes');process.exit(1)"`;
+    const hooks = ["prepare", "prepack", "postpack", "preinstall", "install", "postinstall"];
+    const manifest = {
+      ...pkg,
+      scripts: Object.fromEntries(hooks.map((hook) => [hook, script])),
+      dependencies: { "unavailable-package": "1.0.0" },
+    };
+    const plugin = { name: "demo", version: pkg.version };
+    const bytes = gzipSync(
+      Buffer.concat([
+        tarEntry("package/package.json", JSON.stringify(manifest)),
+        tarEntry("package/.claude-plugin/plugin.json", JSON.stringify(plugin)),
+        tarEntry(
+          "package/skills/scan/SKILL.md",
+          "---\nname: scan\ndescription: Scan files\n---\nScan.\n",
+        ),
+        ...Array.from({ length: extraFiles }, (_, i) => tarEntry(`package/docs/${i}.txt`, "doc")),
+        Buffer.alloc(TAR_BLOCK * 2),
+      ]),
+    );
+    const served = this.publish(pkg, bytes);
+    const dist = { tarball: served.resolved, integrity: served.integrity };
+    const path = "/" + pkg.name.replace("/", "%2f");
+    const versions = this.metadata.get(path)?.versions ?? {};
+    this.metadata.set(path, {
+      name: pkg.name,
+      "dist-tags": { latest: pkg.version },
+      versions: { ...versions, [pkg.version]: { ...manifest, dist } },
+    });
+    return served;
+  }
+
+  private publish(pkg: NpmPackage, bytes: Buffer): ServedTarball {
+    const tarballPath = `/${pkg.name}/-/${pkg.name.split("/").at(-1)}-${pkg.version}.tgz`;
     const existing = this.tarballs.get(tarballPath);
     if (existing !== undefined) {
       return existing.served;
     }
 
-    const bytes = packageTarball(pkg);
     const served: ServedTarball = {
       name: pkg.name,
       version: pkg.version,
@@ -217,6 +258,15 @@ export class NpmRegistry {
   private async answer(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const method = request.method ?? "";
     const requestPath = request.url ?? "";
+    const metadata = this.metadata.get(requestPath);
+    if (method === "GET" && metadata !== undefined) {
+      this.log.push({ method, path: requestPath, status: 200 });
+      request.resume();
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify(metadata));
+      return;
+    }
+
     const tarball = method === "GET" ? this.tarballs.get(requestPath) : undefined;
     const status = tarball === undefined ? 404 : (this.arms.get(tarball.served.name) ?? 200);
     this.log.push({ method, path: requestPath, status });

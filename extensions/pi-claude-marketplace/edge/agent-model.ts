@@ -12,7 +12,7 @@
 // wrote it.
 //
 // Pi blocks a call whose handler throws, so a failure leaves one debug line, and
-// no handler refuses a call.
+// a call is refused only when an agent names only unknown tools.
 // IL-2: the warning goes through the notify chokepoint.
 
 import { cutAtCodePoint } from "../domain/fork-agent.ts";
@@ -34,6 +34,8 @@ import { unavailableLine } from "./run-model.ts";
 
 import type {
   AgentModelFallback,
+  AgentModelStart,
+  AgentModelStartResult,
   AgentStarts,
   UnreadAgentModel,
 } from "../orchestrators/agent-models/agent-start.ts";
@@ -118,11 +120,12 @@ export function createAgentModelNotice(pi: ExtensionAPI): AgentModelNotice {
 }
 
 // Runs `act`, and leaves one debug line for a failure.
-async function guarded(act: () => void | Promise<void>): Promise<void> {
+async function guarded<T>(act: () => T | Promise<T>): Promise<T | undefined> {
   try {
-    await act();
+    return await act();
   } catch (error: unknown) {
     hookDebugLog(`the models of a call's agents are not known: ${errorMessage(error)}`, "models");
+    return undefined;
   }
 }
 
@@ -147,6 +150,10 @@ function showCallsAsWritten(pi: ExtensionAPI, calls: ChangedCalls): void {
   );
 }
 
+function hasModelResult(start: AgentModelStartResult): start is AgentModelStart | UnreadAgentModel {
+  return !("refusal" in start);
+}
+
 // D-CPL4-05, D-CPL-08: the handler after the hooks. It writes the model into the
 // entries of a call, which is the only field that it changes, and gives `warn`
 // each agent that falls back.
@@ -158,7 +165,13 @@ function writeModels(
 ): void {
   pi.on("tool_call", (event, ctx) =>
     guarded(async () => {
-      const read = await starts.read(event, ctx);
+      const startsOfCall = await starts.read(event, ctx);
+      const refused = startsOfCall.find((start) => "refusal" in start);
+      if (refused !== undefined) {
+        return { block: true, reason: refused.refusal };
+      }
+
+      const read = startsOfCall.filter(hasModelResult);
       const found = read.filter((start) => "model" in start);
       const changed = found.map(({ index, agents, asked, fields, model }): ChangedEntry => ({
         index,
@@ -182,6 +195,8 @@ function writeModels(
           warn?.(ctx, problem);
         }
       }
+
+      return undefined;
     }),
   );
 }

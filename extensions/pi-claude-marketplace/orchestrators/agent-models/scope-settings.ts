@@ -39,16 +39,19 @@ function withAncestors(directory: string): string[] {
   return parent === directory ? [directory] : [directory, ...withAncestors(parent)];
 }
 
-// The folders that can be the project of `cwd`, the nearest first. The home
-// folder and the folders above it are none, because `~/.pi` belongs to the
-// user.
-function projectRoots(cwd: string): string[] {
+/** Lists candidate projects nearest first, stopping before the user's home folder. */
+export function projectRoots(cwd: string): string[] {
   const folders = withAncestors(cwd);
   const home = realFolder(os.homedir());
   const end = folders.findIndex((folder) => home !== undefined && realFolder(folder) === home);
   return folders
     .slice(0, end === -1 ? folders.length : end)
     .filter((folder) => [".pi", ".agents"].some((name) => isDirectory(path.join(folder, name))));
+}
+
+/** Finds the nearest checkout for a child that starts inside the project. */
+export function nearestGitRoot(cwd: string): string | undefined {
+  return withAncestors(cwd).find(holdsGit);
 }
 
 function holdsGit(folder: string): boolean {
@@ -70,7 +73,7 @@ export function projectRootOf(cwd: string): string | undefined {
     }
 
     if (policy === "git-root") {
-      const gitRoot = withAncestors(cwd).find(holdsGit);
+      const gitRoot = nearestGitRoot(cwd);
       return (
         roots.slice(index).find((candidate) => candidate === gitRoot) ??
         (holdsGit(root) ? root : nearest)

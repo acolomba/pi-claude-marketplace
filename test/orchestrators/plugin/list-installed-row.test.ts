@@ -1669,3 +1669,51 @@ test("D-CPL5-05: a disabled row with both catalog texts skips the fact", async (
     ["disabled", "Label", "Alpha plugin."],
   );
 });
+
+test("fills missing catalog text from the owned snapshot", async (t) => {
+  // arrange
+  const environment = await installedEnvironment(t);
+  const locations = locationsFor("user", environment.cwd);
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  const root = path.join(locations.pluginClonesDir, key);
+  await mkdir(root, { recursive: true });
+  await writeFile(
+    path.join(root, "plugin.json"),
+    JSON.stringify({ name: "alpha", description: "Installed text", displayName: "Local" }),
+  );
+  const record = {
+    ...pluginRecord(),
+    resolvedSource: root,
+    snapshot: { key, revision: "hash-123456789abc", identity: "a".repeat(64) },
+  };
+  const entry = {
+    name: "alpha",
+    source: { source: "command", command: "echo private" },
+    version: "1.0.0",
+    displayName: "Catalog",
+  };
+
+  // act
+  const row = await composeInstalledListRow(
+    withFacts({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry },
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "installed",
+    name: "alpha",
+    dependencies: [],
+    severity: "info",
+    needsReload: false,
+    version: "1.0.0",
+    displayName: "Catalog",
+    description: "Installed text",
+  });
+});

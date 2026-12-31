@@ -677,7 +677,7 @@ for (const coexist of [false, true]) {
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
-        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -993,7 +993,7 @@ async function assertOrdinaryAgentReinstalled(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentReinstall>>,
 ): Promise<void> {
   const { locations, sourcePath, target } = fixture;
-  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
@@ -10150,7 +10150,7 @@ test("PRL-08 / PRL-11 / REI-04: a reinstall records the version its source now d
       assert.strictEqual(
         await readFile(path.join(locations.skillsTargetDir, "hello-tool", "SKILL.md"), "utf8"),
         '---\nname: hello-tool\ndescription: "new skill"\n' +
-          `pi-claude-marketplace: {"names":["hello:tool","tool"],"pluginRoot":"${seeded.pluginRoot}","pluginData":"${dataDir}"}\n` +
+          `pi-claude-marketplace: {"names":["hello:tool","tool"],"pluginRoot":"${seeded.pluginRoot}","pluginData":"${dataDir}","preload":false}\n` +
           "---\n\nnew skill\n",
       );
       await assert.rejects(() => readFile(path.join(dataDir, "state.txt"), "utf8"), {

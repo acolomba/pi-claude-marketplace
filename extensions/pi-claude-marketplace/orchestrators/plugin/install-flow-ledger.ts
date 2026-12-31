@@ -13,7 +13,7 @@ import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { parseEntrySource } from "../../domain/source.ts";
+import { parseEntrySource, parseSnapshotSource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -78,6 +78,7 @@ import {
   stagedHooksPath,
   writeAdoptingConfigEntries,
 } from "./shared.ts";
+import { withSourceSnapshots } from "./source-snapshot.ts";
 import { surfaceDiscoveryWarnings, surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -129,6 +130,7 @@ import type {
   OptionalDependencyArgs,
   OptionalDependencyRows,
 } from "./optional-dependencies.ts";
+import type { ConfirmSource } from "./source-consent.ts";
 
 /**
  * Controls how `installPlugin` surfaces notifications.
@@ -149,6 +151,7 @@ import type {
  *   is INTENTIONAL and consistent with D-19-01.
  */
 export interface InstallPluginOptions {
+  readonly confirmSource?: ConfirmSource;
   readonly optionalStanding?: OptionalStanding;
   readonly ctx: NotificationContext;
   /**
@@ -315,7 +318,7 @@ export interface InstallFileCapabilities {
   readonly removalOps: RemovalOps;
 }
 
-/** Whether a cold git root can declare dependencies that its entry omits. */
+/** Whether a snapshot or cold git root can declare dependencies that its entry omits. */
 async function needsRootDeclarationPreview(
   state: ExtensionState,
   locations: ReturnType<typeof locationsFor>,
@@ -340,6 +343,10 @@ async function needsRootDeclarationPreview(
   const declared = lookupDeclaredPlugin(manifest, opts.plugin);
   if (declared.kind === "absent" || declared.entry.dependencies !== undefined) {
     return false;
+  }
+
+  if (parseSnapshotSource(declared.entry) !== undefined) {
+    return true;
   }
 
   const source = parseEntrySource(declared.entry.source);
@@ -1643,12 +1650,14 @@ export function createInstallLedgerPlugin(
 ): (opts: InstallPluginOptions) => Promise<InstallPluginOutcome> {
   const composition: InstallLedgerComposition = { planning, fileCapabilities, installMissing };
   return (opts) =>
-    installPluginWithTransaction(
-      transaction,
-      hooksRouting,
-      completionCache,
-      env,
-      composition,
-      opts,
+    withSourceSnapshots(locationsFor(opts.scope, opts.cwd), opts.confirmSource, () =>
+      installPluginWithTransaction(
+        transaction,
+        hooksRouting,
+        completionCache,
+        env,
+        composition,
+        opts,
+      ),
     );
 }

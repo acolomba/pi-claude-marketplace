@@ -8,6 +8,7 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import { copyManifestBoundary } from "../../../extensions/pi-claude-marketplace/domain/manifest-containment.ts";
 import {
   readCatalogFacts,
   readRowTexts,
@@ -1019,4 +1020,26 @@ describe("readCatalogFacts", () => {
     // assert
     assert.strictEqual(await readFile(cachePath, "utf8"), savedText);
   });
+});
+
+test("reads installed text only from a verified copy", async (t) => {
+  // arrange
+  const { locations } = await thirdPartySource(t);
+  const root = path.join(locations.pluginClonesDir, "snapshot-" + "a".repeat(32));
+  await writePluginJson(root, { description: "From disk", displayName: "Local" });
+  const entry = {
+    name: "alpha",
+    source: { source: "npm", package: "alpha" },
+    displayName: "Catalog",
+  };
+  const boundary = copyManifestBoundary(root);
+  const cold = () => Promise.resolve({ kind: "cold" } as const);
+
+  // act
+  const owned = await readRowTexts(entry, cold, { boundary, ownerRoot: locations.scopeRoot });
+  const refused = await readRowTexts(entry, cold, { boundary, ownerRoot: undefined });
+
+  // assert
+  assert.deepStrictEqual(owned, { displayName: "Catalog", description: "From disk" });
+  assert.deepStrictEqual(refused, { displayName: "Catalog" });
 });

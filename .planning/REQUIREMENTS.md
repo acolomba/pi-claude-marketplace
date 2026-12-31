@@ -102,11 +102,11 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Agents (PAGT)
 
-- [ ] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
-- [ ] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status, and none of it for `omitClaudeMd`, `Explore`, and `Plan`. Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
-- [ ] **PAGT-03**: An agent with `memory: local` keeps its memory, and a fork to a plugin agent gives the agent its memory. **[trial]** Rows: AF-21, FK-11.
-- [ ] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
-- [ ] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
+- [x] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
+- [x] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status with the project instructions. `omitClaudeMd` skips both files but keeps git status. Explore and Plan skip all three (D-CPL14-02). Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
+- [x] **PAGT-03**: An agent with `memory: local` keeps its warning pending pi-subagents support (D-CPL14-01). A fork sees its plugin agent’s user or project memory. **[trial]** Rows: AF-21, FK-11.
+- [x] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
+- [x] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
 - [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19, AR-12.
 - [ ] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
 - [ ] **PAGT-08**: An agent with `isolation: worktree`, in its file or in the call that starts it, works in a worktree of its own by Claude Code's rules (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
@@ -136,9 +136,9 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Plugin sources (PSRK)
 
-- [ ] **PSRK-01**: A plugin with an `npm` source installs, updates, and uninstalls, with install scripts off (D-CPL-04). Rows: S-05.
-- [ ] **PSRK-02**: A plugin with an `archive` source installs from a zip file over HTTPS. The checksum is checked when the source gives one, and no entry of the file can leave the plugin's folder (D-CPL-04). Rows: S-06, E-12, E-13.
-- [ ] **PSRK-03**: A plugin with a `command` source installs after the user accepts the exact command, and a changed command asks again (D-CPL-04). Rows: S-07, X-06.
+- [x] **PSRK-01**: A plugin with an `npm` source installs, updates, and uninstalls, with install scripts off (D-CPL-04). Rows: S-05.
+- [x] **PSRK-02**: A plugin with an `archive` source installs from a zip file over HTTPS. The checksum is checked when the source gives one, and no entry of the file can leave the plugin's folder (D-CPL-04). Rows: S-06, E-12, E-13.
+- [x] **PSRK-03**: A plugin with a `command` source installs after the user accepts the exact command, and a changed command asks again (D-CPL-04). Rows: S-07, X-06.
 - [ ] **PSRK-04**: A marketplace can name another catalog path, request headers, a sparse checkout, and a catalog written in the config, and `import` takes a marketplace whose source is one catalog file. Rows: S-12, S-13, S-16, S-17, S-18, S-20, G-02.
 - [ ] **PSRK-05**: The plugin cache and seed folder variables, and the plugin folder variables and options, work as in Claude Code. **[decision]** Rows: N-04, N-05, N-06, N-07, X-50, X-51.
 
@@ -269,11 +269,11 @@ The roadmap fills this table.
 | PENF-01 | Phase 10 | Pending |
 | PENF-02 | Phase 10 | Pending |
 | PENF-03 | Phase 7 | Pending |
-| PAGT-01 | Phase 14 | Pending |
-| PAGT-02 | Phase 14 | Pending |
-| PAGT-03 | Phase 14 | Pending |
-| PAGT-04 | Phase 14 | Pending |
-| PAGT-05 | Phase 14 | Pending |
+| PAGT-01 | Phase 14 | Complete |
+| PAGT-02 | Phase 14 | Complete |
+| PAGT-03 | Phase 14 | Complete |
+| PAGT-04 | Phase 14 | Complete |
+| PAGT-05 | Phase 14 | Complete |
 | PAGT-06 | Phase 15 | Pending |
 | PAGT-07 | Phase 16 | Pending |
 | PAGT-08 | Phase 15 | Pending |
@@ -294,9 +294,9 @@ The roadmap fills this table.
 | PMNF-05 | Phase 5 | Complete |
 | PMNF-06 | Phase 5 | Complete |
 | PMNF-07 | Phase 5 | Complete |
-| PSRK-01 | Phase 17 | Pending |
-| PSRK-02 | Phase 17 | Pending |
-| PSRK-03 | Phase 17 | Pending |
+| PSRK-01 | Phase 17 | Complete |
+| PSRK-02 | Phase 17 | Complete |
+| PSRK-03 | Phase 17 | Complete |
 | PSRK-04 | Phase 18 | Pending |
 | PSRK-05 | Phase 18 | Pending |
 | POPT-01 | Phase 19 | Pending |

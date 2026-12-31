@@ -28,7 +28,10 @@ const USAGE =
 // extractLocalFlag itself.
 const PASS_THROUGH_FLAGS = passThroughFlagNames("update");
 
-export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): SubcommandHandler {
+export function makeUpdateHandler(
+  updatePlugins: UpdatePluginsFn,
+  confirm?: (title: string, message: string) => Promise<boolean>,
+): SubcommandHandler {
   return async (args, ctx, run): Promise<void> => {
     // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
     // pass-through flags are consumed below; pass through verbatim.
@@ -59,6 +62,10 @@ export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): SubcommandHan
       run,
       cwd: ctx.cwd,
       target,
+      ...(target.kind === "plugin" &&
+        confirm !== undefined && {
+          confirmSource: { plugin: target.plugin, marketplace: target.marketplace, confirm },
+        }),
       ...(flagged.scope !== undefined && { scope: flagged.scope }),
       // FORCE-02 (D-65-05): thread `--partial` so a partially-available candidate
       // degrades instead of blocking.

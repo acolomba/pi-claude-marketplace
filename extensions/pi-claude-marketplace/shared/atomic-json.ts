@@ -70,11 +70,12 @@ export async function writeCacheJson(
   filePath: string,
   value: unknown,
   createName: () => string = randomUUID,
+  mode = 0o666,
 ): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
   const temporaryPath = `${filePath}.${createName()}.tmp`;
   try {
-    await writeFile(temporaryPath, JSON.stringify(value, null, 2) + "\n", { flag: "wx" });
+    await writeFile(temporaryPath, JSON.stringify(value, null, 2) + "\n", { flag: "wx", mode });
     await rename(temporaryPath, filePath);
   } catch (err) {
     // The write's own error is the one to report, not a failed cleanup.

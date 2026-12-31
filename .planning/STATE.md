@@ -5,17 +5,17 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 7
 current_phase_name: Hook Process, Answers, and Notices
 status: paused
-stopped_at: Phase 6 verified. Phase 7 has not started.
+stopped_at: Phase 6 verified. Phase 7 is in a separate worktree.
 last_updated: "2026-12-30T22:43:15.595Z"
 last_activity: 2026-12-30
 last_activity_desc: Verified all five Phase 6 requirements.
 state_head: da0ba9ae39bbc0979cae094c486ffb2f5bb5c97d
 progress:
   total_phases: 24
-  completed_phases: 6
-  total_plans: 69
-  completed_plans: 69
-  percent: 25
+  completed_phases: 8
+  total_plans: 84
+  completed_plans: 84
+  percent: 33
 ---
 
 # Project State
@@ -102,6 +102,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
+| 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
+| 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 
 ## Operator Next Steps
 
@@ -148,5 +150,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2026-12-30T13:00:28.488Z
-Stopped at: Phase 6 verified. Phase 7 has not started.
+Stopped at: Phase 6 verified. Phase 7 is in a separate worktree.
 Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md
