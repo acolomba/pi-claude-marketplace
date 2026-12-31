@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Plugin hooks now match session events by regular expression and recognize more Pi tools.
+- Plugin hooks now match session events by regular expression and recognize more Pi tools. (#411)
 
   - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.
   - An incomplete `if` rule or an MCP server prefix no longer runs a hook. Use the full MCP tool name in `if`.
