@@ -126,3 +126,9 @@ At `c19eab777` with Node v26.15.1, `npm run check:merge` exited 0. The changed f
 ## Wave 9 on 2026-12-31
 
 At `6f5a395f3` with Node v26.15.1, `npm run check:merge` exited 0. The first attempt timed out at set_model in subagent ownership. The isolated test passed in 36 seconds, then the complete check passed with five workers. On the same tree, npm run test:cucumber exited 0 with 5,070 adapter and 384 builtin scenarios, completing the full project check. Both npm run test:modules and npm run test:tui exited 0. The standalone copy without Git or planning files passed both browser tests. All six audit tests, 38 comparator tests, 459 shared replays and three reference probes passed. The focus, control and missing-transition negatives exited 1 at the expected differences. See [08-CASES.md](08-CASES.md#evidence-and-replay) for all 10,904 comparisons and 724 profile proofs. Logs are in `/var/tmp/pbt/pbt-08-full-nBTIHz`.
+
+## Import review on 2026-12-31
+
+Phase 8 review 1 of 3. The maintainer chose A. Use “Import partially completed.” when an error follows a successful change in either scope, including a saved repair or installed dependency. Skips alone leave “Import failed.” Keep the scoped details, Retry and typed outputs unchanged.
+
+At 962761f27 the normal hooks passed, including direct coverage. Both Import features passed 63 adapter and five builtin scenarios. Seven shared cases passed on the pin and in paired runs. The fault controls failed at the expected steps and all 190 clean steps passed. The selected candidate matched the ledger byte for byte. Logs are in `/var/tmp/pbt/browser-selected.5cTsmO`. The earlier full run predates the wording change. Repeat the final checks and refresh the verification fingerprint after review.

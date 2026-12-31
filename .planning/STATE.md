@@ -5,11 +5,11 @@ milestone_name: Plugin Browser TUI
 current_phase: 08
 current_phase_name: Import, Reset and Command Help
 status: human_needed
-stopped_at: Phase 8 automated checks passed, awaiting Import, Reset and Help review
-last_updated: "2026-12-31T08:24:28.301732+00:00"
+stopped_at: Phase 8 Import accepted and updated, awaiting Reset and Help review
+last_updated: "2026-12-31T09:43:26.932674+00:00"
 last_activity: 2026-12-31
-last_activity_desc: Phase 8 automated checks passed, awaiting Import, Reset and Help review
-state_head: 559f7f869f3ccd06d3d62a32d0be2b518eb5209f
+last_activity_desc: Phase 8 Import accepted and updated, awaiting Reset and Help review
+state_head: 962761f27f5e726dcc7d224626c79c4363b41f35
 progress:
   total_phases: 9
   completed_phases: 8
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 08 — Import, Reset and Command Help
 Plan: 15 of 15 complete
 Status: Awaiting maintainer review
-Last activity: 2026-12-31 — Phase 8 automated checks passed, awaiting Import, Reset and Help review
+Last activity: 2026-12-31 — Phase 8 Import accepted and updated, awaiting Reset and Help review
 
 Progress: [█████████░] 89% of the milestone (8 of 9 phases complete)
 
@@ -106,7 +106,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Review Phase 8 Import, Reset and Help one at a time before milestone audit.
+Review Reset and Help one at a time. Repeat the final phase gates and verification on the accepted tree before milestone audit.
 
 After this milestone:
 
@@ -164,5 +164,5 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 ## Session Continuity
 
 Last session: 2026-12-31T08:18:50.533643+00:00
-Stopped at: Phase 8 review 1 of 3, Import
+Stopped at: Phase 8 review 2 of 3, Reset
 Resume file: .planning/ROADMAP.md
