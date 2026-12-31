@@ -573,9 +573,9 @@ Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. La
 
 Ejecuta `/claude:plugin style` para ver el estilo activo y los estilos disponibles. Elige uno con `/claude:plugin style demo:brief`. El comando guarda `outputStyle` en tu archivo de usuario `claude-plugins.json`. Usa `/claude:plugin style off` para borrar tu elección. Un estilo con `force-for-plugin: true` tiene prioridad mientras el complemento esté habilitado. El estilo sustituye las instrucciones de programación de Pi salvo que indique `keep-coding-instructions: true`.
 
-#### Agente principal y lista de habilidades
+#### Agentes de complementos y lista de habilidades
 
-Un complemento habilitado puede elegir el agente principal con `agent` en su archivo `settings.json` o en el campo `settings` del manifiesto. Pi usa las instrucciones, el modelo y los límites de herramientas de ese agente durante la sesión. La extensión no ofrece una opción de línea de comandos para cambiar esta elección.
+Los agentes de los complementos se ejecutan como subagentes con `pi-subagents`. La extensión ignora la opción obsoleta `agent` en el archivo `settings.json` o el manifiesto del complemento. Esa opción no cambia el modelo, las instrucciones ni las herramientas de la sesión principal.
 
 En `claude-plugins.json`, usa `skillListingMaxDescChars` para limitar cada descripción y `skillListingBudgetFraction` para limitar la parte del contexto que ocupa la lista. `SLASH_COMMAND_TOOL_CHAR_BUDGET` fija el presupuesto en caracteres y tiene prioridad sobre la fracción. Los nombres se conservan. `skillOverrides` no se aplica a las habilidades de los complementos de un mercado.
 
@@ -590,7 +590,7 @@ Actualiza un complemento instalado, todos los complementos instalados de un merc
 ```
 
 > [!NOTE]
-> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Para los subagentes, una entrada `Agent` o `Task` en `tools` permite iniciar cualquier subagente. En la sesión principal, `Agent(helper)` limita la delegación al agente indicado. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
+> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Para los subagentes, una entrada `Agent` o `Task` en `tools` permite iniciar cualquier subagente. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 

@@ -48,13 +48,13 @@ test("stores only the prompt settings supplied by the installed version", () => 
       forceForPlugin: false,
     },
   ];
-  const resolved = { name: "tools", mainAgent: "tools:writer", outputStyles };
+  const resolved = { name: "tools", outputStyles };
 
   // act
   const provided = installedPromptFields(resolved);
   const absent = installedPromptFields({});
 
   // assert
-  assert.deepStrictEqual(provided, { mainAgent: "tools:writer", outputStyles });
+  assert.deepStrictEqual(provided, { outputStyles });
   assert.deepStrictEqual(absent, {});
 });

@@ -28,14 +28,9 @@ export async function enabledPlugins(
 
 /** Saves the prompt settings from the version that completed the install or update. */
 export function installedPromptFields({
-  mainAgent,
   outputStyles,
-}: Pick<MaterializablePlugin, "mainAgent" | "outputStyles">): Pick<
-  PluginInstallRecord,
-  "mainAgent" | "outputStyles"
-> {
+}: Pick<MaterializablePlugin, "outputStyles">): Pick<PluginInstallRecord, "outputStyles"> {
   return {
-    ...(mainAgent !== undefined && { mainAgent }),
     ...(outputStyles !== undefined && { outputStyles }),
   };
 }

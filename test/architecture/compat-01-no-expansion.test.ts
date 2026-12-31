@@ -700,7 +700,6 @@ void (true satisfies IsExact<
   | "heldSha"
   | "hookEntries"
   | "installedAt"
-  | "mainAgent"
   | "mcpBundle"
   | "mcpServerConfigs"
   | "mcpToolHook"

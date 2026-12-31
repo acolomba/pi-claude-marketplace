@@ -133,7 +133,7 @@ function readFileTextOf(ctx: ResolveContext): (p: string) => Promise<string> {
 // ──────────────────────────────────────────────────────────────────────────
 
 interface PartialResolution extends ComponentPathResolution, McpResolution, HooksResolution {
-  readonly prompt: Pick<ResolvedPluginInstallable, "mainAgent" | "outputStyles">;
+  readonly prompt: Pick<ResolvedPluginInstallable, "outputStyles">;
   declaredUserConfig?: UserConfigSchema;
 }
 
@@ -814,9 +814,6 @@ async function addUnsupportedKindNotes(
 
     return readFileTextOf(ctx)(candidate);
   });
-  if (settings?.agent !== undefined) {
-    partial.prompt.mainAgent = settings.agent;
-  }
 
   let dirty = false;
   const kinds = await collectUnsupportedKinds(

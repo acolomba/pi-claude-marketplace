@@ -1086,7 +1086,6 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   sRecord.resolvedSource = installable.pluginRoot;
   replaceSnapshot(sRecord, preflight.snapshot);
   delete sRecord.outputStyles;
-  delete sRecord.mainAgent;
   Object.assign(sRecord, installedPromptFields(installable));
   if (installable.manifestName === undefined) {
     delete sRecord.manifestName;

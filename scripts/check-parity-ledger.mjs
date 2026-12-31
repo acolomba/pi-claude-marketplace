@@ -325,7 +325,7 @@ function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, r
   ];
 }
 
-// Only subagentStatusLine makes settings unsupported. The agent key can ship independently.
+// Only subagentStatusLine makes settings unsupported. The extension ignores the deprecated agent key.
 function kindIds(kind) {
   if (kind === "settings") {
     return ["manifest.settings.subagentStatusLine"];

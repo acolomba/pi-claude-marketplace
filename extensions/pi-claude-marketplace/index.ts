@@ -21,7 +21,6 @@ import { registerAgentRuntime } from "./edge/agent-runtime.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
-import { registerMainAgent } from "./edge/main-agent.ts";
 import { registerOutputStyles } from "./edge/output-styles.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
@@ -328,20 +327,16 @@ async function loadWorkflowDirs(event: ResourcesDiscoverEvent): Promise<Director
   }
 }
 
-// An output style can add to the agent's prompt. Neither setting overrides a child's role.
+// Child sessions keep their own role even when a plugin forces a style.
 function registerSessionPrompts(
   pi: ExtensionAPI,
   child: boolean,
-  switches: ReturnType<typeof createOwnModelSwitches>,
-  notice: ReturnType<typeof createAgentModelNotice>,
-) {
-  if (child) {
-    return undefined;
+  runRecord: ReturnType<typeof createRunRecord>,
+): void {
+  pi.on("before_agent_start", applySkillListing(runRecord.projectedModel));
+  if (!child) {
+    registerOutputStyles(pi);
   }
-
-  const agent = registerMainAgent(pi, switches, notice);
-  registerOutputStyles(pi);
-  return agent;
 }
 
 /**
@@ -495,14 +490,8 @@ export default async function claudeMarketplaceExtension(
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits, {
     memoryServers,
   });
-  pi.on("before_agent_start", applySkillListing(runRecord.projectedModel));
-  const mainAgent = registerSessionPrompts(pi, child, ownModelSwitches, agentModelNotice);
-
-  const sessionRecord = {
-    ...runRecord,
-    limits: () => [...runRecord.limits(), ...(mainAgent?.limits() ?? [])],
-  };
-  registerRunSettingsEarly(pi, sessionRecord, toolLimitJudge);
+  registerSessionPrompts(pi, child, runRecord);
+  registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   // D-PO5-06: Pi runs the handlers of an event in the order of their
   // registration, and a PostToolUse hook must get the result of an MCP tool
   // without the user's secrets. So this handler registers before the hooks bridge.
@@ -723,8 +712,6 @@ export default async function claudeMarketplaceExtension(
       { ...agentGrantsOptions, earlier: agentGrantsNotices.splice(0) },
     );
 
-    await mainAgent?.load(ctx, projectLoads);
-
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
     // runner runs a plugin that loads after the session started. D-RG14-05:
@@ -941,10 +928,7 @@ export default async function claudeMarketplaceExtension(
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.
   // D-RG5-03: its `tool_call` handler comes after the bridge's PreToolUse
   // handler, so a limit judges the input that the hooks left.
-  registerRunSettings(pi, sessionRecord, toolLimitJudge);
-  // Check the arguments that the PreToolUse hooks left for the tool.
-  mainAgent?.registerLimits();
-
+  registerRunSettings(pi, runRecord, toolLimitJudge);
   // D-FCH-01, D-FCH-04: last, so the hooks of a session's end still find what
   // its children reported.
   if (childHooks !== undefined) {

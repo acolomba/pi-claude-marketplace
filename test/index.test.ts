@@ -703,11 +703,11 @@ async function loadExtension(
     when(() => {
       pi.on(
         "before_agent_start",
-        It.willCapture<EventListener<BeforeAgentStartEvent>>("session prompts"),
+        It.willCapture<EventListener<BeforeAgentStartEvent>>("output style"),
       );
     })
       .thenReturn()
-      .times(2);
+      .times(1);
   }
 
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
@@ -985,14 +985,6 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  if (process.env.PI_SUBAGENT_CHILD !== "1") {
-    when(() => {
-      pi.on("tool_call", It.willCapture<ToolCallListener>("main agent limits"));
-    })
-      .thenReturn()
-      .times(1);
-  }
-
   const childHooksToolCall = It.willCapture<EventListener<ToolCallEvent>>("child hooks tool call");
   const childHooksShutdown =
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
@@ -3516,7 +3508,7 @@ test("D-PO5-03: a load looks for the servers in the adapter's memory after its o
   const { discover, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_DISCOVER,
-    { value: scope.cwd, reads: 3 },
+    { value: scope.cwd, reads: 2 },
     undefined,
     undefined,
     TRUST_READS_PER_DISCOVER + 2,
@@ -3570,7 +3562,6 @@ test("NFR-2: a load whose look for the servers in the adapter's memory fails sti
   assert.deepStrictEqual(linesUntilSessionStart(logged), [
     "[mcp] MCP registration in memory after the load skipped: no working directory",
     "[mcp] agent grants skipped: no working directory",
-    "[models] Could not apply the main agent settings.",
     SESSION_START_BUCKET_LINE,
   ]);
   verifyBoundary();

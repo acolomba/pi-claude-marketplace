@@ -20,7 +20,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Agents](agents.md) | 10 | 16 | 0 | 5 | 0 | 11 | 34 |
+| [Agents](agents.md) | 10 | 16 | 0 | 5 | 0 | 12 | 33 |
 | [Commands](commands.md) | 33 | 18 | 2 | 0 | 4 | 7 | 12 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
 | [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
@@ -31,7 +31,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 33 | 5 | 0 | 6 | 1 | 1 | 30 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
-| [The plugin manifest](manifest.md) | 9 | 5 | 0 | 0 | 3 | 12 | 31 |
+| [The plugin manifest](manifest.md) | 9 | 5 | 0 | 0 | 5 | 12 | 29 |
 | [Marketplaces](marketplaces.md) | 11 | 17 | 0 | 0 | 2 | 13 | 51 |
 | [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
 | [Components and options of a plugin](plugin-components.md) | 8 | 15 | 0 | 0 | 6 | 0 | 20 |

@@ -251,7 +251,7 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 function settingsCases(): void {
-  test("a plugin can name the main agent without a partial install", async () => {
+  test("the deprecated agent setting has no effect and needs no partial install", async () => {
     // arrange
     const root = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
@@ -264,7 +264,7 @@ function settingsCases(): void {
 
     // assert
     assert.strictEqual(plugin.state, "installable");
-    assert.strictEqual(plugin.mainAgent, "reviewer");
+    assert.strictEqual(Object.hasOwn(plugin, "mainAgent"), false);
     assert.deepStrictEqual(plugin.unsupported, []);
   });
 

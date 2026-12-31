@@ -5232,7 +5232,7 @@ test("a swap records the new snapshot and retires only the previous copy", async
   assert.strictEqual(await pathExists(other), true);
 });
 
-test("an update takes the main agent and style from the new version", async (t) => {
+test("an update takes the new style and ignores the agent setting", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "swap-prompt-");
   const args = await seedOptionsUpdate(cwd, {}, undefined);
@@ -5246,7 +5246,7 @@ test("an update takes the main agent and style from the new version", async (t) 
 
   // assert
   assert.strictEqual(partition, "updated");
-  assert.strictEqual(record?.mainAgent, "hello:writer");
+  assert.strictEqual(Object.hasOwn(record ?? {}, "mainAgent"), false);
   assert.deepStrictEqual(record?.outputStyles, [
     {
       name: "hello:short",

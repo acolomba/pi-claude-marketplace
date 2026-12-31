@@ -171,7 +171,7 @@ function builtinToolNamePrefix(plugin: string, server: string): string | undefin
  * it. The records do not hold the tools that a server offers, so this function
  * returns the unhashed name in that case.
  */
-export function registeredBuiltinToolName(serverName: string, tool: string): string {
+function registeredBuiltinToolName(serverName: string, tool: string): string {
   // Without the `u` flag, `\W` is exactly Pi's `[^A-Za-z0-9_]`, applied to
   // each UTF-16 code unit.
   const name = `mcp__${serverName}__${tool}`.replaceAll(/\W/g, "_");

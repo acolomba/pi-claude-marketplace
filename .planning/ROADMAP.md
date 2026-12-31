@@ -185,7 +185,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
-- [x] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents (completed 2026-12-31)
+- [x] **Phase 16: Output Styles and the Main Agent** - The user picks a plugin output style and keeps control of the main session (completed 2026-12-31)
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
 - [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
@@ -558,21 +558,21 @@ Plans:
 
 #### Phase 16: Output Styles and the Main Agent
 
-**Goal**: An output style or an agent of a plugin can shape the whole session, and the user stays in control of it.
+**Goal**: Plugin styles and skill listings shape the session prompt. Plugin agents run only as subagents.
 **Depends on**: Phase 5, Phase 14
 **Requirements**: PKND-01, PKND-02, PAGT-07, PSKL-07
-**Decision**: Honor the plugin's `agent` default (T-01). The extension does not register a startup option (AR-16, D-CPL16-01).
+**Decision**: Ignore the plugin's deprecated `agent` default and omit the startup option (D-CPL16-01).
 **Trial first**: No.
-**Notes**: The four requirements change the system prompt in `before_agent_start`, so they share one step that builds it. Themes stay declined (D-CPL-02).
+**Notes**: Styles and skill listings use `before_agent_start`. Themes stay declined (D-CPL-02).
 **Success Criteria** (what must be TRUE):
   1. After an install, the user lists the output styles of a plugin, chooses one, sees which one is on, and turns it off. The style keeps or replaces the coding instructions as its field says (PKND-01).
   2. A style that its plugin forces is on while the plugin is enabled, the install says so, and it ends when the plugin is disabled (PKND-02).
-  3. A session that starts as a plugin agent has that agent's instructions, model, and tool limits, and starts no agent type that the agent's `tools` leave out (PAGT-07).
+  3. Neither a plugin's root settings nor its manifest can select the main agent. Pi keeps its model, instructions and tools (PAGT-07).
   4. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
 **Plans**: 3/3 complete. See [the verification](phases/16-output-styles-and-the-main-agent/16-VERIFICATION.md).
 
 - [x] 16-01 Output style selection and forced styles
-- [x] 16-02 Main agent startup and tool limits
+- [x] 16-02 Keep plugin agents as subagents
 - [x] 16-03 Skill listing budget
 
 #### Phase 17: Plugin Sources

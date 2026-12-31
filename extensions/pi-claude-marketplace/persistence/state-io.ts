@@ -131,7 +131,6 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // no schemaVersion bump (GEN-01, D-CPL5-01).
   manifestName: Type.Optional(Type.String()),
   // Prompt settings belong to the installed version, even after a catalog refresh.
-  mainAgent: Type.Optional(Type.String()),
   outputStyles: Type.Optional(
     Type.Array(
       Type.Object({

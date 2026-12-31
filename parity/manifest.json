@@ -477,12 +477,9 @@
     {
       "id": "manifest.plugin.settings",
       "capability": "Gives default settings with a plugin, in the field or in a `settings.json` at its root; a key that Claude Code does not honor there is ignored.",
-      "state": "shipped",
-      "scenarios": [
-        "features/agent/main-session.feature :: Plugin settings select the main agent's instructions, tools and model",
-        "features/agent/main-session.feature :: A manifest default lets the main agent start only the listed agent types"
-      ],
-      "note": "A `settings.json` with no honored key has no effect and needs no `--partial`.",
+      "state": "declined",
+      "decision": "D-CPL16-01",
+      "note": "The extension ignores agent. A usable subagentStatusLine still requires --partial.",
       "claudeCode": "2.1.358",
       "source": "binary:Loaded settings from manifest for plugin"
     },
@@ -596,11 +593,9 @@
     {
       "id": "manifest.settings.agent",
       "capability": "Runs the main session as an agent of the plugin, with the agent's prompt, tools, and model.",
-      "state": "shipped",
-      "scenarios": [
-        "features/agent/main-session.feature :: Plugin settings select the main agent's instructions, tools and model"
-      ],
-      "note": "Claude Code calls the setting deprecated and still applies it.",
+      "state": "declined",
+      "decision": "D-CPL16-01",
+      "note": "Claude Code still applies this deprecated setting. Pi leaves the main session unchanged.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/changelog#2-1-323"
     },

@@ -5970,7 +5970,7 @@ test("records a verified package copy without a Git commit", async (t) => {
   assert.strictEqual(record.resolvedSha, undefined);
 });
 
-test("records the plugin's main agent and forced style for the installed version", async (t) => {
+test("records the forced style and ignores the manifest agent setting", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "install-prompt-");
   const { state, pluginRoot } = await seedPlugin(cwd, {
@@ -5988,7 +5988,7 @@ test("records the plugin's main agent and forced style for the installed version
   // assert
   assert.strictEqual(result.kind, "installed");
   const record = state.marketplaces.marketplace?.plugins.empty;
-  assert.strictEqual(record?.mainAgent, "tools:writer");
+  assert.strictEqual(Object.hasOwn(record ?? {}, "mainAgent"), false);
   assert.deepStrictEqual(record?.outputStyles, [
     {
       name: "tools:short",

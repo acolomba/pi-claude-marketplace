@@ -33,8 +33,8 @@
       ],
       "limits": [
         {
-          "text": "Hooks in the main conversation do not receive the selected plugin agent in this field.",
-          "requirement": "PLDG-09"
+          "text": "Only subagents have an agent type. A plugin cannot select the main agent in Pi.",
+          "decision": "D-CPL16-01"
         }
       ],
       "claudeCode": "2.1.358",
