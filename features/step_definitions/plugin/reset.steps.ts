@@ -19,7 +19,16 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, rename, rm, symlink } from "node:fs/promises";
+import {
+  link as hardLink,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -162,6 +171,20 @@ async function scopeInventory(world: ScenarioWorld, scope: string): Promise<Scop
 function sharedData(world: ScenarioWorld, scope: string): string {
   return path.join(extensionFolder(world, scope), "data", "_shared");
 }
+
+Given(
+  "the project and user scopes share a hard-linked data file before the reset",
+  async function (this: ScenarioWorld) {
+    const project = path.join(extensionFolder(this, "project"), "data", "one");
+    const user = path.join(extensionFolder(this, "user"), "data", "two");
+    await mkdir(path.dirname(project), { recursive: true });
+    await mkdir(path.dirname(user), { recursive: true });
+    await writeScenarioFile(this, project, "Saved.");
+    await hardLink(project, user);
+    this.onRelease(() => rm(user, { force: true }));
+    assert.strictEqual((await lstat(user)).nlink, 2);
+  },
+);
 
 Given(
   "the shared data of the {word} scope holds the file {string} with the text {string} before the reset",

@@ -102,6 +102,7 @@ export interface WorkflowTarget {
 export interface Approval {
   readonly kind: "confirm";
   readonly expected: SweepReview;
+  readonly removedLinks: Map<string, string>;
   readonly effects: Set<SweepEffect>;
 }
 
@@ -456,7 +457,11 @@ async function inspectScope(locations: ScopedLocations, options: SweepOptions, a
     await requireUserRecords(options.cwd);
   }
 
-  const files = await reviewRemovals(locations, options.keepData);
+  const files = await reviewRemovals(
+    locations,
+    options.keepData,
+    options.review?.kind === "confirm" ? options.review.removedLinks : undefined,
+  );
   const summary: SweepSummary = {
     ...declarations,
     servers,
@@ -517,7 +522,12 @@ async function sweepReviewed(
   const { review, projection, legacy, view, keep } = await inspectScope(locations, options);
   requireReviewed(review, expected);
   const { controls, files } = review;
-  const guard = { ...files, effects, assertHeld: () => assertLockHeld?.() };
+  const guard = {
+    ...files,
+    effects,
+    removedLinks: approval.removedLinks,
+    assertHeld: () => assertLockHeld?.(),
+  };
   const recheck = async () => {
     await recheckScopeRoots(options.cwd, relate);
     requireReviewed(await controlFiles(locations), controls);
@@ -526,7 +536,10 @@ async function sweepReviewed(
 
   if (projection !== undefined) {
     await recheck();
-    requireReviewed(await reviewRemovals(locations, options.keepData), files);
+    requireReviewed(
+      await reviewRemovals(locations, options.keepData, approval.removedLinks),
+      files,
+    );
     requireReviewed(await reviewedWorkflows(locations, options, view), {
       current: review.current,
       former: review.former,

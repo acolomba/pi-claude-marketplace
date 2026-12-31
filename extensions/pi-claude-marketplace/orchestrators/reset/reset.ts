@@ -86,6 +86,7 @@ interface ResetPlan {
 
 /** What every scope of one reset run shares. */
 interface ResetRun {
+  readonly removedLinks: Map<string, string>;
   readonly plan?: ResetPlan;
   readonly composition: ResetComposition;
   readonly opts: ResetRunOptions;
@@ -345,7 +346,12 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
     outcomes: accumulators.outcomes,
     mcpConfigNotices: run.mcpConfigNotices,
     ...(approval?.expected !== undefined && {
-      review: { kind: "confirm", expected: approval.expected, effects: approval.progress.effects },
+      review: {
+        kind: "confirm",
+        expected: approval.expected,
+        effects: approval.progress.effects,
+        removedLinks: run.removedLinks,
+      },
     }),
   });
   if (result === undefined) {
@@ -646,6 +652,7 @@ export function createResetScopes(composition: {
     }
 
     const run: ResetRun = {
+      removedLinks: new Map<string, string>(),
       ...(plan !== undefined && { plan }),
       composition,
       opts,

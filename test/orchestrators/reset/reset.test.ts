@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { link, mkdir, readFile, unlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
@@ -396,6 +396,55 @@ for (const change of ["state", "base", "local", "removed Base", "reconstructed B
     assert.strictEqual(await readFile(note, "utf8"), "retained");
     if (change === "state") {
       assert.strictEqual(await readFile(project.stateJsonPath, "utf8"), JSON.stringify(state));
+      assert.deepStrictEqual(results[0]?.outcomes, []);
+    }
+  });
+}
+
+for (const edit of [false, true]) {
+  test("Reset All checks the surviving link across scopes, edited: " + String(edit), async (t) => {
+    // arrange
+    const cwd = await hermeticCwd(t);
+    const project = path.join(locationsFor("project", cwd).dataRoot, "one");
+    const user = path.join(locationsFor("user", cwd).dataRoot, "two");
+    await mkdir(path.dirname(project), { recursive: true });
+    await mkdir(path.dirname(user), { recursive: true });
+    await writeFile(project, "abc");
+    await link(project, user);
+    await utimes(user, 100, 100);
+    const { composition, opts } = createResetHarness(cwd, {});
+    const reset = createResetScopes({
+      ...composition,
+      loadState,
+      sweepScope: async (locations, options) => {
+        const result = await sweepScope(locations, options);
+        if (edit && locations.scope === "project" && result?.kind === "swept") {
+          await writeFile(user, "xyz");
+          await utimes(user, 100, 100);
+        }
+
+        return result;
+      },
+    });
+    const review = await reviewOf(reset, opts);
+    const results: ResetOutcome[] = [];
+
+    // act
+    await reset({ ...opts, request: confirm(review, results) });
+
+    // assert
+    assert.deepStrictEqual(
+      results[0]?.scopes.map(({ scope, swept }) => [scope, swept]),
+      [
+        ["project", true],
+        ["user", !edit],
+      ],
+    );
+    assert.strictEqual(await pathExists(project), false);
+    if (edit) {
+      assert.strictEqual(await readFile(user, "utf8"), "xyz");
+    } else {
+      assert.strictEqual(await pathExists(user), false);
       assert.deepStrictEqual(results[0]?.outcomes, []);
     }
   });

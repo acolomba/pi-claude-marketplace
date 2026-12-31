@@ -150,14 +150,17 @@ async function reviewedTree(
   return targets;
 }
 
-async function ownedAgents(directory: string): Promise<RemovalTarget[]> {
+async function ownedAgents(
+  directory: string,
+  removedLinks?: ReadonlyMap<string, string>,
+): Promise<RemovalTarget[]> {
   const agents: RemovalTarget[] = [];
   for (const entry of await listDirectory(directory)) {
     const target = path.join(directory, entry.name);
     // eslint-disable-next-line no-await-in-loop -- validate one candidate at a time in removal order
     if (entry.isFile() && (await ownsAgent(target))) {
       // eslint-disable-next-line no-await-in-loop -- bind each marker to the file that carries it
-      agents.push({ target, identity: await fileIdentity(target) });
+      agents.push({ target, identity: (await removalIdentity(target, removedLinks)).identity });
     }
   }
 
@@ -168,11 +171,12 @@ async function ownedAgents(directory: string): Promise<RemovalTarget[]> {
 export async function reviewRemovals(
   locations: ScopedLocations,
   keepData: boolean,
+  removedLinks?: ReadonlyMap<string, string>,
 ): Promise<RemovalTargets> {
   await assertPathInside(locations.scopeRoot, locations.agentsDir, SWEEP_LABEL);
-  const agents = await ownedAgents(locations.agentsDir);
-  const generated = await reviewChildren(rootRemoval(locations));
-  const data = keepData ? [] : await reviewChildren(dataRemoval(locations));
+  const agents = await ownedAgents(locations.agentsDir, removedLinks);
+  const generated = await reviewChildren(rootRemoval(locations), removedLinks);
+  const data = keepData ? [] : await reviewChildren(dataRemoval(locations), removedLinks);
   return { agents, generated, data };
 }
 
@@ -256,7 +260,7 @@ export async function removeOwnedAgents(
 ): Promise<RemovalFailure | undefined> {
   if (guard !== undefined) {
     try {
-      requireReviewed(await ownedAgents(agentsDir), guard.agents);
+      requireReviewed(await ownedAgents(agentsDir, guard.removedLinks), guard.agents);
       await removeReviewed(guard.agents, guard, "agent");
       return undefined;
     } catch (error: unknown) {

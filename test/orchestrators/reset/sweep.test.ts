@@ -1147,7 +1147,12 @@ async function reviewedOptions(locations: ScopedLocations, keepData = false) {
   assert.ok(expected);
   return {
     ...options,
-    review: { kind: "confirm", expected, effects: new Set<SweepEffect>() } as const,
+    review: {
+      kind: "confirm",
+      expected,
+      effects: new Set<SweepEffect>(),
+      removedLinks: new Map<string, string>(),
+    } as const,
   };
 }
 

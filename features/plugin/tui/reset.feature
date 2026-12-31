@@ -145,6 +145,17 @@ Feature: Plugin TUI reset
       | project | user    | Project | End Space Up Up | Keep saved plugin data.                     | Keep data for unrecorded installations too.                       | data kept    | kept    | project --keep-data | Data kept.    | app@tools (data kept) |
       | user    | project | User    | End Enter Up    | Keep saved plugin data.                     | Keep data for unrecorded installations too.                       | data kept    | kept    | user --keep-data    | Data kept.    | app@tools (data kept) |
 
+  Scenario: Reset All removes reviewed hard links across scopes
+    Given the project and user scopes share a hard-linked data file before the reset
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter Enter" in the plugin browser
+    Then the browser reports "Project: 1 data entry." and "User: 1 data entry." without reload
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "Reset Project and User scopes. Data removed." and "❯ Reset" without reload
+    Then the project scope holds no plugin data
+    Then the user scope holds no plugin data
+
   Scenario: Reset reports a data-only sweep
     Given the plugin "lost@tools" has written the file "notes.txt" with the text "Unrecorded." to its data directory in the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
