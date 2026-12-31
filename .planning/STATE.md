@@ -6,10 +6,10 @@ current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
 stopped_at: Phase 14 passed in a separate worktree. Phase 6 remains ready for planning.
-last_updated: "2026-12-31T00:09:40.854Z"
+last_updated: "2026-12-31T00:14:03.020Z"
 last_activity: 2026-12-30
 last_activity_desc: Phase 14 completed separately on features/gaps4. The shared queue still starts at phase 6.
-state_head: af8f178574c949ed31a456ce792a4b3de535f614
+state_head: be87e98a890856622562b57e3a3203bc22fc9b80
 progress:
   total_phases: 24
   completed_phases: 6
@@ -103,6 +103,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
 | 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
+| 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 
 ## Operator Next Steps
 

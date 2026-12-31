@@ -1,12 +1,18 @@
 ---
 phase: 14-agent-fields-and-context
-verified: 2026-12-30T22:11:18Z
+verified: 2026-12-31T00:14:44Z
 status: passed
 score: 5/5 must-haves verified
 covered_files: [".planning/phases/14-agent-fields-and-context/14-01-PLAN.md",".planning/phases/14-agent-fields-and-context/14-01-SUMMARY.md",".planning/phases/14-agent-fields-and-context/14-02-PLAN.md",".planning/phases/14-agent-fields-and-context/14-02-SUMMARY.md",".planning/phases/14-agent-fields-and-context/14-03-PLAN.md",".planning/phases/14-agent-fields-and-context/14-03-SUMMARY.md",".planning/phases/14-agent-fields-and-context/14-04-PLAN.md",".planning/phases/14-agent-fields-and-context/14-04-SUMMARY.md",".planning/phases/14-agent-fields-and-context/14-05-PLAN.md",".planning/phases/14-agent-fields-and-context/14-05-SUMMARY.md","CHANGELOG.md","docs/agents-compatibility.md","docs/mcp-compatibility.md","docs/parity/README.md","docs/parity/agents.md","docs/parity/skills.md","docs/skills-commands-compatibility.md","extensions/pi-claude-marketplace/bridges/agents/convert.ts","extensions/pi-claude-marketplace/bridges/agents/discover.ts","extensions/pi-claude-marketplace/bridges/agents/frontmatter.ts","extensions/pi-claude-marketplace/bridges/agents/grant-forms.ts","extensions/pi-claude-marketplace/bridges/agents/skill-preload.ts","extensions/pi-claude-marketplace/bridges/skills/skill-names.ts","extensions/pi-claude-marketplace/bridges/skills/stage.ts","extensions/pi-claude-marketplace/domain/fork-agent.ts","extensions/pi-claude-marketplace/domain/name.ts","extensions/pi-claude-marketplace/edge/agent-model.ts","extensions/pi-claude-marketplace/edge/agent-request.ts","extensions/pi-claude-marketplace/edge/agent-runtime.ts","extensions/pi-claude-marketplace/index.ts","extensions/pi-claude-marketplace/orchestrators/agent-context.ts","extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts","extensions/pi-claude-marketplace/orchestrators/agent-models/qualified-skills.ts","extensions/pi-claude-marketplace/orchestrators/agent-models/scope-settings.ts","extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts","extensions/pi-claude-marketplace/orchestrators/fork/plugin-agent.ts","extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts","extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts","extensions/pi-claude-marketplace/platform/git-process.ts","extensions/pi-claude-marketplace/platform/git.ts","features/agent/frontmatter.feature","features/agent/invocation.feature","features/agent/limits.feature","features/agent/options.feature","features/agent/source-fields.feature","features/lib/agent-messages.ts","features/lib/real-subagent-child.ts","features/lib/upstream/subagents.ts","features/mcp-server/agent-grants.feature","features/skill/fork.feature","features/step_definitions/agent/context.steps.ts","features/step_definitions/agent/limits.steps.ts","features/step_definitions/agent/runs.steps.ts","features/step_definitions/agent/source-fields.steps.ts","features/step_definitions/mcp-server/agent-grants.steps.ts","features/support/world.ts","parity/agents.json","parity/skills.json","test/bridges/agents/convert.test.ts","test/bridges/agents/discover.test.ts","test/bridges/agents/frontmatter.test.ts","test/bridges/agents/grant-forms.test.ts","test/bridges/agents/stage.test.ts","test/bridges/skills/skill-names.test.ts","test/bridges/skills/stage.test.ts","test/domain/fork-agent.test.ts","test/domain/name.test.ts","test/edge/agent-model.test.ts","test/edge/agent-request.test.ts","test/edge/agent-runtime.test.ts","test/index.test.ts","test/orchestrators/agent-context.test.ts","test/orchestrators/agent-models/agent-start.test.ts","test/orchestrators/agent-models/qualified-skills.test.ts","test/orchestrators/agent-models/scope-settings.test.ts","test/orchestrators/fork/fork-launch.test.ts","test/orchestrators/fork/plugin-agent.test.ts","test/orchestrators/fork/run-fork.test.ts","test/orchestrators/plugin/install-flow-ledger.test.ts","test/orchestrators/plugin/materialize-latest.test.ts","test/orchestrators/plugin/reinstall-flow.test.ts","test/orchestrators/plugin/update-swap.test.ts","test/platform/git-process.test.ts","test/platform/git.test.ts"]
-covered_digest: "v5:sha256:0b3edbf2a4fff2d3a1384191b43cc7834a3fc91fe5392d1be1bbeac9b87e68fc"
+covered_digest: "v5:sha256:f17b7d0770aaaa87d889ec2be53b3eeb114668a8ec9505f721c12ed6aaddf061"
 behavior_unverified: 0
 overrides_applied: 0
+re_verification:
+  previous_status: passed
+  previous_score: 5/5
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
 decision_coverage: {honored: 0, total: 0, not_honored: []}
 ---
 
@@ -15,6 +21,8 @@ decision_coverage: {honored: 0, total: 0, not_honored: []}
 An installed agent runs with the limits, tools, memory, and context that its file gives it in Claude Code.
 
 Initial verification completed 2026-12-30T22:11:18Z. **Passed, 5/5**, with the companion limits below. No override was used.
+
+Reverified 2026-12-31T00:14:44Z after maintainer review. The only change outside planning Markdown since the tested commit is the removal of one sentence from `docs/agents-compatibility.md` in `be87e98a8`. The remaining guidance matches the 32-entry cap and launch-time skill lookup. The file falls outside the CI build inputs. The documentation diff passed `git diff --check`. All 84 fingerprint paths remain covered.
 
 ## Goal Achievement
 
@@ -72,7 +80,7 @@ I ran each row separately with `timeout 9 node --import "$PWD/scripts/isolated-p
 | Mixed preload order | orchestrators/agent-models/qualified-skills.test.ts | inserts foreign skills | PASS |
 | Unknown tools | orchestrators/agent-models/agent-start.test.ts | subagent refuses unknown tools | PASS |
 
-I checked the session logs and exit files against `tmp/verified14.head` at `d15ad62d769627837c7979cbc04337364b52b9bb` on Node v26.15.1. The working tree had no changes from that commit outside planning Markdown and no untracked inputs. Per local-verification, I reused these full checks.
+I checked the session logs and exit files against `tmp/verified14.head` at `d15ad62d769627837c7979cbc04337364b52b9bb` on Node v26.15.1. At initial verification the working tree had no changes from that commit outside planning Markdown and no untracked inputs. Per local-verification, I reused these full checks.
 
 | Command | Log in tmp/ | Result |
 |---|---|---|
@@ -118,10 +126,14 @@ No blocking debt markers, empty implementations or disconnected values in the ch
 
 ### Human Verification Required
 
-None for the five criteria. Maintainer review notes remain separate from functional verification.
+None for the five criteria. The maintainer approved all six decision groups. The existing preload behavior stays in place. Backlog items AGTTURNS-01 and AGTIDENT-01 track possible native companion support for partial results and agent identity.
+
+### Advisory (New Scope, Unevidenced)
+
+None.
 
 ### Gaps Summary
 
-No blocking gaps. Only waiting forks return results through this extension. Detached runs and direct children report a generic abort through pi-subagents, as recorded in FK-15. Local memory remains deferred. Project notes in a fork come from the current checkout. Pi retains its compaction reserve, and Anthropic chooses the effective effort. Older staged skills may need reinstalling to distinguish generated descriptions. With a whole server denied, adapter gateway calls must identify an allowed server.
+No blocking gaps. Only waiting forks return results through this extension. Detached runs and direct children report a generic abort through pi-subagents, as recorded in FK-15. Local memory remains deferred. Project notes in a fork come from the current checkout. Pi retains its compaction reserve, and Anthropic chooses the effective effort. With a whole server denied, adapter gateway calls must identify an allowed server.
 
-_Verified 2026-12-30T22:11:18Z by gsd-verifier._
+_Reverified 2026-12-31T00:14:44Z by gsd-verifier._
