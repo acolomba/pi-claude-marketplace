@@ -109,6 +109,7 @@ import {
 import { savedHookNameFacts } from "./hook-names.ts";
 import { installDisplayCause, withCloneNote } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { optionSourceCheck } from "./option-list.ts";
 import { installOptionalDependencies } from "./optional-dependencies.ts";
 import {
   absentTargetReasons,
@@ -317,8 +318,8 @@ export interface EnableDisablePluginOptions {
    * (undefined) === `{ mode: "standalone" }` -- matches standalone behavior.
    */
   readonly notifications?: EnableDisablePluginNotifications;
-  /** Offers options after a standalone enable reports its result and releases its lock. */
-  readonly onEnabled?: (scope: Scope) => Promise<void>;
+  /** Reports a completed standalone root enable after the transaction releases its lock. */
+  readonly onEnabled?: (scope: Scope, ownsOptions: ReturnType<typeof optionSourceCheck>) => void;
   /**
    * D-SG-19: the run's GitHub transport context, which `apply` and `import`
    * pass so one run probes once. Omitted, the enable makes one for the
@@ -2579,6 +2580,7 @@ async function runSetEnabledOutcome(
   const sink: McpConfigNoticeSink = { mcpConfigNotices: [] };
 
   let outcome: SetEnabledOutcome;
+  let completed: (() => void) | undefined;
   const write: EnabledFlagWriteTarget = {
     marketplace,
     plugin,
@@ -2626,6 +2628,14 @@ async function runSetEnabledOutcome(
         const installed = ownValue(mp?.plugins, plugin);
         if (mp === undefined || installed === undefined) {
           return { kind: "not-recorded" };
+        }
+
+        const { onEnabled } = opts;
+        if (onEnabled) {
+          const ownsOptions = optionSourceCheck(mp);
+          completed = () => {
+            onEnabled(scope, ownsOptions);
+          };
         }
 
         refuseOtherLayerDeclaration(selection, write);
@@ -2814,6 +2824,7 @@ async function runSetEnabledOutcome(
       cascadeRows: enableCascadeRows,
       sink,
     });
+    reportCompletedEnable(opts, completed, outcome);
   }
 
   return outcomeToTypedResult({
@@ -2895,9 +2906,16 @@ async function reportTypedOutcome(args: {
     ...sink.mcpConfigNotices,
     ...(optional?.mcpConfigNotices ?? []),
   ]);
+}
 
-  if (enable && (outcome.kind === "fresh" || outcome.kind === "idempotent")) {
-    await opts.onEnabled?.(scope);
+/** Only the root's outcome counts, even if a cascade member succeeded. */
+function reportCompletedEnable(
+  opts: EnableDisablePluginOptions,
+  completed: (() => void) | undefined,
+  outcome: SetEnabledOutcome,
+): void {
+  if (opts.enable && (outcome.kind === "fresh" || outcome.kind === "idempotent")) {
+    completed?.();
   }
 }
 

@@ -6,6 +6,31 @@
 
   - Within each plugin, Pi keeps the first server for each matching URL or local launch.
 
+- The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins. (#413)
+
+  - Type to search a list and press Ctrl+A to move to the start of the line.
+  - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
+  - The browser flags missing or invalid options even when a plugin is disabled. Save your changes in **Configure options** to refresh the warnings.
+  - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
+  - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
+  - If Pi supports only part of a plugin, the browser lists what it leaves out before you choose **Force install**, **Force update** or **Force reinstall**.
+  - When you select several plugins, **Install**, **Update** and **Reinstall** skip partially supported plugins. The **Force** actions include them.
+  - Mark plugins with Space and press `i` to install them together. To remove one from **Selected plugins**, press Space again.
+  - **Install** asks before it overrides a setting that disables a plugin.
+  - In the terminal, `/claude:plugin configure` groups installed plugins by marketplace and opens a form that masks secrets and saves only your edits.
+  - A single install opens the form only if a required option lacks both a saved value and a default.
+  - **Enable plugin** opens the same form for any unset option.
+  - Ctrl+A on the **Installed** list opens **Actions** to update or reinstall several plugins or prune unused dependencies.
+  - **Update now** and **Reinstall** ask again before they leave out parts of a plugin that the form and **Info** missed.
+  - **Reinstall** deletes saved data unless you select **Keep data**, and **Retry** asks again before repeating the deletion.
+  - After **Dry run**, the browser stops if another dependency qualifies for removal. Run **Dry run** again to review it.
+  - **Uninstall** and **Remove marketplace** ask again if another plugin will lose a dependency.
+  - **Messages** warns about omitted components, saved data that Pi cannot delete and retries that repeat a whole command.
+  - **Bootstrap** adds the official Claude Code marketplace, and Ctrl+N on **Marketplaces** lets you add your own.
+  - When you change autoupdate across scopes, **Retry** skips the scopes that succeeded.
+  - If a dependency keeps a marketplace listed, its page names the plugin that needs it.
+  - **Reload now** (Ctrl+R) loads your changes from inside the browser.
+
 - Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
 
   - The slash menu hides skills and commands with `user-invocable: false`.

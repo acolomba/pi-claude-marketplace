@@ -24,6 +24,7 @@ import {
   openScopePass,
   readPassForScope,
   readPlainPlanForScope,
+  reviewScope,
   runScopeIsolated,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/read-pass.ts";
 import { RECONCILE_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
@@ -224,6 +225,145 @@ async function seedWaitingDependent(scope: ProjectScope): Promise<void> {
     declaring({ mp: scope.marketplaceRoot }, { "app@mp": {} }),
   );
 }
+
+describe("reviewScope", () => {
+  const app = { scope: "project", marketplace: "mp", plugin: "app" } as const;
+  const empty = {};
+
+  test("distinguishes the source, layer and reason for disabling an installation", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "review-disable");
+    const seed = recordedState(scope);
+    const state = withEnabledPlugin(seed, seed.marketplaces["mp"]!, scope.marketplaceRoot, "app");
+    const plan = planOf({ pluginsToDisable: [app] });
+    const local = { plugins: { "app@mp": { enabled: false } } };
+    const held = planOf({
+      pluginsToDependencyDisable: [{ ...app, dependency: "lib@mp", kind: "missing" }],
+    });
+
+    // act
+    const original = await reviewScope(plan, state, local, scope.project);
+    const inherited = await reviewScope(plan, state, { plugins: { "app@mp": {} } }, scope.project);
+    const otherLayer = await reviewScope(plan, state, empty, scope.project);
+    const dependency = await reviewScope(held, state, local, scope.project);
+    state.marketplaces["mp"]!.source = pathSource("/different");
+    const otherSource = await reviewScope(plan, state, local, scope.project);
+    state.marketplaces["mp"]!.plugins["app"]!.enabled = false;
+    const disabled = await reviewScope(held, state, local, scope.project);
+
+    // assert
+    assert.deepStrictEqual([...original.layers], [["app@mp", "local"]]);
+    assert.deepStrictEqual([...inherited.layers], [["app@mp", "base"]]);
+    assert.deepStrictEqual(inherited.targets, otherLayer.targets);
+    assert.strictEqual(
+      new Set([
+        ...original.targets,
+        ...otherLayer.targets,
+        ...dependency.targets,
+        ...otherSource.targets,
+      ]).size,
+      4,
+    );
+    assert.deepStrictEqual([...disabled.targets], []);
+  });
+
+  test("binds a source repair to both the recorded marketplace and the requested source", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "review-repair");
+    const state = recordedState(scope);
+    const addition = { scope: "project", marketplace: "mp", configSource: "base" } as const;
+    const review = (source: string) =>
+      reviewScope(
+        planOf({
+          marketplacesToAdd: [
+            { ...addition, source },
+            { ...addition, marketplace: "new", source },
+          ],
+        }),
+        state,
+        empty,
+        scope.project,
+      );
+
+    // act
+    const first = await review("acme/mp");
+    const second = await review("other/mp");
+
+    // assert
+    assert.strictEqual(first.targets.size, 1);
+    assert.strictEqual(new Set([...first.targets, ...second.targets]).size, 2);
+  });
+
+  test("includes a marketplace's members and the plugins that still need them", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "review-members");
+    const seed = recordedState(scope);
+    const market = seed.marketplaces["mp"]!;
+    const state = withEnabledPlugin(seed, market, scope.marketplaceRoot, "app");
+    const remove = planOf({
+      marketplacesToRemove: [{ scope: "project", marketplace: "mp", plugins: ["app"] }],
+    });
+    const before = await reviewScope(remove, state, empty, scope.project);
+    await writeUnder(
+      market.manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixture" },
+        plugins: [{ name: "app", source: "./app" }],
+      }),
+    );
+    const manifestPath = path.join(scope.cwd, "other/.claude-plugin/marketplace.json");
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "other",
+        owner: { name: "fixture" },
+        plugins: [{ name: "tool", source: "./tool", dependencies: ["app@mp", "lib"] }],
+      }),
+    );
+    state.marketplaces["other"] = withEnabledPlugin(
+      seed,
+      { ...market, name: "other", manifestPath },
+      scope.cwd,
+      "tool",
+    ).marketplaces["other"]!;
+
+    // act
+    const after = await reviewScope(remove, state, empty, scope.project);
+    const uninstall = await reviewScope(
+      planOf({ pluginsToUninstall: [app] }),
+      state,
+      empty,
+      scope.project,
+    );
+
+    // assert
+    assert.deepStrictEqual(before.removals.get("mp")?.removed, ["app@mp"]);
+    assert.deepStrictEqual(after.removals.get("mp")?.needers, [
+      { key: "tool@other", enabled: true },
+    ]);
+    assert.deepStrictEqual(after.affected, [
+      { holder: "tool@other", dependency: "app@mp", enabled: true },
+    ]);
+    assert.deepStrictEqual(uninstall.affected, after.affected);
+    assert.strictEqual(before.targets.size, 2);
+    assert.strictEqual(after.targets.size, 3);
+    assert.strictEqual(uninstall.targets.size, 2);
+  });
+
+  test("stops when the declarations of a possible dependent cannot be read", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "review-unreadable");
+    const seed = recordedState(scope);
+    const state = withEnabledPlugin(seed, seed.marketplaces["mp"]!, scope.marketplaceRoot, "app");
+
+    // act & assert
+    await assert.rejects(
+      reviewScope(planOf({ pluginsToUninstall: [app] }), state, empty, scope.project),
+      Error,
+    );
+  });
+});
 
 describe("readPassForScope", () => {
   test("plans exactly one replacement for a changed marketplace source", async (t) => {
@@ -594,6 +734,27 @@ describe("readPassForScope", () => {
 });
 
 describe("readPlainPlanForScope", () => {
+  test("a later Reset read accepts rebuilt records but rejects a new Local declaration", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "refresh-rebuild");
+    await seedRecordedState(scope);
+    const review = {
+      base: { status: "absent" },
+      local: { status: "absent" },
+      refresh: true,
+      onReviewNeeded: () => assert.fail(),
+    } as const;
+
+    // act
+    const before = await readPlainPlanForScope(reader, "project", scope.cwd, review);
+    await writeUnder(scope.project.localConfigJsonPath, "{}");
+    const after = await readPlainPlanForScope(reader, "project", scope.cwd, review);
+
+    // assert
+    assert.equal(before.reviewNeeded, undefined);
+    assert.deepStrictEqual(after, { plan: undefined, invalidOutcomes: [], reviewNeeded: true });
+  });
+
   test("WR-05: a scope with neither a state file nor a config returns no plan and creates nothing", async (t) => {
     // arrange
     const { cwd, project } = await createProjectScope(t, "plain-pristine");
@@ -827,6 +988,116 @@ async function holdScopeLock(t: TestContext, locations: ScopedLocations): Promis
 }
 
 describe("openScopePass", () => {
+  for (const change of ["removed Base", "removed Local", "state", "new Base", "new Local"]) {
+    test(`rejects ${change} before a reviewed rebuild can plan or sync servers`, async (t) => {
+      // arrange
+      const scope = await createProjectScope(t, "review-rebuild");
+      const inputs: McpLoadStepInput[] = [];
+      if (change === "state") {
+        await seedRecordedState(scope);
+      } else if (change === "new Base" || change === "new Local") {
+        await writeUnder(
+          change === "new Base"
+            ? scope.project.baseConfigJsonPath
+            : scope.project.localConfigJsonPath,
+          "{}",
+        );
+      }
+
+      const pass = accumulators();
+      const absent = { status: "absent" } as const;
+      const rebuild = {
+        base:
+          change === "removed Base"
+            ? { status: "valid" as const, filePath: scope.project.baseConfigJsonPath, config: {} }
+            : absent,
+        local:
+          change === "removed Local"
+            ? { status: "valid" as const, filePath: scope.project.localConfigJsonPath, config: {} }
+            : absent,
+        onReviewNeeded: () => assert.fail(),
+      } as const;
+
+      // act
+      const result = await openScopePass({
+        ...pass,
+        reader,
+        scope: "project",
+        cwd: scope.cwd,
+        mcpImplementation: "adapter",
+        mcpLoadStep: recordingStep(inputs),
+        rebuild,
+      });
+
+      // assert
+      assert.deepStrictEqual(result, { plan: undefined, invalidOutcomes: [], reviewNeeded: true });
+      assert.deepStrictEqual(inputs, []);
+      assert.deepStrictEqual(pass.outcomes, []);
+    });
+  }
+
+  test("returns a new marketplace removal for review before the MCP step", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "open-review");
+    await seedRecordedState(scope);
+    await writeUnder(scope.project.baseConfigJsonPath, declaring({}));
+    const pass = accumulators();
+    const inputs: McpLoadStepInput[] = [];
+    const reviewed = {
+      targets: new Set<string>(),
+      affected: [],
+      layers: new Map(),
+      removals: new Map(),
+    };
+    const request = {
+      ...pass,
+      reader,
+      scope: "project",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      mcpLoadStep: recordingStep(inputs),
+    } as const;
+
+    // act
+    const result = await openScopePass({ ...request, reviewed: new Map([["project", reviewed]]) });
+    const missing = await openScopePass({ ...request, reviewed: new Map() });
+
+    // assert
+    assert.deepStrictEqual(inputs, []);
+    assert.deepStrictEqual(result, { plan: undefined, invalidOutcomes: [], reviewNeeded: true });
+    assert.deepStrictEqual(missing, result);
+    assert.deepStrictEqual(pass.outcomes, []);
+    assert.strictEqual(existsSync(path.join(scope.project.extensionRoot, ".state-lock")), false);
+  });
+
+  test("a reviewed scope with an invalid layer reports the failure before the MCP step", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "review-invalid");
+    await seedRecordedState(scope);
+    await writeUnder(scope.project.localConfigJsonPath, "{");
+    const pass = accumulators();
+    const inputs: McpLoadStepInput[] = [];
+
+    // act
+    const result = await openScopePass({
+      ...pass,
+      reader,
+      scope: "project",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      reviewed: new Map(),
+      mcpLoadStep: recordingStep(inputs),
+    });
+
+    // assert
+    assert.strictEqual(result, undefined);
+    assert.deepStrictEqual(inputs, []);
+    assert.deepStrictEqual(
+      pass.outcomes.map((row) => row.kind),
+      ["invalid-block"],
+    );
+  });
+
   test("D-PG10-25: a readable scope returns its read pass after the MCP load step ran", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-readable");

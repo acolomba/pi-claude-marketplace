@@ -280,12 +280,21 @@ test("runs the real import workflow when the dependency object declares no deleg
     { completionCache, gitOps: git.gitOps },
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
   );
+  const observations: unknown[] = [];
 
   // act
-  await importHandler("", ctx, run);
+  await importHandler("", ctx, run, undefined, (event) => {
+    observations.push(event);
+  });
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: EMPTY_CASCADE_MESSAGE }]);
+  assert.deepStrictEqual(observations, [
+    { stage: "planned", scope: "project", entries: [] },
+    { stage: "planned", scope: "user", entries: [] },
+    { stage: "finished", scope: "project", outcomes: [], needsReload: false },
+    { stage: "finished", scope: "user", outcomes: [], needsReload: false },
+  ]);
   assert.deepStrictEqual(git.state.calls.clone, []);
   verifyBoundary();
 });
@@ -338,7 +347,9 @@ test("reports an unrecognised scope value with the import usage block and never 
   );
 
   // act
-  await importHandler("--scope bad", ctx, run);
+  await importHandler("--scope bad", ctx, run, undefined, () => {
+    assert.fail("a rejected import cannot observe settings");
+  });
 
   // assert
   assert.deepStrictEqual(notifications, [{ message: INVALID_SCOPE_MESSAGE, severity: "error" }]);

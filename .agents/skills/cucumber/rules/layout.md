@@ -13,6 +13,7 @@ Cucumber loads `features/support/**/*.ts` and `features/step_definitions/**/*.st
 | Path                                            | Holds                                                                          |
 | ----------------------------------------------- | ------------------------------------------------------------------------------ |
 | `features/<function>/<capability>.feature`      | One feature of one function.                                                   |
+| `features/plugin/tui/<capability>.feature`      | One capability of the interactive plugin browser.                              |
 | `features/step_definitions/<function>.steps.ts` | The steps about one vertical function.                                         |
 | `features/support/world.ts`                     | The world class, its registration, its release hook, and any run-wide timeout. |
 | `features/support/<name>.ts`                    | Hooks and parameter types of one vertical.                                     |
@@ -35,7 +36,8 @@ features/
 
 Every file is organized by vertical function: the user-facing function it is about, never the Gherkin keyword, the test mechanism, or the feature file that first needed it.
 
-- A feature lives in the directory of its function. Its file name is its title in kebab case without the function word: `Feature: <Function> <capability>` is `features/<function>/<capability>.feature`. A function directory holds only `.feature` files.
+- A feature lives in the directory of its function. Its file name is its title in kebab case without the function word. For example, `Feature: Orders checkout` goes in `features/orders/checkout.feature`.
+- Put plugin browser scenarios under `features/plugin/tui/`, grouped by what the user does. For example, `Feature: Plugin TUI install scope` goes in `features/plugin/tui/install-scope.feature`. Keep typed plugin command features directly under `features/plugin/`. No other function has a nested feature directory.
 - A step belongs to the function of the thing it names, not to the feature that first used it and not to its keyword.
 - A step module can name a function that has no feature directory. A step every feature uses still names its function: running a command and reading its result goes in `command.steps.ts`.
 - A support module is named after the specific thing its hooks set up or its parameter types parse, never after the construct: no `hooks.ts` or `parameter-types.ts`.

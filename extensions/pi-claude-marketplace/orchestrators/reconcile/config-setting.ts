@@ -1,7 +1,7 @@
 // orchestrators/reconcile/config-setting.ts
 //
 // The locked write of one setting into one config file, which `autoapply
-// on|off` (AAP-04) and `configure` (D-PO1-07) share, and the messages for a
+// on|off|inherit` (AAP-04) and `configure` (D-PO1-07) share, and the messages for a
 // write that must not run.
 //
 // D-03: while any of the four config files is invalid, nothing is written, and
@@ -19,7 +19,6 @@
 
 import { mkdir } from "node:fs/promises";
 
-import { loadConfig } from "../../persistence/config-io.ts";
 import { loadAutoapplyFiles, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
@@ -53,6 +52,8 @@ export interface ConfigWriteTarget {
   readonly loc: ScopedLocations;
   /** The base or the local config of `loc`. */
   readonly filePath: string;
+  /** Inherit cannot create a base file when a recorded install has lost it. */
+  readonly clearAutoapply?: boolean;
 }
 
 /** Why the write did not run. */
@@ -70,22 +71,35 @@ export async function loadConfigFiles(cwd: string): Promise<readonly AutoapplyFi
   return loadAutoapplyFiles(locationsFor("project", cwd), locationsFor("user", cwd));
 }
 
-/** D-NBC-06: why a base write must not run, or nothing when it may. */
-async function baseWriteRefusal(loc: ScopedLocations): Promise<ConfigWriteRefusal | undefined> {
+/** D-NBC-06: give the writer the same Base snapshot that passed the removal check. */
+async function guardedBase(
+  loc: ScopedLocations,
+  readState: typeof loadState,
+): Promise<ConfigWriteRefusal | { kind: "ready"; config: ScopeConfig }> {
   let state: ExtensionState;
   try {
-    state = await loadState(loc.extensionRoot);
+    state = await readState(loc.extensionRoot);
   } catch (error) {
     return { kind: "state-unreadable", error };
   }
 
   const outcome = await loadMergedScopeConfig(loc);
-  return plansRemovalWithoutBaseConfig(
-    outcome.base,
-    planReconcile(outcome.merged, state, loc.scope),
-  )
-    ? { kind: "base-config-missing" }
-    : undefined;
+  const { base, local } = outcome;
+  if (base.status === "invalid" || local.status === "invalid") {
+    return {
+      kind: "invalid",
+      files: [
+        { scope: loc.scope, layer: "base", filePath: loc.baseConfigJsonPath, result: base },
+        { scope: loc.scope, layer: "local", filePath: loc.localConfigJsonPath, result: local },
+      ],
+    };
+  }
+
+  if (plansRemovalWithoutBaseConfig(base, planReconcile(outcome.merged, state, loc.scope))) {
+    return { kind: "base-config-missing" };
+  }
+
+  return { kind: "ready", config: base.status === "valid" ? base.config : {} };
 }
 
 /**
@@ -99,6 +113,7 @@ async function baseWriteRefusal(loc: ScopedLocations): Promise<ConfigWriteRefusa
 export async function writeConfigUnderLock<Written>(
   target: ConfigWriteTarget,
   write: (current: ScopeConfig, assertLockHeld: () => void) => Promise<Written>,
+  readState: typeof loadState = loadState,
 ): Promise<ConfigWriteOutcome<Written>> {
   const { cwd, loc, filePath } = target;
   await mkdir(loc.extensionRoot, { recursive: true });
@@ -110,15 +125,23 @@ export async function writeConfigUnderLock<Written>(
         return { kind: "invalid", files };
       }
 
-      if (filePath === loc.baseConfigJsonPath) {
-        const refusal = await baseWriteRefusal(loc);
-        if (refusal !== undefined) {
-          return refusal;
-        }
+      const current = files.find((file) => file.filePath === filePath && file.scope === loc.scope);
+      if (current === undefined) {
+        throw new Error("The target is not a config file of the locked scope.");
       }
 
-      const current = await loadConfig(filePath);
-      const written = await write(current.status === "valid" ? current.config : {}, assertLockHeld);
+      let config = current.result.status === "valid" ? current.result.config : {};
+      const absent = target.clearAutoapply === true && !Object.hasOwn(config, "autoapply");
+      if (filePath === loc.baseConfigJsonPath && !absent) {
+        const base = await guardedBase(loc, readState);
+        if (base.kind !== "ready") {
+          return base;
+        }
+
+        config = base.config;
+      }
+
+      const written = await write(config, assertLockHeld);
       return { kind: "written", written };
     },
   );

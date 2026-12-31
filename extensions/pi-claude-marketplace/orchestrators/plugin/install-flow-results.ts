@@ -740,11 +740,11 @@ function assertPromotedLedgerInstalled(
 /**
  * D-04-07 / ENBL-02: re-materialize a promoted record that was disabled, the
  * way the enable branch does -- the guard-free ledger over THIS closure's
- * snapshot, pinned to the recorded version and allowed to keep the existing
- * record, with the gate picked by the record's own availability (ENBL-07): a
- * record disabled while partially installed re-materializes its degraded
- * shape. The state phase replaces the record with `enabled: true` and carries
- * the flipped provenance across.
+ * snapshot. A recorded commit pins both the files and their version. A
+ * mutable source gets its version from the files the ledger stages.
+ * The record's own availability sets the gate (ENBL-07). A plugin disabled
+ * during a partial install keeps that partial state. The ledger writes
+ * the enabled record with its new provenance.
  *
  * A ledger throw propagates out of the lock closure before its save, so the
  * provenance flip is discarded with the rest of the snapshot and the install
@@ -765,8 +765,13 @@ async function materializePromotedRecord(
       cwd: opts.cwd,
       marketplace: opts.marketplace,
       plugin: opts.plugin,
-      pinVersionOverride: record.version,
-      ...recordedSourcePin(record),
+      ...(record.resolvedSha !== undefined && {
+        pinVersionOverride: record.version,
+        ...recordedSourcePin(record),
+      }),
+      ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+      ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
+      ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
       allowExistingRecord: true,
       partial: !record.compatibility.installable,
       // D-P3-13 / D-MB-06: a promotion re-materializes a kept record, so a

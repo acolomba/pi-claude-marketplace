@@ -1,7 +1,7 @@
 import { boundedNote, compactOutput } from "./child-output.ts";
 import { gitFailureRemedy } from "./git-failure-remedy.ts";
 import { showHiddenCharacters } from "./hidden-characters.ts";
-import { redactCredentials } from "./redact-credentials.ts";
+import { redactCredentials, redactRequestUrl } from "./redact-credentials.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { GitRemedyClass } from "./git-failure-remedy.ts";
@@ -627,7 +627,7 @@ export class HostedManifestHttpError extends Error {
   readonly data: { readonly statusCode: number };
   constructor(url: string, statusCode: number) {
     super(
-      `HTTP ${statusCode} error while downloading marketplace from ${url}. The marketplace file may not exist at this URL.`,
+      `HTTP ${statusCode} error while downloading marketplace from ${redactRequestUrl(url)}. The marketplace file may not exist at this URL.`,
     );
     this.name = "HostedManifestHttpError";
     this.data = { statusCode };

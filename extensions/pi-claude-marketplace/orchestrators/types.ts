@@ -72,6 +72,8 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
    * Omitted under the deletion default (NREG-01).
    */
   readonly dataKept?: true;
+  /** The new version committed but Pi could not remove its saved data. */
+  readonly dataCleanupFailed?: true;
   /**
    * D-18-06 / D-18-08: the component kinds the reinstall left out because its
    * source now resolves partially-available, carried from the shared runner's

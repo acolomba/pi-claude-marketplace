@@ -146,3 +146,15 @@ Then(
     assert.strictEqual(await readFile(marker(this), "utf8"), "demo\ndemo\n");
   },
 );
+
+When("the user confirms the browser install", function (this: ScenarioWorld) {
+  this.requireTuiSession().typeText("\r");
+});
+
+When("the user accepts the plugin command in the browser", async function (this: ScenarioWorld) {
+  await answer(this, "\r", "Installed demo.");
+});
+
+When("the user declines the plugin command in the browser", async function (this: ScenarioWorld) {
+  await answer(this, "\u001b", "Install failed for demo");
+});

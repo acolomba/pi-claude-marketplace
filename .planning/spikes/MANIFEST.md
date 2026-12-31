@@ -391,3 +391,18 @@ holds.
 | 028  | model-free-harness                  | standard   | Given kit@fixtures with every component kind installed in a headless RPC Pi with its companions, when each kind is checked through host surfaces and Pi's faux model, then every kind is verifiable without an authenticated LLM | ✓ VALIDATED       | cucumber, rpc, faux-model, components, companions |
 | 029  | typed-line-on-disk                  | standard   | Given a secret typed on a `/claude:plugin` command line, when Pi 1.11.0 runs the line in terminal, print, json, and RPC mode, then Pi writes the line to no file | ✓ VALIDATED       | plugin-options, secrets, session-file, history, pi |
 | 030  | adapter-runtime-registration        | standard   | Given an MCP server whose definition holds a secret, when a Pi extension registers it in memory with pi-mcp-adapter 7.0.1 through the event `pi-mcp-adapter:runtime-register:v1`, then it connects, the model can call its tool, and the secret is in no file and not in Pi's environment | ⚠ PARTIAL         | plugin-options, secrets, mcp, pi-mcp-adapter, pi-subagents, hooks, agents, pi |
+
+## Terminal browser design
+
+### plugin-browser-terminal
+
+Move the approved browser sketch into a real terminal, inspect Claude Code's
+current interactive plugin interface, and have a separate agent review parity.
+Keep the user-approved decisions TUI-S01–TUI-S18 and the Pi scope, configuration,
+partial-support and iconography differences. Remove the local-path download
+advice. Make routine design decisions autonomously and retain uncertain choices
+in an untracked scratchpad.
+
+| # | Idea | Name | Type | Validates | Verdict | Tags |
+| --- | --- | --- | --- | --- | --- | --- |
+| 029 | plugin-browser-terminal | plugin-browser-terminal | standard | Real PTY and Pi-host input, cell layout, pagination, mouse controls, a read-only Pending list with conditional Apply, the Autoapply matrix and upstream design review | PARTIAL — mechanics verified; fixture operations, not production replacement | tui, prototype, claude-parity, xterm |

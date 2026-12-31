@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { stat } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 
 import {
@@ -9,7 +10,13 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { makePruneHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/prune.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { seedMarketplaceRecord } from "../../../orchestrators/plugin/marketplace-seed.ts";
+import { pluginRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { withHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createMachineNotificationBoundary } from "../../notification-boundary.ts";
@@ -41,6 +48,37 @@ test("defaults to the user scope with no target", async () => {
     assert.deepStrictEqual(notifications, [
       { message: "Nothing to prune in user scope: no orphaned dependency installs were found." },
     ]);
+    verifyBoundary();
+  });
+});
+
+test("PBL-09: a project prune with an empty preview refuses a new orphan", async () => {
+  await withHermeticEnvironment("prune-handler-reviewed-", async ({ cwd }) => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: cwd,
+      reads: 1,
+    });
+    const lib = pluginRecord(path.join(cwd, "tools", "plugins", "lib"), true);
+    const tools = await seedMarketplaceRecord({
+      cwd,
+      marketplace: "tools",
+      plugins: { lib: { ...lib, provenance: "dependency" } },
+      scope: "project",
+    });
+    await saveState(locationsFor("project", cwd).extensionRoot, {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: { tools },
+    });
+
+    // act
+    await handler()("--scope project", ctx, runWithNothingLoaded(), undefined, new Set<string>());
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      /concurrently updated[\s\S]*Run Dry run again\./u,
+    );
     verifyBoundary();
   });
 });

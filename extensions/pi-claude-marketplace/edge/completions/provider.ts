@@ -52,6 +52,7 @@ import {
   isCatalogVerb,
   CONFIG_FLAG,
   LIMIT_FLAG,
+  NO_FLAG_VERBS,
   parseFlagNames,
 } from "../flag-catalog.ts";
 import { quotesEncloseWholeValues, readInstallWords } from "../handlers/plugin/option-pairs.ts";
@@ -120,23 +121,6 @@ function catalogVerbForPositionals(positionals: readonly string[]): CatalogVerb 
   return isCatalogVerb(key) ? key : null;
 }
 
-/**
- * Verbs that accept no flag at all, not even the global `--scope`. `bootstrap`,
- * `browse`, `reload` (RELOADCMD-D1), and `marketplace help` reject every
- * argument; `help` takes one topic name and rejects every flag. `configure` has
- * no scope to choose, because there is one set of values (D-PO1-07). Suggesting
- * `--scope` for any of them would offer a token its handler answers with a
- * usage error.
- */
-const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
-  "bootstrap",
-  "browse",
-  "reload",
-  "help",
-  "configure",
-  "marketplace help",
-]);
-
 function flagCompletions(
   current: string,
   positionals: readonly string[],
@@ -153,7 +137,7 @@ function flagCompletions(
   ];
 
   if (verb !== null) {
-    flags.push(...(completionFlagEntries(verb) as { name: string; description: string }[]));
+    flags.push(...completionFlagEntries(verb));
   }
 
   return flags
@@ -332,7 +316,9 @@ function flagValueCompletions(
   headPrefix: string,
 ): AutocompleteItem[] | undefined {
   if (prevToken === "--scope") {
-    return verb === "bootstrap" ? [] : scopeValueCompletions(current, headPrefix);
+    return verb !== null && NO_FLAG_VERBS.has(verb)
+      ? []
+      : scopeValueCompletions(current, headPrefix);
   }
 
   // SCMD-02, ER-F05: the next token is the limit's value, so `[]`, not `null`,
@@ -620,10 +606,8 @@ export function runsAsTyped(typed: string, suggestions: readonly AutocompleteIte
 }
 
 /**
- * AAP-04: `on` and `off` after `autoapply`. Anywhere else no completion makes
- * sense -- Pi-tui contract requires `null` there, NOT `[]` (the latter would
- * suppress the file-completion fallback when irrelevant; null lets Pi-tui try
- * other providers).
+ * AAP-04: Offer values only for the first argument of `autoapply`.
+ * Return `null` elsewhere so Pi can try other providers.
  */
 function autoapplyValueCompletions(
   positionals: readonly string[],
@@ -634,7 +618,7 @@ function autoapplyValueCompletions(
     return null;
   }
 
-  return ["on", "off"]
+  return ["on", "off", "inherit"]
     .filter((value) => value.startsWith(current))
     .map((label) => ({ label, value: `${headPrefix}${label} ` }));
 }

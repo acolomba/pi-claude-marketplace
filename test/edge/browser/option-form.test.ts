@@ -1,834 +1,618 @@
+/** @fileoverview One form owns the draft and hands changes only to its caller. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 import { visibleWidth } from "@earendil-works/pi-tui";
-import { mock, verify, when } from "strong-mock";
 
-import { optionForm } from "../../../extensions/pi-claude-marketplace/edge/browser/option-form.ts";
+import { OptionForm } from "../../../extensions/pi-claude-marketplace/edge/browser/option-form.ts";
 
-import type { OptionField } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-edit.ts";
+import type { OptionField } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
+import type { TypedOption } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts";
 
-const ENTER = "\r";
-const ESC = "\x1b";
-const UP = "\x1b[A";
-const DOWN = "\x1b[B";
-const LEFT = "\x1b[D";
-const RIGHT = "\x1b[C";
-const BACKSPACE = "\x7f";
+const MODE: OptionField = {
+  key: "mode",
+  title: "Mode",
+  description: "Choose a mode.",
+  type: "string",
+  multiple: false,
+  sensitive: false,
+  required: false,
+  state: "not-set",
+};
 
-type Done = Parameters<typeof optionForm>[2];
-
-function token(set: boolean): OptionField {
-  return {
-    key: "token",
-    set,
-    option: {
-      type: "string",
-      title: "Token",
-      description: "Access key",
-      sensitive: true,
-      required: true,
+function open(
+  fields: readonly OptionField[],
+  preview: (pair: TypedOption) => string | undefined = () => undefined,
+  compact = false,
+) {
+  const submissions: (readonly TypedOption[])[] = [];
+  const terminal = { rows: 24, columns: 80 };
+  const form = new OptionForm({
+    plugin: "demo",
+    marketplace: "catalog",
+    scope: "project",
+    compact,
+    selection: { fields, expectedFingerprint: "identity", preview, unread: [] },
+    theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => "|" + text },
+    tui: { terminal, requestRender: () => undefined },
+    finish(pairs) {
+      submissions.push(pairs);
     },
-  };
+  });
+  function render() {
+    return form
+      .render(terminal.columns)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  }
+
+  function press(...keys: string[]) {
+    for (const key of keys) {
+      form.handleInput(key);
+    }
+  }
+
+  form.invalidate();
+  render();
+  return { render, press, submissions, terminal, form };
 }
 
-test("marks a missing secret, masks a paste and saves only the first line", () => {
+const UP = "\x1b[A";
+const DOWN = "\x1b[B";
+
+test("Save requires a deliberate choice even when the first choice is visible", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([{ key: "token", text: "sëcret" }]);
-  }).thenReturn(undefined);
-  const form = optionForm("server", [token(false)], done);
-
-  // act
-  const empty = form.render(80, 24);
-  form.handleInput("\x1b[200~sëcret\r\nsecond line\x1b[201~");
-  const editing = form.render(80, 24);
-  form.handleInput(DOWN);
-  const saving = form.render(80, 24);
-  form.handleInput(ENTER);
-
-  // assert
-  assert.deepStrictEqual(empty, [
-    "Configure server",
-    "Plugin options",
-    "",
-    "❯ (sensitive) Token*",
-    "",
-    "  Save",
-    "",
-    "Access key",
-    "",
-    "↑/↓ to move · enter to continue · esc to cancel",
+  const { press, render, submissions } = open([
+    { ...MODE, required: true, choices: ["red", "blue"] },
   ]);
-  assert.strictEqual(editing[3], "❯ (sensitive) Token  ******");
-  assert.strictEqual(saving[3], "  (sensitive) Token  ******");
-  assert.strictEqual(saving[5], "❯ Save");
-  assert.doesNotMatch([...editing, ...saving].join("\n"), /sëcret/);
-  verify(done);
-});
-
-test("distinguishes a plain field that imitates the sensitive label from a masked field", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "spoof",
-        set: false,
-        option: { type: "string", title: "\x1b[31m(sensitive) Token", description: "Name" },
-      },
-      token(false),
-    ],
-    done,
-  );
 
   // act
-  const screen = form.render(80, 24);
+  press("\r");
+  const blocked = render();
+  press(UP, "\x1b[D", "\x1b[C", "\r");
 
   // assert
-  assert.match(screen[3] ?? "", /^❯ \(plain\) \(sensitive\) Token/);
-  assert.strictEqual(screen[4], "  (sensitive) Token*");
-  verify(done);
+  assert.deepStrictEqual(blocked, [
+    "Configure demo@catalog [project]",
+    "Mode (mode) · required, unset  ◀ red ▶",
+    "❯ Save",
+    "mode is required.",
+    "↑↓ Move · Enter Save · Esc Cancel",
+  ]);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "red" }]]);
 });
 
-test("shows the saved value's error and blocks Save until the user corrects it", () => {
+test("the focused selector shows the full choice and saves the one on screen", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([
-      { key: "port", text: "8" },
-      { key: "tone", text: "cold" },
-    ]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "port",
-        set: false,
-        problem: "Port: It takes a number.\x1b[2J",
-        option: { type: "number", title: "Port", description: "Port number", required: true },
-      },
-      {
-        key: "tone",
-        set: false,
-        problem: "Pick an available tone.",
-        option: {
-          type: "string",
-          title: "Tone",
-          description: "Voice",
-          options: ["cold", "warm"],
-          default: "warm",
-        },
-      },
-    ],
-    done,
-  );
+  const prefix = "a".repeat(63);
+  const { press, render, submissions, terminal } = open([
+    { ...MODE, required: true, choices: [prefix + "x", prefix + "y"] },
+  ]);
+  terminal.columns = 60;
+  terminal.rows = 20;
 
   // act
-  const invalid = form.render(80, 24);
-  form.handleInput(DOWN);
-  form.handleInput(DOWN);
-  form.handleInput(ENTER);
-  const blocked = form.render(80, 24);
-  form.handleInput(UP);
-  form.handleInput(UP);
-  form.handleInput("8");
-  const corrected = form.render(80, 24);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  const choice = form.render(80, 24);
-  form.handleInput(RIGHT);
-  form.handleInput(ENTER);
+  const first = render();
+  press("\x1b[C");
+  const second = render();
+  terminal.columns = 80;
+  const wide = render();
+  press("\r");
 
   // assert
-  assert.strictEqual(invalid[8], "✘ Port: It takes a number.");
-  assert.strictEqual(blocked[6], "❯ Save · Port: It takes a number.");
-  assert.strictEqual(corrected[8], "Port number");
-  assert.strictEqual(choice[8], "✘ Pick an available tone.");
-  verify(done);
+  assert.deepStrictEqual(first.slice(2, 5), ["◀ 1 of 2 ▶", "a".repeat(56), "aaaaaaax"]);
+  assert.deepStrictEqual(second.slice(2, 5), ["◀ 2 of 2 ▶", "a".repeat(56), "aaaaaaay"]);
+  assert.deepStrictEqual(wide.slice(1, 3), [
+    "❯ Mode (mode) · required, unset  ◀ 2 of 2 ▶",
+    prefix + "y",
+  ]);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: prefix + "y" }]]);
 });
 
-for (const type of ["string", "file", "directory"] as const) {
-  test(`saves a cleared optional ${type} as empty and leaves an unset field alone`, () => {
+test("a wrapped choice leaves the focused field and its description visible", () => {
+  // arrange
+  const { form, press, terminal } = open([
+    ...Array<OptionField>(5).fill(MODE),
+    { ...MODE, required: true, choices: ["界".repeat(64)] },
+  ]);
+  terminal.columns = 60;
+  terminal.rows = 20;
+
+  // act
+  press(DOWN, DOWN, DOWN, DOWN, DOWN);
+  const frame = form.render(60);
+
+  // assert
+  assert.equal(frame.length, 20);
+  assert.ok(frame.every((line) => visibleWidth(line) <= 60));
+  assert.deepStrictEqual(frame.slice(9, 14), [
+    "  ❯ Mode (mode) · required, unset",
+    "    ◀ 1 of 1 ▶",
+    "    " + "界".repeat(28),
+    "    " + "界".repeat(28),
+    "    " + "界".repeat(8),
+  ]);
+  assert.equal(frame[17], "  Choose a mode.");
+});
+
+for (const { current, key, text } of [
+  { current: "off", key: "\x1b[C", text: "true" },
+  { current: " NO ", key: "\x1b[D", text: "true" },
+  { current: "0", key: "\x1b[C", text: "true" },
+  { current: "FaLsE", key: "\x1b[D", text: "true" },
+  { current: "yes", key: "\x1b[C", text: "false" },
+  { current: "On", key: "\x1b[D", text: "false" },
+]) {
+  test(`one arrow toggles ${current} to ${text}`, () => {
     // arrange
-    const done = mock<Done>({ exactParams: true, name: "done" });
-    when(() => {
-      done([{ key: "saved", text: "" }]);
-    }).thenReturn(undefined);
-    const form = optionForm(
-      "server",
-      [
-        {
-          key: "saved",
-          set: true,
-          current: "x",
-          option: { type, title: "Saved", description: "First" },
-        },
-        { key: "unset", set: false, option: { type, title: "Unset", description: "Second" } },
-      ],
-      done,
-    );
+    const { press, submissions } = open([{ ...MODE, type: "boolean", state: "set", current }]);
 
     // act
-    form.handleInput(BACKSPACE);
-    form.handleInput(ENTER);
-    const screen = form.render(80, 24);
-    form.handleInput(ENTER);
+    press(key, "\r");
 
     // assert
-    assert.strictEqual(screen[3], "  Saved");
-    verify(done);
+    assert.deepStrictEqual(submissions, [[{ key: "mode", text }]]);
   });
 }
 
-test("keeps a saved secret when the user erases its replacement", () => {
+test("returning to the saved choice preserves its spelling", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([]);
-  }).thenReturn(undefined);
-  const form = optionForm("server", [token(true)], done);
+  const { press, submissions } = open([{ ...MODE, type: "boolean", state: "set", current: "Off" }]);
 
   // act
-  form.handleInput("x");
-  form.handleInput(BACKSPACE);
-  const screen = form.render(80, 24);
-  form.handleInput(ENTER);
+  press("\x1b[D", "\x1b[C", "\r");
 
   // assert
-  assert.strictEqual(screen[3], "❯ (sensitive) Token  (unchanged)");
-  verify(done);
+  assert.deepStrictEqual(submissions, [[]]);
 });
 
-test("blocks Save on the first missing field even with a text default", () => {
+test("a saved list of booleans stays intact when the user skips it", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "name",
-        set: false,
-        option: {
-          type: "string",
-          title: "Name",
-          description: "Your name",
-          default: "Bob",
-          required: true,
-        },
-      },
-      token(false),
-    ],
-    done,
-  );
-
-  // act
-  form.handleInput("  ");
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  form.handleInput(DOWN);
-  form.handleInput("x");
-  form.handleInput(ENTER);
-  const screen = form.render(80, 24);
-
-  // assert
-  assert.match(screen[3] ?? "", /^ {2}Name\*$/);
-  assert.strictEqual(screen[6], "❯ Save · Name is required");
-  verify(done);
-});
-
-test("Enter keeps focus on the last option until Save shows the error without echoing a pasted secret", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const form = optionForm(
-    "server",
-    [
-      token(false),
-      {
-        key: "region",
-        set: false,
-        option: { type: "string", title: "Region", description: "Server region" },
-      },
-    ],
-    done,
-  );
-
-  // act
-  form.handleInput("\x1b[200~private\0token\nsecond line\x1b[201~");
-  const rejected = form.render(80, 24);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  const last = form.render(80, 24);
-  form.handleInput(DOWN);
-  const blocked = form.render(80, 24);
-
-  // assert
-  assert.strictEqual(rejected[8], "✘ Token must not hold a null character.");
-  assert.match(last[4] ?? "", /^❯ Region/);
-  assert.strictEqual(last[6], "  Save");
-  assert.strictEqual(last[8], "Server region");
-  assert.strictEqual(blocked[6], "❯ Save · Token must not hold a null character.");
-  assert.doesNotMatch([...rejected, ...last, ...blocked].join("\n"), /private|second line/);
-  verify(done);
-});
-
-test("checks a secret number as it changes without echoing a rejected value", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([{ key: "pin", text: "8" }]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "pin",
-        set: false,
-        option: {
-          type: "number",
-          title: "Pin",
-          description: "Your pin",
-          min: 2,
-          max: 9,
-          sensitive: true,
-        },
-      },
-    ],
-    done,
-  );
-
-  // act
-  form.handleInput("81");
-  const rejected = form.render(80, 24);
-  form.handleInput(DOWN);
-  const blocked = form.render(80, 24);
-  form.handleInput(ENTER);
-  form.handleInput(UP);
-  form.handleInput(BACKSPACE);
-  const corrected = form.render(80, 24);
-  form.handleInput(ENTER);
-
-  // assert
-  assert.strictEqual(rejected[7], "✘ It takes a number between 2 and 9.");
-  assert.strictEqual(blocked[5], "❯ Save · It takes a number between 2 and 9.");
-  assert.doesNotMatch([...rejected, ...blocked].join("\n"), /81/);
-  assert.strictEqual(corrected[7], "Your pin");
-  verify(done);
-});
-
-test("cycles booleans and fixed choices, ignores letters, and saves the displayed defaults", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([
-      { key: "tone", text: "warm" },
-      { key: "debug", text: "false" },
-      { key: "quiet", text: "true" },
-      { key: "pick", text: "a" },
-    ]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "tone",
-        set: true,
-        current: "cold",
-        option: {
-          type: "string",
-          title: "Tone",
-          description: "Voice",
-          options: ["cold", "warm"],
-          default: "warm",
-        },
-      },
-      {
-        key: "debug",
-        set: false,
-        option: { type: "boolean", title: "Debug", description: "Log events" },
-      },
-      {
-        key: "quiet",
-        set: false,
-        option: { type: "boolean", title: "Quiet", description: "Hide events", default: true },
-      },
-      {
-        key: "pick",
-        set: false,
-        option: {
-          type: "string",
-          title: "Pick",
-          description: "Pick one",
-          options: ["a", "b"],
-          required: true,
-        },
-      },
-    ],
-    done,
-  );
-
-  // act
-  const saved = form.render(80, 24);
-  form.handleInput(LEFT);
-  form.handleInput("other");
-  const selected = form.render(80, 24);
-  form.handleInput(ENTER);
-  form.handleInput(RIGHT);
-  const enabled = form.render(80, 24);
-  form.handleInput(RIGHT);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-
-  // assert
-  assert.strictEqual(saved[3], "❯ Tone   ◀ cold ▶");
-  assert.strictEqual(selected[3], "❯ Tone   ◀ warm ▶");
-  assert.ok(selected.includes("↑/↓ to move · ←/→ to change · enter to continue · esc to cancel"));
-  assert.strictEqual(enabled[4], "❯ Debug  ◀ true ▶");
-  verify(done);
-});
-
-test("shows the selected choices and preserves saved spellings during an unrelated edit", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([{ key: "name", text: "sky" }]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "debug",
-        set: true,
-        current: "yes",
-        option: { type: "boolean", title: "Debug", description: "Log events" },
-      },
-      {
-        key: "quiet",
-        set: true,
-        current: "1",
-        option: { type: "boolean", title: "Quiet", description: "Hide events" },
-      },
-      {
-        key: "tone",
-        set: true,
-        current: " warm ",
-        option: {
-          type: "string",
-          title: "Tone",
-          description: "Voice",
-          options: ["cold", "warm"],
-          default: "cold",
-        },
-      },
-      {
-        key: "name",
-        set: false,
-        option: { type: "string", title: "Name", description: "Your name" },
-      },
-    ],
-    done,
-  );
-
-  // act
-  const screen = form.render(80, 24);
-  form.handleInput(RIGHT);
-  form.handleInput(LEFT);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  form.handleInput("sky");
-  form.handleInput(ENTER);
-
-  // assert
-  assert.deepStrictEqual(screen.slice(3, 6), [
-    "❯ Debug  ◀ true ▶",
-    "  Quiet  true",
-    "  Tone   warm",
+  const { press, render, submissions } = open([
+    { ...MODE, type: "boolean", state: "set", multiple: true, current: "off,on" },
   ]);
-  verify(done);
+
+  // act
+  const lines = render();
+  press("\r");
+
+  // assert
+  assert.equal(lines[1], "❯ Mode (mode) · optional, set  ◀ off,on ▶");
+  assert.deepStrictEqual(submissions, [[]]);
 });
 
-test("keeps saved number and boolean lists intact when another option changes", () => {
+test("the footer shows how to choose a sole option or false", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([{ key: "name", text: "sky" }]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
+  const { press, render, submissions } = open([
+    { ...MODE, required: true, choices: ["red"] },
+    { ...MODE, key: "flag", type: "boolean", required: true },
+  ]);
+
+  // act
+  const choice = render();
+  press("\x1b[C", "\r");
+  const flag = render();
+  press("\x1b[C", "\x1b[C", "\r");
+
+  // assert
+  assert.equal(choice.at(-1), "↑↓ Move · ←→ Choose · Enter Next · Esc Cancel");
+  assert.equal(flag.at(-1), "↑↓ Move · ←→ Choose · Enter Save · Esc Cancel");
+  assert.deepStrictEqual(submissions, [
     [
-      {
-        key: "ports",
-        set: true,
-        current: "1,2",
-        option: { type: "number", title: "Ports", description: "Port list", multiple: true },
-      },
-      {
-        key: "flags",
-        set: true,
-        current: "true,false",
-        option: { type: "boolean", title: "Flags", description: "Flag list", multiple: true },
-      },
-      {
-        key: "name",
-        set: false,
-        option: { type: "string", title: "Name", description: "Your name" },
-      },
+      { key: "mode", text: "red" },
+      { key: "flag", text: "false" },
     ],
-    done,
+  ]);
+});
+
+test("moves through the fields and submits just the change from the last row", () => {
+  // arrange
+  const { render, press, submissions } = open([
+    { ...MODE, state: "set", current: "quick" },
+    { ...MODE, key: "secret", title: "Secret", required: true, sensitive: true, state: "set" },
+    {
+      ...MODE,
+      key: "flag",
+      title: "Flag",
+      type: "boolean",
+      defaultText: "true",
+      usableDefault: true,
+    },
+  ]);
+
+  // act
+  press(UP, "er");
+  const editing = render();
+  press("\r", DOWN, "\r", "\r");
+
+  // assert
+  assert.deepStrictEqual(editing, [
+    "Configure demo@catalog [project]",
+    "❯ Mode (mode) · optional, set  quicker|",
+    "Secret (secret) · required, sensitive, set  (unchanged)",
+    "Flag (flag) · optional, unset  ◀ true ▶",
+    "Save",
+    "Choose a mode.",
+    "↑↓ Move · Enter Next · Esc Cancel",
+  ]);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "quicker" }]]);
+  assert.deepStrictEqual(render(), []);
+});
+
+test("Save stops Down and sends no pairs for untouched choices", () => {
+  // arrange
+  const { render, press, submissions } = open([
+    { ...MODE, choices: ["one", "two"], state: "set", current: "two" },
+    { ...MODE, key: "flag", type: "boolean" },
+    { ...MODE, key: "text", current: "saved", state: "set" },
+  ]);
+
+  // act
+  press("a", DOWN, DOWN, DOWN, DOWN, "x");
+  const save = render();
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(save, [
+    "Configure demo@catalog [project]",
+    "Mode (mode) · optional, set  ◀ two ▶",
+    "Mode (flag) · optional, unset  ◀ false ▶",
+    "Mode (text) · optional, set  saved",
+    "❯ Save",
+    "↑↓ Move · Enter Save · Esc Cancel",
+  ]);
+  assert.deepStrictEqual(submissions, [[]]);
+});
+
+test("keeps a rejected value private and discards the draft on Escape", () => {
+  // arrange
+  const { render, press, submissions } = open([
+    { ...MODE, sensitive: true, state: "not-usable", reason: "Choose a value." },
+  ]);
+
+  // act
+  const initial = render();
+  press("private");
+  const typing = render();
+  press("\x1b");
+
+  // assert
+  assert.deepStrictEqual(initial, [
+    "Configure demo@catalog [project]",
+    "❯ Mode (mode) · optional, sensitive, set {invalid}  |",
+    "Save",
+    "Choose a value.",
+    "↑↓ Move · Enter Save · Esc Cancel",
+  ]);
+  assert.equal(typing[1], "❯ Mode (mode) · optional, sensitive, set {invalid}  *******|");
+  assert.deepStrictEqual(submissions, [[]]);
+});
+
+test("keeps every edit when a paste includes a line end or a control", () => {
+  // arrange
+  const { render, press, submissions } = open([
+    { ...MODE, type: "number", required: true, defaultText: "5" },
+  ]);
+
+  // act
+  press("\r");
+  const missing = render();
+  press(UP, "2", "\x1b[200~7\n\x1b[201~", "\r");
+  const invalid = render();
+  press(UP, "\x1b[200~8\x00\x1b[201~");
+  const second = render();
+  press("1", "\r");
+
+  // assert
+  assert.equal(missing.at(-2), "mode is required.");
+  assert.equal(invalid.at(-2), "Use one line without control characters.");
+  assert.equal(second.at(-2), "Use one line without control characters.");
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "21" }]]);
+});
+
+test("shows the first refusal and keeps an invalid optional value out of a later save", () => {
+  // arrange
+  const { press, render, submissions } = open(
+    [
+      { ...MODE, key: "path", type: "file", multiple: true, current: "a,b,c", state: "set" },
+      {
+        ...MODE,
+        key: "count",
+        type: "number",
+        state: "not-usable",
+        reason: "count takes a number.",
+      },
+      { ...MODE, key: "flag", type: "boolean", sensitive: true, required: true },
+    ],
+    (pair) => (pair.text === "bad" ? "flag must be a boolean." : undefined),
   );
 
   // act
-  const screen = form.render(80, 24);
-  form.handleInput(ENTER);
-  form.handleInput(ENTER);
-  form.handleInput("sky");
-  form.handleInput(ENTER);
+  press(DOWN, DOWN, "bad");
+  const problem = render();
+  press("\r");
+  const failed = render();
+  press(UP, "\x15", "yes", "\r");
 
   // assert
-  assert.strictEqual(screen[9], "Port list");
-  assert.strictEqual(screen[4], "  Flags  true,false");
-  verify(done);
+  assert.equal(problem.at(-2), "flag must be a boolean.");
+  assert.equal(failed.at(-2), "flag must be a boolean.");
+  assert.deepStrictEqual(submissions, [[{ key: "flag", text: "yes" }]]);
 });
 
-test("edits a saved path at the cursor and leaves an untouched list and a cleared number alone", () => {
+test("clearing a replacement keeps the secret and cuts belong to just one field", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([{ key: "dir", text: "a🐝c" }]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "dir",
-        set: true,
-        current: "ac",
-        option: { type: "directory", title: "Folder", description: "Work folder" },
-      },
-      {
-        key: "tags",
-        set: true,
-        current: "a,b",
-        option: { type: "string", title: "Tags", description: "Labels", multiple: true },
-      },
-      {
-        key: "port",
-        set: true,
-        current: "8",
-        option: { type: "number", title: "Port", description: "Port number" },
-      },
-    ],
-    done,
+  const { press, render, submissions } = open([
+    { ...MODE, key: "token", sensitive: true, required: true, state: "set" },
+    { ...MODE, key: "place", type: "directory" },
+  ]);
+
+  // act
+  press("private", "\x15", DOWN, "\x19", "/tmp");
+  const kept = render();
+  press("\r");
+
+  // assert
+  assert.equal(kept[1], "Mode (token) · required, sensitive, set  (unchanged)");
+  assert.deepStrictEqual(submissions, [[{ key: "place", text: "/tmp" }]]);
+});
+
+test("does not accept hidden input or submit after disposal", () => {
+  // arrange
+  const { terminal, form, press, render, submissions } = open([MODE]);
+
+  // act
+  terminal.columns = 59;
+  press("hidden", "\r");
+  const warning = render();
+  terminal.columns = 60;
+  press("ignored");
+  const visible = render();
+  form.dispose();
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(warning, ["Resize to at least 60 columns × 20 rows. Escape closes."]);
+  assert.deepStrictEqual(visible, [
+    "Configure demo@catalog [project]",
+    "❯ Mode (mode) · optional, unset",
+    "|",
+    "Save",
+    "Choose a mode.",
+    "↑↓ Move · Enter Save · Esc Cancel",
+  ]);
+  assert.deepStrictEqual(submissions, []);
+});
+
+for (const color of ["\x1b[97m", "\x1b[30m", ""]) {
+  test(
+    "keeps a wide caret and masked text in view with " + (color ? color.slice(2) : "no color"),
+    () => {
+      // arrange
+      const fields = Array.from({ length: 12 }, (_, index): OptionField => ({
+        ...MODE,
+        title: "東京\u202e".repeat(30),
+        key: "key" + String(index),
+        description: "safe\u001btext",
+        sensitive: index === 11,
+      }));
+      const theme = {
+        fg: (_color: string, text: string) => color + text + "\x1b[0m",
+        inverse: (text: string) => "\x1b[7m" + text + "\x1b[27m",
+        bold: (text: string) => text,
+      };
+      const form = new OptionForm({
+        plugin: "demo",
+        marketplace: "catalog",
+        scope: "project",
+        theme,
+        tui: { terminal: { columns: 60, rows: 20 }, requestRender: () => undefined },
+        selection: { fields, preview: () => undefined, expectedFingerprint: "read", unread: [] },
+        finish: () => undefined,
+      });
+
+      // act
+      form.render(60);
+      form.handleInput("東京".repeat(60));
+      const top = form.render(60);
+      for (const _field of fields.slice(1)) {
+        form.handleInput(DOWN);
+      }
+
+      form.handleInput("abcXYZqrs");
+      form.handleInput("\x1b[D");
+      const typing = form.render(60);
+      form.handleInput(UP);
+      const hidden = form.render(60);
+      form.handleInput("\x1b");
+
+      // assert
+      for (const frame of [top, typing, hidden]) {
+        assert.equal(frame.length, 20);
+        assert.ok(frame.every((line) => visibleWidth(line) <= 60));
+        assert.doesNotMatch(frame.join("\n"), /abcXYZ|XYZqrs|\u202e/u);
+        assert.equal(frame.join("\n").includes("safe\x1b"), false);
+        assert.ok(frame.map(stripVTControlCharacters).some((line) => line.includes("safe text")));
+      }
+
+      assert.ok(top.some((line) => line.includes("東京\x1b[0m\x1b[7m")));
+      assert.ok(typing.some((line) => line.includes("********\x1b[7m*")));
+      assert.ok(hidden.some((line) => line.includes("*********")));
+      assert.deepStrictEqual(form.render(60), []);
+    },
   );
+}
+
+test("an explicit change can replace a saved value but a default needs no edit", () => {
+  // arrange
+  const { press, submissions } = open([
+    { ...MODE, type: "boolean", state: "set", current: "false" },
+    {
+      ...MODE,
+      key: "color",
+      required: true,
+      choices: ["red", "blue"],
+
+      usableDefault: true,
+      defaultText: "blue",
+    },
+  ]);
 
   // act
-  form.handleInput(LEFT);
-  form.handleInput("🐝");
-  const editing = form.render(60, 24);
-  form.handleInput(ENTER);
-  const tags = form.render(60, 24);
-  form.handleInput(ENTER);
-  form.handleInput(BACKSPACE);
-  form.handleInput(ENTER);
+  press("\x1b[C", "\r", "\r");
 
   // assert
-  assert.match(editing[3] ?? "", /^❯ Folder\s+a🐝/);
-  assert.strictEqual(editing[4], "  Tags    a,b");
-  assert.strictEqual(tags[3], "  Folder  a🐝c");
-  assert.strictEqual(tags[9], "Labels");
-  verify(done);
+  assert.deepStrictEqual(submissions, [[{ key: "mode", text: "true" }]]);
 });
 
-test("keeps a hidden value until the user picks a replacement after the plugin drops its sensitive label", () => {
+test("saves another edit while a required option uses its default", () => {
   // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done([{ key: "tone", text: "warm" }]);
-  }).thenReturn(undefined);
-  const form = optionForm(
-    "server",
+  const { press, submissions } = open([
+    { ...MODE, required: true, usableDefault: true, defaultText: "blue" },
+    { ...MODE, key: "other", title: "Other" },
+  ]);
+
+  // act
+  press("\r", "fast", "\r");
+
+  // assert
+  assert.deepStrictEqual(submissions, [[{ key: "other", text: "fast" }]]);
+});
+
+test("requires a replacement when a choice default is unusable", () => {
+  // arrange
+  const { press, render, submissions } = open([
+    { ...MODE, required: true, choices: ["blue"], defaultText: "blue" },
+  ]);
+
+  // act
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(submissions, []);
+  assert.equal(render().at(-2), "mode is required.");
+});
+
+test("Page keys scroll a wrapped value without changing the selected field", () => {
+  const longValue = Array.from({ length: 250 }, (_, index) => `word${index}`).join(" ");
+  const { press, render, submissions } = open([
+    { ...MODE, current: longValue, state: "set" },
+    { ...MODE, key: "other", title: "Other" },
+  ]);
+
+  const start = render().join(" ");
+  press("\x1b[6~");
+  const middle = render().join(" ");
+  press("\x1b[5~");
+  const returned = render().join(" ");
+  press(DOWN, "x", "\r");
+
+  assert.match(start, /word0/u);
+  assert.doesNotMatch(start, /word249/u);
+  assert.notEqual(middle, start);
+  assert.match(returned, /word0/u);
+  assert.deepStrictEqual(submissions, [[{ key: "other", text: "x" }]]);
+});
+
+test("A narrow form wraps a long value and restores focus after paging", () => {
+  const longValue = Array.from({ length: 280 }, (_, index) => `part${index}`).join(" ");
+  const { press, render, terminal } = open([
+    { ...MODE, key: "first", title: "First" },
+    { ...MODE, current: longValue, state: "set" },
+  ]);
+  terminal.columns = 70;
+  press(DOWN);
+  assert.match(render().join(" "), /part0/u);
+  press("\x1b[6~");
+  assert.doesNotMatch(render().join(" "), /part0/u);
+  press(UP);
+  assert.match(render().join(" "), /First/u);
+});
+
+test("Paging with Save selected retains validation", () => {
+  const { press, render, submissions } = open([{ ...MODE, required: true }]);
+  press(DOWN, "\x1b[6~");
+  assert.match(render().join(" "), /mode is required/u);
+  press("\x1b[5~", "\r");
+  assert.deepStrictEqual(submissions, []);
+});
+
+test("A long secret stays masked across pages", () => {
+  const { press, render } = open([{ ...MODE, sensitive: true }]);
+  press("\x1b[200~" + "secret".repeat(400) + "\x1b[201~");
+  assert.doesNotMatch(render().join(" "), /secret/u);
+  press("\x1b[6~");
+  assert.doesNotMatch(render().join(" "), /secret/u);
+  assert.match(render().join(" "), /\*\*/u);
+});
+
+test("Paging with Save selected leaves an empty optional form ready to save", () => {
+  const { press, render, submissions } = open([MODE]);
+  press(DOWN, "\x1b[6~");
+  assert.match(render().join(" "), /❯ Save/u);
+  press("\r");
+  assert.deepStrictEqual(submissions, [[]]);
+});
+
+test("A standalone form fits 40 by 12 and wraps a description", () => {
+  const description = "Enter a value that is used by the plugin during each request.";
+  const { press, render, terminal } = open(
     [
-      {
-        key: "debug",
-        set: true,
-        option: {
-          type: "boolean",
-          title: "Debug",
-          description: "Log events",
-          required: true,
-          default: true,
-        },
-      },
-      {
-        key: "tone",
-        set: true,
-        option: {
-          type: "string",
-          title: "Tone",
-          description: "Voice",
-          options: ["cold", "warm"],
-          default: "cold",
-        },
-      },
+      { ...MODE, description },
+      { ...MODE, key: "other", title: "Other" },
     ],
-    done,
+    undefined,
+    true,
   );
-
-  // act
-  form.handleInput("x");
-  const hidden = form.render(80, 24);
-  form.handleInput(ENTER);
-  form.handleInput(LEFT);
-  const changed = form.render(80, 24);
-  form.handleInput(ENTER);
-
-  // assert
-  assert.deepStrictEqual(hidden.slice(3, 5), ["❯ Debug  (unchanged)", "  Tone   (unchanged)"]);
-  assert.strictEqual(changed[4], "❯ Tone   ◀ warm ▶");
-  verify(done);
+  terminal.columns = 40;
+  terminal.rows = 12;
+  const first = render();
+  assert.match(first.join(" "), /Enter a value that is used by the plugin during each request/u);
+  press(DOWN);
+  const second = render();
+  assert.ok(second.some((line) => line.includes("Other")));
+  assert.ok(second.length <= terminal.rows);
 });
 
-test("Escape drops all edits, even on Save", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  when(() => {
-    done(undefined);
-  }).thenReturn(undefined);
-  const form = optionForm("server", [token(true)], done);
-
-  // act
-  form.handleInput("replacement");
-  form.handleInput(DOWN);
-  const screen = form.render(80, 24);
-  form.handleInput(ESC);
-
-  // assert
-  assert.strictEqual(screen[5], "❯ Save");
-  verify(done);
-});
-
-test("keeps terminal controls from plugin metadata, saved text and pasted input off screen", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const form = optionForm(
-    "safe\x1b[2J",
-    [
-      {
-        key: "name",
-        set: true,
-        current: "one\x1b[2J",
-        option: { type: "string", title: "\n", description: "A\r\nname" },
-      },
-    ],
-    done,
-  );
-
-  // act
-  form.handleInput("\x1b[200~two\x1b]52;bad\x07\x1b[201~");
-  const screen = form.render(80, 24);
-
-  // assert
-  assert.strictEqual(screen[0], "Configure safe");
-  assert.strictEqual(screen[3], "❯ name  onetwo");
-  assert.deepStrictEqual(screen.slice(7, 9), ["A", "name"]);
-  assert.doesNotMatch(screen.join(""), /[\p{Cc}]/u);
-  verify(done);
-});
-
-test("pages without moving the selection and resizes wide characters safely", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const fields = Array.from({ length: 21 }, (_, index): OptionField => ({
-    key: String(index),
-    set: false,
-    option: { type: "file", title: `Row ${index} 文件`, description: `File ${index}` },
-  }));
-  const form = optionForm("server", fields, done);
-
-  // act
-  const top = form.render(60, 19);
-  form.handleInput("\x1b[6~");
-  const middle = form.render(60, 19);
-  form.handleInput("\x1b[6~");
-  form.invalidate();
-  form.render(15, 19);
-  form.handleInput("\x1b[6~");
-  const narrow = form.render(15, 19);
-  form.handleInput("\x1b[5~");
-  form.handleInput("\x1b[5~");
-  const back = form.render(80, 24);
-
-  // assert
-  assert.match(top.at(-1) ?? "", /↓$/);
-  assert.match(middle[0] ?? "", /↑$/);
-  assert.ok(middle.includes("File 0"));
-  assert.match(narrow.join("\n"), /Row 20/);
-  assert.ok(narrow.every((line) => visibleWidth(line) <= 15));
-  assert.match(back.join("\n"), /❯ Row 0/);
-  verify(done);
-});
-
-test("wraps a long label, plain input and description at words without losing line breaks", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const form = optionForm(
-    "demo",
-    [
-      {
-        key: "region",
-        set: true,
-        current: "Choose a region near the customer office",
-        option: {
-          type: "string",
-          title: "Location of the support team",
-          description: "First line\nSecond line gives more details about regional support.",
-        },
-      },
-    ],
-    done,
-  );
-
-  // act
-  const lines = form.render(40, 24);
-  form.handleInput(DOWN);
-  const saved = form.render(40, 24);
-
-  // assert
-  for (const screen of [lines, saved]) {
-    assert.ok(screen.every((line) => visibleWidth(line) <= 40));
-    assert.match(
-      screen.join("\n"),
-      /❯? *Location of the +Choose a region\n +support team +near the customer\n +office/,
-    );
+test("A long description scrolls within a 40 by 12 standalone form", () => {
+  const description = Array.from({ length: 100 }, (_, index) => `detail${index}`).join(" ");
+  const { press, render, terminal } = open([{ ...MODE, description }], undefined, true);
+  terminal.columns = 40;
+  terminal.rows = 12;
+  const first = render();
+  assert.ok(first.length <= terminal.rows);
+  assert.match(first.join(" "), /detail0/u);
+  for (let index = 0; index < 50; index++) {
+    press("\x1b[6~");
   }
 
-  assert.ok(lines.includes("First line"));
-  assert.ok(lines.includes("regional support."));
-  verify(done);
+  const last = render();
+  assert.ok(last.length <= terminal.rows);
+  assert.match(last.join(" "), /detail99/u);
+  assert.match(last.join(" "), /Save/u);
 });
 
-test("a live height change shows more fields while a short screen keeps the selection", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const fields = Array.from({ length: 18 }, (_, index): OptionField => ({
-    key: String(index),
-    set: false,
-    option: { type: "string", title: `Field ${index}`, description: "Edit here" },
-  }));
-  const form = optionForm("demo", fields, done);
-
-  // act
-  const tall = form.render(80, 30);
-  const short = form.render(40, 8);
-  form.handleInput(UP);
-  const tiny = form.render(20, 4);
-
-  // assert
-  assert.ok(tall.some((line) => line.includes("Field 17")));
-  assert.ok(short.length <= 8);
-  assert.match(short.join("\n"), /❯ Field 0/);
-  assert.ok(tiny.length <= 4);
-  assert.match(tiny.join("\n"), /❯ Field 0/);
-  verify(done);
-});
-
-test("pages through a description taller than the screen", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const form = optionForm(
-    "server",
-    [
-      {
-        key: "host",
-        set: false,
-        option: { type: "string", title: "Host", description: "one\ntwo\nthree\nfour\nfive\nsix" },
-      },
-    ],
-    done,
+test("A compact form wraps a long choice and shows the resize notice below its minimum", () => {
+  const { render, terminal } = open(
+    [{ ...MODE, choices: ["a very long choice that wraps across several lines in a narrow form"] }],
+    undefined,
+    true,
   );
-
-  // act
-  const start = form.render(20, 8);
-  form.handleInput("\x1b[6~");
-  const end = form.render(20, 8);
-  form.handleInput("\x1b[5~");
-  const back = form.render(20, 8);
-
-  // assert
-  assert.ok(start.every((line) => line !== "six"));
-  assert.ok(end.includes("six"));
-  assert.deepStrictEqual(back, start);
-
-  verify(done);
+  terminal.columns = 40;
+  terminal.rows = 12;
+  assert.match(render().join(" "), /Mode \(mode\)/u);
+  terminal.columns = 39;
+  assert.match(render().join(" "), /Resize to at least 40/u);
 });
 
-test("navigation reveals wrapped rows and Save while paging leaves the selected field alone", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const fields = Array.from({ length: 9 }, (_, index): OptionField => ({
-    key: String(index),
-    set: false,
-    option: { type: "string", title: `Field ${index} with a long label`, description: "Value" },
-  }));
-  const form = optionForm("demo", [...fields, token(false)], done);
-
-  // act
-  form.render(40, 7);
-  for (const _field of fields) {
-    form.handleInput(ENTER);
-  }
-
-  const advanced = form.render(40, 7);
-  form.handleInput(DOWN);
-  const save = form.render(40, 7);
-  form.handleInput("\x1b[5~");
-  const paged = form.render(40, 7);
-  form.handleInput(UP);
-  const resized = form.render(23, 5);
-  form.handleInput("\x1b[5~");
-  form.render(23, 5);
-  form.handleInput("dummy-789");
-  const editing = form.render(40, 7);
-  for (const _field of fields) {
-    form.handleInput(UP);
-  }
-
-  const top = form.render(40, 7);
-
-  // assert
-  assert.match(advanced.join("\n"), /❯ \(sensitive\) Token/);
-  assert.match(save.join("\n"), /❯ Save/);
-  assert.doesNotMatch(paged.join("\n"), /❯ Save/);
-  assert.match(resized.join("\n"), /❯ \(sensitive\)/);
-  assert.match(editing.join("\n"), /❯ \(sensitive\) Token/);
-  assert.doesNotMatch(editing.join("\n"), /dummy-789/);
-  assert.match(top.join("\n"), /❯ Field 0/);
-  verify(done);
-});
-
-test("keeps the distinguishing part of a wrapped secret label in view", () => {
-  // arrange
-  const done = mock<Done>({ exactParams: true, name: "done" });
-  const fields = ["staging", "production"].map((key) => ({
-    ...token(false),
-    key,
-    option: { ...token(false).option, title: `Access token for ${key}` },
-  }));
-  const form = optionForm("demo", fields, done);
-
-  // act
-  form.handleInput(DOWN);
-  const selected = form.render(40, 4);
-  const tiny = form.render(40, 1);
-
-  // assert
-  assert.match(selected.join("\n"), /❯ \(sensitive\) Access/);
-  assert.match(selected.join("\n"), /production/);
-  assert.match(tiny.join("\n"), /❯ \(sensitive\) Access/);
-  verify(done);
+test("A compact form wraps a long saved value", () => {
+  const { render, terminal } = open(
+    [{ ...MODE, current: "long value ".repeat(30), state: "set" }],
+    undefined,
+    true,
+  );
+  terminal.columns = 40;
+  terminal.rows = 12;
+  assert.match(render().join(" "), /long value/u);
 });

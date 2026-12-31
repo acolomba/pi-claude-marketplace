@@ -2,7 +2,7 @@
 //
 // The handler reads the line, refuses what it cannot read before it reads the
 // context's `cwd` and Pi's trust answer, and hands the pairs to the save, or a
-// line with no pair to the form or the list. The save itself is proved in
+// line with no pair to the list. The save itself is proved in
 // test/orchestrators/plugin/configure.test.ts, and the list in
 // test/orchestrators/plugin/option-list.test.ts.
 
@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 
-import { when } from "strong-mock";
+import { It, mock, verify, when } from "strong-mock";
 
 import { makeConfigureHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -24,7 +24,171 @@ import { createHermeticEnvironment } from "../../../platform/hermetic-environmen
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createNotificationBoundary } from "../../notification-boundary.ts";
 
+import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
+
+function deferred<T>() {
+  let resolve!: (response: T) => void;
+  const promise = new Promise<T>((finish) => {
+    resolve = finish;
+  });
+  return { promise, resolve };
+}
+
+for (const { title, save, browse } of [
+  {
+    title: "direct Configure opens an editor for the selected installation",
+    save: true,
+    browse: false,
+  },
+  { title: "leaves both stores alone on Escape", save: false, browse: false },
+  { title: "bare Configure opens a selectable overview", save: false, browse: true },
+]) {
+  test(title, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "options-");
+    const demo = {
+      ...pluginRecord("/sources/catalog/demo", true),
+      userConfig: {
+        mode: { type: "string", title: "Mode", description: "The mode." },
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
+    };
+    await seedState(
+      locationsFor("project", cwd).extensionRoot,
+      stateFor("project", "/sources/catalog", { demo }),
+    );
+    const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "context" });
+    const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "ui" });
+    when(() => ctx.ui)
+      .thenReturn(ui)
+      .times(save ? 2 : 1);
+    when(() => ctx.cwd)
+      .thenReturn(cwd)
+      .times(save ? 4 : 1);
+    when(() => ctx.mode)
+      .thenReturn("tui")
+      .times(save ? 2 : 1);
+    if (save) {
+      when(() => ctx.isProjectTrusted())
+        .thenReturn(true)
+        .times(1);
+      when(() => {
+        ui.notify(
+          "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes",
+        );
+      }).thenReturn(undefined);
+    }
+
+    const opened = deferred<Factory>();
+    const closed = deferred<unknown>();
+    when(() =>
+      ui.custom(
+        It.matches<Factory>((factory) => {
+          opened.resolve(factory);
+          return true;
+        }),
+        {
+          overlay: true,
+          overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
+        },
+      ),
+    ).thenReturn(closed.promise);
+
+    // act
+    const command = makeConfigureHandler()(
+      browse ? "" : "demo@catalog",
+      ctx,
+      runWithNothingLoaded(),
+    );
+    const factory = await opened.promise;
+    const view = await factory(
+      {
+        terminal: { columns: 80, rows: 24 },
+        requestRender: () => undefined,
+      } as Parameters<Factory>[0],
+      {
+        fg: (_color: string, text: string) => text,
+        inverse: (text: string) => text,
+      } as unknown as Parameters<Factory>[1],
+      mock<Parameters<Factory>[2]>(),
+      closed.resolve,
+    );
+    view.invalidate();
+    const lines = view.render(80);
+    view.handleInput?.("slow");
+    view.handleInput?.("\x1b[B");
+    if (!save && !browse) {
+      view.handleInput?.("draft");
+    }
+
+    const editing = view.render(80);
+    view.handleInput?.(save ? "\r" : "\x1b");
+    view.dispose?.();
+    await command;
+
+    // assert
+    assert.equal(
+      lines[1],
+      browse ? "  Configure plugin options" : "  Configure demo@catalog [project]",
+    );
+    const { baseConfigJsonPath, secretsJsonPath } = locationsFor("user", cwd);
+    if (save) {
+      assert.deepStrictEqual(JSON.parse(await readFile(baseConfigJsonPath, "utf8")), {
+        schemaVersion: 1,
+        pluginConfigs: {
+          [savedKey("demo@catalog", "/sources/catalog")]: {
+            marketplace: "catalog",
+            options: { mode: "slow" },
+          },
+        },
+      });
+    } else {
+      if (!browse) {
+        assert.equal(editing[4]?.trim(), "❯ Token (token) · optional, sensitive, unset  *****");
+      }
+
+      await assert.rejects(readFile(baseConfigJsonPath), { code: "ENOENT" });
+      await assert.rejects(readFile(secretsJsonPath), { code: "ENOENT" });
+    }
+
+    verify(ui);
+    verify(ctx);
+  });
+}
+
 const USAGE = "Usage: /claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]";
+
+test("a shared store offers only the read-only list", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "options-");
+  const demo = {
+    ...pluginRecord("/sources/catalog/demo", false),
+    userConfig: { host: { type: "string", title: "Host", description: "The host." } },
+  };
+  await seedState(
+    locationsFor("user", cwd).extensionRoot,
+    stateFor("user", "/sources/catalog", { demo }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    1,
+    { value: cwd, reads: 1 },
+    2,
+  );
+
+  // act
+  await makeConfigureHandler()("", ctx, runWithNothingLoaded(), { scope: "user" });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: "● catalog [user]\n  ● demo\n    ● host (optional, not set)\n      Host",
+      severity: "info",
+    },
+  ]);
+  verifyBoundary();
+});
 
 const FLAG_SENTENCE =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
@@ -93,7 +257,7 @@ test("ends each key at its first = and keeps the text of a quoted value or pair"
 
 for (const { label, args, view, message } of [
   {
-    label: "both scopes for two different sources",
+    label: "both scopes without a read view",
     args: "demo@catalog",
     view: undefined,
     message:
@@ -137,10 +301,9 @@ for (const { label, args, view, message } of [
         userConfig: { key: { type: "string", title: "Key", description: "The key." } },
       },
     ] as const) {
-      const source = `/sources/${scope}`;
-      const demo = { ...pluginRecord(`${source}/demo`, true), userConfig };
+      const demo = { ...pluginRecord("/sources/catalog/demo", true), userConfig };
       const { extensionRoot } = locationsFor(scope, cwd);
-      await seedState(extensionRoot, stateFor(scope, source, { demo }));
+      await seedState(extensionRoot, stateFor(scope, "/sources/catalog", { demo }));
     }
 
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
@@ -149,8 +312,11 @@ for (const { label, args, view, message } of [
         value: cwd,
         reads: 1,
       },
-      view === undefined && args !== "" ? 2 : 1,
+      0,
     );
+    when(() => ctx.mode)
+      .thenReturn("print")
+      .times(2);
 
     // act
     await makeConfigureHandler()(args, ctx, runWithNothingLoaded(), view);

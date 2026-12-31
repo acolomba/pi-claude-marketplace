@@ -19,6 +19,7 @@ Feature: Plugin command completion
     Examples:
       | command                | result                                                                                                                                                                                                |
       | autoapply              | Autoapply: off (default)\n\nclaude-plugins.json [user]: not set\nclaude-plugins.local.json [user]: not set\nclaude-plugins.json [project]: not set\nclaude-plugins.local.json [project]: not set |
+      | autoapply inherit      | Autoapply: off (default)\n\nclaude-plugins.json [user]: not set                                                                                                                                       |
       | update                 | Plugin update: nothing to update                                                                                                                                                                      |
       | reinstall              | ● fixtures [project]\n  ● demo v1.0.0 (reinstalled)\n\nPlugin reinstall: 1 success\n\n/reload to pick up changes                                                                                      |
       | list                   | ● fixtures [project]\n  ● demo v1.0.0 (installed)\n\nPlugin list: 1 success                                                                                                                           |
@@ -38,6 +39,39 @@ Feature: Plugin command completion
       | argument |
       | on       |
       | off      |
+      | inherit  |
+
+  Scenario: Tab completes inherit and Enter clears only Project Local
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": false }
+      """
+    Given a config in scope project and layer local, with this text:
+      """
+      { "autoapply": true, "future": "kept" }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user types "/claude:plugin autoapply --scope project --local inh" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin autoapply --scope project --local inherit" typed and no menu
+    When the user types "" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      Autoapply: off (claude-plugins.json [project])
+
+      claude-plugins.local.json [project]: not set
+      """
+    Then the "claude-plugins.local.json" file of the project scope holds this text:
+      """
+      {
+        "future": "kept"
+      }
+
+      """
+    Then the "claude-plugins.json" file of the project scope holds this text:
+      """
+      { "autoapply": false }
+      """
+    Then the config bytes of the user scope are unchanged
 
   Scenario: Tab inserts the only argument a command can take
     Given the marketplace "fixtures" is published as a dir source
@@ -51,6 +85,7 @@ Feature: Plugin command completion
       | argument |
       | on       |
       | off      |
+      | inherit  |
     When the user types " off --scope project" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
@@ -117,7 +152,7 @@ Feature: Plugin command completion
     When the user types "to" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin config demo@fixtures token=" typed and no menu
 
-  Scenario: Enter after the plugin of configure opens its options (D-PO3-07)
+  Scenario: Enter opens Configure for a plugin and saves directly with a value (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -135,17 +170,16 @@ Feature: Plugin command completion
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
-    Then the plugin options form shows:
+    Then the plugin options show these rows:
       """
-      Configure demo
-      Plugin options
-      ❯ Mode
+      Configure demo@fixtures [project]
+      ❯ Mode (mode) · optional, unset
       Save
       The mode.
-      ↑/↓ to move · enter to continue · esc to cancel
+      ↑↓ Move · Enter Save · Esc Cancel
       """
-    When the user types "" in pi's terminal and presses "Escape"
-    Then the plugin options form closes
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
     When the user types "/claude:plugin configure demo@fixtures mode=slow" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
@@ -308,3 +342,17 @@ Feature: Plugin command completion
     When the user types '/claude:plugin configure demo@fixtures mode="a  b" mo' in pi's terminal and presses "Escape"
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with '/claude:plugin configure demo@fixtures mode="a  b" model=' typed and no menu
+
+  Scenario Outline: Tab offers no scope value for commands without a scope
+    When the user types "/claude:plugin <command> --scope p" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin <command> --scope p" typed and no menu
+
+    Examples:
+      | command          |
+      | bootstrap        |
+      | browse           |
+      | reload           |
+      | help             |
+      | configure        |
+      | marketplace help |
+      | market help      |

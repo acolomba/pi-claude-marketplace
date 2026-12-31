@@ -303,6 +303,7 @@ test("disables one project marketplace when base config is enabled", async () =>
       run: boundary.run,
       name: "mp",
       enable: false,
+      accepts: (source) => source.kind === "path",
       scope: "project",
       cwd,
     });
@@ -1206,6 +1207,7 @@ test("D-06: an unnamed flip whose local write fails reports the marketplaces the
       '{"schemaVersion":1,"marketplaces":{"mp":{"source":"./src","autoupdate":false}}}\n',
     );
     await symlink(localTarget, locations.localConfigJsonPath);
+    const written: string[] = [];
     const notifications: string[] = [];
     const boundary = notificationBoundary({
       matches: (message) => {
@@ -1222,9 +1224,13 @@ test("D-06: an unnamed flip whose local write fails reports the marketplaces the
       enable: true,
       scope: "project",
       cwd,
+      onPartial({ name, local }) {
+        written.push((local ? "Local/" : "Base/") + name);
+      },
     });
 
     // assert
+    assert.deepStrictEqual(written, ["Base/mp"]);
     assert.deepStrictEqual(notifications, [
       [
         "Some operations have failed.",
@@ -2170,3 +2176,75 @@ test("D-08-07: reports a marketplace named constructor as not added when no reco
     verify(boundary.ui);
   });
 });
+
+test("a browser switch leaves a replaced source unchanged under the lock", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("project", cwd);
+    await recordAndDeclare(locations, cwd, "base");
+    const before = await scopeBytes(locations);
+    const boundary = notificationBoundary({
+      matches: (message) => message.includes("marketplace source changed"),
+      severity: "error",
+    });
+
+    // act
+    await setMarketplaceAutoupdate({
+      ctx: boundary.ctx,
+      run: boundary.run,
+      name: "mp",
+      enable: true,
+      scope: "project",
+      cwd,
+      accepts: () => false,
+    });
+
+    // assert
+    verify(boundary.ctx);
+    verify(boundary.ui);
+    assert.deepStrictEqual(await scopeBytes(locations), before);
+  });
+});
+
+for (const layer of ["base", "local"] as const) {
+  test("a named switch checks the source in " + layer + " under the lock", async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await recordAndDeclare(locations, cwd, layer);
+      const local = layer === "local";
+      await writeConfig(
+        locations,
+        { schemaVersion: 1, marketplaces: { mp: { source: "./second" } } },
+        local,
+      );
+      const before = await scopeBytes(locations);
+      const boundary = notificationBoundary({
+        matches: (message) => message.includes("marketplace source changed"),
+        severity: "error",
+      });
+      const seen: (string | undefined)[] = [];
+
+      // act
+      await setMarketplaceAutoupdate({
+        ctx: boundary.ctx,
+        run: boundary.run,
+        name: "mp",
+        enable: true,
+        scope: "project",
+        cwd,
+        local,
+        accepts: (_source, _root, declaration) => {
+          seen.push(declaration);
+          return declaration === "./src";
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(seen, ["./second"]);
+      assert.deepStrictEqual(await scopeBytes(locations), before);
+      verify(boundary.ctx);
+      verify(boundary.ui);
+    });
+  });
+}

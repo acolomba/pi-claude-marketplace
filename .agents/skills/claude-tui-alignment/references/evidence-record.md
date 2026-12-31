@@ -4,7 +4,7 @@ Keep the record with the task's normal planning artifacts or in an ignored direc
 
 ## Study identity
 
-Record the repository, branch, worktree path, base and candidate SHAs, uncommitted input diff if any, date, OS, Node/Pi/Claude versions, renderer, theme, terminal sizes, fixture setup, and artifact directory. Record how the processes were isolated. Distinguish a passing fixture setup from a passing isolation probe.
+Record the repository, branch, base and candidate SHAs, uncommitted input diff if any, date, OS, Node/Pi/Claude versions, renderer, theme, terminal sizes, fixture setup, and artifact directory. Record how the processes were isolated. Distinguish a passing fixture setup from a passing isolation probe.
 
 Use the version that `study.sh start` prints and the renderer that `/tui` reports. If one cannot be determined, write unknown and the reason. Sent input is not proof that the intended screen appeared; wait for its decisive output.
 

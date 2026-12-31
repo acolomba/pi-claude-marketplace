@@ -1,12 +1,12 @@
 // edge/handlers/plugin/autoapply.ts
 //
 // AAP-04 / AAP-D2 handler factory for
-// `/claude:plugin autoapply [on|off] [--scope user|project] [--local]`.
+// `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]`.
 //
 // Claude Code's `/effort` shows the current level when typed bare and sets it
 // with an argument, and its boolean slash commands (`/fast`, `/focus`) spell
 // the value `on|off`. So the bare form shows, with `--scope` and `--local` as
-// filters, and `on` or `off` sets, with `--scope` and `--local` choosing the
+// filters. On and Off set the key and Inherit clears it. The flags choose the
 // file as `enable` does (user scope, base layer by default). Any other
 // argument is `Unknown argument`, two are `Too many arguments`, and any other
 // `--` flag is an unknown flag.
@@ -20,11 +20,12 @@ import { withParsedArgs } from "./shared.ts";
 
 import type { SubcommandHandler } from "../../router.ts";
 
-const USAGE = "Usage: /claude:plugin autoapply [on|off] [--scope user|project] [--local]";
+const USAGE = "Usage: /claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]";
 
-const VALUES: ReadonlyMap<string, boolean> = new Map([
+const VALUES = new Map<string, boolean | "inherit">([
   ["on", true],
   ["off", false],
+  ["inherit", "inherit"],
 ]);
 
 /**

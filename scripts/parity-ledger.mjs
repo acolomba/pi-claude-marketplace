@@ -30,7 +30,7 @@ const version = Type.String({ pattern: String.raw`^\d+\.\d+\.\d+$` });
 const decision = Type.String({ pattern: String.raw`^[A-Z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)+$` });
 const requirement = Type.String({ pattern: String.raw`^[A-Z][A-Z0-9]*-\d+$` });
 const scenario = Type.String({
-  pattern: String.raw`^features/[a-z-]+/[a-z0-9-]+\.feature :: ` + `${LINE}$`,
+  pattern: String.raw`^features/(?:[a-z-]+/)+[a-z0-9-]+\.feature :: ` + `${LINE}$`,
 });
 
 // A page shows the target of a link, or a text in a code span. \x60 is the backtick.
@@ -114,7 +114,7 @@ const PATTERN_WORDS = {
   claudeCode: "is not a version of three numbers, such as 2.1.358",
   decision: "is not a decision ID, such as D-CPL-01",
   requirement: "is not a requirement ID, such as PLDG-01",
-  scenarios: 'does not have the form "features/<function>/<capability>.feature :: <title>"',
+  scenarios: 'does not have the form "features/<path>/<capability>.feature :: <title>"',
   id: "is not an id, such as hook.event.PreToolUse",
   source:
     'is not a docs URL, "sdk.d.ts#<type>", or "binary:<text>", or holds a character that a page cannot show there',

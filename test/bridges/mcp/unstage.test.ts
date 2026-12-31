@@ -1013,11 +1013,16 @@ describe("unstageAllOwnedMcpServers", () => {
       "utf8",
     );
 
+    const removals: string[] = [];
+
     // act
-    const unstage = await unstageAllOwnedMcpServers(locations);
+    const unstage = await unstageAllOwnedMcpServers(locations, (server) => {
+      removals.push(server);
+    });
     const adapterDoc: unknown = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8"));
 
     // assert
+    assert.deepStrictEqual(removals, ["a1", "a2", "b1"]);
     assert.deepStrictEqual(unstage, {
       removedNames: ["a1", "a2", "b1"],
       notices: [
@@ -1171,10 +1176,11 @@ describe("checkOwnedMcpServers", () => {
     const storedMetadata = await stat(locations.mcpAdapterJsonPath, { bigint: true });
 
     // act
-    await checkOwnedMcpServers(locations);
+    const count = await checkOwnedMcpServers(locations);
     const retainedMetadata = await stat(locations.mcpAdapterJsonPath, { bigint: true });
 
     // assert
+    assert.strictEqual(count, 1);
     assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), storedBytes);
     assert.deepStrictEqual(
       { ino: retainedMetadata.ino, mtimeNs: retainedMetadata.mtimeNs },
