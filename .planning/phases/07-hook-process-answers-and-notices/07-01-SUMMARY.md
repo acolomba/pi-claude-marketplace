@@ -20,7 +20,7 @@ completed: 2026-12-31
 - PHRN-08 and PENF-03. Shared command launch selects the requested interpreter, preserves exec arguments, applies the shell prefix and filters inherited credentials. Windows behavior has paired tests and five native cases queued under item 156.
 - PHIO-07. Synchronous answers have schema and event checks. JSON lines containing a hook answer count as a failure. Async text fields are independent. A first async line transfers the existing process and its streams to the registry.
 - PHRN-07. Timeouts discard late output. A ten-second post-exit drain bounds inherited pipes. SessionEnd respects the shared budget and releases the session even if the child ignores termination.
-- PHIO-09. Hook notices retain severity across the terminal and structured channels. The Stop cap is configurable. A completed child cannot continue, so an observed block only contributes to its debug count.
+- PHIO-09. Hook notices retain severity across the terminal and structured channels. The Stop cap is configurable. A completed child cannot continue. An observed block warns the user with its reason and still contributes to the debug count.
 
 The ledger closed 20 open rows and removed the resolved limits on 12 others. No row still names the five requirements. D-CPL7-01 through D-CPL7-05 record the decisions. The maintainer approved filtering the Pi login variable and matching upstream PowerShell policy.
 
@@ -29,7 +29,7 @@ The ledger closed 20 open rows and removed the resolved limits on 12 others. No 
 Each commit passed its applicable hooks. No hook was bypassed.
 
 - 06fe16d24 implements the four tasks and resolves the review findings.
-- ab08d642a preserves D-RG4-04 for already completed children after the lifecycle test failed.
+- ab08d642a preserved the debug count under D-RG4-04. D-CPL7-07 adds a warning for each block that cannot take effect.
 - 2921c6781 checks the terminal error prefix and reports SessionStart errors explicitly in two scenarios.
 - 2b60f6373 adapts the compiler cache fix from cc806850b. Two different one-shot JSON scenarios timed out on cold compilation. Both passed in separate workers after they used the cache that the shared Pi warmed. Their timeouts remain unchanged.
 - 9d8a8c0d2 matches the upstream PowerShell hook policy. The Unix scenario now selects its argument recorder even on a machine with PowerShell installed.

@@ -764,7 +764,7 @@ describe("beforeToolResult", () => {
     );
   });
 
-  test("D-RG4-04: a SubagentStop block, stop, or context cannot reach the child and writes one debug line", async (t) => {
+  test("D-CPL7-07: a completed child leaves one debug count and a warning for each SubagentStop block", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const file = await sessionFile(await sessionDirectory(t), "child-1");
@@ -793,7 +793,10 @@ describe("beforeToolResult", () => {
     assert.deepStrictEqual(logged, [
       "[hooks] SubagentStop: 4 block, stop, or context answer(s) cannot reach the foreground child of tool call call-1",
     ]);
-    assert.deepStrictEqual(noticeTexts(host.capture), []);
+    assert.deepStrictEqual(noticeTexts(host.capture), [
+      "SubagentStop:demo:plain hook could not block because the subagent had already finished\nAdd a summary line.",
+      "SubagentStop:demo:plain hook could not block because the subagent had already finished\n[echo exiter]: fix it",
+    ]);
   });
 
   test("HEVT-06: a SubagentStop systemMessage and failure show under the child's label", async (t) => {

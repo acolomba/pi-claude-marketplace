@@ -2999,7 +2999,10 @@ test("D-FCH-04: a foreground child that runs the end events of a child it observ
     CHILD_LANE,
     [
       { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
-      { entry: subagentStopEntry("late"), result: { kind: "block", reason: "already ended" } },
+      {
+        entry: subagentStopEntry("late"),
+        result: { kind: "block", reason: "Check the references." },
+      },
     ],
     "observed",
   );
@@ -3008,6 +3011,10 @@ test("D-FCH-04: a foreground child that runs the end events of a child it observ
   assert.strictEqual(runs.length, 1);
   assert.deepStrictEqual(child.notified, [
     { text: "SubagentStop:demo:runner says: said", severity: "info" },
+    {
+      text: "SubagentStop:demo:runner hook could not block because the subagent had already finished\nCheck the references.",
+      severity: "warning",
+    },
   ]);
   assert.deepStrictEqual(marks, { started: true, ended: false });
 });

@@ -492,8 +492,8 @@ function laneLabel(lane: StopLane): string {
 /**
  * HOOK-05 / D-CF5-14 / D-PG5-10: show the user each hook's non-empty
  * `systemMessage` as `<label> says: <text>`, in routing order, then the
- * blocks while the turn can still continue, then failures, through the run
- * the settle handler opened. A notice never reaches the model.
+ * blocks and failures. A late block warns that the child already ended.
+ * A notice never reaches the model.
  */
 export function showStopNotices(
   runtime: HooksRuntime,
@@ -512,14 +512,18 @@ export function showStopNotices(
   }
 
   for (const { entry, result } of outcomes) {
-    if (phase === "settling" && result.kind === "block") {
+    if (result.kind === "block") {
       const reason = blockMessage(
         result.reason,
         hookDisplayName(entry.handlerDecl),
         result.fromStderr === true,
       );
       showStopNoticeWith(() => {
-        notifyHookNotice(ctx, run, `${label} hook reported a problem\n${reason}`, "warning");
+        const heading =
+          phase === "observed"
+            ? `${label} hook could not block because the subagent had already finished`
+            : `${label} hook reported a problem`;
+        notifyHookNotice(ctx, run, `${heading}\n${reason}`, "warning");
       });
     }
   }

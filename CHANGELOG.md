@@ -4,6 +4,7 @@
 
 - Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
 
+  - When a `SubagentStop` hook asks a child to continue after it has already finished, Pi warns you and shows the reason.
   - PowerShell hooks use `-ExecutionPolicy Bypass` by default. Set `CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY=1` to keep the Windows execution policy in force.
 
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)
