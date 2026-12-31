@@ -11,7 +11,7 @@
 //       marketplace / bootstrap / import). Pi asks for argument completions
 //      only in its terminal, which takes later commands, so `reload` is
 //      always offered (RELOADCMD-D1).
-//   1a. D-PO3-07 -- tokens[0] === "configure" -> the installed plugins that
+//   1a. D-PO3-07 -- `configure` or `config` -> the installed plugins that
 //      declare options, then the option keys of the typed plugin as `KEY=`,
 //      without the keys that stand on the line. `configure` takes no flag, and
 //      a quoted value can hold the text of one, so this branch stands before
@@ -109,6 +109,7 @@ function scopeValueCompletions(current: string, headPrefix: string): Autocomplet
 // Canonical command keys shared by flag and positional completion.
 const CATALOG_ALIASES = new Map<string, CatalogVerb>([
   ["ls", "list"],
+  ["config", "configure"],
   ["marketplace ls", "marketplace list"],
   ["marketplace rm", "marketplace remove"],
 ]);
@@ -358,9 +359,7 @@ async function configureCompletions(
   resolver: LocationsResolver,
   completionCache: CompletionCache,
 ): Promise<AutocompleteItem[]> {
-  // Tab right after the command name asks for its first argument.
-  const typed = prefix.trimStart() === "configure" ? `${prefix} ` : prefix;
-  const { before, current } = cutAtCurrentWord(typed);
+  const { before, current } = cutAtCurrentWord(prefix);
   const [, ref, ...pairs] = tokenizeArgs(before).map(({ value }) => value);
   const items =
     ref === undefined
@@ -433,8 +432,10 @@ export async function getArgumentCompletions(
   }
 
   // Branch 1a (D-PO3-07): the plugin of `configure`, then its option keys.
-  if (tokens[0] === "configure") {
-    return configureCompletions(prefix, resolver, completionCache);
+  if (tokens[0] === "configure" || tokens[0] === "config") {
+    // Tab right after either spelling asks for the first argument.
+    const typed = prefix.trimStart() === tokens[0] ? `${prefix} ` : prefix;
+    return configureCompletions(typed, resolver, completionCache);
   }
 
   // Branch 1b (D-PO3-03): an install line whose pairs stay as typed.
@@ -529,7 +530,7 @@ async function commandCompletions(
 
 /**
  * How many arguments a verb needs before it does more than report an error.
- * `configure` needs only a plugin, whose options it then lists (D-PO3-05). A verb
+ * `configure` needs only a plugin to open the option editor. A verb
  * that is not here needs none.
  */
 const REQUIRED_ARG_COUNTS: ReadonlyMap<CatalogVerb, number> = new Map([

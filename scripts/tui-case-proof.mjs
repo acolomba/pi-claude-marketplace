@@ -248,7 +248,7 @@ const rowFaults = {
         .replace("lint@tools", "kit@tools")
         .replace("Selected plugins (1)", "Selected plugins (2)"),
     ),
-  "missing Apply warning": (lines) => lines.filter((line) => !line.includes("Apply will disable")),
+  "missing Apply warning": (lines) => lines.filter((line) => !line.includes("Install will enable")),
   "missing new dependent": (lines) => lines.filter((line) => !line.includes("two@spare")),
   "missing retention after notice expires": (lines) =>
     lines.filter((line) => !line.includes("Kept because top@spare")),

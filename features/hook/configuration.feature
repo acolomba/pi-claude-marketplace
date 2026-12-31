@@ -123,8 +123,8 @@ Feature: Hook configuration
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons           |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+      | marketplace name | marketplace scope | id            | name | status      | reasons           | cause chain                                | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks | Path not found: ./extra/hooks.json (hooks) | false           |       |                  |
 
   Scenario: A hook with an if condition on a session event does not run
     Given pi runs with the scripted model
@@ -165,6 +165,56 @@ Feature: Hook configuration
     Then the hooks record these runs:
       | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | echo-only | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An if on a Bash input field skips a command that expands a variable
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name     | event      | matcher | if                           |
+      | any-bash | PreToolUse | Bash    | Bash                         |
+      | field    | PreToolUse | Bash    | Bash(run_in_background:true) |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                |
+      |       | bash | {"command": "echo $PWD"} |
+      | Done. |      |                          |
+    When the user prompts "show the working directory"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input              | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo $PWD"} | {project dir} |                 | any-bash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An if of spaces skips a hook on a prompt while a hook without an if runs
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "echo first" }, { "type": "command", "if": "   ", "command": "echo second" }]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the model receives these calls:
+      | call | role | text                                                    |
+      | 1    | user | say done                                                |
+      | 1    | user | UserPromptSubmit hook additional context: first         |
 
   Scenario: An if path condition selects a read in the spellings that pi's read tool opens
     Given pi runs with the scripted model
@@ -578,6 +628,38 @@ Feature: Hook configuration
       | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/deep/b.txt","content":"two"}                    | {project dir} |                 | write-lib      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/deep/b.txt","content":"two"}                    | {project dir} |                 | write-any-deep | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Edit      | {tool use 3} | {"file_path":"{project dir}/src/a.txt","old_string":"one","new_string":"three"} | {project dir} |                 | edit-src       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A bare if names one tool and a Grep or Glob rule selects its search pattern
+    Given pi runs with the scripted model and search tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher | if                        |
+      | reads  | PreToolUse | *       | Read                      |
+      | text   | PreToolUse | *       | Grep(three)               |
+      | files  | PreToolUse | *       | Glob(*.ts)                |
+      | field  | PreToolUse | *       | Grep(output_mode:content) |
+      | broken | PreToolUse | *       | Bash(echo                 |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                         |
+      |       | write | {"path":"a.ts","content":"three"} |
+      |       | read  | {"path":"a.ts"}                   |
+      |       | grep  | {"pattern":"three","path":"a.ts"} |
+      |       | grep  | {"pattern":"other","path":"a.ts"} |
+      |       | find  | {"pattern":"a.ts"}                |
+      |       | find  | {"pattern":"*.md"}                |
+      | Done. |       |                                   |
+    When the user prompts "read and search the file"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name | tool use id  | tool input                                                                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Read      | {tool use 1} | {"file_path":"{project dir}/a.ts"}                                                   | {project dir} |                 | reads     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Grep      | {tool use 2} | {"pattern":"three","path":"a.ts","output_mode":"content","-n":true,"head_limit":100} | {project dir} |                 | text      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Glob      | {tool use 3} | {"pattern":"a.ts"}                                                                   | {project dir} |                 | files     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: An if path condition fires only on the tool that its rule names
     Given pi runs with the scripted model and search tools

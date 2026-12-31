@@ -115,8 +115,8 @@ export function refusedListedSkillPathMessages(
   return (refused ?? []).map(refusedListedSkillPathMessage);
 }
 
-// An empty string declares nothing, as `null` does: Claude Code loads
-// a declared path only when the field is truthy (D-CF1-06).
+// D-CPL5-08: catalogs and plugin.json reject null, empty paths and missing ./ prefixes.
+// For direct callers, null and empty strings declare nothing.
 function readPathOrArray(value: unknown): readonly unknown[] {
   if (value === undefined || value === null || value === "") {
     return [];

@@ -4199,10 +4199,7 @@ test("PBC-04: Info and its page run the offline info command alone", async () =>
   const info = await view.press(enter, end, enter);
 
   // assert
-  assert.match(
-    info,
-    /‹ Info\n◌ fmt@tools[\s\S]*Compatibility unknown until the source is fetched/u,
-  );
+  assert.match(info, /‹ Info\n◌ fmt@tools[\s\S]*Compatibility unknown until installation/u);
   assert.deepStrictEqual(view.calls, [
     { action: "info", plugin: "fmt", marketplace: "tools", scope: "project" },
   ]);
@@ -11454,6 +11451,15 @@ describe("the installation of a remote plugin", () => {
     assert.match(page, /‹ Info\n⊘ fmt@tools/u);
     assert.match(list, /⌕ Search plugins…/u);
     assert.doesNotMatch(list, /i install/u);
+  });
+
+  test("an unfetchable remote source installs directly", async () => {
+    const offer = plugin({ status: "remote", version: undefined, fetchable: false });
+    const { view, ran, install } = remoteBrowser(undefined, [market([offer])]);
+
+    await view.press(...toInstall);
+    assert.deepStrictEqual(ran(), ["install"]);
+    await install();
   });
 
   test("PBO-03: downloads with Cancel, reads the offer and installs without Cancel", async () => {
@@ -20108,7 +20114,7 @@ test("a catalog warning keeps its own row when the fields are packed", async () 
   assert.match(page, /Autoupdate: off\n⊘ Catalog cannot be read: unparseable.\n❯ Browse plugins/u);
 });
 
-test("Install selects Cancel before Apply can disable the plugin", async () => {
+test("Install selects Cancel before it overrides a disabled setting", async () => {
   // arrange
   const view = setup([market()], {
     previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer: "Local" }]),
@@ -20124,7 +20130,7 @@ test("Install selects Cancel before Apply can disable the plugin", async () => {
   // assert
   assert.match(
     warning,
-    /Apply will disable these plugins in Project scope\.\nfmt@tools \(Local\)\n❯ Cancel {4}Install/u,
+    /Install will enable these plugins in Project scope\.\nfmt@tools \(Local\)\n❯ Cancel {4}Install/u,
   );
   assert.equal(back, form);
   assert.deepStrictEqual(
@@ -20133,7 +20139,7 @@ test("Install selects Cancel before Apply can disable the plugin", async () => {
   );
 });
 
-test("Retry waits for approval before it promotes a dependency that Apply will disable", async () => {
+test("Retry waits for approval before it promotes a dependency that the configuration disables", async () => {
   // arrange
   const command = {
     action: "install",
@@ -20211,7 +20217,7 @@ test("Install asks again when Base replaces Local before confirmation", async ()
   );
 });
 
-test("A batch asks before it installs any plugin that Apply will disable", async () => {
+test("A batch asks before it installs a plugin that the configuration disables", async () => {
   // arrange
   const view = setup([market([plugin(), plugin({ name: "kit" })])], {
     previewInstall: () => Promise.resolve([{ key: "kit@tools", layer: "Base" }]),

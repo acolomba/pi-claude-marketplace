@@ -64,6 +64,7 @@ test("MCP-only staging materializes no agent, command, or skill target", async (
       workflows: [],
     },
     defaultEnabled: true,
+    manifestDisplay: { description: "case-local isolation source" },
     description: "case-local isolation source",
     mcpServers: {
       local: {
@@ -121,6 +122,7 @@ test("MCP-only staging materializes no agent, command, or skill target", async (
     cwd: scopeRoot,
     marketplaceName: "catalog",
     pluginName: "acme",
+    prefix: "acme",
     pluginRoot,
     pluginData,
     sourcePath: path.join(pluginRoot, ".mcp.json"),

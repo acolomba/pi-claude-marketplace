@@ -147,6 +147,7 @@ function serverRegistrations(
     scope,
     marketplace,
     plugin,
+    prefix,
     servers,
     pluginRoot,
     pluginData,
@@ -171,7 +172,7 @@ function serverRegistrations(
   return servers
     .filter(({ config }) => BUILTIN_PROFILE.classify(config).kind === "supported")
     .flatMap(({ name, config }): Registration[] => {
-      const serverName = BUILTIN_PROFILE.serverName(plugin, name);
+      const serverName = BUILTIN_PROFILE.serverName(prefix, name);
       const built = builtinServerConfig(config, ctx, description);
       if (built === undefined) {
         debugLog(`MCP server ${serverName} not registered: ${skipCause(config, ctx)}`);

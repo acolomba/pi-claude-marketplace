@@ -12,6 +12,7 @@ import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplac
 import {
   createInstallMissingDependency,
   createInstallPlugin,
+  createRenamePreview,
   createUpdateDependencyResolver,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
@@ -426,4 +427,50 @@ test("composes an explicit environment through dependency planning and ledger pe
     });
     assert.strictEqual(await recordedSha(cwd, "app"), INSTALL_HOST_HEAD);
   });
+});
+
+test("promoting an installed dependency picks up its optional plugins", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+      parent: { version: "1.0.0", dependencies: ["app"] },
+      app: { version: "1.0.0" },
+      kit: { version: "1.0.0" },
+    });
+    const initial = makeCtx();
+    const opts = { cwd, scope: "project", marketplace: "mp" } as const;
+    await owner.installPlugin({ ...opts, ctx: initial.ctx, run: initial.run, plugin: "parent" });
+    await writeFile(
+      path.join(marketplaceRoot, "plugins", "app", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "app", version: "1.0.0", optionalDependencies: ["kit"] }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    const result = await owner.installPlugin({ ...opts, ctx, run, plugin: "app" });
+
+    // assert
+    assert.strictEqual(result.status, "installed");
+    assert.strictEqual(result.promoted, true);
+    assert.strictEqual(notifications.length, 1);
+    assert.match(notifications[0]?.message ?? "", /kit@mp v1.0.0 \(installed\)/u);
+  });
+});
+
+test("binding a replacement check opens no transaction", () => {
+  // arrange
+  const transaction: InstallTransaction = {
+    runPhases: () => assert.fail("phase"),
+    withLockedStateTransaction: () => assert.fail("lock"),
+  };
+
+  // act
+  const preview = createRenamePreview(
+    transaction,
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    createCompletionCache(),
+  );
+
+  // assert
+  assert.equal(typeof preview, "function");
 });

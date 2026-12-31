@@ -167,6 +167,31 @@ async function scopeInventory(world: ScenarioWorld, scope: string): Promise<Scop
   };
 }
 
+Given(
+  "the local config links to a file outside the project scope before the reset",
+  async function (this: ScenarioWorld) {
+    const root = this.scopeRoot("project");
+    const link = path.join(root, "claude-plugins.local.json");
+    const target = path.join(root, "..", "outside.json");
+    await rename(link, target);
+    await symlink(target, link);
+    this.onRelease(() => rm(link, { force: true }));
+    this.onRelease(() => rm(target, { force: true }));
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
+  },
+);
+
+When(
+  "the user moves the local config back into the project scope after the failed reset",
+  async function (this: ScenarioWorld) {
+    const root = this.scopeRoot("project");
+    await rename(
+      path.join(root, "..", "outside.json"),
+      path.join(root, "claude-plugins.local.json"),
+    );
+  },
+);
+
 // The data that every plugin of the scope shares, which a reset always keeps.
 function sharedData(world: ScenarioWorld, scope: string): string {
   return path.join(extensionFolder(world, scope), "data", "_shared");

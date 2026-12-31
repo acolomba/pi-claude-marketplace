@@ -176,7 +176,7 @@ interface MemoryCandidates {
 
 /** A server of a plugin without options never left its file for one. */
 function memoryCandidatesOf(
-  { plugin, servers, options }: RecordServers,
+  { prefix, servers, options }: RecordServers,
   env: NodeJS.ProcessEnv,
 ): MemoryCandidates {
   const runnable: Record<string, unknown> = {};
@@ -187,7 +187,7 @@ function memoryCandidatesOf(
   }
 
   for (const { name, config } of servers) {
-    const key = ADAPTER_PROFILE.serverName(plugin, name);
+    const key = ADAPTER_PROFILE.serverName(prefix, name);
     if (ADAPTER_PROFILE.classify(config).kind !== "supported" || Object.hasOwn(runnable, key)) {
       continue;
     }

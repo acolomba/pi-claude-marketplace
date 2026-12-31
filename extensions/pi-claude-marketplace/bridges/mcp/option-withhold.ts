@@ -111,6 +111,7 @@ import type { OwnedOptionVariable } from "./adapter-escape.ts";
 
 /** What an entry's owner declares, from its install record and the saved option values. */
 export interface OwnerServerFacts {
+  readonly prefix?: string;
   /**
    * The scope that the owner's marketplace record names, whose install named the
    * option variables in the entries. The user's store can hold a record of the
@@ -392,7 +393,7 @@ function stagedServersOf({
  */
 function declaredConfigOf(key: string, owner: McpMarkerOwner, facts: OwnerServerFacts): unknown {
   return stagedServersOf(facts).find(
-    ([name]) => generatedMcpServerKey(owner.plugin, name) === key,
+    ([name]) => generatedMcpServerKey(facts.prefix ?? owner.plugin, name) === key,
   )?.[1];
 }
 
@@ -405,7 +406,9 @@ function runsWithoutEntry(
 ): boolean {
   const servers = stagedServersOf(facts);
   const { options } = facts;
-  return memoryServerKeys({ pluginName: owner.plugin, servers, options, env }).has(key);
+  return memoryServerKeys({ pluginName: facts.prefix ?? owner.plugin, servers, options, env }).has(
+    key,
+  );
 }
 
 /**

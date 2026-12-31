@@ -14,16 +14,17 @@
 // D-05-06 / NFR-5: every declaration is established through the same offline
 // read the install cascade uses -- `readDependencyDeclaration`, where the
 // plugin's own manifest outranks its marketplace entry and a git source is
-// read from the warm clone cache only. The only reads this module composes are
-// `loadMarketplaceManifest` (a memoized read of bytes already on disk),
-// `lookupDeclaredPlugin` (pure) and that declaration read (fs + warm clone
-// cache). Nothing here names a git surface, and the network-free gate pins
-// this file so nothing can.
+// read from the warm clone cache only. Installed snapshots have no catalog
+// tree. Their own manifest comes from the verified installed copy. Nothing
+// here names a git surface, and the network-free gate pins this file so
+// nothing can.
 //
 // DLS-01 / DLS-D1: a record its loaded manifest no longer lists is read from
 // its installed copy (`readInstalledCopyDeclaration`), because Pi keeps such a
 // plugin running and it keeps the dependencies it runs with. Upstream reads
-// none: it does not load a delisted plugin at all.
+// none: it does not load a delisted plugin at all. A record whose entry the
+// reader of `marketplace.json` refuses is read in the same way, because its
+// plugin keeps running too (D-CPL5-08).
 //
 // D-05-07: the walk FAILS CLOSED. The first record whose declarations cannot
 // be established -- its marketplace manifest fails to load, neither that
@@ -58,7 +59,9 @@
 // carries. The closure walk's refusal of a `sha` pin is an install-time rule;
 // here the fail-closed direction is to treat every named key as held.
 //
-// LOAD-01: the file publishes TWO walks over that one read path.
+// D-CPL5-07: a third walk reads optional listings from installed copies.
+// Only the orphan sweep joins them with the required declarations.
+// LOAD-01: two walks read required declarations.
 // `buildScopeDeclarationIndex` answers the dependents question and flattens
 // each declaration to a bare key, because who-declares-X does not depend on
 // which version X must be. `buildScopeDeclarationDetail` answers the load-time
@@ -73,8 +76,9 @@
 import { parseDeclaredDependencies } from "../../domain/dependencies.ts";
 import { toClosureLookupResult } from "../../domain/dependency-closure.ts";
 import { declaredNeedersByLayer } from "../../domain/dependency-orphans.ts";
+import { joinDeclarationIndexes } from "../../domain/dependency-orphans.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { entryFaultOf, loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { InvalidMarketplaceManifestError, isErrnoException } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -84,6 +88,7 @@ import {
   installedCopyReadOptions,
   readDependencyDeclaration,
   readInstalledCopyDeclaration,
+  readInstalledCopyOptional,
 } from "./dependency-declaration-read.ts";
 
 import type { DeclaredDependency } from "../../domain/dependencies.ts";
@@ -312,7 +317,9 @@ function addressedDeclarations(
 /**
  * The catalog read of one record against its loaded marketplace manifest, in
  * the D-05-06 order: the entry's plugin root (own manifest first, entry
- * second), or the installed copy of a record the manifest no longer lists.
+ * second), or the installed copy for snapshots, delisted records and refused
+ * entries. A listed entry still answers with its own `dependencies` when
+ * the installed copy has no manifest (D-CPL5-08).
  */
 async function readCatalogDeclarations(
   options: ScopeDeclarationDetailOptions,
@@ -322,8 +329,11 @@ async function readCatalogDeclarations(
 ): Promise<RecordDeclarations> {
   const key = `${name}@${marketplace.name}`;
   const declared = lookupDeclaredPlugin(manifest, name);
+  const refused = declared.kind !== "absent" && entryFaultOf(declared.entry) !== undefined;
   const read =
-    declared.kind === "absent"
+    declared.kind === "absent" ||
+    refused ||
+    ownValue(marketplace.plugins, name)?.snapshot !== undefined
       ? await readInstalledCopy(options, marketplace, name)
       : await readDependencyDeclaration({
           marketplaceRoot: marketplace.marketplaceRoot,
@@ -333,7 +343,9 @@ async function readCatalogDeclarations(
           refuseUnusableOwnManifest: true,
         });
   if (read.kind === "absent") {
-    return notInManifest(key);
+    return declared.kind === "absent"
+      ? notInManifest(key)
+      : entryDeclarations(key, declared.entry, marketplace);
   }
 
   if (read.kind === "unusable") {
@@ -380,7 +392,7 @@ export async function readRecordDeclarations(
  * enable closure and the update preflight's holder walk read this way; every
  * other caller keeps `readRecordDeclarations`.
  *
- * A record with `resolvedSha` has its `resolvedSource` read, admitted only
+ * A snapshot or a record with `resolvedSha` has its `resolvedSource` read, admitted only
  * inside the one clone root that owns the record, as `installedCopyReadOptions`
  * chooses it (NFR-10), and bounded as D-PL2-17 says. A readable copy answers,
  * still flagged `delisted` when the loaded manifest no longer lists the
@@ -410,7 +422,7 @@ export async function readInstalledRecordDeclarations(
   }
 
   const record = ownValue(marketplace.plugins, name);
-  if (record?.resolvedSha === undefined) {
+  if (record?.resolvedSha === undefined && record?.snapshot === undefined) {
     return readCatalogDeclarations(options, marketplace, name, loaded.manifest);
   }
 
@@ -435,7 +447,7 @@ export async function readInstalledRecordDeclarations(
 }
 
 /**
- * DLS-01: a delisted record's declarations come from its installed copy, the
+ * The record's declarations come from its installed copy, the
  * root its install recorded (`resolvedSource`), admitted only inside the one
  * clone root that owns the record (NFR-10, D-PL2-12) and read inside Claude
  * Code's boundary (D-PL2-17).
@@ -459,6 +471,43 @@ async function readInstalledCopy(
   });
 }
 
+/**
+ * D-CPL5-07: what one installed record lists as optional, read from the copy
+ * it installed and from no marketplace entry. A copy that is gone, or that has
+ * no `plugin.json`, lists nothing. A copy that is there and cannot be used
+ * fails as a declaration does (D-05-07), because a damaged file may hide a
+ * listing.
+ */
+export async function readRecordOptionalDependencies(
+  options: Pick<ScopeDeclarationDetailOptions, "locations" | "reader">,
+  marketplace: MarketplaceStateRecord,
+  name: string,
+): Promise<RecordDeclarations> {
+  const record = ownValue(marketplace.plugins, name);
+  if (record === undefined) {
+    return { ok: true, declared: [] };
+  }
+
+  const read = await readInstalledCopyOptional(
+    {
+      ...installedCopyReadOptions(record, {
+        marketplaceRoot: marketplace.marketplaceRoot,
+        pluginClonesDir: options.locations.pluginClonesDir,
+      }),
+      ...(options.reader !== undefined && { reader: options.reader }),
+    },
+    marketplace.name,
+  );
+  switch (read.kind) {
+    case "absent":
+      return { ok: true, declared: [] };
+    case "unusable":
+      return unusableDeclaration(`${name}@${marketplace.name}`, read);
+    case "found":
+      return addressedDeclarations(read.dependencies, marketplace, false);
+  }
+}
+
 /** The `name@marketplace` key one addressed declaration names. */
 function declarationKey(dependency: AddressedDependency): string {
   return `${dependency.name}@${dependency.marketplace}`;
@@ -468,8 +517,16 @@ function declarationKey(dependency: AddressedDependency): string {
  * Indexes every record in the scope except `exclude`, stopping at the FIRST
  * record whose declarations cannot be established.
  */
-export async function buildScopeDeclarationIndex(
+export function buildScopeDeclarationIndex(
   options: ScopeDeclarationIndexOptions,
+): Promise<ScopeDeclarationIndexResult> {
+  return walkScopeIndex(options, readRecordDeclarations);
+}
+
+/** The one walk behind both indexes; the first unreadable record ends it. */
+async function walkScopeIndex(
+  options: ScopeDeclarationIndexOptions,
+  readRecord: RecordDeclarationRead,
 ): Promise<ScopeDeclarationIndexResult> {
   const index = new Map<string, ReadonlySet<string>>();
   const candidates: IndexedRecord[] = [];
@@ -481,7 +538,7 @@ export async function buildScopeDeclarationIndex(
       }
 
       // eslint-disable-next-line no-await-in-loop -- the first unreadable record stops the index
-      const read = await readRecordDeclarations(options, marketplace, name);
+      const read = await readRecord(options, marketplace, name);
       // D-PL2-05: the whole scope fails closed on the first unreadable record
       // (D-05-07), as Claude Code aborts prune and the orphan scan.
       if (!read.ok) {
@@ -494,6 +551,36 @@ export async function buildScopeDeclarationIndex(
   }
 
   return { ok: true, index, candidates };
+}
+
+/**
+ * D-CPL5-07: include disabled holders. Keeping optional listings separate
+ * lets the orphan sweep use them without changing the required dependencies
+ * that pending, disable and removal checks see.
+ */
+export async function buildOptionalHolderIndex(
+  options: ScopeDeclarationIndexOptions,
+): Promise<ScopeDeclarationIndexResult> {
+  return walkScopeIndex(options, readRecordOptionalDependencies);
+}
+
+/**
+ * D-CPL5-07: the snapshot an orphan sweep reads: every record, with what it
+ * requires and what it lists as optional. The first record that either walk
+ * cannot read ends it (D-05-07).
+ */
+export async function buildSweepSnapshot(
+  options: ScopeDeclarationIndexOptions,
+): Promise<ScopeDeclarationIndexResult> {
+  const required = await buildScopeDeclarationIndex(options);
+  if (!required.ok) {
+    return required;
+  }
+
+  const optional = await buildOptionalHolderIndex(options);
+  return optional.ok
+    ? { ...required, index: joinDeclarationIndexes(required.index, optional.index) }
+    : optional;
 }
 
 /** One record's declaration read, as the two detail walks pass it. */

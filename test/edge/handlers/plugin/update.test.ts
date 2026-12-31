@@ -1161,3 +1161,25 @@ for (const mode of ["json", "rpc"] as const) {
     });
   }
 }
+
+for (const argument of ["", "@alpha", "one@alpha"]) {
+  test(`only a single plugin can carry an update prompt for "${argument}"`, async () => {
+    // arrange
+    const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: "/project", reads: 1 });
+    const targets: unknown[] = [];
+    const confirm = () => Promise.resolve(false);
+    const update = makeUpdateHandler(({ confirmSource }) => {
+      targets.push(confirmSource);
+      return Promise.resolve();
+    }, confirm);
+
+    // act
+    await update(argument, ctx, runWithNothingLoaded());
+
+    // assert
+    assert.deepStrictEqual(targets, [
+      argument === "one@alpha" ? { plugin: "one", marketplace: "alpha", confirm } : undefined,
+    ]);
+    verifyBoundary();
+  });
+}

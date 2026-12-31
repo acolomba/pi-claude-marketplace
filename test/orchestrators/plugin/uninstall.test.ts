@@ -148,6 +148,8 @@ async function populateRuntimeRoute(
     logPrefix: "uninstall-owner-test",
     marketplace: opts.marketplace,
     plugin: opts.plugin,
+    prefix: opts.plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),
@@ -372,7 +374,11 @@ async function seedFullPlugin(
         // whose declarations the dependents guard would read (D-05-14), so the
         // installation record alone drives the cascade.
         manifestPath: path.join(cwd, "marketplace.json"),
-        lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: marketplace,
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         marketplaceRoot: cwd,
         plugins: {
           [plugin]: makePluginRecord({
@@ -656,7 +662,11 @@ for (const scope of ["user", "project"] as const) {
                 source: { kind: "path", logical: "./src", raw: "./src" },
                 addedFromCwd: cwd,
                 manifestPath: path.join(cwd, "marketplace.json"),
-                lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+                lastSuccessfulManifest: JSON.stringify({
+                  name: "mp",
+                  owner: { name: "fixtures" },
+                  plugins: [],
+                }),
                 marketplaceRoot: cwd,
                 plugins: {},
               },
@@ -1028,7 +1038,11 @@ test("PU-3 + PU-7: foreign agent content -> V2 PluginFailedMessage + state recor
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord({ agents: [agentName] }) },
           },
@@ -1112,7 +1126,11 @@ test("PU-5 / D-01: standalone uninstall of an already-gone plugin -> error row (
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {}, // empty -- the plugin we ask for is absent
           },
@@ -1201,7 +1219,11 @@ test("D-08-07: uninstall of a plugin named constructor reports it as not install
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -1251,7 +1273,11 @@ test("SCOPE-01: explicit-scope uninstall of an other-scope-only target names the
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord({}) },
           },
@@ -1316,7 +1342,11 @@ test("PU-8 (a): uninstalled variant -> reload-hint always emitted by notify() pe
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { lonely: makePluginRecord({ skills: ["lonely-skill"] }) },
           },
@@ -1362,7 +1392,11 @@ test("PU-8 (b): V2 per-variant reload-hint -- emitted on uninstalled even with z
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { empty: makePluginRecord() }, // record exists, no resources
           },
@@ -1525,7 +1559,11 @@ test("cache-drop EISDIR swallowed: success notification still emitted, plugin re
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord() },
           },
@@ -1625,7 +1663,11 @@ test("TR-03 (non-AG-5 partial): resources.* filtered by outcome.dropped.*; sReco
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {
               hello: makePluginRecord({
@@ -1769,7 +1811,11 @@ test("WLIF-06: a partial uninstall cascade that took an envelope off disk names 
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord({ skills: ["skill1"], workflows: ["mp:greet"] }) },
           },
@@ -1848,7 +1894,11 @@ test("TR-03 (AG-5 cause): full row preserved intact when cause instanceof Agents
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {
               hello: makePluginRecord({
@@ -2243,6 +2293,7 @@ test("RECON-03 uninstall orchestrated mode -- success returns { status: 'uninsta
         plugin: "hello",
         notifications: { mode: "orchestrated" },
         keepData: true,
+        pendingReplacement: "next",
       });
 
       // assert
@@ -2259,6 +2310,7 @@ test("RECON-03 uninstall orchestrated mode -- success returns { status: 'uninsta
 
       // State record removed via orchestrated path -- same cascade ran.
       const after = await loadState(locations.extensionRoot);
+      assert.deepStrictEqual(after.marketplaces.mp?.pendingReplacements, ["next"]);
       assert.equal("hello" in (after.marketplaces["mp"]?.plugins ?? {}), false);
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -2286,7 +2338,11 @@ test("WR-06 uninstall orchestrated mode -- PU-5 silent converge (record already 
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -2353,7 +2409,11 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
-              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+              lastSuccessfulManifest: JSON.stringify({
+                name: "mp",
+                owner: { name: "fixtures" },
+                plugins: [],
+              }),
               marketplaceRoot: cwd,
               plugins: { hello: makePluginRecord() },
             },
@@ -2583,7 +2643,11 @@ test("WB-01: ALREADY-GONE uninstall leaves config byte-unchanged", async () => {
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {},
           },
@@ -3363,7 +3427,11 @@ test("WR-03: uninstallPlugin clears the plugin's routing-table entries without /
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: {
               p1: makePluginRecord({ hooks: ["p1"] }),
@@ -3464,7 +3532,11 @@ test("WR-03: a post-save routing failure cannot roll back committed uninstall", 
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord() },
           },
@@ -3545,6 +3617,7 @@ async function seedGitPlugin(
   const manifestPath = path.join(cwd, "marketplace.json");
   const catalog = JSON.stringify({
     name: marketplace,
+    owner: { name: "fixtures" },
     plugins: Object.keys(plugins).map((name) => ({ name, source: `./plugins/${name}` })),
   });
   await writeFile(manifestPath, catalog);
@@ -3629,6 +3702,7 @@ test("preservation bypasses the data path while retiring routes, caches and the 
             manifestPath: path.join(cwd, "marketplace.json"),
             lastSuccessfulManifest: JSON.stringify({
               name: "mp",
+              owner: { name: "fixtures" },
               plugins: [{ name: "solo", source: "./plugins/solo" }],
             }),
             marketplaceRoot: cwd,
@@ -3913,7 +3987,11 @@ test("cross-layer cascade: a --local uninstall clears the key only the local lay
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: path.join(cwd, "marketplace.json"),
-            lastSuccessfulManifest: JSON.stringify({ name: "m", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "m",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { p: makePluginRecord() },
           },
@@ -4260,7 +4338,11 @@ test("LIFE-04: manifest-absent uninstall of a record with no resources still con
             source: pathSource("./src"),
             addedFromCwd: cwd,
             manifestPath: manifestPathFor(cwd),
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             marketplaceRoot: cwd,
             plugins: { hello: makePluginRecord() },
           },
@@ -5083,7 +5165,11 @@ test("retry proof: uninstall: a refused config write-back keeps the record and t
             manifestPath: path.join(cwd, "marketplace.json"),
             marketplaceRoot: cwd,
             name: "mp",
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             plugins: {
               hello: makePluginRecord({
                 hooks: ["hello"],
@@ -5232,7 +5318,11 @@ test("retry proof: uninstall: a refused state save leaves the swept config diver
             manifestPath: path.join(cwd, "marketplace.json"),
             marketplaceRoot: cwd,
             name: "mp",
-            lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+            lastSuccessfulManifest: JSON.stringify({
+              name: "mp",
+              owner: { name: "fixtures" },
+              plugins: [],
+            }),
             plugins: {
               hello: makePluginRecord({
                 hooks: ["hello"],
@@ -5673,6 +5763,7 @@ test("retry proof: uninstall: a hooks refusal on a shared clone retries without 
       // recorded manifest must exist and list both; neither declares the other.
       const catalog = JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { name: "alpha", source: "./plugins/alpha" },
           { name: "beta", source: "./plugins/beta" },
@@ -6183,7 +6274,11 @@ async function seedDeclaringScope(
       pluginRecords[plugin] = record;
     }
 
-    const catalog = JSON.stringify({ name: marketplace, plugins: entries });
+    const catalog = JSON.stringify({
+      name: marketplace,
+      owner: { name: "fixtures" },
+      plugins: entries,
+    });
     await writeFile(manifestPath, catalog);
     state.marketplaces[marketplace] = {
       name: marketplace,
@@ -9056,8 +9151,11 @@ async function placeStepPackages(
   await writeFile(path.join(pluginRoot, "node_modules", PACKAGE_STEP_MARKER), "");
   await writeFile(path.join(pluginRoot, "node_modules", "pkd-dep", "index.js"), "");
   const state = await loadState(locations.extensionRoot);
+  const owner = state.marketplaces[marketplace];
+  assert.ok(owner !== undefined);
+  owner.marketplaceRoot = path.join(locations.extensionRoot, "sources", marketplace);
   for (const plugin of plugins) {
-    const record = state.marketplaces[marketplace]?.plugins[plugin];
+    const record = owner.plugins[plugin];
     assert.ok(record !== undefined);
     record.resolvedSource = pluginRoot;
   }
@@ -9287,3 +9385,143 @@ test("D-PL9-22 / D-05-09: uninstall --prune removes the step's node_modules of a
     }
   });
 });
+
+for (const mode of ["keep", "refuse", "plain"] as const) {
+  test("optional holders during uninstall " + mode, async () => {
+    await withHermeticEnvironment("uninstall-optional-", async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        { app: {}, x: {}, d: { provenance: "dependency" } },
+        cwd,
+      );
+      const copy = path.join(cwd, "mp", "installed", "app");
+      await mkdir(copy, { recursive: true });
+      await writeFile(
+        path.join(copy, "plugin.json"),
+        mode === "keep" ? '{"optionalDependencies":["d","x"]}' : "{",
+      );
+      const before = await readFile(locations.stateJsonPath);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "x",
+        prune: mode !== "plain",
+      });
+
+      // assert
+      if (mode === "refuse") {
+        assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+        assert.match(notifications[0]?.message ?? "", /unreadable/u);
+      } else {
+        assert.deepStrictEqual(Object.keys(await recordedInventory(locations)).sort(), [
+          "app@mp",
+          "d@mp",
+        ]);
+        assert.doesNotMatch(notifications[0]?.message ?? "", /dependents unsatisfied/u);
+      }
+    });
+  });
+}
+
+const optionalMarket = { mp: { source: "./mp" } };
+const emptyLayer = configText({ schemaVersion: 1 });
+const marketLayer = configText({ schemaVersion: 1, marketplaces: optionalMarket });
+const declaresX = configText({
+  schemaVersion: 1,
+  marketplaces: optionalMarket,
+  plugins: { "x@mp": {} },
+});
+const droppedX = configText({ schemaVersion: 1, marketplaces: optionalMarket, plugins: {} });
+const declaresWeb = configText({
+  schemaVersion: 1,
+  marketplaces: optionalMarket,
+  plugins: { "web@mp": {} },
+});
+
+for (const [mode, base, local, expectedBase, kept] of [
+  ["both", declaresX, declaresX, droppedX, true],
+  ["other", emptyLayer, declaresX, emptyLayer, true],
+  ["needed", declaresWeb, emptyLayer, declaresWeb, true],
+  ["apply", emptyLayer, emptyLayer, emptyLayer, false],
+  ["sweep", emptyLayer, marketLayer, emptyLayer, false],
+  ["local-only", emptyLayer, marketLayer, emptyLayer, false],
+  ["explicit", declaresX, emptyLayer, droppedX, false],
+  ["other scope", emptyLayer, emptyLayer, emptyLayer, false],
+  ["unreadable", emptyLayer, emptyLayer, emptyLayer, false],
+  ["refused sweep", emptyLayer, emptyLayer, emptyLayer, true],
+  ["required", declaresX, emptyLayer, droppedX, false],
+] as const) {
+  test(`an optional listing respects the uninstall layer and scope (${mode})`, async () => {
+    await withHermeticEnvironment("optional-layers-", async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      const required = mode === "needed" || mode === "required";
+      const sweep = mode === "sweep";
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        {
+          x: {},
+          ...(mode !== "other scope" && { app: { provenance: sweep ? "dependency" : "explicit" } }),
+          ...(required && { web: { dependencies: ["x"] } }),
+        },
+        cwd,
+      );
+      if (mode === "other scope") {
+        await seedDeclaringMarketplace(locationsFor("user", cwd), "mp", { app: {} }, cwd);
+      }
+
+      const copy = path.join(cwd, "mp", "installed", "app");
+      await mkdir(copy, { recursive: true });
+      await writeFile(
+        path.join(copy, "plugin.json"),
+        mode === "unreadable" || mode === "refused sweep"
+          ? "{"
+          : JSON.stringify({ optionalDependencies: ["x"] }),
+      );
+
+      await writeLayerConfigs(locations, { base, local });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "x",
+        prune: sweep || mode === "refused sweep",
+        ...(mode === "apply" && { notifications: { mode: "orchestrated" as const } }),
+      });
+      const files = await readScopeFiles(locations);
+
+      // assert
+      assert.equal(files.local, local);
+      assert.equal(files.base, expectedBase);
+      const inventory = await recordedInventory(locations);
+      assert.equal(Object.hasOwn(inventory, "x@mp"), kept);
+      if (sweep) {
+        assert.deepEqual(inventory, {});
+        assert.doesNotMatch(notifications[0]?.message ?? "", /bring it back/u);
+      }
+
+      const state = await loadState(locations.extensionRoot);
+      assert.deepStrictEqual(
+        state.declinedOptionalDependencies,
+        mode === "local-only" || mode === "explicit" || mode === "unreadable" || sweep
+          ? ["x@mp"]
+          : undefined,
+      );
+    });
+  });
+}

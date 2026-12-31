@@ -181,6 +181,7 @@ function scopedPlan(input: ScopedClaudeImportPlanInput): ScopedClaudeImportPlan 
     marketplacesToEnsure: marketplacePlan.marketplacesToEnsure,
     pluginsToInstall,
     skippedPlugins,
+    ...(extracted.turnedOff !== undefined && { pluginsTurnedOff: extracted.turnedOff }),
     diagnostics: [...extracted.diagnostics, ...marketplacePlan.diagnostics],
   };
 }

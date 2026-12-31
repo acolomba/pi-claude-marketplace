@@ -653,7 +653,7 @@ for (const broken of [false, true]) {
           }));
           await writeFile(
             spare.manifestPath,
-            broken ? "{" : JSON.stringify({ name: "spare", plugins }),
+            broken ? "{" : JSON.stringify({ name: "spare", owner: { name: "fixtures" }, plugins }),
           );
           await saveState(locations.extensionRoot, {
             schemaVersion: STATE_SCHEMA_VERSION,

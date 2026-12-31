@@ -45,6 +45,7 @@ async function seed(
     const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
     const catalog = JSON.stringify({
       name,
+      owner: { name: "fixtures" },
       plugins: Object.entries(plugins).map(([plugin, { dependencies = [] }]) => ({
         name: plugin,
         source: `./plugins/${plugin}`,

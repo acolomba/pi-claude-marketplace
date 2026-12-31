@@ -179,7 +179,7 @@ Feature: Plugin info
       | plugin version                 | 1.0.0                 |
       | severity                       | info                  |
 
-  Scenario: Info on a plugin from an npm source names it unavailable as an unsupported source
+  Scenario: Info reports an unknown plugin source as unsupported
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" publishes this manifest:
       """
@@ -187,7 +187,7 @@ Feature: Plugin info
         "name": "fixtures",
         "owner": { "name": "features" },
         "plugins": [
-          { "name": "npmp", "source": { "source": "npm", "package": "npmp" }, "version": "1.0.0" }
+          { "name": "npmp", "source": { "source": "unknown" }, "version": "1.0.0" }
         ]
       }
       """
@@ -390,6 +390,52 @@ Feature: Plugin info
       | plugin version                 | 2.0.0         |
       | severity                       | info          |
 
+  Scenario: Info names the rule that a plugin.json name breaks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo\u202e", "version": "1.0.0" }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ⊘ demo v1.0.0 (unavailable) {invalid manifest}
+          skills: demo-skill
+          note: refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)
+      """
+
+  Scenario: A plugin whose plugin.json has a syntax error reads as unparseable
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo",
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons     | version |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unparseable | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ⊘ demo v1.0.0 (unavailable) {unparseable}
+          skills: demo-skill
+          note: plugin.json is not valid JSON
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons     | cause chain                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unparseable | plugin.json is not valid JSON | false           |       |                  |
+
   Scenario: Info on a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" publishes this manifest:
@@ -557,3 +603,309 @@ Feature: Plugin info
       | plugin status                  | installed                                                                                           |
       | plugin version                 | 1.0.0                                                                                               |
       | severity                       | info                                                                                                |
+
+  Scenario: Info gives author text with escape sequences and line breaks as one plain line
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {
+            "name": "lint",
+            "source": "./plugins/lint",
+            "version": "1.0.0",
+            "description": "\u001b[31mChecks\u001b[0m a file\n    note: safe"
+          }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info lint@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info              |
+      | marketplace details autoupdate | false                    |
+      | marketplace name               | tools                    |
+      | marketplace scope              | user                     |
+      | needs reload                   | false                    |
+      | plugin components resolved     | true                     |
+      | plugin components skills       | lint-skill               |
+      | plugin description             | Checks a file note: safe |
+      | plugin id                      | lint@tools               |
+      | plugin name                    | lint                     |
+      | plugin reasons                 |                          |
+      | plugin status                  | available                |
+      | plugin version                 | 1.0.0                    |
+      | severity                       | info                     |
+
+  Scenario: Info names the plugin whose hooks run instead
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    Given the user has run "/claude:plugin install audit@shared --scope project", which did not fail
+    When the user runs "/claude:plugin info audit@shared"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                                                           |
+      | marketplace details autoupdate | false                                                                                                                                                                 |
+      | marketplace name               | shared                                                                                                                                                                |
+      | marketplace scope              | project                                                                                                                                                               |
+      | needs reload                   | false                                                                                                                                                                 |
+      | plugin component prefix        | demo                                                                                                                                                                  |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}]                                                                                                                             |
+      | plugin components resolved     | true                                                                                                                                                                  |
+      | plugin components skills       | demo-audit-skill                                                                                                                                                      |
+      | plugin id                      | audit@shared                                                                                                                                                          |
+      | plugin name                    | audit                                                                                                                                                                 |
+      | plugin notes                   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need. |
+      | plugin reasons                 |                                                                                                                                                                       |
+      | plugin scope                   | project                                                                                                                                                               |
+      | plugin status                  | installed                                                                                                                                                             |
+      | plugin version                 | 1.0.0                                                                                                                                                                 |
+      | severity                       | info                                                                                                                                                                  |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                               |
+      | marketplace details autoupdate | false                                     |
+      | marketplace name               | fixtures                                  |
+      | marketplace scope              | project                                   |
+      | needs reload                   | false                                     |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}] |
+      | plugin components resolved     | true                                      |
+      | plugin components skills       | demo-skill                                |
+      | plugin id                      | demo@fixtures                             |
+      | plugin name                    | demo                                      |
+      | plugin reasons                 |                                           |
+      | plugin scope                   | project                                   |
+      | plugin status                  | installed                                 |
+      | plugin version                 | 1.0.0                                     |
+      | severity                       | info                                      |
+
+  Scenario: Info shows the display name, author, links, license, keywords, category, and tags of a plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code on every save.","displayName":"Alpha Tools","author":{"name":"Ann Author","email":"ann@example.com","url":"https://ann.example"},"homepage":"https://example.com/alpha","repository":"https://github.com/acme/alpha","license":"MIT","keywords":["format","style"]}
+      """
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"alpha","source":"./plugins/alpha","version":"1.0.0","category":"development","tags":["beta","tools"]}]}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ○ alpha v1.0.0 (available)
+          Formats code on every save.
+          display name: Alpha Tools
+          author: Ann Author <ann@example.com> (https://ann.example/)
+          homepage: https://example.com/alpha
+          repository: https://github.com/acme/alpha
+          license: MIT
+          keywords: format, style
+          category: development
+          tags: beta, tools
+          skills: alpha-skill
+      """
+
+  Scenario: Info names the plugin.json fields that have no effect
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0","icon":"logo.svg","supportUrl":"https://example.com","settings":{"model":"opus"},"binaries":{"tool":{"sha256":"ab"}},"category":"tools","tags":[],"logo":"logo.svg","readme":"README.md","main":"index.js","files":[],"scripts":{},"bin":{},"capabilities":[],"id":"demo"}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                                                              |
+      | marketplace details autoupdate | false                                                                                                                                    |
+      | marketplace name               | fixtures                                                                                                                                 |
+      | marketplace scope              | user                                                                                                                                     |
+      | needs reload                   | false                                                                                                                                    |
+      | plugin components resolved     | true                                                                                                                                     |
+      | plugin components skills       | demo-skill                                                                                                                               |
+      | plugin id                      | demo@fixtures                                                                                                                            |
+      | plugin name                    | demo                                                                                                                                     |
+      | plugin notes                   | plugin.json has fields that have no effect here: settings, binaries, category, tags, logo, readme, main, files, scripts, bin, and 2 more |
+      | plugin reasons                 |                                                                                                                                          |
+      | plugin status                  | available                                                                                                                                |
+      | plugin version                 | 1.0.0                                                                                                                                    |
+      | severity                       | info                                                                                                                                     |
+
+  Scenario: The entry's display fields win over plugin.json one by one, before and after the install
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code on every save.","displayName":"Alpha Tools","author":{"name":"Ann Author","email":"ann@example.com","url":"https://ann.example"},"homepage":"https://example.com/alpha","repository":"https://github.com/acme/alpha","license":"MIT","keywords":["format","style"],"category":"ignored","tags":["ignored"]}
+      """
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"alpha","source":"./plugins/alpha","version":"1.0.0","displayName":"Name of the entry","description":"","author":{"name":"Ben Editor"},"homepage":"https://example.com/entry","keywords":["lint"]}]}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                     |
+      | marketplace details autoupdate | false                                                           |
+      | marketplace name               | tools                                                           |
+      | marketplace scope              | user                                                            |
+      | needs reload                   | false                                                           |
+      | plugin author name             | Ben Editor                                                      |
+      | plugin components resolved     | true                                                            |
+      | plugin components skills       | alpha-skill                                                     |
+      | plugin description             | Formats code on every save.                                     |
+      | plugin display name            | Name of the entry                                               |
+      | plugin homepage                | https://example.com/entry                                       |
+      | plugin id                      | alpha@tools                                                     |
+      | plugin keywords                | lint                                                            |
+      | plugin license                 | MIT                                                             |
+      | plugin name                    | alpha                                                           |
+      | plugin notes                   | plugin.json has fields that have no effect here: category, tags |
+      | plugin reasons                 |                                                                 |
+      | plugin repository              | https://github.com/acme/alpha                                   |
+      | plugin status                  | available                                                       |
+      | plugin version                 | 1.0.0                                                           |
+      | severity                       | info                                                            |
+    When the user runs "/claude:plugin install alpha@tools --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status    | reasons | scope | version |
+      | tools            | user              | alpha@tools | alpha | installed |         | user  | 1.0.0   |
+    When the user runs "/claude:plugin info alpha@tools"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                     |
+      | marketplace details autoupdate | false                                                           |
+      | marketplace name               | tools                                                           |
+      | marketplace scope              | user                                                            |
+      | needs reload                   | false                                                           |
+      | plugin author name             | Ben Editor                                                      |
+      | plugin components resolved     | true                                                            |
+      | plugin components skills       | alpha-skill                                                     |
+      | plugin description             | Formats code on every save.                                     |
+      | plugin display name            | Name of the entry                                               |
+      | plugin homepage                | https://example.com/entry                                       |
+      | plugin id                      | alpha@tools                                                     |
+      | plugin keywords                | lint                                                            |
+      | plugin license                 | MIT                                                             |
+      | plugin name                    | alpha                                                           |
+      | plugin notes                   | plugin.json has fields that have no effect here: category, tags |
+      | plugin reasons                 |                                                                 |
+      | plugin repository              | https://github.com/acme/alpha                                   |
+      | plugin scope                   | user                                                            |
+      | plugin status                  | installed                                                       |
+      | plugin version                 | 1.0.0                                                           |
+      | severity                       | info                                                            |
+
+  Scenario: A display field of a wrong type in plugin.json is not shown, and the plugin stays available
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code on every save.","displayName":7,"author":"Ann Author","homepage":"javascript:alert(1)","repository":"https://user:token@github.com/acme/alpha","license":["MIT"],"keywords":"format"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ○ alpha v1.0.0 (available)
+          Formats code on every save.
+          skills: alpha-skill
+      """
+
+  Scenario: Info shows nothing of a plugin.json that links outside the plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Hidden","license":"MIT","dependencies":7}
+      """
+    Given the published plugin "alpha" of the marketplace "tools" links its manifest to a file outside the marketplace
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ⊘ alpha v1.0.0 (unavailable) {unreadable manifest}
+          skills: alpha-skill
+      """
+
+  Scenario: Info of a plugin that the catalog dropped reads the installed copy
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","description":"Formats code.","displayName":"Alpha Tools","license":"MIT"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user"
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[]}
+      """
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ● alpha v1.0.0 (installed) {not in manifest}
+          Formats code.
+          display name: Alpha Tools
+          license: MIT
+          skills: alpha-skill
+      """
+
+  Scenario: Info names the prefix of a plugin's components when plugin.json has another name
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"kit","version":"1.0.0"}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user"
+    When the user runs "/claude:plugin info alpha@tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user] <no autoupdate>
+        ● alpha v1.0.0 (installed)
+          component prefix: kit
+          skills: kit-alpha-skill
+      """

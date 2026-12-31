@@ -148,7 +148,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -165,7 +165,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -174,7 +174,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -191,7 +191,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -313,7 +313,11 @@ function marketplaceRecordIn(root: string, marketplaceName: string): Marketplace
     addedFromCwd: root,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: marketplaceName, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: marketplaceName,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {},
   };
 }
@@ -345,6 +349,7 @@ async function seedSseMarketplaceTree(root: string, marketplaceName: string): Pr
     record.manifestPath,
     JSON.stringify({
       name: marketplaceName,
+      owner: { name: "fixtures" },
       plugins: [
         { name: "events", source: "./plugins/events", version: "1.0.0" },
         { name: "plain", source: "./plugins/plain", version: "1.0.0" },
@@ -374,6 +379,7 @@ async function seedPrunableScope(scope: Scope, cwd: string): Promise<ExtensionSt
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "orphan", source: "./plugins/orphan" }],
   });
   await writeFile(manifestPath, catalog);
@@ -450,6 +456,7 @@ async function seedFactsMarketplace(
     record.manifestPath,
     JSON.stringify({
       name: "facts-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "plain", source: "./plugins/plain", version: "1.0.0" }],
     }),
   );
@@ -740,7 +747,7 @@ for (const mode of ["json", "rpc"]) {
         await writeFile(
           record.manifestPath,
           scope === "project" && projectSucceeds
-            ? JSON.stringify({ name: "demo", plugins: [] })
+            ? JSON.stringify({ name: "demo", owner: { name: "fixtures" }, plugins: [] })
             : "{",
         );
 
@@ -779,6 +786,7 @@ for (const mode of ["json", "rpc"]) {
                   name: "demo",
                   scope: "project",
                   details: { autoupdate: false },
+                  owner: { name: "fixtures" },
                   source: { sourceKind: "path", absPath: records[0]!.marketplaceRoot },
                 },
               },
@@ -1443,7 +1451,10 @@ for (const mode of ["json", "rpc"]) {
       await seedProjectMarketplace(cwd, "demo");
       const manifestPath = marketplaceRecordIn(cwd, "demo").manifestPath;
       await mkdir(path.dirname(manifestPath), { recursive: true });
-      await writeFile(manifestPath, JSON.stringify({ name: "demo", plugins: [] }));
+      await writeFile(
+        manifestPath,
+        JSON.stringify({ name: "demo", owner: { name: "fixtures" }, plugins: [] }),
+      );
       const capture = createJsonCapture();
       const ids = mock<{ createInvocationId(): string }>({
         exactParams: true,
@@ -1716,6 +1727,44 @@ for (const mode of ["json", "rpc"] as const) {
       })),
     );
     assert.deepStrictEqual(invocationIds, []);
+    capture.assertValid();
+    verifyRegistrar();
+  });
+
+  test(`only a fresh enable attempts a missing optional dependency in ${mode}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "enable-optional");
+    const state = await seedPrunableScope("project", cwd);
+    const plugin = state.marketplaces.mp!.plugins.orphan!;
+    await writeFile(
+      path.join(plugin.resolvedSource, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "orphan", version: "1.0.0", optionalDependencies: ["gone"] }),
+    );
+    const capture = createJsonCapture();
+    const { registration, verifyRegistrar } = registerCommandUnderTest({
+      runs: 2,
+      capture,
+      appendAttempts: 2,
+    });
+    const ctx = {
+      mode,
+      hasUI: mode === "rpc",
+      cwd,
+      get ui() {
+        return capture.ui;
+      },
+    };
+
+    // act
+    await Reflect.apply(registration.handler, undefined, [
+      "disable orphan@mp --scope project",
+      ctx,
+    ]);
+    await Reflect.apply(registration.handler, undefined, ["enable orphan@mp --scope project", ctx]);
+
+    // assert
+    assert.doesNotMatch(JSON.stringify(capture.entries[0]), /gone@mp/u);
+    assert.match(JSON.stringify(capture.entries[1]), /gone@mp/u);
     capture.assertValid();
     verifyRegistrar();
   });
@@ -2233,8 +2282,14 @@ describe("registerClaudePluginCommand", () => {
     when(() => ctx.hasUI)
       .thenReturn(true)
       .times(1);
-    // One run per invocation, usage errors included; the usage error probes nothing.
-    const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+    const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+    const claims = t.mock.fn(routing.hookNameClaims);
+    const { registration, verifyRegistrar } = registerCommandWithCache(
+      createCompletionCache(),
+      { ...routing, hookNameClaims: claims },
+      undefined,
+      { runs: 1 },
+    );
     const expectedNotifications: readonly Notification[] = [
       {
         message: `Unknown subcommand: "frobnicate".\n\n${EXPECTED_SESSIONFUL_USAGE}`,
@@ -2246,6 +2301,7 @@ describe("registerClaudePluginCommand", () => {
     await registration.handler("frobnicate", ctx);
 
     // assert
+    assert.strictEqual(claims.mock.callCount(), 1);
     assert.deepStrictEqual(notifications, expectedNotifications);
     verifyBoundary();
     verifyRegistrar();
@@ -2692,12 +2748,17 @@ describe("registerClaudePluginCommand", () => {
       .thenReturn(cwd)
       .times(3);
     when(() => ctx.ui).thenReturn(ui);
-    when(() =>
-      ui.custom(picker, {
-        overlay: true,
-        overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
-      }),
-    ).thenReturn(closed);
+    type Overlay = NonNullable<Parameters<typeof ui.custom>[1]>;
+    const overlay = It.matches<Overlay>((options) => {
+      assert.equal(typeof options.onHandle, "function");
+      assert.deepStrictEqual(options.overlayOptions, {
+        width: "100%",
+        maxHeight: "100%",
+        anchor: "top-left",
+      });
+      return options.overlay === true;
+    });
+    when(() => ui.custom(picker, overlay)).thenReturn(closed);
 
     // act
     const command = registration.handler("browse", ctx);
@@ -4113,6 +4174,7 @@ const COMMAND_ARGUMENT_CASES = [
   {
     // D-PO1-09: configure repeats no argument, so its sentences are its own.
     verb: "configure",
+    aliases: ["config"],
     operand: "alpha@official mode=slow",
     usage: "configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
     surplus:
@@ -4380,3 +4442,103 @@ for (const { verb, aliases = [], operand, usage } of COMMAND_ARGUMENT_CASES.filt
     }
   }
 }
+
+test("dismissing the browser leaves source approval to a direct terminal install", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "source-consent");
+  const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
+  const command = `echo run >> "${cwd}/runs" && echo "$HOME/missing"`;
+  const { manifestPath } = marketplaceRecordIn(cwd, "local");
+  await mkdir(path.dirname(manifestPath), { recursive: true });
+  await writeFile(
+    manifestPath,
+    JSON.stringify({
+      name: "local",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "hello", source: { source: "command", command } }],
+    }),
+  );
+  await seedProjectMarketplaces(cwd, ["local"]);
+  const prompts: string[][] = [];
+  const notices: string[] = [];
+  const ctx = {
+    mode: "tui",
+    hasUI: true,
+    cwd,
+    ui: {
+      notify: (message: string) => {
+        notices.push(message);
+      },
+      confirm: (title: string, message: string) => {
+        prompts.push([title, message]);
+        return Promise.resolve(prompts.length === 1);
+      },
+      custom: () => Promise.resolve(null),
+    },
+  } as unknown as ExtensionCommandContext;
+
+  // act
+  await registration.handler("install hello@local --scope project", ctx);
+  await registration.handler("browse", ctx);
+  assert.equal(notices.length, 1);
+  await registration.handler("install hello@local --scope project", { ...ctx, hasUI: false });
+  await registration.handler("install hello@local --scope project", ctx);
+
+  // assert
+  const title = "Run this command for hello@local?";
+  const warning = "It runs with your permissions and can access files and the network.";
+  assert.deepStrictEqual(prompts, [[title, command + "\n" + warning]]);
+  assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
+  assert.strictEqual(notices.length, 3);
+  assert.strictEqual(notices.join("").includes(command), false);
+  verifyRegistrar();
+});
+
+test("only a named terminal update reuses the producer approval", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "update-source");
+  const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
+  const plugin = path.join(cwd, "plugin");
+  await mkdir(path.join(plugin, "skills", "tool"), { recursive: true });
+  await writeFile(
+    path.join(plugin, "skills", "tool", "SKILL.md"),
+    "---\nname: tool\n---\n\nSkill.\n",
+  );
+  const command = `echo run >> "${cwd}/runs" && echo "${plugin}"`;
+  const { manifestPath } = marketplaceRecordIn(cwd, "local");
+  await mkdir(path.dirname(manifestPath), { recursive: true });
+  await writeFile(
+    manifestPath,
+    JSON.stringify({
+      name: "local",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "hello", version: "1.0.0", source: { source: "command", command } }],
+    }),
+  );
+  await seedProjectMarketplaces(cwd, ["local"]);
+  const prompts: string[] = [];
+  const ctx = {
+    mode: "tui",
+    hasUI: true,
+    cwd,
+    ui: {
+      notify: () => undefined,
+      confirm: (_title: string, message: string) => {
+        prompts.push(message);
+        return Promise.resolve(true);
+      },
+    },
+  } as unknown as ExtensionCommandContext;
+
+  // act
+  await registration.handler("install hello@local --scope project", ctx);
+  await registration.handler("update @local --scope project", ctx);
+  await registration.handler("update --scope project", ctx);
+  await registration.handler("update hello@local", ctx);
+
+  // assert
+  const warning = "It runs with your permissions and can access files and the network.";
+  assert.deepStrictEqual(prompts, [command + "\n" + warning]);
+  assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
+  verifyRegistrar();
+});

@@ -369,6 +369,7 @@ test("REI-01: a reinstall at the recorded revision composes the single version",
   // arrange
   const outcome: ReinstallReinstalledOutcome = {
     partition: "reinstalled",
+    componentNames: { from: "alpha", to: "tools" },
     resourcesChanged: true,
     name: "alpha",
     marketplace: "official",
@@ -390,6 +391,7 @@ test("REI-01: a reinstall at the recorded revision composes the single version",
   // assert
   assert.deepStrictEqual(row, {
     status: "reinstalled",
+    componentNames: { from: "alpha", to: "tools" },
     name: "alpha",
     dependencies: [],
     version: "1.0.0",
@@ -869,66 +871,73 @@ for (const { move, subject } of [
   });
 }
 
-test("D-18-07: a dependents constrain skip renders its typed reason and names the holders on its cause line", () => {
-  // arrange
-  const harness = createNotifyHarness({
-    message: [
-      "A plugin operation needs attention.",
-      "",
-      "● mp [project]",
-      "  ⊘ hello (skipped) {dependents constrain}",
-      "    cause: no version satisfies ^1.0.0 (app@mp)",
-    ].join("\n"),
-    severity: "warning",
+for (const [reason, note] of [
+  ["dependents constrain", "no version satisfies ^1.0.0 (app@mp)"],
+  ["not in manifest", 'Renamed to "new" in the "mp" marketplace'],
+] as const) {
+  test(`a ${reason} skip names the cause when it has notes`, () => {
+    // arrange
+    const harness = createNotifyHarness({
+      message: [
+        "A plugin operation needs attention.",
+        "",
+        "● mp [project]",
+        `  ⊘ hello (skipped) {${reason}}`,
+        `    cause: ${note}`,
+      ].join("\n"),
+      severity: "warning",
+    });
+    const outcomes: readonly ReinstallPluginOutcome[] = [
+      {
+        partition: "skipped",
+        name: "hello",
+        marketplace: "mp",
+        scope: "project",
+        ...(reason === "not in manifest"
+          ? { catalogNote: note, notes: [reason] }
+          : { notes: [note] }),
+        reasons: [reason],
+      },
+    ];
+
+    // act
+    renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
+
+    // assert
+    verify(harness.ctx);
+    verify(harness.ui);
   });
-  const outcomes: readonly ReinstallPluginOutcome[] = [
-    {
-      partition: "skipped",
-      name: "hello",
-      marketplace: "mp",
-      scope: "project",
-      notes: ["no version satisfies ^1.0.0 (app@mp)"],
-      reasons: ["dependents constrain"],
-    },
-  ];
 
-  // act
-  renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
+  test(`a ${reason} skip with no notes renders no cause line`, () => {
+    // arrange
+    const harness = createNotifyHarness({
+      message: [
+        "A plugin operation needs attention.",
+        "",
+        "● mp [project]",
+        `  ⊘ hello (skipped) {${reason}}`,
+      ].join("\n"),
+      severity: "warning",
+    });
+    const outcomes: readonly ReinstallPluginOutcome[] = [
+      {
+        partition: "skipped",
+        name: "hello",
+        marketplace: "mp",
+        scope: "project",
+        notes: [],
+        reasons: [reason],
+      },
+    ];
 
-  // assert
-  verify(harness.ctx);
-  verify(harness.ui);
-});
+    // act
+    renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
 
-test("D-18-07: a typed skip with no notes renders no cause line", () => {
-  // arrange
-  const harness = createNotifyHarness({
-    message: [
-      "A plugin operation needs attention.",
-      "",
-      "● mp [project]",
-      "  ⊘ hello (skipped) {dependents constrain}",
-    ].join("\n"),
-    severity: "warning",
+    // assert
+    verify(harness.ctx);
+    verify(harness.ui);
   });
-  const outcomes: readonly ReinstallPluginOutcome[] = [
-    {
-      partition: "skipped",
-      name: "hello",
-      marketplace: "mp",
-      scope: "project",
-      notes: [],
-      reasons: ["dependents constrain"],
-    },
-  ];
-
-  // act
-  renderReinstallPartitionAndNotify(harness.ctx, harness.run, outcomes, "single");
-
-  // assert
-  verify(harness.ctx);
-  verify(harness.ui);
-});
+}
 
 test("D-18-10: a commit failure renders the aggregate cause and one child per failed bridge", () => {
   // arrange

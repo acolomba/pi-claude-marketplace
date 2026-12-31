@@ -203,3 +203,18 @@ Feature: Workflow refusals
       | /demo:late     | Declares its meta late.     |
       | /demo:nodesc   | Saved workflow: demo:nodesc |
       | /demo:reserved | Uses a reserved key.        |
+
+  Scenario: A workflow of a plugin whose plugin.json name holds a format character is left out
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "to\u200bols", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    Then the workflow install diagnostic reports these lines:
+      | line                                                                                                                                                                                                       |
+      | workflow script "hello.js" in "workflows" was refused: hello.js resolves to an unusable command name: the name of the plugin holds a character that a workflow command cannot hold, or is too long for one |

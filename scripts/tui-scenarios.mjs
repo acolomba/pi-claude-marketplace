@@ -1216,15 +1216,15 @@ const firstOnlyInPi = new Map([
   ],
   ["A marketplace whose catalog is broken can still go", "the plugin browser shows these rows:"],
   [
-    "Install warns when Apply would disable the plugin",
+    "Install asks before it overrides a disabled setting",
     'the user presses "Enter" in the plugin browser',
   ],
   [
-    "Retry asks again when Local would undo the install",
+    "Retry asks again when Local turns the plugin off",
     "the other process releases the state lock of the user scope",
   ],
   [
-    "A batch identifies the plugins Apply would disable",
+    "A batch identifies the plugins it will turn on",
     'the user presses "Enter" in the plugin browser',
   ],
   [
@@ -1452,9 +1452,9 @@ function sharedSteps({ name, steps }, first) {
   // The first Pi-only action interrupts these journeys before the next Then.
   const marked = new Map([
     ["Info that opened during a fetch shows what the fetch got", "Fetch"],
-    ["Install warns when Apply would disable the plugin", "Install"],
+    ["Install asks before it overrides a disabled setting", "Install"],
     ["Closing the browser lets the running plugin finish and starts no other", "Install 3 plugins"],
-    ["A batch identifies the plugins Apply would disable", "Install 3 plugins"],
+    ["A batch identifies the plugins it will turn on", "Install 3 plugins"],
     ["Space changes a plugin without leaving the list", "● lib (installed)  @tools  [project]"],
   ]).get(name);
   if (
@@ -2292,6 +2292,11 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
     seedNotes(app, fixture);
     app.render();
     const checkEffect = effectCheck(app, fixture, steps);
+    // D-CPL5-05. The pin labels the search result with its installation key.
+    const referenceLabels = (text) =>
+      fixture.plugins.some((plugin) => plugin.displayName === "Code Review")
+        ? text.replace("○ Code Review (available)  @tools", "○ lint (available)  @tools")
+        : text;
     let checked = 0;
     const input = inspectionInput(app, fixture, () => closed);
     for (const { text: written, argument } of steps) {
@@ -2324,12 +2329,13 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
         checked++;
       } else if (text === "the plugin browser shows these rows:") {
         assert.equal(closed, false);
-        assert.deepEqual(sharedRows(app), pickerText(argument.docString.content).split("\n"));
+        const expected = referenceLabels(pickerText(argument.docString.content));
+        assert.deepEqual(sharedRows(app), expected.split("\n"));
         checked++;
       } else if (
         checkTerminal(app, size, text) ||
         ignoredInput(app, text) ||
-        checkRow(app, text) ||
+        checkRow(app, referenceLabels(text)) ||
         (!closed && (await checkSearch(app, size, text, argument))) ||
         checkText(app, text, argument)
       ) {

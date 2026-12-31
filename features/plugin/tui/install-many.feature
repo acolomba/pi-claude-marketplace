@@ -1334,7 +1334,7 @@ Feature: Plugin TUI install many
       | three@gits | 1.0.0   | true    |
       | two@gits   | 1.0.0   | true    |
 
-  Scenario: A batch identifies the plugins Apply would disable
+  Scenario: A batch identifies the plugins it will turn on
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -1364,7 +1364,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in User scope.
+      Install will enable these plugins in User scope.
       app@tools (Local)
       kit@tools (Local)
       Cancel    Install
@@ -1373,7 +1373,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in Project scope.
+      Install will enable these plugins in Project scope.
       lint@tools (Base)
       Cancel    Install
       """
@@ -1381,7 +1381,7 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in User scope.
+      Install will enable these plugins in User scope.
       app@tools (Local)
       Cancel    Install
       """
@@ -1397,7 +1397,7 @@ Feature: Plugin TUI install many
       | lint@tools |
     Then the "claude-plugins.local.json" file of the user scope declares these plugins:
       | id        | enabled |
-      | app@tools | false   |
+      | app@tools | true    |
       | kit@tools | false   |
     Then the project scope has no browser installation record
     Then the "claude-plugins.json" file of the project scope declares these plugins:

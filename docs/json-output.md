@@ -165,6 +165,8 @@ Completed changes remain. The severity example prints `error`, and the reload ex
 
 ## Schema reference
 
+Author text appears on one plain line in JSON, as in the terminal. See [Text of an author](output-catalog.md#text-of-an-author).
+
 The current `schemaVersion` is `1`. A new optional field, a new kind, or a new closed-set member keeps the same version. Removing or renaming a field, changing its type, or changing its meaning requires a version bump.
 
 Removing a kind that no command emits any more keeps the same version. For example, the version stayed `1` when the extension removed the `device-flow-prompt` kind together with Device Flow (D-SG-27).
@@ -761,12 +763,14 @@ An unexpected command failure or a final outcome when ordinary delivery failed. 
 | `fromCommit`      | string                              | optional | Full commit before a move whose version did not change. Present exactly when the text form shows the short commits.                                                                                                                                                                                                                                                                                 |
 | `toCommit`        | string                              | optional | Full commit after a move whose version did not change. Present exactly when the text form shows the short commits.                                                                                                                                                                                                                                                                                  |
 | `scope`           | Scope                               | optional | Plugin installation scope.                                                                                                                                                                                                                                                                                                                                                                          |
-| `description`     | string                              | optional | Plugin description.                                                                                                                                                                                                                                                                                                                                                                                 |
+| `displayName`     | string                              | optional | Display name from the catalog entry or, if absent, from `plugin.json`.                                                                                                                                                                                                                                                                                                                              |
+| `description`     | string                              | optional | Description from the catalog entry or, if absent, from `plugin.json`.                                                                                                                                                                                                                                                                                                                               |
 | `partial`         | boolean                             | optional | Whether only part of the plugin is supported.                                                                                                                                                                                                                                                                                                                                                       |
 | `hint`            | RowHint                             | optional | Follow-up action hint.                                                                                                                                                                                                                                                                                                                                                                              |
-| `cause`           | [Cause](#cause)                     | optional | Serialized cause line: a failure, a remedy, the constraint disclosure of an updated, reinstalled, or partially installed row, or the fault that followed the save of a configured row.                                                                                                                                                                                                              |
+| `cause`           | [Cause](#cause)                     | optional | Explains a failure, remedy, marketplace rename or removal, or why a plugin cannot be installed. Updated, reinstalled and partially installed rows can report constraints. A configured row can report a fault after the save. A successful row can say whose hooks stopped or why its hooks do not run. A prefix change warns about references, agent memory and MCP settings.                      |
 | `leaks`           | string[]                            | optional | Paths left behind by failed cleanup, after redaction.                                                                                                                                                                                                                                                                                                                                               |
 | `rollbackPartial` | [Rollback phase](#rollback-phase)[] | optional | Rollback phases that did not finish.                                                                                                                                                                                                                                                                                                                                                                |
+| `componentNames`  | [Component names](#component-names) | optional | Old and new prefixes for a planned or completed change of component names.                                                                                                                                                                                                                                                                                                                          |
 | `clone`           | [Clone note](#clone-note)           | optional | Transport of the GitHub clone that produced this row.                                                                                                                                                                                                                                                                                                                                               |
 
 <!-- /fields -->
@@ -801,14 +805,17 @@ A search row has every field of a [Plugin row](#plugin-row), plus `marketplace`.
 
 <!-- fields: marketplace-info-body -->
 
-| Field path            | Type                                        | Presence | Meaning                                         |
-| --------------------- | ------------------------------------------- | -------- | ----------------------------------------------- |
-| `name`                | string                                      | required | Marketplace name.                               |
-| `scope`               | Scope                                       | required | Marketplace scope.                              |
-| `details`             | [Marketplace details](#marketplace-details) | required | Marketplace settings and timestamp.             |
-| `source`              | [Marketplace source](#marketplace-source)   | required | Source selected by `sourceKind`.                |
-| `description`         | string                                      | optional | Marketplace description.                        |
-| `allowedMarketplaces` | string[]                                    | optional | Marketplace names allowed for dependency edges. |
+| Field path            | Type                                        | Presence | Meaning                                          |
+| --------------------- | ------------------------------------------- | -------- | ------------------------------------------------ |
+| `name`                | string                                      | required | Marketplace name.                                |
+| `scope`               | Scope                                       | required | Marketplace scope.                               |
+| `details`             | [Marketplace details](#marketplace-details) | required | Marketplace settings and timestamp.              |
+| `source`              | [Marketplace source](#marketplace-source)   | required | Source selected by `sourceKind`.                 |
+| `description`         | string                                      | optional | Marketplace description.                         |
+| `version`             | string                                      | optional | Version of the catalog.                          |
+| `owner`               | [Marketplace owner](#marketplace-owner)     | optional | Who maintains the marketplace.                   |
+| `allowedMarketplaces` | string[]                                    | optional | Marketplace names allowed for dependency edges.  |
+| `leftOutEntries`      | integer                                     | optional | Number of catalog entries without a usable name. |
 
 <!-- /fields -->
 
@@ -826,6 +833,18 @@ Each source has exactly one branch. Branch-specific fields are absent from the o
 | `ref`        | string | optional    | Git ref for `github` or `url`. Absent for `path`.                  |
 | `url`        | string | conditional | Required for `url`. Repository URL.                                |
 | `absPath`    | string | conditional | Required for `path`. Absolute source path, deliberately preserved. |
+
+<!-- /fields -->
+
+### Marketplace owner
+
+<!-- fields: marketplace-owner -->
+
+| Field path | Type   | Presence | Meaning                                                                |
+| ---------- | ------ | -------- | ---------------------------------------------------------------------- |
+| `name`     | string | required | Name of the owner.                                                     |
+| `email`    | string | optional | Email address on one plain line.                                       |
+| `url`      | string | optional | Web address. Only `http` or `https` with no user name and no password. |
 
 <!-- /fields -->
 
@@ -855,13 +874,34 @@ Each source has exactly one branch. Branch-specific fields are absent from the o
 | `version`            | string                                            | optional    | Plugin version.                                                                                                                                                                                                                                                            |
 | `scope`              | Scope                                             | optional    | Plugin installation scope.                                                                                                                                                                                                                                                 |
 | `description`        | string                                            | optional    | Plugin description.                                                                                                                                                                                                                                                        |
-| `notes`              | string[]                                          | optional    | Ordered advisory lines about component files.                                                                                                                                                                                                                              |
+| `displayName`        | string                                            | optional    | Display name, even when it matches the plugin name.                                                                                                                                                                                                                        |
+| `author`             | [Plugin author](#plugin-author)                   | optional    | Who wrote the plugin.                                                                                                                                                                                                                                                      |
+| `homepage`           | string                                            | optional    | Plugin homepage.                                                                                                                                                                                                                                                           |
+| `repository`         | string                                            | optional    | Source repository.                                                                                                                                                                                                                                                         |
+| `license`            | string                                            | optional    | Plugin license.                                                                                                                                                                                                                                                            |
+| `keywords`           | string[]                                          | optional    | Plugin keywords.                                                                                                                                                                                                                                                           |
+| `category`           | string                                            | optional    | Category in the catalog.                                                                                                                                                                                                                                                   |
+| `tags`               | string[]                                          | optional    | Tags in the catalog.                                                                                                                                                                                                                                                       |
+| `notes`              | string[]                                          | optional    | Ordered advisory lines about marketplace renames or removals, component files and fields of `plugin.json` that have no effect.                                                                                                                                             |
 | `dependencies`       | string[]                                          | optional    | Dependency addresses with any version or SHA constraints, sorted by dependency name.                                                                                                                                                                                       |
 | `options`            | [Plugin option](#plugin-option)[]                 | optional    | The options that the plugin declares, in the order of its manifest, and whether each one is set. Absent for a plugin that declares none, and for a record whose options do not parse.                                                                                      |
 | `clone`              | [Clone note](#clone-note)                         | optional    | Transport of the GitHub clone that `info --fetch` ran for this row's scope.                                                                                                                                                                                                |
 | `componentsResolved` | boolean                                           | required    | Selects the resolved (`true`) or unresolved (`false`) branch.                                                                                                                                                                                                              |
+| `componentPrefix`    | string                                            | optional    | Prefix of component names when `componentsResolved` is true and the prefix differs from the plugin name.                                                                                                                                                                   |
 | `components`         | [Components](#components)                         | conditional | Required when `componentsResolved` is `true`. Absent when it is `false`.                                                                                                                                                                                                   |
 | `requires`           | [Companion requirement](#companion-requirement)[] | optional    | Companions (extensions or MCP implementations) the resolved components need, sorted by name. The MCP entry names `mcp` (either implementation runs every server), `pi-mcp-adapter`, or `builtin mcp`. Absent when none is needed and when `componentsResolved` is `false`. |
+
+<!-- /fields -->
+
+### Plugin author
+
+<!-- fields: plugin-author -->
+
+| Field path | Type   | Presence | Meaning               |
+| ---------- | ------ | -------- | --------------------- |
+| `name`     | string | required | Author name.          |
+| `email`    | string | optional | Author email address. |
+| `url`      | string | optional | Author website.       |
 
 <!-- /fields -->
 
@@ -888,14 +928,14 @@ A server that a partial install leaves out has `unsupportedFeature` and no state
 
 <!-- fields: mcp-server -->
 
-| Field path           | Type            | Presence | Meaning                                                                                                                                                                                                    |
-| -------------------- | --------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | string          | required | Claude Code's name for the server, `plugin:<plugin>:<server>`, under every MCP implementation.                                                                                                             |
-| `registeredName`     | string          | optional | Name the active MCP implementation registers the server under: `plugin_<plugin>_<server>_` under pi-mcp-adapter, `plugin_<plugin>_<server>` under Pi's built-in MCP. Absent with no active implementation. |
-| `unsupportedFeature` | string          | optional | Claude Code MCP feature that the active MCP implementation cannot run.                                                                                                                                     |
-| `unsetVariables`     | string[]        | optional | Referenced environment variables that are not set. Names only.                                                                                                                                             |
-| `withheldVariables`  | string[]        | optional | Credential variables written as empty values. Names only.                                                                                                                                                  |
-| `status`             | McpServerStatus | optional | The active MCP implementation's last known state of a server that an install record lists.                                                                                                                 |
+| Field path           | Type            | Presence | Meaning                                                                                                                                                                                                                                       |
+| -------------------- | --------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name`               | string          | required | Claude Code's name for the server, `plugin:<plugin>:<server>`, under every MCP implementation. `<plugin>` is the `name` in the plugin's `plugin.json`, or the name of the marketplace entry when the plugin has no `plugin.json` (D-CPL5-01). |
+| `registeredName`     | string          | optional | Name the active MCP implementation registers the server under: `plugin_<plugin>_<server>_` under pi-mcp-adapter, `plugin_<plugin>_<server>` under Pi's built-in MCP. Absent with no active implementation.                                    |
+| `unsupportedFeature` | string          | optional | Claude Code MCP feature that the active MCP implementation cannot run.                                                                                                                                                                        |
+| `unsetVariables`     | string[]        | optional | Referenced environment variables that are not set. Names only.                                                                                                                                                                                |
+| `withheldVariables`  | string[]        | optional | Credential variables written as empty values. Names only.                                                                                                                                                                                     |
+| `status`             | McpServerStatus | optional | The active MCP implementation's last known state of a server that an install record lists.                                                                                                                                                    |
 
 <!-- /fields -->
 
@@ -1039,6 +1079,8 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 ### Cause
 
+Each hidden character except a line break appears as its Unicode code point.
+
 <!-- fields: cause -->
 
 | Field path   | Type     | Presence | Meaning                                                                                                                                                                                                                                                                                       |
@@ -1071,6 +1113,19 @@ A GitHub clone names the transport it used first. `retries` names each later att
 | `url`      | string        | required | URL of the first attempt, in github.com terms.                                              |
 | `retries`  | string[]      | optional | URL of each later attempt, in order. Absent when one attempt ran.                           |
 | `plugin`   | string        | optional | `<plugin>@<marketplace>` whose clone the note reports, when the row reports another plugin. |
+
+<!-- /fields -->
+
+### Component names
+
+An `updated`, `reinstalled`, `installed` or `partially-installed` row includes this object only when the prefix changed. A `will update` row gives the planned prefixes from the installed record and the copy on disk. An update that changes only the prefix has equal `from` and `to` versions.
+
+<!-- fields: component-names -->
+
+| Field path | Type   | Presence | Meaning                                               |
+| ---------- | ------ | -------- | ----------------------------------------------------- |
+| `from`     | string | required | Previous component prefix without the trailing colon. |
+| `to`       | string | required | New component prefix without the trailing colon.      |
 
 <!-- /fields -->
 
@@ -1138,7 +1193,7 @@ These are native wire values, including spaces and hyphens. They are not the lab
 
 `CloneNoteKind`: `via-ssh` (`Cloning via SSH`), `via-https` (`Cloning via HTTPS`), `via-http` (`Cloning via HTTP`), `ssh-not-configured` (`SSH not configured, cloning via HTTPS`).
 
-`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `git missing`, `hook type mismatch`, `hook matcher mismatch`, `workflow folder shared`, `workflow name taken`, `workflow kept`, `invalid options`, `requires config`.
+`Reason`: `up-to-date`, `not found`, `already installed`, `already added`, `not installed`, `not in manifest`, `invalid manifest`, `no longer installable`, `unsupported source`, `unsupported component`, `unsupported hooks`, `lsp`, `requires pi-subagents`, `requires pi-mcp-adapter`, `rollback partial`, `unreadable`, `unparseable`, `unreadable manifest`, `source mismatch`, `plugins remain`, `concurrently uninstalled`, `concurrently updated`, `stale clone`, `duplicate name`, `lock held`, `already autoupdate`, `already no autoupdate`, `already enabled`, `already disabled`, `permission denied`, `source missing`, `network unreachable`, `marketplace not added`, `marketplace not added to user scope`, `marketplace not added to project scope`, `orphan rewake`, `authentication required`, `dangling reference`, `malformed mcp`, `malformed skill`, `malformed command`, `installs disabled`, `marketplace in user scope`, `marketplace in project scope`, `data kept`, `no matching version`, `version conflict`, `constraint too complex`, `invalid version constraint`, `dependency marketplace not added`, `dependency cycle`, `dependency failed`, `dependency promoted`, `dependency pruned`, `dependency unsatisfied`, `dependency version unsatisfied`, `dependents unsatisfied`, `dependency current copy`, `dependency enabled`, `dependents remain`, `dependency installed`, `dependents constrain`, `cross-marketplace`, `stale workflow command`, `requires pi-dynamic-workflows`, `components now supported`, `unsupported mcp`, `marketplace in local layer only`, `marketplace in base layer only`, `plugin in local layer only`, `plugin in base layer only`, `already installed in base layer`, `already installed in local layer`, `still installed in base layer`, `still installed in local layer`, `disabled in local layer`, `enabled in local layer`, `network error`, `requires mcp`, `requires builtin mcp`, `git missing`, `hook type mismatch`, `hook matcher mismatch`, `workflow folder shared`, `workflow name taken`, `workflow kept`, `removed from marketplace`, `renamed`, `invalid options`, `requires config`.
 
 `McpServerStatus`: `connected`, `cached, connects on first use`, `needs authentication`, `pending approval`, `disabled`, `not connected`, `failed`, `status unknown`, `not loaded`, `overridden by project scope`, `overridden by mcp.json`, `project not trusted`.
 

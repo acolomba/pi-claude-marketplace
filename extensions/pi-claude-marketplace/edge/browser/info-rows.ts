@@ -1,6 +1,8 @@
 /** @fileoverview What the browser says about a plugin: its identity, its support and its needs. */
 import { isDeepStrictEqual } from "node:util";
 
+import { displayLink, displayText } from "../../shared/display-text.ts";
+
 import { caption, clean, shownVersion } from "./browser-text.ts";
 import { needsPartial } from "./install-form.ts";
 import { versionLine } from "./update-form.ts";
@@ -217,9 +219,11 @@ export function pageNote({ plugin, info }: InspectedPlugin): string {
 }
 
 /** What stays unknown before a fetch, and what an install cannot change. */
-function limitRows({ status }: PluginEntry): DocumentLine[] {
+function limitRows({ status, fetchable }: PluginEntry): DocumentLine[] {
   if (status === "remote") {
-    return ["Compatibility unknown until the source is fetched."];
+    return fetchable
+      ? ["Compatibility unknown until the source is fetched."]
+      : ["Compatibility unknown until installation."];
   }
 
   return status === "unavailable" ? ["Partial cannot override this unavailable result."] : [];
@@ -303,6 +307,19 @@ function updateRows(detail: InspectedPlugin, lacks: readonly DocumentLine[]): Do
     : [...line, ...options, "The offered version leaves out:", ...omitted];
 }
 
+function metadataRows(info: PluginInfoRow): string[] {
+  const author = displayText(info.author?.name ?? "", 100);
+  const rows = author ? ["Author: " + author] : [];
+  for (const field of ["homepage", "repository"] as const) {
+    const link = displayLink(info[field] ?? "");
+    if (link !== undefined && link.length <= 150) {
+      rows.push(caption(field) + ": " + link);
+    }
+  }
+
+  return rows;
+}
+
 /** The lines of Info, or of the offer in the install form. */
 export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): DocumentLine[] {
   const { plugin, info } = detail;
@@ -336,6 +353,7 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     version,
     [state, optionStatus(plugin)].filter(Boolean).join(" "),
     description,
+    ...metadataRows(info),
     ...supported,
     ...lacks,
     ...companions,

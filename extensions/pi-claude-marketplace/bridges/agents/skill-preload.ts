@@ -11,8 +11,8 @@
 // places it after the agent body. Claude Code puts it into the agent's first
 // message, and nothing here writes into the first message of a child.
 //
-// The text comes from the skill's plugin source, never from the staged copy:
-// an update or reinstall prepares every bridge before any commits, so the
+// A skill of the same plugin comes from its source. An update or reinstall
+// prepares every bridge before any commits, so the
 // staged copy may still hold the previous version. The body gets the skills
 // bridge's two transforms in its order: same-plugin references, then the
 // path variables, with `${CLAUDE_SKILL_DIR}` at the staged skill folder. An
@@ -37,7 +37,7 @@ export interface ReadSkillPreloadsInput {
   readonly discovered: readonly DiscoveredAgent[];
   readonly knownSkills: readonly string[];
   readonly skillSources?: readonly AgentSkillSource[] | undefined;
-  readonly pluginName: string;
+  readonly prefix: string;
   readonly pluginRoot: string;
   readonly pluginDataDir: string;
   /** SUB-02: present only for a project-scope install. */
@@ -57,7 +57,7 @@ export async function readSkillPreloads(
     input.discovered.flatMap((agent) =>
       preloadedSkillNames(
         agent.raw.skills,
-        input.pluginName,
+        input.prefix,
         input.knownSkills,
         input.referenceNames.skillsByFolderName,
       ),
@@ -86,15 +86,12 @@ function skillPreload(
   }
 
   const { frontmatter, body } = parsed;
-  if (frontmatter["disable-model-invocation"] === true) {
-    return { kind: "skip", reason: "disable-model-invocation" };
+  const skip = skippedPreload(frontmatter);
+  if (skip !== undefined) {
+    return skip;
   }
 
-  if (!isNonBlank(frontmatter.description) && !isNonBlank(frontmatter.when_to_use)) {
-    return { kind: "skip", reason: "no-description" };
-  }
-
-  const rewritten = rewriteMarkdownReferences(body.trim(), input.pluginName, input.referenceNames);
+  const rewritten = rewriteMarkdownReferences(body.trim(), input.prefix, input.referenceNames);
   const substituted = substituteClaudeVars(rewritten, {
     pluginRoot: input.pluginRoot,
     pluginData: input.pluginDataDir,
@@ -105,6 +102,21 @@ function skillPreload(
     kind: "inline",
     text: `Base directory for this skill: ${row.targetPath}\n\n${substituted}`,
   };
+}
+
+/** Gives the reason that an agent skips a skill, whether read at install or at launch. */
+export function skippedPreload(
+  frontmatter: Record<string, unknown>,
+): Extract<SkillPreload, { kind: "skip" }> | undefined {
+  if (frontmatter["disable-model-invocation"] === true) {
+    return { kind: "skip", reason: "disable-model-invocation" };
+  }
+
+  if (!isNonBlank(frontmatter.description) && !isNonBlank(frontmatter.when_to_use)) {
+    return { kind: "skip", reason: "no-description" };
+  }
+
+  return undefined;
 }
 
 function isNonBlank(value: unknown): boolean {

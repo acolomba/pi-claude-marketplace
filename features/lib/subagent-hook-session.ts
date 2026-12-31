@@ -35,9 +35,8 @@
  * is not a real pi-subagents launch: `features/lib/real-subagent-child.ts`
  * runs the installed companion.
  *
- * The first request allows two stage intervals for cold compilation. Other
- * waits use `STAGE_TIMEOUT_MS`. `close()` stops every Pi that
- * the session started and kills the process group of every hook script of
+ * After cold startup, `STAGE_TIMEOUT_MS` bounds each wait. `close()` stops
+ * every Pi the session started and kills the process group of every hook script of
  * the sandbox that still runs with its dispatch marker and the sandbox HOME,
  * so a failed assertion leaves no process behind.
  */
@@ -60,11 +59,14 @@ import type { HookLifecycleEvent } from "./hook-recorder.ts";
 import type { RpcGitEnvironment, RpcRecord, RpcRequest, RpcSandbox } from "./pi-process.ts";
 
 /**
- * The bound of every stage: a Pi's start with a warm compile cache, a
- * scripted turn, a hook's start or end, and a journal write each take a few
- * seconds at most; the margin covers a loaded CI runner.
+ * A warm Pi start, a scripted turn, a hook's start or end, and a journal
+ * write each take a few seconds. The margin covers a loaded CI runner.
  */
 export const STAGE_TIMEOUT_MS = 30_000;
+
+// The first Pi compiles the extension in a fresh TMPDIR. Give it the same
+// startup allowance as a cold profile Pi in features/support/world.ts.
+const COLD_START_TIMEOUT_MS = 90_000;
 
 // How often a wait reads the files it waits on again.
 const POLL_MS = 50;
@@ -525,13 +527,12 @@ export function createSubagentHookSession(
   // start, so that its lifecycle hook scripts run (D-BG-12).
   let hookGate: Promise<HookGate> | undefined;
 
-  // The first Pi compiles the extension into the shared jiti cache before answering.
-  let requestTimeout = 2 * STAGE_TIMEOUT_MS;
-
-  async function expectSuccess(pi: PiProcess, request: RpcRequest): Promise<void> {
-    const timeout = requestTimeout;
-    requestTimeout = STAGE_TIMEOUT_MS;
-    const { response } = await within(pi.request(request), timeout, request.type);
+  async function expectSuccess(
+    pi: PiProcess,
+    request: RpcRequest,
+    timeoutMs = STAGE_TIMEOUT_MS,
+  ): Promise<void> {
+    const { response } = await within(pi.request(request), timeoutMs, request.type);
     assert.strictEqual(response.success, true, JSON.stringify(response));
   }
 
@@ -548,6 +549,9 @@ export function createSubagentHookSession(
     });
     started.push(pi);
     options.onPiStarted?.(pi.pid);
+    // Pi answers only after startup, when it has read any child prompt section.
+    const timeoutMs = started.length === 1 ? COLD_START_TIMEOUT_MS : STAGE_TIMEOUT_MS;
+    await expectSuccess(pi, { type: "get_state" }, timeoutMs);
     return pi;
   }
 
@@ -561,8 +565,6 @@ export function createSubagentHookSession(
       await writeChildPromptSection(agentDir, prompt.mode, prompt.text);
       try {
         pi = await startPi(role);
-        // Pi answers a request only after its startup, so the section is read.
-        await expectSuccess(pi, { type: "get_state" });
       } finally {
         await restoreChildPromptSections(agentDir, sections);
       }

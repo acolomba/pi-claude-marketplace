@@ -101,6 +101,7 @@ import {
   unownedWorkflowNames,
   unstagePluginWorkflows,
 } from "../../bridges/workflows/index.ts";
+import { catalogFate } from "../../domain/catalog-renames.ts";
 import {
   refusedListedSkillPathMessages,
   shadowedFolderDiscoveryWarnings,
@@ -109,15 +110,20 @@ import {
   type AgentHookFlags,
   needsPiSubagents,
 } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
   recordedVersionSatisfies,
   truncateForRefusal,
 } from "../../domain/dependency-range.ts";
 import { sourceManifestBoundary } from "../../domain/manifest-containment.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
-import { assertRecordedMarketplaceName } from "../../domain/name.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
+import {
+  assertRecordedMarketplaceName,
+  componentPrefix,
+  foldedMcpServerKey,
+  generatedMcpServerKey,
+} from "../../domain/name.ts";
 import {
   requirePartialInstallable,
   requireInstallable,
@@ -141,6 +147,7 @@ import {
 } from "../../shared/errors-bridges.ts";
 import {
   ConcurrentInstallError,
+  CrossPluginConflictError,
   DirectoryPinUnsatisfiedError,
   errorMessage,
   errorWithManualRecovery,
@@ -177,7 +184,7 @@ import { WorkflowsUnstageFailureError } from "../marketplace/shared.ts";
 import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../workflow-claims.ts";
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
-import { discoverGeneratedNames } from "./discover-names.ts";
+import { discoverGeneratedNames, type DiscoveredGeneratedNames } from "./discover-names.ts";
 import { probeInstallClone, type InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
@@ -187,6 +194,7 @@ import {
 } from "./package-install.ts";
 import {
   assertNoCrossPluginConflicts,
+  componentNamesMove,
   logHookMatcherMismatches,
   logHookTypeMismatches,
   readDeclaredPluginVersion,
@@ -196,6 +204,7 @@ import {
   resolveTagPinnedPluginVersion,
   type LedgerDegradationSignals,
 } from "./shared.ts";
+import { prepareSnapshot } from "./source-snapshot.ts";
 
 import type { PreparedAgentsStaging } from "../../bridges/agents/index.ts";
 import type { PreparedCommandsStaging } from "../../bridges/commands/index.ts";
@@ -205,7 +214,7 @@ import type { PreparedWorkflowsStaging } from "../../bridges/workflows/index.ts"
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
-import type { MarketplaceManifest } from "../../domain/manifest.ts";
+import type { MarketplaceManifestDocument } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
 import type { OptionOwner } from "../../domain/option-values.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
@@ -216,7 +225,7 @@ import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { WorkflowHolder } from "../../shared/errors-bridges.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type {
   DiscoveryWarning,
   HygieneWarning,
@@ -245,6 +254,9 @@ export interface DirectoryPinRange {
 
 /** Inputs consumed by the guard-free install ledger. */
 export interface InstallLedgerOptions {
+  readonly replaces?: { readonly plugin: string };
+  /** Names reserved by the replacements in the current scope plan. */
+  readonly previewOwners?: Map<string, string> | undefined;
   /** Context used only by the clone probe's authentication notification seam. */
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
@@ -399,6 +411,7 @@ export interface AgentForeignFailureRow {
 
 /** Readonly facts exposed after a completed ledger run. */
 export interface InstallLedgerSummary extends AgentHookFlags, McpToolHookFlags {
+  readonly componentNames?: ComponentNames;
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -473,6 +486,7 @@ export type InstallLedgerResult =
  * orchestration callers consume that result instead.
  */
 interface InstallLedgerContext {
+  componentNames?: ComponentNames | undefined;
   readonly locations: ScopedLocations;
   readonly cwd: string;
   readonly marketplace: string;
@@ -567,8 +581,24 @@ interface InstallLedgerContext {
  * the path-source marketplace's manifest. Either way the bytes are on disk
  * before install runs.
  */
-async function loadCachedMarketplaceManifest(manifestPath: string): Promise<MarketplaceManifest> {
-  return loadMarketplaceManifest(manifestPath);
+async function loadCachedMarketplaceManifest(
+  manifestPath: string,
+): Promise<MarketplaceManifestDocument> {
+  return loadMarketplaceManifestDocument(manifestPath);
+}
+
+function notInManifestError(
+  document: MarketplaceManifestDocument,
+  plugin: string,
+  marketplace: string,
+): PluginShapeError {
+  const fate = catalogFate(document, plugin);
+  return new PluginShapeError({
+    kind: "not-in-manifest",
+    plugin,
+    marketplace,
+    ...(fate.kind === "renamed" ? { renamedTo: fate.to } : {}),
+  });
 }
 
 /**
@@ -633,6 +663,14 @@ export const DEFAULT_MARKETPLACE_ADD = Object.freeze({
 
 /** One marketplace record of a scope's state. */
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
+
+function clearPendingReplacement(marketplace: MarketplaceRecord, plugin: string): void {
+  if (marketplace.pendingReplacements) {
+    marketplace.pendingReplacements = marketplace.pendingReplacements.filter(
+      (name) => name !== plugin,
+    );
+  }
+}
 
 /** The ledger options the target-scope add reads. */
 export type TargetScopeAddOptions = Pick<
@@ -745,9 +783,9 @@ async function requireListedBeforeAdd(
   plugin: string,
   marketplace: string,
 ): Promise<void> {
-  const manifest = await loadCachedMarketplaceManifest(sourceRecord.manifestPath);
-  if (!manifest.plugins.some((entry) => entry.name === plugin)) {
-    throw new PluginShapeError({ kind: "not-in-manifest", plugin, marketplace });
+  const document = await loadCachedMarketplaceManifest(sourceRecord.manifestPath);
+  if (!document.manifest.plugins.some((entry) => entry.name === plugin)) {
+    throw notInManifestError(document, plugin, marketplace);
   }
 }
 
@@ -824,6 +862,7 @@ async function preflightInstallResolve(
       readonly entry: PluginEntry;
       readonly installable: MaterializablePlugin;
       readonly resolvedSha: string | undefined;
+      readonly snapshot: PluginInstallRecord["snapshot"];
       /** The target record's marketplace root, which bounds an in-place manifest read. */
       readonly marketplaceRoot: string;
       /** Whose saved option values the plugin gets, by the target record's source (D-PO-06). */
@@ -857,14 +896,15 @@ async function preflightInstallResolve(
 
   // PI-2 cached-manifest read -- NO network, no gitOps. PI-3: the entry must
   // exist in the manifest plugins[] array.
-  const manifest = await loadCachedMarketplaceManifest(targetMp.manifestPath);
+  const document = await loadCachedMarketplaceManifest(targetMp.manifestPath);
+  const { manifest } = document;
   // D-PL5-28: Claude Code installs nothing from a marketplace it refuses.
   assertRecordedMarketplaceName(targetMp.name, targetMp.source as ParsedSource, manifest.name);
   // The loader validated every entry against PLUGIN_ENTRY_SCHEMA as part of
   // MARKETPLACE_SCHEMA, so the chosen entry needs no second check.
   const entry = manifest.plugins.find((p) => p.name === plugin);
   if (entry === undefined) {
-    throw new PluginShapeError({ kind: "not-in-manifest", plugin, marketplace });
+    throw notInManifestError(document, plugin, marketplace);
   }
 
   // PURL-01..04 / PURL-09 / D-77-01..06: the clone-materializing
@@ -874,6 +914,7 @@ async function preflightInstallResolve(
   // The full sha is read AFTER the resolve for the version's sha tier
   // (VER-01) and the full-sha state field (D-77-02).
   let resolvedSha: string | undefined;
+  let snapshot: PluginInstallRecord["snapshot"];
 
   // PI-4: resolveStrict + gate. Per D-04 the strict resolver consumes the
   // array-shape componentPaths (D-07 / COMP-01) and either returns an
@@ -882,6 +923,17 @@ async function preflightInstallResolve(
     marketplaceRoot: targetMp.marketplaceRoot,
     marketplaceName: marketplace,
     marketplaceSource: targetMp.source,
+    resolveSnapshotPluginRoot: async (source) => {
+      const prepared = await prepareSnapshot({
+        locations,
+        marketplace: targetMp,
+        entry,
+        source,
+        installed: ownValue(targetMp.plugins, plugin),
+      });
+      snapshot = prepared.snapshot;
+      return prepared.pluginRoot;
+    },
     resolveGitPluginRoot: async (gitSource) => {
       const clone = await (opts.cloneProbe ?? probeInstallClone)({
         // RESV-03: a pinned dependency materializes the exact commit its
@@ -973,6 +1025,7 @@ async function preflightInstallResolve(
     entry,
     installable: resolved,
     resolvedSha,
+    snapshot,
     marketplaceRoot: targetMp.marketplaceRoot,
     owner: optionOwnerOf(plugin, targetMp),
   };
@@ -1051,11 +1104,7 @@ export async function previewInstall(
   }
 
   const generatedNames = await discoverGeneratedNames(opts.plugin, preflight.installable);
-  assertNoCrossPluginConflicts(
-    opts.scope,
-    generatedNames,
-    removePluginRecord(preview, opts.marketplace, opts.plugin),
-  );
+  assertNoCrossPluginConflicts(opts.scope, generatedNames, withoutPreviewOwners(preview, opts));
   await assertWorkflowFolderFree(
     {
       cwd: opts.cwd,
@@ -1071,9 +1120,81 @@ export async function previewInstall(
     locations,
     { marketplace: opts.marketplace, plugin: opts.plugin },
     generatedNames.agents,
+    opts.replaces?.plugin,
   );
   await assertWorkflowNamesFree(state, locations, opts, generatedNames.workflows);
+  if (opts.previewOwners) {
+    const input = mcpStagingInput(opts, {
+      locations,
+      stateSnapshot: state,
+      resolved: preflight.installable,
+      pluginDataDir: await locations.pluginDataDir(opts.marketplace, opts.plugin),
+    });
+    const prepared = await prepareStageMcpServers(
+      { ...input, options: ownedOptions(input.options, preflight.owner) },
+      opts.replaces?.plugin,
+    );
+    reservePreviewNames(opts.previewOwners, `${opts.plugin}@${opts.marketplace}`, {
+      ...generatedNames,
+      servers: prepared.result.stagedNames.map((name) =>
+        foldedMcpServerKey(generatedMcpServerKey(input.prefix, name)),
+      ),
+    });
+  }
+
   return preflight.resolvedSha;
+}
+
+function mcpStagingInput(
+  opts: InstallLedgerOptions,
+  installCtx: Pick<
+    InstallLedgerContext,
+    "locations" | "stateSnapshot" | "resolved" | "pluginDataDir"
+  >,
+) {
+  return {
+    locations: installCtx.locations,
+    cwd: opts.cwd,
+    marketplaceName: opts.marketplace,
+    pluginName: opts.plugin,
+    prefix: componentPrefix(opts.plugin, installCtx.resolved),
+    previousPrefix: previousPrefixOf(installCtx.stateSnapshot, opts),
+    servers: installCtx.resolved.mcpServers,
+    pluginRoot: installCtx.resolved.pluginRoot,
+    pluginData: installCtx.pluginDataDir,
+    sourcePath: `${installCtx.resolved.pluginRoot}#mcpServers`,
+    description: installCtx.resolved.description,
+    env: opts.env,
+    // D-PG10-21: a server that names an option with no value is left out.
+    options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
+  };
+}
+
+function reservePreviewNames(
+  owners: Map<string, string>,
+  plugin: string,
+  names: DiscoveredGeneratedNames & { readonly servers: readonly string[] },
+): void {
+  for (const kind of ["skills", "commands", "agents", "workflows", "servers"] as const) {
+    for (const name of names[kind]) {
+      const key = kind + ":" + name;
+      const owner = owners.get(key);
+      if (owner !== undefined && owner !== plugin) {
+        throw new CrossPluginConflictError([
+          `${kind.slice(0, -1)} "${name}" already claimed by plugin "${owner}"`,
+        ]);
+      }
+
+      owners.set(key, plugin);
+    }
+  }
+}
+
+function withoutPreviewOwners(state: ExtensionState, opts: InstallLedgerOptions): ExtensionState {
+  const remaining = removePluginRecord(state, opts.marketplace, opts.plugin);
+  return opts.replaces
+    ? removePluginRecord(remaining, opts.marketplace, opts.replaces.plugin)
+    : remaining;
 }
 
 /**
@@ -1088,7 +1209,13 @@ async function assertWorkflowNamesFree(
   workflows: readonly string[],
 ): Promise<void> {
   const previousNames = await previousWorkflowNamesOf(state, opts);
-  const [taken] = await unownedWorkflowNames(locations, workflows, previousNames ?? []);
+  const outgoing =
+    opts.replaces &&
+    (await previousWorkflowNamesOf(state, { ...opts, plugin: opts.replaces.plugin }));
+  const [taken] = await unownedWorkflowNames(locations, workflows, [
+    ...(previousNames ?? []),
+    ...(outgoing ?? []),
+  ]);
   if (taken !== undefined) {
     throw new WorkflowTargetOccupiedError(taken, await takenWorkflowHolderOf(taken, state, opts));
   }
@@ -1189,6 +1316,7 @@ function toInstallLedgerSummary(
     plugin: context.plugin,
     resolved: resolutionFor(context.resolved, active),
     version: context.version,
+    ...(context.componentNames !== undefined && { componentNames: context.componentNames }),
     pluginDataDir: context.pluginDataDir,
     frontmatterDegradations: context.frontmatterDegradations,
     stagedSkillNames: context.stagedSkillNames,
@@ -1257,6 +1385,13 @@ async function skillsUndoError(
   }
 }
 
+// An enable reads the disabled record. A fresh install can recover choices
+// stored under the entry name by a previous uninstall (D-CPL5-03).
+function previousPrefixOf(state: ExtensionState, opts: InstallLedgerOptions): string {
+  const record = ownValue(ownValue(state.marketplaces, opts.marketplace)?.plugins, opts.plugin);
+  return record === undefined ? opts.plugin : componentPrefix(opts.plugin, record);
+}
+
 /**
  * The workflow names that this plugin's previous install recorded and that are
  * still its own. A fresh install has no record, so it has none. An enable
@@ -1299,10 +1434,24 @@ function takenWorkflowHolderOf(
   return workflowHolderOf(workflow, {
     cwd: opts.cwd,
     scope: opts.scope,
-    state: removePluginRecord(state, opts.marketplace, opts.plugin),
+    state: withoutPreviewOwners(state, opts),
     relate: opts.relateWorkflowDirs,
     readClaims: opts.readWorkflowClaims,
   });
+}
+
+function installedHookFields(installCtx: InstallLedgerContext) {
+  return {
+    // D-100-01 / ENBL-10: describe the hooks the install materialized, so
+    // a later `info` need not read the config back off disk. Empty when
+    // the plugin declares no hooks config (GEN-05).
+    hookEntries: [...installCtx.hookEntries],
+    ...(installCtx.resolved.hooksValue !== undefined && {
+      commandHook: hasCommandHook(installCtx.resolved.hooksValue),
+    }),
+    ...installCtx.agentHookFlags,
+    ...installCtx.mcpToolHookFlags,
+  };
 }
 
 /**
@@ -1456,9 +1605,9 @@ async function runInstallLedgerBody(
         cwd: installCtx.cwd,
       });
       installCtx.skillsPrep = prep;
-      // Set before commit so undo can remove any dirs that were placed if
-      // commit fails mid-loop (partial rename success leaves K orphans).
-      installCtx.stagedSkillNames = prep.result.recorded.map((r) => r.generatedName);
+      // Rollback owns placed skills and stale directories. A file blocking the next target belongs to the user.
+      const placed: string[] = [];
+      installCtx.stagedSkillNames = placed;
       installCtx.stagedSkillRecords = prep.result.recorded;
       installCtx.forkCount += prep.result.forkCount ?? 0;
       // SKILL-01 / WARN-01: collect per-skill frontmatter degrade records.
@@ -1468,7 +1617,7 @@ async function runInstallLedgerBody(
 
       collectStagingWarnings(installCtx, prep.result.warnings);
 
-      const leak = await commitPreparedSkills(opts.removalOps, prep);
+      const leak = await commitPreparedSkills(opts.removalOps, prep, (name) => placed.push(name));
       if (installCtx.resolved.skillAgentHook === true && installCtx.stagedSkillNames.length > 0) {
         installCtx.agentHookFlags = { ...installCtx.agentHookFlags, skillAgentHook: true };
       }
@@ -1549,6 +1698,7 @@ async function runInstallLedgerBody(
         locations: installCtx.locations,
         marketplaceName: installCtx.marketplace,
         pluginName: installCtx.plugin,
+        prefix: componentPrefix(installCtx.plugin, installCtx.resolved),
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginDataDir: installCtx.pluginDataDir,
         agentsDirs: installCtx.agentsDirs,
@@ -1565,7 +1715,7 @@ async function runInstallLedgerBody(
           declaredMcpServers: installCtx.resolved.declaredMcpServers,
           // D-PO5-04: the servers that the mcp phase writes no entry for.
           memoryServers: memoryServerKeys({
-            pluginName: installCtx.plugin,
+            pluginName: componentPrefix(installCtx.plugin, installCtx.resolved),
             servers: Object.entries(installCtx.resolved.mcpServers),
             options: installCtx.options,
             env: opts.env,
@@ -1664,18 +1814,7 @@ async function runInstallLedgerBody(
     name: "mcp",
     do: async (installCtx) => {
       const prep = await prepareStageMcpServers({
-        locations: installCtx.locations,
-        cwd: installCtx.cwd,
-        marketplaceName: installCtx.marketplace,
-        pluginName: installCtx.plugin,
-        servers: installCtx.resolved.mcpServers,
-        pluginRoot: installCtx.resolved.pluginRoot,
-        pluginData: installCtx.pluginDataDir,
-        sourcePath: `${installCtx.resolved.pluginRoot}#mcpServers`,
-        description: installCtx.resolved.description,
-        env: opts.env,
-        // D-PG10-21 / D-PO1-05: a server that names an option with no usable value
-        // is held back. The value that the user saved counts here.
+        ...mcpStagingInput(opts, installCtx),
         options: ownedOptions(installCtx.options, owner),
       });
       installCtx.mcpReplacement = await replacePreparedMcp(prep);
@@ -1824,10 +1963,20 @@ async function runInstallLedgerBody(
         );
       }
 
+      if (existing !== undefined) {
+        installCtx.componentNames = componentNamesMove(
+          existing,
+          installCtx.plugin,
+          installCtx.resolved,
+        );
+      }
+
       const nowIso = new Date().toISOString();
+      clearPendingReplacement(mpInner, installCtx.plugin);
       setOwn(mpInner.plugins, installCtx.plugin, {
         version: installCtx.version,
         resolvedSource: installCtx.resolved.pluginRoot,
+        ...(preflight.snapshot !== undefined && { snapshot: preflight.snapshot }),
         // D-77-02 / PURL-09: persist the full 40-hex resolved commit sha for
         // git-source installs (reinstall pins its re-clone checkout to this
         // full sha; clone GC presence-checks it to derive live clone keys).
@@ -1840,12 +1989,12 @@ async function runInstallLedgerBody(
         ...(installCtx.resolvedVersion !== undefined && {
           resolvedVersion: installCtx.resolvedVersion,
         }),
-        // D-100-01 / ENBL-10: describe the hooks the install materialized, so
-        // a later `info` need not read the config back off disk. Empty when
-        // the plugin declares no hooks config (GEN-05).
-        hookEntries: [...installCtx.hookEntries],
-        ...installCtx.agentHookFlags,
-        ...installCtx.mcpToolHookFlags,
+        ...(existing?.heldSha !== undefined &&
+          existing.resolvedSha === installCtx.resolvedSha && { heldSha: existing.heldSha }),
+        ...(installCtx.resolved.manifestName !== undefined && {
+          manifestName: installCtx.resolved.manifestName,
+        }),
+        ...installedHookFields(installCtx),
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).
         ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its

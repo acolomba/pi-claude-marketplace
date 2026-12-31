@@ -98,6 +98,39 @@ describe("omissionRows", () => {
 });
 
 describe("infoRows", () => {
+  test("shows the author and web links after the description", () => {
+    // arrange
+    const info = unresolved({
+      author: { name: "Jo\u001b[2Jan" },
+      homepage: "https://example.org",
+      repository: "https://example.org/repo",
+    });
+
+    // act
+    const rows = facts(info);
+
+    // assert
+    assert.deepStrictEqual(rows, [
+      "Author: Joan",
+      "Homepage: https://example.org/",
+      "Repository: https://example.org/repo",
+    ]);
+  });
+
+  test("omits links with credentials and links longer than 150 characters", () => {
+    // arrange
+    const info = unresolved({
+      homepage: "https://name:token@example.org",
+      repository: "https://example.org/" + "x".repeat(131),
+    });
+
+    // act
+    const rows = facts(info);
+
+    // assert
+    assert.deepStrictEqual(rows, []);
+  });
+
   test("shows the installation's option warnings once in list order", () => {
     // arrange
     const entry = plugin({
@@ -210,7 +243,7 @@ describe("infoRows", () => {
   ] as const) {
     test("PBL-01: the form of a plugin that is " + status + " says what is unknown", () => {
       // arrange
-      const entry = plugin({ status, version: undefined });
+      const entry = plugin({ status, version: undefined, fetchable: true });
 
       // act
       const lines = infoRows({ plugin: entry, info: unresolved({ status }) }, "install");
@@ -237,7 +270,7 @@ describe("infoRows", () => {
       "Status: remote",
       "No description provided.",
       "Dependencies: lib@tools, lint@tools",
-      "Compatibility unknown until the source is fetched.",
+      "Compatibility unknown until installation.",
     ]);
   });
 

@@ -1,6 +1,6 @@
 Feature: Plugin apply after promotion
 
-  Apply can disable a dependency that the user installs by name in the browser.
+  Installing a dependency by name can override an explicit disable.
   A local marketplace and a second Pi session let the installation change before Retry.
 
   Background:
@@ -13,7 +13,7 @@ Feature: Plugin apply after promotion
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
     Given another process holds the state lock of the project scope
 
-  Scenario: Retry warns when Apply will disable an enabled dependency
+  Scenario: Retry warns before it turns on a dependency in Base
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Down Enter Enter Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed for lib: lock held. See Messages."
@@ -27,7 +27,7 @@ Feature: Plugin apply after promotion
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in Project scope.
+      Install will enable these plugins in Project scope.
       lib@tools (Base)
       Cancel    Install
       """
@@ -37,13 +37,13 @@ Feature: Plugin apply after promotion
     Then the installation record of the project scope gives "lib@tools" the provenance "explicit"
     Then the "claude-plugins.json" file of the project scope declares these plugins:
       | id        | enabled |
-      | lib@tools | false   |
+      | lib@tools | true    |
     When the user has run "/claude:plugin apply --scope project"
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
-      | lib@tools | 1.0.0   | false   |
+      | lib@tools | 1.0.0   | true    |
 
-  Scenario: A promotion in Base leaves a Local disable in effect
+  Scenario: A promotion in Base turns the dependency on in both layers
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Down Enter Enter Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed for lib: lock held. See Messages."
@@ -58,7 +58,7 @@ Feature: Plugin apply after promotion
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in Project scope.
+      Install will enable these plugins in Project scope.
       lib@tools (Local)
       Cancel    Install
       """
@@ -69,11 +69,11 @@ Feature: Plugin apply after promotion
       | lib@tools | true    |
     Then the "claude-plugins.local.json" file of the project scope declares these plugins:
       | id        | enabled |
-      | lib@tools | false   |
+      | lib@tools | true    |
     When the user has run "/claude:plugin apply --scope project"
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
-      | lib@tools | 1.0.0   | false   |
+      | lib@tools | 1.0.0   | true    |
 
   Scenario: A promotion in Local enables the dependency without a warning
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal

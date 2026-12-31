@@ -112,17 +112,20 @@
     {
       "id": "manifest.plugin.author",
       "capability": "Says who made the plugin, with a name and, if the author wants, an email address and a link.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ]
     },
     {
       "id": "manifest.plugin.binaries",
       "capability": "Lists programs by name and checksum, which Claude Code downloads into the plugin's `bin/` folder at the install.",
-      "state": "open",
-      "requirement": "PMNF-06",
-      "note": "Today a plugin of one of Anthropic's marketplaces that has the field is partial, and in any other marketplace the field is ignored.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The files need an account that the user signs in to with Claude Code, and no document names a way for another program to fetch them.",
+      "note": "A plugin of one of Anthropic's marketplaces that has the field is partial, so the user learns before the install that the files are missing. In any other marketplace the field is ignored, as in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "binary:'binaries' must be an object mapping basenames to { sha256 }"
     },
@@ -204,27 +207,27 @@
     {
       "id": "manifest.plugin.description",
       "capability": "Says in one or two sentences what a plugin provides, for the lists and the details that a user sees.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/mcp-server/builtin-values.feature :: A server's description is the plugin's description (BLT-02, ANAME-06)"
+        "features/mcp-server/builtin-values.feature :: A server's description is the plugin's description (BLT-02, ANAME-06)",
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
       ],
-      "limits": [
-        {
-          "text": "`list` and `info` show only the description of the marketplace entry, so a description that stands only in `plugin.json` is not shown there.",
-          "requirement": "PMNF-01"
-        }
-      ],
-      "note": "The scenario runs with Pi's built-in MCP only: there the description tells the model what the servers of the plugin are for.",
+      "note": "The scenario for MCP servers runs with Pi's built-in MCP only. There the description also tells the model what the servers of the plugin are for.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
     {
       "id": "manifest.plugin.displayName",
       "capability": "Gives the plugin a name for people, which the lists and dialogs show in place of `name`.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#displayname"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#displayname",
+      "scenarios": [
+        "features/plugin/browse.feature :: The browser shows the display name and plugin metadata",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
+      ],
+      "note": "The rows of `list`, `search`, and `info` keep the plugin's `name`, because the user types it. The display name stands below it there."
     },
     {
       "id": "manifest.plugin.documentationUrl",
@@ -238,9 +241,9 @@
     {
       "id": "manifest.plugin.engines",
       "capability": "Says which versions of Claude Code a plugin works with; on any other version it is not installed, updated, or loaded.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so a plugin installs whatever range it names.",
+      "state": "declined",
+      "decision": "D-CPL5-06",
+      "note": "Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
@@ -281,10 +284,13 @@
     {
       "id": "manifest.plugin.homepage",
       "capability": "Links to the plugin's web page from its details.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "Only an `http` or `https` address with no user name and no password is shown."
     },
     {
       "id": "manifest.plugin.hooks",
@@ -340,18 +346,23 @@
     {
       "id": "manifest.plugin.keywords",
       "capability": "Lists words that help people find the plugin.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows them. `search` does not look at them, as in Claude Code 2.1.358."
     },
     {
       "id": "manifest.plugin.license",
       "capability": "Says under which license the plugin may be used, such as `MIT`.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ]
     },
     {
       "id": "manifest.plugin.lspServers",
@@ -392,11 +403,15 @@
     {
       "id": "manifest.plugin.name",
       "capability": "Gives the plugin its name, which stands in front of the names of all its components, as in `/<name>:<command>`.",
-      "state": "open",
-      "requirement": "PMNF-02",
-      "note": "Here the name of the marketplace entry stands in front. The two differ only when the author wrote two names.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#name"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#name",
+      "scenarios": [
+        "features/plugin/install.feature :: The components of a plugin carry the name of its plugin.json",
+        "features/workflow/listing.feature :: A workflow command carries the name of the plugin.json",
+        "features/agent/listing.feature :: An agent is listed under the name of its plugin's plugin.json",
+        "features/mcp-server/listing.feature :: A tool of a plugin server carries the name of the plugin.json"
+      ]
     },
     {
       "id": "manifest.plugin.network",
@@ -410,9 +425,22 @@
     {
       "id": "manifest.plugin.optionalDependencies",
       "capability": "Lists plugins that are installed with this one, and that the user can turn off or remove alone.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so the listed plugins are not installed.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/optional-dependencies.feature :: Installing a plugin installs its optional dependencies after it",
+        "features/plugin/optional-dependencies.feature :: A disabled optional dependency does not turn its plugin off",
+        "features/plugin/optional-dependencies.feature :: Updating a plugin installs an optional dependency that its new version lists",
+        "features/plugin/optional-dependencies.feature :: Enabling a plugin installs an optional dependency that is missing",
+        "features/plugin/optional-dependencies.feature :: Updating a plugin leaves out an optional dependency the user removed",
+        "features/plugin/optional-dependencies.feature :: Installing a removed optional dependency by name brings it back enabled",
+        "features/plugin/optional-dependencies.feature :: Reset leaves a removed optional dependency uninstalled and restores a disabled one"
+      ],
+      "limits": [
+        {
+          "text": "A plugin that you uninstalled before any installed plugin listed it as optional is not remembered, so a later install, update, or enable can bring it.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/changelog#2-1-331"
     },
@@ -436,17 +464,20 @@
     {
       "id": "manifest.plugin.repository",
       "capability": "Links to the source code of the plugin from its details.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "Only an `http` or `https` address with no user name and no password is shown."
     },
     {
       "id": "manifest.plugin.settings",
       "capability": "Gives default settings with a plugin, in the field or in a `settings.json` at its root; a key that Claude Code does not honor there is ignored.",
       "state": "open",
-      "requirement": "PMNF-05",
-      "note": "Today any such file makes the plugin partial, also when no key of it would have an effect.",
+      "requirement": "PAGT-07",
+      "note": "A `settings.json` with no honored key has no effect and needs no `--partial`.",
       "claudeCode": "2.1.358",
       "source": "binary:Loaded settings from manifest for plugin"
     },
@@ -514,6 +545,7 @@
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
         "features/plugin/install-options.feature :: Typed install opens Configure for a missing required value",
         "features/plugin/install-options.feature :: Typed optional install finishes before on-demand Configure",
         "features/plugin/enable.feature :: Typed Enable asks for every unset option"
@@ -530,14 +562,12 @@
         "features/plugin/info.feature :: Info on a path-source plugin shows the version its plugin.json declares over its entry's",
         "features/plugin/list.feature :: The list shows the version a path-source plugin's plugin.json declares over its entry's",
         "features/plugin/update.feature :: Updating a plugin reports the move from the installed version to the offered one",
-        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version updates it",
+        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version keeps the installed commit",
+        "features/plugin/git-source-update.feature :: A git-source plugin with no declared version moves with each commit",
+        "features/plugin/git-source-update.feature :: A lower declared version moves",
         "features/plugin/update.feature :: Updating a plugin whose files changed under the same version skips it and keeps the installed files"
       ],
       "limits": [
-        {
-          "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PMNF-07"
-        },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
           "requirement": "PLDG-07"

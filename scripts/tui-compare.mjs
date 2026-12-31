@@ -436,6 +436,34 @@ function nameFetch(frame, context, changes) {
   }
 }
 
+function searchDisplayName(frame, { id }, changes) {
+  if (id !== "S1") {
+    return;
+  }
+
+  for (const [line, row] of frame.rows.entries()) {
+    const before = rowText(row);
+    const start = before.indexOf("○ lint ");
+    if (start < 0 || !before.endsWith("  @tools  [project]")) {
+      continue;
+    }
+
+    const first = start + 2;
+    const style = row.cells[first].slice(1);
+    const label = [..."Code Review"].map((glyph) => [glyph, ...structuredClone(style)]);
+    row.cells.splice(first, 4, ...label);
+    row.cells.length = frame.columns;
+    changes.push({
+      decision: "D-CPL5-05",
+      control: "Search result display name",
+      row: line + 1,
+      before,
+      after: rowText(row),
+      until: "display names in the reference",
+    });
+  }
+}
+
 function staged(expected, context) {
   const frame = structuredClone(expected);
   const changes = [];
@@ -447,6 +475,7 @@ function staged(expected, context) {
   ) {
     nameFetch(frame, context, changes);
     alphabeticalSummary(frame, context, changes);
+    searchDisplayName(frame, context, changes);
     nameCompanion(frame, context, changes);
   }
 

@@ -42,6 +42,7 @@ import { notifyWriteRefusal } from "../reconcile/config-setting.ts";
 import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 
 import { CONFIGURE_CONTEXT, configureFailedRow } from "./configure.messaging.ts";
+import { hasEditableOptions } from "./option-edit.ts";
 import {
   installedPlugins,
   optionExpectation,
@@ -86,6 +87,7 @@ export interface OptionEntry extends PluginOptionList {
   readonly open: (
     scope: Scope,
     ownsOptions?: (plugin: string, key: string) => boolean,
+    origin?: "manual" | "install" | "enable",
   ) => Promise<OptionSelection | undefined>;
 }
 
@@ -102,7 +104,7 @@ export type OptionField = PluginOptionState & {
 
 /** The editor's private read of one installation. */
 export interface OptionSelection {
-  readonly expected: string;
+  readonly expectedFingerprint: string;
   readonly fields: readonly OptionField[];
   readonly unread: readonly OptionStoreFile[];
   readonly preview: ReturnType<typeof optionPreview>;
@@ -293,6 +295,7 @@ async function readSelection(
   target: Target,
   ownerKey: string,
   scope: Scope,
+  origin: "manual" | "install" | "enable",
 ): Promise<OptionSelection | undefined> {
   const groups = await collect({ ...request, target });
   if (groups === undefined) {
@@ -311,24 +314,43 @@ async function readSelection(
   const store = await readSavedOptions(locationsFor("user", request.cwd));
   const saved = store.of(selected.owner);
   const { values } = resolveOptions(selected.schema, saved);
-  const fields = protectedStates(selected, matching, saved).map((state): OptionField => {
-    // optionStatesOf returns exactly the keys in this schema.
-    const option = selected.schema[state.key];
-    assert.ok(option);
-    const current = values.get(state.key);
-    return {
-      ...state,
-      type: option.type,
-      description: option.description,
-      multiple: option.multiple === true,
-      hasDefault: option.default !== undefined,
-      ...(!state.sensitive && option.options !== undefined ? { choices: option.options } : {}),
-      ...(!state.sensitive && option.default !== undefined
-        ? { defaultText: String(option.default) }
-        : {}),
-      ...(!state.sensitive && state.state === "set" && current !== undefined ? { current } : {}),
-    };
-  });
+  const fixed = Object.fromEntries(
+    Object.entries(selected.schema).filter(
+      ([, option]) => option.options?.length === 1 && option.default === option.options[0],
+    ),
+  );
+  let showFixed = origin !== "manual" || Object.keys(fixed).length === 0;
+  if (!showFixed) {
+    const records = await installedPlugins({ cwd: request.cwd, plugin: target.plugin }, [scope]);
+    const record = records.find((item) => item.owner.key === ownerKey)?.record;
+    showFixed =
+      record !== undefined &&
+      (await hasEditableOptions(request.cwd, scope, target.plugin, {
+        ...record,
+        userConfig: fixed,
+      }));
+  }
+
+  const fields = protectedStates(selected, matching, saved)
+    .filter(({ key }) => showFixed || !Object.hasOwn(fixed, key))
+    .map((state): OptionField => {
+      // optionStatesOf returns exactly the keys in this schema.
+      const option = selected.schema[state.key];
+      assert.ok(option);
+      const current = values.get(state.key);
+      return {
+        ...state,
+        type: option.type,
+        description: option.description,
+        multiple: option.multiple === true,
+        hasDefault: option.default !== undefined,
+        ...(!state.sensitive && option.options !== undefined ? { choices: option.options } : {}),
+        ...(!state.sensitive && option.default !== undefined
+          ? { defaultText: String(option.default) }
+          : {}),
+        ...(!state.sensitive && state.state === "set" && current !== undefined ? { current } : {}),
+      };
+    });
   const installed: DeclaringPlugin[] = matching.flatMap(({ schema, scopes }) =>
     scopes.map((name) => ({ scope: name, options: schema })),
   );
@@ -336,7 +358,7 @@ async function readSelection(
     fields,
     unread: unreadFilesOf(saved),
     preview: optionPreview(installed, saved),
-    expected: optionExpectation(selected.owner, scope, installed, saved.secrets),
+    expectedFingerprint: optionExpectation(selected.owner, scope, installed, saved.secrets),
   };
 }
 
@@ -351,14 +373,14 @@ function entryFor(
     marketplace,
     scopes,
     options,
-    open(scope, ownsOptions) {
+    open(scope, ownsOptions, origin = "manual") {
       if (ownsOptions && !ownsOptions(plugin, key)) {
         const cause = new Error("The installation or its options changed. Open Configure again.");
         notifyRefusal(request, { plugin, marketplace }, scope, "source mismatch", cause);
         return Promise.resolve(undefined);
       }
 
-      return readSelection(request, { plugin, marketplace }, key, scope);
+      return readSelection(request, { plugin, marketplace }, key, scope, origin);
     },
   };
 }

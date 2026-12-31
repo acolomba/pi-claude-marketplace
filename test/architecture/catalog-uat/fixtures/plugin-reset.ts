@@ -140,6 +140,22 @@ export const PLUGIN_RESET_FIXTURES: FixtureMap = {
         pluginInstalled("project", "fixtures", "demo", "1.0.0"),
       ]),
     },
+    "plugin-renamed": {
+      pi: piWithBothLoaded(),
+      ...resetSeam([
+        marketplaceAdded("project", "mp"),
+        {
+          kind: "plugin-uninstalled",
+          scope: "project",
+          marketplace: "mp",
+          plugin: "deploy-kit",
+          version: "1.0.0",
+          reasons: ["renamed"],
+          cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+        },
+        pluginInstalled("project", "mp", "deploy-tools", "1.1.0"),
+      ]),
+    },
     "refused-unreadable-state": {
       pi: piWithBothLoaded(),
       expectedSeverity: "error",

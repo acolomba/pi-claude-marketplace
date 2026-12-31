@@ -99,20 +99,17 @@
       "scenarios": [
         "features/plugin/list.feature :: The ls alias lists an installed plugin",
         "features/marketplace/remove.feature :: The rm alias removes a marketplace without a reload",
-        "features/marketplace/market-alias.feature :: The market alias adds a marketplace to the chosen scope"
+        "features/marketplace/market-alias.feature :: The market alias adds a marketplace to the chosen scope",
+        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
       "limits": [
         {
           "text": "These short names are missing: `i` for `install`, `rm` and `remove` for `uninstall`, `autoremove` for `prune`, and `/plugins` and `/marketplace` for `/plugin`.",
           "requirement": "PLDG-07"
-        },
-        {
-          "text": "Use configure in full. The short name config is missing.",
-          "requirement": "POPT-01"
         }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      ]
     },
     {
       "id": "cli.command.workflows",
@@ -155,6 +152,8 @@
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
       "scenarios": [
         "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/option-form.feature :: Enter reveals the next option below a wrapped field",
         "features/plugin/configure.feature :: Choose the disabled plugin under the intended marketplace",
         "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
@@ -165,18 +164,29 @@
     {
       "id": "cli.plugin.configure.json",
       "capability": "Prints the options of a plugin, or the result of saving them, as one JSON object, so that a script can read it.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
+      "note": "Use Pi in JSON mode. The extension puts one result in a claude-plugin entry. The slash command takes no --json flag.",
+      "scenarios": [
+        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
+        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret"
+      ]
     },
     {
       "id": "cli.plugin.configure.values-stdin",
       "capability": "Reads option values as a JSON object from the standard input and saves them, so that a script can set the options of a plugin.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "A slash command has no input stream of its own. Use configure with KEY=VALUE pairs. Never pipe secrets into a Pi prompt.",
+          "read": "In a trial, dist/cli/initial-message.js put piped JSON before the slash command. The command never starts. In RPC mode, dist/modes/rpc/rpc-mode.js reads the stream as protocol messages."
+        }
+      ]
     },
     {
       "id": "cli.plugin.details",
@@ -356,10 +366,17 @@
     {
       "id": "cli.plugin.install.accept-command",
       "capability": "Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can install the plugin with no question.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command.",
+          "read": "The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests."
+        }
+      ]
     },
     {
       "id": "cli.plugin.install.config",
@@ -403,11 +420,11 @@
     {
       "id": "cli.plugin.install.yes",
       "capability": "Accepts the install command that a marketplace declares, with no question before it runs.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "An install here asks nothing. The option gets a meaning when an install asks the user something, for example before it runs a command for PSRK-03.",
+      "state": "declined",
+      "decision": "D-CPL17-03",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install",
+      "note": "A blanket yes cannot approve an exact marketplace command."
     },
     {
       "id": "cli.plugin.list",
@@ -799,10 +816,17 @@
     {
       "id": "cli.plugin.update.accept-command",
       "capability": "Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command.",
+          "read": "The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests."
+        }
+      ]
     },
     {
       "id": "cli.plugin.update.json",
@@ -827,11 +851,11 @@
     {
       "id": "cli.plugin.update.yes",
       "capability": "Accepts an install command that changed since the plugin was installed, with no question before it runs.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "An update here asks nothing. The option gets a meaning when an update asks the user something, for example before it runs a command for PSRK-03.",
+      "state": "declined",
+      "decision": "D-CPL17-03",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update",
+      "note": "A blanket yes cannot approve an exact marketplace command."
     },
     {
       "id": "cli.plugin.validate",

@@ -1,4 +1,1 @@
-{
-  "name": "empty-marketplace",
-  "plugins": []
-}
+{ "owner": { "name": "fixtures" }, "name": "empty-marketplace", "plugins": [] }

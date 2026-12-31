@@ -24,6 +24,7 @@
 // paths. NFR-5: the walk uses no network.
 
 import { readServerDescription } from "../../bridges/mcp/index.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
@@ -46,6 +47,7 @@ export interface RecordServers {
   readonly scope: Scope;
   readonly marketplace: string;
   readonly plugin: string;
+  readonly prefix: string;
   /** The declared servers in the record's order, at least one. */
   readonly servers: readonly RecordedMcpServer[];
   readonly pluginRoot: string;
@@ -163,6 +165,7 @@ async function recordServers(
     scope: locations.scope,
     marketplace: marketplaceName,
     plugin: pluginName,
+    prefix: componentPrefix(pluginName, record),
     servers: recorded.servers,
     pluginRoot: record.resolvedSource,
     pluginData,

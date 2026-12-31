@@ -76,6 +76,7 @@ import { LIST_CONTEXT as PLUGIN_LIST_CONTEXT } from "../../orchestrators/plugin/
 import { scopeRootsProbe } from "../../orchestrators/scope-roots.ts";
 import { otherGenerationScopes } from "../../orchestrators/state-generation.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { displayText } from "../../shared/display-text.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import {
   scopeRootsSharedText,
@@ -612,7 +613,7 @@ function renderPluginPayload(
       const row: PluginRow = {
         name: p.name,
         status,
-        ...(version !== undefined && { version }),
+        ...(version !== undefined && { version: displayText(version) }),
         ...(reasons !== undefined && { reasons }),
       };
       lines.push(renderPluginRow(row));

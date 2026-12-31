@@ -32,6 +32,7 @@ const PASS_THROUGH_FLAGS = passThroughFlagNames("update");
 
 /** PBL-07: what the browser adds to the typed command. */
 export interface BrowserUpdate {
+  readonly confirm?: (title: string, message: string) => Promise<boolean>;
   readonly shownOffer?: ShownOffer;
   /** Follows an update of several plugins. */
   readonly onProgress?: (event: UpdateProgress) => void;
@@ -41,7 +42,10 @@ export type UpdateHandler = (
   ...params: [...Parameters<SubcommandHandler>, BrowserUpdate?]
 ) => Promise<void>;
 
-export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): UpdateHandler {
+export function makeUpdateHandler(
+  updatePlugins: UpdatePluginsFn,
+  confirm?: (title: string, message: string) => Promise<boolean>,
+): UpdateHandler {
   return async (args, ctx, run, _view, browser): Promise<void> => {
     // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
     // pass-through flags are consumed below; pass through verbatim.
@@ -67,11 +71,20 @@ export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): UpdateHandler
       return;
     }
 
+    const confirmSource = browser?.confirm ?? confirm;
     await updatePlugins({
       ctx,
       run,
       cwd: ctx.cwd,
       target,
+      ...(target.kind === "plugin" &&
+        confirmSource !== undefined && {
+          confirmSource: {
+            plugin: target.plugin,
+            marketplace: target.marketplace,
+            confirm: confirmSource,
+          },
+        }),
       ...(flagged.scope !== undefined && { scope: flagged.scope }),
       // FORCE-02 (D-65-05): thread `--partial` so a partially-available candidate
       // degrades instead of blocking.

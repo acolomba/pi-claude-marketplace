@@ -1,6 +1,7 @@
 import type { LedgerDegradationSignals } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/shared.ts";
 import type {
   InstallPluginOutcome,
+  OptionalDependencyRow,
   PluginConvergeFn,
   PluginConvergeTarget,
   PluginUpdateBase,
@@ -59,6 +60,7 @@ const REINSTALL_REINSTALLED_FULL = {
   name: "alpha",
   notes: ["warning: skill alpha could not be read", "warning: command beta could not be read"],
   partition: "reinstalled",
+  componentNames: { from: "alpha", to: "tools" },
   resourcesChanged: true,
   scope: "user",
   stagedAgentNames: ["alpha-agent"],
@@ -74,6 +76,7 @@ const REINSTALL_SKIPPED = {
   partition: "skipped",
   scope: "project",
 } satisfies ReinstallSkippedOutcome;
+void ({ ...REINSTALL_SKIPPED, catalogNote: "Removed" } satisfies ReinstallSkippedOutcome);
 
 const REINSTALL_FAILED_CLEAN = {
   marketplace: "official",
@@ -174,6 +177,7 @@ const PLUGIN_UPDATE_UPDATED_CLEAN = {
 } satisfies PluginUpdateUpdatedOutcome;
 
 const PLUGIN_UPDATE_UPDATED_FULL = {
+  leftOut: "left out: helper@mp",
   constraint: {
     disclosure: "already the highest version ^1.0.0 admits",
     fellBackToCurrentCopy: true,
@@ -220,6 +224,10 @@ const PLUGIN_UPDATE_SKIPPED_CLEAN = {
   partition: "skipped",
   reasons: [],
 } satisfies PluginUpdateSkippedOutcome;
+void ({
+  ...PLUGIN_UPDATE_SKIPPED_CLEAN,
+  catalogNote: "Removed",
+} satisfies PluginUpdateSkippedOutcome);
 
 const PLUGIN_UPDATE_SKIPPED_FULL = {
   declaresAgents: true,
@@ -372,6 +380,8 @@ const INSTALL_INSTALLED_CLEAN = {
 } satisfies InstallPluginOutcome;
 
 const INSTALL_INSTALLED_FULL = {
+  leftOut: "left out: kit@mp",
+  leftOutKeys: ["kit@mp"],
   declaresAgents: true,
   declaresMcp: { kind: "mcp", runEvery: "adapter" },
   declaresWorkflows: false,
@@ -380,6 +390,7 @@ const INSTALL_INSTALLED_FULL = {
   orphanRewake: true,
   postCommitWarnings: ["alpha was installed with a degraded skill"],
   promoted: true,
+  componentNames: { from: "alpha", to: "tools" },
   resourcesChanged: true,
   status: "installed",
   unsupported: ["hooks", "lsp"],
@@ -526,6 +537,7 @@ void ({
   fromVersion: "1.0.0",
   toVersion: "1.0.0",
   toCommit: "b".repeat(40),
+  componentNames: { from: "old", to: "new" },
 } satisfies RevisionMove);
 // UPR-03: a failure after the candidate names the move it attempted.
 void ({
@@ -895,3 +907,12 @@ function proveReadonlyContracts(
 }
 
 void proveReadonlyContracts;
+
+void ([
+  "installed",
+  "partially-installed",
+  "skipped",
+  "failed",
+] satisfies OptionalDependencyRow["status"][]);
+// @ts-expect-error optional installs cannot move a recorded plugin
+void ("updated" satisfies OptionalDependencyRow["status"]);

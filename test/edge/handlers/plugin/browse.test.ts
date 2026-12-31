@@ -102,6 +102,7 @@ async function seedMarketplace(
   const locations = locationsFor("project", cwd);
   const manifest = {
     name: marketplaceName,
+    owner: { name: "fixtures" },
     plugins: Object.entries(plugins).map(([name, plugin]) => ({
       name,
       source: `./plugins/${name}`,
@@ -392,6 +393,7 @@ async function writeCatalog(cwd: string, text: string): Promise<void> {
 function twoEntryCatalog(name: string): string {
   return JSON.stringify({
     name,
+    owner: { name: "fixtures" },
     plugins: [
       { name: "alpha", source: "./plugins/alpha", version: "1.0.0" },
       { name: "beta", source: "./plugins/beta", version: "1.0.0" },
@@ -608,12 +610,19 @@ async function mount(
   cache?: CompletionCache,
   session = createBrowserSession(),
   given = (ctx: ExtensionCommandContext) => ctx,
+  consent?: { readonly states: boolean[]; readonly answer: boolean | Promise<boolean> },
 ) {
   const opened = deferred<Factory>();
   const closed = deferred<null>();
   const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
-  when(() => ctx.ui).thenReturn(ui);
+  when(() => ctx.ui)
+    .thenReturn(ui)
+    .atLeast(1);
+  if (consent) {
+    when(() => ui.confirm("Run?", "A command")).thenReturn(Promise.resolve(consent.answer));
+  }
+
   when(() => ctx.cwd)
     .thenReturn(cwd)
     .atLeast(1);
@@ -626,7 +635,17 @@ async function mount(
         opened.resolve(factory);
         return true;
       }),
-      { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
+      {
+        overlay: true,
+        overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
+        onHandle: It.matches((register: (handle: { setHidden(hidden: boolean): void }) => void) => {
+          if (consent) {
+            register({ setHidden: (hidden) => consent.states.push(hidden) });
+          }
+
+          return true;
+        }),
+      },
     ),
   ).thenReturn(closed.promise);
   const handlers = { ...createMockActionHandlers().handlers, ...actions };
@@ -740,6 +759,7 @@ test("TUI mode lists plugin rows as the run's MCP implementation sees them (MREC
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "official",
+      owner: { name: "fixtures" },
       plugins: [{ name: "events-plugin", source: "./plugins/events-plugin", version: "1.0.0" }],
     }),
     "utf8",
@@ -771,6 +791,7 @@ test("D-PS-11: finds a plugin by its display name and tells like names apart by 
       path.join(root, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: marketplace,
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", displayName, source: "./plugins/alpha", version: "1.0.0" }],
       }),
       "utf8",
@@ -788,13 +809,13 @@ test("D-PS-11: finds a plugin by its display name and tells like names apart by 
     browseControls,
     "⌕ Search plugins…",
     "❯ [ ] ○ alpha (available)  @extras  [project]",
-    "[ ] ○ alpha (available)  @official  [project]",
+    "[ ] ○ Code Review (available)  @official  [project]",
     "1\u20132 of 2",
   ]);
   assert.deepStrictEqual(found, [
     browseControls,
     "❯ ⌕ review",
-    "[ ] ○ alpha (available)  @official  [project]",
+    "[ ] ○ Code Review (available)  @official  [project]",
     "1\u20131 of 1",
   ]);
   await browser.close();
@@ -1125,6 +1146,7 @@ test("A disabled plugin still keeps an undeclared marketplace in its own scope",
     manifest,
     JSON.stringify({
       name: "spare",
+      owner: { name: "fixtures" },
       plugins: [{ name: "top", source: "./plugins/top", dependencies: ["alpha@official"] }],
     }),
   );
@@ -1166,6 +1188,7 @@ async function seedOffer(t: TestContext, name = "alpha") {
     cwd,
     JSON.stringify({
       name: "official",
+      owner: { name: "fixtures" },
       plugins: [{ name, source: "./plugins/" + name, version: "1.0.0" }],
     }),
   );
@@ -1840,7 +1863,22 @@ test("PBL-01: dispatches the options of the form in the order of the typed comma
   await browser.close();
 });
 
-for (const name of ["alpha --local", "alpha@beta", "-alpha", "alpha'quoted"]) {
+test("a plugin name with a space never reaches the command picker", async (t) => {
+  // arrange
+  const browser = await mount(await seedOffer(t, "alpha --local"));
+
+  // act
+  const rows = browser.screen();
+
+  // assert
+  assert.deepStrictEqual(rows, [
+    "Bootstrap ^B",
+    "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
+  ]);
+  await browser.close();
+});
+
+for (const name of ["alpha@beta", "-alpha", "alpha'quoted"]) {
   test("rejects an ambiguous plugin reference " + name, async (t) => {
     // arrange
     const browser = await mount(await seedOffer(t, name));
@@ -4684,7 +4722,10 @@ test("PBL-06: Info names the plugins of the scope that need the plugin", async (
   await seedMarketplace(cwd, "official", { alpha, beta: alpha });
   const entry = (name: string) => ({ name, source: `./plugins/${name}`, version: "1.0.0" });
   const plugins = [entry("alpha"), { ...entry("beta"), dependencies: ["alpha"] }];
-  await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+  await writeCatalog(
+    cwd,
+    JSON.stringify({ name: "official", owner: { name: "fixtures" }, plugins }),
+  );
   const browser = await mount(cwd, { pluginInfo: inspect });
   browser.press(right);
   await browser.choose();
@@ -5693,7 +5734,10 @@ const gitSource = { source: "url", url: "https://alice:demo@example.test/alpha.g
 async function seedGitOffer(t: TestContext, source: object = gitSource) {
   const cwd = await seedOffer(t);
   const plugins = [{ name: "alpha", source }];
-  await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+  await writeCatalog(
+    cwd,
+    JSON.stringify({ name: "official", owner: { name: "fixtures" }, plugins }),
+  );
   return cwd;
 }
 
@@ -5879,7 +5923,7 @@ for (const { title, source, offered } of [
   },
   { title: "a folder of the marketplace", source: "./plugins/alpha", offered: false },
   {
-    title: "a kind that is not supported",
+    title: "an npm package",
     source: { source: "npm", package: "a" },
     offered: false,
   },
@@ -5888,7 +5932,10 @@ for (const { title, source, offered } of [
     // arrange
     const cwd = await seedOffer(t);
     const plugins = [{ name: "alpha", source, version: "1.0.0" }];
-    await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+    await writeCatalog(
+      cwd,
+      JSON.stringify({ name: "official", owner: { name: "fixtures" }, plugins }),
+    );
     const browser = await mount(cwd, { pluginInfo: inspect });
 
     // act
@@ -5909,7 +5956,10 @@ test("PBC-05: an installed plugin whose commit is pinned offers no Fetch", async
   const { cwd } = await createHermeticScope(t, "pinned");
   await seedMarketplace(cwd, "official", oneInstalledPlugin());
   const plugins = [{ name: "alpha", source: { ...gitSource, sha: "a".repeat(40) } }];
-  await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+  await writeCatalog(
+    cwd,
+    JSON.stringify({ name: "official", owner: { name: "fixtures" }, plugins }),
+  );
   const browser = await mount(cwd, { pluginInfo: inspect });
   browser.press(right);
 
@@ -6362,7 +6412,10 @@ async function seedInstalledAndGit(t: TestContext) {
   await seedMarketplace(cwd, "extras");
   const catalog = path.join(cwd, "marketplaces", "extras", ".claude-plugin", "marketplace.json");
   const plugins = [{ name: "alpha", source: gitSource }];
-  await writeFile(catalog, JSON.stringify({ name: "extras", plugins }));
+  await writeFile(
+    catalog,
+    JSON.stringify({ name: "extras", owner: { name: "fixtures" }, plugins }),
+  );
   return cwd;
 }
 
@@ -6450,7 +6503,7 @@ for (const name of ["two words", "at@sign", "o'quote"]) {
     await seedMarketplace(cwd, name);
     const catalog = path.join(cwd, "marketplaces", name, ".claude-plugin", "marketplace.json");
     const plugins = [{ name: "alpha", source: gitSource }];
-    await writeFile(catalog, JSON.stringify({ name, plugins }));
+    await writeFile(catalog, JSON.stringify({ name, owner: { name: "fixtures" }, plugins }));
 
     // act
     const { result } = await fetchMarket(cwd, () => assert.fail("no command runs"));
@@ -7076,7 +7129,101 @@ for (const { enabled, local, layer, warning } of [
   });
 }
 
-test("Install asks before Apply disables a plugin in the selected scope", async (t) => {
+test("A source prompt hides the browser overlay until the user answers", async (t) => {
+  const states: boolean[] = [];
+  const answers: boolean[] = [];
+  const answered = deferred<undefined>();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      pluginInfo: inspect,
+      install: async (_args, _ctx, _run, _view, source) => {
+        assert.ok(source);
+        answers.push(await source.confirm("Run?", "A command"));
+        answered.resolve(undefined);
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { states, answer: false },
+  );
+
+  await browser.choose();
+  await browser.choose();
+  browser.press(enter);
+  await answered.promise;
+  assert.deepStrictEqual(states, [true, false]);
+  assert.deepStrictEqual(answers, [false]);
+  await browser.close();
+});
+
+test("A source prompt does not restore an overlay that closed while it was open", async (t) => {
+  const states: boolean[] = [];
+  const requested = deferred<undefined>();
+  const answer = deferred<boolean>();
+  const browser = await mount(
+    await seedOffer(t),
+    {
+      pluginInfo: inspect,
+      install: async (_args, _ctx, _run, _view, source) => {
+        assert.ok(source);
+        const pending = source.confirm("Run?", "A command");
+        requested.resolve(undefined);
+        await pending;
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { states, answer: answer.promise },
+  );
+
+  await browser.choose();
+  await browser.choose();
+  browser.press(enter);
+  await requested.promise;
+  const closing = browser.dismiss();
+  await Promise.resolve();
+  answer.resolve(false);
+  await closing;
+  assert.deepStrictEqual(states, [true]);
+});
+
+test("An update prompts while the browser overlay is hidden", async (t) => {
+  const { cwd } = await createHermeticScope(t, "update-source-prompt");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const states: boolean[] = [];
+  const answered = deferred<undefined>();
+  const browser = await mount(
+    cwd,
+    {
+      pluginInfo: inspect,
+      update: async (_args, _ctx, _run, _view, source) => {
+        assert.ok(source?.confirm);
+        assert.equal(await source.confirm("Run?", "A command"), true);
+        answered.resolve(undefined);
+      },
+    },
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    { states, answer: true },
+  );
+  browser.press(right);
+  await browser.choose();
+  browser.press(down);
+  await browser.choose();
+  browser.press(enter);
+  await answered.promise;
+  assert.deepStrictEqual(states, [true, false]);
+  await browser.close();
+});
+
+test("Install asks before it enables a plugin in the selected scope", async (t) => {
   // arrange
   const cwd = await seedOffer(t);
   const paths = locationsFor("project", cwd);
@@ -7100,7 +7247,7 @@ test("Install asks before Apply disables a plugin in the selected scope", async 
 
   // assert
   assert.ok(
-    warning.includes("Apply will disable these plugins in Project scope."),
+    warning.includes("Install will enable these plugins in Project scope."),
     warning.join("\n"),
   );
   assert.ok(warning.includes("alpha@official (Local)"));
@@ -7110,7 +7257,7 @@ test("Install asks before Apply disables a plugin in the selected scope", async 
 
 for (const [title, payload, refusal] of [
   [
-    "Local would disable the plugin",
+    "Local turns the plugin off",
     JSON.stringify({ plugins: { "alpha@official": { enabled: false } } }),
     "The configuration changed. Check it again.",
   ],

@@ -701,6 +701,7 @@ test("one scope runs the sweep, the resync, the rebuild, a final resync, then on
         completionCache: harness.opts.completionCache,
         transportContext: harness.transportContext,
         readWorkflowClaims: readOtherScopeClaims,
+        sweptPlugins: new Set(),
       },
       accumulators,
     },
@@ -1056,6 +1057,7 @@ test("an untouched sweep leaves the config to the rebuild's read pass and report
     "resync",
     "report",
   ]);
+  assert.equal(harness.rebuilds[0]?.opts.sweptPlugins, undefined);
   assert.deepStrictEqual(harness.reports[0]!.accumulators.outcomes, [configRow]);
 });
 
@@ -1495,3 +1497,62 @@ test("a run that throws sends no empty-run advisory", async (t) => {
   assert.deepStrictEqual(boundary.notifications, []);
   boundary.verifyBoundary();
 });
+
+for (const keepData of [true, false]) {
+  test(`a changed key reports the swept version and workflow once with keepData=${keepData}`, async (t) => {
+    // arrange
+    const view = viewOf({
+      mp: [viewPlugin("old", { workflows: ["old:ship"] }), viewPlugin("off", { enabled: false })],
+    });
+    const change = {
+      kind: "plugin-key-changed",
+      scope: "project",
+      plugin: "old",
+      marketplace: "mp",
+      reasons: ["renamed"],
+      cause: new Error("new name"),
+    } as const;
+    const other = { ...change, scope: "user" } as const;
+    const absent = { ...change, plugin: "absent" };
+    const harness = createResetHarness(
+      await hermeticCwd(t),
+      {
+        sweep: () => swept(view, ["old:ship"]),
+        rebuild: (_scope, accumulators) => {
+          accumulators.outcomes.push(other, change, absent, {
+            kind: "plugin-key-changed",
+            scope: "project",
+            marketplace: "mp",
+            plugin: "off",
+            reasons: ["removed from marketplace"],
+          });
+          return Promise.resolve();
+        },
+      },
+      { scope: "project", keepData },
+    );
+    const resetScopes = createResetScopes(harness.composition);
+    const flags = keepData ? { dataKept: true } : {};
+
+    // act
+    await resetScopes(harness.opts);
+
+    // assert
+    assert.deepEqual(harness.rebuilds[0]?.opts.sweptPlugins, new Set(["old@mp", "off@mp"]));
+    assert.deepEqual(harness.reports[0]?.accumulators.outcomes, [
+      { ...other, ...flags },
+      { ...change, kind: "plugin-uninstalled", version: "1.0.0", workflowKept: true, ...flags },
+      { ...absent, ...flags },
+      {
+        kind: "plugin-uninstalled",
+        scope: "project",
+        plugin: "off",
+        marketplace: "mp",
+        version: "1.0.0",
+        reasons: ["removed from marketplace"],
+        ...flags,
+      },
+      { kind: "mp-removed", scope: "project", marketplace: "mp" },
+    ]);
+  });
+}

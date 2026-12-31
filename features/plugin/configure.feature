@@ -446,6 +446,33 @@ Feature: Plugin configure
       | demo@fixtures | [{"scopes":["project"],"options":[{"key":"key","title":"Key","required":false,"sensitive":true,"state":"set"}]}] |
     Then no result of the command contains "dummy-test"
 
+  Scenario: Config saves a plugin option without showing its secret
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin config demo@fixtures token=dummy-value-7" in pi's json mode
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then no result of the command contains "dummy-value"
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
+          }
+        }
+      }
+
+      """
+
   Scenario: Configure saves option values that a hook reads after a reload and after a restart (D-PO1-07)
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name        | event            | matcher | form | arguments |
@@ -1101,7 +1128,7 @@ Feature: Plugin configure
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the config and installation record bytes of the user scope are remembered
-    When the user runs "/claude:plugin configure demo@fixtures"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's json mode
     Then the result has these fields:
       | kind         | plugin-options                                                                                                                                                                                                                                                                                   |
       | severity     | info                                                                                                                                                                                                                                                                                             |

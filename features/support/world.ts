@@ -539,6 +539,9 @@ export class ScenarioWorld extends World {
   backgroundForegroundWaitMs: number | undefined = undefined;
   backgroundRequestWindow: RequestWindow | undefined = undefined;
   // The hooks table, header first, that a run of real pi-subagents children adds to its plugin's own.
+  readonly limitedAgentCalls = new Map<string, number>();
+  limitedForkRecords = "";
+  readonly childRequestLimits: string[][] = [];
   realChildExtraHooks: readonly (readonly string[])[] = [];
   // The option, with the user's saved value, that a run of a real fork gives its plugin.
   realChildSavedOption: RealChildSavedOption | undefined = undefined;

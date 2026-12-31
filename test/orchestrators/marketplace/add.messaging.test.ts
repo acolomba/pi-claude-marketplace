@@ -10,6 +10,8 @@ test("exports the complete marketplace-add command context", () => {
     rowPolicies: {
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
+      skipped: { markers: false, contentReasons: true },
     },
   } as const;
 
@@ -20,7 +22,12 @@ test("exports the complete marketplace-add command context", () => {
   assert.deepStrictEqual(context, expected);
   assert.deepStrictEqual(Object.keys(context), ["Messaging", "rowPolicies"]);
   assert.deepStrictEqual(Object.keys(context.Messaging), ["label"]);
-  assert.deepStrictEqual(Object.keys(context.rowPolicies), ["failed", "installed"]);
+  assert.deepStrictEqual(Object.keys(context.rowPolicies), [
+    "failed",
+    "installed",
+    "disabled",
+    "skipped",
+  ]);
 });
 
 test("ADD_CONTEXT declares complete row policies", () => {
@@ -32,5 +39,7 @@ test("ADD_CONTEXT declares complete row policies", () => {
   assert.deepStrictEqual(policies, {
     failed: { markers: false, contentReasons: true },
     installed: { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
+    skipped: { markers: false, contentReasons: true },
   });
 });

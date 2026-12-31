@@ -48,6 +48,7 @@
 import { randomUUID } from "node:crypto";
 
 import { makeLocationsResolver } from "../orchestrators/edge-deps.ts";
+import { watchHookNames, type HookNameReader } from "../orchestrators/plugin/hook-names.ts";
 import { createReinstallOperation } from "../orchestrators/plugin/operations.ts";
 import { createNodeReinstallPlugins } from "../orchestrators/plugin/reinstall-flow.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -179,7 +180,7 @@ function routeThroughGates(
 export function registerClaudePluginCommand(
   pi: ExtensionAPI,
   deps: EdgeDeps,
-  hooksRouting: InstallHooksRouting,
+  hooksRouting: InstallHooksRouting & HookNameReader,
   updatePlugins: UpdatePluginsFn,
   options: {
     readonly createInvocationId?: () => string;
@@ -194,13 +195,14 @@ export function registerClaudePluginCommand(
   const reinstallPlugins = createNodeReinstallPlugins(
     createReinstallOperation(hooksRouting, deps.completionCache),
   );
-  const install = makeInstallHandler(hooksRouting, deps.completionCache);
   const uninstall = makeUninstallHandler(hooksRouting, deps.completionCache);
   const prune = makePruneHandler(hooksRouting, deps.completionCache);
   const pluginInfo = makePluginInfoHandler(deps.mcpStatus);
-  const enable = makeEnableDisableHandler(true, hooksRouting);
+  const enable = makeEnableDisableHandler(true, hooksRouting, undefined, deps.completionCache);
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const update = makeUpdateHandler(updatePlugins);
+  const browserInstall = makeInstallHandler(hooksRouting, deps.completionCache);
+  const browserUpdate = update;
   const reinstall = makeReinstallHandler(reinstallPlugins);
   const fetch = makeFetchHandler();
   const list = makeListHandler(deps.completionCache);
@@ -215,6 +217,7 @@ export function registerClaudePluginCommand(
   });
   const marketplaceAutoupdate = makeAutoupdateHandler(true);
   const marketplaceNoautoupdate = makeAutoupdateHandler(false);
+
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
   // (`core/agent-session.js:1791`), so a context names one invocation, and the
   // set holds the invocations that asked for a reload.
@@ -231,12 +234,12 @@ export function registerClaudePluginCommand(
   const pluginApply = makeApplyHandler(deps, hooksRouting);
   const browse = makeBrowseHandler(
     {
-      install,
+      install: browserInstall,
       uninstall,
       pluginInfo,
       enable,
       disable,
-      update,
+      update: browserUpdate,
       reinstall,
       fetch,
       prune,
@@ -272,7 +275,7 @@ export function registerClaudePluginCommand(
     pluginApply,
     pluginReset,
     autoapply,
-    enable: makeEnableDisableHandler(true, hooksRouting, runOptionSession),
+    enable: makeEnableDisableHandler(true, hooksRouting, runOptionSession, deps.completionCache),
     disable,
     configure: makeConfigureHandler(),
     import: pluginImport,
@@ -296,15 +299,43 @@ export function registerClaudePluginCommand(
     // through both gates inside that run, so a refusal is the command's
     // outcome.
     handler: (args, ctx) => {
-      requireNotificationMode(ctx.mode);
-      const route = selectClaudePluginRoute(args, handlers, ctx);
+      const mode = ctx.mode;
+      requireNotificationMode(mode);
+      const selected = selectClaudePluginRoute(args, handlers, ctx);
+      // Pi can present the same UI in RPC. Keep the browser's handler separate.
+      const confirm = (title: string, message: string): Promise<boolean> =>
+        ctx.ui.confirm(title, message);
+      let route = selected;
+      if (mode === "tui" && ctx.hasUI) {
+        if (selected.commandId === "plugin install") {
+          route = {
+            ...selected,
+            handler: makeInstallHandler(
+              hooksRouting,
+              deps.completionCache,
+              runOptionSession,
+              confirm,
+            ),
+          };
+        } else if (selected.commandId === "plugin update") {
+          route = { ...selected, handler: makeUpdateHandler(updatePlugins, confirm) };
+        }
+      }
+
       return runForeground(() =>
         runCommand(
           pi,
           ctx,
           route.commandId,
           (run) => routeThroughGates(route, handlers, ctx, run),
-          { createInvocationId, createRecoveryId, openRun: openNotificationRun },
+          {
+            createInvocationId,
+            createRecoveryId,
+            openRun: (...args) => ({
+              ...openNotificationRun(...args),
+              noteRows: watchHookNames(hooksRouting),
+            }),
+          },
         ),
       ).then(() => reloadWhenRequested(reloadRequests, ctx));
     },

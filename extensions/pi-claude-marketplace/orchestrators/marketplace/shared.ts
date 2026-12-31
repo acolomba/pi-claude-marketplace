@@ -377,6 +377,9 @@ export function defaultPluginTransportContext(
  */
 export { runWithGitAbortSignal } from "../../platform/git.ts";
 
+/** Supplies the child with a network-free snapshot of the project (D-CPL14-02). */
+export { gitStatus } from "../../platform/git.ts";
+
 /**
  * D-02, D-03: result of one plugin's cascade through the 6 bridges.
  * Discriminated implicitly by `ok` -- on success `cause` is absent;
@@ -450,6 +453,7 @@ function describesUnstaged(
   notice: McpConfigNotice,
   scope: Scope,
   plugin: string,
+  prefix: string,
   removed: ReadonlySet<string>,
 ): boolean {
   if (notice.scope !== scope) {
@@ -458,9 +462,7 @@ function describesUnstaged(
 
   switch (notice.kind) {
     case "option-blocked":
-      return (
-        notice.plugin === plugin && removed.has(generatedMcpServerKey(notice.plugin, notice.server))
-      );
+      return notice.plugin === plugin && removed.has(generatedMcpServerKey(prefix, notice.server));
     case "variables-missing":
     case "credentials-blanked":
     case "tool-rules-unenforced":
@@ -497,15 +499,17 @@ export function foldUnstageNotices(
   unstaged: {
     readonly scope: Scope;
     readonly plugin: string;
+    readonly prefix: string;
     readonly droppedServers: readonly string[];
     readonly notices: readonly McpConfigNotice[];
   },
 ): void {
   const removed = new Set(
-    unstaged.droppedServers.map((name) => generatedMcpServerKey(unstaged.plugin, name)),
+    unstaged.droppedServers.map((name) => generatedMcpServerKey(unstaged.prefix, name)),
   );
   const standing = notices.filter(
-    (notice) => !describesUnstaged(notice, unstaged.scope, unstaged.plugin, removed),
+    (notice) =>
+      !describesUnstaged(notice, unstaged.scope, unstaged.plugin, unstaged.prefix, removed),
   );
   notices.splice(0, notices.length, ...standing, ...unstaged.notices);
 }

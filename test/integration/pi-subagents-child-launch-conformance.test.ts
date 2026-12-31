@@ -121,6 +121,7 @@ function runnerInput(cwd: string): ChildLaunchInput {
 function convertedFile(raw: RawAgentFrontmatter, mcpServerNames?: readonly string[]): string {
   return convertAgent({
     pluginName: "demo",
+    prefix: "demo",
     pluginRoot: "/root",
     options: undefined,
     pluginDataDir: "/data",

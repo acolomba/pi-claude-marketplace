@@ -110,7 +110,7 @@ async function seedMarketplace(cwd: string, scope: Scope, name: string): Promise
     addedFromCwd: cwd,
     manifestPath: path.join(cwd, `${name}-src`, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: path.join(cwd, `${name}-src`),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins: {},
   });
 }

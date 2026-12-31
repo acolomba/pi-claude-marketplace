@@ -2332,7 +2332,7 @@
   [
     "AW1-local",
     "adapter",
-    "088d1bdc78b354a56d487162c3b8a479c8cd5a68c4f56fd5bba352b9ec6be14b",
+    "0910a4ea44ea64ed515c585ef5617eb08db43f9c998b70ae99d580f2102801ec",
     12,
     "the plugin browser shows these rows:",
     "missing Apply warning",
@@ -2342,7 +2342,7 @@
   [
     "AW1-base",
     "adapter",
-    "fe79247b891ed5e777d21731ae49e7a8b20ad9e0ff2d8af2ba87290ced81d6bd",
+    "1ff71157caf0547ee720848c4c53b7ac088b8b4a9a0c4e370e30560e315a7233",
     12,
     "the plugin browser shows these rows:",
     "missing Apply warning",
@@ -2352,7 +2352,7 @@
   [
     "AW1-both",
     "adapter",
-    "e99881c66c14e35b3ceb63a967d5b2f73d7e93e5f93c5e49c8ab1291d1d86c0a",
+    "934a4ec1924e551e2e5c2b12ae00ba43e7f3b66884b79e743bdf04ec7065f828",
     12,
     "the plugin browser shows these rows:",
     "missing Apply warning",
@@ -2632,7 +2632,7 @@
   [
     "AW3",
     "adapter",
-    "7aab878b9921362a3f418ad2955d1a22ac25aba899460c3ede882c9cf4fad3a2",
+    "dadffec237196f87c065a890c9a30df8c062a235b71191e8193c321beae12974",
     18,
     "the plugin browser shows these rows:",
     "missing Apply warning",
@@ -5772,7 +5772,7 @@
   [
     "AW2",
     "adapter",
-    "7255ca3c81518f1ca51436546ec0bca25056e42ff578f377a21418875014a0fb",
+    "c45cfb76f33f12fef4126d1bafcd62b7830a3964bdabdf08be24c90c3acb39ac",
     14,
     "the plugin browser shows these rows:",
     "missing Apply warning",
@@ -5782,7 +5782,7 @@
   [
     "S1",
     "adapter",
-    "11e60ff702073949336a94edc2a27684a292f2bccf771453ae1a7304313ea83f",
+    "7b3ceda9634917a9c25488ee4625952238dd093ade4f2971c283011e29aaea95",
     9,
     "the plugin browser shows these rows:",
     "ignored query",

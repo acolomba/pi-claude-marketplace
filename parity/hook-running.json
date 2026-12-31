@@ -151,9 +151,17 @@
     {
       "id": "hook.behavior.file-with-no-hooks-key",
       "capability": "Refuses a hooks file that holds the events with no `hooks` key around them.",
-      "state": "open",
-      "requirement": "PHRN-04",
-      "note": "The extension refuses such a file when `plugin.json` names it, and still loads it as `hooks/hooks.json`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/sources.feature :: A bare event map in hooks/hooks.json installs and its hook runs",
+        "features/hook/sources.feature :: Info on a plugin whose named hooks file has no hooks wrapper shows Claude Code's reason"
+      ],
+      "limits": [
+        {
+          "text": "A bare event map is valid at the default hooks/hooks.json path.",
+          "decision": "D-CPL6-02"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
     },
@@ -268,18 +276,18 @@
     {
       "id": "hook.behavior.one-bad-hook",
       "capability": "Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load.",
-      "state": "open",
-      "requirement": "PHRN-04",
-      "note": "The extension refuses the whole plugin on every event.",
+      "state": "declined",
+      "decision": "D-CPL6-02",
+      "note": "An entry that fails validation makes the plugin unavailable on every event. See the invalid HTTP URL cases in features/hook/handler-types.feature.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
     },
     {
       "id": "hook.behavior.one-bad-source",
       "capability": "Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed.",
-      "state": "open",
-      "requirement": "PHRN-04",
-      "note": "The extension refuses the whole plugin.",
+      "state": "declined",
+      "decision": "D-CPL6-02",
+      "note": "An invalid source makes the plugin unavailable even beside a valid default file. See the named file schema failure in features/hook/sources.feature.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load"
     },
@@ -386,8 +394,13 @@
     {
       "id": "hook.behavior.two-plugins-with-one-manifest-name",
       "capability": "Runs the `hooks/hooks.json` hooks of only one plugin when two enabled plugins have the same name in `plugin.json`.",
-      "state": "open",
-      "requirement": "PHRN-06",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/lifecycle.feature :: Of two plugins with one plugin.json name, the hooks of the one installed first run",
+        "features/hook/lifecycle.feature :: Disabling that plugin starts the hooks of the other at once",
+        "features/hook/lifecycle.feature :: The user scope's copy wins over an earlier project copy",
+        "features/hook/lifecycle.feature :: The skill hooks of both run"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name"
     },
@@ -401,8 +414,8 @@
       ],
       "limits": [
         {
-          "text": "A plugin whose own hooks name such an event installs only with `--partial`. Claude Code installs it with a warning.",
-          "requirement": "PHRN-04"
+          "text": "Claude Code warns and skips the unknown event. Pi requires `--partial` for a plugin's own hooks. An unknown event in a skill hook does not require it.",
+          "decision": "D-CPL6-03"
         }
       ],
       "claudeCode": "2.1.358",

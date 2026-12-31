@@ -292,7 +292,7 @@ Feature: Plugin TUI install configuration
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
-  Scenario Outline: Install warns when Apply would disable the plugin
+  Scenario Outline: Install asks before it overrides a disabled setting
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -315,7 +315,7 @@ Feature: Plugin TUI install configuration
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in User scope.
+      Install will enable these plugins in User scope.
       app@tools (<layer>)
       Cancel    Install
       """
@@ -328,7 +328,7 @@ Feature: Plugin TUI install configuration
     Then the running pi has the skill "app-skill"
     Then the "claude-plugins.json" file of the user scope declares these plugins:
       | id        | enabled |
-      | app@tools | <base>  |
+      | app@tools | true    |
     Then the "claude-plugins.local.json" file of the user scope holds this "plugins" member:
       """
       {"app@tools": <entry>}
@@ -337,17 +337,20 @@ Feature: Plugin TUI install configuration
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
     When the user runs "/claude:plugin apply --scope user"
-    Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status   | reasons | scope | version |
-      | tools            | user              | app@tools | app  | disabled |         | user  | 1.0.0   |
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
     Then the installation record of the user scope holds these plugins:
       | id        | version | enabled |
-      | app@tools | 1.0.0   | false   |
+      | app@tools | 1.0.0   | true    |
     When the user reloads pi
-    Then the session offers no skills
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:app-skill | A skill of app 1.0.0. |
 
     Examples:
       | base  | local | layer | entry             |
-      | true  | false | Local | {"enabled":false} |
+      | true  | false | Local | {"enabled":true}  |
       | false |       | Base  | {}                |
-      | false | false | Local | {"enabled":false} |
+      | false | false | Local | {"enabled":true}  |

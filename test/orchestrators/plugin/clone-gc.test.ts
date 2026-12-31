@@ -9,6 +9,7 @@ import lockfile from "proper-lockfile";
 import {
   collectPluginCloneCandidatesLocked,
   collectPluginClonesLocked,
+  withDeferredCloneCollection,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/clone-gc.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -72,7 +73,7 @@ function marketplace(
     source: { kind: "path", raw: `./${name}` },
     addedFromCwd: path.dirname(locations.scopeRoot),
     manifestPath: path.join(locations.extensionRoot, `${name}.json`),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     marketplaceRoot: path.join(locations.extensionRoot, name),
     plugins,
   };
@@ -115,6 +116,88 @@ async function cloneEntries(locations: ScopedLocations): Promise<string[]> {
 }
 
 describe("collectPluginClonesLocked", () => {
+  test("a separate operation cannot sweep a reserved candidate", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const key = "snapshot-" + "e".repeat(32);
+    await seedState(locations, {});
+    await seedCloneDirectories(locations, [key]);
+    const directory = await locations.pluginCloneDir(key);
+    const release = await lockfile.lock(directory, { realpath: false });
+
+    // act
+    await collectPluginClonesLocked(locations);
+    await release();
+
+    // assert
+    assert.deepStrictEqual(await cloneEntries(locations), [key]);
+  });
+
+  test("protects a live snapshot during full and targeted sweeps", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    const stale = "snapshot-" + "b".repeat(20) + "123456789abc";
+    const snapshot = { key, revision: "hash-123456789abc", identity: "a".repeat(64) };
+    const record = {
+      ...pluginRecord({ resolvedSource: path.join(locations.pluginClonesDir, key) }),
+      snapshot,
+    };
+    await seedState(locations, { mp: marketplace(locations, "mp", { remaining: record }) });
+    await seedCloneDirectories(locations, [key, stale]);
+
+    // act
+    await collectPluginCloneCandidatesLocked(locations, new Set([key, stale]));
+    const targeted = await cloneEntries(locations);
+    await collectPluginClonesLocked(locations);
+    const full = await cloneEntries(locations);
+    await seedState(locations, {});
+    await collectPluginCloneCandidatesLocked(locations, new Set([key]));
+
+    // assert
+    assert.deepStrictEqual(
+      { targeted, full, removed: await cloneEntries(locations) },
+      { targeted: [key], full: [key], removed: [] },
+    );
+  });
+
+  test("does not retain a sibling for a forged marker or collect unknown snapshot files", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    const sibling = "snapshot-" + "b".repeat(20) + "123456789abc";
+    const snapshot = { key, revision: "hash-123456789abc", identity: "a".repeat(64) };
+    const record = {
+      ...pluginRecord({ resolvedSource: path.join(locations.pluginClonesDir, sibling) }),
+      snapshot,
+    };
+    await seedState(locations, { mp: marketplace(locations, "mp", { forged: record }) });
+    await seedCloneDirectories(locations, [sibling, "snapshot-invalid"]);
+    await writeFile(path.join(locations.pluginClonesDir, "unrelated"), "other");
+
+    // act
+    await collectPluginClonesLocked(locations);
+
+    // assert
+    assert.deepStrictEqual(await cloneEntries(locations), ["snapshot-invalid", "unrelated"]);
+  });
+
+  test("refuses a redirected clone base before removing a snapshot", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const outside = path.join(path.dirname(locations.scopeRoot), "outside");
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    await mkdir(path.join(outside, key), { recursive: true });
+    await symlink(outside, locations.pluginClonesDir);
+    await seedState(locations, {});
+
+    // act
+    const sweep = collectPluginClonesLocked(locations);
+
+    // assert
+    await assert.rejects(sweep, { name: "SymlinkRefusedError" });
+    assert.deepStrictEqual(await readdir(outside), [key]);
+  });
   test("GLK-03 / D-PL7-05: refuses while another holder has the scope lock and deletes nothing", async (t) => {
     // arrange
     const locations = await freshLocations(t);
@@ -562,4 +645,121 @@ describe("collectPluginClonesLocked", () => {
     assert.deepStrictEqual(leaks, []);
     assert.deepStrictEqual(await cloneEntries(locations), [live, "unrelated-warm"]);
   });
+});
+
+describe("withDeferredCloneCollection", () => {
+  test("nested sweeps retain explicit keeps and read ownership after the last install", async (t) => {
+    // arrange
+    const loc = await freshLocations(t);
+    const keys = ["first", "last", "live", "old"];
+    await seedState(loc, {});
+    await seedCloneDirectories(loc, keys);
+    // act
+    const result = await withDeferredCloneCollection(loc, async (candidates) => {
+      candidates.add("live");
+      assert.deepEqual(await collectPluginClonesLocked(loc, new Set(["first"])), []);
+      await withDeferredCloneCollection(loc, async (nested) => {
+        assert.equal(nested, candidates);
+        await collectPluginCloneCandidatesLocked(loc, new Set(["first", "last"]));
+        await collectPluginClonesLocked(loc, new Set(["last"]));
+      });
+      assert.deepEqual(await cloneEntries(loc), keys);
+      await seedState(loc, {
+        alpha: marketplace(loc, "alpha", {
+          live: pluginRecord({
+            resolvedSource: path.join(loc.pluginClonesDir, "live"),
+            resolvedSha: SHA_ALPHA,
+          }),
+        }),
+      });
+      return "installed";
+    });
+    // assert
+    assert.equal(result, "installed");
+    assert.deepEqual(await cloneEntries(loc), ["first", "last", "live"]);
+  });
+  test("on abort only the union of preview and install candidates is collected", async (t) => {
+    // arrange
+    const loc = await freshLocations(t);
+    await seedState(loc, {});
+    const keys = ["first", "last", "other", "preview"];
+    await seedCloneDirectories(loc, keys);
+    const error = new Error("aborted");
+    // act
+    const run = withDeferredCloneCollection(loc, async (candidates) => {
+      candidates.add("preview");
+      await collectPluginCloneCandidatesLocked(loc, new Set(["first"]));
+      await collectPluginCloneCandidatesLocked(loc, new Set(["first", "last"]));
+      assert.deepEqual(await cloneEntries(loc), keys);
+      throw error;
+    });
+    // assert
+    await assert.rejects(run, error);
+    assert.deepEqual(await cloneEntries(loc), ["other"]);
+  });
+  test("another scope and a concurrent call outside the run still collect immediately", async (t) => {
+    // arrange
+    const loc = await freshLocations(t);
+    const other = await freshLocations(t);
+    await Promise.all(
+      [loc, other].map(async (scope) => {
+        await seedState(scope, {});
+        await seedCloneDirectories(scope, ["orphan"]);
+      }),
+    );
+    // act
+    const run = withDeferredCloneCollection(loc, async () => {
+      await collectPluginClonesLocked(other);
+    });
+    await Promise.all([run, collectPluginClonesLocked(loc)]);
+    // assert
+    assert.deepEqual(await cloneEntries(loc), []);
+    assert.deepEqual(await cloneEntries(other), []);
+  });
+  test("a held lock cannot mask the operation error", async (t) => {
+    // arrange
+    const loc = await freshLocations(t);
+    await seedState(loc, {});
+    await seedCloneDirectories(loc, ["orphan"]);
+    const release = await holdStateLock(loc);
+
+    const error = new Error("primary error");
+    // act
+    const run = withDeferredCloneCollection(loc, async () => {
+      await collectPluginClonesLocked(loc);
+      throw error;
+    });
+    // assert
+    try {
+      await assert.rejects(run, error);
+    } finally {
+      await release();
+    }
+
+    assert.deepEqual(await cloneEntries(loc), ["orphan"]);
+  });
+});
+
+test("a deferred sweep logs a per-directory leak once and preserves the result", async (t) => {
+  // arrange
+  const loc = await freshLocations(t);
+  await seedState(loc, {});
+  await seedCloneDirectories(loc, ["blocked"]);
+  const visited: string[] = [];
+  const failure = {
+    ...loc,
+    pluginCloneDir: (key: string) => {
+      visited.push(key);
+      return Promise.resolve("bad\0path");
+    },
+  };
+  // act
+  const result = await withDeferredCloneCollection(failure, async () => {
+    await collectPluginClonesLocked(failure);
+    await collectPluginClonesLocked(failure);
+    return true;
+  });
+  // assert
+  assert.equal(result, true);
+  assert.deepEqual(visited, ["blocked"]);
 });

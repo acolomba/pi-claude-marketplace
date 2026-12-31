@@ -326,7 +326,11 @@ function recordedMarketplace(recorded: {
     addedFromCwd: "/work",
     manifestPath: `/marketplaces/${recorded.name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/marketplaces/${recorded.name}`,
-    lastSuccessfulManifest: JSON.stringify({ name: recorded.name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: recorded.name,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     name: recorded.name,
     plugins: Object.fromEntries(
       (recorded.plugins ?? []).map((plugin) => [plugin, recordedPlugin(plugin)]),
@@ -749,6 +753,9 @@ test("records a marketplace the state does not carry and installs its declared p
       run,
       scope: "user",
       transportContext: A_TRANSPORT_CONTEXT,
+      optionalStanding: It.matches(
+        (fn: InstallOptions["optionalStanding"]) => typeof fn === "function",
+      ),
     }),
   ).thenResolve(installedOutcome());
   const expectedResult: ClaudeImportExecutionResult = {
@@ -3660,6 +3667,7 @@ async function seedVariableNoticePlugin(t: TestContext): Promise<{ cwd: string }
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "fixture-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
     }),
   );
@@ -3784,6 +3792,7 @@ async function seedSsePlugin(t: TestContext): Promise<{ cwd: string }> {
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "fixture-mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
     }),
   );
@@ -4177,16 +4186,31 @@ test("installs every plugin in orchestrated mode and never opts in to the defaul
     cwd,
     deps: collaborators({
       addMarketplace: () => Promise.resolve(addedOutcome("mp")),
-      installPlugin: ({ transportContext, ...options }) => {
+      installPlugin: ({ transportContext, optionalStanding, ...options }) => {
+        assert.strictEqual(optionalStanding?.(`${options.plugin}@${options.marketplace}`), "own");
+        assert.strictEqual(optionalStanding?.("off@mp"), "off");
+        assert.strictEqual(optionalStanding?.("unknown@mp"), undefined);
         // D-SG-18: every install gets the run's context; its own cases pin it.
         assert.ok(transportContext);
         requested.push(options);
-        return Promise.resolve(installedOutcome());
+        return Promise.resolve<InstallOutcome>({
+          status: "installed",
+          version: "1",
+          resourcesChanged: false,
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          leftOut: "left out: off@mp",
+          optionalRows: [
+            { name: "kit@mp", status: "disabled", severity: "info", needsReload: false },
+            { name: "extra@mp", status: "partially-installed", reasons: ["dependency installed"] },
+          ],
+        });
       },
       loadSettings: () =>
         Promise.resolve(
           claudeSettings({
-            enabledPlugins: { "alpha@mp": true, "beta@mp": true },
+            enabledPlugins: { "alpha@mp": true, "beta@mp": true, "off@mp": false },
             extraKnownMarketplaces: { mp: { directory: "./mp" } },
           }),
         ),
@@ -5302,6 +5326,8 @@ async function seedHookRoute(
     logPrefix: "import owner route fixture",
     marketplace,
     plugin,
+    prefix: plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),
@@ -5436,6 +5462,57 @@ test("resolves every collaborator from production when the caller supplies no de
       message:
         "● fixture-mp [project] (skipped) {already added}\n  ⊘ sample (skipped) {already installed}\n\n" +
         "Import: 2 successes",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("import reports the names changed by a dependency promotion", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScopes(t, "promotion-names");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const mp = recordedMarketplace({ name: "mp", scope: "project", source: pathSource("./mp") });
+  mp.plugins["dep"] = { ...recordedPlugin("dep"), provenance: "dependency", enabled: false };
+
+  // act
+  const result = await importClaudeSettings({
+    ctx,
+    cwd,
+    run: runWithNothingLoaded(),
+    deps: collaborators({
+      loadSettings: () => Promise.resolve(settingsForMp("dep")),
+      loadState: () => Promise.resolve(recordedState([mp])),
+      installPlugin: () =>
+        Promise.resolve({
+          status: "installed",
+          version: "1.0.0",
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          resourcesChanged: true,
+          promoted: true,
+          componentNames: { from: "dep", to: "tools" },
+        }),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(result.installedPlugins, [
+    {
+      ...installed("dep", "mp", "project"),
+      promoted: true,
+      reenabled: true,
+      componentNames: { from: "dep", to: "tools" },
+    },
+  ]);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● mp [project] (skipped) {already added}\n" +
+        "  ● dep v1.0.0 (installed) {already installed, dependency promoted}\n" +
+        "    component names: dep: → tools:\n\nImport: 2 successes\n\n/reload to pick up changes",
     },
   ]);
   verifyBoundary();
@@ -6496,6 +6573,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
                 status: "enabled",
                 name: "alpha",
                 version: "1.0.0",
+                componentNames: { from: "alpha", to: "tools" },
                 stagedAgents: true,
                 stagedMcpServers: { kind: "mcp", runEvery: "adapter" },
                 stagedWorkflows: true,
@@ -6530,6 +6608,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
       {
         ...installed("alpha", "mp", "project", { agents: true, mcp: true, workflows: true }),
         version: "1.0.0",
+        componentNames: { from: "alpha", to: "tools" },
         reenabled: true,
         enableSignals: {},
       },
@@ -6552,6 +6631,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
     message:
       "● mp [project] (skipped) {already added}\n" +
       "  ● alpha v1.0.0 (installed) {requires pi-subagents, requires pi-mcp-adapter, requires pi-dynamic-workflows}\n" +
+      "    component names: alpha: → tools:\n" +
       "  ● beta (installed)\n\n" +
       "Import: 3 successes\n\n" +
       "/reload to pick up changes",
@@ -7045,6 +7125,9 @@ test("CR-01: declares an installed plugin under the name a config declares for a
       run,
       scope: "project",
       transportContext: A_TRANSPORT_CONTEXT,
+      optionalStanding: It.matches(
+        (fn: InstallOptions["optionalStanding"]) => typeof fn === "function",
+      ),
     }),
   ).thenResolve(installedOutcome());
 
@@ -8115,4 +8198,71 @@ test("Retry reads current settings and records without taking a lock or making a
   await assert.rejects(readFile(path.join(project.scopeRoot, "claude-plugins.json")), {
     code: "ENOENT",
   });
+});
+
+test("remembers only listed optional plugins turned off in the same scope with a declared marketplace", async (t) => {
+  // arrange
+  const { cwd, project, user } = await createHermeticScopes(t, "import-off");
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  await createScopeRoots(project);
+  await writeFile(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { mp: { source: "owner/mp" } },
+      plugins: { "keep@mp": { enabled: true } },
+    }),
+  );
+
+  // act
+  await importClaudeSettings({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    deps: collaborators({
+      addMarketplace: () => Promise.resolve(addedOutcome("mp")),
+      installPlugin: ({ scope }) =>
+        Promise.resolve({
+          declaresAgents: false,
+          declaresMcp: false,
+          declaresWorkflows: false,
+          resourcesChanged: true,
+          status: "installed",
+          version: "1.0.0",
+          leftOut: "left out",
+          leftOutKeys:
+            scope === "project"
+              ? ["kit@mp", "keep@mp", "unknown@other", "unrelated@mp"]
+              : ["user@mp"],
+        }),
+      loadSettings: () =>
+        Promise.resolve(
+          claudeSettings({
+            enabledPlugins: {
+              "app@mp": true,
+              "keep@mp": false,
+              "kit@mp": false,
+              "unknown@other": false,
+              "unused@mp": false,
+              "user@mp": false,
+            },
+            extraKnownMarketplaces: { mp: { github: { repo: "owner/mp" } } },
+          }),
+        ),
+      loadState: () => Promise.resolve(recordedState([])),
+    }),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["user", "project"],
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    (JSON.parse(await readFile(project.baseConfigJsonPath, "utf8")) as { plugins: unknown })
+      .plugins,
+    { "keep@mp": { enabled: true }, "app@mp": {}, "kit@mp": { enabled: false } },
+  );
+  assert.deepStrictEqual(
+    (JSON.parse(await readFile(user.baseConfigJsonPath, "utf8")) as { plugins: unknown }).plugins,
+    { "app@mp": {}, "user@mp": { enabled: false } },
+  );
+  verifyBoundary();
 });

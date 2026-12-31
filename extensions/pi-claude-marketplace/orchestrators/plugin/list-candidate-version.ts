@@ -8,8 +8,8 @@ import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
-import { resolveStrict } from "../../domain/plugin-resolver.ts";
-import { parseEntrySource } from "../../domain/source.ts";
+import { entryDefect, resolveStrict } from "../../domain/plugin-resolver.ts";
+import { parseEntrySource, parseSnapshotSource } from "../../domain/source.ts";
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
 
 import { makePresenceProbe } from "./git-source-probe.ts";
@@ -20,8 +20,8 @@ import type { ResolveContext, ResolvedPlugin } from "../../domain/resolver-types
 import type { ScopedLocations } from "../../persistence/locations.ts";
 
 /**
- * A manifest entry's offline resolution: `cold` for a git source with no
- * mirror, else the resolver verdict and, when the tree is materialized, the
+ * A snapshot entry or a git source without a mirror is cold. Other entries
+ * report the resolver verdict and, when the tree is materialized, the
  * version an install of it would record.
  */
 export type ListCandidate =
@@ -56,6 +56,15 @@ export async function resolveListCandidate(
   >,
   locations: ScopedLocations,
 ): Promise<ListCandidate> {
+  const snapshot = parseSnapshotSource(manifestEntry);
+  if (
+    snapshot !== undefined &&
+    snapshot.kind !== "invalid" &&
+    entryDefect(manifestEntry) === undefined
+  ) {
+    return { kind: "cold" };
+  }
+
   const parsedSource = parseEntrySource(manifestEntry.source);
   if (!isGitPluginSource(parsedSource)) {
     const resolved = await resolveStrict(manifestEntry, marketplaceContext);

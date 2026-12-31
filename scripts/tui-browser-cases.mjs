@@ -8365,11 +8365,11 @@ const branches = [
   ["configure", "A late result cannot replace another page", [["OC12", [], 14, "lost result"]]],
   [
     "install-configuration",
-    "Install warns when Apply would disable the plugin",
+    "Install asks before it overrides a disabled setting",
     [
-      ["AW1-local", ["true", "false", "Local", '{"enabled":false}'], 12, "missing Apply warning"],
+      ["AW1-local", ["true", "false", "Local", '{"enabled":true}'], 12, "missing Apply warning"],
       ["AW1-base", ["false", "", "Base", "{}"], 12, "missing Apply warning"],
-      ["AW1-both", ["false", "false", "Local", '{"enabled":false}'], 12, "missing Apply warning"],
+      ["AW1-both", ["false", "false", "Local", '{"enabled":true}'], 12, "missing Apply warning"],
     ],
   ],
   [
@@ -8379,7 +8379,7 @@ const branches = [
   ],
   [
     "install-many",
-    "A batch identifies the plugins Apply would disable",
+    "A batch identifies the plugins it will turn on",
     [["AW3", [], 18, "missing Apply warning"]],
   ],
   [
@@ -8500,7 +8500,7 @@ const branches = [
   ],
   [
     "retry",
-    "Retry asks again when Local would undo the install",
+    "Retry asks again when Local turns the plugin off",
     [["AW2", [], 14, "missing Apply warning"]],
   ],
   [

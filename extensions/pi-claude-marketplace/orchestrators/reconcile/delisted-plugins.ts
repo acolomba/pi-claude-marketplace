@@ -40,8 +40,9 @@
 // in the same order. A fault of the secrets file concerns only the
 // sensitive options, so a plugin without one gets no row for it.
 
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
 import { refusalsOf, undeclaredKeysOf } from "../../domain/user-config.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
@@ -53,7 +54,7 @@ import {
   optionRemedies,
 } from "../../shared/option-remedies.ts";
 
-import type { MarketplaceManifest } from "../../domain/manifest.ts";
+import type { MarketplaceManifestDocument } from "../../domain/manifest.ts";
 import type { RefusedOption, SavedPluginOptions } from "../../domain/option-values.ts";
 import type { ParsedSource } from "../../domain/source.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
@@ -198,9 +199,9 @@ export function reportDeclarerFailure(
 
 /** A manifest that loaded, or `undefined` for one that did not. */
 async function loadOrUndefined(
-  loadManifest: typeof loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument,
   manifestPath: string,
-): Promise<MarketplaceManifest | undefined> {
+): Promise<MarketplaceManifestDocument | undefined> {
   try {
     return await loadManifest(manifestPath);
   } catch {
@@ -211,18 +212,18 @@ async function loadOrUndefined(
 /** Every marketplace `state` records, with its loaded manifest or `undefined`. */
 async function loadedMarketplaces(
   state: ExtensionState | undefined,
-  loadManifest: typeof loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument,
 ): Promise<
   {
     marketplace: ExtensionState["marketplaces"][string];
-    manifest: MarketplaceManifest | undefined;
+    document: MarketplaceManifestDocument | undefined;
   }[]
 > {
   const marketplaces = Object.values(state?.marketplaces ?? {});
   const manifests = await Promise.all(
     marketplaces.map((marketplace) => loadOrUndefined(loadManifest, marketplace.manifestPath)),
   );
-  return marketplaces.map((marketplace, index) => ({ marketplace, manifest: manifests[index] }));
+  return marketplaces.map((marketplace, index) => ({ marketplace, document: manifests[index] }));
 }
 
 /**
@@ -236,13 +237,13 @@ export async function reportRefusedMarketplaces(
   scope: Scope,
   state: ExtensionState | undefined,
   outcomes: PerEntryOutcome[],
-  loadManifest: typeof loadMarketplaceManifest = loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument = loadMarketplaceManifestDocument,
 ): Promise<void> {
-  for (const { marketplace, manifest } of await loadedMarketplaces(state, loadManifest)) {
+  for (const { marketplace, document } of await loadedMarketplaces(state, loadManifest)) {
     const refusal = recordedMarketplaceNameRefusal(
       marketplace.name,
       marketplace.source as ParsedSource,
-      manifest?.name,
+      document?.manifest.name,
     );
     if (refusal === undefined) {
       continue;
@@ -269,34 +270,44 @@ export async function reportRefusedMarketplaces(
 /**
  * Pushes one `{not in manifest}` warning for every enabled record in `state`
  * (the read-pass snapshot) whose loaded manifest does not list it, unless this
- * pass already reported, uninstalled, or disabled that plugin. The row reuses
+ * pass lists its removal or already reported, uninstalled, or disabled it. The row reuses
  * the walk's `plugin-declarer-unreadable` shape (REC-05: `(failed)` at
  * `warning`, with a cause), carrying upstream's words as its cause.
  */
 export async function reportDelistedPlugins(
   scope: Scope,
-  state: ExtensionState | undefined,
+  { state, catalogChanges }: Pick<ScopeReadResult, "state" | "catalogChanges">,
   outcomes: PerEntryOutcome[],
-  loadManifest: typeof loadMarketplaceManifest = loadMarketplaceManifest,
+  loadManifest: typeof loadMarketplaceManifestDocument = loadMarketplaceManifestDocument,
 ): Promise<void> {
-  for (const { marketplace, manifest } of await loadedMarketplaces(state, loadManifest)) {
-    if (manifest === undefined) {
+  for (const { marketplace, document } of await loadedMarketplaces(state, loadManifest)) {
+    if (document === undefined) {
       continue;
     }
 
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
+      const change = catalogChanges?.find(
+        (item) => item.marketplace === marketplace.name && item.from === plugin,
+      );
       if (
         record.enabled &&
-        lookupDeclaredPlugin(manifest, plugin).kind === "absent" &&
+        (!change || change.neededBy !== undefined) &&
+        lookupDeclaredPlugin(document.manifest, plugin).kind === "absent" &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {
+        const note =
+          catalogFateNote(catalogFate(document, plugin), marketplace.name) ??
+          `Plugin "${plugin}" not found in marketplace "${marketplace.name}"`;
+        const holder = change?.neededBy;
         outcomes.push({
           kind: "plugin-declarer-unreadable",
           scope,
           marketplace: marketplace.name,
           plugin,
           reason: "not in manifest",
-          cause: new Error(`Plugin "${plugin}" not found in marketplace "${marketplace.name}"`),
+          cause: new Error(
+            holder ? `${note}. "${holder}" still needs "${plugin}", so it stays` : note,
+          ),
         });
       }
     }

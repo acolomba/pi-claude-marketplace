@@ -422,6 +422,10 @@ Feature: Hook foreground children
       process.stderr.write("still no new files");
       process.exitCode = 2;
       """
+    Given the git repository "ghp" adds this .claude-plugin/plugin.json to the plugin "ghp":
+      """
+      { "name": "ghp", "version": "2.0.0" }
+      """
     Given the scripted model plays these steps:
       | reply                | tool     | arguments                                                    |
       |                      | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
@@ -432,8 +436,8 @@ Feature: Hook foreground children
     Then pi's print mode exits with code 0 and prints nothing
     Then the user scope holds these git clones:
       | clone  | origin                          | revision         |
-      | plugin | https://github.com/acme/ghp.git | {ghp revision 4} |
-      | plugin | https://github.com/acme/ghp.git | {ghp revision 4} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 5} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 5} |
     When the user prompts "Have the notes written."
     Then the model call 3 receives these messages:
       | role        | text                                                                                                  |

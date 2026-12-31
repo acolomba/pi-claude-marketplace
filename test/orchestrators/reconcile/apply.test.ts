@@ -65,6 +65,7 @@ import {
   createHooksRuntime,
   readHooksJson,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
+import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -399,6 +400,7 @@ interface PluginTree {
    * whichever the offline read reaches first (D-05-06).
    */
   readonly dependencies?: readonly string[];
+  readonly optionalDependencies?: readonly string[];
 }
 
 function hooksConfigOf(tree: PluginTree): object | undefined {
@@ -455,6 +457,7 @@ async function writePluginTree(
     JSON.stringify({
       name: plugin,
       version: "1.0.0",
+      optionalDependencies: tree.optionalDependencies,
       ...(tree.dependencies !== undefined && { dependencies: tree.dependencies }),
     }),
   );
@@ -522,6 +525,7 @@ async function writeMarketplaceSource(
     manifestPath,
     JSON.stringify({
       name: marketplace,
+      owner: { name: "fixtures" },
       ...(allowedDependencyMarketplaces !== undefined && {
         allowCrossMarketplaceDependenciesOn: [...allowedDependencyMarketplaces],
       }),
@@ -622,6 +626,8 @@ async function populateRuntimeRoute(
     logPrefix: "reconcile-uninstall-owner-test",
     marketplace: opts.marketplace,
     plugin: opts.plugin,
+    prefix: opts.plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),
@@ -649,7 +655,11 @@ function marketplaceRecord(options: {
     manifestPath: options.manifestPath,
     marketplaceRoot: options.marketplaceRoot,
     plugins: { ...(options.plugins ?? {}) },
-    lastSuccessfulManifest: JSON.stringify({ name: options.marketplace, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: options.marketplace,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
   };
 }
 
@@ -4716,7 +4726,11 @@ describe("applyReconcile", () => {
             manifestPath: projectSource.manifestPath,
             marketplaceRoot: projectSource.marketplaceRoot,
           }),
-          lastSuccessfulManifest: JSON.stringify({ name: "p-mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "p-mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           lastUpdatedAt: projectRecord.lastUpdatedAt,
         },
       },
@@ -4733,7 +4747,11 @@ describe("applyReconcile", () => {
             manifestPath: userSource.manifestPath,
             marketplaceRoot: userSource.marketplaceRoot,
           }),
-          lastSuccessfulManifest: JSON.stringify({ name: "u-mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "u-mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           lastUpdatedAt: userRecord.lastUpdatedAt,
         },
       },
@@ -5427,10 +5445,13 @@ describe("applyReconcile", () => {
           manifestPath,
           marketplaceRoot,
           plugins: {
-            "deploy-kit": pluginRecord({
-              pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
-              skills: ["deploy-kit-tool"],
-            }),
+            "deploy-kit": {
+              ...pluginRecord({
+                pluginRoot: path.join(marketplaceRoot, "plugins", "deploy-kit"),
+                skills: ["deploy-kit-tool"],
+              }),
+              heldSha: "a".repeat(40),
+            },
           },
         }),
       },
@@ -5465,6 +5486,7 @@ describe("applyReconcile", () => {
     const record = await recordFor(project, "mp", "deploy-kit");
     assert.equal(record?.enabled, false);
     assert.equal(record?.dependencyDisabled, true);
+    assert.equal(record?.heldSha, "a".repeat(40));
     assert.equal(await pathExists(path.join(project.skillsTargetDir, "deploy-kit-tool")), false);
     assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), declaration);
     assert.deepStrictEqual(clonedUrls(), []);
@@ -6747,6 +6769,7 @@ describe("applyReconcile", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "deploy-kit",
@@ -7134,6 +7157,7 @@ describe("applyReconcile", () => {
       path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "deploy-kit",
@@ -7882,7 +7906,7 @@ describe("applyReconcile", () => {
   test("D-PL2-14: a dependency the user disabled and the config enables comes up after the install it waits on, and its dependent stays up", async (t) => {
     // arrange -- app declares core; core, disabled by the user and enabled by
     // the config, declares vault, which mp offers and the scope lacks. The
-    // rows match the pending D-21 row for the same shape: vault, then core.
+    // install of vault precedes the move and enable of core.
     const { cwd, project } = await createHermeticScopes(t, "user-disabled-dependency-waits");
     const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
       app: { dependencies: ["core"], skill: "clean" },
@@ -7920,6 +7944,10 @@ describe("applyReconcile", () => {
         }),
       },
     });
+    await writeUnder(
+      path.join(marketplaceRoot, "plugins", "core", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "kit", version: "1.0.0", dependencies: ["vault"] }),
+    );
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
     const { gitOps, clonedUrls } = createOfflineGitOps();
 
@@ -7932,9 +7960,11 @@ describe("applyReconcile", () => {
         message:
           "● mp [project]\n" +
           "  ● vault v1.0.0 (installed) {dependency installed}\n" +
+          "  ● core v1.0.0 → v1.0.0 (updated)\n" +
           "  ● core v1.0.0 (installed)\n" +
+          "    component names: core: → kit:\n" +
           "\n" +
-          "Reconcile: 2 successes\n" +
+          "Reconcile: 3 successes\n" +
           "\n" +
           "/reload to pick up changes",
       },
@@ -8251,6 +8281,7 @@ describe("applyReconcile", () => {
       mp.manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         allowCrossMarketplaceDependenciesOn: ["tools"],
         plugins: [
           {
@@ -9527,11 +9558,13 @@ async function seedConvergenceScope(
   for (const plugin of plugins) {
     const version = seed.offered?.[plugin] ?? "1.0.0";
     const dependencies = seed.dependencies?.[plugin];
+    const optionalDependencies = seed.trees[plugin]?.optionalDependencies;
     await writeFile(
       path.join(marketplaceRoot, "plugins", plugin, ".claude-plugin", "plugin.json"),
       JSON.stringify({
         name: plugin,
         version,
+        optionalDependencies,
         ...(dependencies !== undefined && { dependencies }),
       }),
     );
@@ -10546,6 +10579,69 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
+  for (const fails of [true, false]) {
+    test(`a held-down plugin at a judged pin reports only its ${fails ? "failed" : "successful"} enable`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedConvergenceScope(
+        t,
+        "deferred-pin",
+        coShippedSeed({ enabled: false, dependencyDisabled: true }),
+      );
+      await declareEnabled(project, cwd, ["widget", "zcore"]);
+      const sha = await routeGitHubToLocalHost(t, "acme/widget");
+      const state = await loadState(project.extensionRoot);
+      const mp = state.marketplaces.mp;
+      const widget = mp?.plugins.widget;
+      assert.ok(mp && widget);
+      const manifest = JSON.parse(await readFile(mp.manifestPath, "utf8")) as {
+        plugins: { name: string; source: unknown }[];
+      };
+      const entry = manifest.plugins.find((plugin) => plugin.name === "widget");
+      assert.ok(entry);
+      entry.source = { source: "github", repo: "acme/widget", sha };
+      await writeFile(mp.manifestPath, JSON.stringify(manifest));
+      widget.resolvedSha = "a".repeat(40);
+      widget.resolvedSource = await project.pluginCloneDir(
+        pluginCloneKey("https://github.com/acme/widget", widget.resolvedSha),
+      );
+      await writeUnder(
+        path.join(widget.resolvedSource, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "widget", version: "1.0.0" }),
+      );
+      await writeUnder(
+        path.join(widget.resolvedSource, "skills/tool/SKILL.md"),
+        "---\nname: tool\n---\n\nbody\n",
+      );
+      if (fails) {
+        await writeFile(path.join(widget.resolvedSource, "skills/tool/notes.md"), "x", {
+          mode: 0o000,
+        });
+      }
+
+      await saveState(project.extensionRoot, state);
+      const apply = applyWithTransport(() =>
+        countingTransportContext({ count: 0 }, () => Promise.resolve("not-configured")),
+      );
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+      // act
+      await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+      // assert
+      const rows = notifications[0]?.message
+        .split("\n")
+        .filter((line) => line.includes(" widget "));
+      assert.deepStrictEqual(rows, [
+        fails ? "  ⊘ widget (failed) {unreadable}" : "  ● widget v1.0.0 (installed)",
+      ]);
+      const after = await recordFor(project, "mp", "widget");
+      assert.equal(after?.heldSha, sha);
+      assert.equal(after?.resolvedSha, widget.resolvedSha);
+      assert.equal(after?.enabled, !fails);
+      verifyBoundary();
+    });
+  }
+
   test("APPLY1-01 / WR-3: a held-down record whose enable fails keeps the copy its restored pin names", async (t) => {
     // arrange -- `widget` runs a per-commit copy under the plugin clones; its
     // pin refresh moves it to the marketplace's files, and its enable fails.
@@ -11284,6 +11380,43 @@ describe("applyReconcile catalog convergence", () => {
     verifyBoundary();
   });
 
+  test("apply omits a name change another run already made after planning", async (t) => {
+    // arrange
+    const { cwd, project } = await seedConvergenceScope(t, "names-race", {
+      trees: { demo: { skill: "clean" } },
+      supported: { demo: ["skills"] },
+    });
+    const settled = await readFile(project.stateJsonPath, "utf8");
+    const apply = createApplyReconcile({
+      async loadState(extensionRoot) {
+        const state = await loadState(extensionRoot);
+        const demo = state.marketplaces["mp"]?.plugins["demo"];
+        if (demo !== undefined) {
+          Object.assign(demo, { manifestName: "old" });
+        }
+
+        return state;
+      },
+    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await apply({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+      completionCache: createCompletionCache(),
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [APPLY_EMPTY_NOTICE]);
+    assert.equal(await readFile(project.stateJsonPath, "utf8"), settled);
+    verifyBoundary();
+  });
+
   test("D-08 / NFR-3: a second apply after a move has nothing to change", async (t) => {
     // arrange
     const { cwd, project } = await seedConvergenceScope(t, "converge-settled", {
@@ -11492,6 +11625,38 @@ describe("applyReconcile catalog convergence", () => {
     ]);
     assert.equal((await recordFor(project, "mp", "alpha"))?.version, "1.0.0");
     assert.equal((await recordFor(project, "mp", "beta"))?.version, "1.1.0");
+    verifyBoundary();
+  });
+
+  test("apply reports new names together with newly supported components", async (t) => {
+    // arrange
+    const { cwd, marketplaceRoot } = await seedConvergenceScope(t, "grown-names", {
+      trees: { demo: { skill: "clean", command: true } },
+      supported: { demo: ["skills"] },
+    });
+    await writeUnder(
+      path.join(marketplaceRoot, "plugins", "demo", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", version: "1.0.0" }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ● demo v1.0.0 (installed) {components now supported}\n" +
+          "    component names: demo: → tools:\n\nReconcile: 1 success\n\n/reload to pick up changes",
+      },
+    ]);
     verifyBoundary();
   });
 
@@ -12330,6 +12495,7 @@ async function seedGitHubPluginScope(
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: ["ghp", "ghq"].map((plugin) => ({
         name: plugin,
         version: "1.0.0",
@@ -12366,19 +12532,28 @@ async function seedGitHubPluginScope(
  * through the user git configuration Pi keeps (`url.<base>.insteadOf`), so the
  * clone succeeds with no request leaving the machine.
  */
-async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<void> {
+async function routeGitHubToLocalHost(
+  t: TestContext,
+  repo: string,
+  invalid = false,
+  sharedHost?: string,
+): Promise<string> {
   const source = await createGitTestRepository(t, { boundary: "local" });
-  await source.commit(
+  const pin = await source.commit(
     [
       {
         filepath: ".claude-plugin/plugin.json",
-        contents: JSON.stringify({ name: path.basename(repo), version: "1.0.0" }),
+        contents: JSON.stringify({
+          name: path.basename(repo),
+          version: "1.0.0",
+          ...(invalid && { skills: "invalid" }),
+        }),
       },
       { filepath: "skills/tool/SKILL.md", contents: "---\nname: tool\n---\n\nbody\n" },
     ],
     "plugin",
   );
-  const host = await createGitTestDirectory(t, { boundary: "local" });
+  const host = sharedHost ?? (await createGitTestDirectory(t, { boundary: "local" }));
   await source.cloneBare(path.join(host, `${repo}.git`));
   const variables = {
     GIT_CONFIG_COUNT: "1",
@@ -12396,6 +12571,8 @@ async function routeGitHubToLocalHost(t: TestContext, repo: string): Promise<voi
     });
     process.env[name] = value;
   }
+
+  return pin;
 }
 
 describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
@@ -12488,6 +12665,7 @@ describe("D-SG-18 / D-SG-22: apply's plugin transport context", () => {
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "ghp",
@@ -12844,6 +13022,85 @@ describe("createRebuildScopePass", () => {
     assert.equal(calls, 1);
   });
 
+  test("the rebuild stops before disabled installs if only the base rename succeeds", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-local-failure");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      next: {},
+      quiet: {},
+    });
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "next", source: "./plugins/next" },
+          { name: "quiet", source: "./plugins/quiet" },
+        ],
+        renames: { old: "next" },
+      }),
+    );
+    const marketplaces = { mp: { source: marketplaceRoot } };
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces, plugins: { "old@mp": {}, "quiet@mp": { enabled: false } } }),
+    );
+    const outside = path.join(cwd, "outside.json");
+    const local = configBytes({ marketplaces, plugins: { "old@mp": {} } });
+    await writeUnder(outside, local);
+    await symlink(outside, project.localConfigJsonPath);
+
+    // act
+    const { outcomes } = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepEqual(
+      outcomes.map((row) => row.kind),
+      ["mp-added", "invalid-block"],
+    );
+    const bytes = await readFile(project.baseConfigJsonPath, "utf8");
+    assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, {
+      "next@mp": {},
+      "quiet@mp": { enabled: false },
+    });
+    assert.equal(await readFile(outside, "utf8"), local);
+    assert.deepEqual((await loadState(project.extensionRoot)).marketplaces.mp?.plugins, {});
+  });
+
+  test("the rebuild adds the marketplace and changes the key before installing", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-rename");
+    const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+      next: {},
+    });
+    await writeUnder(
+      manifestPath,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { old: "next" },
+      }),
+    );
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({ marketplaces: { mp: { source: marketplaceRoot } }, plugins: { "old@mp": {} } }),
+    );
+
+    // act
+    const { outcomes } = await rebuildProjectScope(cwd);
+
+    // assert
+    assert.deepEqual(
+      outcomes.map((row) => row.kind),
+      ["mp-added", "plugin-key-changed", "plugin-installed"],
+    );
+    assert.equal((await recordFor(project, "mp", "next"))?.enabled, true);
+    const bytes = await readFile(project.baseConfigJsonPath, "utf8");
+    assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, { "next@mp": {} });
+  });
+
   test("RST-07: a bare entry whose manifest defaults to disabled installs enabled, keeps the config bytes, and notifies nothing", async (t) => {
     // arrange
     const { cwd, project, baseBytes } = await seedDeclaredScope(
@@ -13178,3 +13435,609 @@ describe("reportApplyPasses", () => {
     verifyBoundary();
   });
 });
+
+test("a warning from the second of two optional plugins with the same name stays on its marketplace row", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "optional-same-name");
+  const one = await writeMarketplaceSource(
+    cwd,
+    "one",
+    "one",
+    {
+      app: { dependencies: ["lib"], skill: "clean" },
+      lib: { skill: "clean", optionalDependencies: ["helper", "helper@two"] },
+      helper: { command: true },
+    },
+    ["two"],
+  );
+  const two = await writeMarketplaceSource(cwd, "two", "two", { helper: { skill: "malformed" } });
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { one: { source: one.marketplaceRoot }, two: { source: two.marketplaceRoot } },
+      plugins: { "app@one": {} },
+    }),
+  );
+  await seedState(project, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      one: marketplaceRecord({
+        ...one,
+        cwd,
+        scope: "project",
+        marketplace: "one",
+        rawSource: one.marketplaceRoot,
+        plugins: {
+          app: pluginRecord({
+            supported: ["skills"],
+            pluginRoot: path.join(one.marketplaceRoot, "plugins", "app"),
+          }),
+        },
+      }),
+      two: marketplaceRecord({
+        ...two,
+        cwd,
+        scope: "project",
+        marketplace: "two",
+        rawSource: two.marketplaceRoot,
+      }),
+    },
+  });
+
+  // act
+  const { outcomes } = await rebuildProjectScope(cwd);
+
+  // assert
+  assert.deepStrictEqual(
+    outcomes.flatMap((row) =>
+      row.kind === "plugin-converged" && row.plugin === "helper"
+        ? [[row.marketplace, row.stagingWarnings?.map((warning) => warning.kind)]]
+        : [],
+    ),
+    [
+      ["one", undefined],
+      ["two", ["hygiene"]],
+    ],
+  );
+});
+
+test("a missing dependency brings its optional plugins and reports one declined in config", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "optional-missing");
+  const { manifestPath, marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+    app: { dependencies: ["lib"], skill: "clean" },
+    lib: { skill: "clean", optionalDependencies: ["kit", "extra", "gone"] },
+    kit: { skill: "malformed" },
+    extra: { skill: "clean" },
+  });
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({
+      marketplaces: { mp: { source: marketplaceRoot } },
+      plugins: { "app@mp": {}, "extra@mp": { enabled: false } },
+    }),
+  );
+  await seedState(project, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: marketplaceRecord({
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        rawSource: marketplaceRoot,
+        manifestPath,
+        marketplaceRoot,
+        plugins: {
+          app: pluginRecord({
+            supported: ["skills"],
+            pluginRoot: path.join(marketplaceRoot, "plugins", "app"),
+          }),
+        },
+      }),
+    },
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2);
+  const { gitOps } = createOfflineGitOps();
+
+  // act
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+  // assert
+  assert.strictEqual((await recordFor(project, "mp", "kit"))?.provenance, "dependency");
+  assert.strictEqual((await recordFor(project, "mp", "app"))?.enabled, true);
+  assert.match(notifications[0]?.message ?? "", /left out: extra@mp/u);
+  assert.match(notifications[0]?.message ?? "", /Reconcile: 2 warnings, 1 success/u);
+  assert.match(notifications[1]?.message ?? "", /installed; 1 staging warning/u);
+  verifyBoundary();
+});
+
+test("a rebuild reports a skipped optional dependency and installs the named one separately", async (t) => {
+  // arrange
+  const { cwd, project } = await seedDeclaredScope(
+    t,
+    "optional-rebuild",
+    {
+      app: { skill: "clean", optionalDependencies: ["named", "quiet", "kit", "gone"] },
+      kit: { skill: "clean" },
+      quiet: { skill: "clean", entryDefaultEnabled: false },
+      named: { skill: "clean" },
+    },
+    { "app@mp": {}, "named@mp": {} },
+  );
+  // act
+  const { outcomes } = await rebuildProjectScope(cwd);
+  // assert
+  assert.deepStrictEqual(
+    outcomes.map((o) => (o.kind === "plugin-converged" ? [o.plugin, o.row.status] : o.kind)),
+    [
+      "plugin-installed",
+      ["quiet", "disabled"],
+      ["kit", "installed"],
+      ["gone", "skipped"],
+      "plugin-installed",
+    ],
+  );
+  assert.equal((await recordFor(project, "mp", "quiet"))?.enabled, false);
+  assert.equal((await recordFor(project, "mp", "named"))?.provenance, "explicit");
+});
+
+test("a config install names a declined dependency on both enabled and disabled rows", async (t) => {
+  // arrange
+  const { cwd } = await seedDeclaredScope(
+    t,
+    "optional-config",
+    {
+      app: { skill: "clean", optionalDependencies: ["extra"] },
+      quiet: { skill: "clean", entryDefaultEnabled: false, optionalDependencies: ["extra"] },
+      extra: { skill: "clean" },
+    },
+    { "app@mp": {}, "quiet@mp": {}, "extra@mp": { enabled: false } },
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  // act
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+  // assert
+  assert.equal(notifications[0]?.message.match(/left out: extra@mp/gu)?.length, 2);
+  verifyBoundary();
+});
+
+for (const lsp of [false, true]) {
+  test(`a version move brings missing optional plugins and names declined ones (lsp: ${lsp})`, async (t) => {
+    // arrange
+    const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "optional-move", {
+      trees: {
+        app: { skill: "clean", lsp, optionalDependencies: ["extra", "kit"] },
+        kit: { skill: "clean" },
+      },
+      supported: { app: ["skills"] },
+      records: { app: lsp ? { installable: false, unsupported: ["lspServers"] } : {} },
+      offered: { app: "2.0.0" },
+    });
+    await withoutRecords(project, ["kit"]);
+    await writeUnder(
+      project.baseConfigJsonPath,
+      configBytes({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "app@mp": {}, "extra@mp": { enabled: false } },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const { gitOps } = createOfflineGitOps();
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project", gitOps });
+
+    // assert
+    assert.equal((await recordFor(project, "mp", "kit"))?.provenance, "dependency");
+    assert.match(notifications[0]?.message ?? "", /left out: extra@mp/u);
+    assert.match(notifications[0]?.message ?? "", lsp ? /partially-installed/u : /updated/u);
+    verifyBoundary();
+  });
+}
+
+test("apply removes the key before uninstall and requests data retention", async (t) => {
+  // arrange
+  const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "removed", {
+    trees: { gone: {} },
+    supported: { gone: [] },
+  });
+  await writeFile(
+    path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({ name: "mp", owner: { name: "owner" }, plugins: [], renames: { gone: null } }),
+  );
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps } = createOfflineGitOps();
+  let before: string | undefined;
+  let kept: boolean | undefined;
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    gitOps,
+    uninstallPlugin: async (opts) => {
+      before = await readFile(project.baseConfigJsonPath, "utf8");
+      kept = opts.keepData;
+      return { status: "uninstalled" as const, name: opts.plugin };
+    },
+  });
+
+  // assert
+  assert.equal(kept, true);
+  assert.doesNotMatch(before ?? "gone@mp", /gone@mp/u);
+  verifyBoundary();
+});
+
+test("a failed project config write leaves the plugin installed and the user pass runs", async (t) => {
+  // arrange
+  const { cwd, project, marketplaceRoot } = await seedConvergenceScope(t, "failed-removal", {
+    trees: { gone: {} },
+    supported: { gone: [] },
+  });
+  await writeFile(
+    path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+    JSON.stringify({ name: "mp", owner: { name: "owner" }, plugins: [], renames: { gone: null } }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps } = createOfflineGitOps();
+  const scopes: Scope[] = [];
+  const before = await readFile(project.baseConfigJsonPath);
+
+  // act
+  try {
+    await applyReconcile({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      gitOps,
+      mcpLoadStep: async ({ scope }) => {
+        scopes.push(scope);
+        if (scope === "project") {
+          await chmod(project.scopeRoot, 0o555);
+        }
+      },
+    });
+  } finally {
+    await chmod(project.scopeRoot, 0o755);
+  }
+
+  // assert
+  assert.deepEqual(scopes, ["project", "user"]);
+  assert.deepEqual(await readFile(project.baseConfigJsonPath), before);
+  assert.ok(await recordFor(project, "mp", "gone"));
+  assert.match(notifications[0]?.message ?? "", /claude-plugins\.json/u);
+  verifyBoundary();
+});
+
+for (const missing of [true, false]) {
+  test(`a rename with a ${missing ? "missing" : "usable"} dependency checks the graph before either config changes`, async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "rename",
+      { old: {}, next: {} },
+      { "old@mp": {} },
+      { old: {} },
+    );
+    const root = path.join(cwd, "mp-src");
+    await writeUnder(project.localConfigJsonPath, baseBytes);
+    await writeUnder(
+      path.join(root, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { old: "next" },
+      }),
+    );
+    await writeUnder(
+      path.join(root, "plugins", "next", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "next",
+        version: "1.0.0",
+        defaultEnabled: false,
+        dependencies: missing ? ["absent"] : [],
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const state = await loadState(project.extensionRoot);
+    const plugins = state.marketplaces.mp?.plugins;
+    assert.ok(plugins);
+    assert.deepEqual(Object.keys(plugins), [missing ? "old" : "next"]);
+    assert.equal(plugins[missing ? "old" : "next"]?.enabled, true);
+    for (const file of [project.baseConfigJsonPath, project.localConfigJsonPath]) {
+      const bytes = await readFile(file, "utf8");
+      if (missing) {
+        assert.equal(bytes, baseBytes);
+      } else {
+        assert.deepEqual((JSON.parse(bytes) as { plugins: unknown }).plugins, { "next@mp": {} });
+      }
+    }
+
+    assert.match(
+      notifications[0]?.message ?? "",
+      missing ? /stays as it is/ : /renamed, data kept/,
+    );
+    verifyBoundary();
+  });
+}
+
+for (const missing of [true, false]) {
+  test(`a disabled replacement with a ${missing ? "missing" : "usable"} source leaves the plugin off`, async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "disabled-rename",
+      { old: {}, next: {}, extra: {} },
+      { "old@mp": { enabled: false }, "extra@mp": {} },
+      { old: { enabled: false } },
+    );
+    await writeUnder(
+      path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "next", source: missing ? "./missing" : "./plugins/next" },
+          { name: "extra", source: "./plugins/extra" },
+        ],
+        renames: { old: "next" },
+      }),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    const records = (await loadState(project.extensionRoot)).marketplaces.mp?.plugins;
+    assert.equal(records?.extra?.enabled, true);
+    assert.equal(records?.[missing ? "old" : "next"]?.enabled, false);
+    assert.equal(records?.[missing ? "next" : "old"], undefined);
+    assert.match(
+      notifications[0]?.message ?? "",
+      missing ? /stays as it is/ : /next v1\.0\.0 \(disabled\)$/m,
+    );
+    verifyBoundary();
+  });
+}
+
+test("retrying a rename keeps a bare declaration enabled despite the new default", async (t) => {
+  // arrange
+  const { cwd, project } = await seedDeclaredScope(
+    t,
+    "retry-default",
+    { old: { skill: "clean" }, next: { skill: "clean" } },
+    { "old@mp": {} },
+    { old: {} },
+  );
+  await writeUnder(
+    path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "next", source: "./plugins/next", defaultEnabled: false }],
+      renames: { old: "next" },
+    }),
+  );
+  const blocker = path.join(project.skillsTargetDir, "next-tool");
+  await writeUnder(blocker, "kept");
+  const { ctx, verifyBoundary } = createNotificationBoundary(2);
+
+  // act
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+  const interrupted = (await loadState(project.extensionRoot)).marketplaces.mp;
+  await rm(blocker);
+  await applyReconcile({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+  // assert
+  assert.deepEqual(interrupted?.plugins, {});
+  assert.deepEqual(interrupted?.pendingReplacements, ["next"]);
+  const rebuilt = (await loadState(project.extensionRoot)).marketplaces.mp;
+  assert.equal(rebuilt?.plugins.next?.enabled, true);
+  assert.deepEqual(rebuilt?.pendingReplacements, []);
+  const config = JSON.parse(await readFile(project.baseConfigJsonPath, "utf8")) as {
+    plugins: unknown;
+  };
+  assert.deepEqual(config.plugins, { "next@mp": {} });
+  verifyBoundary();
+});
+
+async function seedPinnedRename(t: TestContext, mode: string) {
+  setGitHubBaseUrl(t, undefined);
+  const retry = mode === "retry";
+  const paired = mode === "two moves" || mode === "second failure";
+  const spare = mode === "uninstall" || mode === "both" || retry;
+  const { cwd, project } = await seedDeclaredScope(
+    t,
+    "preview-clone",
+    { old: {}, spare: {} },
+    { [retry ? "ghp@mp" : "old@mp"]: {}, ...(paired && { "spare@mp": {} }) },
+    { old: {}, ...((spare || paired) && { spare: {} }) },
+  );
+  const host = await createGitTestDirectory(t, { boundary: "local" });
+  const pin = await routeGitHubToLocalHost(t, "acme/ghp", mode === "refusal", host);
+  const second = paired ? await routeGitHubToLocalHost(t, "acme/ghq", false, host) : undefined;
+  await writeFile(
+    path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [
+        {
+          name: "ghp",
+          version: mode === "refusal" ? "2.0.0" : "1.0.0",
+          source: { source: "github", repo: "acme/ghp", sha: pin },
+        },
+        paired
+          ? {
+              name: "ghq",
+              version: "1.0.0",
+              source: { source: "github", repo: "acme/ghq", sha: second },
+            }
+          : { name: "spare", source: "./plugins/spare" },
+      ],
+      renames: { old: "ghp", ...(paired && { spare: "ghq" }) },
+    }),
+  );
+
+  return { cwd, project, pin, second, paired };
+}
+
+for (const mode of [
+  "uninstall",
+  "retry",
+  "cascade",
+  "both",
+  "late failure",
+  "refusal",
+  "two moves",
+  "second failure",
+]) {
+  test(`a pinned rename keeps its preview across ${mode}`, async (t) => {
+    // arrange
+    const { cwd, project, pin, second, paired } = await seedPinnedRename(t, mode);
+    if (mode === "cascade" || mode === "both") {
+      const { marketplaceRoot, manifestPath } = await writeMarketplaceSource(
+        cwd,
+        "other-src",
+        "other",
+        { unused: {} },
+      );
+      const state = await loadState(project.extensionRoot);
+      await seedState(project, {
+        ...state,
+        marketplaces: {
+          ...state.marketplaces,
+          other: marketplaceRecord({
+            cwd,
+            scope: "project",
+            marketplace: "other",
+            rawSource: marketplaceRoot,
+            marketplaceRoot,
+            manifestPath,
+            plugins: {
+              unused: pluginRecord({ pluginRoot: path.join(marketplaceRoot, "plugins", "unused") }),
+            },
+          }),
+        },
+      });
+    }
+
+    if (mode === "late failure") {
+      await writeUnder(path.join(project.skillsTargetDir, "ghp-tool"), "kept");
+    }
+
+    if (mode === "second failure") {
+      await writeUnder(path.join(project.skillsTargetDir, "ghq-tool"), "kept");
+    }
+
+    const probes = { count: 0 };
+    const apply = applyWithTransport(() =>
+      countingTransportContext(probes, () => Promise.resolve("not-configured")),
+    );
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    // act
+    await apply({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+    // assert
+    const message = notifications[0]?.message ?? "";
+    assert.equal(
+      message.split("SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git")
+        .length,
+      2,
+      message,
+    );
+    const after = await loadState(project.extensionRoot);
+    assert.equal(after.marketplaces.other, undefined);
+    assert.equal(after.marketplaces.mp?.plugins.spare, undefined);
+    assert.equal(Boolean(after.marketplaces.mp?.plugins.old), mode === "refusal", message);
+    if (paired) {
+      assert.match(
+        message,
+        /ghq [^\n]*\n {4}SSH not configured, cloning via HTTPS: https:\/\/github\.com\/acme\/ghq\.git/u,
+      );
+      assert.equal(
+        after.marketplaces.mp?.plugins.ghq?.resolvedSha,
+        mode === "second failure" ? undefined : second,
+        message,
+      );
+    }
+
+    if (mode === "late failure" || mode === "refusal") {
+      assert.equal(after.marketplaces.mp?.plugins.ghp, undefined, message);
+      assert.deepEqual(await readdir(project.pluginClonesDir), []);
+    } else {
+      assert.equal(after.marketplaces.mp?.plugins.ghp?.resolvedSha, pin, message);
+      assert.match(message, /ghp v1\.0\.0 \(installed\)\n {4}SSH not configured/u);
+    }
+
+    verifyBoundary();
+  });
+}
+
+for (const mode of ["dependency", "move"] as const) {
+  test(`apply reports an unreadable optional declaration after a ${mode}`, async (t) => {
+    // arrange
+    const tree =
+      mode === "move"
+        ? await seedConvergenceScope(t, "optional-warning-move", {
+            trees: { app: { skill: "clean", hooks: true } },
+            supported: { app: ["skills", "hooks"] },
+            records: { app: {} },
+            offered: { app: "2.0.0" },
+          })
+        : await seedDeclaredScope(
+            t,
+            "optional-warning-dependency",
+            {
+              app: { dependencies: ["lib"], skill: "clean" },
+              lib: { hooks: true },
+            },
+            { "app@mp": {} },
+            { app: { supported: ["skills"] } },
+          );
+    const { cwd } = tree;
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    const name = mode === "move" ? "app" : "lib";
+    const manifest = path.join(marketplaceRoot, "plugins", name, ".claude-plugin", "plugin.json");
+    const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+    const hooksRouting = {
+      ...routing,
+      async readAndCachePluginHooks(...args: Parameters<typeof routing.readAndCachePluginHooks>) {
+        await routing.readAndCachePluginHooks(...args);
+        if (args[0].plugin === name) {
+          await writeFile(manifest, "{");
+        }
+      },
+    };
+    const { ctx, notifications } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcileWithRouting({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      scope: "project",
+      gitOps: createOfflineGitOps().gitOps,
+      completionCache: createCompletionCache(),
+      hooksRouting,
+    });
+
+    // assert
+    const message = notifications[0]?.message ?? "";
+    assert.match(message, mode === "move" ? /app.*\(updated\)/u : /lib.*\(installed\)/u);
+    assert.equal(
+      message.match(
+        /Optional dependencies could not be checked\. Install any missing plugins you need by name\./gu,
+      )?.length,
+      1,
+    );
+  });
+}

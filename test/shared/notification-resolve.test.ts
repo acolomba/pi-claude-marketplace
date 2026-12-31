@@ -754,6 +754,32 @@ function noneLoaded(): SoftDepStatus {
 }
 
 describe("resolveRows", () => {
+  test("cleans the description and version of an available row", () => {
+    // arrange
+    const row = {
+      status: "available",
+      name: "alpha",
+      displayName: "\u001b[31mFirst\nNext\u202eLine",
+      description: "a\nb",
+      version: "\x1b[31m1",
+    } as const;
+
+    // act
+    const blocks = resolveRows(marketplaceWith([row]), allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(blocks[0]!.plugins, [
+      {
+        status: "available",
+        name: "alpha",
+        displayName: "First Next Line",
+        description: "a b",
+        version: "1",
+        reasons: [],
+      },
+    ]);
+  });
+
   test("resolves absent policies as explicit diagnostic facts", () => {
     // arrange
     const row = { status: "available", name: "alpha" } satisfies PluginNotificationMessage;
@@ -934,6 +960,29 @@ describe("resolveRows", () => {
       },
     },
     {
+      title: "serializes the catalog cause of a will-uninstall row",
+      row: {
+        status: "will uninstall",
+        severity: "info",
+        needsReload: false,
+        name: "alpha",
+        reasons: ["removed from marketplace"],
+        cause: new Error("catalog policy"),
+      },
+      expectedRow: {
+        status: "will uninstall",
+        severity: "info",
+        needsReload: false,
+        name: "alpha",
+        reasons: ["removed from marketplace"],
+        failure: {
+          cause: { causeChain: ["catalog policy"], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+    },
+    {
       title: "serializes the held-update cause of a skipped row",
       row: {
         status: "skipped",
@@ -951,6 +1000,25 @@ describe("resolveRows", () => {
         reasons: ["dependents constrain"],
         failure: {
           cause: { causeChain: ['required by "beta@mp"'], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+    },
+    {
+      title: "D-CPL5-08: serializes the refusal that an unavailable row names",
+      row: {
+        status: "unavailable",
+        name: "alpha",
+        reasons: ["invalid manifest"],
+        cause: new Error("strict: must be boolean"),
+      },
+      expectedRow: {
+        status: "unavailable",
+        name: "alpha",
+        reasons: ["invalid manifest"],
+        failure: {
+          cause: { causeChain: ["strict: must be boolean"], truncated: false },
           leaks: [],
           rollbackPartial: [],
         },
@@ -992,6 +1060,37 @@ describe("resolveRows", () => {
     });
   }
 
+  test("installed rows keep a hook note alongside the missing companion marker", () => {
+    // arrange
+    const row = {
+      status: "installed",
+      severity: "warning",
+      needsReload: true,
+      name: "guard",
+    } as const;
+    const rows = marketplaceWith([
+      { ...row, dependencies: ["agents"], cause: new Error("hook note") },
+      { ...row, dependencies: ["agents"] },
+    ]);
+
+    // act
+    const resolved = resolveRows(rows, noneLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.deepStrictEqual(resolved[0]?.plugins, [
+      {
+        ...row,
+        reasons: ["requires pi-subagents"],
+        failure: {
+          cause: { causeChain: ["hook note"], truncated: false },
+          leaks: [],
+          rollbackPartial: [],
+        },
+      },
+      { ...row, reasons: ["requires pi-subagents"] },
+    ]);
+  });
+
   test("D-10-13: resolves the disclosure cause of an updated, a reinstalled, and a partially installed row and still composes their markers", () => {
     // arrange
     const disclosure = 'constrained to the combined range (^1.0.0) -- required by "app@tools"';
@@ -1001,8 +1100,8 @@ describe("resolveRows", () => {
         severity: "info",
         needsReload: true,
         name: "lib",
-        from: "1.0.0",
-        to: "1.1.0",
+        from: "\n1.0.0",
+        to: "1.1.0\x1b[0m",
         dependencies: ["agents"],
         reasons: ["dependency current copy"],
         cause: new Error(disclosure),
@@ -1547,6 +1646,37 @@ describe("resolveRows", () => {
       plugin: "foo@https://***@github.com/o/r.git",
     });
     assert.strictEqual(row?.name, "foo@https://***@github.com/o/r.git");
+  });
+
+  test("redacts credentials in both component prefixes", () => {
+    // arrange
+    const marketplaces: readonly MarketplaceNotificationMessage[] = [
+      {
+        name: "gits",
+        scope: "user",
+        plugins: [
+          {
+            status: "installed",
+            severity: "info",
+            needsReload: true,
+            name: "demo",
+            dependencies: [],
+            componentNames: {
+              from: "https://alice:secret@github.com/a",
+              to: "http://bob:pass@github.com/b",
+            },
+          },
+        ],
+      },
+    ];
+
+    // act
+    const resolved = resolveRows(marketplaces, allLoaded(), CENTRAL_ROW_POLICY);
+
+    // assert
+    assert.partialDeepStrictEqual(resolved[0]?.plugins[0], {
+      componentNames: { from: "https://***@github.com/a", to: "http://***@github.com/b" },
+    });
   });
 
   test("D-SG-22: keeps a clone note with no plugin free of a plugin member", () => {
@@ -2337,7 +2467,7 @@ describe("resolveRawSurface", () => {
           marketplace: "tools-ghp_0123456789abcdefghijklmnopqrstuvwxyz",
           scope: "project",
           fromVersion: "https://user:tok@host/1.0.0",
-          toVersion: "ghp_0123456789abcdefghijklmnopqrstuvwxyz",
+          toVersion: "gh\x1b[0mp_0123456789abcdefghijklmnopqrstuvwxyz",
         },
       ],
     } satisfies BackgroundUpdateSurface;

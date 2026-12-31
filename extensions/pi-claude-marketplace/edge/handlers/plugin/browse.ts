@@ -23,6 +23,7 @@ import {
 } from "../../../orchestrators/marketplace/shared.ts";
 import { resolveInstallDeclaredEnabled } from "../../../orchestrators/plugin/install-declared-enabled.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
+import { hasEditableOptions } from "../../../orchestrators/plugin/option-edit.ts";
 import { optionSourceCheck } from "../../../orchestrators/plugin/option-list.ts";
 import { readDependents } from "../../../orchestrators/plugin/removal-preview.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
@@ -88,7 +89,6 @@ import {
   type MarketplaceEntry,
   type BrowserResult,
   type PluginChange,
-  type PluginEntry,
   type PluginSelection,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
@@ -124,13 +124,14 @@ import type { SubcommandHandler } from "../../router.ts";
 import type { makeApplyHandler } from "./apply.ts";
 import type { FetchHandler } from "./fetch.ts";
 import type { makeImportHandler } from "./import.ts";
+import type { InstallHandler } from "./install.ts";
 import type { makePendingHandler } from "./pending.ts";
 import type { PruneHandler } from "./prune.ts";
 import type { ReinstallHandler } from "./reinstall.ts";
 import type { makeResetHandler } from "./reset.ts";
 import type { UninstallHandler } from "./uninstall.ts";
 import type { UpdateHandler } from "./update.ts";
-import type { TuiMouseEvent } from "@earendil-works/pi-tui";
+import type { OverlayHandle, TuiMouseEvent } from "@earendil-works/pi-tui";
 
 const USAGE = "Usage: /claude:plugin browse";
 
@@ -141,7 +142,7 @@ const USAGE = "Usage: /claude:plugin browse";
  * notification run.
  */
 export interface BrowseActionHandlers extends MarketActionHandlers {
-  readonly install: SubcommandHandler;
+  readonly install: InstallHandler;
   readonly uninstall: UninstallHandler;
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
@@ -596,15 +597,6 @@ function localLayer(layer: MarketplaceEntry["layer"]): "local" | "both" | undefi
   return layer === "local" || layer === "both" ? layer : undefined;
 }
 
-/** Whether a fetch can find a newer revision. A pinned commit never changes. */
-function isMovable(source: unknown): boolean {
-  const parsed = parsePluginSource(source);
-  return (
-    (parsed.kind === "github" || parsed.kind === "url" || parsed.kind === "git-subdir") &&
-    parsed.sha === undefined
-  );
-}
-
 async function readScope(
   ctx: ExtensionCommandContext,
   cwd: string,
@@ -612,7 +604,7 @@ async function readScope(
   run: NotificationRun,
   completionCache: CompletionCache | undefined,
 ): Promise<MarketplaceEntry[]> {
-  const offers = new Map<string, Pick<PluginEntry, "displayName" | "fetchable">>();
+  const gitOffers = new Map<string, boolean>();
   const [visible, blocks, layers] = await Promise.all([
     loadVisibleMarketplaces({ cwd, scope }),
     loadPluginListPayload({
@@ -621,12 +613,13 @@ async function readScope(
       scope,
       mcpImplementation: run.softDeps.mcpImplementation,
       completionCache,
-      // The rows carry neither, but each candidate does. A source can hold a
-      // credential, so it ends here.
+      // A source can hold a credential. Keep only git offer keys and whether the revision can change.
       select: ({ pluginScope, mpName, candidates }) => {
-        for (const { name, displayName, source } of candidates) {
-          const offer = { displayName, fetchable: isMovable(source) };
-          offers.set(JSON.stringify([pluginScope, mpName, name]), offer);
+        for (const { name, source } of candidates) {
+          const parsed = parsePluginSource(source);
+          if (parsed.kind === "github" || parsed.kind === "url" || parsed.kind === "git-subdir") {
+            gitOffers.set(JSON.stringify([pluginScope, mpName, name]), parsed.sha === undefined);
+          }
         }
 
         return Promise.resolve(new Set(candidates.map(({ name }) => name)));
@@ -646,6 +639,15 @@ async function readScope(
       const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
       const rows = scoped.flatMap((b) => b.plugins);
       const installedNames = Object.keys(record.plugins);
+      const configurable = new Set(
+        (
+          await Promise.all(
+            Object.entries(record.plugins).map(async ([plugin, installed]) =>
+              (await hasEditableOptions(cwd, scope, plugin, installed)) ? plugin : undefined,
+            ),
+          )
+        ).filter((plugin) => plugin !== undefined),
+      );
       const base = ownValue(layers.current.marketplaces, name);
       const local = ownValue(layers.other.marketplaces, name);
       const undeclared = !base && !local;
@@ -674,10 +676,10 @@ async function readScope(
         }),
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
         plugins: rows.map((row) => {
-          const offer = offers.get(JSON.stringify([scope, name, row.name]));
+          const movable = gitOffers.get(JSON.stringify([scope, name, row.name]));
           return {
             name: row.name,
-            displayName: offer?.displayName,
+            displayName: "displayName" in row ? row.displayName : undefined,
             marketplace: name,
             scope,
             status: row.status,
@@ -685,8 +687,9 @@ async function readScope(
             version: row.version,
             description: row.description,
             installed: Object.hasOwn(record.plugins, row.name),
+            configurable: configurable.has(row.name),
             isDependency: ownValue(record.plugins, row.name)?.provenance === "dependency",
-            fetchable: row.status === "remote" || offer?.fetchable === true,
+            fetchable: movable === true || (movable === false && row.status === "remote"),
             ...pluginLayer(layers, row.name + "@" + name),
           };
         }),
@@ -1627,6 +1630,28 @@ export function makeBrowseHandler(
     }
 
     const cwd = ctx.cwd;
+    let overlay: OverlayHandle | undefined;
+    let open = true;
+    const confirm = async (title: string, message: string): Promise<boolean> => {
+      overlay?.setHidden(true);
+      try {
+        return await ctx.ui.confirm(title, message);
+      } finally {
+        if (open) {
+          overlay?.setHidden(false);
+        }
+      }
+    };
+
+    const browserHandlers: BrowseActionHandlers = {
+      ...handlers,
+      install: (args, context, capture, view) =>
+        overlay
+          ? handlers.install(args, context, capture, view, { confirm })
+          : handlers.install(args, context, capture, view),
+      update: (args, context, capture, view, browser) =>
+        handlers.update(args, context, capture, view, overlay ? { ...browser, confirm } : browser),
+    };
     async function refresh() {
       const [project, user] = await Promise.all([
         readScope(ctx, cwd, "project", run, completionCache),
@@ -1670,7 +1695,10 @@ export function makeBrowseHandler(
       // The user saw no offer of a member of a batch, so nothing compares it.
       const read =
         isRead || confirmed
-          ? resultFor(lookup, await runSelection(handlers, lookup, ctx, run, { offerOnly: true }))
+          ? resultFor(
+              lookup,
+              await runSelection(browserHandlers, lookup, ctx, run, { offerOnly: true }),
+            )
           : undefined;
       if (read && (!read.info || read.info.status === "failed")) {
         const reason = read.info?.reasons?.join(", ");
@@ -1747,9 +1775,9 @@ export function makeBrowseHandler(
     ): Promise<BrowserResult> {
       const { plugin, marketplace, scope } = selection;
       const [items, dependents, offered] = await Promise.all([
-        runSelection(handlers, selection, ctx, run),
+        runSelection(browserHandlers, selection, ctx, run),
         readDependents({ cwd, scope, plugin, marketplace }),
-        withOffer && runSelection(handlers, selection, ctx, run, { offerOnly: true }),
+        withOffer && runSelection(browserHandlers, selection, ctx, run, { offerOnly: true }),
       ]);
       const { info: offer } = offered ? resultFor(selection, offered) : {};
       const isKnown = offer !== undefined && offer.status !== "failed";
@@ -1765,7 +1793,7 @@ export function makeBrowseHandler(
       selection: PluginSelection,
       shownOffer?: UpdateConsent,
     ): Promise<BrowserResult> {
-      const items = await runSelection(handlers, selection, ctx, run, { shownOffer });
+      const items = await runSelection(browserHandlers, selection, ctx, run, { shownOffer });
       const result = resultFor(selection, items);
       if (!lacksVersion(result.change)) {
         return result;
@@ -1773,7 +1801,7 @@ export function makeBrowseHandler(
 
       const { plugin, marketplace, scope } = selection;
       const lookup = { action: "info", plugin, marketplace, scope } as const;
-      const read = await runSelection(handlers, lookup, ctx, run);
+      const read = await runSelection(browserHandlers, lookup, ctx, run);
       return resultFor(selection, items, resultFor(lookup, read).info?.version);
     }
 
@@ -1811,7 +1839,9 @@ export function makeBrowseHandler(
           },
         };
         // eslint-disable-next-line no-await-in-loop -- The commands share the state lock of a scope.
-        const items = await runSelection(handlers, command, ctx, run, options).catch(() => []);
+        const items = await runSelection(browserHandlers, command, ctx, run, options).catch(
+          () => [],
+        );
         follow({ kind: "settled", target });
         if (events.at(-1)?.kind === "begun") {
           stopped.add(market);
@@ -1837,14 +1867,16 @@ export function makeBrowseHandler(
       }
 
       if (selection.action !== "update") {
-        const items = await runSelection(handlers, selection, ctx, run, { shownOffer: "any" });
+        const items = await runSelection(browserHandlers, selection, ctx, run, {
+          shownOffer: "any",
+        });
         return selection.action === "prune"
           ? pruneResult(items, selection.dryRun === true)
           : reinstallResult(items);
       }
 
       const events: UpdateProgress[] = [];
-      const items = await runSelection(handlers, selection, ctx, run, {
+      const items = await runSelection(browserHandlers, selection, ctx, run, {
         shownOffer: "any",
         onProgress(event) {
           events.push(event);
@@ -2100,7 +2132,7 @@ export function makeBrowseHandler(
 
               if (control) {
                 return runFetch(selection, control, (followed) =>
-                  runSelection(handlers, selection, ctx, run, { control: followed }),
+                  runSelection(browserHandlers, selection, ctx, run, { control: followed }),
                 );
               }
 
@@ -2126,7 +2158,7 @@ export function makeBrowseHandler(
                 return checked.result;
               }
 
-              const items = await runSelection(handlers, selection, ctx, run);
+              const items = await runSelection(browserHandlers, selection, ctx, run);
               const result = resultFor(selection, items);
               return check && checked?.dependency !== undefined
                 ? dependencyResult(selection, check, result, checked.dependency)
@@ -2154,9 +2186,16 @@ export function makeBrowseHandler(
             },
           };
         },
-        { overlay: true, overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" } },
+        {
+          overlay: true,
+          overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
+          onHandle: (handle) => {
+            overlay = handle;
+          },
+        },
       );
     } finally {
+      open = false;
       await opened?.settle();
     }
 

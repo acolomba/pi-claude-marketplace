@@ -70,6 +70,7 @@ import { narrowProbeError } from "../../shared/probe-classifiers.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { scanRetainedWorkflowsStaging } from "../plugin/workflows-staging-gc.ts";
 
+import { planCatalogChanges, withCatalogChanges } from "./catalog-changes.ts";
 import {
   installedCopyReader,
   movesAfterInstalls,
@@ -92,8 +93,7 @@ import {
   resolvePendingForceInstalls,
   type PendingInstallCandidate,
 } from "./notify.ts";
-import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
-import { declaredConfig, reviewScope, withMarketplaceSourceRepairs } from "./read-pass.ts";
+import { declaredConfig, planChangedConfig, reviewScope } from "./read-pass.ts";
 import {
   composeLayerMarketplaceCause,
   composeMissingBaseConfigCause,
@@ -449,13 +449,15 @@ export async function composePendingReport(opts: {
 
     // D-08 / D-21: the verdict over the scope as the plan's toggles leave it,
     // as `apply`'s read pass takes it.
-    const view = outcome.merged;
-    const planFor = (from: ScopeSatisfactionVerdict): ReconcilePlan =>
-      withMarketplaceSourceRepairs(view, state, planReconcile(view, state, scope, from));
-    const firstPlan = planFor(firstVerdict);
-    // D-NBC-06: the read pass stops a scope whose base config is absent while
-    // its plan removes something, so pending lists that block, not the plan.
-    if (plansRemovalWithoutBaseConfig(outcome.base, firstPlan)) {
+    // eslint-disable-next-line no-await-in-loop -- preview the same scope at a time as apply
+    const view = await planChangedConfig({
+      config: outcome,
+      state,
+      locations: loc,
+      verdict: firstVerdict,
+      changesOf: planCatalogChanges,
+    });
+    if (view === undefined) {
       invalidBlocks.push(
         buildInvalidConfigBlock(
           scope,
@@ -466,6 +468,9 @@ export async function composePendingReport(opts: {
       );
       continue;
     }
+
+    const { planFrom: planFor, changes } = view;
+    const firstPlan = planFor(firstVerdict);
 
     // FSTAT-06: record this scope's marketplace clone roots + manifest paths so
     // the will-partially-install preview can resolve a planned install candidate
@@ -511,7 +516,7 @@ export async function composePendingReport(opts: {
     // eslint-disable-next-line no-await-in-loop -- at most two scopes, one final judgement each
     refusedCopies.push(...(await refusedCopyRows(scope, state, loc, cascade)));
     // WR-02: a held-down record `apply` moves and then enables lists one row.
-    const scopePlan = settled.preview;
+    const scopePlan = withCatalogChanges(settled.preview, changes, { merged: view.merged, state });
     const local = declaredConfig(outcome.local);
     // eslint-disable-next-line no-await-in-loop -- each scope owns its settled snapshot
     opts.onReview?.(scope, await reviewScope(scopePlan, state, local, loc));

@@ -11,6 +11,7 @@ import {
 import { classifyGitHostFailure } from "../../shared/git-failure-classifiers.ts";
 import {
   type CloneTransportNote,
+  type ComponentNames,
   type ContentReason,
   type PluginDisabledMessage,
   type PluginFailedMessage,
@@ -27,11 +28,15 @@ import {
   MANIFEST_ESCAPE_NOTE,
   narrowKindNotes,
   narrowUnsupportedKinds,
+  refusedManifestReason,
   SOURCE_DIR_MISSING_NOTE,
-  STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
 } from "../../shared/probe-classifiers.ts";
-import { redactCauseChain, redactedRollbackPartials } from "../../shared/redact-absolute-paths.ts";
+import {
+  redactAbsolutePaths,
+  redactCauseChain,
+  redactedRollbackPartials,
+} from "../../shared/redact-absolute-paths.ts";
 import { composeMissingBaseConfigCause } from "../reconcile/reconcile.messaging.ts";
 
 import { unsyncedSentence } from "./configure.messaging.ts";
@@ -88,6 +93,8 @@ export interface EntityErrorRow {
   // discriminant on the `unavailable` arm -- `true` when the resolver verdict
   // is partially-available, so the composed row points at `--partial`.
   readonly partialable?: boolean;
+  /** D-CPL5-08: why the plugin is refused, for the cause line of its row. */
+  readonly refusal?: string;
 }
 
 /**
@@ -129,9 +136,9 @@ export const INSTALL_CONTEXT = {
  * cannot install a structural defect or a plugin with no supported component
  * (D-NSC-01). The split keys on
  * `entityErrorRow.partialable`, NOT the reason brace -- `{unsupported source}`
- * appears on both arms; only the resolver verdict distinguishes them. Neither
- * message carries a `cause?` field per D-15-01 -- the reason text carries the
- * explanation.
+ * appears on both arms; only the resolver verdict distinguishes them. An
+ * `unavailable` row carries the resolver's refusal text as its cause, with
+ * absolute paths redacted (D-CPL5-08, which amends D-15-01).
  */
 function composeNotInstallableMessage(
   plugin: string,
@@ -155,6 +162,9 @@ function composeNotInstallableMessage(
     reasons: entityErrorRow.reasons,
     ...(version !== undefined && version !== "" && { version }),
     severity: "error" as const,
+    ...(entityErrorRow.refusal !== undefined && {
+      cause: new Error(redactAbsolutePaths(entityErrorRow.refusal)),
+    }),
   };
 }
 
@@ -271,8 +281,8 @@ function composeFailureRow(
   // Branch 3: entity-shape error. Preserve the classifier's status
   // discriminator (`failed` | `unavailable`) so the catalog byte forms
   // round-trip. The classifier's reasons array is closed-set Reason[]
-  // already; thread it verbatim. PluginUnavailableMessage has no `cause?`
-  // field per D-15-01 -- the reason text carries the explanation.
+  // already; thread it verbatim. The cause of an unavailable row is the
+  // resolver's refusal, not the thrown error (D-CPL5-08).
   if (entityErrorRow !== undefined) {
     if (entityErrorRow.status === "unavailable") {
       return composeNotInstallableMessage(plugin, version, entityErrorRow);
@@ -344,6 +354,7 @@ export const PROMOTED_ROW_REASONS = [
  * throws; a promotion is neither.
  */
 export function composePromotedRow(args: {
+  readonly componentNames?: ComponentNames;
   readonly plugin: string;
   readonly version: string;
   readonly scope: Scope;
@@ -360,6 +371,7 @@ export function composePromotedRow(args: {
   return {
     status: "installed",
     name: args.plugin,
+    ...(args.componentNames !== undefined && { componentNames: args.componentNames }),
     ...(args.clone !== undefined && { clone: args.clone }),
     version: args.version,
     scope: args.scope,
@@ -487,6 +499,7 @@ export function classifyEntityShapeError(
         // SEV-02 / D-69-03: thread the three-way distinction the resolver
         // stamped on the throw so the composer conditions the `--partial` hint.
         partialable: err.shape.partialable,
+        ...(err.shape.refusal !== undefined && { refusal: err.shape.refusal }),
       };
   }
 }
@@ -601,10 +614,9 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
     return [];
   }
 
-  // D-RG2-03: the conflicting manifests note embeds the plugin name, so it
-  // runs before every substring arm, mirroring `classifyResolverNote`.
-  if (reason.startsWith("Plugin ") && reason.endsWith(STRICT_CONFLICT_NOTE_TAIL)) {
-    return ["invalid manifest"];
+  const refused = refusedManifestReason(reason);
+  if (refused !== undefined) {
+    return [refused];
   }
 
   if (isHooksResolverNote(reason)) {
@@ -674,9 +686,11 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
 /**
  * Narrow resolver `r.notes` (free-form strings) to the closed `Reason` set
  * for renderer consumption. Classification order:
- *   00. the conflicting manifests note, `Plugin <name>` and
- *      `STRICT_CONFLICT_NOTE_TAIL` -> `invalid manifest` (D-RG2-03); it embeds
- *      the plugin name, so it runs before every substring arm
+ *   00. the conflicting manifests note (D-RG2-03) and the notes about a refused
+ *      entry or `plugin.json` (D-CPL5-02 / D-CPL5-08) -> `invalid manifest`, or
+ *      `unparseable` for a `plugin.json` with a syntax error
+ *      (`refusedManifestReason`); they embed a plugin or a field name, so they
+ *      run before every substring arm
  *   0. four `hooks.json` prefix families
  *      (`hooks.json is not valid JSON:` / `hooks.json failed schema validation:` /
  *      `unsupported hooks:` / `malformed hooks.json:`) -> `unsupported hooks`
@@ -872,10 +886,10 @@ export function configSaveReason(answer: OptionSaveAnswer): ContentReason | unde
  * The row with `reason` after its own reasons, as a warning unless it is an
  * error already, or the same row without a reason.
  */
-export function withConfigSaveReason(
-  row: InstallMsg,
+export function withConfigSaveReason<T extends InstallMsg>(
+  row: T,
   reason: ContentReason | undefined,
-): InstallMsg {
+): T {
   return reason === undefined
     ? row
     : {

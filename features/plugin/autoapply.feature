@@ -341,6 +341,32 @@ Feature: Plugin autoapply
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
+  Scenario: An autoapply session moves the components of a plugin to a new plugin.json name
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given a config in scope project and layer local, with this text:
+      """
+      { "autoapply": true }
+      """
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | summary                             |
+      | reconcile-applied-cascade | warning  | true         | Reconcile   | 0              | 1              | A plugin operation needs attention. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
+
   Scenario: An autoapply session moves an installed plugin to the version a marketplace update brought
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -986,3 +1012,70 @@ Feature: Plugin autoapply
         | files        | [{"scope":"user","file":"claude-plugins.local.json"}] |
       Then the config bytes of the user scope are unchanged
       Then the config bytes of the project scope are unchanged
+
+  Scenario: An autoapply session says that the hooks of a second plugin with the same plugin.json name do not run
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | audit | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the published plugin "audit" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": true }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+      | fixtures    | audit  |         |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | true         | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons | scope   | version | cause chain                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | audit@fixtures | audit | installed |         | project | 1.0.0   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks | false           |       |                  |
+
+  Scenario: A load with autoapply moves a renamed plugin to its new name
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | old  | 1.0.0   |
+      | new  | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install old@fixtures --scope project"
+    Given the user has run "/claude:plugin autoapply on --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{"name":"new","source":"./plugins/new","version":"1.0.0"}],
+        "renames": {"old":"new"}
+      }
+      """
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count |
+      | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 2                   |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id           | name | status      | reasons            | scope   | version | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | old@fixtures | old  | uninstalled | renamed, data kept | project | 1.0.0   | renamed to "new" in the marketplace "fixtures" | false           |       |                  |
+      | fixtures         | project           | new@fixtures | new  | installed   |                    | project | 1.0.0   |                                                |                 |       |                  |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id           |
+      | new@fixtures |
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:new-skill | A skill of new 1.0.0. |

@@ -130,7 +130,7 @@ Feature: Plugin import
     Given the marketplace "replacement" is published as a hosted source
     Given the marketplace "replacement" publishes this manifest:
       """
-      { "name": "tools", "plugins": [] }
+      {"owner":{"name":"fixtures"}, "name": "tools", "plugins": [] }
       """
     Given the claude code settings file of the user scope holds this text:
       """
@@ -1522,6 +1522,7 @@ Feature: Plugin import
       | source repo             | <source repo>    |
       | source ref              | <ref>            |
       | description             | Pinned tools     |
+      | owner name              | features         |
       | severity                | info             |
       | needs reload            | false            |
 

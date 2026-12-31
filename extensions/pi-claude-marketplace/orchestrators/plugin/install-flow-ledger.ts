@@ -5,15 +5,15 @@
 // clone probing, declared enablement, disable cascade, outcome projection,
 // locking, and exact notification behavior.
 
-import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { parseEntrySource } from "../../domain/source.ts";
+import { parseEntrySource, parseSnapshotSource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -26,11 +26,12 @@ import { cascadeUnstagePlugin, crossScopeFlag, foldUnstageNotices } from "../mar
 import { planWorkflowUndo } from "../workflow-claims.ts";
 
 import { carryUnsavedAdds } from "./carried-marketplace-adds.ts";
-import { filledCommitCopy } from "./clone-cache.ts";
 import { makePresenceProbe } from "./git-source-probe.ts";
+import { savedHookNameFacts } from "./hook-names.ts";
 import { CASCADE_CONTEXT, composeCascadeMemberRows } from "./install-cascade.messaging.ts";
 import { runInstallCascade, runInstallCascadeOrPlanMoves } from "./install-cascade.ts";
-import { resolveInstallDeclaredEnabled } from "./install-declared-enabled.ts";
+import { rememberedCloneProbe } from "./install-clone-probe.ts";
+import { resolveInstallDeclaredEnabled, turnedOnPatch } from "./install-declared-enabled.ts";
 import { composeInstallDisableCascade } from "./install-disable-cascade.ts";
 import {
   addedMarketplaceNames,
@@ -53,6 +54,7 @@ import {
   handleCaughtInstallFailure,
   landedMoves,
   marketplaceBlockClone,
+  optionalDependenciesMember,
   movedMember,
   movedRows,
   promoteDependencyRecord,
@@ -62,12 +64,13 @@ import {
   reportInstallOptions,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
-  writeReEnabledCascadeMemberConfigEntries,
+  writeTurnedOnConfigEntries,
 } from "./install-flow-results.ts";
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote, withConfigSaveReason } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import { optionSourceCheck } from "./option-list.ts";
+import { installOptionalDependencies } from "./optional-dependencies.ts";
 import {
   ledgerHookReasons,
   loadTargetLayers,
@@ -76,7 +79,8 @@ import {
   stagedHooksPath,
   writeAdoptingConfigEntries,
 } from "./shared.ts";
-import { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
+import { withSourceSnapshots } from "./source-snapshot.ts";
+import { surfaceDiscoveryWarnings, surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -89,6 +93,8 @@ import type {
   ContentReason,
   McpConfigNotice,
   PluginFailedMessage,
+  PluginInstalledMessage,
+  PluginPartiallyInstalledMessage,
 } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { runPhases } from "../../transaction/phase-ledger.ts";
@@ -99,14 +105,15 @@ import type { CarriedAdd } from "./carried-marketplace-adds.ts";
 import type { DependencyMoveOwners } from "./dependency-bindings.ts";
 import type {
   CascadeMarketplaceTagProbe,
+  CascadeMemberOutcome,
   CascadePlan,
   CascadeTagProbe,
   InstallCascadeOptions,
   PlannedClosure,
   RootCascadeResult,
 } from "./install-cascade.ts";
-import type { InstallCloneCacheSeam } from "./install-clone-probe.ts";
-import type { InstallHooksRouting } from "./install-disable-cascade.ts";
+import type { InstallCloneCacheSeam, probeInstallClone } from "./install-clone-probe.ts";
+import type { InstallDisableCascadeOwner, InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, InstallAdds } from "./install-flow-cascade-context.ts";
 import type {
   HydratableMember,
@@ -119,7 +126,12 @@ import type {
   InstallLedgerSummary,
   InstallPluginNotifications,
 } from "./install-outcome.ts";
-import type { InstallMsg } from "./install.messaging.ts";
+import type {
+  OptionalStanding,
+  OptionalDependencyArgs,
+  OptionalDependencyRows,
+} from "./optional-dependencies.ts";
+import type { ConfirmSource } from "./source-consent.ts";
 
 /**
  * Controls how `installPlugin` surfaces notifications.
@@ -140,6 +152,8 @@ import type { InstallMsg } from "./install.messaging.ts";
  *   is INTENTIONAL and consistent with D-19-01.
  */
 export interface InstallPluginOptions {
+  readonly confirmSource?: ConfirmSource;
+  readonly optionalStanding?: OptionalStanding;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the composer's run when import or
@@ -232,11 +246,13 @@ export interface InstallPluginOptions {
    * D-NBC-04 / RST-07: when true, a root whose config entry declares
    * `enabled: false` lands disabled through the same disable cascade DFEN-04
    * uses, and no config is written, because the declaration already says so.
-   * Only the reset rebuild sets it; absent or false keeps today's behavior.
+   * The reset rebuild and a rename of a disabled plugin set it (D-CPL5-09).
    */
   readonly honorDeclaredDisabled?: boolean;
   /** Browser Reset fixes the landing decision at review, even if an edit races the lock. */
   readonly reviewedDisabled?: boolean;
+  /** A replacement can be declared under a marketplace alias. */
+  readonly declaredKey?: string;
   /**
    * Test-only clone-cache seam override (see InstallLedgerOptions.cloneCacheSeam).
    * Production callers leave this undefined.
@@ -307,7 +323,7 @@ export interface InstallFileCapabilities {
   readonly removalOps: RemovalOps;
 }
 
-/** Whether a cold git root can declare dependencies that its entry omits. */
+/** Whether a snapshot or cold git root can declare dependencies that its entry omits. */
 async function needsRootDeclarationPreview(
   state: ExtensionState,
   locations: ReturnType<typeof locationsFor>,
@@ -334,6 +350,10 @@ async function needsRootDeclarationPreview(
     return false;
   }
 
+  if (parseSnapshotSource(declared.entry) !== undefined) {
+    return true;
+  }
+
   const source = parseEntrySource(declared.entry.source);
   if (source.kind !== "url" && source.kind !== "git-subdir" && source.kind !== "github") {
     return false;
@@ -343,42 +363,24 @@ async function needsRootDeclarationPreview(
 }
 
 /**
- * Reads the clone that the root preview just materialized without another
- * network call: the copy with filled submodules when the preview made one
- * (D-SG-36), else the per-commit copy or clone at the commit.
+ * Materializes a cold root before the filesystem-only dependency walk. The
+ * members of the cascade share `cloneProbe`, so the root's ledger installs
+ * this very copy.
  */
-function previewedRootCloneProbe(
-  resolvedSha: string,
-): NonNullable<InstallLedgerOptions["cloneProbe"]> {
-  return async ({ source, locations }) => {
-    const result =
-      (await filledCommitCopy(locations, source, resolvedSha)) ??
-      (await makePresenceProbe(locations)({ ...source, sha: resolvedSha }));
-    return { result, resolvedSha };
-  };
-}
-
-interface RootDeclarationPreview {
-  readonly commit: string;
-  readonly cloneProbe: NonNullable<InstallLedgerOptions["cloneProbe"]>;
-}
-
-/** Materializes a cold root before the filesystem-only dependency walk. */
-async function prepareRootDeclarationPreview(args: {
+export async function materializeColdRoot(args: {
   readonly state: ExtensionState;
   readonly locations: ReturnType<typeof locationsFor>;
   readonly opts: InstallPluginOptions;
   readonly env: ClaudeEnv;
   readonly adds: Pick<InstallAdds, "marketplaceAdd" | "addedMarketplaces">;
   readonly removalOps: RemovalOps;
-}): Promise<RootDeclarationPreview | undefined> {
+  readonly cloneProbe: typeof probeInstallClone;
+}): Promise<void> {
   if (!(await needsRootDeclarationPreview(args.state, args.locations, args.opts))) {
-    return undefined;
+    return;
   }
 
-  // needsRootDeclarationPreview found a git entry in a recorded marketplace,
-  // so previewInstall resolves a commit instead of the marketplace-absent arm.
-  const commit = await previewInstall(
+  await previewInstall(
     args.state,
     args.locations,
     buildInstallLedgerOptions(
@@ -394,12 +396,11 @@ async function prepareRootDeclarationPreview(args: {
         }),
         marketplaceAdd: args.adds.marketplaceAdd,
         addedMarketplaces: args.adds.addedMarketplaces,
+        cloneProbe: args.cloneProbe,
       },
       args.removalOps,
     ),
   );
-  assert.ok(commit !== undefined, "a cold git root preview must resolve a commit");
-  return { commit, cloneProbe: previewedRootCloneProbe(commit) };
 }
 
 /**
@@ -411,6 +412,7 @@ async function prepareRootDeclarationPreview(args: {
  * line and never fails the command that committed the state.
  */
 export async function hydrateInstalledHooks(args: {
+  readonly state: ExtensionState;
   readonly hooksRouting: InstallHooksRouting;
   readonly scope: Scope;
   readonly cwd: string;
@@ -438,6 +440,7 @@ export async function hydrateInstalledHooks(args: {
       const hooksJsonPath = await stagedHooksPath(locations, member.name);
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
       await args.hooksRouting.readAndCachePluginHooks({
+        ...savedHookNameFacts(args.state, member.marketplace, member.name),
         scope: args.scope,
         marketplace: member.marketplace,
         plugin: member.name,
@@ -477,7 +480,10 @@ function droppedKindRowReasons(installCtx: InstallLedgerSummary): readonly Conte
   return narrowUnsupportedKinds(installCtx.resolved.unsupported);
 }
 
-function composeInstalledRow(installCtx: InstallLedgerSummary, probe: SoftDepStatus): InstallMsg {
+function composeInstalledRow(
+  installCtx: InstallLedgerSummary,
+  probe: SoftDepStatus,
+): PluginInstalledMessage | PluginPartiallyInstalledMessage {
   const { plugin } = installCtx;
   const declaresAgents = needsPiSubagents(
     installCtx.stagedAgentNames.length,
@@ -581,6 +587,34 @@ export function collectInstallPostCommitWarnings(
   });
 }
 
+/**
+ * The disable cascade both install ledgers run on the plugin they installed.
+ * Its unstage reads the workflow claims with the caller's own reader, because
+ * the rebuild of reset reads them with reset's (D-SI-02).
+ */
+export function composeLedgerDisableCascade(
+  hooksRouting: InstallHooksRouting,
+  opts: {
+    readonly cwd: string;
+    readonly readWorkflowClaims?: Parameters<typeof cascadeUnstagePlugin>[6];
+  },
+): InstallDisableCascadeOwner {
+  return composeInstallDisableCascade({
+    hooksRouting,
+    now: () => new Date().toISOString(),
+    unstagePlugin: (plugin, marketplace, locations, record) =>
+      cascadeUnstagePlugin(
+        plugin,
+        marketplace,
+        locations,
+        record,
+        opts.cwd,
+        planWorkflowUndo,
+        opts.readWorkflowClaims,
+      ),
+  });
+}
+
 /** The dependency-planning leaf operations used by the install ledger root. */
 export interface InstallPlanning {
   readonly routeInstallCascade: (
@@ -604,6 +638,55 @@ export interface InstallPlanning {
 interface InstallLedgerComposition {
   readonly planning: InstallPlanning;
   readonly fileCapabilities: InstallFileCapabilities;
+  /** D-CPL5-07: installs one optional dependency, by the code of MISS-01. */
+  readonly installMissing: OptionalDependencyArgs["install"];
+}
+
+/**
+ * D-CPL5-07: the plugins whose optional dependencies an install installs: the
+ * root, each member it put on disk, and each dependency it moved.
+ */
+function optionalParents(
+  rootKey: string,
+  members: readonly CascadeMemberOutcome[],
+  landed: readonly MovedDependency[] | undefined,
+): readonly string[] {
+  const moved = (landed ?? []).filter((entry) => entry.row.status !== "failed");
+  return [...new Set([rootKey, ...[...members, ...moved].map((entry) => entry.key)])];
+}
+
+/**
+ * D-CPL5-07: the optional dependencies of every plugin this install put on
+ * disk, with the lock released and before the one notification.
+ */
+function installOptionalOf(
+  composition: InstallLedgerComposition,
+  opts: InstallPluginOptions,
+  parents: readonly string[],
+): Promise<OptionalDependencyRows> {
+  const { ctx, run, scope, cwd } = opts;
+  return installOptionalDependencies({
+    parents,
+    install: composition.installMissing,
+    shared: {
+      ctx,
+      run,
+      scope,
+      cwd,
+      ...(opts.tagProbe !== undefined && { tagProbe: opts.tagProbe }),
+      ...(opts.marketplaceTagProbe !== undefined && {
+        marketplaceTagProbe: opts.marketplaceTagProbe,
+      }),
+      ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
+      ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
+      ...(opts.readWorkflowClaims !== undefined && {
+        readWorkflowClaims: opts.readWorkflowClaims,
+      }),
+      ...(opts.marketplaceAdd !== undefined && { marketplaceAdd: opts.marketplaceAdd }),
+    },
+    ...(opts.optionalStanding !== undefined && { standing: opts.optionalStanding }),
+    ...(opts.honorDeclaredDisabled === true && { declaredOffFollows: true }),
+  });
 }
 
 /**
@@ -649,6 +732,21 @@ function landingVerdict(
   const declaredDisabled =
     opts.reviewedDisabled ?? (opts.honorDeclaredDisabled === true && declaredEnabled === false);
   return { stampDisabled, landedDisabled: stampDisabled || declaredDisabled };
+}
+
+/** A successful install by name cancels only that plugin's earlier removal. */
+function forgetDecline(state: ExtensionState, key: string, orchestrated: boolean): void {
+  const declined = state.declinedOptionalDependencies;
+  if (orchestrated || declined === undefined) {
+    return;
+  }
+
+  const remaining = declined.filter((entry) => entry !== key);
+  if (remaining.length === 0) {
+    delete state.declinedOptionalDependencies;
+  } else {
+    state.declinedOptionalDependencies = remaining;
+  }
 }
 
 /** The root record exists before a repeat install and after a fresh install. */
@@ -707,20 +805,7 @@ async function installPluginWithTransaction(
   const { moved, carried, runCascade } = installRun(afterPlan);
   const priorNotices = afterPlan?.mcpConfigNotices ?? [];
   const locations = locationsFor(scope, cwd);
-  const disableCascade = composeInstallDisableCascade({
-    hooksRouting,
-    now: () => new Date().toISOString(),
-    unstagePlugin: (name, owner, pluginLocations, record) =>
-      cascadeUnstagePlugin(
-        name,
-        owner,
-        pluginLocations,
-        record,
-        cwd,
-        planWorkflowUndo,
-        opts.readWorkflowClaims,
-      ),
-  });
+  const disableCascade = composeLedgerDisableCascade(hooksRouting, opts);
 
   // Captured-on-throw context for the catch block (populated by
   // `runInstallLedger` BEFORE its rethrow). `capture.rollbackPartials`
@@ -854,10 +939,12 @@ async function installPluginWithTransaction(
           removalOps: fileCapabilities.removalOps,
         });
         if (promotion !== undefined) {
+          forgetDecline(state, rootKey, orchestrated);
           await tx.save();
           // Hydrated after the save like the cascade's members are; the list
           // is empty unless the promotion re-materialized a disabled record.
           await hydrateInstalledHooks({
+            state,
             hooksRouting,
             scope,
             cwd,
@@ -869,13 +956,15 @@ async function installPluginWithTransaction(
         // GITROOTDEPS-01: the dependency walk reads only materialized plugin
         // roots. Preview a cold git root when its marketplace entry omits the
         // dependency field, so its own manifest can answer the walk.
-        const rootPreview = await prepareRootDeclarationPreview({
+        const cloneProbe = rememberedCloneProbe();
+        await materializeColdRoot({
           state,
           locations,
           opts,
           env,
           adds,
           removalOps: fileCapabilities.removalOps,
+          cloneProbe,
         });
 
         // RESV-01: the cascade, not a single ledger call. It drives the
@@ -923,7 +1012,6 @@ async function installPluginWithTransaction(
           // plugin's version string.
           ledgerOptionsFor: (member) => {
             const isRoot = member.key === rootKey;
-            const memberPin = memberLedgerPin(member);
             const pinVersion =
               member.pin === undefined && isRoot ? opts.pinVersionOverride : undefined;
             return buildInstallLedgerOptions(
@@ -934,11 +1022,8 @@ async function installPluginWithTransaction(
                 cwd,
                 marketplace: member.marketplace,
                 plugin: member.name,
-                ...memberPin,
-                ...(memberPin.sourcePin === undefined &&
-                  isRoot &&
-                  rootPreview !== undefined && { sourcePin: rootPreview.commit }),
-                ...(isRoot && rootPreview !== undefined && { cloneProbe: rootPreview.cloneProbe }),
+                ...memberLedgerPin(member),
+                cloneProbe,
                 ...(member.directoryPin !== undefined && { directoryPin: member.directoryPin }),
                 ...(pinVersion !== undefined && { pinVersion }),
                 // D-04-01: the root is the one member the closure walk never
@@ -984,7 +1069,7 @@ async function installPluginWithTransaction(
         // DFEN-04 / DFEN-05: the install stamps itself disabled only when all
         // three hold -- the caller opted in, the user has stated NO opinion in
         // EITHER of the scope's two physical config files (an explicit `enabled`
-        // wins in either direction and is never overwritten; `isDeclaredEnabled`
+        // wins over the declared default in either direction; `isDeclaredEnabled`
         // answers "is it enabled", which is a different question), and the plugin's resolved
         // declaration says false. `defaultEnabled` is a plain boolean on the
         // materializable arms, so there is no `?? true` fallback to re-derive
@@ -998,7 +1083,7 @@ async function installPluginWithTransaction(
           current,
           other,
           targetIsLocal,
-          key: rootKey,
+          key: opts.declaredKey ?? rootKey,
         });
         const { stampDisabled, landedDisabled } = landingVerdict(
           opts,
@@ -1031,6 +1116,7 @@ async function installPluginWithTransaction(
           foldUnstageNotices(folded, {
             scope: locations.scope,
             plugin,
+            prefix: componentPrefix(plugin, installed.root.resolved),
             droppedServers: disableResult.droppedMcpServers,
             notices: disableResult.mcpConfigNotices,
           });
@@ -1064,11 +1150,8 @@ async function installPluginWithTransaction(
         // landed disabled -- the first field this patch has ever carried. That
         // includes the D-102-02 window where the disable cascade FAILED: the
         // declaration states what the plugin should be, and it is what lets a
-        // later reconcile pass retry the disable. It stays `{}` otherwise,
-        // because the entry shape carries no other
-        // install-time field beyond the implicit declaration and D-04 keeps the
-        // "enabled" default at consume time. The patch merges over the existing
-        // entry, so no key the user already wrote is disturbed.
+        // later reconcile pass retry the disable. A local install can also
+        // override a base refusal without changing the project's file.
         //
         // CR-02 / LAYER-06: when the target layer does not declare the
         // marketplace -- the CMP-3 fallback added it to THIS scope through the
@@ -1093,13 +1176,10 @@ async function installPluginWithTransaction(
             plugin,
             locations,
             targetIsLocal,
-            // DFEN-04: the plugin key alone unless the install stamped itself
-            // disabled, in which case the declaration carries it through.
-            // D-04-02: no dependency plugin gets a key -- the config names only
-            // the plugins the user asked for by name, and each dependency's
-            // record carries `provenance: "dependency"`, which D-04-05's
-            // reconcile exemption reads on the next reload.
-            pluginPatch: { ...(stampDisabled && { enabled: false }) },
+            // D-04-02: installing a dependency adds no key for it.
+            pluginPatch: stampDisabled
+              ? { enabled: false }
+              : turnedOnPatch({ current, other, targetIsLocal, key: rootKey }),
             // LAYER-07 / D-MF-04: the config does declare every marketplace the
             // install added to the scope, a dependency's included, so the
             // desired state names what the scope now owns.
@@ -1107,7 +1187,11 @@ async function installPluginWithTransaction(
               .map((added) => added.marketplace)
               .filter((name) => name !== marketplace),
           });
-          await writeReEnabledCascadeMemberConfigEntries(locations, installed.members);
+          await writeTurnedOnConfigEntries(locations, installed.members, {
+            key: rootKey,
+            stampDisabled,
+            targetIsLocal,
+          });
         } else {
           await writeOrchestratedDeclarations({
             current,
@@ -1123,6 +1207,7 @@ async function installPluginWithTransaction(
         // promotion above), and it saves explicitly. State persists AFTER the
         // config write-back, so a write-back throw aborts the save and the
         // state snapshot is discarded.
+        forgetDecline(state, rootKey, orchestrated);
         await tx.save();
 
         if (removeDisabledRoutesAfterSave) {
@@ -1175,6 +1260,7 @@ async function installPluginWithTransaction(
         // inert until the next `/reload` -- exactly the divergence this block
         // exists to close, reopened for the members the user did not type.
         await hydrateInstalledHooks({
+          state,
           hooksRouting,
           scope,
           cwd,
@@ -1359,10 +1445,18 @@ async function installPluginWithTransaction(
     // to collect. The row is the whole report, followed by the MCP config
     // notices of a re-materialization (AFILE-04).
     case "promoted": {
+      const optional = await installOptionalOf(composition, opts, [
+        rootKey,
+        ...outcome.promotion.materialized.map((member) => member.key),
+      ]);
       const options = await reportInstallOptions(opts, {
         schema: outcome.promotion.userConfig,
         needsReload: outcome.promotion.materialized.length > 0,
-        notices: [...priorNotices, ...outcome.promotion.mcpConfigNotices],
+        notices: [
+          ...priorNotices,
+          ...outcome.promotion.mcpConfigNotices,
+          ...optional.mcpConfigNotices,
+        ],
       });
       finalOutcome = promotedRowOutcome({
         ctx,
@@ -1375,6 +1469,7 @@ async function installPluginWithTransaction(
         options,
         notes,
         addedMarketplaces: addedMarketplaceNames(carried, adds),
+        optional,
       });
       notices = options.notices;
       break;
@@ -1442,12 +1537,17 @@ async function installPluginWithTransaction(
         completionCache,
         orchestrated,
       );
+      const optional = await installOptionalOf(
+        composition,
+        opts,
+        optionalParents(rootKey, outcome.members, landed),
+      );
       // D-PO3-02 / D-PO3-03: the options of the plugin the user named, not of a
       // dependency. A plugin that landed disabled needs no reload.
       const options = await reportInstallOptions(opts, {
         schema: installCtx.resolved.declaredUserConfig,
         needsReload: !landedDisabled,
-        notices: [...priorNotices, ...outcome.mcpConfigNotices],
+        notices: [...priorNotices, ...outcome.mcpConfigNotices, ...optional.mcpConfigNotices],
       });
 
       if (!orchestrated) {
@@ -1503,6 +1603,7 @@ async function installPluginWithTransaction(
                     : composeInstalledRow(installCtx, softDepProbe),
                   options.reason,
                 ),
+                optional,
                 installed: outcome.members,
                 alreadyInstalled: outcome.alreadyInstalled,
                 probe: softDepProbe,
@@ -1529,13 +1630,19 @@ async function installPluginWithTransaction(
         }).forEach((diagnostic) => {
           surfaceDiscoveryWarnings(ctx, run, diagnostic);
         });
+        surfaceStagingDiagnostics(ctx, run, optional.stagingDiagnostics);
       }
 
       // AFILE-04: every cascade member's notices, after the block's own rows.
       finalOutcome = {
-        ...installedPluginOutcome(installCtx, postCommitWarnings, landedDisabled),
+        ...installedPluginOutcome(
+          installCtx,
+          [...postCommitWarnings, ...optional.postCommitWarnings],
+          landedDisabled,
+        ),
         ...movedMember(landed),
         ...dependencyInstallsMember(moved, outcome.members, rootKey, run.softDeps),
+        ...optionalDependenciesMember(optional),
       };
       notices = options.notices;
       break;
@@ -1558,16 +1665,19 @@ export function createInstallLedgerPlugin(
   completionCache: CompletionCache,
   planning: InstallPlanning,
   fileCapabilities: InstallFileCapabilities,
+  installMissing: OptionalDependencyArgs["install"],
   env: ClaudeEnv = process.env,
 ): (opts: InstallPluginOptions) => Promise<InstallPluginOutcome> {
-  const composition: InstallLedgerComposition = { planning, fileCapabilities };
+  const composition: InstallLedgerComposition = { planning, fileCapabilities, installMissing };
   return (opts) =>
-    installPluginWithTransaction(
-      transaction,
-      hooksRouting,
-      completionCache,
-      env,
-      composition,
-      opts,
+    withSourceSnapshots(locationsFor(opts.scope, opts.cwd), opts.confirmSource, () =>
+      installPluginWithTransaction(
+        transaction,
+        hooksRouting,
+        completionCache,
+        env,
+        composition,
+        opts,
+      ),
     );
 }

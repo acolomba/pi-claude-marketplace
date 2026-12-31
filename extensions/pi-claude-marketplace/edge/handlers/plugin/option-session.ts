@@ -205,7 +205,7 @@ async function save(
           plugin: entry.plugin,
           marketplace: entry.marketplace,
           scope,
-          expected,
+          expectedFingerprint: expected,
           pairs,
           projectTrusted: ctx.isProjectTrusted(),
         });
@@ -248,6 +248,7 @@ async function edit(
       scope,
       tui,
       theme,
+      compact: session.mount === undefined,
       selection: { ...selection, fields },
       finish(changes) {
         pairs = changes;
@@ -267,7 +268,9 @@ async function edit(
       },
     };
   });
-  return pairs.length ? save(session, entry, scope, selection.expected, pairs) : "cancelled";
+  return pairs.length
+    ? save(session, entry, scope, selection.expectedFingerprint, pairs)
+    : "cancelled";
 }
 
 /** Reads both scopes for protection, then opens only the selected installation. */
@@ -303,7 +306,7 @@ export async function runOptionSession(
 
         const scope = fixed ?? entry.scopes[0];
         assert.ok(scope);
-        const selection = await entry.open(scope, session.ownsOptions);
+        const selection = await entry.open(scope, session.ownsOptions, session.origin);
         if (!selection) {
           return;
         }

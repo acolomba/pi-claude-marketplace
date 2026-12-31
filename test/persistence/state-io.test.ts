@@ -70,7 +70,11 @@ async function createExtensionRoot(t: TestContext, prefix: string): Promise<stri
 }
 
 /** The saved baseline of a record whose case writes no catalog (RMV-06). */
-const EMPTY_CATALOG_BASELINE = JSON.stringify({ name: "catalog", plugins: [] });
+const EMPTY_CATALOG_BASELINE = JSON.stringify({
+  name: "catalog",
+  owner: { name: "fixtures" },
+  plugins: [],
+});
 
 test("publishes the exact frozen default state", () => {
   // arrange
@@ -239,6 +243,19 @@ for (const { name, state, expectedState } of [
     expectedState: { schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} },
   },
   {
+    name: "the optional dependencies the user removed",
+    state: {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      declinedOptionalDependencies: ["tool@mp", "lib@kit"],
+      marketplaces: {},
+    },
+    expectedState: {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      declinedOptionalDependencies: ["tool@mp", "lib@kit"],
+      marketplaces: {},
+    },
+  },
+  {
     name: "optional reconciliation stamp",
     state: {
       schemaVersion: STATE_SCHEMA_VERSION,
@@ -279,7 +296,8 @@ test("round-trips a marketplace with a complete comparison baseline", async (t) 
         manifestPath: "/work/catalog/.claude-plugin/marketplace.json",
         marketplaceRoot: "/work/catalog",
         plugins: {},
-        lastSuccessfulManifest: '{"name":"catalog","plugins":[],"vendor":{"enabled":true}}',
+        lastSuccessfulManifest:
+          '{"owner":{"name":"fixtures"},"name":"catalog","plugins":[],"vendor":{"enabled":true}}',
       },
     },
   };
@@ -548,6 +566,48 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
   assert.deepStrictEqual(loadedState, storedState);
 });
 
+test("refuses a snapshot key with a parent segment on reload", async (t) => {
+  // arrange
+  const root = await createExtensionRoot(t, "state-snapshot-");
+  const stored = storedStateWithPluginKeys({
+    snapshot: { key: "../other", revision: "hash-123456789abc", identity: "a".repeat(64) },
+  });
+  await writeFile(path.join(root, "state.json"), JSON.stringify(stored));
+
+  // act & assert
+  await assert.rejects(loadState(root), Error);
+});
+
+for (const extra of [
+  {},
+  {
+    snapshot: {
+      key: "snapshot-" + "b".repeat(20) + "123456789abc",
+      revision: "hash-123456789abc",
+      identity: "a".repeat(64),
+    },
+  },
+  { manifestName: "tools" },
+  { heldSha: "a".repeat(40) },
+]) {
+  test(
+    "preserves optional record fields across a save and reload with " + JSON.stringify(extra),
+    async (t) => {
+      // arrange
+      const extensionRoot = await createExtensionRoot(t, "state-name-");
+      const stored = storedStateWithPluginKeys(extra);
+      await writeFile(path.join(extensionRoot, "state.json"), JSON.stringify(stored));
+
+      // act
+      const loaded = await loadState(extensionRoot);
+      await saveState(extensionRoot, loaded);
+
+      // assert
+      assert.deepStrictEqual(await loadState(extensionRoot), stored);
+    },
+  );
+}
+
 /** A stored document whose one plugin record carries the given extra keys. */
 function storedStateWithPluginKeys(
   extra: Readonly<Record<string, unknown>>,
@@ -674,9 +734,13 @@ for (const { name, extra, accepted } of [
   { name: "D-RG6-07 a fork count of 1", extra: { forkCount: 1 }, accepted: true },
   { name: "D-RG6-07 a fork count of 3", extra: { forkCount: 3 }, accepted: true },
   { name: "D-RG6-07 a fork count of 0", extra: { forkCount: 0 }, accepted: false },
+  { name: "a numeric held commit", extra: { heldSha: 1 }, accepted: false },
   { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
   { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
   { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },
+  { name: "a command hook", extra: { commandHook: true }, accepted: true },
+  { name: "only non-command hooks", extra: { commandHook: false }, accepted: true },
+  { name: "a string command hook flag", extra: { commandHook: "true" }, accepted: false },
   { name: "a false plugin agent hook flag", extra: { agentHook: false }, accepted: false },
   { name: "a numeric plugin agent hook flag", extra: { agentHook: 1 }, accepted: false },
   { name: "a false skill agent hook flag", extra: { skillAgentHook: false }, accepted: false },

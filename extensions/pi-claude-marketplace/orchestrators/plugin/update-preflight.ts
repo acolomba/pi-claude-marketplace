@@ -1,5 +1,6 @@
+import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import {
   requireInstallable,
   requirePartialInstallable,
@@ -20,12 +21,14 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   errorMessage,
   PluginShapeError,
+  PluginUpdateConcurrencyError,
   rethrowInvalidGitHubBaseUrl,
   StateLockHeldError,
 } from "../../shared/errors.ts";
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { narrowResolverNotes, narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
+import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import {
   withExistingScopeLock,
   withLockedStateTransaction,
@@ -47,16 +50,21 @@ import {
   resolveGitSubdirRoot,
   resolvePluginPin,
 } from "./clone-cache.ts";
+import { collectPluginCloneCandidatesLocked } from "./clone-gc.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
+import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { omitsMore } from "./omitted-parts.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
+import { hasRecordedSnapshot } from "./recorded-snapshot.ts";
 import {
+  carriesPrefix,
   isRecordedCandidate,
   isSameRevision,
   resolvePluginVersion,
   resolveTagPinnedPluginVersion,
 } from "./shared.ts";
+import { prepareSnapshot } from "./source-snapshot.ts";
 import { evaluateUpdateConstraint } from "./update-constraint-gate.ts";
 
 import type { PluginEntry } from "../../domain/components/plugin.ts";
@@ -94,6 +102,7 @@ import type {
 } from "./constraint-fold.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
 import type { ShownOffer } from "./omitted-parts.ts";
+import type { ConfirmSource } from "./source-consent.ts";
 import type { UpdateConstraintOptions } from "./update-constraint-gate.ts";
 
 /** Target selected by the three public plugin-update invocation forms. */
@@ -134,6 +143,7 @@ export type UpdateProgress =
 
 /** Direct update request validated and classified by the update flow. */
 export interface UpdatePluginsOptions {
+  readonly confirmSource?: Omit<ConfirmSource, "scope">;
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
   readonly scope?: Scope;
@@ -163,6 +173,7 @@ export interface UpdatePluginsOptions {
 
 /** Candidate state required by the staged update swap. */
 export interface PreparedPluginUpdate {
+  readonly snapshot?: NonNullable<PluginStateRecord["snapshot"]>;
   readonly state: ExtensionState;
   readonly record: ExtensionState["marketplaces"][string]["plugins"][string];
   readonly entry: PluginEntry;
@@ -328,7 +339,7 @@ export interface PreparePluginUpdateOptions {
   readonly judgeOnly?: true;
 }
 
-type PluginStateRecord = PreparedPluginUpdate["record"];
+export type PluginStateRecord = PreparedPluginUpdate["record"];
 
 /**
  * NFR-7: a `(failed)` row the preflight itself can reach. It may name the
@@ -505,6 +516,7 @@ function isPartialableUpdateShapeError(error: unknown): error is PartialableUpda
  * verdict), plus a `path`-pin's own resolved sha.
  */
 interface UpdateCandidateResolution {
+  readonly snapshot?: NonNullable<PluginStateRecord["snapshot"]>;
   readonly candidate: MaterializablePlugin | PluginUpdateSkippedOutcome | PreflightFailedOutcome;
   /**
    * The commit a `path`-source pin materialized, when one did. The git arm's
@@ -558,6 +570,7 @@ async function resolveUpdateCandidate(
     readonly partial: boolean;
     readonly mcpImplementation: ActiveMcpImplementation;
     readonly record: PluginStateRecord;
+    readonly refreshSource: boolean;
     readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
     readonly locations: ScopedLocations;
     readonly pin?: UpdateTagPin;
@@ -565,6 +578,7 @@ async function resolveUpdateCandidate(
     readonly cloneCandidates?: Set<string>;
   },
 ): Promise<UpdateCandidateResolution> {
+  let snapshot: PluginStateRecord["snapshot"];
   let pathResolvedSha: string | undefined;
   let remoteUrl: string | undefined;
   try {
@@ -572,6 +586,17 @@ async function resolveUpdateCandidate(
       marketplaceRoot: marketplace.marketplaceRoot,
       marketplaceName: marketplace.name,
       marketplaceSource: marketplace.source,
+      resolveSnapshotPluginRoot: async (source) => {
+        const prepared = await prepareSnapshot({
+          locations: options.locations,
+          marketplace,
+          entry,
+          source,
+          ...(!options.refreshSource && { installed: options.record }),
+        });
+        snapshot = prepared.snapshot;
+        return prepared.pluginRoot;
+      },
       resolveGitPluginRoot: (gitSource) => {
         remoteUrl = networkCloneUrl(gitSource);
         // D-10-17: overriding `sha` is what routes the EXISTING probe down
@@ -629,7 +654,7 @@ async function resolveUpdateCandidate(
     }
 
     requirePartialInstallable(resolved, "update");
-    return { candidate: resolved, pathResolvedSha };
+    return { candidate: resolved, pathResolvedSha, ...(snapshot !== undefined && { snapshot }) };
   } catch (error: unknown) {
     // GHB-03: an invalid GitHub base override fails the whole command; it never
     // becomes a skipped row.
@@ -692,9 +717,16 @@ function candidateFailure(
   if (error instanceof PluginShapeError && error.shape.kind === "no-longer-installable") {
     // The reason carries a missing directory; the note embeds the absolute
     // path, so no cause rides along.
-    return narrowResolverNotes(error.shape.reasons).includes("source missing")
+    const reasons = narrowResolverNotes(error.shape.reasons);
+    const reason = reasons.includes("unparseable") ? "unparseable" : "no longer installable";
+    return reasons.includes("source missing")
       ? failedCandidate(options, notes, ["source missing"])
-      : skippedCandidate(options, notes, ["no longer installable"]);
+      : {
+          ...skippedCandidate(options, notes, [reason]),
+          ...(error.shape.refusal !== undefined && {
+            refusal: redactAbsolutePaths(error.shape.refusal),
+          }),
+        };
   }
 
   return failedCandidate(options, notes, [], cause);
@@ -764,7 +796,7 @@ interface StaticPreflightRowBase {
  */
 type StaticPreflightRowOptions =
   | (StaticPreflightRowBase & { readonly partition: "failed"; readonly fromVersion?: never })
-  | (StaticPreflightRowBase & { readonly partition: "skipped" });
+  | (StaticPreflightRowBase & { readonly partition: "skipped"; readonly catalogNote?: string });
 
 function staticPreflightRow(
   options: StaticPreflightRowOptions,
@@ -784,6 +816,7 @@ function staticPreflightRow(
   return {
     partition: "skipped",
     name: options.plugin,
+    ...(options.catalogNote !== undefined && { catalogNote: options.catalogNote }),
     ...(options.fromVersion !== undefined && { fromVersion: options.fromVersion }),
     notes: [...options.notes],
     reasons: [options.reason],
@@ -814,14 +847,14 @@ async function triageUpdateMembership(
     });
   }
 
-  const lookup = lookupDeclaredPlugin(
-    await loadMarketplaceManifest(marketplace.manifestPath),
-    plugin,
-  );
+  const document = await loadMarketplaceManifestDocument(marketplace.manifestPath);
+  const lookup = lookupDeclaredPlugin(document.manifest, plugin);
   if (lookup.kind === "absent") {
+    const catalogNote = catalogFateNote(catalogFate(document, plugin), marketplace.name);
     return staticPreflightRow({
       partition: "skipped",
       plugin,
+      ...(catalogNote !== undefined && { catalogNote }),
       notes: ["not in manifest"],
       reason: "not in manifest",
       fromVersion: record.version,
@@ -846,6 +879,7 @@ function widensPartialGate(record: PluginStateRecord): boolean {
 export const DISABLED_PIN_FIELDS = [
   "version",
   "resolvedSource",
+  "snapshot",
   "resolvedSha",
   "resolvedVersion",
   "compatibility",
@@ -861,6 +895,7 @@ function disabledPinProjection(pin: DisabledPin): string {
   return JSON.stringify([
     pin.version,
     pin.resolvedSource,
+    pin.snapshot,
     pin.resolvedSha ?? null,
     pin.resolvedVersion ?? null,
     pin.compatibility.installable,
@@ -904,6 +939,7 @@ function nextDisabledPin(preflight: PreparedPluginUpdate): {
     projection: disabledPinProjection({
       version: preflight.toVersion,
       resolvedSource: preflight.installable.pluginRoot,
+      ...(preflight.snapshot !== undefined && { snapshot: preflight.snapshot }),
       ...(preflight.resolvedSha !== undefined && { resolvedSha: preflight.resolvedSha }),
       ...(preflight.resolvedVersion !== undefined && {
         resolvedVersion: preflight.resolvedVersion,
@@ -944,6 +980,18 @@ async function refreshDisabledRecord(
         return false;
       }
 
+      if (
+        record.snapshot?.key !== preflight.record.snapshot?.key ||
+        record.updatedAt !== preflight.record.updatedAt
+      ) {
+        throw new PluginUpdateConcurrencyError(
+          "plugin-updated",
+          options.plugin,
+          options.marketplace,
+          { expectedVersion: preflight.fromVersion, actualVersion: record.version },
+        );
+      }
+
       // A disabled update saves its new pin without running the package step.
       // Invalidate our old packages under the lock so enable reads the new lockfile.
       if (
@@ -957,8 +1005,10 @@ async function refreshDisabledRecord(
         );
       }
 
+      delete record.heldSha;
       record.version = preflight.toVersion;
       record.resolvedSource = preflight.installable.pluginRoot;
+      replaceSnapshot(record, preflight.snapshot);
       // WR-01: a re-resolution that produced no pin (a `path` source with no
       // satisfying marketplace tag) must not leave the OLD `resolvedSha` on the
       // record -- it would name a commit `resolvedSource` no longer sits at.
@@ -988,6 +1038,29 @@ async function refreshDisabledRecord(
   );
 }
 
+/** Records the copy that supplies the updated plugin, or clears a retired copy. */
+export function replaceSnapshot(
+  record: PluginStateRecord,
+  snapshot: PluginStateRecord["snapshot"],
+): void {
+  if (snapshot === undefined) {
+    delete record.snapshot;
+  } else {
+    record.snapshot = snapshot;
+  }
+}
+
+/** Queues the prior snapshot only after a successful save. Collection rechecks live records. */
+export async function retireSnapshot(
+  locations: ScopedLocations,
+  preflight: PreparedPluginUpdate,
+): Promise<void> {
+  const previous = preflight.record.snapshot;
+  if (previous !== undefined && previous.key !== preflight.snapshot?.key) {
+    await collectPluginCloneCandidatesLocked(locations, new Set([previous.key]));
+  }
+}
+
 async function refreshDisabledPluginUpdate(
   options: PreparePluginUpdateOptions,
   preflight: PreparedPluginUpdate,
@@ -1003,6 +1076,10 @@ async function refreshDisabledPluginUpdate(
     : false;
   // The sweep runs whenever the record's commit identity MOVED -- including
   // to nothing, which is when the old clone stops being referenced at all.
+  if (wrote) {
+    await retireSnapshot(options.locations, preflight);
+  }
+
   if (wrote && preflight.resolvedSha !== preflight.record.resolvedSha) {
     try {
       await options.cleanupClones(options.locations);
@@ -1016,6 +1093,8 @@ async function refreshDisabledPluginUpdate(
   }
 
   if (
+    preflight.snapshot === undefined &&
+    preflight.record.snapshot === undefined &&
     isSameRevision(preflight.record, preflight.toVersion, preflight.resolvedSha, {
       resolvedVersion: preflight.resolvedVersion,
       searched: options.policy.searchReleaseTags,
@@ -1046,6 +1125,7 @@ async function refreshDisabledPluginUpdate(
 
 /** What candidate resolution reaches once a pin (if any) has been threaded through it. */
 interface PinnedUpdateCandidateResolution {
+  readonly snapshot?: NonNullable<PluginStateRecord["snapshot"]>;
   readonly candidate: MaterializablePlugin | PluginUpdateSkippedOutcome | PreflightFailedOutcome;
   readonly resolvedSha: string | undefined;
   readonly pin: UpdateTagPin | undefined;
@@ -1068,6 +1148,7 @@ async function resolvePinnedUpdateCandidate(
     readonly partial: boolean;
     readonly mcpImplementation: ActiveMcpImplementation;
     readonly record: PluginStateRecord;
+    readonly refreshSource: boolean;
     readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
     readonly locations: ScopedLocations;
     readonly cloneCandidates?: Set<string>;
@@ -1085,6 +1166,7 @@ async function resolvePinnedUpdateCandidate(
   });
   return {
     candidate: resolution.candidate,
+    ...(resolution.snapshot !== undefined && { snapshot: resolution.snapshot }),
     resolvedSha: clone.resolvedSha() ?? resolution.pathResolvedSha,
     pin,
   };
@@ -1136,12 +1218,14 @@ function postFetchGuard(
  * the commit its catalog lists is the one the record holds, with no fetch and
  * before its post-fetch range check (`updatePluginOp`), so a dependent's range
  * its version falls outside does not hold it. Its row names no range.
+ * An enabled copy with a new prefix still needs a swap at this commit.
  * `reinstall` re-materializes the recorded revision, so it reads no shortcut.
  */
-function unchangedDirectoryPin(
+async function unchangedDirectoryPin(
   options: PreparePluginUpdateOptions,
+  marketplaceRoot: string,
   triaged: { readonly record: PluginStateRecord; readonly entry: PluginEntry },
-): PluginUpdateUnchangedOutcome | undefined {
+): Promise<PluginUpdateUnchangedOutcome | undefined> {
   const { record } = triaged;
   if (
     !options.policy.skipSameRevision ||
@@ -1152,6 +1236,18 @@ function unchangedDirectoryPin(
     )
   ) {
     return undefined;
+  }
+
+  if (!isRecordedButDisabled(record)) {
+    const manifestName = await readInstalledCopyName(
+      installedCopyReadOptions(record, {
+        marketplaceRoot,
+        pluginClonesDir: options.locations.pluginClonesDir,
+      }),
+    );
+    if (manifestName !== undefined && !carriesPrefix(record, options.plugin, { manifestName })) {
+      return undefined;
+    }
   }
 
   return {
@@ -1231,6 +1327,95 @@ function selectConstraintGate(
   return options.policy.searchReleaseTags ? evaluateUpdateConstraint : evaluateCatalogConstraint;
 }
 
+function heldCommitOf(
+  options: PreparePluginUpdateOptions,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): string | undefined {
+  const { resolvedSha } = revision;
+  return options.policy.skipSameRevision &&
+    resolvedSha !== undefined &&
+    resolvedSha !== record.resolvedSha &&
+    isSameRevision(record, revision.toVersion, resolvedSha, {
+      resolvedVersion: revision.resolvedVersion,
+      searched: options.policy.searchReleaseTags,
+    }) &&
+    (isRecordedButDisabled(record) || carriesPrefix(record, options.plugin, candidate))
+    ? resolvedSha
+    : undefined;
+}
+
+async function settleHeldCommit(
+  options: PreparePluginUpdateOptions,
+  compared: PluginStateRecord,
+  entry: PluginEntry,
+  heldSha: string,
+): Promise<void> {
+  if (options.judgeOnly === true) {
+    return;
+  }
+
+  const source = parseEntrySource(entry.source);
+  if ("sha" in source && isPinnedSource(source) && compared.heldSha !== heldSha) {
+    try {
+      await withLockedStateTransaction(
+        options.locations,
+        async (transaction) => {
+          const record = ownValue(
+            ownValue(transaction.state.marketplaces, options.marketplace)?.plugins,
+            options.plugin,
+          );
+          if (
+            record?.version === compared.version &&
+            record.resolvedSha === compared.resolvedSha &&
+            record.heldSha !== heldSha
+          ) {
+            record.heldSha = heldSha;
+            await transaction.save();
+          }
+        },
+        options.stateTransaction,
+      );
+    } catch (err) {
+      // The next offline plan can offer this pin again.
+      hookDebugLog(
+        `settleHeldCommit: could not remember the pin for ${options.plugin}: ${errorMessage(err)}`,
+      );
+    }
+  }
+
+  try {
+    await options.cleanupClones(options.locations);
+  } catch (err) {
+    hookDebugLog(
+      `settleHeldCommit: clone cleanup failed for ${options.plugin}: ${errorMessage(err)}`,
+    );
+  }
+}
+
+async function canSkipCandidate(
+  options: PreparePluginUpdateOptions,
+  entry: PluginEntry,
+  record: PluginStateRecord,
+  candidate: MaterializablePlugin,
+  revision: Parameters<typeof isRecordedCandidate>[1],
+): Promise<boolean> {
+  const heldSha = heldCommitOf(options, record, candidate, revision);
+  if (heldSha !== undefined) {
+    await settleHeldCommit(options, record, entry, heldSha);
+    return true;
+  }
+
+  return (
+    options.policy.skipSameRevision &&
+    (revision.snapshot !== undefined || !isRecordedButDisabled(record)) &&
+    isRecordedCandidate(record, revision) &&
+    carriesPrefix(record, options.plugin, candidate) &&
+    (revision.snapshot === undefined || (await hasRecordedSnapshot(options.locations, record)))
+  );
+}
+
 /**
  * PBL-07: declines a candidate that leaves out a part which the form did not
  * show. The row has no `--partial` hint, because the flag would not help. This
@@ -1305,7 +1490,7 @@ export async function preparePluginUpdate(
     );
   }
 
-  const listedAtRecord = unchangedDirectoryPin(options, triaged);
+  const listedAtRecord = await unchangedDirectoryPin(options, marketplace.marketplaceRoot, triaged);
   if (listedAtRecord !== undefined) {
     return listedAtRecord;
   }
@@ -1322,7 +1507,7 @@ export async function preparePluginUpdate(
     options.cloneCandidates,
     updateCloneTransport(options),
   );
-  const { candidate, resolvedSha, pin } = await resolvePinnedUpdateCandidate(
+  const { candidate, resolvedSha, pin, snapshot } = await resolvePinnedUpdateCandidate(
     triaged.entry,
     marketplace,
     clone,
@@ -1333,6 +1518,7 @@ export async function preparePluginUpdate(
       partial: options.partial === true || widensPartialGate(triaged.record),
       mcpImplementation: options.mcpImplementation,
       record: triaged.record,
+      refreshSource: options.policy.refreshSource,
       readRecordDegradeBaseline: options.readRecordDegradeBaseline,
       locations: options.locations,
       ...(options.cloneCandidates !== undefined && {
@@ -1363,17 +1549,15 @@ export async function preparePluginUpdate(
     return stageTwoHold;
   }
 
-  if (
-    options.policy.skipSameRevision &&
-    !isRecordedButDisabled(triaged.record) &&
-    isRecordedCandidate(triaged.record, {
-      toVersion,
-      resolvedSha,
-      pluginRoot: candidate.pluginRoot,
-      resolvedVersion: pin?.version,
-      searchedReleaseTags: options.policy.searchReleaseTags,
-    })
-  ) {
+  const revision = {
+    toVersion,
+    resolvedSha,
+    pluginRoot: candidate.pluginRoot,
+    snapshot,
+    resolvedVersion: pin?.version,
+    searchedReleaseTags: options.policy.searchReleaseTags,
+  };
+  if (await canSkipCandidate(options, triaged.entry, triaged.record, candidate, revision)) {
     return {
       partition: "unchanged",
       name: options.plugin,
@@ -1400,6 +1584,7 @@ export async function preparePluginUpdate(
     // back to the verdict this preflight already evaluated.
     constraint: constraintFromVerdict(verdict),
     ...(resolvedSha !== undefined && { resolvedSha }),
+    ...(snapshot !== undefined && { snapshot }),
     ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
   return finishPreflight(options, prepared, constraintFromVerdict(verdict));

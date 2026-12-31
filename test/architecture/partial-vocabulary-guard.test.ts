@@ -150,10 +150,6 @@ function maskUpstreamSourceSentinel(file: string, content: string): string {
     return content.replace('source: { source: "unsupported" }', "source: UPSTREAM_SENTINEL");
   }
 
-  if (file === "extensions/pi-claude-marketplace/orchestrators/plugin/info.ts") {
-    return content.replace('source.source === "unsupported"', "IS_UPSTREAM_SENTINEL");
-  }
-
   return content;
 }
 

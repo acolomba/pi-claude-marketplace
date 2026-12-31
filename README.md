@@ -356,7 +356,7 @@ For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options
 
-A plugin can ask for a server address, an API token or other options. In the terminal, run `/claude:plugin configure` to browse installed plugins by marketplace. Use Up and Down to select a plugin, then press Enter. You can also choose `Configure options` in the plugin's details, even if the plugin is disabled. To open the form directly, give the plugin and marketplace names.
+A plugin can ask for a server address, an API token or other options. In the terminal, run `/claude:plugin configure` or its alias `/claude:plugin config` to browse installed plugins by marketplace. Use Up and Down to select a plugin, then press Enter. You can also choose `Configure options` in the plugin's details, even if the plugin is disabled. To open the form directly, give the plugin and marketplace names.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
@@ -545,7 +545,7 @@ Plugins can run code on your computer. Only install plugins you trust. Open a pl
 
 Use Left and Right on **Scope** or **Configuration** to change where you install a plugin. The defaults are **User** and **Base** when both choices are available. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
 
-If the next `/claude:plugin apply` will disable a plugin, **Install anyway?** names the plugin, scope and configuration. **Local** takes precedence when it sets `enabled`. Otherwise **Base** decides. To keep the plugin enabled, cancel and change the setting before installing. If you go ahead, the plugin starts enabled but the setting stays in place.
+If a setting turns a plugin off, **Install anyway?** names the plugin, scope and configuration. If you confirm, **Base** turns the plugin on in each file that turns it off. **Local** changes only the local file.
 
 If Pi cannot run part of a plugin, the form tells you what it leaves out. Check **Partial** with Space to install the rest. A missing required [plugin option](#plugin-options) does not require **Partial**. When you install from a plugin's page, Pi opens the form only if a required option lacks a saved value and a default.
 

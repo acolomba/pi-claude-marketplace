@@ -38,3 +38,19 @@ export function resolveInstallDeclaredEnabled(args: {
 
   return override ?? entryFor(base, args.key)?.enabled;
 }
+
+/**
+ * D-CPL5-07, which amends DFEN-05: what the declaration of a plugin that a
+ * typed install turned on says. A `--local` install of a plugin that the config
+ * turns off writes `enabled: true`: a bare key would leave the `false` of the
+ * base file in force (LAYER-09), and that file belongs to the project. Without
+ * the flag the key stays bare, and `writeTurnedOnConfigEntries` turns each
+ * `false` into `true`.
+ */
+export function turnedOnPatch(args: Parameters<typeof resolveInstallDeclaredEnabled>[0]): {
+  readonly enabled?: true;
+} {
+  return args.targetIsLocal && resolveInstallDeclaredEnabled(args) === false
+    ? { enabled: true }
+    : {};
+}

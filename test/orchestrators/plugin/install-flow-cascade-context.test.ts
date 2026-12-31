@@ -29,6 +29,7 @@ import {
   withMcpConfigNotices,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-cascade-context.ts";
 import { DEFAULT_MARKETPLACE_ADD } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
+import { withSourceSnapshots } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/source-snapshot.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   DEFAULT_STATE,
@@ -91,7 +92,11 @@ async function seedCatalogRecord(
   catalog: Record<string, unknown>,
 ): Promise<MarketplaceRecord> {
   const record = await seedMarketplaceRecord({ cwd, marketplace, plugins: {}, scope: "project" });
-  const manifestText = JSON.stringify({ name: marketplace, ...catalog });
+  const manifestText = JSON.stringify({
+    name: marketplace,
+    owner: { name: "fixtures" },
+    ...catalog,
+  });
   await writeFile(record.manifestPath, manifestText);
   return { ...record, lastSuccessfulManifest: manifestText };
 }
@@ -409,7 +414,11 @@ test("collects each installed plugin key", () => {
         addedFromCwd: "/project",
         manifestPath: "/project/mp/.claude-plugin/marketplace.json",
         marketplaceRoot: "/project/mp",
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           app: {
             version: "1.0.0",
@@ -744,8 +753,12 @@ test("builds a dependency member's ledger options from its pin and directory ran
 
   // act
   const options = optionsFor(pinned);
+  const other = optionsFor(member({}));
 
   // assert
+  assert.notEqual(options.cloneProbe, probeInstallClone);
+  assert.equal(other.cloneProbe, options.cloneProbe);
+  assert.equal(other.sourcePinOverride, undefined);
   assert.deepStrictEqual(options, {
     ctx,
     run,
@@ -759,7 +772,7 @@ test("builds a dependency member's ledger options from its pin and directory ran
     provenance: "dependency",
     consentView: "none",
     cloneCandidates,
-    cloneProbe: probeInstallClone,
+    cloneProbe: options.cloneProbe,
     removalOps: REMOVAL_OPS,
     env: {},
     marketplaceAdd: adds.marketplaceAdd,
@@ -949,4 +962,34 @@ test("records no subject for a root-only member failure", () => {
     error,
   );
   assert.strictEqual(sink.subject, undefined);
+});
+
+test("reads dependencies from an acquired package when the catalog omits them", async (t) => {
+  // arrange
+  const cwd = await temporaryCwd(t, "package-catalog-");
+  const record = await seedCatalogRecord(cwd, "mp", {
+    plugins: [{ name: "app", source: { source: "npm", package: "demo" } }],
+  });
+  const locations = locationsFor("project", cwd);
+  const lookup = catalogLookup(() => Promise.resolve(record), locations, { mcpConfigNotices: [] });
+
+  // act
+  const found = await withSourceSnapshots(
+    locations,
+    undefined,
+    () => lookup({ key: "app@mp", name: "app", marketplace: "mp" }),
+    {
+      npm: async (_source, _work, tree) => {
+        await mkdir(path.join(tree, ".claude-plugin"));
+        await writeFile(
+          path.join(tree, ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "app", dependencies: ["lib"] }),
+        );
+        return tree;
+      },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(found, { kind: "found", dependencies: [{ name: "lib" }] });
 });

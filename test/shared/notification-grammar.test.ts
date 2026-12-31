@@ -70,6 +70,10 @@ type DescriptionBearingByStatus = Extract<
 >;
 type MutuallyAssignable<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
+void (true satisfies MutuallyAssignable<
+  Extract<PluginNotificationMessage, { displayName?: string }>,
+  DescriptionBearingByMember
+>);
 void (true satisfies MutuallyAssignable<DescriptionBearingByMember, DescriptionBearingByStatus>);
 
 /**
@@ -1084,6 +1088,38 @@ for (const { plugin, expectedLines } of [
   });
 }
 
+for (const [displayName, description, expected] of [
+  ["Label", "", "Label"],
+  ["alpha", "Text", "Text"],
+  ["Label", "Text", "Label -- Text"],
+  ["A", "x".repeat(61), "A -- " + "x".repeat(61)],
+  ["A", "x".repeat(62), "A -- " + "x".repeat(58) + "..."],
+] as const) {
+  test(`PL-4: shows one detail line for ${displayName} and ${description.length} description characters`, () => {
+    // act
+    const lines = composePluginLines(
+      { status: "available", name: "alpha", displayName, description, reasons: [] },
+      "user",
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, ["  ○ alpha (available)", `    ${expected}`]);
+  });
+}
+
+test("PL-4: a letter outside the BMP counts once at both cut points", () => {
+  // arrange
+  const row = { status: "available", name: "alpha", reasons: [] } as const;
+
+  // act
+  const cut = composePluginLines({ ...row, description: "x".repeat(62) + "𝐀bcde" }, "user");
+  const whole = composePluginLines({ ...row, description: "𝐀".repeat(66) }, "user");
+
+  // assert
+  assert.deepStrictEqual(cut, ["  ○ alpha (available)", "    " + "x".repeat(62) + "𝐀..."]);
+  assert.deepStrictEqual(whole, ["  ○ alpha (available)", "    " + "𝐀".repeat(66)]);
+});
+
 test("truncates a long inventory description and preserves a short one", () => {
   // arrange
   const longDescription = "x".repeat(67);
@@ -1248,7 +1284,16 @@ test("D-SG-22: renders an info row's clone note and its retry after the descript
       status: "available",
       name: "ghp",
       description: "Greets.",
+      displayName: "Alpha",
+      author: { name: "Ann" },
+      homepage: "https://example.org/",
+      repository: "https://example.org/src",
+      license: "MIT",
+      keywords: ["lint"],
+      category: "tools",
+      tags: ["beta"],
       componentsResolved: true,
+      componentPrefix: "kit",
       components: { skills: ["greet"] },
       clone: {
         note: "ssh-not-configured",
@@ -1268,8 +1313,17 @@ test("D-SG-22: renders an info row's clone note and its retry after the descript
       "● gits [user] <no autoupdate>",
       "  ○ ghp (available)",
       "    Greets.",
+      "    display name: Alpha",
+      "    author: Ann",
+      "    homepage: https://example.org/",
+      "    repository: https://example.org/src",
+      "    license: MIT",
+      "    keywords: lint",
+      "    category: tools",
+      "    tags: beta",
       "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
       "    HTTPS clone failed, retrying with SSH: git@github.com:acme/ghp.git",
+      "    component prefix: kit",
       "    skills: greet",
     ].join("\n"),
   );
@@ -2070,6 +2124,56 @@ test("UPR-02: an updated row with commits names each side's short commit", () =>
 
   // assert
   assert.equal(arrow, expectedArrow);
+});
+
+test("a pending name change shows one version and both prefixes", () => {
+  // arrange
+  const row = {
+    status: "will update",
+    name: "demo",
+    reasons: [],
+    from: "1.0.0",
+    to: "1.0.0",
+    componentNames: { from: "demo", to: "tools" },
+  } as const;
+
+  // act
+  const lines = composePluginLines(row, "user");
+
+  // assert
+  assert.deepStrictEqual(lines, [
+    "  ● demo v1.0.0 (will update)",
+    "    component names: demo: → tools:",
+  ]);
+});
+
+test("a prefix change alone shows one version and escapes hidden characters after the clone note", () => {
+  // arrange
+  const row = {
+    status: "updated",
+    name: "ghp",
+    from: "1.0.0",
+    to: "1.0.0",
+    reasons: [],
+    severity: "info",
+    needsReload: true,
+    clone: { note: "ssh-not-configured", url: "https://github.com/acme/ghp.git" },
+  } as const;
+
+  // act
+  const moved = composePluginLines(
+    { ...row, componentNames: { from: "a\u200bb", to: "kit" } },
+    "user",
+  );
+  const growth = composePluginLines(row, "user");
+
+  // assert
+  assert.deepStrictEqual(moved, [
+    "  ● ghp v1.0.0 (updated)",
+    "    SSH not configured, cloning via HTTPS: https://github.com/acme/ghp.git",
+    "    component names: a\\u200bb: → kit:",
+  ]);
+  assert.strictEqual(growth[0], "  ● ghp v1.0.0 → v1.0.0 (updated)");
 });
 
 test("NREG-01: an updated row without commits keeps the plain sha arrow", () => {
@@ -3560,4 +3664,78 @@ test("empty plugin collections keep their header and singletons keep complete gr
     singletonText,
     "● official [project]\n  ● alpha [user] v1.2.3 (installed) {lsp, requires pi-mcp-adapter}\n    One plugin",
   );
+});
+
+for (const [fields, lines] of [
+  [{ version: "1" }, ["version: 1"]],
+  [{ owner: { name: "Team" } }, ["owner: Team"]],
+  [{ owner: { name: "Team", email: "a@example.org" } }, ["owner: Team <a@example.org>"]],
+  [
+    { owner: { name: "Team", url: "https://example.org/" } },
+    ["owner: Team (https://example.org/)"],
+  ],
+  [
+    { leftOutEntries: 1 },
+    ["left_out_entries: 1 (an entry needs a name with no spaces or control characters)"],
+  ],
+  [
+    {
+      description: "Tools",
+      version: "1",
+      owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+      allowedMarketplaces: ["team"],
+      leftOutEntries: 2,
+    },
+    [
+      "description: Tools",
+      "version: 1",
+      "owner: Team <a@example.org> (https://example.org/)",
+      'allowed_marketplaces: ["team"]',
+      "left_out_entries: 2 (an entry needs a name with no spaces or control characters)",
+    ],
+  ],
+] as const) {
+  test("marketplace info prints " + lines.join(" then "), () => {
+    // arrange
+    const message = {
+      kind: "marketplace-info",
+      name: "tools",
+      scope: "user",
+      details: { autoupdate: false },
+      source: { sourceKind: "path", absPath: "/tools" },
+      ...fields,
+    } as const;
+
+    // act
+    const result = renderMarketplaceInfo(message);
+
+    // assert
+    assert.equal(result, ["● tools [user] <no autoupdate>", "path: /tools", ...lines].join("\n"));
+  });
+}
+
+test("keeps an equal display name off the unresolved row", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "mp",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "remote",
+      name: "alpha",
+      displayName: "alpha",
+      license: "MIT",
+      componentsResolved: false,
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.deepStrictEqual(rendered.split("\n").slice(2), [
+    "    license: MIT",
+    "    components: not resolved",
+  ]);
 });

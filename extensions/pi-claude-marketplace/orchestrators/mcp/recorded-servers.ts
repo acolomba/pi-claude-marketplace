@@ -22,9 +22,10 @@
 // network (NFR-5). This module is outside BLOCK F's NETWORK_SEAMS, so it can
 // import no git surface.
 
+import { lstat } from "node:fs/promises";
 import path from "node:path";
 
-import { isPluginCloneKey } from "../../domain/clone-key.ts";
+import { isPluginCloneKey, snapshotKeyOf } from "../../domain/clone-key.ts";
 import { recordLocations } from "../../persistence/scope-roots.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -178,6 +179,20 @@ async function owningRoot(source: RecordedServersSource): Promise<string> {
     throw new Error(
       `the marketplace record ${marketplace.name} names the ${marketplace.scope} scope, not the ${source.locations.scope} scope`,
     );
+  }
+
+  if (record.snapshot !== undefined) {
+    const key = snapshotKeyOf(record, locations.pluginClonesDir);
+    if (key === undefined) {
+      throw new Error("Invalid plugin snapshot owner.");
+    }
+
+    await assertPathInside(locations.scopeRoot, record.resolvedSource, "plugin snapshot");
+    if (!(await lstat(record.resolvedSource)).isDirectory()) {
+      throw new Error("Invalid plugin snapshot directory.");
+    }
+
+    return record.resolvedSource;
   }
 
   const cloneKey = cloneKeyOf(record, locations.pluginClonesDir);

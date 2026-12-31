@@ -39,7 +39,7 @@ async function makeTestScopes(t: TestContext, prefix: string): Promise<TestScope
 }
 
 function emptyCatalogBaseline(marketplace: string): string {
-  return JSON.stringify({ name: marketplace, plugins: [] });
+  return JSON.stringify({ name: marketplace, owner: { name: "fixtures" }, plugins: [] });
 }
 
 function marketplaceRecord(

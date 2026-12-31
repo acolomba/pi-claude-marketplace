@@ -152,7 +152,11 @@ async function seedPlugin(cwd: string, files: Readonly<Record<string, string>>):
   const { extensionRoot } = locationsFor("user", cwd);
   const marketplaceRoot = path.join(extensionRoot, "marketplaces", "mp");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  const manifest = JSON.stringify({ name: "mp", plugins: [{ name: "app", source: "./app" }] });
+  const manifest = JSON.stringify({
+    name: "mp",
+    owner: { name: "fixtures" },
+    plugins: [{ name: "app", source: "./app" }],
+  });
   const written = Object.entries(files).map(([name, text]) => [
     path.join(marketplaceRoot, "app", name),
     text,

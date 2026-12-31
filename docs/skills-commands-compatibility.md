@@ -8,6 +8,10 @@ The upstream column reflects Claude Code's published [skills](https://code.claud
 
 ## Name mapping
 
+As in Claude Code, `<plugin>` is the `name` in `plugin.json`. Without that file, Pi uses the marketplace entry name (D-CPL5-01). For example, `/claude:plugin install acme-tools@acme` can install `/tools:deploy`. You still use `acme-tools@acme` in every `/claude:plugin` command.
+
+Two entries that point to the same plugin share its name. If both provide a component with the same name, Pi refuses the second install (RN-3). Claude Code loads both and runs the first.
+
 A plugin skill is a Pi skill named `/skill:<plugin>-<name>`, from the `name` of its frontmatter, as Pi names a skill (D-SKN-01). A skill with no `name` takes the name of its source folder, `/skill:<plugin>-<folder>`. So does a skill whose `name` another skill of the plugin already has, as its own `name` or as its folder. A skill whose `name` has no ASCII letter or digit, or holds a path separator, also takes the name of its folder. A skill also answers to the names that Claude Code gives it (D-CF2-02): `/<plugin>:<folder>`, `/<plugin>:<name>` for a frontmatter `name`, and the bare `/<name>` when the name has no colon. These aliases work in interactive sessions and over RPC. The first skill wins a name that two skills claim.
 
 A plugin command is a Pi prompt template named `/<plugin>:<name>`. A command in a subfolder of `commands/` gets its folder names joined with colons, such as `/demo:build:web`. On Windows, Pi joins the names with `.`. When the first part of the path starts with `<plugin>-`, the bridge removes that part from the Pi name, so `demo-lint.md` in plugin `demo` is listed as `/demo:lint` (D-141-01). The bridge keeps the part when the removal leaves it empty, so `demo-.md` stays `/demo:demo-` (D-141-02).
@@ -437,6 +441,7 @@ The result text follows Claude Code in these cases:
 - A child that ends with no text gives `Command completed`.
 - A failed child gives the first paragraph of its error.
 - A waiting fork whose child's answer from pi-subagents cannot be read gives `pi-subagents sent a response that cannot be read.`
+- A waiting fork that still needs tools on its last allowed turn gives a partial result with the agent's `maxTurns` limit. pi-subagents reports an abort for a detached run.
 - A stopped child gives `[Request interrupted by user]`.
 - A child that you detach with pi-subagents' `/subagents-detach` gives pi-subagents' text about the detached run. The child works on, and pi-subagents' completion notice wakes the model when it ends.
 
@@ -448,7 +453,7 @@ Each fork runs on an agent that the extension registers with pi-subagents for th
 
 - With no `agent`, or `agent: general-purpose`, the child gets the fields of pi-subagents' `delegate` agent and this extension's prompt.
 - `agent: Explore` and `agent: Plan` get the tools `read`, `grep`, `find`, `ls`, and `bash`, and a prompt that tells the child to change no file.
-- `agent: <plugin>:<agent>` gets a copy of the plugin agent's generated file. The copy has the agent's tools and not its `memory`, because pi-subagents takes no memory for such an agent (D-RG15-01).
+- `agent: <plugin>:<agent>` gets a copy of the plugin agent's generated file. The child receives the agent's tools, user or project notes and [context rules](agents-compatibility.md#context-and-turn-limits).
 - Any other value, and a plugin agent without its plugin prefix, runs as `general-purpose`, except in the case of the next item for a `<plugin>:<agent>` value. A debug line says `Forked command <name>: agent '<value>' is not available as a fork base, running on 'general-purpose'`, as in Claude Code.
 - A plugin agent that is installed and cannot be read fails the fork with `The installed agent of this fork cannot be read, so the fork failed.` This covers an agents index or a generated file that cannot be read. The fork also fails for any `<plugin>:<agent>` value when an agents index cannot be read in full and no row matches, because a row that does not read could name the agent (D-RG6-03).
 

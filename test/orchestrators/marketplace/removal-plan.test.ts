@@ -44,6 +44,7 @@ async function fixture(t: TestContext, plugins: Record<string, Seed> = {}) {
   };
   const manifest = {
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: Object.entries(plugins).map(([name, value]) => ({
       name,
       source: "./" + name,
@@ -93,6 +94,7 @@ describe("readMarketplaceRemoval", () => {
       spare.manifestPath,
       JSON.stringify({
         name: "spare",
+        owner: { name: "fixtures" },
         plugins: [{ name: "one", source: "./one", dependencies: ["app@tools"] }],
       }),
     );

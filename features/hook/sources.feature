@@ -357,6 +357,9 @@ Feature: Hook sources
       """
       { "hooks": { "Stop": "not-an-array" } }
       """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event            | matcher |
+      | valid | UserPromptSubmit |         |
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
@@ -365,6 +368,7 @@ Feature: Hook sources
       | marketplace name               | fixtures                              |
       | marketplace scope              | project                               |
       | needs reload                   | false                                 |
+      | plugin components hooks        | [{"kind":"lenient","event":"UserPromptSubmit","supported":true}] |
       | plugin components resolved     | true                                  |
       | plugin components skills       | demo-skill                            |
       | plugin id                      | demo@fixtures                         |
@@ -423,7 +427,7 @@ Feature: Hook sources
       | plugin components skills       | demo-skill                                           |
       | plugin id                      | demo@fixtures                                        |
       | plugin name                    | demo                                                 |
-      | plugin notes                   | Path not found: ./a\\u{a}    note: fake.json (hooks) |
+      | plugin notes                   | Path not found: ./a\\u{a} note: fake.json (hooks) |
       | plugin reasons                 | unsupported hooks                                    |
       | plugin status                  | unavailable                                          |
       | plugin version                 | 1.0.0                                                |
@@ -886,8 +890,8 @@ Feature: Hook sources
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons          |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                                                                                                                                                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | Plugin demo has conflicting manifests: both plugin.json and marketplace entry specify components. Set strict: true in marketplace entry or remove component specs from one location. | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: Installing a plugin runs the hooks of every source in the same session
@@ -1113,8 +1117,8 @@ Feature: Hook sources
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status      | reasons           |
-      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks |
+      | marketplace name | marketplace scope | id            | name | status      | reasons           | cause chain                                        | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | unsupported hooks | Path escapes plugin directory: ./../x.json (hooks) | false           |       |                  |
     Then the project scope has no installed plugins
 
   Scenario: Info on a plugin whose named hooks file is not a JSON object shows Claude Code's reason
@@ -1326,6 +1330,33 @@ Feature: Hook sources
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status              | reasons           | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported hooks | project | 1.0.0   |
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the project directory holds the file "prompts.txt" with the text "ran"
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: A bare event map in hooks/hooks.json installs and its hook runs
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "printf ran >> prompts.txt" }] }]
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
     When the user reloads pi
     When the user prompts "say done"
     Then the project directory holds the file "prompts.txt" with the text "ran"

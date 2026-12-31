@@ -21,6 +21,7 @@ export interface FormOptions extends Pick<PluginBrowserOptions, "theme" | "tui">
   readonly scope: Scope;
   readonly selection: OptionSelection;
   readonly finish: (pairs: readonly TypedOption[]) => void;
+  readonly compact?: boolean;
 }
 
 interface Draft {
@@ -69,12 +70,16 @@ function heading(
   return prefix + cut(name, room - visibleWidth(market)) + "@" + market + suffix;
 }
 
-function caption(field: OptionField, width: number): string {
-  const label = clean(field.title).replace(/ +/gu, " ");
+function fieldStatus(field: OptionField): string {
   const required = field.required ? "required" : "optional";
   const status = field.state === "not-set" ? "unset" : "set";
   const invalid = field.state === "not-usable" ? " {invalid}" : "";
-  const state = ` · ${required}, ${field.sensitive ? "sensitive, " : ""}${status}${invalid}`;
+  return `${required}, ${field.sensitive ? "sensitive, " : ""}${status}${invalid}`;
+}
+
+function caption(field: OptionField, width: number, compact: boolean): string {
+  const label = clean(field.title).replace(/ +/gu, " ");
+  const state = compact ? "" : ` · ${fieldStatus(field)}`;
   const room = width - visibleWidth(state) - 3;
   const key = cut(field.key, Math.max(Math.floor(room / 2), room - visibleWidth(label)));
   return `${cut(label, room - visibleWidth(key))} (${key})${state}`;
@@ -183,6 +188,9 @@ export class OptionForm {
   private cursor = 0;
   private offset = 0;
   private width = 0;
+  private contentOffset = 0;
+  private detailOffset = 0;
+  private paging = false;
 
   constructor(options: FormOptions) {
     this.options = options;
@@ -199,7 +207,9 @@ export class OptionForm {
 
   private tooSmall(): boolean {
     const { columns, rows } = this.options.tui.terminal;
-    return this.width < 60 || columns < 60 || rows < 20;
+    const minWidth = this.options.compact ? 40 : 60;
+    const minHeight = this.options.compact ? 12 : 20;
+    return this.width < minWidth || columns < minWidth || rows < minHeight;
   }
 
   private refusal(): string | undefined {
@@ -237,6 +247,18 @@ export class OptionForm {
       return;
     }
 
+    if (key === "pageUp" || key === "pageDown") {
+      const page = Math.max(1, this.options.tui.terminal.rows - 9);
+      const direction = key === "pageUp" ? -1 : 1;
+      this.contentOffset = Math.max(0, this.contentOffset + direction * page);
+      this.detailOffset = Math.max(0, this.detailOffset + direction * Math.max(1, page - 1));
+      this.paging = true;
+      this.options.tui.requestRender();
+      return;
+    }
+
+    this.paging = false;
+    this.detailOffset = 0;
     if (key === "up") {
       this.cursor = Math.max(0, this.cursor - 1);
     } else if (key === "enter" || key === "down") {
@@ -248,9 +270,53 @@ export class OptionForm {
     this.options.tui.requestRender();
   }
 
+  private choiceRows(row: Draft, label: string, width: number, narrow: boolean): string[] {
+    const choices = row.choices;
+    assert.ok(choices);
+    const choice = plain(row.editor.text.trim());
+    const position = `◀ ${choices.indexOf(choice) + 1} of ${choices.length} ▶`;
+    const lines = wrapTextWithAnsi(choice, width - 4).map((line) => "    " + line);
+    if (width < 60) {
+      return [label, "    " + fieldStatus(row.field), "    " + position, ...lines];
+    }
+
+    return narrow ? [label, "    " + position, ...lines] : [label + "  " + position, ...lines];
+  }
+
+  private valueRows(
+    row: Draft,
+    label: string,
+    prefix: string,
+    room: number,
+    narrow: boolean,
+    compact: boolean,
+  ): string[] {
+    const text = fieldText(row, true, visibleWidth(row.editor.text) + 1, this.options.theme);
+    const [first, ...rest] = wrapTextWithAnsi(text, Math.max(1, room));
+    assert.ok(first !== undefined);
+    const continuation = " ".repeat(narrow ? 4 : visibleWidth(prefix) + 2);
+    const lines = rest.map((line) => continuation + line);
+    if (compact) {
+      return [label, "    " + fieldStatus(row.field), "    " + first, ...lines];
+    }
+
+    return narrow ? [label, "    " + first, ...lines] : [label + "  " + first, ...lines];
+  }
+
+  private details(
+    active: Draft | undefined,
+    width: number,
+  ): { error: string | undefined; lines: string[] } {
+    const error = active ? problem(active, this.options.selection.preview, false) : this.refusal();
+    const detail = error ?? active?.field.description ?? "";
+    return { error, lines: wrapTextWithAnsi(clean(detail), Math.max(1, width - 2)) };
+  }
+
   private row(row: Draft, focused: boolean, width: number, narrow: boolean): string[] {
     const { theme } = this.options;
-    const prefix = (focused ? "  ❯ " : "    ") + caption(row.field, width - (narrow ? 4 : 18));
+    const compact = width < 60;
+    const prefix =
+      (focused ? "  ❯ " : "    ") + caption(row.field, width - (narrow ? 4 : 18), compact);
     const label = focused ? theme.fg("accent", prefix) : prefix;
     const room = width - (narrow ? 4 : visibleWidth(prefix) + 2);
     const { choices, editor } = row;
@@ -260,14 +326,53 @@ export class OptionForm {
       row.field.type !== "boolean" &&
       visibleWidth(editor.text) > room - 4
     ) {
-      const choice = plain(editor.text.trim());
-      const position = `◀ ${choices.indexOf(choice) + 1} of ${choices.length} ▶`;
-      const lines = wrapTextWithAnsi(choice, width - 4).map((line) => "    " + line);
-      return narrow ? [label, "    " + position, ...lines] : [label + "  " + position, ...lines];
+      return this.choiceRows(row, label, width, narrow);
+    }
+
+    if (focused && !choices && visibleWidth(editor.text) > room) {
+      return this.valueRows(row, label, prefix, room, narrow, compact);
     }
 
     const shown = fieldText(row, focused, room, theme);
+    if (compact) {
+      return [label, "    " + fieldStatus(row.field), "    " + shown];
+    }
+
     return narrow ? [label, "    " + shown] : [label + "  " + shown];
+  }
+
+  private pagedRows(width: number, narrow: boolean, active: Draft | undefined): string[] {
+    const { theme, tui } = this.options;
+    const { error, lines: allDetails } = this.details(active, width);
+    const detailRoom = Math.max(1, tui.terminal.rows - 10);
+    this.detailOffset = Math.min(this.detailOffset, Math.max(0, allDetails.length - detailRoom));
+    const details = allDetails.slice(this.detailOffset, this.detailOffset + detailRoom);
+    const room = Math.max(1, tui.terminal.rows - 8 - details.length);
+    const all = this.rows.map((row, index) => this.row(row, index === this.cursor, width, narrow));
+    const before = all.slice(0, this.cursor).reduce((total, row) => total + row.length, 0);
+    const content = all.flat();
+    if (!this.paging) {
+      this.contentOffset = Math.max(0, before);
+    }
+
+    this.contentOffset = Math.min(this.contentOffset, Math.max(0, content.length - room));
+    return [
+      "",
+      theme.fg("accent", heading(this.options, "", width)),
+      "",
+      ...content.slice(this.contentOffset, this.contentOffset + room),
+      "",
+      active ? "    Save" : "  ❯ Save",
+      "",
+      ...details.map((line) => theme.fg(error ? "error" : "text", "  " + line)),
+      "",
+      theme.fg(
+        "muted",
+        "  ↑↓ Move · PgUp/PgDn Scroll · Enter " +
+          (this.cursor >= this.rows.length - 1 ? "Save" : "Next") +
+          " · Esc Cancel",
+      ),
+    ];
   }
 
   render(width: number): string[] {
@@ -278,25 +383,30 @@ export class OptionForm {
     const { theme, tui } = this.options;
     this.width = width;
     if (this.tooSmall()) {
-      return [cut("Resize to at least 60 columns × 20 rows. Escape closes.", width)];
+      const size = this.options.compact ? "40 columns × 12 rows" : "60 columns × 20 rows";
+      return [cut("Resize to at least " + size + ". Escape closes.", width)];
     }
 
     const narrow = width < 80;
     const length = this.rows.length;
     const active = this.rows[this.cursor];
     const focused = active ? this.row(active, true, width, narrow) : [];
-    const height = narrow ? 2 : 1;
+    const height = width < 60 ? 3 : 1 + Number(narrow);
+    const { error, lines: details } = this.details(active, width);
+    const room = Math.max(1, tui.terminal.rows - 8 - details.length);
+    if (this.paging || focused.length > room || details.length > tui.terminal.rows - 10) {
+      return this.pagedRows(width, narrow, active);
+    }
+
     const { offset, end } = windowOf({
       length,
       offset: this.offset,
       cursor: Math.min(this.cursor, length - 1),
-      room: tui.terminal.rows - 9,
+      room,
       heightAt: (index) => (index === this.cursor ? focused.length : height),
     });
     this.offset = offset;
     const range = end - offset < length ? " · " + rangeText(offset, end, length) : "";
-    const error = active ? problem(active, this.options.selection.preview, false) : this.refusal();
-    const detail = error ?? active?.field.description ?? "";
     const select = active?.choices ? "←→ Choose · " : "";
     const enter = this.cursor >= this.rows.length - 1 ? "Save" : "Next";
     const lines = [
@@ -311,7 +421,7 @@ export class OptionForm {
       "",
       active ? "    Save" : "  ❯ Save",
       "",
-      theme.fg(error ? "error" : "text", cut("  " + clean(detail), width)),
+      ...details.map((line) => theme.fg(error ? "error" : "text", "  " + line)),
       "",
       theme.fg("muted", "  ↑↓ Move · " + select + "Enter " + enter + " · Esc Cancel"),
     ];

@@ -25,6 +25,7 @@ const MODE: OptionField = {
 function open(
   fields: readonly OptionField[],
   preview: (pair: TypedOption) => string | undefined = () => undefined,
+  compact = false,
 ) {
   const submissions: (readonly TypedOption[])[] = [];
   const terminal = { rows: 24, columns: 80 };
@@ -32,7 +33,8 @@ function open(
     plugin: "demo",
     marketplace: "catalog",
     scope: "project",
-    selection: { fields, expected: "identity", preview, unread: [] },
+    compact,
+    selection: { fields, expectedFingerprint: "identity", preview, unread: [] },
     theme: { fg: (_color, text) => text, bold: (text) => text, inverse: (text) => "|" + text },
     tui: { terminal, requestRender: () => undefined },
     finish(pairs) {
@@ -400,7 +402,7 @@ for (const color of ["\x1b[97m", "\x1b[30m", ""]) {
         scope: "project",
         theme,
         tui: { terminal: { columns: 60, rows: 20 }, requestRender: () => undefined },
-        selection: { fields, preview: () => undefined, expected: "read", unread: [] },
+        selection: { fields, preview: () => undefined, expectedFingerprint: "read", unread: [] },
         finish: () => undefined,
       });
 
@@ -455,4 +457,127 @@ test("an explicit change can replace a saved value but a default needs no edit",
 
   // assert
   assert.deepStrictEqual(submissions, [[{ key: "mode", text: "true" }]]);
+});
+
+test("Page keys scroll a wrapped value without changing the selected field", () => {
+  const longValue = Array.from({ length: 250 }, (_, index) => `word${index}`).join(" ");
+  const { press, render, submissions } = open([
+    { ...MODE, current: longValue, state: "set" },
+    { ...MODE, key: "other", title: "Other" },
+  ]);
+
+  const start = render().join(" ");
+  press("\x1b[6~");
+  const middle = render().join(" ");
+  press("\x1b[5~");
+  const returned = render().join(" ");
+  press(DOWN, "x", "\r");
+
+  assert.match(start, /word0/u);
+  assert.doesNotMatch(start, /word249/u);
+  assert.notEqual(middle, start);
+  assert.match(returned, /word0/u);
+  assert.deepStrictEqual(submissions, [[{ key: "other", text: "x" }]]);
+});
+
+test("A narrow form wraps a long value and restores focus after paging", () => {
+  const longValue = Array.from({ length: 280 }, (_, index) => `part${index}`).join(" ");
+  const { press, render, terminal } = open([
+    { ...MODE, key: "first", title: "First" },
+    { ...MODE, current: longValue, state: "set" },
+  ]);
+  terminal.columns = 70;
+  press(DOWN);
+  assert.match(render().join(" "), /part0/u);
+  press("\x1b[6~");
+  assert.doesNotMatch(render().join(" "), /part0/u);
+  press(UP);
+  assert.match(render().join(" "), /First/u);
+});
+
+test("Paging with Save selected retains validation", () => {
+  const { press, render, submissions } = open([{ ...MODE, required: true }]);
+  press(DOWN, "\x1b[6~");
+  assert.match(render().join(" "), /mode is required/u);
+  press("\x1b[5~", "\r");
+  assert.deepStrictEqual(submissions, []);
+});
+
+test("A long secret stays masked across pages", () => {
+  const { press, render } = open([{ ...MODE, sensitive: true }]);
+  press("\x1b[200~" + "secret".repeat(400) + "\x1b[201~");
+  assert.doesNotMatch(render().join(" "), /secret/u);
+  press("\x1b[6~");
+  assert.doesNotMatch(render().join(" "), /secret/u);
+  assert.match(render().join(" "), /\*\*/u);
+});
+
+test("Paging with Save selected leaves an empty optional form ready to save", () => {
+  const { press, render, submissions } = open([MODE]);
+  press(DOWN, "\x1b[6~");
+  assert.match(render().join(" "), /❯ Save/u);
+  press("\r");
+  assert.deepStrictEqual(submissions, [[]]);
+});
+
+test("A standalone form fits 40 by 12 and wraps a description", () => {
+  const description = "Enter a value that is used by the plugin during each request.";
+  const { press, render, terminal } = open(
+    [
+      { ...MODE, description },
+      { ...MODE, key: "other", title: "Other" },
+    ],
+    undefined,
+    true,
+  );
+  terminal.columns = 40;
+  terminal.rows = 12;
+  const first = render();
+  assert.match(first.join(" "), /Enter a value that is used by the plugin during each request/u);
+  press(DOWN);
+  const second = render();
+  assert.ok(second.some((line) => line.includes("Other")));
+  assert.ok(second.length <= terminal.rows);
+});
+
+test("A long description scrolls within a 40 by 12 standalone form", () => {
+  const description = Array.from({ length: 100 }, (_, index) => `detail${index}`).join(" ");
+  const { press, render, terminal } = open([{ ...MODE, description }], undefined, true);
+  terminal.columns = 40;
+  terminal.rows = 12;
+  const first = render();
+  assert.ok(first.length <= terminal.rows);
+  assert.match(first.join(" "), /detail0/u);
+  for (let index = 0; index < 50; index++) {
+    press("\x1b[6~");
+  }
+
+  const last = render();
+  assert.ok(last.length <= terminal.rows);
+  assert.match(last.join(" "), /detail99/u);
+  assert.match(last.join(" "), /Save/u);
+});
+
+test("A compact form wraps a long choice and shows the resize notice below its minimum", () => {
+  const { render, terminal } = open(
+    [{ ...MODE, choices: ["a very long choice that wraps across several lines in a narrow form"] }],
+    undefined,
+    true,
+  );
+  terminal.columns = 40;
+  terminal.rows = 12;
+  assert.match(render().join(" "), /Mode \(mode\)/u);
+  terminal.columns = 39;
+  assert.match(render().join(" "), /Resize to at least 40/u);
+});
+
+test("A compact form wraps a long saved value", () => {
+  const { render, terminal } = open(
+    [{ ...MODE, current: "long value ".repeat(30), state: "set" }],
+    undefined,
+    true,
+  );
+  terminal.columns = 40;
+  terminal.rows = 12;
+  assert.match(render().join(" "), /long value/u);
 });

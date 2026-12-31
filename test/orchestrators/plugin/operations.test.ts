@@ -15,11 +15,13 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { rememberedCloneProbe } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import {
   createConvergeOperation,
   createDependencyInstallOperation,
   createEnableOperation,
   createInstallOperation,
+  createRenamePreviewOperation,
   createPruneOperation,
   createReinstallOperation,
   createUninstallOperation,
@@ -189,6 +191,7 @@ async function seedHooksDeclaringPlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: marketplace,
+    owner: { name: "fixtures" },
     plugins: [{ name: plugin, source: `./plugins/${plugin}` }],
   });
   await writeFile(manifestPath, catalog);
@@ -225,6 +228,7 @@ async function seedWarmPinnedPlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: marketplace,
+    owner: { name: "fixtures" },
     plugins: [{ name: plugin, source: { source: "url", url: cloneUrl, sha } }],
   });
   await writeFile(manifestPath, catalog);
@@ -252,6 +256,7 @@ async function seedOrphanForPrune(scope: Scope, cwd: string): Promise<ExtensionS
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "orphan", source: "./plugins/orphan" }],
   });
   await writeFile(manifestPath, catalog);
@@ -493,6 +498,7 @@ test("WR-03: installPlugin of a hooks-declaring plugin rebuilds the routing tabl
       workflows: [],
     },
     hookEntries: [{ event: "PreToolUse", matcher: "" }],
+    commandHook: true,
     mcpServerConfigs: [],
     mcpBundle: false,
     userConfig: null,
@@ -546,7 +552,7 @@ test("constructs the enable operation without using its owner or starting asynch
 
   // act
   resources.enable();
-  const setPluginEnabled = createEnableOperation(hooksRouting);
+  const setPluginEnabled = createEnableOperation(hooksRouting, createCompletionCache());
   resources.disable();
 
   // assert
@@ -848,6 +854,7 @@ test("setPluginEnabled(false) unstages the artifacts, flips durable state and dr
       workflows: [],
     },
     hookEntries: [{ event: "PreToolUse", matcher: "" }],
+    commandHook: true,
     mcpServerConfigs: [],
     mcpBundle: false,
     userConfig: null,
@@ -973,6 +980,7 @@ test("reinstallPlugin replaces the staged artifacts in place and re-routes the p
       workflows: [],
     },
     hookEntries: [{ event: "PreToolUse", matcher: "" }],
+    commandHook: true,
     mcpServerConfigs: [],
     mcpBundle: false,
     userConfig: null,
@@ -1228,4 +1236,32 @@ test("SCAN-01: searchPlugins matches by scanning the catalog and writes no file"
     treeBeforeSearch,
   );
   verifyBoundary();
+});
+
+test("a production rename preview reads the declared graph without installing its root", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "preview-operation-");
+  await seedHooksDeclaringPlugin({ cwd, marketplace: "mp", plugin: "dep", hooksJson: {} });
+  const locations = locationsFor("project", cwd);
+  const state = await loadState(locations.extensionRoot);
+  const preview = createRenamePreviewOperation(
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    createCompletionCache(),
+  );
+  const { ctx, run } = makeCtx();
+
+  // act
+  await preview(
+    { cwd, scope: "project", marketplace: "mp", plugin: "dep", ctx, run },
+    {
+      replacement: { state, plugin: "old" },
+      cloneProbe: rememberedCloneProbe(),
+      cloneCandidates: new Set(),
+      rootCommit: undefined,
+    },
+  );
+
+  // assert
+  assert.deepEqual(await loadState(locations.extensionRoot), state);
+  assert.deepEqual(state.marketplaces.mp?.plugins, {});
 });

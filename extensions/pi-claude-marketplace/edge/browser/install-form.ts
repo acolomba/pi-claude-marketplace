@@ -10,7 +10,7 @@ import type { PluginStatus } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ApplyConflict } from "./plugin-browser.ts";
 
-/** Lists the declarations that Apply will enforce unless this install already disclosed them. */
+/** Lists the settings that an install overrides unless this install already disclosed them. */
 export function applyWarning(
   scope: Scope,
   conflicts: readonly ApplyConflict[],
@@ -21,7 +21,7 @@ export function applyWarning(
   }
 
   return [
-    "Apply will disable these plugins in " + caption(scope) + " scope.",
+    "Install will enable these plugins in " + caption(scope) + " scope.",
     ...conflicts.map(({ key, layer }) => clean(key) + " (" + layer + ")"),
   ];
 }

@@ -311,6 +311,7 @@ export interface PluginEntry {
   readonly status: keyof typeof marks;
   readonly reasons?: readonly string[] | undefined;
   readonly installed: boolean;
+  readonly configurable?: boolean;
   /** Whether its scope has it only because another plugin needs it. */
   readonly isDependency: boolean;
   /** Whether a fetch can get something that is not here yet (PBC-05). */
@@ -387,7 +388,7 @@ export interface BrowserResult {
   readonly ran?: PluginChange | BulkInstall | MarketCommand;
 }
 
-/** A pending declaration that will disable a manual install on Apply. */
+/** A declaration that turns a plugin off before a manual install. */
 export interface ApplyConflict {
   readonly key: string;
   readonly layer: "Base" | "Local";
@@ -1260,7 +1261,7 @@ function labelFor(p: PluginEntry, width: number, box: string, showMarket: boolea
   const head = box + marks[p.status] + " ";
   const room = width - 9;
   const scope = "  [" + p.scope + "]";
-  const raw = clean(p.name);
+  const raw = clean(p.displayName ?? p.name);
   const market = clean(p.marketplace);
   const space = room - visibleWidth(head + raw + "  @" + scope);
   const limit = room - visibleWidth(head + scope + "  @") - 4;
@@ -2195,7 +2196,7 @@ export class PluginBrowser {
           : [this.operation(detail, "reinstall", "Reinstall", [p.scope])]),
         this.operation(detail, "uninstall", "Uninstall", [p.scope]),
       );
-      if (detail.info.options?.length) {
+      if (detail.info.options?.length && p.configurable !== false) {
         items.push({
           label: "Configure options",
           run: () => {
@@ -4363,7 +4364,7 @@ export class PluginBrowser {
         disablingLayer: conflict?.layer,
       };
       this.begin(command, subject, (work) =>
-        info.status === "remote"
+        info.status === "remote" && plugin.fetchable
           ? this.installRemote(command, work, check)
           : this.execute(command, work, check),
       );
@@ -5648,7 +5649,7 @@ export class PluginBrowser {
   }
   private detailTitle(plugin: PluginEntry): string {
     const status = optionStatus(plugin);
-    const name = clean(plugin.name);
+    const name = clean(plugin.displayName ?? plugin.name);
     return status ? cut(name, this.width - 6 - visibleWidth(status)) + " " + status : name;
   }
   private title(page: Exclude<Page, { kind: "root" }>): string {

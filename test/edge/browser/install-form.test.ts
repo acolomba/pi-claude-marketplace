@@ -26,7 +26,7 @@ test("An install warns again only when a different declaration disables a plugin
 
   // assert
   assert.deepStrictEqual(changed, [
-    "Apply will disable these plugins in User scope.",
+    "Install will enable these plugins in User scope.",
     "app@tools (Local)",
   ]);
   assert.deepStrictEqual(same, []);

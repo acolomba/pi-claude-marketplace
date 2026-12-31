@@ -21,7 +21,11 @@ function marketplaceRecord(marketplaceRoot: string): MarketplaceRecord {
     addedFromCwd: "/workspace",
     manifestPath: `${marketplaceRoot}/marketplace.json`,
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: "mp1", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "mp1",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {},
   };
 }

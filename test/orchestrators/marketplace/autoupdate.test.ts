@@ -84,7 +84,7 @@ function marketplaceRecord(
 ): MarketplaceRecord {
   return {
     addedFromCwd: cwd,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     manifestPath: path.join(cwd, `${name}.marketplace.json`),
     marketplaceRoot: path.join(cwd, `${name}-root`),
     name,

@@ -13,7 +13,7 @@ import ts from "typescript";
 const FEATURE_ROOT = "features";
 const PROFILES_FILE = "cucumber.json";
 const DECISIONS_FILE = ".planning/PROJECT.md";
-export const REQUIREMENTS_FILE = ".planning/milestones/ws-parity-ledger-2026-12-28/REQUIREMENTS.md";
+export const REQUIREMENTS_FILE = ".planning/REQUIREMENTS.md";
 
 const FLOORS = { scenarios: 1000, decisions: 100 };
 

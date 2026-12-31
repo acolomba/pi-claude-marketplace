@@ -219,6 +219,7 @@ When(
 const TERMINAL_KEYS: ReadonlyMap<string, string> = new Map([
   ["Enter", "\r"],
   ["Tab", "\t"],
+  ["Right", "\u001b[C"],
   ["Escape", "\u001b"],
 ]);
 

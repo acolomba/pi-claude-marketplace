@@ -9,6 +9,7 @@ import {
   hasInvalidConfigLayer,
   effectiveAutoapply,
   loadAutoapplyFiles,
+  loadDisableAllHooks,
   loadHttpHookLists,
   loadMergedScopeConfig,
   mergeScopeConfigs,
@@ -869,6 +870,49 @@ describe("effectiveAutoapply", () => {
       assert.equal(describeEffective(effective), expected);
     });
   }
+});
+
+describe("loadDisableAllHooks", () => {
+  test("reads the most specific valid setting in the trusted scopes", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "disable-hooks-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    const on = '{"disableAllHooks":true}';
+    const off = '{"disableAllHooks":false}';
+
+    // act
+    const absent = await loadDisableAllHooks(user, project);
+    await writeFile(user.baseConfigJsonPath, on);
+    const base = await loadDisableAllHooks(user, project);
+    await writeFile(user.localConfigJsonPath, off);
+    const local = await loadDisableAllHooks(user, project);
+    await writeFile(project.baseConfigJsonPath, on);
+    const overridden = await loadDisableAllHooks(user, project);
+    const untrusted = await loadDisableAllHooks(user, undefined);
+    await writeFile(project.localConfigJsonPath, off);
+    const projectLocal = await loadDisableAllHooks(user, project);
+    await writeFile(project.localConfigJsonPath, '{"disableAllHooks":1}');
+    const invalid = await loadDisableAllHooks(user, project);
+    await writeFile(project.localConfigJsonPath, "{}");
+    const removed = await loadDisableAllHooks(user, project);
+
+    // assert
+    assert.deepStrictEqual(
+      { absent, base, local, overridden, untrusted, projectLocal, invalid, removed },
+      {
+        absent: false,
+        base: true,
+        local: false,
+        overridden: true,
+        untrusted: false,
+        projectLocal: false,
+        invalid: true,
+        removed: true,
+      },
+    );
+  });
 });
 
 describe("loadHttpHookLists", () => {

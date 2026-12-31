@@ -990,7 +990,10 @@ test("D-PG6-19: gives each loaded skill its stored identity, and a skill with no
   );
 
   // assert
-  assert.deepStrictEqual([...names.skills], [["demo-review", "demo:review"]]);
+  assert.deepStrictEqual(
+    [...names.skills],
+    [["demo-review", { name: "demo:review", prefix: "demo" }]],
+  );
   verify(pi);
 });
 
@@ -1024,8 +1027,8 @@ test("D-PG6-19: a skill keeps its own name when another skill or a command of an
     {
       aliases: [["demo:second", skill("demo-first")]],
       skills: [
-        ["demo-first", "demo:taken"],
-        ["demo-second", "demo:second"],
+        ["demo-first", { name: "demo:taken", prefix: "demo" }],
+        ["demo-second", { name: "demo:second", prefix: "demo" }],
       ],
     },
   );
@@ -1095,8 +1098,8 @@ test("D-RG5-04: gives each loaded command its Claude Code name: the stored name,
   assert.deepStrictEqual(
     [...names.commandClaudeNames],
     [
-      ["demo:lint", "demo:demo-lint"],
-      ["demo:ship", "demo:fancy"],
+      ["demo:lint", { name: "demo:demo-lint", prefix: "demo" }],
+      ["demo:ship", { name: "demo:fancy", prefix: "demo" }],
     ],
   );
   verify(pi);
@@ -1303,7 +1306,10 @@ test("D-PG11-09: a skill alias and a command alias carry the target's staged des
         [skillFile]: recordedSkill(
           "demo-review",
           ["demo:review", "demo:fancy"],
-          ["description: Reviews a change.", "argument-hint: <change>"],
+          [
+            'description: "\\u001b[31mReviews\\n a change."',
+            'argument-hint: "\\u001b[32m<change>\\n"',
+          ],
         ),
         [commandFile]: [
           "---",
@@ -1469,3 +1475,57 @@ test("D-RG5-04: the name cache does not keep an incomplete table", async () => {
   );
   verify(pi);
 });
+
+for (const kind of ["skill", "command"]) {
+  for (const prefix of ["team:demo", "old"]) {
+    test(
+      "reads a " + kind + " staged under team:demo with the recorded prefix " + prefix,
+      async () => {
+        // arrange
+        const skillFile = stagedPath(AGENT_DIR, "team-demo-review");
+        const commandFile = stagedCommandPath(AGENT_DIR, "team:demo:deploy");
+        const isSkill = kind === "skill";
+        const pi = piWith([
+          isSkill
+            ? skillCommand("team-demo-review", skillFile)
+            : stagedPromptCommand("team:demo:deploy", commandFile),
+        ]);
+        const state = {
+          marketplaces: {
+            fixtures: {
+              plugins: {
+                demo: {
+                  manifestName: prefix,
+                  resources: { skills: ["team-demo-review"], prompts: ["team:demo:deploy"] },
+                },
+              },
+            },
+          },
+        };
+        const files = {
+          [skillFile]: recordedSkill("team-demo-review", ["team:demo:review", "review"]),
+          [commandFile]: recordedCommand("team:demo:deploy", "deploy"),
+        };
+
+        // act
+        const names = await loadPluginNames(
+          pi,
+          CWD,
+          false,
+          dependencies({ [AGENT_DIR]: state }, files),
+        );
+
+        // assert
+        const actual = isSkill ? names.skills : names.commandClaudeNames;
+        const name = isSkill ? "team:demo:review" : "team:demo:deploy";
+        assert.deepStrictEqual(
+          { incomplete: names.incomplete, values: [...actual.values()] },
+          prefix === "old"
+            ? { incomplete: true, values: [] }
+            : { incomplete: false, values: [{ name, prefix }] },
+        );
+        verify(pi);
+      },
+    );
+  }
+}

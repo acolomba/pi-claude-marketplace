@@ -236,6 +236,31 @@ export const PLUGIN_REINSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    "reinstall-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        label: "Plugin reinstall",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "reinstalled",
+                severity: "info",
+                needsReload: true,
+                name: "acme-tools",
+                version: "1.0.0",
+                componentNames: { from: "acme-tools", to: "tools" },
+                dependencies: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // ENBL-05 / ENBL-18 / DFEN-07: a cascade reaching an already-disabled
     // record short-circuits before the resolve, so nothing is re-materialized
     // and the record keeps its component inventory. The row is benign and

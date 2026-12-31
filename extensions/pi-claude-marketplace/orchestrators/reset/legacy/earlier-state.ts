@@ -25,6 +25,7 @@ import type {
 
 /** What reset reads from an earlier release's `state.json` (RST-06). */
 export interface EarlierStateView {
+  readonly declinedOptionalDependencies?: readonly string[];
   readonly marketplaces: readonly {
     readonly name: string;
     readonly sourceText: string;
@@ -83,12 +84,21 @@ export async function readEarlierState(
     throw new Error(`state.json at ${stateJsonPath} has an unsupported schema version; ${REMEDY}`);
   }
 
+  const declined = ownValue(document, "declinedOptionalDependencies");
+  if (
+    declined !== undefined &&
+    (!Array.isArray(declined) || !declined.every((key): key is string => typeof key === "string"))
+  ) {
+    return refuse("declinedOptionalDependencies is not an array of strings");
+  }
+
   const marketplaces = Object.entries(optionalObject(document, "marketplaces", "", refuse)).map(
     ([name, record]) => readMarketplace(name, record, refuse),
   );
   const enabled = marketplaces.flatMap(({ plugins }) => plugins.filter((plugin) => plugin.enabled));
   return {
     marketplaces,
+    ...(declined !== undefined && { declinedOptionalDependencies: declined }),
     workflowNames: [...new Set(enabled.flatMap((plugin) => plugin.workflows))],
   };
 }

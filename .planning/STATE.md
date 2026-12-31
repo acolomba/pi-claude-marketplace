@@ -1,38 +1,41 @@
 ---
 gsd_state_version: "1.0"
-milestone: plugin-browser-tui
-milestone_name: Plugin Browser TUI
-status: completed
-stopped_at: Plugin Browser TUI archived on features/tui
-last_updated: "2026-12-31T15:07:36.861726Z"
-last_activity: 2026-12-31
-last_activity_desc: Milestone plugin-browser-tui completed and archived
-state_head: 45d5077c8bcfa27de72514bcfd098c06e727e455
+milestone: parity-ledger
+milestone_name: Claude Code Parity Ledger
+current_phase: 7
+current_phase_name: Hook Process, Answers, and Notices
+status: paused
+stopped_at: Phase 19 verified. Phase 7 is in a separate worktree.
+last_updated: "2026-12-30T22:43:15.595Z"
+last_activity: 2026-12-30
+last_activity_desc: Verified all seven Phase 19 plans, including selection tracking under D-CPL19-02.
+state_head: da0ba9ae39bbc0979cae094c486ffb2f5bb5c97d
 progress:
-  total_phases: 9
+  total_phases: 24
   completed_phases: 9
-  total_plans: 103
-  completed_plans: 103
-  percent: 100
+  total_plans: 91
+  completed_plans: 91
+  percent: 38
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-31 for plugin-browser-tui)
+See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 to #394)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Awaiting the next milestone. Pi startup latency remains under investigation.
+**Current focus:** Phase 6 verified. Phase 7 is next.
 
 ## Current Position
 
-Phase: Milestone plugin-browser-tui complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-31 — Milestone plugin-browser-tui completed and archived
+Phase: 7 — Hook Process, Answers, and Notices
+Plan: Not started
+Status: Paused after Phase 19 verification
+Last activity: 2026-12-30 — Verified all seven Phase 19 plans, including selection tracking under D-CPL19-02.
+
 
 ## Known Snags for the Next Close
 
@@ -69,7 +72,6 @@ Last activity: 2026-12-31 — Milestone plugin-browser-tui completed and archive
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| - | none | - |
 
 ## Known Risk Worth Revisiting
 
@@ -100,15 +102,22 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 78 | Suggest skill aliases before the user types a colon (PR #392, outside GSD; D-ALM-01) | 2026-12-25 | 18371541 | — | — |
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
+| 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
+| 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
+| 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 
 ## Operator Next Steps
 
 - Continue the [Pi startup investigation](debug/pi-startup-latency.md) on the next affected host.
+
 - Review the decision rows of runtime-gaps and foreground-child-hooks that
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
-- Start the next milestone with `$gsd-new-milestone`.
+- Before the first pull request of parity-ledger, review the questionable
+  decisions of Phases 1 to 4. They are in the untracked file
+  `tmp/parity-ledger-questionable-decisions.md` of the session that ran them,
+  and each one also stands in the CONTEXT.md of its phase.
 
 ## Performance Metrics
 
@@ -119,39 +128,23 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
-For plugin-browser-tui, see D-PBT-01 through D-PBT-18 in [PROJECT.md](PROJECT.md).
-Use the approved interactions through TUI-S119, compare each interaction
-with the pinned prototype and prove every branch in production Cucumber.
-Phase 7 includes AAPINHERIT-01 for both the matrix and typed command.
-
 Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
-
-## Current Verification Checkpoint
-
-The [milestone audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) verified
-55 requirements and 12 end-to-end flows across nine phases. On Node v26.15.1,
-`039c81c76` passed 5,454 scenarios, 10,904 terminal comparisons and 724 fault
-controls. See the [verification evidence](milestones/plugin-browser-tui-phases/08-import-reset-and-command-help/08-VALIDATION.md).
-
-### Earlier checkpoint
-
-The maintainer [accepted 24 of 25 points](milestones/plugin-browser-tui-phases/05-installed-plugin-management/05-UAT.md)
-on 2026-12-27 and changed one, the label of the components (D-PBT-08).
-[Phase 5](milestones/plugin-browser-tui-phases/05-installed-plugin-management/05-VERIFICATION.md) passed all
-61 checks. Every part of `npm run check` passed at `5308406d4` on Node v26.15.1.
-At that checkpoint the comparison matched 77,133 steps
-in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Accumulated Context
 
 ### Roadmap Evolution
 
-- The plugin-browser-tui milestone began on 2026-12-20 with eight phases.
-- The scope-isolation milestone merged in PR #380. Its two scope checks apply to the browser.
-- Phase 06.1 delivered the plugin options form and status labels from PRs #399 and #407 (OPTFORM-01, D-PO7-01).
+- The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) closed on 2026-12-31 with all 55 requirements verified.
+
+- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
+  requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
+  names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
 
 ### Blockers/Concerns
 
+- [parity-ledger] The gate accepts an `open` row only while its requirement
+  stands in the active REQUIREMENTS.md, so no other milestone starts before
+  this one closes.
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
@@ -161,6 +154,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-31T15:07:36.861726Z
-Stopped at: Plugin Browser TUI archived on features/tui
-Resume file: .planning/MILESTONES.md
+Last session: 2026-12-30T13:00:28.488Z
+Stopped at: Phase 19 verified. Phase 7 is in a separate worktree.
+Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md

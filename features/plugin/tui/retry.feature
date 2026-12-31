@@ -2144,7 +2144,7 @@ Feature: Plugin TUI retry
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
-  Scenario: Retry asks again when Local would undo the install
+  Scenario: Retry asks again when Local turns the plugin off
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -2177,7 +2177,7 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ‹ Install anyway?
-      Apply will disable these plugins in User scope.
+      Install will enable these plugins in User scope.
       app@tools (Local)
       Cancel    Install
       """
@@ -2203,4 +2203,4 @@ Feature: Plugin TUI retry
       | app@tools |
     Then the "claude-plugins.local.json" file of the user scope declares these plugins:
       | id        | enabled |
-      | app@tools | false   |
+      | app@tools | true    |

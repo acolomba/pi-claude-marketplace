@@ -129,6 +129,29 @@ Feature: Plugin command completion
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
 
+  Scenario: Tab keeps the config alias when it completes a plugin and an option key
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "Access token.", "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin config" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin config demo@fixtures" typed and no menu
+    When the user types "to" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin config demo@fixtures token=" typed and no menu
+
   Scenario: Enter opens Configure for a plugin and saves directly with a value (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

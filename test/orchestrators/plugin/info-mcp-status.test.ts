@@ -492,31 +492,33 @@ async function writeMcpJson(scopeRoot: string, mcpServers: Record<string, unknow
   await writeFile(path.join(scopeRoot, "mcp.json"), JSON.stringify({ mcpServers }));
 }
 
-test("D-MB-13 / MSEL-01: under builtin the lookup's reader is asked for the recorded server's registered built-in name", async (t) => {
-  // arrange
-  const reader = mock<McpStatusReader>({ exactParams: true, name: "mcp status" });
-  when(() => reader.lookup("plugin_alpha_my_api"))
-    .thenReturn("connected")
-    .times(1);
-  const { lookup } = await builtinLookup(t, reader);
-  const block = infoBlock("installed", [{ name: "plugin:alpha:my.api" }]);
+for (const manifestName of ["alpha", "tools"]) {
+  test(`D-MB-13 / MSEL-01: under builtin the lookup's reader is asked for the recorded server's registered built-in name with ${manifestName} in plugin.json`, async (t) => {
+    // arrange
+    const reader = mock<McpStatusReader>({ exactParams: true, name: "mcp status" });
+    when(() => reader.lookup(`plugin_${manifestName}_my_api`))
+      .thenReturn("connected")
+      .times(1);
+    const { lookup } = await builtinLookup(t, reader);
+    const block = infoBlock("installed", [{ name: `plugin:${manifestName}:my.api` }]);
 
-  // act
-  const stamped = await withMcpServerStatus(
-    block,
-    installRecord([]),
-    lookup,
-    undefined,
-    recording(["my.api"]),
-  );
+    // act
+    const stamped = await withMcpServerStatus(
+      block,
+      { ...installRecord([]), manifestName },
+      lookup,
+      undefined,
+      recording(["my.api"]),
+    );
 
-  // assert
-  assert.deepStrictEqual(
-    stamped,
-    infoBlock("installed", [{ name: "plugin:alpha:my.api", status: "connected" }]),
-  );
-  verify(reader);
-});
+    // assert
+    assert.deepStrictEqual(
+      stamped,
+      infoBlock("installed", [{ name: `plugin:${manifestName}:my.api`, status: "connected" }]),
+    );
+    verify(reader);
+  });
+}
 
 for (const { answer, token } of [
   { answer: "connected", token: "connected" },
@@ -1202,3 +1204,30 @@ test("D-MB-29: under adapter a refused built-in name leaves the adapter's answer
     infoBlock("installed", [{ name: "plugin:alpha:api", status: "connected" }]),
   );
 });
+
+for (const [manifestName, status] of [
+  ["tools", "overridden by project scope"],
+  ["different", "connected"],
+] as const) {
+  test(`an adapter user server reads ${status} when the project prefix is ${manifestName}`, async () => {
+    // arrange
+    const reader = mock<McpStatusReader>({ exactParams: true, name: "mcp status" });
+    when(() => reader.lookup("plugin_tools_api_"))
+      .thenReturn("connected")
+      .times(1);
+    const block = infoBlock("installed", [{ name: "plugin:tools:api" }]);
+
+    // act
+    const stamped = await withMcpServerStatus(
+      block,
+      { ...installRecord(["api"]), manifestName: "tools" },
+      lookupThrough(reader, "adapter"),
+      { ...installRecord(["api"]), manifestName },
+      notRead,
+    );
+
+    // assert
+    assert.deepStrictEqual(stamped, infoBlock("installed", [{ name: "plugin:tools:api", status }]));
+    verify(reader);
+  });
+}

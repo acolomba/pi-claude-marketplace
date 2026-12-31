@@ -23,7 +23,7 @@ import {
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
-import { assertSafeName } from "../../domain/name.ts";
+import { assertSafeName, componentPrefix } from "../../domain/name.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { resolveOptions } from "../../domain/user-config.ts";
 import {
@@ -58,7 +58,7 @@ import {
   PluginInLocalLayerOnlyError,
 } from "../../shared/errors.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
-import { type ContentReason } from "../../shared/notification-types.ts";
+import { type ComponentNames, type ContentReason } from "../../shared/notification-types.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue, setOwn } from "../../shared/own-key.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
@@ -1201,17 +1201,18 @@ export async function writeAdoptingConfigEntries(opts: {
 }
 
 /**
- * CR-06: overwrite an existing `enabled: false` entry of a cascade member
- * re-enabled through its state record, the divergence `disable <dep>` creates
- * and D-04-07 already corrects for the root. Members are not named by the
- * user, so no layer rule applies to them: each layer of the scope that holds
- * `enabled: false` for the member gets `enabled: true`, through the atomic
- * config writer. A layer that is absent, invalid, or holds no such entry is
- * not rewritten (WR-02). A member the config does not mention at all stays
- * untouched (D-04-02: the config names only what the user asked for by name).
+ * CR-06: overwrite an existing `enabled: false` entry of a plugin that a
+ * command turned on, the divergence `disable <dep>` creates. Cascade members
+ * are not named by the user, so no layer rule applies to them, and the plugin
+ * that a typed install names follows the same rule (D-CPL5-07): each layer of
+ * the scope that holds `enabled: false` for the key gets `enabled: true`,
+ * through the atomic config writer. A layer that is absent, invalid, or holds
+ * no such entry is not rewritten (WR-02). A plugin the config does not mention
+ * at all stays untouched (D-04-02: the config names only what the user asked
+ * for by name).
  *
- * Shared by the enable cascade's EDEP-01 arm and the install cascade's
- * EDEP-03 re-enable arm.
+ * Shared by the enable cascade's EDEP-01 arm and the install family's
+ * `writeTurnedOnConfigEntries`.
  */
 export async function overwriteDisabledMemberEntries(args: {
   readonly locations: ScopedLocations;
@@ -1544,12 +1545,9 @@ export async function resolveTagPinnedPluginVersion(
 }
 
 /**
- * D-16-09: whether an update candidate is the revision the record holds. A
- * source that moved to a new commit is a new revision even when its declared
- * version did not change, because the stored sha is the revision; a switch
- * between a git and a `path` source adds or drops the sha, so it is a new
- * revision too. Only when neither side has a sha does the version alone
- * decide.
+ * D-CPL5-12: as in Claude Code, a declared version holds a git plugin
+ * at its commit. When neither manifest names a version, the effective
+ * version includes the commit. A switch between git and a path still moves.
  *
  * `tags.resolvedVersion` is the semver of the release tag a range selected.
  * `tags.searched` says that the candidate comes from a verb that lets a
@@ -1565,14 +1563,14 @@ export function isSameRevision(
   resolvedSha: string | undefined,
   tags: { readonly resolvedVersion?: string | undefined; readonly searched?: boolean } = {},
 ): boolean {
-  if (resolvedSha !== record.resolvedSha) {
+  if ((resolvedSha === undefined) !== (record.resolvedSha === undefined)) {
     return false;
   }
 
   // GV-01: at a release tag a range selected, the revision is the tag: Claude
   // Code's check reads the record's tag version and commit.
   if (tags.resolvedVersion !== undefined) {
-    return record.resolvedVersion === tags.resolvedVersion;
+    return resolvedSha === record.resolvedSha && record.resolvedVersion === tags.resolvedVersion;
   }
 
   // GV-01: with no tag, Claude Code's update compares the recorded string, so
@@ -1587,9 +1585,9 @@ export function isSameRevision(
 }
 
 /**
- * D-18-11: whether an enabled record already holds the candidate: the same
- * revision at the root the record names. A candidate at the same revision under
- * another root is new, so the swap re-anchors the record onto it.
+ * D-CPL5-12: each git commit has its own clone root. Compare roots only
+ * at the same commit or between path sources, where a different root
+ * means the plugin moved (D-18-11).
  */
 export function isRecordedCandidate(
   record: PluginInstallRecord,
@@ -1599,14 +1597,45 @@ export function isRecordedCandidate(
     readonly pluginRoot: string;
     readonly resolvedVersion?: string | undefined;
     readonly searchedReleaseTags?: boolean;
+    readonly snapshot?: PluginInstallRecord["snapshot"];
   },
 ): boolean {
+  if (candidate.snapshot !== undefined || record.snapshot !== undefined) {
+    return (
+      candidate.snapshot !== undefined &&
+      candidate.snapshot.revision === record.snapshot?.revision &&
+      candidate.snapshot.identity === record.snapshot.identity &&
+      candidate.toVersion === record.version
+    );
+  }
+
   return (
     isSameRevision(record, candidate.toVersion, candidate.resolvedSha, {
       resolvedVersion: candidate.resolvedVersion,
       searched: candidate.searchedReleaseTags === true,
-    }) && candidate.pluginRoot === record.resolvedSource
+    }) &&
+    (candidate.resolvedSha !== record.resolvedSha || candidate.pluginRoot === record.resolvedSource)
   );
+}
+
+/** The prefixes before and after a change of component names. */
+export function componentNamesMove(
+  record: PluginInstallRecord,
+  entryName: string,
+  candidate: { readonly manifestName?: string | undefined },
+): ComponentNames | undefined {
+  const from = componentPrefix(entryName, record);
+  const to = componentPrefix(entryName, candidate);
+  return from === to ? undefined : { from, to };
+}
+
+/** Whether the files on disk already carry the candidate's prefix. */
+export function carriesPrefix(
+  record: PluginInstallRecord,
+  entryName: string,
+  candidate: { readonly manifestName?: string | undefined },
+): boolean {
+  return componentNamesMove(record, entryName, candidate) === undefined;
 }
 
 function compareNames(a: string, b: string): number {
@@ -2004,4 +2033,23 @@ export async function sweepWorkflowsStaging(
   } catch (err) {
     hookDebugLog(`${verb}: workflows staging GC failed for ${pluginRef}: ${errorMessage(err)}`);
   }
+}
+
+/**
+ * GIT-01: an enable re-materializes the commit the record names, never the
+ * mirror's fresher HEAD or a newer tag; only update and reinstall move it. A
+ * record that stores no commit has nothing to pin.
+ */
+export function recordedSourcePin(record: {
+  readonly resolvedSha?: string;
+  readonly resolvedVersion?: string;
+}): {
+  readonly sourcePinOverride?: string;
+  readonly resolvedVersion?: string;
+} {
+  return {
+    ...(record.resolvedSha !== undefined && { sourcePinOverride: record.resolvedSha }),
+    // GV-01: the tag's semver a range selected, kept beside the kept version.
+    ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+  };
 }

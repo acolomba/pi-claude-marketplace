@@ -296,6 +296,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "enable", value: "enable " },
     { label: "disable", value: "disable " },
     { label: "configure", value: "configure " },
+    { label: "config", value: "config " },
     { label: "import", value: "import " },
     { label: "browse", value: "browse " },
     { label: "reload", value: "reload " },
@@ -1294,6 +1295,24 @@ test("TC-6 / SCACHE-01: plugin references reach the resolver with the cache of t
 
 for (const { situation, prefix, expected } of [
   {
+    situation: "the plugins with options after the config alias",
+    prefix: "config",
+    expected: [
+      { label: "held@hub", value: "config held@hub " },
+      { label: "sealed@hub", value: "config sealed@hub " },
+    ],
+  },
+  {
+    situation: "the remaining keys after a quoted value under the config alias",
+    prefix: 'config held@hub mode="two words" mo',
+    expected: [{ label: "model=", value: 'config held@hub mode="two words" model=' }],
+  },
+  {
+    situation: "no values for a sensitive key under the config alias",
+    prefix: "config sealed@hub token=",
+    expected: [],
+  },
+  {
     situation: "the plugins with options right after the command name",
     prefix: "configure",
     expected: [
@@ -1618,6 +1637,8 @@ for (const { typed, labels, runs } of [
   { typed: "info", labels: ["held@hub"], runs: false },
   { typed: "enable", labels: ["held@hub"], runs: false },
   { typed: "disable", labels: ["held@hub"], runs: false },
+  { typed: "config", labels: ["held@hub"], runs: false },
+  { typed: "config demo@fixtures", labels: ["demo@fixtures"], runs: true },
   { typed: "configure", labels: ["held@hub"], runs: false },
   { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: true },
   { typed: "configure demo@fixtures ", labels: ["mode="], runs: false },

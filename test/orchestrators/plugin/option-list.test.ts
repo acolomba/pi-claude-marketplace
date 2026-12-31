@@ -781,3 +781,36 @@ test("an earlier detail cannot open options for another owner of the same scope"
   assert.equal(accepts("demo", DEMO_KEY), true);
   verifyBoundary();
 });
+
+for (const { origin, commandHook, expected } of [
+  { origin: "manual", commandHook: false, expected: ["editable"] },
+  { origin: "manual", commandHook: true, expected: ["fixed", "editable"] },
+  { origin: "install", commandHook: false, expected: ["fixed", "editable"] },
+  { origin: "enable", commandHook: false, expected: ["fixed", "editable"] },
+] as const) {
+  test(`shows fixed choices for ${origin} with command hook ${commandHook}`, async (t) => {
+    const tree = await createTree(t);
+    const userConfig = {
+      fixed: {
+        type: "string",
+        title: "Fixed",
+        description: "Fixed.",
+        options: ["only"],
+        default: "only",
+      },
+      editable: { type: "string", title: "Editable", description: "Editable." },
+    };
+    const record = { ...pluginRecord("/sources/catalog/demo", true), userConfig, commandHook };
+    await seedState(
+      tree.project.extensionRoot,
+      stateFor("project", "/sources/catalog", { demo: record }),
+    );
+    const { entries, verifyBoundary } = await browse(tree);
+    const selection = await entries[0]?.open("project", undefined, origin);
+    assert.deepStrictEqual(
+      selection?.fields.map(({ key }) => key),
+      expected,
+    );
+    verifyBoundary();
+  });
+}

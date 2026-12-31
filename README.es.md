@@ -356,7 +356,7 @@ Para más información, consulta [Activación de complementos](docs/plugin-enabl
 
 ## Opciones de los complementos
 
-Un complemento puede pedir la dirección de un servidor, un token de API u otras opciones. En la terminal, ejecuta `/claude:plugin configure` para ver los complementos instalados por mercado. Selecciona uno con las flechas arriba y abajo y pulsa Enter. También puedes elegir `Configure options` en los detalles del complemento, aunque esté deshabilitado. Para abrir el formulario directamente, indica el nombre del complemento y el del mercado.
+Un complemento puede pedir la dirección de un servidor, un token de API u otras opciones. En la terminal, ejecuta `/claude:plugin configure` o su alias `/claude:plugin config` para ver los complementos instalados por mercado. Selecciona uno con las flechas arriba y abajo y pulsa Enter. También puedes elegir `Configure options` en los detalles del complemento, aunque esté deshabilitado. Para abrir el formulario directamente, indica el nombre del complemento y el del mercado.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
@@ -545,7 +545,7 @@ Los complementos pueden ejecutar código en tu equipo. Instala solo complementos
 
 Usa las flechas izquierda y derecha en **Scope** (ámbito) o **Configuration** (configuración) para cambiar dónde instalas el complemento. Si puedes elegir, las opciones predeterminadas son **User** y **Base**. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.
 
-Si la próxima ejecución de `/claude:plugin apply` va a desactivar un complemento, **Install anyway?** indica el complemento, el ámbito y la configuración. Si **Local** define `enabled`, su valor prevalece. En caso contrario, decide **Base**. Para que el complemento siga activo, cancela y cambia ese valor antes de instalarlo. Si continúas, el complemento se instala activo, pero el valor no cambia.
+Si una opción desactiva un complemento, **Install anyway?** indica el complemento, el ámbito y la configuración. Si confirmas, **Base** activa el complemento en cada archivo que lo desactiva. **Local** solo modifica el archivo local.
 
 Si Pi no puede ejecutar una parte de un complemento, el formulario indica qué se omite. Marca **Partial** con la barra espaciadora para instalar el resto. Si falta el valor de una [opción obligatoria](#opciones-de-los-complementos), no hace falta marcar **Partial**. Al instalar desde la página de un complemento, Pi solo abre el formulario si a una opción obligatoria le faltan el valor guardado y el predeterminado.
 

@@ -8,8 +8,8 @@
 // records name something to declare, it writes `claude-plugins.json` from
 // them once, before its first removal. It never runs the reconcile read pass,
 // and it reads the config only through the merged loader. It removes
-// `state.json` last, so a sweep that stops leaves the records, and the
-// next `reset` sweeps again.
+// the installation records last, so a sweep that stops can run again.
+// A scope that remembers declined dependencies keeps those keys (D-CPL5-07).
 
 import { rm } from "node:fs/promises";
 import path from "node:path";
@@ -25,7 +25,7 @@ import {
 } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
-import { loadState } from "../../persistence/state-io.ts";
+import { DEFAULT_STATE, loadState, saveState } from "../../persistence/state-io.ts";
 import { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { McpConfigFileError } from "../../shared/errors-bridges.ts";
@@ -336,7 +336,15 @@ async function sweepLocked(
     () => clearExtensionRoot(locations, options.keepData),
     async () => {
       assertLockHeld();
-      await rm(locations.stateJsonPath, { force: true });
+      if (view.declinedOptionalDependencies === undefined) {
+        await rm(locations.stateJsonPath, { force: true });
+      } else {
+        await saveState(locations.extensionRoot, {
+          ...DEFAULT_STATE,
+          declinedOptionalDependencies: [...view.declinedOptionalDependencies],
+        });
+      }
+
       return undefined;
     },
   ]);

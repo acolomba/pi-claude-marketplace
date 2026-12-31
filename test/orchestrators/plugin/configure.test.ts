@@ -115,7 +115,7 @@ test("reports a stale selection to the editor and leaves the settings alone", as
     plugin: "demo",
     marketplace: "catalog",
     scope: "user",
-    expected: "stale",
+    expectedFingerprint: "stale",
     pairs: [{ key: "token", text: MARKED }],
   });
 

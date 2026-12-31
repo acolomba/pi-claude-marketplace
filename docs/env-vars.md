@@ -315,7 +315,7 @@ The install writes no environment value into `mcp-adapter.json`. Claude Code wit
 
 A plugin declares its options in `userConfig`. The value of an option is the one that you saved, or else its `default` (D-PO1-03).
 
-In the terminal, run `/claude:plugin configure` to browse installed plugins by marketplace. Use Up and Down to select a plugin and Enter to edit it. If its options fill the screen, use Page Up and Page Down to see the rest. To open one plugin directly, use `/claude:plugin configure demo@fixtures` or choose `Configure options` in its details. Disabled plugins have the same controls (D-PBT-16).
+In the terminal, run `/claude:plugin configure` to browse installed plugins by marketplace. Use Up and Down to select a plugin and Enter to edit it. If its options fill the screen, use Page Up and Page Down to see the rest. To open one plugin directly, use `/claude:plugin configure demo@fixtures` or choose `Configure options` in its details. Disabled plugins have the same controls (D-PBT-16). Page Up and Page Down scroll without moving the selection. When you edit a field or move to another one, the form brings the selection back into view (D-CPL19-02).
 
 Each field shows a title and key, whether the option is required or optional and whether it is set or unset. Use Up and Down to see each field's description or the reason for an invalid value. Enter text directly, without quotes. Where arrows appear, use Left and Right to change a boolean or a fixed choice. Passing over a choice leaves it unchanged. Press Enter to advance. On the last field or on `Save`, Enter saves only your edits. If `Save` names an error, return to that field and correct it. Escape discards all edits.
 
@@ -516,8 +516,6 @@ The text of the read-only list looks like this.
       depth: It takes a number between 1 and 5.
     ● token (required, sensitive, not set)
       API token
-
-Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
 ```
 
 - `set` means that you saved a value that fits. The word `sensitive` stands only for an option that the plugin marks, so an option that is a secret only through its file reads as any other option.
@@ -672,7 +670,7 @@ This list holds each difference in how you save options and in what the parts of
 - Claude Code puts a backslash before the `!` of a command that a value holds, so the model reads `` \! `cmd` ``. This extension keeps the letters that you saved. In both programs, the command does not run. Reason: a project decision (D-PO2-02).
 - When a command that the author wrote gets a value and fails, this extension does not show the output, because the output can repeat the value. What Claude Code shows there was not measured. Reason: a project decision (D-PO2-03).
 - In both programs, a saved key that the plugin does not declare reaches its hooks. If the plugin declares any option, it also reaches the MCP servers, skills, commands, and agents. Here the key counts only when its name has the form of a declared key: ASCII letters, digits, and `_`, with no digit at the start. Claude Code also takes a key such as `a-b`. Reason: a project decision (D-PO1-02).
-- In a shell, Claude Code's `claude plugin configure` prints the options, also as JSON with `--json`, and it saves values only from a JSON object on standard input, with `--values-stdin`. Pi has no shell command for plugins, so here `configure` takes `KEY=VALUE` pairs, as `--config` does. Reason: a project decision (D-PO1-07).
+- In a shell, Claude Code's `claude plugin configure` prints the options, also as JSON with `--json`, and it saves values only from a JSON object on standard input, with `--values-stdin`. Use Pi's JSON mode for structured results and `KEY=VALUE` pairs for input. Do not pipe secrets into Pi. Pi puts standard input before the slash command, so the text can go to the model. Reason: a project decision (D-PO1-07).
 - Claude Code limits a value to 65,536 characters. `configure` has this limit too, and it also refuses a value that the environment variable of its option cannot hold. Reason: a limit of the operating system (D-PO1-02).
 - On Linux, Claude Code saves a secret in its credentials file, `.credentials.json`. On macOS, it uses the Keychain (from its documentation, not measured). This extension has a file of its own on every system, `claude-plugins.secrets.json`. Reason: Pi gives extensions no keychain, and the credentials file of Pi, `auth.json`, belongs to Pi (D-PO4-01).
 - When the secrets file is not valid JSON, a save in Claude Code replaces it with a new file and says nothing. This extension saves nothing and leaves the file as it is. Reason: a project decision, because the file holds the secrets of every plugin (D-PO4-01).
@@ -681,7 +679,7 @@ This list holds each difference in how you save options and in what the parts of
 - A server whose `command`, `args`, or `url` names a secret has other tool names in Pi under pi-mcp-adapter, and each load connects it. In Claude Code, such a server works as any other one. Reason: a pi-mcp-adapter capability gap and a project decision (D-PO5-03, D-PO5-04). See [Servers that use a secret](mcp-compatibility.md#servers-that-use-a-secret).
 - In the result of an MCP tool, a saved secret of 8 or more characters becomes `[secret]`. What Claude Code shows there was not measured. Reason: a project decision (D-PO5-06).
 - Claude Code repeats a typed secret in some of its refusals. This extension repeats none. Reason: a project decision (D-PO4-05).
-- When a value of `--config` holds a line end, Claude Code saves the text before it and says nothing. This extension refuses the value. Claude Code's `configure` can also save an empty text for an optional text option. Here both commands refuse an empty value, so write it into the file by hand. Reason: a project decision (D-PO1-02).
+- When a value of `--config` holds a line end, Claude Code saves the text before it and says nothing. This extension refuses the value. Claude Code's `configure` can also save an empty text for an optional text option. Here both commands refuse an empty value in a pair. To clear a saved optional text, use the [terminal form](#plugin-options). Reason: a project decision (D-PO1-02).
 - Claude Code names an option that the plugin does not declare. This extension says only that there is one, because the name can be a part of a secret. Reason: a project decision (D-PO1-09).
 - Claude Code deletes the saved options and the secrets of a plugin with its last installation. This extension keeps them. Reason: a project decision, because Pi has no list of the projects that have the plugin (D-PO-05).
 - A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).

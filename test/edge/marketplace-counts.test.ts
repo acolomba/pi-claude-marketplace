@@ -19,6 +19,7 @@ function pathSource(raw: string): ParsedSource {
 function catalogText(name: string, pluginNames: readonly string[]): string {
   return JSON.stringify({
     name,
+    owner: { name: "fixtures" },
     plugins: pluginNames.map((pluginName) => ({
       name: pluginName,
       source: `./plugins/${pluginName}`,

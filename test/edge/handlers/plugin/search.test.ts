@@ -53,6 +53,7 @@ async function seedSearchableScopes(t: TestContext, source?: ParsedSource): Prom
     const manifestPath = path.join(marketplaceRoot, "marketplace.json");
     const manifest = JSON.stringify({
       name: marketplace,
+      owner: { name: "fixtures" },
       plugins: [{ name: plugin, source: `./plugins/${plugin}`, version: "1.0.0" }],
     });
     await mkdir(path.join(marketplaceRoot, "plugins", plugin), { recursive: true });

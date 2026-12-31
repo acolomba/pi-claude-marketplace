@@ -196,7 +196,11 @@ function marketplaceState(args: {
         manifestPath: path.join(args.cwd, "marketplace.json"),
         marketplaceRoot: path.join(args.cwd, "marketplace"),
         plugins: args.plugins ?? {},
-        lastSuccessfulManifest: JSON.stringify({ name: args.name, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: args.name,
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };
@@ -1542,7 +1546,11 @@ test("reports the removed plugin with residual data before retrying a partial re
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "marketplace.json"),
         marketplaceRoot: path.join(cwd, "marketplace"),
-        lastSuccessfulManifest: JSON.stringify({ name: "partial-marketplace", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "partial-marketplace",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           beta: {
             version: "1.2.3",
@@ -3391,6 +3399,7 @@ for (const { title, plugins, local, disabled, removed } of [
       path.join(cwd, "marketplace.json"),
       JSON.stringify({
         name: "tools",
+        owner: { name: "fixtures" },
         plugins: plugins.map((name) => ({
           name,
           source: "./" + name,
@@ -3686,6 +3695,7 @@ test("the saved fact includes an installation in a layer added after confirmatio
     path.join(cwd, "marketplace.json"),
     JSON.stringify({
       name: "tools",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "app", source: "./app" },
         { name: "extra", source: "./extra" },
@@ -3759,7 +3769,11 @@ for (const dependency of [false, true]) {
             path.join(dir, "marketplace.json"),
             broken === name
               ? "{"
-              : JSON.stringify({ name, plugins: [{ name: plugin, source: "./" + plugin }] }),
+              : JSON.stringify({
+                  name,
+                  owner: { name: "fixtures" },
+                  plugins: [{ name: plugin, source: "./" + plugin }],
+                }),
           );
         }
 

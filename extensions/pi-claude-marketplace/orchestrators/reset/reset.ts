@@ -20,7 +20,7 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { PluginTransportContext } from "../github-transport.ts";
 import type { BuiltinRegistrationStepInput } from "../mcp/builtin-registration-step.ts";
-import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
+import type { PerEntryOutcome, PluginUninstalledOutcome } from "../reconcile/apply-outcomes.ts";
 import type { RebuildReview, ScopePassAccumulators } from "../reconcile/read-pass.ts";
 import type { ApplyReconcileOptions } from "../reconcile/types.ts";
 import type { EarlierStateView } from "./legacy/earlier-state.ts";
@@ -226,7 +226,7 @@ function uninstalledRow(
   marketplace: SweptMarketplace,
   plugin: SweptMarketplace["plugins"][number],
   keptWorkflows: ReadonlySet<string>,
-): PerEntryOutcome {
+): PluginUninstalledOutcome {
   const workflowKept = plugin.enabled && plugin.workflows.some((name) => keptWorkflows.has(name));
   return {
     kind: "plugin-uninstalled",
@@ -236,6 +236,23 @@ function uninstalledRow(
     ...(plugin.version === undefined ? {} : { version: plugin.version }),
     ...(workflowKept && { workflowKept }),
   };
+}
+
+function sweptRows(
+  scope: Scope,
+  swept: SweptRecords,
+): ReadonlyMap<string, PluginUninstalledOutcome> {
+  const rows = new Map<string, PluginUninstalledOutcome>();
+  for (const marketplace of swept.view.marketplaces) {
+    for (const plugin of marketplace.plugins) {
+      rows.set(
+        plugin.name + "@" + marketplace.name,
+        uninstalledRow(scope, marketplace, plugin, swept.keptWorkflows),
+      );
+    }
+  }
+
+  return rows;
 }
 
 /** RST-07: the rows the rebuild's own steps leave out, all read against the rows before them. */
@@ -292,7 +309,11 @@ async function dropCompletionCaches(
  * other claimants' workflow names with reset's own reader, as the sweep did, so
  * a record of an earlier release refuses no plugin the sweep removed (RST-06).
  */
-async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
+async function rebuildScope(
+  run: ResetRun,
+  scope: Scope,
+  rows?: ReadonlyMap<string, PluginUninstalledOutcome>,
+): Promise<void> {
   const { opts } = run;
   const approval = run.plan?.approvals.get(scope);
   await run.composition.rebuildScope(
@@ -312,6 +333,7 @@ async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
           },
         },
       }),
+      ...(rows && { sweptPlugins: new Set(rows.keys()) }),
     },
     scope,
     run.accumulators,
@@ -376,7 +398,10 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
  * stops; the records it kept are not the rebuild's, so they get no rows.
  */
 async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
-  await rebuildScope(run, swept.scope);
+  const { result } = swept;
+  const removed =
+    result.kind === "swept" ? { result, rows: sweptRows(swept.scope, result) } : undefined;
+  await rebuildScope(run, swept.scope, removed?.rows);
   const approval = run.plan?.approvals.get(swept.scope);
   if (approval !== undefined) {
     if (approval.progress.reviewNeeded) {
@@ -387,14 +412,23 @@ async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
     approval.progress.rebuildFinished = true;
   }
 
-  if (swept.result.kind !== "swept") {
+  if (!removed) {
     return;
   }
 
-  const { result } = swept;
+  const { outcomes } = run.accumulators;
+  for (const [index, change] of outcomes.entries()) {
+    if (change.scope === swept.scope && change.kind === "plugin-key-changed") {
+      const row = removed.rows.get(change.plugin + "@" + change.marketplace);
+      if (row) {
+        outcomes[index] = { ...change, ...row };
+      }
+    }
+  }
+
   await runScopeIsolated(swept.scope, run.accumulators.outcomes, async () => {
     const rebuilt = await run.composition.loadState(swept.locations.extensionRoot);
-    pushUnreportedRows(run.accumulators.outcomes, swept.scope, result, rebuilt);
+    pushUnreportedRows(run.accumulators.outcomes, swept.scope, removed.result, rebuilt);
   });
 }
 
@@ -606,7 +640,8 @@ async function prepareReset(
  * project scope, through apply's step code; after the last rebuild, or the
  * step that throws, a second built-in MCP resync registers the rebuilt
  * servers. The run reports one cascade labelled `Reset`. The sweep may write
- * the missing `claude-plugins.json` from the records (RST-06); this module writes no
+ * the missing `claude-plugins.json` from the records (RST-06). The rebuild
+ * writes changed catalog keys (D-CPL5-09). This module writes no
  * config file and names no git surface: the rebuild port is its only path to
  * the network (RST-07, D-NBC-03).
  */
@@ -620,6 +655,7 @@ export function createResetScopes(composition: {
       readonly transportContext: PluginTransportContext;
       readonly readWorkflowClaims: typeof readOtherScopeClaims;
       readonly rebuild?: RebuildReview;
+      readonly sweptPlugins?: ReadonlySet<string>;
     },
     scope: Scope,
     accumulators: ScopePassAccumulators,

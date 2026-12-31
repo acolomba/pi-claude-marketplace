@@ -109,6 +109,7 @@ async function seedDependency(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "zcore", source: "./plugins/zcore" }],
   });
   await writeFile(manifestPath, catalog);

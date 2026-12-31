@@ -30,26 +30,26 @@ Feature: Plugin TUI search
       Runs a code review on every file.
       ○ lib (available)  @tools  [project]
       Reviews code by hand.
-      ○ lint (available)  @tools  [project]
+      ○ Code Review (available)  @tools  [project]
       1\u20133 of 3
       """
     When the user types '"code review"' in the plugin browser
     Then the search field shows '"code review"|'
     Then the plugin browser shows these rows:
       """
-      ○ lint (available)  @tools  [project]
+      ○ Code Review (available)  @tools  [project]
       ○ app (available)  @tools  [project]
       Runs a code review on every file.
       1\u20132 of 2
       """
     When the user presses "Enter" in the plugin browser
     Then the search field keeps '"code review"'
-    Then the plugin browser marks the row "○ lint (available)  @tools  [project]"
+    Then the plugin browser marks the row "○ Code Review (available)  @tools  [project]"
     When the user types "code review" in the plugin browser
     Then the search field shows "code review|"
     Then the plugin browser shows these rows:
       """
-      ○ lint (available)  @tools  [project]
+      ○ Code Review (available)  @tools  [project]
       ○ app (available)  @tools  [project]
       Runs a code review on every file.
       ○ lib (available)  @tools  [project]
@@ -61,9 +61,9 @@ Feature: Plugin TUI search
     When the user quits pi after browsing
     When the user runs '/claude:plugin search "code review"'
     Then the result lists these plugins:
-      | marketplace | id         | name | status    | reasons | scope   | version | description                       |
-      | tools       | lint@tools | lint | available |         | project | 1.0.0   |                                   |
-      | tools       | app@tools  | app  | available |         | project | 1.0.0   | Runs a code review on every file. |
+      | marketplace | id         | name | status    | reasons | scope   | version | description                       | display name |
+      | tools       | lint@tools | lint | available |         | project | 1.0.0   |                                   | Code Review  |
+      | tools       | app@tools  | app  | available |         | project | 1.0.0   | Runs a code review on every file. |              |
 
   Scenario: Each tab keeps its own search
     Given the marketplace "tools" is published as a dir source

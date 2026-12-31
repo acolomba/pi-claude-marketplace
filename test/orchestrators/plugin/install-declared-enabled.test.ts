@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { resolveInstallDeclaredEnabled } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-declared-enabled.ts";
+import {
+  resolveInstallDeclaredEnabled,
+  turnedOnPatch,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-declared-enabled.ts";
 
 import type { ScopeConfig } from "../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 
@@ -109,5 +112,32 @@ for (const row of CASES) {
 
     // assert
     assert.strictEqual(declaredEnabled, row.expected);
+  });
+}
+
+for (const { base, local, targetIsLocal, expected } of [
+  { base: false, local: undefined, targetIsLocal: true, expected: { enabled: true } },
+  { base: true, local: false, targetIsLocal: true, expected: { enabled: true } },
+  { base: false, local: true, targetIsLocal: true, expected: {} },
+  { base: undefined, local: undefined, targetIsLocal: true, expected: {} },
+  { base: false, local: false, targetIsLocal: false, expected: {} },
+]) {
+  test(`an install sets the local override only for an effective false (base ${base}, local ${local}, local target ${targetIsLocal})`, () => {
+    // arrange
+    const layer = (enabled: boolean | undefined): ScopeConfig => ({
+      schemaVersion: 1,
+      plugins: { [KEY]: enabled === undefined ? {} : { enabled } },
+    });
+
+    // act
+    const patch = turnedOnPatch({
+      current: layer(targetIsLocal ? local : base),
+      other: layer(targetIsLocal ? base : local),
+      key: KEY,
+      targetIsLocal,
+    });
+
+    // assert
+    assert.deepStrictEqual(patch, expected);
   });
 }

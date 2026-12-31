@@ -4,17 +4,23 @@
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { parseSnapshotSource } from "../../domain/source.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { appendLeaks } from "../../shared/errors.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
+import { ownValue } from "../../shared/own-key.ts";
 
 import { removeAddedClones, reusingCarriedAdds } from "./carried-marketplace-adds.ts";
-import { readDependencyDeclaration } from "./dependency-declaration-read.ts";
+import {
+  readCandidateDeclaration,
+  readDependencyDeclaration,
+} from "./dependency-declaration-read.ts";
 import { cascadeFailureCause } from "./install-cascade.messaging.ts";
 import { runInstallCascade } from "./install-cascade.ts";
-import { probeInstallClone } from "./install-clone-probe.ts";
+import { probeInstallClone, rememberedCloneProbe } from "./install-clone-probe.ts";
 import { DEFAULT_MARKETPLACE_ADD, resolveTargetScopeMarketplace } from "./install-outcome.ts";
 import { collectInstallReachableMarketplaces, resolveInstallMarketplaceSource } from "./shared.ts";
+import { prepareSnapshot } from "./source-snapshot.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type {
@@ -402,8 +408,8 @@ export async function authorizeMissingDependency(args: {
  *
  * LAYER-07 / D-MF-04: `record` is the target scope's record, the one the
  * member then installs from. `loadMarketplaceManifest` is the memoized PI-2
- * read of bytes already on disk, and the declaration read reaches no
- * materializing path at all.
+ * read of bytes already on disk, and a snapshot with omitted declarations
+ * shares its prepared tree with the ledger.
  *
  * D-03-05: the read is handed the TARGET scope's locations, because that is the
  * scope every cascade member installs into and therefore the clone cache a
@@ -418,6 +424,27 @@ async function lookupCascadeDependencies(
   const declared = lookupDeclaredPlugin(manifest, subject.name);
   if (declared.kind === "absent") {
     return { kind: "absent" };
+  }
+
+  const source = parseSnapshotSource(declared.entry);
+  if (
+    source !== undefined &&
+    source.kind !== "invalid" &&
+    declared.entry.dependencies === undefined
+  ) {
+    const copy = await prepareSnapshot({
+      locations,
+      entry: declared.entry,
+      marketplace: record,
+      installed: ownValue(record.plugins, subject.name),
+      source,
+    });
+    return readCandidateDeclaration({
+      pluginRoot: copy.pluginRoot,
+      entry: declared.entry,
+      marketplace: undefined,
+      pin: undefined,
+    });
   }
 
   return readDependencyDeclaration({
@@ -608,7 +635,10 @@ export function memberLedgerPin(member: ResolvedCascadeMember): {
   readonly resolvedVersion?: string;
 } {
   if (member.pin !== undefined) {
-    return { sourcePin: member.pin.oid, resolvedVersion: member.pin.version };
+    return {
+      sourcePin: member.pin.oid,
+      resolvedVersion: member.pin.version,
+    };
   }
 
   return member.previewedCommit === undefined ? {} : { sourcePin: member.previewedCommit };
@@ -631,8 +661,11 @@ export function dependencyLedgerOptions(
     readonly adds: InstallAdds;
     readonly removalOps: RemovalOps;
     readonly cloneCandidates?: Set<string>;
+    /** The remembered probe of the operation; absent, the members share a new one. */
+    readonly cloneProbe?: InstallLedgerOptions["cloneProbe"];
   },
 ): (member: ResolvedCascadeMember) => InstallLedgerOptions {
+  const cloneProbe = core.cloneProbe ?? rememberedCloneProbe();
   return (member) =>
     buildInstallLedgerOptions(
       opts,
@@ -648,6 +681,7 @@ export function dependencyLedgerOptions(
         marketplaceAdd: core.adds.marketplaceAdd,
         addedMarketplaces: core.adds.addedMarketplaces,
         ...(core.cloneCandidates !== undefined && { cloneCandidates: core.cloneCandidates }),
+        cloneProbe,
       },
       core.removalOps,
     );

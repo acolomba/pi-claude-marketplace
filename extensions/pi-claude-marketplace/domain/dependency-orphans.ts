@@ -1,6 +1,7 @@
 // domain/dependency-orphans.ts
 //
-// Three questions over one declaration index:
+// Three questions over declaration indexes. Only the orphan sweep joins
+// required and optional listings.
 //
 // - The dependents question: given a `plugin@marketplace` key and an index of
 //   what every OTHER installed plugin in the scope declares, which of them
@@ -51,6 +52,24 @@ export function findDependents(target: string, index: DeclarationIndex): readonl
   }
 
   return dependents.sort((a, b) => a.localeCompare(b));
+}
+
+/**
+ * D-CPL5-07: both indexes as one, holder by holder: what each installed plugin
+ * requires and what it lists as optional. Only the orphan sweep reads the
+ * joined index, because an optional listing keeps a plugin from a prune and
+ * makes nobody its dependent. Neither input is mutated.
+ */
+export function joinDeclarationIndexes(
+  required: DeclarationIndex,
+  optional: DeclarationIndex,
+): DeclarationIndex {
+  const joined = new Map<string, ReadonlySet<string>>(required);
+  for (const [holder, listed] of optional) {
+    joined.set(holder, new Set([...(required.get(holder) ?? []), ...listed]));
+  }
+
+  return joined;
 }
 
 /**

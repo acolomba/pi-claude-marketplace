@@ -1968,6 +1968,7 @@ test("accepts a path marketplace with an allowed dependency marketplace", async 
       path.join(manifestDirectory, "marketplace.json"),
       JSON.stringify({
         name: "allowed-marketplace",
+        owner: { name: "fixtures" },
         plugins: [],
         allowCrossMarketplaceDependenciesOn: ["tools"],
       }),
@@ -1994,7 +1995,7 @@ async function writeNamedPathMarketplace(cwd: string, name: string): Promise<str
   await mkdir(manifestDirectory, { recursive: true });
   await writeFile(
     path.join(manifestDirectory, "marketplace.json"),
-    JSON.stringify({ name, plugins: [] }),
+    JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   );
   return marketplaceRoot;
 }
@@ -2068,7 +2069,11 @@ test("MPA-01 / D-PL5-28: a constructor marketplace an earlier version recorded i
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
           plugins: {},
-          lastSuccessfulManifest: JSON.stringify({ name: "constructor", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "constructor",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
         },
       },
     });
@@ -2283,6 +2288,7 @@ test("rejects a path marketplace with a scalar dependency allowlist", async () =
       path.join(manifestDirectory, "marketplace.json"),
       JSON.stringify({
         name: "invalid-allowlist",
+        owner: { name: "fixtures" },
         plugins: [],
         allowCrossMarketplaceDependenciesOn: "tools",
       }),
@@ -3082,7 +3088,8 @@ for (const manifestDirectory of [".claude-plugin", "catalog"]) {
       const marketplaceRoot = path.join(cwd, "local");
       const manifestPath = path.join(marketplaceRoot, manifestDirectory, "marketplace.json");
       await mkdir(path.dirname(manifestPath), { recursive: true });
-      const comparisonJson = '{"name":"tools","plugins":[],"vendor":{"enabled":true}}';
+      const comparisonJson =
+        '{"owner":{"name":"fixtures"},"name":"tools","plugins":[],"vendor":{"enabled":true}}';
       await writeFile(manifestPath, comparisonJson);
       const rawSource = `./local/${manifestDirectory}/marketplace.json`;
       const { ctx, run, notifications } = makeCtx();
@@ -3533,6 +3540,7 @@ test("keeps a committed path add successful when post-commit mirror seeding cann
       schemaVersion: STATE_SCHEMA_VERSION,
       marketplaces: {},
       name: "state-backed-marketplace",
+      owner: { name: "fixtures" },
       plugins: [],
     };
     await writeFile(locations.stateJsonPath, `${JSON.stringify(combinedStateAndManifest)}\n`);
@@ -4676,7 +4684,11 @@ test("LAYER-01: declares a marketplace the scope records but no layer declares, 
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
           plugins: {},
-          lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "tools",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
         },
       },
     });
@@ -5381,7 +5393,7 @@ async function writePathMarketplaceAt(directory: string, name: string): Promise<
   await mkdir(path.join(directory, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(directory, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({ name, plugins: [] }),
+    JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   );
   return directory;
 }
@@ -5403,7 +5415,11 @@ async function seedPathRecord(
         manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: root,
         plugins: replacedPlugins(),
-        lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "tools",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };
@@ -5434,7 +5450,11 @@ async function seedGithubRecord(
         manifestPath: path.join(cloneDir, ".claude-plugin", "marketplace.json"),
         marketplaceRoot: cloneDir,
         plugins: replacedPlugins(),
-        lastSuccessfulManifest: JSON.stringify({ name: "valid-marketplace", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "valid-marketplace",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };
@@ -5479,13 +5499,17 @@ test("D-PL6-19: an add that replaces a recorded path marketplace records the new
       addedFromCwd: cwd,
       manifestPath: path.join(newRoot, ".claude-plugin", "marketplace.json"),
       marketplaceRoot: newRoot,
-      lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({
+        name: "tools",
+        owner: { name: "fixtures" },
+        plugins: [],
+      }),
       plugins: replacedPlugins(),
     });
     assert.match(lastUpdatedAt ?? "", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     assert.strictEqual(
       await readFile(path.join(oldRoot, ".claude-plugin", "marketplace.json"), "utf8"),
-      JSON.stringify({ name: "tools", plugins: [] }),
+      JSON.stringify({ name: "tools", owner: { name: "fixtures" }, plugins: [] }),
     );
     assert.strictEqual(await pathExists(locations.baseConfigJsonPath), false);
     assert.deepStrictEqual(notifications, []);
@@ -5562,7 +5586,7 @@ test("D-PL6-19: an add whose new manifest names another marketplace fails as an 
       onClone: async (directory) => {
         await writeFile(
           path.join(directory, ".claude-plugin", "marketplace.json"),
-          JSON.stringify({ name: "other", plugins: [] }),
+          JSON.stringify({ name: "other", owner: { name: "fixtures" }, plugins: [] }),
         );
       },
     });
@@ -5917,7 +5941,11 @@ test("D-PL6-19: an add that replaces a marketplace the scope no longer records a
       addedFromCwd: cwd,
       manifestPath: path.join(newRoot, ".claude-plugin", "marketplace.json"),
       marketplaceRoot: newRoot,
-      lastSuccessfulManifest: JSON.stringify({ name: "tools", plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({
+        name: "tools",
+        owner: { name: "fixtures" },
+        plugins: [],
+      }),
       plugins: {},
     });
     assert.match(lastUpdatedAt ?? "", /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
@@ -7619,7 +7647,9 @@ test("restores the hosted catalog, marker and installed records when replacement
     const saveFault = failSaveAfterClone(locations);
     const hostedManifestFetch: HostedManifestFetch = async () => {
       await saveFault.onClone();
-      return Buffer.from(JSON.stringify({ name: "valid-marketplace", plugins: [] }));
+      return Buffer.from(
+        JSON.stringify({ name: "valid-marketplace", owner: { name: "fixtures" }, plugins: [] }),
+      );
     };
 
     // act

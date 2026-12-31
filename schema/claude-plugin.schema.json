@@ -190,6 +190,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
+                          "removed from marketplace",
+                          "renamed",
                           "invalid options",
                           "requires config"
                         ]
@@ -201,6 +203,7 @@
                     "fromCommit": { "type": "string" },
                     "toCommit": { "type": "string" },
                     "scope": { "enum": ["user", "project"] },
+                    "displayName": { "type": "string" },
                     "description": { "type": "string" },
                     "partial": { "type": "boolean" },
                     "hint": {
@@ -253,6 +256,12 @@
                         "retries": { "type": "array", "items": { "type": "string" } },
                         "plugin": { "type": "string" }
                       },
+                      "additionalProperties": false
+                    },
+                    "componentNames": {
+                      "type": "object",
+                      "required": ["from", "to"],
+                      "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
                       "additionalProperties": false
                     }
                   },
@@ -371,6 +380,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
+                    "removed from marketplace",
+                    "renamed",
                     "invalid options",
                     "requires config"
                   ]
@@ -601,6 +612,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
+                          "removed from marketplace",
+                          "renamed",
                           "invalid options",
                           "requires config"
                         ]
@@ -612,6 +625,7 @@
                     "fromCommit": { "type": "string" },
                     "toCommit": { "type": "string" },
                     "scope": { "enum": ["user", "project"] },
+                    "displayName": { "type": "string" },
                     "description": { "type": "string" },
                     "partial": { "type": "boolean" },
                     "hint": {
@@ -664,6 +678,12 @@
                         "retries": { "type": "array", "items": { "type": "string" } },
                         "plugin": { "type": "string" }
                       },
+                      "additionalProperties": false
+                    },
+                    "componentNames": {
+                      "type": "object",
+                      "required": ["from", "to"],
+                      "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
                       "additionalProperties": false
                     }
                   },
@@ -782,6 +802,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
+                    "removed from marketplace",
+                    "renamed",
                     "invalid options",
                     "requires config"
                   ]
@@ -896,7 +918,19 @@
           ]
         },
         "description": { "type": "string" },
-        "allowedMarketplaces": { "type": "array", "items": { "type": "string" } }
+        "version": { "type": "string" },
+        "owner": {
+          "type": "object",
+          "required": ["name"],
+          "properties": {
+            "name": { "type": "string" },
+            "email": { "type": "string" },
+            "url": { "type": "string" }
+          },
+          "additionalProperties": false
+        },
+        "allowedMarketplaces": { "type": "array", "items": { "type": "string" } },
+        "leftOutEntries": { "type": "integer", "minimum": 1 }
       },
       "additionalProperties": false
     },
@@ -1066,6 +1100,8 @@
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept",
+                      "removed from marketplace",
+                      "renamed",
                       "invalid options",
                       "requires config"
                     ]
@@ -1074,6 +1110,23 @@
                 "version": { "type": "string" },
                 "scope": { "enum": ["user", "project"] },
                 "description": { "type": "string" },
+                "displayName": { "type": "string" },
+                "author": {
+                  "type": "object",
+                  "required": ["name"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "url": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                },
+                "homepage": { "type": "string" },
+                "repository": { "type": "string" },
+                "license": { "type": "string" },
+                "keywords": { "type": "array", "items": { "type": "string" } },
+                "category": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } },
                 "notes": { "type": "array", "items": { "type": "string" } },
                 "dependencies": { "type": "array", "items": { "type": "string" } },
                 "options": {
@@ -1111,6 +1164,7 @@
                   "additionalProperties": false
                 },
                 "componentsResolved": { "type": "boolean", "const": true },
+                "componentPrefix": { "type": "string" },
                 "components": {
                   "type": "object",
                   "properties": {
@@ -1310,6 +1364,8 @@
                       "workflow folder shared",
                       "workflow name taken",
                       "workflow kept",
+                      "removed from marketplace",
+                      "renamed",
                       "invalid options",
                       "requires config"
                     ]
@@ -1318,6 +1374,23 @@
                 "version": { "type": "string" },
                 "scope": { "enum": ["user", "project"] },
                 "description": { "type": "string" },
+                "displayName": { "type": "string" },
+                "author": {
+                  "type": "object",
+                  "required": ["name"],
+                  "properties": {
+                    "name": { "type": "string" },
+                    "email": { "type": "string" },
+                    "url": { "type": "string" }
+                  },
+                  "additionalProperties": false
+                },
+                "homepage": { "type": "string" },
+                "repository": { "type": "string" },
+                "license": { "type": "string" },
+                "keywords": { "type": "array", "items": { "type": "string" } },
+                "category": { "type": "string" },
+                "tags": { "type": "array", "items": { "type": "string" } },
                 "notes": { "type": "array", "items": { "type": "string" } },
                 "dependencies": { "type": "array", "items": { "type": "string" } },
                 "options": {
@@ -1450,7 +1523,19 @@
                 ]
               },
               "description": { "type": "string" },
-              "allowedMarketplaces": { "type": "array", "items": { "type": "string" } }
+              "version": { "type": "string" },
+              "owner": {
+                "type": "object",
+                "required": ["name"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "email": { "type": "string" },
+                  "url": { "type": "string" }
+                },
+                "additionalProperties": false
+              },
+              "allowedMarketplaces": { "type": "array", "items": { "type": "string" } },
+              "leftOutEntries": { "type": "integer", "minimum": 1 }
             },
             "additionalProperties": false
           },
@@ -1628,6 +1713,8 @@
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept",
+                            "removed from marketplace",
+                            "renamed",
                             "invalid options",
                             "requires config"
                           ]
@@ -1636,6 +1723,23 @@
                       "version": { "type": "string" },
                       "scope": { "enum": ["user", "project"] },
                       "description": { "type": "string" },
+                      "displayName": { "type": "string" },
+                      "author": {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "email": { "type": "string" },
+                          "url": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      },
+                      "homepage": { "type": "string" },
+                      "repository": { "type": "string" },
+                      "license": { "type": "string" },
+                      "keywords": { "type": "array", "items": { "type": "string" } },
+                      "category": { "type": "string" },
+                      "tags": { "type": "array", "items": { "type": "string" } },
                       "notes": { "type": "array", "items": { "type": "string" } },
                       "dependencies": { "type": "array", "items": { "type": "string" } },
                       "options": {
@@ -1675,6 +1779,7 @@
                         "additionalProperties": false
                       },
                       "componentsResolved": { "type": "boolean", "const": true },
+                      "componentPrefix": { "type": "string" },
                       "components": {
                         "type": "object",
                         "properties": {
@@ -1880,6 +1985,8 @@
                             "workflow folder shared",
                             "workflow name taken",
                             "workflow kept",
+                            "removed from marketplace",
+                            "renamed",
                             "invalid options",
                             "requires config"
                           ]
@@ -1888,6 +1995,23 @@
                       "version": { "type": "string" },
                       "scope": { "enum": ["user", "project"] },
                       "description": { "type": "string" },
+                      "displayName": { "type": "string" },
+                      "author": {
+                        "type": "object",
+                        "required": ["name"],
+                        "properties": {
+                          "name": { "type": "string" },
+                          "email": { "type": "string" },
+                          "url": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                      },
+                      "homepage": { "type": "string" },
+                      "repository": { "type": "string" },
+                      "license": { "type": "string" },
+                      "keywords": { "type": "array", "items": { "type": "string" } },
+                      "category": { "type": "string" },
+                      "tags": { "type": "array", "items": { "type": "string" } },
                       "notes": { "type": "array", "items": { "type": "string" } },
                       "dependencies": { "type": "array", "items": { "type": "string" } },
                       "options": {
@@ -2067,6 +2191,8 @@
               "workflow folder shared",
               "workflow name taken",
               "workflow kept",
+              "removed from marketplace",
+              "renamed",
               "invalid options",
               "requires config"
             ]
@@ -2399,6 +2525,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
+                    "removed from marketplace",
+                    "renamed",
                     "invalid options",
                     "requires config"
                   ]
@@ -2410,6 +2538,7 @@
               "fromCommit": { "type": "string" },
               "toCommit": { "type": "string" },
               "scope": { "enum": ["user", "project"] },
+              "displayName": { "type": "string" },
               "description": { "type": "string" },
               "partial": { "type": "boolean" },
               "hint": {
@@ -2460,6 +2589,12 @@
                   "retries": { "type": "array", "items": { "type": "string" } },
                   "plugin": { "type": "string" }
                 },
+                "additionalProperties": false
+              },
+              "componentNames": {
+                "type": "object",
+                "required": ["from", "to"],
+                "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
                 "additionalProperties": false
               },
               "marketplace": { "type": "string" }
@@ -2598,6 +2733,8 @@
                           "workflow folder shared",
                           "workflow name taken",
                           "workflow kept",
+                          "removed from marketplace",
+                          "renamed",
                           "invalid options",
                           "requires config"
                         ]
@@ -2609,6 +2746,7 @@
                     "fromCommit": { "type": "string" },
                     "toCommit": { "type": "string" },
                     "scope": { "enum": ["user", "project"] },
+                    "displayName": { "type": "string" },
                     "description": { "type": "string" },
                     "partial": { "type": "boolean" },
                     "hint": {
@@ -2661,6 +2799,12 @@
                         "retries": { "type": "array", "items": { "type": "string" } },
                         "plugin": { "type": "string" }
                       },
+                      "additionalProperties": false
+                    },
+                    "componentNames": {
+                      "type": "object",
+                      "required": ["from", "to"],
+                      "properties": { "from": { "type": "string" }, "to": { "type": "string" } },
                       "additionalProperties": false
                     }
                   },
@@ -2779,6 +2923,8 @@
                     "workflow folder shared",
                     "workflow name taken",
                     "workflow kept",
+                    "removed from marketplace",
+                    "renamed",
                     "invalid options",
                     "requires config"
                   ]

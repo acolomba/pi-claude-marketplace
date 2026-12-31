@@ -37,7 +37,7 @@ function marketplaceRecord(name: string): MarketplaceRecord {
     addedFromCwd: "/work",
     manifestPath: `/work/${name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/work/${name}`,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins: {},
   };
 }

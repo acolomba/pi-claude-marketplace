@@ -54,6 +54,8 @@
       "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
         "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others"
       ],
       "claudeCode": "2.1.358",
@@ -106,6 +108,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
         "features/plugin/install-options.feature :: Typed install checks a required choice and boolean with no default"
       ],
       "claudeCode": "2.1.358",
@@ -114,40 +118,37 @@
     {
       "id": "manifest.userConfig.required",
       "capability": "Says that the plugin needs a value for the option, so the user cannot leave it empty.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A plugin with an unset required option and a theme is partial for the theme alone (D-PO3-01)",
         "features/plugin/options.feature :: A plugin with a required option that has no value installs without --partial (D-PO3-01)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
         "features/plugin/tui/configure.feature :: A detail install asks for a missing required value",
         "features/plugin/install-options.feature :: Escape keeps a completed typed install and saves no drafts"
       ],
-      "limits": [
-        {
-          "text": "A plugin can install with an unset required option. Only the components that need it wait for a value.",
-          "requirement": "POPT-01"
-        }
-      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
+      "note": "Canceling leaves the plugin installed. Parts that need an unset required value wait until the user supplies it."
     },
     {
       "id": "manifest.userConfig.sensitive",
       "capability": "Marks an option as secret: its input is masked, and its value goes to the credential store and not to `settings.json`.",
       "state": "shipped-with-limit",
-      "note": "The form masks every character. Leave the replacement blank to keep the saved secret. A typed command can stay in Pi's input history.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
       "scenarios": [
         "features/plugin/secrets.feature :: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
         "features/plugin/configure.feature :: Replacing a secret exposes no characters",
         "features/plugin/tui/configure.feature :: Disabled details open Configure options for the selected scope"
       ],
       "limits": [
         {
-          "text": "Pi saves secrets in the user's plain text file `claude-plugins.secrets.json` with mode 0600. It has no system credential store for plugin options.",
-          "requirement": "POPT-01"
+          "text": "Pi keeps secrets in the user's claude-plugins.secrets.json with mode 0600. It uses no system keychain.",
+          "decision": "D-PO-01"
         }
-      ]
+      ],
+      "note": "The form masks every character. Leave the replacement blank to keep the saved secret. A typed command can stay in Pi's input history."
     },
     {
       "id": "manifest.userConfig.title",
@@ -155,6 +156,8 @@
       "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A plugin whose option has no title is unavailable (PG-CORE-03, D-PG10-20)",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
         "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others"
       ],
       "claudeCode": "2.1.358",
@@ -168,6 +171,7 @@
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
         "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others",
         "features/plugin/install-options.feature :: Typed install checks a required choice and boolean with no default"
       ],
@@ -181,6 +185,7 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
         "features/plugin/configure.feature :: Only explicit selector changes are saved"
       ],
       "claudeCode": "2.1.358",
@@ -193,11 +198,11 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
         "features/plugin/configure.feature :: Configure saves paths without changing a saved list"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
-      "note": "Type a path in the form. Pi does not check whether the folder exists."
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
     },
     {
       "id": "manifest.userConfig.type.file",
@@ -205,11 +210,12 @@
       "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
         "features/plugin/configure.feature :: Configure saves paths without changing a saved list"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
-      "note": "Type a path in the form. Pi does not check whether the file exists."
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
     },
     {
       "id": "manifest.userConfig.type.number",
@@ -218,6 +224,7 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
         "features/plugin/configure.feature :: Save names the first invalid option until corrected"
       ],
       "claudeCode": "2.1.358",
@@ -230,6 +237,7 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
         "features/plugin/tui/configure.feature :: Optional-only detail install goes straight to Configure options"
       ],
       "claudeCode": "2.1.358",
@@ -286,11 +294,13 @@
     {
       "id": "plugin.behavior.dependency-with-a-command-source",
       "capability": "Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source"
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: A dependency that needs a shell waits for a separate install",
+        "features/plugin/install-dependencies.feature :: A dependency with a header helper waits for a separate install"
+      ]
     },
     {
       "id": "plugin.behavior.lsp-server-limit-fields",
@@ -388,6 +398,8 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#when-the-configuration-dialog-appears",
       "scenarios": [
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/option-form.feature :: Canceling the optional region keeps the plugin enabled and its token intact",
         "features/plugin/tui/configure.feature :: A detail install asks for a missing required value",
         "features/plugin/tui/configure.feature :: Optional-only detail install goes straight to Configure options",
         "features/plugin/tui/configure.feature :: Explicit Enable asks even for an unset optional default",
@@ -399,16 +411,16 @@
       "id": "plugin.behavior.option-values-are-kept",
       "capability": "Keeps the values that the user gives for the options of a plugin in the user's `settings.json`, under `pluginConfigs`, and a sensitive one in the credential store.",
       "state": "shipped-with-limit",
-      "note": "The credential store of a sensitive value belongs to POPT-02.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored",
       "scenarios": [
-        "features/plugin/secrets.feature :: A plugin keeps its saved options and its secrets after the user has run <command> twice (D-PO4-07)"
+        "features/plugin/secrets.feature :: A plugin keeps its saved options and its secrets after the user has run <command> twice (D-PO4-07)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "limits": [
         {
-          "text": "Pi stores values in claude-plugins.json and secrets in a separate user file with mode 0600.",
-          "requirement": "POPT-01"
+          "text": "Pi keeps secrets in the user's claude-plugins.secrets.json with mode 0600. It uses no system keychain.",
+          "decision": "D-PO-01"
         }
       ]
     },
@@ -543,17 +555,20 @@
     {
       "id": "plugin.behavior.release-whose-engines-do-not-fit",
       "capability": "Passes over a release whose `engines` range leaves out the user's version of Claude Code, and installs an earlier release that fits.",
-      "state": "open",
-      "requirement": "PMNF-03",
+      "state": "declined",
+      "decision": "D-CPL5-06",
+      "note": "Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/publish#offer-an-earlier-compatible-release"
     },
     {
       "id": "plugin.behavior.unknown-component-kind",
       "capability": "Loads a plugin whose `plugin.json` has a top-level field that Claude Code does not know, and names the field in a warning of `claude plugin validate`.",
-      "state": "open",
-      "requirement": "PMNF-05",
-      "note": "A part works today: such a plugin installs. Nothing names the field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/info.feature :: Info names the plugin.json fields that have no effect"
+      ],
+      "note": "Claude Code names the field in `claude plugin validate`, and here `info` does.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#unrecognized-fields"
     },

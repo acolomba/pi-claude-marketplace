@@ -43,13 +43,13 @@
 // NFR-5: offline. It names no git surface.
 
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 
 import { savedOptionsIn, secretsOf } from "../../domain/option-stores.ts";
 import {
   longTextRefusal,
   typedOptionValue,
   type OptionOwner,
-  type OptionRule,
   type OptionValue,
   type SavedPluginOptions,
   type TypedOptionValue,
@@ -57,6 +57,7 @@ import {
 import {
   fitsHookVariable,
   parseUserConfig,
+  type UserConfigOption,
   type UserConfigSchema,
 } from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
@@ -111,9 +112,11 @@ export interface OptionSaveRequest {
    */
   readonly scope?: Scope;
   /** The scoped installation and rules that the editor read. Typed commands omit it. */
-  readonly expected?: string;
+  readonly expectedFingerprint?: string;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
+  /** The installations whose options the form showed, before the user began editing. */
+  readonly expected?: readonly InstalledPlugin[];
   /**
    * The sentences for arguments that are no pair. One fault refuses every pair,
    * and the faults stand before the sentences on the pairs (D-PO3-03).
@@ -273,9 +276,24 @@ type SavedFiles = (key: string) => readonly OptionStoreFile[];
  */
 function judgeText(
   { key, text }: TypedOption,
-  option: OptionRule,
+  option: UserConfigOption,
   files: readonly OptionStoreFile[],
+  fromForm: boolean,
 ): TypedOptionValue {
+  // Clearing a saved optional text field keeps an explicit empty value.
+  // An empty KEY= argument remains an error.
+  if (
+    fromForm &&
+    text === "" &&
+    !option.required &&
+    !option.sensitive &&
+    option.options === undefined &&
+    option.type !== "number" &&
+    option.type !== "boolean"
+  ) {
+    return { ok: true, value: "" };
+  }
+
   const typed = typedOptionValue(key, option, text, files);
   return typed.ok && !fitsHookVariable(key, String(typed.value))
     ? { ok: false, reason: longTextRefusal(key).reason }
@@ -300,12 +318,13 @@ function judgePair(
   installed: readonly DeclaringPlugin[],
   pair: TypedOption,
   savedFiles: SavedFiles,
+  fromForm: boolean,
 ): readonly JudgedOption[] {
   const holding = savedFiles(pair.key);
   const files = holding.length === 0 ? [fileOf(installed, pair.key)] : holding;
   return installed.flatMap(({ scope, options }) => {
     const option = ownValue(options, pair.key);
-    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option, files) }];
+    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option, files, fromForm) }];
   });
 }
 
@@ -339,7 +358,7 @@ export function optionPreview(
   }));
   const { explain } = optionProtection(rules, files, /* editing= */ true);
   return (pair) => {
-    for (const { typed } of judgePair(rules, pair, files)) {
+    for (const { typed } of judgePair(rules, pair, files, true)) {
       if (!typed.ok) {
         return explain(pair.key, typed.reason);
       }
@@ -407,34 +426,24 @@ type JudgedPairs =
  */
 function judgePairs(
   installed: readonly DeclaringPlugin[],
-  { pairs, faults = [], expected }: OptionSaveRequest,
+  { pairs, faults = [], expected, expectedFingerprint }: OptionSaveRequest,
   savedFiles: SavedFiles,
 ): JudgedPairs {
   const values = new Map<string, OptionValue>();
   const undeclared = new Set<string>();
   const reasons = new Set<string>();
-  const { protect, explain } = optionProtection(installed, savedFiles, expected !== undefined);
+  const fromForm = expected !== undefined || expectedFingerprint !== undefined;
+  const { protect, explain } = optionProtection(installed, savedFiles, fromForm);
   // A fault names no key, so it refuses in every scope that has the plugin.
   const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
   for (const pair of pairs) {
-    const judged = judgePair(installed, pair, savedFiles);
-    const [first] = judged;
-    if (first === undefined) {
-      undeclared.add(pair.key);
-      installed.forEach(({ scope }) => refusing.add(scope));
-      continue;
-    }
-
-    if (first.typed.ok) {
-      values.set(pair.key, valueForEvery(judged, pair, first.typed.value));
-    }
-
-    for (const { scope, typed } of judged) {
-      if (!typed.ok) {
-        reasons.add(explain(pair.key, typed.reason));
-        refusing.add(scope);
-      }
-    }
+    collectJudgedPair(installed, pair, savedFiles, fromForm, {
+      values,
+      undeclared,
+      reasons,
+      refusing,
+      explain,
+    });
   }
 
   const sentences = [
@@ -447,6 +456,41 @@ function judgePairs(
   return sentences.length === 0
     ? { ok: true, ...valuesByFile(values, protect) }
     : { ok: false, scope: refusing.has("user") ? "user" : "project", reasons: sentences };
+}
+
+/** Collect one pair's values and refusals across all declarations. */
+function collectJudgedPair(
+  installed: readonly DeclaringPlugin[],
+  pair: TypedOption,
+  savedFiles: SavedFiles,
+  fromForm: boolean,
+  collected: {
+    readonly values: Map<string, OptionValue>;
+    readonly undeclared: Set<string>;
+    readonly reasons: Set<string>;
+    readonly refusing: Set<Scope>;
+    readonly explain: (key: string, reason: string) => string;
+  },
+): void {
+  const { values, undeclared, reasons, refusing, explain } = collected;
+  const judged = judgePair(installed, pair, savedFiles, fromForm);
+  const [first] = judged;
+  if (first === undefined) {
+    undeclared.add(pair.key);
+    installed.forEach(({ scope }) => refusing.add(scope));
+    return;
+  }
+
+  if (first.typed.ok) {
+    values.set(pair.key, valueForEvery(judged, pair, first.typed.value));
+  }
+
+  for (const { scope, typed } of judged) {
+    if (!typed.ok) {
+      reasons.add(explain(pair.key, typed.reason));
+      refusing.add(scope);
+    }
+  }
 }
 
 /** Why the plugin's saved values cannot be read, claude-plugins.json first. */
@@ -580,6 +624,15 @@ function installationsToSave(
   return installed.filter(({ owner }) => owner.key === target?.owner.key);
 }
 
+/** The source and option declarations must still match the ones the user saw. */
+function declarationsOf(installed: readonly InstalledPlugin[]) {
+  return installed.map(({ scope, owner, record }) => ({
+    scope,
+    key: owner.key,
+    options: record.userConfig,
+  }));
+}
+
 /**
  * Judges the pairs against every record of the plugin that has the source of
  * the target, and saves each value in its own file when no pair is refused. `current` is the loaded
@@ -604,30 +657,33 @@ async function saveOptions(
     return refusedIn("user", "source mismatch", [twoSourcesSentence(owner.id)]);
   }
 
+  if (
+    request.expected !== undefined &&
+    !isDeepStrictEqual(declarationsOf(request.expected), declarationsOf(installed))
+  ) {
+    return refusedIn(first.scope, "source mismatch", [
+      "The plugin source or its options changed. Open the form again.",
+    ]);
+  }
+
   const secretsFile = await loadSecretsFile(user);
   const unreadable = unreadableReasons(current, secretsFile, owner);
   if (unreadable.length > 0 || secretsFile.kind === "unreadable") {
     return refusedIn(first.scope, "unreadable", unreadable);
   }
 
-  const declaring: DeclaringPlugin[] = [];
-  for (const installation of records.filter((entry) => entry.owner.key === owner.key)) {
-    const { scope, record } = installation;
-    // D-PG10-14: `null` records a plugin that declares no options.
-    const declared = parseUserConfig(record.userConfig ?? {});
-    if (declared.kind === "malformed") {
-      const cause = unreadableOptionsCause(installation.owner.id, scope, declared.detail);
-      return refusedIn(scope, "unreadable", [cause.message]);
-    }
-
-    declaring.push({ scope, options: declared.schema });
+  const parsed = declarationsForOwner(records, owner);
+  if (parsed.kind === "refused") {
+    return parsed;
   }
+
+  const declaring = parsed.declarations;
 
   const secrets = secretsOf(secretsFile, owner);
   if (
-    request.expected !== undefined &&
+    request.expectedFingerprint !== undefined &&
     (request.scope === undefined ||
-      request.expected !== optionExpectation(owner, request.scope, declaring, secrets))
+      request.expectedFingerprint !== optionExpectation(owner, request.scope, declaring, secrets))
   ) {
     return refusedIn(request.scope ?? first.scope, "source mismatch", [
       "The installation or its options changed. Open Configure again.",
@@ -653,6 +709,27 @@ async function saveOptions(
     synced: false,
   }));
   return { kind: "saved", scopes };
+}
+
+/** Read every declaration sharing the selected plugin's option store. */
+function declarationsForOwner(
+  records: readonly InstalledPlugin[],
+  owner: OptionOwner,
+): { readonly kind: "ok"; readonly declarations: DeclaringPlugin[] } | RefusedSave {
+  const declarations: DeclaringPlugin[] = [];
+  for (const installation of records.filter((entry) => entry.owner.key === owner.key)) {
+    const { scope, record } = installation;
+    // D-PG10-14: null records a plugin that declares no options.
+    const declared = parseUserConfig(record.userConfig ?? {});
+    if (declared.kind === "malformed") {
+      const cause = unreadableOptionsCause(installation.owner.id, scope, declared.detail);
+      return refusedIn(scope, "unreadable", [cause.message]);
+    }
+
+    declarations.push({ scope, options: declared.schema });
+  }
+
+  return { kind: "ok", declarations };
 }
 
 /**

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { fetchHostedManifest } from "../../extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts";
+import {
+  fetchHostedManifest,
+  isDisallowedHost,
+} from "../../extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts";
 import {
   HostedManifestFetchError,
   HostedManifestHttpError,
@@ -453,4 +456,15 @@ test("refuses a URL with a user name and password before any request and masks t
     ),
   );
   assert.deepStrictEqual(requests, []);
+});
+
+test("the host rule also applies to the first archive URL", () => {
+  // arrange
+  const host = "metadata.google.internal.";
+
+  // act
+  const disallowed = isDisallowedHost(host);
+
+  // assert
+  assert.strictEqual(disallowed, true);
 });

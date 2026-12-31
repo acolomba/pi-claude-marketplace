@@ -94,7 +94,7 @@ import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { when } from "strong-mock";
+import { It, mock, verify, when } from "strong-mock";
 
 import {
   createHooksRouting,
@@ -122,6 +122,7 @@ import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
 import type { OptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
 import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
+import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /**
@@ -1109,4 +1110,104 @@ for (const mode of ["json", "rpc"] as const) {
       verifyBoundary();
     });
   }
+}
+
+test("a repeated install asks again for the required value that the user skipped", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "repeated-install");
+  await seedBothScopes(workspace);
+  await seedPlugin(path.join(workspace.cwd, "mp-src-user"), "alpha", {
+    name: "alpha",
+    version: "2.0.0",
+    userConfig: { url: { type: "string", title: "URL", description: "The URL.", required: true } },
+  });
+  const handler = makeInstallHandler(runOptionSession);
+  function attempt() {
+    const boundary = createNotificationBoundary(1, { value: workspace.cwd, reads: 2 }, 2);
+    const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "form" });
+    when(() => boundary.ctx.ui).thenReturn(ui);
+    const form = It.willCapture<Parameters<typeof ui.custom>[0]>();
+    when(() =>
+      ui.custom(form, {
+        overlay: true,
+        overlayOptions: { width: "100%", maxHeight: "100%", anchor: "top-left" },
+      }),
+    ).thenResolve(undefined);
+    return { ...boundary, ui };
+  }
+
+  const first = attempt();
+  const repeat = attempt();
+  await handler("alpha@mp", first.ctx, runWithNothingLoaded());
+
+  // act
+  await handler("alpha@mp", repeat.ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual((await readFootprint(workspace)).user.records, [ALPHA_USER_RECORD]);
+  first.verifyBoundary();
+  repeat.verifyBoundary();
+  verify(first.ui);
+  verify(repeat.ui);
+});
+
+for (const fromBrowser of [false, true]) {
+  test(`offers a source prompt for the selected plugin and scope ${fromBrowser ? "from browser" : "from command"}`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "source");
+    await seedBothScopes(workspace);
+    const catalog = path.join(
+      workspace.cwd,
+      "mp-src-project",
+      ".claude-plugin",
+      "marketplace.json",
+    );
+    const source = { source: "command", command: "produce" };
+    await writeFile(
+      catalog,
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "seed-owner" },
+        plugins: [{ name: "alpha", source }],
+      }),
+    );
+    const { ctx, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    const prompts: string[][] = [];
+    const confirm = (title: string, message: string) => {
+      prompts.push([title, message]);
+      return Promise.resolve(false);
+    };
+
+    const install = makeRuntimeInstallHandler(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      fromBrowser ? undefined : confirm,
+    );
+
+    // act
+    await install(
+      "alpha@mp --scope project",
+      ctx,
+      runWithNothingLoaded(),
+      undefined,
+      fromBrowser ? { confirm } : undefined,
+    );
+
+    // assert
+    assert.deepStrictEqual(prompts, [
+      [
+        "Run this command for alpha@mp?",
+        "produce\nIt runs with your permissions and can access files and the network.",
+      ],
+    ]);
+    assert.deepStrictEqual(await readFootprint(workspace), {
+      project: EMPTY_SCOPE,
+      user: EMPTY_SCOPE,
+    });
+    verifyBoundary();
+  });
 }
