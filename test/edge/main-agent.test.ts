@@ -85,7 +85,21 @@ function session(agent: MainAgent | undefined, fail = false) {
         appendSystemPrompt: "",
         sections: {},
         contextFiles: [],
-        skills: [],
+        skills: [
+          {
+            name: "demo-guide",
+            description: "Guide",
+            baseDir: "/skills/demo-guide",
+            filePath: "/skills/demo-guide/SKILL.md",
+            disableModelInvocation: false,
+            sourceInfo: {
+              path: "/skills/demo-guide/SKILL.md",
+              source: "extension",
+              scope: "user",
+              origin: "top-level",
+            },
+          },
+        ],
       },
     };
     assert.ok(start.value);
@@ -95,6 +109,7 @@ function session(agent: MainAgent | undefined, fail = false) {
     return [
       customPrompt,
       selectedTools,
+      event.systemPromptOptions.skills.length,
       check.value({ type: "tool_call", toolName: "bash", toolCallId: "1", input: {} }),
     ];
   }
@@ -107,6 +122,7 @@ function reviewer(model?: string): MainAgent {
     name: "demo:plain",
     prompt: "Review.",
     model,
+    limits: [],
     allows: (tool) => tool === "read",
     check: () => ({ block: true, reason: "No bash." }),
   };
@@ -114,7 +130,8 @@ function reviewer(model?: string): MainAgent {
 
 test("keeps the session prompt when the body is empty and still checks tool calls", async () => {
   // arrange
-  const { pi, ctx, active, run } = session({ ...reviewer(), prompt: "" });
+  const { pi, ctx, active, run } = session({ ...reviewer(), prompt: "", limits: ["Skill"] });
+  assert.deepStrictEqual(active.limits(), []);
 
   // act
   const before = run();
@@ -122,8 +139,9 @@ test("keeps the session prompt when the body is empty and still checks tool call
   const after = run();
 
   // assert
-  assert.deepStrictEqual(before, [undefined, ["bash", "read"], undefined]);
-  assert.deepStrictEqual(after, [undefined, ["read"], { block: true, reason: "No bash." }]);
+  assert.deepStrictEqual(active.limits(), ["Skill"]);
+  assert.deepStrictEqual(before, [undefined, ["bash", "read"], 1, undefined]);
+  assert.deepStrictEqual(after, [undefined, ["read"], 0, { block: true, reason: "No bash." }]);
   verify(pi);
   verify(ctx);
 });
@@ -138,7 +156,7 @@ for (const fail of [false, true]) {
     const prompt = run();
 
     // assert
-    assert.deepStrictEqual(prompt, [undefined, ["bash", "read"], undefined]);
+    assert.deepStrictEqual(prompt, [undefined, ["bash", "read"], 1, undefined]);
     verify(pi);
     verify(ctx);
   });
@@ -178,7 +196,7 @@ for (const { written, accepted, reason } of [
     const prompt = run();
 
     // assert
-    assert.deepStrictEqual(prompt, ["Review.", ["read"], { block: true, reason: "No bash." }]);
+    assert.deepStrictEqual(prompt, ["Review.", ["read"], 1, { block: true, reason: "No bash." }]);
     assert.strictEqual(switches.isOwn(haiku), false);
     assert.deepStrictEqual(
       problems,

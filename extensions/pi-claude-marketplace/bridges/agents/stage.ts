@@ -59,12 +59,16 @@ import type {
 
 // pi-subagents ignores the types inside Agent(...) for a child. Keep them
 // in the index so the same agent can enforce them as the main session.
-function mainAgentTypes(raw: string | undefined): { agentTypes?: string[] } {
+function mainAgentTypes(raw: string | undefined): { agentTypes?: string[] | null } {
   const grants = splitToolList(raw).filter((token) =>
     ["Agent", "Task"].includes(toolNameOf(token)),
   );
-  if (grants.length === 0 || grants.some((token) => token === toolNameOf(token))) {
+  if (grants.length === 0) {
     return {};
+  }
+
+  if (grants.some((token) => token === toolNameOf(token))) {
+    return { agentTypes: null };
   }
 
   return {
@@ -146,6 +150,7 @@ export async function prepareStagePluginAgents(
   // (RMV-05).
   const conversions = discovered.map((d) => ({
     types: mainAgentTypes(d.raw.tools),
+    mcpDenials: splitToolList(d.raw.disallowedTools).filter((name) => name.startsWith("mcp__")),
     ...convertAgentGrantForms(
       {
         pluginName,
@@ -241,7 +246,7 @@ export async function prepareStagePluginAgents(
   try {
     await assertPathInside(locations.agentsStagingDir, stagingDir, "agents staging dir");
 
-    for (const { agent: c, recorded: grantForms, memoryForm, types } of conversions) {
+    for (const { agent: c, recorded: grantForms, memoryForm, types, mcpDenials } of conversions) {
       // D-PO5-04: the form that the file holds. The text of the agent follows the
       // block of either form.
       const held = memoryForm ?? c;
@@ -269,6 +274,7 @@ export async function prepareStagePluginAgents(
         sourceHash: c.sourceHash,
         ...optionalOriginalModel(c.originalModel),
         ...types,
+        ...(mcpDenials.length > 0 && { mcpDenials }),
         ...(c.optionBody !== undefined && { optionBody: c.optionBody }),
         droppedFields: [...c.droppedFields],
         droppedTools: [...held.droppedTools],

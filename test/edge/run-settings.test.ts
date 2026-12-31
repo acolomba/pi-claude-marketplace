@@ -76,6 +76,7 @@ function recordingRecord(
       expect: (text) => {
         called(`expect ${text}`);
       },
+      projectedModel: () => assert.fail("the run settings handler projected a model"),
       messageStarted: (text, model) =>
         calledAsync(`message started ${text} on ${model?.id ?? "no model"}`),
       start: () => {

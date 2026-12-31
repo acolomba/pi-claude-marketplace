@@ -103,7 +103,9 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
   targetPath: Type.String(),
   sourceHash: Type.String(),
   originalModel: Type.Optional(Type.String()),
-  agentTypes: Type.Optional(Type.Array(Type.String())),
+  // An unrestricted Agent grant records null. An absent policy cannot prove that grant.
+  agentTypes: Type.Optional(Type.Union([Type.Array(Type.String()), Type.Null()])),
+  mcpDenials: Type.Optional(Type.Array(Type.String())),
   droppedFields: Type.Array(Type.String()),
   droppedTools: Type.Array(Type.String()),
   warnings: Type.Array(Type.String()),

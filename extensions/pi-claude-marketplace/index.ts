@@ -495,10 +495,14 @@ export default async function claudeMarketplaceExtension(
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits, {
     memoryServers,
   });
-  pi.on("before_agent_start", applySkillListing);
+  pi.on("before_agent_start", applySkillListing(runRecord.projectedModel));
   const mainAgent = registerSessionPrompts(pi, child, ownModelSwitches, agentModelNotice);
 
-  registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
+  const sessionRecord = {
+    ...runRecord,
+    limits: () => [...runRecord.limits(), ...(mainAgent?.limits() ?? [])],
+  };
+  registerRunSettingsEarly(pi, sessionRecord, toolLimitJudge);
   // D-PO5-06: Pi runs the handlers of an event in the order of their
   // registration, and a PostToolUse hook must get the result of an MCP tool
   // without the user's secrets. So this handler registers before the hooks bridge.
@@ -937,7 +941,7 @@ export default async function claudeMarketplaceExtension(
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.
   // D-RG5-03: its `tool_call` handler comes after the bridge's PreToolUse
   // handler, so a limit judges the input that the hooks left.
-  registerRunSettings(pi, runRecord, toolLimitJudge);
+  registerRunSettings(pi, sessionRecord, toolLimitJudge);
   // Check the arguments that the PreToolUse hooks left for the tool.
   mainAgent?.registerLimits();
 

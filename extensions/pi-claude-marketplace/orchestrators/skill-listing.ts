@@ -7,7 +7,8 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 
 import { projectScopeLoads } from "./scope-roots.ts";
 
-import type { BeforeAgentStartEvent, ExtensionContext } from "../platform/pi-api.ts";
+import type { BeforeAgentStartEvent, ExtensionContext, PiModel } from "../platform/pi-api.ts";
+import type { RunRecord } from "./run-settings/run-record.ts";
 
 /** One skill in Pi's prompt for the current turn. */
 export type Skill = BeforeAgentStartEvent["systemPromptOptions"]["skills"][number];
@@ -41,13 +42,13 @@ function invocationCounts(ctx: ListingContext): Map<string, number> {
   return counts;
 }
 
-function characterBudget(ctx: ListingContext, fraction = 0.01): number {
+function characterBudget(model: PiModel | undefined, fraction = 0.01): number {
   const fixed = Number(process.env.SLASH_COMMAND_TOOL_CHAR_BUDGET);
   if (Number.isSafeInteger(fixed) && fixed > 0) {
     return fixed;
   }
 
-  const window = ctx.model?.contextWindow;
+  const window = model?.contextWindow;
   return window === undefined ? 8000 : Math.floor(window * 4 * fraction);
 }
 
@@ -79,9 +80,24 @@ function fitListing(skills: Skill[], budget: number, ctx: ListingContext): void 
  * Applies the skill budget to Pi's copy of the prompt for this turn.
  * Claude Code exempts marketplace skills from individual skillOverrides.
  */
-export async function applySkillListing(
-  { systemPromptOptions }: { readonly systemPromptOptions: { skills: Skill[] } },
+export function applySkillListing(projectedModel: RunRecord["projectedModel"]) {
+  return (
+    event: {
+      readonly messageType: "user" | "custom";
+      readonly prompt?: string;
+      readonly systemPromptOptions: { skills: Skill[] };
+    },
+    ctx: ListingContext,
+  ): Promise<void> => {
+    const prompt = event.messageType === "user" ? event.prompt : undefined;
+    return fitPrompt(event.systemPromptOptions, ctx, projectedModel(prompt, ctx.model));
+  };
+}
+
+async function fitPrompt(
+  systemPromptOptions: { skills: Skill[] },
   ctx: ListingContext,
+  model: PiModel | undefined,
 ): Promise<void> {
   if (systemPromptOptions.skills.length === 0) {
     return;
@@ -113,5 +129,5 @@ export async function applySkillListing(
     return listed;
   });
 
-  fitListing(visible, characterBudget(ctx, settings.skillListingBudgetFraction), ctx);
+  fitListing(visible, characterBudget(model, settings.skillListingBudgetFraction), ctx);
 }

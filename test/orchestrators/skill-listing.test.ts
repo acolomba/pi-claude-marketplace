@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { applySkillListing } from "../../extensions/pi-claude-marketplace/orchestrators/skill-listing.ts";
+import { applySkillListing as listingHandler } from "../../extensions/pi-claude-marketplace/orchestrators/skill-listing.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 import { piModel } from "../platform/pi-model-seed.ts";
 import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
@@ -13,6 +13,8 @@ import type {
   ExtensionContext,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { TestContext } from "node:test";
+
+const applySkillListing = listingHandler((_prompt, model) => model);
 
 type Skill = BeforeAgentStartEvent["systemPromptOptions"]["skills"][number];
 type Branch = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
@@ -50,7 +52,7 @@ test("leaves an empty listing alone", async (t) => {
   const systemPromptOptions = { skills: [] };
 
   // act
-  await applySkillListing({ systemPromptOptions }, ctx);
+  await applySkillListing({ systemPromptOptions, messageType: "custom" }, ctx);
 
   // assert
   assert.deepStrictEqual(systemPromptOptions, { skills: [] });
@@ -66,7 +68,7 @@ test("the default cap applies only to visible marketplace skills", async (t) => 
   const systemPromptOptions = { skills: [{ ...native }, skill, { ...hidden }] };
 
   // act
-  await applySkillListing({ systemPromptOptions }, ctx);
+  await applySkillListing({ systemPromptOptions, messageType: "custom" }, ctx);
 
   // assert
   assert.deepStrictEqual(systemPromptOptions.skills, [
@@ -92,7 +94,7 @@ test("a trusted project can raise the description cap and set the context share"
 
   // act
   await applySkillListing(
-    { systemPromptOptions },
+    { systemPromptOptions, messageType: "custom" },
     { ...ctx, isProjectTrusted: () => true, model: { ...ctx.model, contextWindow: 4000 } },
   );
 
@@ -150,7 +152,7 @@ test("a tight budget drops the least invoked description and counts XML escapes"
   );
 
   // act
-  await applySkillListing({ systemPromptOptions }, ctx);
+  await applySkillListing({ systemPromptOptions, messageType: "custom" }, ctx);
 
   // assert
   assert.deepStrictEqual(systemPromptOptions.skills, [frequent, { ...rare, description: "" }]);
@@ -165,7 +167,7 @@ test("an invalid fixed budget falls back to one percent of the model context", a
 
   // act
   await applySkillListing(
-    { systemPromptOptions },
+    { systemPromptOptions, messageType: "custom" },
     { ...ctx, model: { ...ctx.model, contextWindow: 30000 } },
   );
 
@@ -182,8 +184,33 @@ test("without a model the listing has an 8000 character budget and keeps the ord
   const systemPromptOptions = { skills: [{ ...first }, { ...last }] };
 
   // act
-  await applySkillListing({ systemPromptOptions }, { ...ctx, model: undefined });
+  await applySkillListing(
+    { systemPromptOptions, messageType: "custom" },
+    { ...ctx, model: undefined },
+  );
 
   // assert
   assert.deepStrictEqual(systemPromptOptions.skills, [{ ...first, description: "" }, last]);
+});
+
+test("the pending model sets the budget only for the typed turn", async (t) => {
+  // arrange
+  const { ctx, agentDir } = await session(t);
+  const skill = listed(agentDir, "review", "x".repeat(1400));
+  const typed = { skills: [skill] };
+  const next = { skills: [skill] };
+  const custom = { skills: [skill] };
+  const handler = listingHandler((prompt, model) =>
+    prompt === "review" ? { ...ctx.model, id: "small", contextWindow: 30000 } : model,
+  );
+
+  // act
+  await handler({ messageType: "user", prompt: "review", systemPromptOptions: typed }, ctx);
+  await handler({ messageType: "user", prompt: "Thanks.", systemPromptOptions: next }, ctx);
+  await handler({ messageType: "custom", prompt: "review", systemPromptOptions: custom }, ctx);
+
+  // assert
+  assert.deepStrictEqual(typed.skills, [{ ...skill, description: "" }]);
+  assert.deepStrictEqual(next.skills, [skill]);
+  assert.deepStrictEqual(custom.skills, [skill]);
 });

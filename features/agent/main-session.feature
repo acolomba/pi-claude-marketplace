@@ -32,6 +32,7 @@ Feature: Agent main session
       | text                       | count |
       | Review the code.           | 1     |
       | You are a coding assistant | 0     |
+      | demo-skill                 | 0     |
     Then the main agent's model call 1 receives exactly these tools:
       | tool |
       | read |

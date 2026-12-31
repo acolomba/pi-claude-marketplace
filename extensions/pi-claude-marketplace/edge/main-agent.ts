@@ -47,6 +47,7 @@ export function registerMainAgent(
   readAgent = loadMainAgent,
 ): {
   readonly load: (ctx: ExtensionContext, projectLoads: boolean) => Promise<void>;
+  readonly limits: () => readonly string[];
   readonly registerLimits: () => void;
 } {
   let agent: MainAgent | undefined;
@@ -63,6 +64,10 @@ export function registerMainAgent(
       systemPromptOptions.customPrompt = agent.prompt;
     }
 
+    if (agent.limits.includes("Skill")) {
+      systemPromptOptions.skills = [];
+    }
+
     systemPromptOptions.selectedTools = systemPromptOptions.selectedTools.filter(agent.allows);
   });
 
@@ -70,7 +75,7 @@ export function registerMainAgent(
     load: async (ctx: ExtensionContext, projectLoads: boolean) => {
       agent = undefined;
       try {
-        agent = await readAgent(ctx.cwd, projectLoads, pi.getFlag("agent"));
+        agent = await readAgent(ctx.cwd, projectLoads, pi.getFlag("agent"), pi);
         if (agent !== undefined) {
           await selectModel(pi, ctx, switches, notice, agent);
         }
@@ -78,6 +83,7 @@ export function registerMainAgent(
         hookDebugLog("Could not apply the main agent settings.", "models");
       }
     },
+    limits: () => agent?.limits ?? [],
     registerLimits: () => {
       pi.on("tool_call", (event) => agent?.check(event));
     },
