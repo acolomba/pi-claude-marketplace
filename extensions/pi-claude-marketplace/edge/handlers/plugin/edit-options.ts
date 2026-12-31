@@ -31,7 +31,8 @@ export async function editPluginOptions(
     (tui, _theme, _keys, done) => {
       const form = optionForm(target.plugin, editor.fields, done);
       return {
-        render: (width: number) => form.render(width, tui.terminal.rows),
+        // Pi leaves a transcript line above the custom editor and two footer lines below it.
+        render: (width: number) => form.render(width, tui.terminal.rows - 3),
         invalidate: () => {
           form.invalidate();
         },

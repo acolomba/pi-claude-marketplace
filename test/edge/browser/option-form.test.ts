@@ -766,3 +766,47 @@ test("pages through a description taller than the screen", () => {
 
   verify(done);
 });
+
+test("navigation reveals wrapped rows and Save while paging leaves the selected field alone", () => {
+  // arrange
+  const done = mock<Done>({ exactParams: true, name: "done" });
+  const fields = Array.from({ length: 9 }, (_, index): OptionField => ({
+    key: String(index),
+    set: false,
+    option: { type: "string", title: `Field ${index} with a long label`, description: "Value" },
+  }));
+  const form = optionForm("demo", [...fields, token(false)], done);
+
+  // act
+  form.render(40, 7);
+  for (const _field of fields) {
+    form.handleInput(ENTER);
+  }
+
+  const advanced = form.render(40, 7);
+  form.handleInput(DOWN);
+  const save = form.render(40, 7);
+  form.handleInput("\x1b[5~");
+  const paged = form.render(40, 7);
+  form.handleInput(UP);
+  const resized = form.render(23, 5);
+  form.handleInput("\x1b[5~");
+  form.render(23, 5);
+  form.handleInput("dummy-789");
+  const editing = form.render(40, 7);
+  for (const _field of fields) {
+    form.handleInput(UP);
+  }
+
+  const top = form.render(40, 7);
+
+  // assert
+  assert.match(advanced.join("\n"), /❯ \(sensitive\) Token/);
+  assert.match(save.join("\n"), /❯ Save/);
+  assert.doesNotMatch(paged.join("\n"), /❯ Save/);
+  assert.match(resized.join("\n"), /❯ \(sensitive\)/);
+  assert.match(editing.join("\n"), /❯ \(sensitive\) Token/);
+  assert.doesNotMatch(editing.join("\n"), /dummy-789/);
+  assert.match(top.join("\n"), /❯ Field 0/);
+  verify(done);
+});

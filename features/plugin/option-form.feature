@@ -273,3 +273,28 @@ Feature: Plugin option form
       """
     When the user types "" in pi's terminal and presses "Escape"
     Then the plugin options form closes
+
+  Scenario: Enter reveals the next option below a wrapped field
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "location": {
+            "type": "string",
+            "title": "The full mailing address of the office that should receive a printed copy of the yearly report and the complete set of documents for each department in the company",
+            "description": "Mailing address."
+          },
+          "token": { "type": "string", "title": "Token", "description": "Access token.", "sensitive": true }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user resizes pi's terminal to 40 columns and 12 rows
+    When the user types "" in pi's terminal and presses "Enter"
+    Then the plugin options form shows the selection "(sensitive) Token"
+    When the user types "dummy-789" in pi's terminal and presses "Escape"
+    Then the plugin options form closes
+    Then pi's terminal has never printed "dummy-789"

@@ -193,6 +193,8 @@ export function optionForm(
   let focus = 0;
   let pageSize = 1;
   let offset = 0;
+  let paged = false;
+
   function firstFault(): string | undefined {
     for (const row of rows) {
       const reason = fault(row);
@@ -206,16 +208,15 @@ export function optionForm(
 
   function handleInput(key: string): void {
     const row = rows[focus];
+    paged = matchesKey(key, "pageUp") || matchesKey(key, "pageDown");
     if (matchesKey(key, "escape")) {
       done(undefined);
     } else if (matchesKey(key, "up")) {
       focus = Math.max(0, focus - 1);
     } else if (matchesKey(key, "down")) {
       focus = Math.min(rows.length, focus + 1);
-    } else if (matchesKey(key, "pageUp")) {
-      offset = Math.max(0, offset - pageSize);
-    } else if (matchesKey(key, "pageDown")) {
-      offset += pageSize;
+    } else if (paged) {
+      offset = Math.max(0, offset + (matchesKey(key, "pageUp") ? -pageSize : pageSize));
     } else if (matchesKey(key, "enter")) {
       if (focus < rows.length - 1) {
         focus++;
@@ -235,19 +236,34 @@ export function optionForm(
     const column = Math.max(1, Math.min(longest, Math.floor(contentWidth / 2)));
     const reason = row ? undefined : firstFault();
     const save = `${row ? " " : "❯"} Save${reason ? " · " + reason : ""}`;
-    const lines = [
-      `Configure ${displayText(plugin)}`,
-      "Plugin options",
-      "",
-      ...rows.flatMap((field, index) => renderRow(field, index === focus, contentWidth, column)),
-      "",
+    const lines = [`Configure ${displayText(plugin)}`, "Plugin options", ""];
+    let selected = lines.length;
+    for (const [index, field] of rows.entries()) {
+      if (index === focus) {
+        selected = lines.length;
+      }
+
+      lines.push(...renderRow(field, index === focus, contentWidth, column));
+    }
+
+    lines.push("");
+    if (!row) {
+      selected = lines.length;
+    }
+
+    lines.push(
       ...wrapTextWithAnsi(save, contentWidth),
       "",
       ...wrapTextWithAnsi(row ? description(row) : "", contentWidth),
       "",
       ...wrapTextWithAnsi(hints(row), contentWidth),
-    ];
+    );
     pageSize = Math.max(1, height);
+    // D-CPL19-02: manual scrolling lasts until the next navigation or edit.
+    if (!paged) {
+      offset = Math.min(selected, Math.max(offset, selected - pageSize + 1));
+    }
+
     offset = Math.min(offset, Math.max(0, lines.length - pageSize));
     return lines.slice(offset, offset + pageSize).map((line, index) => {
       if (index === 0 && offset > 0) {

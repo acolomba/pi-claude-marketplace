@@ -315,7 +315,7 @@ The install writes no environment value into `mcp-adapter.json`. Claude Code wit
 
 A plugin declares its options in `userConfig`. The value of an option is the one that you saved, or else its `default` (D-PO1-03).
 
-In the terminal, run `/claude:plugin configure demo@fixtures` or choose **Configure options** in the browser. Use ↑ and ↓ to move between fields and ← and → to change a switch or a choice. Long titles, values and descriptions wrap. If an arrow appears at the right edge, use Page Up or Page Down to scroll. Scrolling leaves the selection where it was. An asterisk marks a missing required value. Press Enter on the last field or on **Save** to save. Escape discards the edits. Run `/reload` after a save.
+In the terminal, run `/claude:plugin configure demo@fixtures` or choose **Configure options** in the browser. Use ↑ and ↓ to move between fields and ← and → to change a switch or a choice. Long titles, values and descriptions wrap. If an arrow appears at the right edge, use Page Up or Page Down to scroll. Page keys leave the selection where it was. Moving between fields or editing a value brings the selection back into view (D-CPL19-02). An asterisk marks a missing required value. Press Enter on the last field or on **Save** to save. Escape discards the edits. Run `/reload` after a save.
 
 A sensitive field starts with `(sensitive)`. It hides every character and shows `(unchanged)` for a saved secret. A blank secret or number keeps its saved value. Clearing a saved optional text or path sets it to an empty string. For a paste, the form takes only the first line.
 
