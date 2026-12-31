@@ -226,7 +226,7 @@
     13,
     "the browser reports \"✓ Added marketplace tools.\" and \"Also installed: lib@tools.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -256,7 +256,7 @@
     15,
     "the browser reports \"❯ ✓ Marketplace tools was already added. Downloaded it again.\" and \"Add marketplace failed: source missing.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     17
   ],
   [
@@ -266,7 +266,7 @@
     15,
     "the browser reports \"❯ ✓ Added marketplace tools.\" and \"Add marketplace failed: lock held.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -276,7 +276,7 @@
     13,
     "the browser reports \"✓ Marketplace tools is already added in User scope.\" and \"Add marketplace failed: lock held.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     14
   ],
   [
@@ -386,7 +386,7 @@
     7,
     "the browser reports \"claude-plugins.local.json\" and \"invalid manifest\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     10
   ],
   [
@@ -416,7 +416,7 @@
     10,
     "the browser reports \"project scope refused\" and \"schema version 3\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     12
   ],
   [
@@ -426,7 +426,7 @@
     7,
     "the browser reports \"PI_CODING_AGENT_DIR\" and \"both scopes share one store\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     9
   ],
   [
@@ -546,7 +546,7 @@
     10,
     "the browser says \"✓ Marketplace claude-plugins-official is already added.\" above its hints",
     "lost result",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     12
   ],
   [
@@ -556,7 +556,7 @@
     18,
     "the browser says \"✓ Marketplace claude-plugins-official is already added.\" above its hints",
     "lost result",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     25
   ],
   [
@@ -586,7 +586,7 @@
     13,
     "the browser says \"✓ Marketplace claude-plugins-official is already added.\" above its hints",
     "lost result",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     15
   ],
   [
@@ -706,7 +706,7 @@
     17,
     "the browser says \"Updating ghp@gits: 1 of 2 done\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     21
   ],
   [
@@ -806,7 +806,7 @@
     12,
     "the terminal has exposed no source credentials",
     "leaked source",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     18
   ],
   [
@@ -816,7 +816,7 @@
     12,
     "the terminal has exposed no source credentials",
     "leaked token",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     18
   ],
   [
@@ -826,7 +826,7 @@
     9,
     "the terminal has exposed no source credentials",
     "partial query leak",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     18
   ],
   [
@@ -836,7 +836,7 @@
     23,
     "the terminal has exposed no source credentials",
     "wrapped source leak",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     32
   ],
   [
@@ -846,7 +846,7 @@
     23,
     "the terminal has exposed no source credentials",
     "wrapped token leak",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     32
   ],
   [
@@ -856,7 +856,7 @@
     23,
     "the terminal has exposed no source credentials",
     "wrapped query leak",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     32
   ],
   [
@@ -866,7 +866,7 @@
     15,
     "the browser reports \"⊘ The marketplace changed. Check the offer again.\" and \"❯ Install\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     24
   ],
   [
@@ -876,7 +876,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -886,7 +886,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -896,7 +896,7 @@
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -906,7 +906,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -916,7 +916,7 @@
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -926,7 +926,7 @@
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -936,7 +936,7 @@
     10,
     "the plugin browser quotes \"⊘ Install failed\" in these rows:",
     "forged result",
-    "plugin/picker.steps.ts:483",
+    "plugin/picker.steps.ts:493",
     19
   ],
   [
@@ -956,7 +956,7 @@
     16,
     "the catalog controls are absent from the terminal output",
     "forged success",
-    "plugin/picker.steps.ts:513",
+    "plugin/picker.steps.ts:523",
     22
   ],
   [
@@ -976,7 +976,7 @@
     13,
     "the browser shows its wide header and the \"empty\" description",
     "wrong description",
-    "plugin/picker.steps.ts:544",
+    "plugin/picker.steps.ts:554",
     19
   ],
   [
@@ -986,7 +986,7 @@
     13,
     "the browser shows its wide header and the \"empty\" description",
     "wrong description",
-    "plugin/picker.steps.ts:544",
+    "plugin/picker.steps.ts:554",
     19
   ],
   [
@@ -996,7 +996,7 @@
     13,
     "the browser shows its wide header and the \"東京 é 👩‍💻\" description",
     "wrong description",
-    "plugin/picker.steps.ts:544",
+    "plugin/picker.steps.ts:554",
     19
   ],
   [
@@ -1026,7 +1026,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     23
   ],
   [
@@ -1036,7 +1036,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -1046,7 +1046,7 @@
     9,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     18
   ],
   [
@@ -1056,7 +1056,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"❯ Info\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     11
   ],
   [
@@ -1066,7 +1066,7 @@
     8,
     "the browser reports \"✓ Installed app.\" and \"No plugins to install.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -1076,7 +1076,7 @@
     8,
     "the browser reports \"✓ Installed 2 plugins.\" and \"No plugins to install.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     11
   ],
   [
@@ -1106,7 +1106,7 @@
     11,
     "the browser reports \"✓ Enabled app.\" and \"❯ ● app (installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     19
   ],
   [
@@ -1116,7 +1116,7 @@
     14,
     "the browser reports \"✓ Installed app.\" and \"❯ ● app (installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     17
   ],
   [
@@ -1136,7 +1136,7 @@
     6,
     "the terminal has exposed no source credentials",
     "leaked token",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     10
   ],
   [
@@ -1146,7 +1146,7 @@
     6,
     "the terminal has exposed no source credentials",
     "partial query leak",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     10
   ],
   [
@@ -1236,7 +1236,7 @@
     8,
     "pi's json mode reports this browse argument rejection:",
     "wrong message",
-    "plugin/picker.steps.ts:397",
+    "plugin/picker.steps.ts:407",
     11
   ],
   [
@@ -1246,7 +1246,7 @@
     8,
     "pi's json mode reports this browse argument rejection:",
     "wrong message",
-    "plugin/picker.steps.ts:397",
+    "plugin/picker.steps.ts:407",
     11
   ],
   [
@@ -1256,7 +1256,7 @@
     8,
     "pi's print mode reports this browse argument rejection:",
     "printed notice",
-    "plugin/picker.steps.ts:391",
+    "plugin/picker.steps.ts:401",
     11
   ],
   [
@@ -1266,7 +1266,7 @@
     8,
     "pi's print mode reports this browse argument rejection:",
     "printed notice",
-    "plugin/picker.steps.ts:391",
+    "plugin/picker.steps.ts:401",
     11
   ],
   [
@@ -1286,7 +1286,7 @@
     12,
     "the browser says \"Fetching two@gits: 1 of 3 done   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     24
   ],
   [
@@ -1416,7 +1416,7 @@
     17,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     25
   ],
   [
@@ -1526,7 +1526,7 @@
     17,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:411",
+    "plugin/picker.steps.ts:421",
     21
   ],
   [
@@ -2316,7 +2316,7 @@
     14,
     "only \"app@tools\" and its source are added as needed to \"claude-plugins.local.json\" with the installation unchanged",
     "lost adopted marketplace",
-    "plugin/picker.steps.ts:850",
+    "plugin/picker.steps.ts:860",
     16
   ],
   [
@@ -2326,7 +2326,7 @@
     15,
     "only \"app@tools\" and its source are added as needed to \"claude-plugins.json\" with the installation unchanged",
     "unexpected enabled field",
-    "plugin/picker.steps.ts:850",
+    "plugin/picker.steps.ts:860",
     17
   ],
   [
@@ -2476,7 +2476,7 @@
     10,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     15
   ],
   [
@@ -2566,7 +2566,7 @@
     13,
     "the browser says \"Installing three@gits: 1 of 3 done   Cancel ^X\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     25
   ],
   [
@@ -2716,7 +2716,7 @@
     9,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     16
   ],
   [
@@ -2736,7 +2736,7 @@
     14,
     "the browser reports \"requires pi-subagents\" and \"Install pi-subagents\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     21
   ],
   [
@@ -2766,7 +2766,7 @@
     10,
     "the browser reports \"✓ Installed app.\" and \"yarn or pnpm lockfile\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     14
   ],
   [
@@ -2776,7 +2776,7 @@
     11,
     "the browser reports \"✓ Installed app.\" and \"Skipped lib@tools (already installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -2786,7 +2786,7 @@
     9,
     "the browser reports \"Already installed in project scope\" and \"Disable plugin\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     12
   ],
   [
@@ -2796,7 +2796,7 @@
     10,
     "the browser reports \"already disabled\" and \"Enable plugin\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     13
   ],
   [
@@ -2806,7 +2806,7 @@
     9,
     "the browser reports \"/claude:plugin reset\" and \"project\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     12
   ],
   [
@@ -2816,7 +2816,7 @@
     10,
     "the browser reports \"Status: unavailable\" and \"⊘ source missing\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     20
   ],
   [
@@ -2836,7 +2836,7 @@
     8,
     "the browser reports \"Install failed for app\" and \"EISDIR\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     14
   ],
   [
@@ -3036,7 +3036,7 @@
     21,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     21
   ],
   [
@@ -3046,7 +3046,7 @@
     16,
     "the browser saves the stub server for the active mcp implementation",
     "absent server",
-    "plugin/picker.steps.ts:556",
+    "plugin/picker.steps.ts:566",
     17
   ],
   [
@@ -3086,7 +3086,7 @@
     10,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     20
   ],
   [
@@ -3146,7 +3146,7 @@
     21,
     "only the project \"Local\" declaration of \"app@tools\" changes to false",
     "wrong plugin key",
-    "plugin/picker.steps.ts:687",
+    "plugin/picker.steps.ts:697",
     28
   ],
   [
@@ -3166,7 +3166,7 @@
     21,
     "only the project \"Base\" declaration of \"app@tools\" changes to false",
     "wrote other layer",
-    "plugin/picker.steps.ts:690",
+    "plugin/picker.steps.ts:700",
     28
   ],
   [
@@ -3186,7 +3186,7 @@
     23,
     "only the project \"Local\" declaration of \"app@tools\" changes to true",
     "wrong plugin key",
-    "plugin/picker.steps.ts:687",
+    "plugin/picker.steps.ts:697",
     31
   ],
   [
@@ -3266,7 +3266,7 @@
     6,
     "the browser reports \"✓ Enabled autoupdate for team tools.\" and \"❯ Disable autoupdate\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     10
   ],
   [
@@ -3336,7 +3336,7 @@
     15,
     "the browser reports \"❯ ✓ Enabled autoupdate in User scope.  [user]\" and \"Failed in User scope: lock held.\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     19
   ],
   [
@@ -3396,7 +3396,7 @@
     8,
     "the browser reports \"✓ No marketplace declarations to change in both scopes (Local).\" and \"❯ Autoupdate\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     10
   ],
   [
@@ -3406,7 +3406,7 @@
     14,
     "the browser reports \"Base enabled autoupdate for beta.\" and \"Local still keeps it off.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     17
   ],
   [
@@ -3416,7 +3416,7 @@
     10,
     "the browser reports \"Also set Base for 1 more.\" and \"Enable autoupdate (1)\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     17
   ],
   [
@@ -3426,7 +3426,7 @@
     9,
     "the browser reports \"Enabled autoupdate for tools in Base. Could not refresh\" and \"Close it and try again.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     10
   ],
   [
@@ -3436,7 +3436,7 @@
     15,
     "the browser reports \"✓ Nothing left to retry.\" and \"Enable autoupdate failed for tools\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -3446,7 +3446,7 @@
     13,
     "the browser reports \"✓ Nothing left to retry.\" and \"Enable autoupdate failed for tools\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     14
   ],
   [
@@ -3486,7 +3486,7 @@
     15,
     "the browser reports \"Kept because top@spare needs lib@tools.\" and \"❯ Remove marketplace\" with reload",
     "missing retention after notice expires",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     25
   ],
   [
@@ -3756,7 +3756,7 @@
     8,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:411",
+    "plugin/picker.steps.ts:421",
     13
   ],
   [
@@ -3766,7 +3766,7 @@
     11,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:411",
+    "plugin/picker.steps.ts:421",
     13
   ],
   [
@@ -3776,7 +3776,7 @@
     12,
     "the browser reports \"○ lib@tools [project]\" and \"Version: 1.0.0\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     21
   ],
   [
@@ -3786,7 +3786,7 @@
     18,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     18
   ],
   [
@@ -3806,7 +3806,7 @@
     10,
     "the browser reports \"Work continues after close. See Messages.\" and \"Enabling autoupdate for tools…\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     23
   ],
   [
@@ -3816,7 +3816,7 @@
     21,
     "the browser says \"Installing app…\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     23
   ],
   [
@@ -3916,7 +3916,7 @@
     18,
     "the browser says \"Installing lib…\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     25
   ],
   [
@@ -3986,7 +3986,7 @@
     12,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     12
   ],
   [
@@ -3996,7 +3996,7 @@
     14,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     15
   ],
   [
@@ -4196,7 +4196,7 @@
     22,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     22
   ],
   [
@@ -4206,7 +4206,7 @@
     20,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     20
   ],
   [
@@ -4216,7 +4216,7 @@
     13,
     "the browser reports \"{requires config}\" and \"app (installed)\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     14
   ],
   [
@@ -4426,7 +4426,7 @@
     13,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     41
   ],
   [
@@ -4836,7 +4836,7 @@
     17,
     "the browser reports \"Kept because one@spare needs lib@tools.\" and \"Kept because two@spare needs lib@tools.\" with reload",
     "missing second holder",
-    "plugin/picker.steps.ts:701",
+    "plugin/picker.steps.ts:711",
     34
   ],
   [
@@ -4916,7 +4916,7 @@
     13,
     "the browser reports \"⊘ Remove marketplace failed for tools. Uninstalled: app. Failed: lib. See Messages.\" and \"Installed:   lib\" with reload",
     "missing failed plugin",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     30
   ],
   [
@@ -4946,7 +4946,7 @@
     10,
     "the browser reports \"app@tools (not declared in either configuration)\" and \"Will retain:\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     11
   ],
   [
@@ -4966,7 +4966,7 @@
     20,
     "the browser reports \"✓ Removed marketplace tools and uninstalled lib.\" and \"Still needed by one@spare.\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     23
   ],
   [
@@ -5386,7 +5386,7 @@
     24,
     "the browser reports \"Retry checks all declarations in User scope.\" and \"❯ Retry\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     28
   ],
   [
@@ -5476,7 +5476,7 @@
     14,
     "the terminal has exposed no source credentials",
     "leaked source",
-    "plugin/picker.steps.ts:504",
+    "plugin/picker.steps.ts:514",
     22
   ],
   [
@@ -5496,7 +5496,7 @@
     11,
     "the browser reports \"Retry repeats the entire batch.\" and \"/claude:plugin fetch @gits --scope project\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     16
   ],
   [
@@ -5756,7 +5756,7 @@
     26,
     "the browser says \"Updating one@gits: 0 of 2 done\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     36
   ],
   [
@@ -6086,7 +6086,7 @@
     14,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:411",
+    "plugin/picker.steps.ts:421",
     19
   ],
   [
@@ -6096,7 +6096,7 @@
     14,
     "the plugin picker is closed without a duplicate notice",
     "lingering overlay",
-    "plugin/picker.steps.ts:411",
+    "plugin/picker.steps.ts:421",
     19
   ],
   [
@@ -6306,7 +6306,7 @@
     35,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     39
   ],
   [
@@ -6316,7 +6316,7 @@
     32,
     "only the project installation of \"app@tools\" and its base declaration and skill are removed",
     "lost sibling",
-    "plugin/picker.steps.ts:647",
+    "plugin/picker.steps.ts:657",
     38
   ],
   [
@@ -6326,7 +6326,7 @@
     21,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     22
   ],
   [
@@ -6356,7 +6356,7 @@
     27,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     28
   ],
   [
@@ -6366,7 +6366,7 @@
     23,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     24
   ],
   [
@@ -6376,7 +6376,7 @@
     23,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     24
   ],
   [
@@ -6386,7 +6386,7 @@
     27,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     28
   ],
   [
@@ -6396,7 +6396,7 @@
     40,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     41
   ],
   [
@@ -6406,7 +6406,7 @@
     38,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     39
   ],
   [
@@ -6426,7 +6426,7 @@
     16,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     23
   ],
   [
@@ -6526,7 +6526,7 @@
     14,
     "the browser reports \"✓ ⚠ Content left out: app. Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.\" and \"❯ Update marketplace\" with reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     17
   ],
   [
@@ -6566,7 +6566,7 @@
     17,
     "the browser reports \"lib@tools [user]: stays installed.\" and \"❯ Retry\" without reload",
     "lost retry",
-    "plugin/picker.steps.ts:701",
+    "plugin/picker.steps.ts:711",
     20
   ],
   [
@@ -6576,7 +6576,7 @@
     8,
     "the browser reports \"✓ Marketplace tools is already up to date.\" and \"❯ Update marketplace\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     11
   ],
   [
@@ -6606,7 +6606,7 @@
     14,
     "the browser reports \"⊘ Updated 1 marketplace: tools. Failed: ghm. See Messages.\" and \"❯ Update marketplaces\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     21
   ],
   [
@@ -6616,7 +6616,7 @@
     11,
     "the browser reports \"Marketplace remote unreachable, keeping existing clone\" and \"❯ Retry\" without reload",
     "lost retry",
-    "plugin/picker.steps.ts:701",
+    "plugin/picker.steps.ts:711",
     16
   ],
   [
@@ -6646,7 +6646,7 @@
     15,
     "the browser reports \"✓ Nothing left to retry.\" and \"Update marketplace failed for tools\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     15
   ],
   [
@@ -6656,7 +6656,7 @@
     9,
     "the browser reports \"/claude:plugin reset --scope project --keep-data\" and \"tools [project]: not started.\" without reload",
     "stale acceptance",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     9
   ],
   [
@@ -6816,7 +6816,7 @@
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     20
   ],
   [
@@ -6826,7 +6826,7 @@
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     20
   ],
   [
@@ -6846,7 +6846,7 @@
     15,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     18
   ],
   [
@@ -6856,7 +6856,7 @@
     19,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     22
   ],
   [
@@ -6906,7 +6906,7 @@
     12,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     12
   ],
   [
@@ -7036,7 +7036,7 @@
     9,
     "both scopes' declarations and staged files are unchanged",
     "write on cancel",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     16
   ],
   [
@@ -7066,7 +7066,7 @@
     8,
     "the browser reports \"Install failed for app\" and \"EISDIR\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
+    "plugin/picker.steps.ts:710",
     14
   ],
   [
@@ -7076,7 +7076,7 @@
     16,
     "the browser saves the stub server for the active mcp implementation",
     "absent server",
-    "plugin/picker.steps.ts:556",
+    "plugin/picker.steps.ts:566",
     17
   ],
   [
@@ -7236,7 +7236,7 @@
     17,
     "both scopes' declarations and staged files are unchanged",
     "newer version",
-    "plugin/picker.steps.ts:621",
+    "plugin/picker.steps.ts:631",
     20
   ]
 ]
