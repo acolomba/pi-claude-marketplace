@@ -1,15 +1,19 @@
 ---
 phase: 16
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 ---
 
-# Validation strategy
+# Validation
 
-| Plan | Signal | Gate |
-| --- | --- | --- |
-| 01 | Effective style, saved choice and forced override on disable | Handler and persistence pairs, Pi scenarios |
-| 02 | Prompt, model and denied dispatch | Agent pairs and real sessions |
-| 03 | Description lengths, all names, override exception | Budget pairs and skill scenarios |
+Each plan has one task in wave 1. All three use the paired unit runner and the real Pi harness. No missing test infrastructure or manual-only check remains.
 
-Run the final combined tree through the commit hook, parity render check and serialized full check. Verify each scenario against its ledger row.
+| Task | Requirement | Automated evidence | Result |
+| --- | --- | --- | --- |
+| 16-01-01 | PKND-01 | Style discovery, preference and prompt pairs. features/plugin/output-styles.feature checks list, choose, keep and clear | Pass |
+| 16-01-01 | PKND-02 | Forced install notice, replacement and disable in the same feature | Pass |
+| 16-02-01 | PAGT-07 | Main agent pairs and features/agent/main-session.feature cover startup, instructions, model and child dispatch. features/mcp-server/agent-grants.feature runs in both profiles | Pass |
+| 16-03-01 | PSKL-07 | Listing pairs and features/skill/listing-budget.feature cover the cap, overrides, context, invocation order and retained paths | Pass |
+
+The implementation and follow-up commits passed their hooks. The full check ran on the combined inputs. See [acceptance evidence](16-UAT.md) for command, revision and results. The first queued behavioral runs executed after implementation. Unit regressions for permission handling and typed model changes also ran against the failing code.
