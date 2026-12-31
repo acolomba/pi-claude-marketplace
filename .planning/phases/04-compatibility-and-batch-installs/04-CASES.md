@@ -28,19 +28,19 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 
 ## Rules of the comparison
 
-`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. `scripts/tui-compare.mjs`, `scripts/tui-scenarios.mjs` and `scripts/tui-reference.mjs` ask this list by the name of the entry. No rule reads a phase number. Outside the milestone `plugin-browser-tui` of STATE.md the list counts as empty.
+In Phase 4, `scripts/tui-unshipped.mjs` listed controls that only the pin had. The comparison, scenario and reference tools looked up entries by name. Phase 8 removed the list when the last exceptions ended. See [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md).
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
 | `plugin updates` | `Update now`, `Reinstall`, `Update plugins`, `Reinstall plugins`, `Prune unused dependencies`, and the spare row that `Reinstall` takes from a page. `Actions ^A` on Installed where no plugin comes from git | Phase 5. The entry ended on 2026-12-27 (05-07) |
 | `removal options` | `[ ] Keep data`, `[ ] Prune unused dependencies`, and the keys that clear Prune on the pin | Phase 5. The entry ended on 2026-12-26 (05-02) |
 | `marketplace actions` | The rows and controls that change marketplaces, Bootstrap, and the guidance of an empty Browse | Phase 6. The last entry ended on 2026-12-28 (06-06) |
-| `pending` | The tab Pending in the full and in the compact strip | Phase 7 |
-| `autoapply` | The row in Settings and its second row | Phase 7 |
-| `import`, `reset` | Each row in Settings and its description | Phase 8 |
-| `help` | The row in Settings, its description, and `? help` in the footer | Phase 8 |
+| `pending` | The tab Pending in the full and in the compact strip | Closed in Phase 7 |
+| `autoapply` | The row in Settings and its second row | Closed in Phase 7 |
+| `import`, `reset` | Each row in Settings and its description | Closed in Phase 8 |
+| `help` | The row in Settings, its description, and `? help` in the footer | Closed in Phase 8 |
 
-A plan ships a control by deleting its entry and every rule that names it. The self-test "every control that Pi lacks has a rule, and every rule has its control" fails while one of the two is left. "each row of a control that Pi lacks goes with its entry, and stays without it" draws every row of the list. No plan adds an entry or widens a rule. The entry `selected plugins` ended with 04-05.
+When a control shipped, its entry and the rules that named it went away together. The self-tests checked that each entry had a rule and each rule had an entry. They also drew every row with and without its entry. The entry `selected plugins` ended with 04-05.
 
 These rules have no end, because each is a decided difference. They come from [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md):
 

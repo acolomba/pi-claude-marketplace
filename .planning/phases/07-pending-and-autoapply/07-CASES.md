@@ -34,7 +34,7 @@ Spike 029 has no command parser, completion provider, Pi result transports, lock
 ## Comparison limits
 
 - Setup failure invalidates the run. Correct the fixture before comparing, as for the trust dialog in the first PN19 attempt. The final User example needs no trust response.
-- Staging omits only Import, Reset and Help in Settings and the Help hint until Phase 8. Pending and Autoapply must remain visible. On the raw pin, Disable lacks a layer. Only the paired terminal derives it from the declaration under D-PBT-11. Pi alone names the typed Inherit command in AA6.
+- Phase 7 compared Pending and Autoapply in full. It omitted the Import, Reset and Help rows in Settings and the `? help` hint. Phase 8 retired these last exceptions. See [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md). On the raw pin, Disable lacks a layer. Only the paired terminal derives it from the declaration under D-PBT-11. Pi alone names the typed Inherit command in AA6.
 - Presentation differences require both frames and the first input. PN9-scroll first differed on the third Right at 60x20, index 4 after the resize. Row 20 omitted PgUp/Dn. Keep `/var/tmp/pbt/pi-tui-compare-TE7zkl/PN9-scroll-120x40-dark-color/4-{expected,actual}.json` and `run.json`. The resize-recovery variant first differed at index 9.
 - Functional defects include writes to the opposite scope, accepting stale destructive work, hiding diagnostics and losing a reload request. The [first production failures](07-11-SUMMARY.md#tdd-gate-compliance) include PN9 step 10, PN14 step 14 and PN17 steps 17 and 18. An injected failure proves detection only after the corresponding clean run passes.
 

@@ -31,16 +31,16 @@ The scenario "An empty search field passes the tab keys to the tabs" in search.f
 
 ## Rules of the comparison
 
-`scripts/tui-compare.mjs` reads `current_phase` from STATE.md. A rule ends when that number reaches its due phase. These rules are new or changed in this phase.
+`scripts/tui-compare.mjs` read `current_phase` from STATE.md. A rule ended when that number reached its due phase. This table records the Phase 3 rules.
 
 | Rule | What it does to the frame of the pin | Due | Ends with |
 | --- | --- | --- | --- |
 | `hiddenTabs`: Pending | Takes the tab out of the full strip. In the compact strip it corrects the place and the total. | 7 | Phase 7 |
-| `stageSettings` | Omits `Autoapply` (7), `Import`, `Reset` and `Help` (8) on Settings, each with its second row. | 7 and 8 | Phases 7 and 8 |
+| `stageSettings` | Omitted the Settings rows and descriptions for Autoapply, Import, Reset and Help. | 7 and 8 | Phase 7 restored Autoapply. Phase 8 restored the other rows. |
 | `omitOffer` | Omits `Install` on the page of a remote or partial plugin, with the note about Partial. It no longer omits `Fetch`. | 4 | Phase 4 |
 | `hiddenRows`: `Prune unused dependencies` | Omits this row of `Plugin actions`. | 5 | Phase 5. Gone on 2026-12-27 (05-07) |
 | `Actions ^A` on Installed | Omits the control, but only where the fixture of the case has no git plugin. Pi offers it when a plugin can be fetched, and the pin when a plugin is installed. The same control on Marketplaces stays hidden until Phase 6. | 5 | Phase 5. Gone on 2026-12-27 (05-06) |
-| `stepToShown` | The marker of the pin can stand on a row that Pi does not have yet. Then the pin gets Down until it stands on a shared row. One rule for every page and for Settings. It replaces the special End key for Info and the one for a page that starts on `Install`. | 4 to 8 | the last hidden row |
+| `stepToShown` | Sent Down on the pin to skip hidden rows, including those on Settings. It replaced the special End key for Info and the one for a page that started on `Install`. | 4 to 8 | Ended with the last hidden row in Phase 8 |
 | `leaveFailure` | After a failure it gives the pin Escape until its form or question is gone, then puts the rows of the failure back. See "A failure on both sides". | none | Permanent. See "Reviewed differences" |
 | `nameFetch` | On Messages, reads `/claude:plugin info --fetch` as `/claude:plugin fetch`, and joins the scope to the same row when it fits then. | none | Permanent. See "Reviewed differences" |
 
@@ -50,7 +50,7 @@ Gone since Phase 2: the rule that rewrote the strip as one text, the rule that r
 
 D-PBT-06, the marker of a question without inverse styling, now reads the words of both buttons and covers Clear messages too. The spare row for the later `Reinstall`, due in Phase 5, applies to R13-overflow and R14-long as well, because they now end on the same page as R11 and R14-short. It also applies to Z5-journey, whose page has `Fetch` as its fourth action where the other pages have `Install in User scope`. This rule ended with 05-05: Pi has `Reinstall`, so no page needs a spare row.
 
-The pin has more tabs and more rows in Settings, so it needs more keys to reach the same page. On a hidden tab it gets the same key again. On Settings it gets Down until the marker is on `Reload now`. Each of these steps is saved beside the numbered one, as `N-shown-1` and so on, with its frame, its input and its check for a new frame. Only a key can do this. A pointer event that lands on a hidden tab stops the comparison.
+In Phase 3 the pin needed extra keys to skip hidden tabs and reach `Reload now` on Settings. The comparison saved each extra step as `N-shown-1` and so on, with its frame, input and check for a new frame. A pointer event on a hidden tab stopped the comparison. Both sides now receive the same navigation keys.
 
 ## Reload now and Settings
 
@@ -60,13 +60,13 @@ Project `tools` offers `app`.
 | --- | --- | --- |
 | Z1-key | Reload now activates the plugin that the browser installed | The running Pi has no skill `app-skill`. `Enter Enter Enter` installs `app`: `✓ Installed app.` and `Changes applied. Reload now ^R`. Pi only: Ctrl+R closes the browser, Pi prints its reload line, and the same Pi has the skill. |
 | Z2-click | A click on the reload notice reloads Pi | `app` is installed in Project, and the running Pi has its skill. `Right Space` disables it. The notice stands three spaces after the range. Pi only: a click on it reloads Pi, and the skill is gone. |
-| Z3-settings | Settings offers Reload now when nothing has changed | After Pi started, another Pi installs `app`. `Left` wraps to Settings: `❯ Reload now`, its description, no field, no range, no notice. Ctrl+R and typed text change nothing. `Right` goes to Browse, `Shift+Tab` back. Pi only: Enter reloads Pi, and the skill of the other Pi's plugin is there. |
+| Z3-settings | Settings offers Reload now when nothing has changed | After Pi started, another Pi installs `app`. In Phase 3, `Left` wrapped to Settings with `❯ Reload now`, its description, no field, no range, no notice. Ctrl+R and typed text change nothing. `Right` goes to Browse, `Shift+Tab` back. Since Phase 8, `Left` selects Autoapply and three Down presses reach `Reload now`. Only Pi reloads on Enter, and the skill of the other Pi's plugin is there. |
 | Z4-busy | A refused reload keeps the notice and says what to do | Pi only. A scripted prompt runs a tool that waits for a file. The browser installs `app`. Ctrl+R closes it and Pi says `The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.` Opened again, the browser still has the notice. The tool ends, Ctrl+R reloads, and the notice is gone. |
 | Z5-journey | A remote plugin works after Fetch, Install and Reload now | Project `gits` offers the remote plugin `ghp`, and the running Pi has no skill of it. `Enter Enter`: `✓ Fetched ghp.` without a reload notice, after the three requests of one fetch. `Up Enter Enter`: `✓ Installed ghp.` with the notice. The install asks the git host once whether the repository changed (D-SG-10) and downloads nothing. Back on Browse, `Left Left` shows Messages with `✓ Installed ghp.` above `✓ Fetched ghp.` Pi only: Ctrl+R reloads, the same Pi process has the skill, and a new browser has no message and no notice. |
 
 On the pin, Reload now only closes the browser. So the routes of the comparison stop before it. The route of Z4-busy disables an installed plugin on its page and compares the notice there.
 
-Z3-settings crosses both ends of the tab strip and the hidden tab: `Left` from Browse, then `Right` through Browse, Installed and Marketplaces to Messages.
+The Phase 3 route of Z3-settings crossed both ends of the tab strip and skipped Pending between Marketplaces and Messages. Phase 7 made Pending visible.
 
 ### Fault runs
 
@@ -367,7 +367,7 @@ Y5 and Y7 have no part on the pin in the stand-in replay, because the pin fetche
 | R7 | After a retry the list starts at its top | Cases Y1-fetch and Y6-market: the new result is first and has the marker. |
 | S | `Reload now` | Case Z3-settings. Unit in `browser/plugin-browser.test.ts`: the tests titled `TUI-S5` and `PBO-06` about Settings, and the rows of the `TUI-S83` table for the item and its note. |
 | S | Autoapply | Phase 7 |
-| S | Import, Reset, Help | Phase 8 |
+| S | Import, Reset, Help | Closed in Phase 8. See [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) |
 
 ## Reviewed differences
 
@@ -381,7 +381,7 @@ Y5 and Y7 have no part on the pin in the stand-in replay, because the pin fetche
 | The pin repeats an install at once when its offer changed. Pi opens the form | T-03-26: a user must see what they install. No compared frame has a changed offer. |
 | A marketplace in both scopes: the pin opens a form with Scope. Pi fetches in the scope of the page and names it in the result | The page already names its scope. No compared frame has such a marketplace. Unit in `browser/plugin-browser.test.ts`, "a fetch names the scope when the other scope has the marketplace too". |
 | Only Pi has the row with the progress and `Cancel ^X`, `Canceling…`, and the result `Fetched 1 of 2 plugins.` | The pin finishes a fetch at once and has no result for a fetch that ended in part. |
-| Z3-settings: the pin needs three more Down keys to reach `Reload now` | The rows above it come in Phases 7 and 8. |
+| Z3-settings needed three more Down keys on the pin to reach `Reload now` | This difference ended when Phases 7 and 8 supplied the rows above it. |
 | At an odd number of rows the pin leaves out the spare row of a list only when every message takes two rows. Pi looks only at the messages in view | PBC-07: Pi must not format every message to draw a page. No case has such a list, so no frame differs. |
 | The pin keeps the timer of a result from the end of the operation. Pi starts it with the first frame that shows the result | A terminal below 60 by 20 hides the result, and the user must be able to read it. No compared frame depends on it. |
 | The pin starts each browser without messages and has one fixed catalog | G5-gone and G8-reopen run in Pi from the step that needs more. |
@@ -488,9 +488,9 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | `Actions ^A` on Installed where no plugin comes from git, Update now, Reinstall and its spare row, Update plugins, Reinstall plugins, Keep data, Prune and its removal keys, `Prune unused dependencies` | Phase 5. All gone on 2026-12-27, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md) |
 | `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
 | The tab Pending in the full and in the compact strip, and `Autoapply` on Settings | Phase 7 |
-| `? help`, and `Import`, `Reset` and `Help` on Settings | Phase 8 |
+| `? help`, and `Import`, `Reset` and `Help` on Settings | Closed in Phase 8. See [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) |
 
-`stepToShown` moves the marker of the pin over a row of this table. It has no phase of its own and ends with the last hidden row.
+`stepToShown` skipped rows in this table until the final exception ended in Phase 8.
 
 These rules have no end, because each is a decided difference:
 
