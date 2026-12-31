@@ -2895,6 +2895,7 @@ for (const mode of [
   "empty",
   "data",
   "kept",
+  "notice",
   "drift",
   "partial",
   "failed",
@@ -2928,13 +2929,19 @@ for (const mode of [
       }
 
       const partial = mode === "partial";
-      const effects = new Set<"base" | "data" | "generated">();
+      const effects = new Set<"base" | "data" | "generated" | "workflow" | "agent" | "server">();
       if (partial || mode === "data") {
         effects.add("data");
       }
 
       if (partial) {
         effects.add("base");
+        effects.add("workflow");
+        effects.add("agent");
+      }
+
+      if (mode === "notice") {
+        effects.add("server");
       }
 
       if (keepData) {
@@ -2956,7 +2963,10 @@ for (const mode of [
           },
         ],
         outcomes: [],
-        notices: [],
+        notices:
+          keepData || mode === "notice"
+            ? [{ kind: "comments-dropped", scope: "project", file: "mcp.json" }]
+            : [],
       });
       if (mode === "failed") {
         notify(ctx, run, {
@@ -3021,9 +3031,11 @@ for (const mode of [
     const expected = {
       empty: /Reset: nothing to change\./u,
       data: /Reset Project scope\. Data removed\./u,
-      kept: /sweep complete\. Data kept\.\nMCP \[project\]: comments dropped/u,
+      kept: /sweep complete\. Data kept\.\nRemoved generated files \[project\]\.\nMCP \[project\]: comments dropped/u,
+      notice:
+        /Reset finished with warnings\. See Messages\.[\s\S]*Removed MCP servers \[project\]\.\nMCP \[project\]: comments dropped/u,
       partial:
-        /sweep incomplete\. Some data removed\. Restored claude-plugins\.json\. Rebuild incomplete\.\nUpdated lint@tools/u,
+        /sweep incomplete\. Some data removed\. Restored claude-plugins\.json\. Rebuild incomplete\.\nRemoved workflows, agents \[project\]\.\nUpdated lint@tools/u,
       failed: /sweep complete\. Rebuild incomplete\.\n.*\nFailed lint@tools/u,
       drift:
         /sweep complete\. Rebuild incomplete\.\nReset targets changed\. Review pending changes/u,
@@ -3032,6 +3044,10 @@ for (const mode of [
       refused: /PI_CODING_AGENT_DIR/u,
     };
     assert.match(lines, expected[mode]);
+    if (keepData) {
+      assert.equal(lines.split("comments dropped").length, 2);
+    }
+
     assert.equal(message.mayRetry, mode === "partial");
     if (mode === "failed") {
       assert.match(lines, /\/claude:plugin apply --scope project/u);
@@ -3104,7 +3120,7 @@ test("a late failure leaves one finished Reset and one incomplete rebuild", asyn
   assert.equal(session.reloadDue, true);
   assert.match(
     message.lines.join("\n"),
-    /Project: sweep complete\. Rebuild incomplete\.\n.*apply --scope project.*\nUser: sweep complete\.\nUpdated lint@tools/u,
+    /Project: sweep complete\. Rebuild incomplete\.\nRemoved generated files \[project\]\.\n.*apply --scope project.*\nUser: sweep complete\.\nRemoved generated files \[user\]\.\nUpdated lint@tools/u,
   );
   assert.doesNotMatch(JSON.stringify(message), /PRIVATE8/u);
 });

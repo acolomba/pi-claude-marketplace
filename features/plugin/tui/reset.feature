@@ -129,6 +129,7 @@ Feature: Plugin TUI reset
       ‹ Message
       Reset <choice> scope. Reload to activate.
       <choice>: sweep complete. <outcome>
+      Removed generated files [<scope>].
       Added marketplace tools [<scope>]
       Installed <result> [<scope>]
       Scope: [<scope>]
@@ -546,11 +547,15 @@ Feature: Plugin TUI reset
       }
 
       """
+    When the user adds a comment to mcp.json in the project scope
     When the user presses "Enter" in the plugin browser
     Then the browser reports "‹ Reset Project?" and "MCP servers: 1." without reload
     Then the removal question highlights "Cancel"
     When the user presses "Right Enter" in the plugin browser
     Then the project scope has no browser installation record
+    Then the browser reports "Reset finished with warnings." and "❯ Reset" without reload
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Removed MCP servers [project]." and "MCP [project]: comments dropped" without reload
     Then the mcp configuration file "mcp.json" of the project scope holds this text:
       """
       {

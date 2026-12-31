@@ -33,6 +33,7 @@ import {
   notifyUsageError,
   type TuiPresentation,
 } from "../../../shared/notification-dispatch.ts";
+import { mcpConfigNoticeSurfaces, type ResolvedRow } from "../../../shared/notification-resolve.ts";
 import { composeRetainedWorkflowsAdvisories } from "../../../shared/notification-summary.ts";
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
@@ -114,7 +115,6 @@ import type {
 } from "../../../orchestrators/reset/reset.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
-import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
@@ -321,6 +321,16 @@ function resetProgressLines(
   }
 
   const lines = [parts.join(" ")];
+  const removed = [
+    ...(effects.has("server") ? ["MCP servers"] : []),
+    ...(effects.has("workflow") ? ["workflows"] : []),
+    ...(effects.has("agent") ? ["agents"] : []),
+    ...(effects.has("generated") ? ["generated files"] : []),
+  ];
+  if (removed.length) {
+    lines.push("Removed " + removed.join(", ") + " [" + scope + "].");
+  }
+
   if (reviewNeeded) {
     lines.push("Reset targets changed. Review pending changes before applying them.");
   } else if (swept && unfinished) {
@@ -334,8 +344,9 @@ function resetProgressLines(
   return lines;
 }
 
-function resetRebuild(items: readonly TuiPresentation[]) {
+function resetRebuild(items: readonly TuiPresentation[], outcome: ResetOutcome) {
   const failed = new Set<Scope>();
+  const notices = mcpConfigNoticeSurfaces(outcome.notices).flatMap((surface) => surface.notices);
   const lines: string[] = [];
   for (const item of items) {
     const { presentation } = item;
@@ -346,11 +357,7 @@ function resetRebuild(items: readonly TuiPresentation[]) {
         }
       }
     } else if (presentation.kind === "mcp-config-notices") {
-      lines.push(
-        ...presentation.notices.map(
-          (notice) => "MCP [" + notice.scope + "]: " + notice.kind.replaceAll("-", " "),
-        ),
-      );
+      notices.push(...presentation.notices);
       continue;
     } else if (presentation.kind !== "reconcile-pending-empty") {
       continue;
@@ -359,7 +366,10 @@ function resetRebuild(items: readonly TuiPresentation[]) {
     lines.push(...reconcileLines(item).map(shownText));
   }
 
-  return { failed, lines };
+  const warnings = new Set(
+    notices.map(({ scope, kind }) => "MCP [" + scope + "]: " + kind.replaceAll("-", " ")),
+  );
+  return { failed, lines: [...warnings, ...lines], warning: warnings.size > 0 };
 }
 
 function resetReport(
@@ -381,7 +391,7 @@ function resetReport(
     };
   }
 
-  const rebuild = resetRebuild(items);
+  const rebuild = resetRebuild(items, outcome);
   const remaining = outcome.scopes
     .filter(
       (progress) =>
@@ -413,7 +423,7 @@ function resetReport(
   return {
     ...(!changed && { success: idle }),
     failure: isError ? "Reset failed." : "Reset finished with warnings.",
-    warning: items.some((item) => item.severity === "warning"),
+    warning: rebuild.warning || items.some((item) => item.severity === "warning"),
     lines,
     isError,
     remaining,
