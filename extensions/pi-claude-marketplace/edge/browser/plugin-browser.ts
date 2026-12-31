@@ -3256,6 +3256,12 @@ export class PluginBrowser {
         return [];
       case "reset-review": {
         const buttons = this.confirmation("Reset", () => {
+          if (this.isBlind()) {
+            this.position.cursor = 0;
+            this.dropFrame();
+            return;
+          }
+
           this.back();
           if (this.options.session.messages !== page.before || this.options.session.view !== this) {
             this.say("Reset changed. Select a scope again.", true);

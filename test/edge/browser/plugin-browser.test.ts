@@ -1184,6 +1184,32 @@ test("retry of two old scopes keeps the recovery intent through another failure 
   assert.equal(view.session.messages[1]?.mayRetry, false);
 });
 
+test("Enter before a resized Reset question is redrawn cannot confirm it", async () => {
+  // arrange
+  let confirmations = 0;
+  const view = setup([], {
+    reviewReset: () =>
+      Promise.resolve({ keepData: false, targets: [{ scope: "project", summary: resetSummary }] }),
+    confirmReset: () => {
+      confirmations += 1;
+      return Promise.resolve({ isError: false, lines: [], reload: false });
+    },
+  });
+  const selected = await view.press(left, down, down, enter, enter, right);
+  const frames = view.frames();
+
+  // act
+  view.terminal.rows = 24;
+  view.browser.handleInput(enter);
+  await setImmediate();
+
+  // assert
+  assert.match(selected, /Cancel +❯ Reset/u);
+  assert.equal(confirmations, 0);
+  assert.equal(view.frames(), frames + 1);
+  assert.match(view.screen(), /❯ Cancel +Reset/u);
+});
+
 test("Reset drops a question invalidated by intervening work", async () => {
   // arrange
   const view = setup([], {
