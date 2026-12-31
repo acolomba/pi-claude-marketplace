@@ -5132,7 +5132,7 @@
   [
     "RS7-state",
     "adapter",
-    "2450cf109bea2ff5173ce865d7abbc42599bd668172440bad887e68df13d4a57",
+    "f7c66b859e05017a61c1929384fc52db30542a38aece04618b8157d743e95348",
     18,
     "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
     "lost sweep",
@@ -5142,7 +5142,7 @@
   [
     "RS7-local",
     "adapter",
-    "018b76cad5caf1edd90125efbd943fe735d95988f74728ce5e95ea8e14d327ad",
+    "5d6ef8500031b795e514f4f93d9757d414082a7a020b4e0871617f1f2554374d",
     18,
     "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
     "lost sweep",
@@ -5152,7 +5152,7 @@
   [
     "RS7-adapter",
     "adapter",
-    "ec0d6668a4f039bced177b7ebc475c6bc0afa0a3d9f48982d4dca92a219eba54",
+    "692a83113ea4c54f7a861bea18c051226e18e9abe7b98630d2ed908a192f97e5",
     18,
     "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
     "lost sweep",
@@ -5162,7 +5162,7 @@
   [
     "RS7-builtin",
     "adapter",
-    "3371be3ae12cea3892681102da2d2b35d67492c88c975b615a89cf5bd2332f8e",
+    "d78482acae95e66b800df4b3d381ad414768acf9d51942f80b9bebfefd9df9a7",
     18,
     "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
     "lost sweep",
@@ -5232,7 +5232,7 @@
   [
     "RS9-project-kept",
     "adapter",
-    "3b38e2f95ccd4eab6e6d62b2c9f6f6e404f9011e379bb7a4e8fc54ceacb642f6",
+    "673cd388132721ef03805033f92acb4eb324d7cdd39793ba8068506d12f312c0",
     26,
     "the browser reports \"Reset Project scope.\" and \"/claude:plugin reset --scope project --keep-data\" without reload",
     "wrong retry",
@@ -5242,7 +5242,7 @@
   [
     "RS9-user-kept",
     "adapter",
-    "880c98cf96a14cf849eea0f4ba522098a4f2836136237d2acc0a485816517f97",
+    "637dbaa6b52c01d75ecbf0f5f89a0099d3ad7af8d8410f8892747198e98cd42c",
     26,
     "the browser reports \"Reset User scope.\" and \"/claude:plugin reset --scope user --keep-data\" without reload",
     "wrong retry",
@@ -5252,7 +5252,7 @@
   [
     "RS9-project-removed",
     "adapter",
-    "a5461c7c199345fcd0b2a84280bad052ec3d0aecbe7806cd260a181dd6e8434d",
+    "9f00deb00f3f91bbbf62a18d58299e41a413e3b0d35912299190cd16c2000705",
     26,
     "the browser reports \"Reset Project scope.\" and \"/claude:plugin reset --scope project\" without reload",
     "wrong retry",
@@ -5262,7 +5262,7 @@
   [
     "RS9-user-removed",
     "adapter",
-    "bd58096b004b58915f34ee62472dda5bd628b5c951cdd7030e2a834bf0ea6cbc",
+    "75962999027a5f2fe5c8f567451252ce6a389641da8bc990d777e41c08a8ff49",
     26,
     "the browser reports \"Reset User scope.\" and \"/claude:plugin reset --scope user\" without reload",
     "wrong retry",
@@ -5362,7 +5362,7 @@
   [
     "RS17-apply",
     "adapter",
-    "d0bf5dc7cd121f41dee9f4ea9521cefc5885d39a3262ea1ed03310597c7f426a",
+    "ef5654620df21e786367a7a0fccf8e414f36c3277dcd3ed28dbb50bd174ccdd0",
     15,
     "the browser reports \"/claude:plugin apply --scope project\" and \"Failed app@tools (permission denied)\" without reload",
     "stale retry command",
@@ -5372,7 +5372,7 @@
   [
     "RS18-replaced",
     "adapter",
-    "de0a7176ceefdaa8cdb0327e0174cd16a294edf326a657b1118390508798e08f",
+    "4900daf11a89aa53df4448abc248cb26c655bbead31589515b8235361b64264e",
     24,
     "the files of the project scope are unchanged",
     "write on cancel",
@@ -7162,7 +7162,7 @@
   [
     "RS7-adapter",
     "builtin",
-    "ec0d6668a4f039bced177b7ebc475c6bc0afa0a3d9f48982d4dca92a219eba54",
+    "692a83113ea4c54f7a861bea18c051226e18e9abe7b98630d2ed908a192f97e5",
     18,
     "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
     "lost sweep",
@@ -7172,7 +7172,7 @@
   [
     "RS7-builtin",
     "builtin",
-    "3371be3ae12cea3892681102da2d2b35d67492c88c975b615a89cf5bd2332f8e",
+    "d78482acae95e66b800df4b3d381ad414768acf9d51942f80b9bebfefd9df9a7",
     18,
     "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
     "lost sweep",

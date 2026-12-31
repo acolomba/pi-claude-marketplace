@@ -313,7 +313,7 @@ Feature: Plugin TUI reset
     Then the browser reports "Project excluded." and "Check <file>." without reload
     Then the removal question highlights "Cancel"
     When the user presses "Right Enter" in the plugin browser
-    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    Then the browser reports "Reset partially completed." and "❯ Reset" without reload
     When the user presses "Left Enter" in the plugin browser
     Then the browser reports "Project: sweep incomplete." and "User: sweep complete. Data removed." without reload
     Then the files of the project scope are unchanged
@@ -388,7 +388,7 @@ Feature: Plugin TUI reset
     Then the removal question highlights "Cancel"
     When another process holds the state lock of the <scope> scope
     When the user presses "Right Enter" in the plugin browser
-    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    Then the browser reports "Reset partially completed." and "❯ Reset" without reload
     When the other process releases the state lock of the <scope> scope
     When the files of the <other> scope are remembered
     When the user presses "Left Enter" in the plugin browser
@@ -603,7 +603,7 @@ Feature: Plugin TUI reset
     Then the removal question highlights "Cancel"
     When the published plugin "app" of the marketplace "tools" has an unreadable skill file
     When the user presses "Right Enter" in the plugin browser
-    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    Then the browser reports "Reset partially completed." and "❯ Reset" without reload
     When the user presses "Left Enter" in the plugin browser
     Then the browser reports "Project: sweep complete. Data removed. Rebuild incomplete." and "❯ Dismiss message" without reload
     Then the browser reports "/claude:plugin apply --scope project" and "Failed app@tools (permission denied)" without reload
@@ -623,7 +623,7 @@ Feature: Plugin TUI reset
     Then the removal question highlights "Cancel"
     When another process holds the state lock of the project scope
     When the user presses "Right Enter" in the plugin browser
-    Then the browser reports "Reset failed." and "❯ Reset" without reload
+    Then the browser reports "Reset partially completed." and "❯ Reset" without reload
     When the other process releases the state lock of the project scope
     When the files of the user scope are remembered
     When the user presses "Left Enter Enter" in the plugin browser

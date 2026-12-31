@@ -397,6 +397,28 @@ function resetRebuild(items: readonly TuiPresentation[], outcome: ResetOutcome) 
   return { failed, lines: [...warnings, ...lines], warning: warnings.size > 0 };
 }
 
+// Refusals and failed rebuilds also produce outcomes, even if nothing changed.
+const resetChanges = new Set<ResetOutcome["outcomes"][number]["kind"]>([
+  "mp-added",
+  "mp-removed",
+  "mp-remove-partial",
+  "plugin-installed",
+  "plugin-backfilled",
+  "plugin-uninstalled",
+  "plugin-enabled",
+  "plugin-disabled",
+  "plugin-dependency-disabled",
+  "config-written",
+]);
+
+function resetFailure(isError: boolean, changed: boolean): string {
+  if (!isError) {
+    return "Reset finished with warnings.";
+  }
+
+  return changed ? "Reset partially completed." : "Reset failed.";
+}
+
 function resetReport(
   review: ResetReview,
   outcome: ResetOutcome | undefined,
@@ -426,7 +448,7 @@ function resetReport(
     .map(({ scope }) => scope);
   const lines: string[] = [];
   let failed = false;
-  let changed = outcome.outcomes.length > 0;
+  let changed = outcome.outcomes.some(({ kind }) => resetChanges.has(kind));
   let removedData = false;
   for (const progress of outcome.scopes) {
     const { scope, effects, rebuildFinished } = progress;
@@ -447,7 +469,7 @@ function resetReport(
     : "Reset: nothing to change.";
   return {
     ...(!changed && { success: idle }),
-    failure: isError ? "Reset failed." : "Reset finished with warnings.",
+    failure: resetFailure(isError, changed || removedData),
     warning: rebuild.warning || items.some((item) => item.severity === "warning"),
     lines,
     isError,

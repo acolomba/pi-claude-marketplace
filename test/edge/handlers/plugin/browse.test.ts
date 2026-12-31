@@ -3002,6 +3002,7 @@ for (const mode of [
   "notice",
   "drift",
   "partial",
+  "rebuilt",
   "failed",
   "stale",
   "throw",
@@ -3066,13 +3067,14 @@ for (const mode of [
             effects,
           },
         ],
-        outcomes: [],
+        outcomes:
+          mode === "rebuilt" ? [{ kind: "mp-added", scope: "project", marketplace: "tools" }] : [],
         notices:
           keepData || mode === "notice"
             ? [{ kind: "comments-dropped", scope: "project", file: "mcp.json" }]
             : [],
       });
-      if (mode === "failed") {
+      if (mode === "failed" || mode === "rebuilt") {
         notify(ctx, run, {
           kind: "reconcile-applied-cascade",
           marketplaces: [
@@ -3140,7 +3142,8 @@ for (const mode of [
         /Reset finished with warnings\. See Messages\.[\s\S]*Removed MCP servers \[project\]\.\nMCP \[project\]: comments dropped/u,
       partial:
         /sweep incomplete\. Some data removed\. Restored claude-plugins\.json\. Rebuild incomplete\.\nRemoved workflows, agents \[project\]\.\nUpdated lint@tools/u,
-      failed: /sweep complete\. Rebuild incomplete\.\n.*\nFailed lint@tools/u,
+      rebuilt: /^Reset partially completed\.[\s\S]*Failed lint@tools/u,
+      failed: /^Reset failed\.[\s\S]*sweep complete\. Rebuild incomplete\.\n.*\nFailed lint@tools/u,
       drift:
         /sweep complete\. Rebuild incomplete\.\nReset targets changed\. Review pending changes/u,
       stale: /Reset targets changed/u,
@@ -3160,7 +3163,7 @@ for (const mode of [
     assert.equal(session.reloadDue, mode === "partial");
     assert.equal(
       message.isError,
-      ["partial", "failed", "stale", "drift", "throw", "refused"].includes(mode),
+      ["partial", "rebuilt", "failed", "stale", "drift", "throw", "refused"].includes(mode),
     );
   });
 }
