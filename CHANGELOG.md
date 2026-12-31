@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
+
+  - The slash menu hides skills and commands with `user-invocable: false`.
+  - Run settings honor YAML aliases and spellings such as `yes` and `off`.
+  - Pi skips skills, commands and agents with more than 64 KB of frontmatter and names each skipped file.
+
 - Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
 
   - When a `SubagentStop` hook asks a child to continue after it has already finished, Pi warns you and shows the reason.

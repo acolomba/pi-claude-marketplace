@@ -5,17 +5,17 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 7 verified on features/gaps7. Phase 8 is ready for planning.
-last_updated: "2026-12-31T14:06:42.091Z"
+stopped_at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
+last_updated: "2026-12-31T19:19:59.050Z"
 last_activity: 2026-12-31
-last_activity_desc: Phase 7 passed all five checks on features/gaps7.
-state_head: f7b9c47921a69c6153ff1005d97b4ed4bf98d2ec
+last_activity_desc: "Phase 11 passed verification and maintainer review on features/gaps8."
+state_head: 912e4df142c19ef860be69e14b0513048c21ddc7
 progress:
   total_phases: 24
-  completed_phases: 10
-  total_plans: 92
-  completed_plans: 92
-  percent: 42
+  completed_phases: 11
+  total_plans: 93
+  completed_plans: 93
+  percent: 46
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 7 verified. Phase 8 is next.
+**Current focus:** Phase 11 verified. Phase 8 is next.
 
 ## Current Position
 
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-31 — Phase 7 passed all five checks on features/gaps7.
+Last activity: 2026-12-31 -- Phase 11 passed verification and maintainer review on features/gaps8.
 
 
 ## Known Snags for the Next Close
@@ -151,6 +151,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-31T07:22:04.777Z
-Stopped at: Phase 7 verified on features/gaps7. Phase 8 is ready for planning.
+Last session: 2026-12-31T19:19:59.050Z
+Stopped at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
 Resume file: None

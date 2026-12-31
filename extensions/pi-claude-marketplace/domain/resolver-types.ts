@@ -4,6 +4,7 @@ import type {
   MatcherMismatchedHook,
   MismatchedHook,
 } from "./components/hooks.ts";
+import type { ManifestBoundary } from "./manifest-containment.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { PluginDisplay } from "./plugin-display.ts";
 import type {
@@ -183,6 +184,7 @@ interface MaterializableFields {
   name: Type.TString;
   manifestName: Type.TOptional<Type.TString>;
   pluginRoot: Type.TString;
+  boundary: Type.TOptional<Type.TUnsafe<ManifestBoundary>>;
   supported: Type.TArray<Type.TString>;
   unsupported: Type.TArray<Type.TString>;
   notes: Type.TArray<Type.TString>;

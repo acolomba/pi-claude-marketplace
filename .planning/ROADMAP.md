@@ -180,7 +180,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
 - [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
-- [ ] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
+- [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
 - [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
@@ -492,7 +492,7 @@ Plans:
   2. A plugin whose only skill is a `SKILL.md` at its root installs that skill, and a command file with a dot name becomes a command (PSKL-06).
   3. A linked skill, command, agent, or hooks file works when its target stays inside the plugin or its marketplace. A link that leaves them is refused, and the user learns why (PSKL-06, PHRN-05).
   4. An item with `user-invocable: false` does not show in the `/` menu, and every other row stays, or PSKL-09 is closed with the maintainer's decision ID (PSKL-09).
-**Plans**: TBD
+**Plans**: 1/1 complete (11-01). The maintainer reviewed D-CPL11-01 through D-CPL11-03.
 
 #### Phase 12: Skill Text and Its Shell Commands
 
@@ -881,7 +881,7 @@ Plans:
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
 | 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
-| 11. Skill and Command Discovery | 0/TBD | Not started | - |
+| 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |

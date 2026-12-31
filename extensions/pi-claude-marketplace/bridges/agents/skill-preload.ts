@@ -24,6 +24,7 @@ import path from "node:path";
 
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
+import { spellsTrue } from "../../domain/user-invocable.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { substituteClaudeVars } from "../../shared/vars.ts";
 
@@ -66,7 +67,7 @@ export async function readSkillPreloads(
   const rows = (input.skillSources ?? []).filter((row) => named.has(row.generatedName));
   const preloads = await Promise.all(
     rows.map(async (row) => {
-      const text = await readFile(path.join(row.sourcePath, "SKILL.md"), "utf8");
+      const text = await readFile(row.skillFile ?? path.join(row.sourcePath, "SKILL.md"), "utf8");
       return [row.generatedName, skillPreload(text, row, input)] as const;
     }),
   );
@@ -108,7 +109,7 @@ function skillPreload(
 export function skippedPreload(
   frontmatter: Record<string, unknown>,
 ): Extract<SkillPreload, { kind: "skip" }> | undefined {
-  if (frontmatter["disable-model-invocation"] === true) {
+  if (spellsTrue(frontmatter["disable-model-invocation"])) {
     return { kind: "skip", reason: "disable-model-invocation" };
   }
 

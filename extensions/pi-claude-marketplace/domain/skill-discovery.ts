@@ -4,8 +4,7 @@
 //
 // Behavior:
 //   - Sort entries by `name.localeCompare` for deterministic ordering.
-//   - Refuse symlinked entries inside the skills dir -- `lstat` each direct
-//     child and skip symbolic links instead of following them.
+//   - Read linked folders and skill files within the manifest boundary.
 //   - D-07 (COMP-01): iterate over `componentPaths.skills: readonly string[]`
 //     (array shape). First-wins dedup by the name the folder generates; the second
 //     occurrence of a collision surfaces via `warnings[]` rather than
@@ -47,15 +46,18 @@
 // SK-2 elision is delegated to `domain/name.ts::generatedSkillName`; this
 // module is purely the discovery/filter step.
 
-import { lstat, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { stripBom } from "../shared/bom.ts";
 import { commandMapKeyRefusal } from "../shared/command-map-key.ts";
+import { frontmatterSizeWarning } from "../shared/frontmatter-size.ts";
 import { isPlainMarkdownFile, readDirEntriesTolerant } from "../shared/fs-utils.ts";
 
+import { componentTarget } from "./component-target.ts";
+import { copyManifestBoundary, type ManifestBoundary } from "./manifest-containment.ts";
 import { assertSafeName, generatedCommandName, generatedSkillName } from "./name.ts";
-import { parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
+import { commandSizeWarning, parseSkillSourceFrontmatter } from "./skill-source-frontmatter.ts";
 
 import type { CommandMapEntry, MaterializablePlugin } from "./resolver-types.ts";
 import type { Dirent, Stats } from "node:fs";
@@ -73,6 +75,8 @@ export interface DiscoveredSkill {
   readonly generatedName: string;
   /** Absolute path to the source skill directory. */
   readonly skillDir: string;
+  /** Checked target of a linked SKILL.md. */
+  readonly skillFile?: string;
 }
 
 /**
@@ -94,10 +98,13 @@ export interface DiscoverPluginSkillsResult {
 
 /** A skill directory that passed the D-07 dedup, before D-SKN-01 names it. */
 interface AdmittedSkill {
+  readonly frontmatterName: string | undefined;
   readonly sourceName: string;
   /** `<plugin>-<folder>` with SK-2 elision applied. */
   readonly folderGeneratedName: string;
   readonly skillDir: string;
+  /** Checked target of a linked SKILL.md. */
+  readonly skillFile?: string;
 }
 
 /**
@@ -106,6 +113,7 @@ interface AdmittedSkill {
  * winner of each folder name (D-07), and the warnings.
  */
 interface SkillDiscovery {
+  readonly boundary: ManifestBoundary;
   readonly pluginName: string;
   readonly commandNames: ReadonlySet<string>;
   readonly seenByGenerated: Map<string, AdmittedSkill>;
@@ -121,60 +129,84 @@ export function skillIdentityName(pluginName: string, directoryName: string): st
   return `${pluginName}:${directoryName.replaceAll(/[^a-zA-Z0-9_-]/g, "-")}`;
 }
 
+/** Only a command with a readable header within the limit can hide a skill. */
+async function commandFits(file: string): Promise<boolean> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch {
+    return false;
+  }
+
+  return commandSizeWarning(text, file) === undefined;
+}
+
 /**
  * Whether `entry` is a command file. The commands bridge reads the same
  * directory and reports a file it cannot inspect; such a file names no
  * installed command, so it names none here either.
  */
-async function isCommandFile(directory: string, entry: Dirent): Promise<boolean> {
+async function isCommandFile(
+  directory: string,
+  entry: Dirent,
+  boundary: ManifestBoundary,
+): Promise<boolean> {
   try {
-    return await isPlainMarkdownFile(directory, entry);
+    if (entry.isSymbolicLink()) {
+      const target = await componentTarget(boundary, path.join(directory, entry.name), []);
+      return (
+        target?.stats.isFile() === true &&
+        entry.name.endsWith(".md") &&
+        (await commandFits(target.path))
+      );
+    }
+
+    return (
+      (await isPlainMarkdownFile(directory, entry)) &&
+      (await commandFits(path.join(directory, entry.name)))
+    );
   } catch {
     return false;
   }
 }
 
 /** The `.md` basenames directly inside `directory`, without their extension. */
-async function directoryBasenames(directory: string): Promise<readonly string[]> {
+async function directoryBasenames(
+  directory: string,
+  boundary: ManifestBoundary,
+): Promise<readonly string[]> {
   const entries = await readDirEntriesTolerant(directory);
-  const verdicts = await Promise.all(entries.map((entry) => isCommandFile(directory, entry)));
+  const verdicts = await Promise.all(
+    entries.map((entry) => isCommandFile(directory, entry, boundary)),
+  );
   return entries.filter((_, index) => verdicts[index]).map((entry) => entry.name.slice(0, -3));
 }
 
-/**
- * `lstat` of `target`, or `undefined` when it cannot be inspected. Such a path
- * names no installed command, as a missing one names none.
- */
-async function lstatTolerant(target: string): Promise<Stats | undefined> {
-  try {
-    return await lstat(target);
-  } catch {
-    return undefined;
-  }
+/** A command the bridge cannot inspect claims no skill alias. */
+async function commandTarget(boundary: ManifestBoundary, file: string) {
+  return componentTarget(boundary, file, []).catch(() => undefined);
 }
 
-/** Whether `stats` describes a regular, non-dot `.md` file at `target` (D-CF3-05). */
 function isDeclaredCommandFile(target: string, stats: Stats): boolean {
-  const name = path.basename(target);
-  return stats.isFile() && !name.startsWith(".") && name.endsWith(".md");
+  return stats.isFile() && target.endsWith(".md");
 }
 
-/**
- * D-CF3-05: the basenames one declared `commands` path holds. A directory
- * holds its top-level `.md` files, a regular `.md` file holds itself, and any
- * other path, a symlink included, holds none.
- */
-async function declaredBasenames(declared: string): Promise<readonly string[]> {
-  const stats = await lstatTolerant(declared);
-  if (stats === undefined) {
+async function declaredBasenames(
+  declared: string,
+  boundary: ManifestBoundary,
+): Promise<readonly string[]> {
+  const target = await commandTarget(boundary, declared);
+  if (target === undefined) {
     return [];
   }
 
-  if (stats.isDirectory()) {
-    return directoryBasenames(declared);
+  if (target.stats.isDirectory()) {
+    return directoryBasenames(target.path, boundary);
   }
 
-  return isDeclaredCommandFile(declared, stats) ? [path.basename(declared).slice(0, -3)] : [];
+  return isDeclaredCommandFile(declared, target.stats) && (await commandFits(target.path))
+    ? [path.basename(declared).slice(0, -3)]
+    : [];
 }
 
 /**
@@ -208,26 +240,32 @@ function isNameableMapKey(pluginName: string, key: string): boolean {
  */
 async function mapEntryNames(
   pluginName: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   mapEntry: CommandMapEntry,
 ): Promise<readonly string[]> {
   if ("content" in mapEntry) {
-    return mapEntry.origin === "manifest" && isNameableMapKey(pluginName, mapEntry.key)
+    return mapEntry.origin === "manifest" &&
+      isNameableMapKey(pluginName, mapEntry.key) &&
+      commandSizeWarning(mapEntry.content, mapEntry.key) === undefined
       ? [`${pluginName}:${mapEntry.key}`]
       : [];
   }
 
-  const sourceFile = path.resolve(pluginRoot, mapEntry.source);
-  const stats = await lstatTolerant(sourceFile);
-  if (stats === undefined) {
+  const sourceFile = path.resolve(boundary.pluginRoot, mapEntry.source);
+  const target = await commandTarget(boundary, sourceFile);
+  if (target === undefined) {
     return [];
   }
 
-  if (stats.isDirectory()) {
-    return (await directoryBasenames(sourceFile)).map((basename) => `${pluginName}:${basename}`);
+  if (target.stats.isDirectory()) {
+    return (await directoryBasenames(target.path, boundary)).map(
+      (basename) => `${pluginName}:${basename}`,
+    );
   }
 
-  return isDeclaredCommandFile(sourceFile, stats) && isNameableMapKey(pluginName, mapEntry.key)
+  return isDeclaredCommandFile(sourceFile, target.stats) &&
+    (await commandFits(target.path)) &&
+    isNameableMapKey(pluginName, mapEntry.key)
     ? [`${pluginName}:${mapEntry.key}`]
     : [];
 }
@@ -246,12 +284,15 @@ export async function commandUpstreamNames(
   pluginRoot: string,
   commandPaths: readonly string[],
   commandMap: readonly CommandMapEntry[] = [],
+  boundary = copyManifestBoundary(pluginRoot),
 ): Promise<ReadonlySet<string>> {
   const declared = await Promise.all(
-    commandPaths.map((commandPath) => declaredBasenames(path.resolve(pluginRoot, commandPath))),
+    commandPaths.map((commandPath) =>
+      declaredBasenames(path.resolve(pluginRoot, commandPath), boundary),
+    ),
   );
   const mapped = await Promise.all(
-    commandMap.map((mapEntry) => mapEntryNames(pluginName, pluginRoot, mapEntry)),
+    commandMap.map((mapEntry) => mapEntryNames(pluginName, boundary, mapEntry)),
   );
   return new Set([
     ...declared.flat().map((basename) => `${pluginName}:${basename}`),
@@ -259,26 +300,20 @@ export async function commandUpstreamNames(
   ]);
 }
 
-async function hasRegularSkillFile(skillDir: string): Promise<boolean> {
-  const skillStat = await lstat(path.join(skillDir, "SKILL.md")).catch(() => null);
-  return skillStat?.isFile() === true && !skillStat.isSymbolicLink();
-}
-
-async function isSkillDir(entry: Dirent, skillsDir: string): Promise<boolean> {
-  if (entry.name.startsWith(".") || !entry.isDirectory()) {
+async function collectSkill(
+  discovery: SkillDiscovery,
+  sourceName: string,
+  skillDir: string,
+  warnDir: string,
+): Promise<boolean> {
+  const file = path.join(skillDir, "SKILL.md");
+  const target = await componentTarget(discovery.boundary, file, discovery.warnings);
+  if (!target?.stats.isFile()) {
     return false;
   }
 
-  const full = path.join(skillsDir, entry.name);
-  const stat = await lstat(full);
-  return !stat.isSymbolicLink() && (await hasRegularSkillFile(full));
-}
-
-async function isSelfSkillDir(skillsDir: string): Promise<boolean> {
-  const stat = await lstat(skillsDir).catch(() => null);
-  return (
-    stat?.isDirectory() === true && !stat.isSymbolicLink() && (await hasRegularSkillFile(skillsDir))
-  );
+  await admitSkill(discovery, sourceName, skillDir, warnDir, target.path);
+  return true;
 }
 
 /**
@@ -320,12 +355,13 @@ function shadowedByCommandWarning(sourceName: string, identityName: string): str
  * (D-07 / D-141-04). `warnDir` is the directory the duplicate warning names:
  * the parent for a subdir, the skill dir itself for a declared skill dir.
  */
-function admitSkill(
+async function admitSkill(
   discovery: SkillDiscovery,
   sourceName: string,
   skillDir: string,
   warnDir: string,
-): void {
+  skillFile: string,
+): Promise<void> {
   // Defense in depth: assertSafeName throws on path separators, control
   // chars, and ".."/".".
   assertSafeName(sourceName, `skill directory name in ${warnDir}`);
@@ -338,6 +374,12 @@ function admitSkill(
   }
 
   discovery.seenByDir.add(resolvedDir);
+  const fields = await readFrontmatterName(skillFile, sourceName);
+  if (fields.warning !== undefined) {
+    discovery.warnings.push(fields.warning);
+    return;
+  }
+
   const identityName = skillIdentityName(discovery.pluginName, sourceName);
   if (discovery.commandNames.has(identityName)) {
     discovery.warnings.push(shadowedByCommandWarning(sourceName, identityName));
@@ -357,24 +399,36 @@ function admitSkill(
     return;
   }
 
-  discovery.seenByGenerated.set(folderGeneratedName, { sourceName, folderGeneratedName, skillDir });
+  discovery.seenByGenerated.set(folderGeneratedName, {
+    frontmatterName: fields.name,
+    sourceName,
+    folderGeneratedName,
+    skillDir,
+    ...(skillFile !== path.join(skillDir, "SKILL.md") && { skillFile }),
+  });
 }
 
 /**
- * D-SKN-01: the `name` of the frontmatter of the skill in `skillDir`, read as
- * staging reads it. `undefined` when the frontmatter holds no `name` that is
- * a string, which is when Pi itself names a skill after its folder.
+ * D-SKN-01: reads the source name, or a warning when the skill is too large.
  */
-async function readFrontmatterName(skillDir: string): Promise<string | undefined> {
+async function readFrontmatterName(
+  skillFile: string,
+  sourceName: string,
+): Promise<{ name?: string; warning?: string }> {
   try {
-    const content = stripBom(await readFile(path.join(skillDir, "SKILL.md"), "utf8"));
-    const { name } = parseSkillSourceFrontmatter(content).parsed.frontmatter;
-    return typeof name === "string" ? name : undefined;
+    const content = await readFile(skillFile, "utf8");
+    const warning = frontmatterSizeWarning(content, `${sourceName}/SKILL.md`);
+    if (warning !== undefined) {
+      return { warning };
+    }
+
+    const { name } = parseSkillSourceFrontmatter(stripBom(content)).parsed.frontmatter;
+    return typeof name === "string" ? { name } : {};
   } catch {
     // A file that cannot be read, or a frontmatter that does not parse, has
     // no `name` to give. The folder names the skill, and staging reports the
     // failed read or degrades the skill (SKILL-01).
-    return undefined;
+    return {};
   }
 }
 
@@ -399,28 +453,24 @@ function nameGeneratedName(pluginName: string, name: string | undefined): string
 
 /**
  * D-SKN-01: names each admitted skill, in discovery order. Every folder name
- * is taken before any `name` is read, so a skill never takes the folder name
- * of another skill, and a `name` goes to the first skill that has it.
+ * is taken before a skill claims its frontmatter name.
  */
-async function nameSkills(
+function nameSkills(
   pluginName: string,
   admitted: readonly AdmittedSkill[],
-): Promise<Pick<DiscoverPluginSkillsResult, "discovered" | "skillsByFolderName">> {
-  const frontmatterNames = await Promise.all(
-    admitted.map((skill) => readFrontmatterName(skill.skillDir)),
-  );
+): Pick<DiscoverPluginSkillsResult, "discovered" | "skillsByFolderName"> {
   const taken = new Set(admitted.map((skill) => skill.folderGeneratedName));
   const skillsByFolderName = new Map<string, string>();
 
-  const discovered = admitted.map(({ sourceName, folderGeneratedName, skillDir }, index) => {
-    const named = nameGeneratedName(pluginName, frontmatterNames[index]);
+  const discovered = admitted.map(({ folderGeneratedName, frontmatterName, ...source }) => {
+    const named = nameGeneratedName(pluginName, frontmatterName);
     if (named === undefined || taken.has(named)) {
-      return { sourceName, generatedName: folderGeneratedName, skillDir };
+      return { ...source, generatedName: folderGeneratedName };
     }
 
     taken.add(named);
     skillsByFolderName.set(folderGeneratedName, named);
-    return { sourceName, generatedName: named, skillDir };
+    return { ...source, generatedName: named };
   });
 
   return { discovered: Object.freeze(discovered), skillsByFolderName };
@@ -435,13 +485,16 @@ async function collectSkillSubdirs(discovery: SkillDiscovery, skillsDir: string)
   const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name));
 
   for (const entry of sorted) {
-    // Refuse symlinked skill dirs.
-    // readdir's `withFileTypes` reports the link's TYPE (so a symlink to a
-    // directory shows isDirectory()=true). lstat is the only way to detect
-    // the link itself.
-    // eslint-disable-next-line no-await-in-loop -- first-seen dir wins the shared dedup sets
-    if (await isSkillDir(entry, skillsDir)) {
-      admitSkill(discovery, entry.name, path.join(skillsDir, entry.name), skillsDir);
+    if (entry.name.startsWith(".") || (!entry.isDirectory() && !entry.isSymbolicLink())) {
+      continue;
+    }
+
+    const candidate = path.join(skillsDir, entry.name);
+    // eslint-disable-next-line no-await-in-loop -- preserve warning order
+    const target = await componentTarget(discovery.boundary, candidate, discovery.warnings);
+    if (target?.stats.isDirectory()) {
+      // eslint-disable-next-line no-await-in-loop -- first-seen folder claims its name
+      await collectSkill(discovery, entry.name, target.path, skillsDir);
     }
   }
 }
@@ -474,7 +527,7 @@ function skillsFolderFirst(skillsDirs: readonly string[]): readonly string[] {
  */
 export async function discoverPluginSkills(input: {
   pluginName: string;
-  resolved: Pick<MaterializablePlugin, "pluginRoot" | "componentPaths">;
+  resolved: Pick<MaterializablePlugin, "pluginRoot" | "componentPaths" | "boundary">;
 }): Promise<DiscoverPluginSkillsResult> {
   const { pluginName, resolved } = input;
 
@@ -492,12 +545,14 @@ export async function discoverPluginSkills(input: {
   // `seenByGenerated` is the first-wins dedup by the name each folder
   // generates, across ALL declared skills dirs and within each one (D-141-04).
   const discovery: SkillDiscovery = {
+    boundary: resolved.boundary ?? copyManifestBoundary(resolved.pluginRoot),
     pluginName,
     commandNames: await commandUpstreamNames(
       pluginName,
       resolved.pluginRoot,
       resolved.componentPaths.commands,
       resolved.componentPaths.commandMap,
+      resolved.boundary,
     ),
     seenByGenerated: new Map<string, AdmittedSkill>(),
     seenByDir: new Set<string>(),
@@ -509,19 +564,22 @@ export async function discoverPluginSkills(input: {
       ? skillsRel
       : path.join(resolved.pluginRoot, skillsRel);
 
-    // A declared element that is ITSELF a skill dir is one skill; otherwise
-    // its subdirs are.
-    // eslint-disable-next-line no-await-in-loop -- first-seen dir wins the shared dedup sets
-    if (await isSelfSkillDir(skillsDir)) {
-      admitSkill(discovery, path.basename(skillsDir), skillsDir, skillsDir);
-    } else {
-      // eslint-disable-next-line no-await-in-loop -- first-seen dir wins the shared dedup sets
-      await collectSkillSubdirs(discovery, skillsDir);
+    // eslint-disable-next-line no-await-in-loop -- preserve warning order
+    const target = await componentTarget(discovery.boundary, skillsDir, discovery.warnings);
+    if (!target?.stats.isDirectory()) {
+      continue;
+    }
+
+    const name = skillsDir === resolved.pluginRoot ? pluginName : path.basename(skillsDir);
+    // eslint-disable-next-line no-await-in-loop -- a skill folder claims its own name before any child
+    if (!(await collectSkill(discovery, name, target.path, skillsDir))) {
+      // eslint-disable-next-line no-await-in-loop -- first-seen folder claims its name
+      await collectSkillSubdirs(discovery, target.path);
     }
   }
 
   return {
-    ...(await nameSkills(pluginName, [...discovery.seenByGenerated.values()])),
+    ...nameSkills(pluginName, [...discovery.seenByGenerated.values()]),
     warnings: Object.freeze(discovery.warnings),
   };
 }

@@ -772,7 +772,7 @@ test("HSRC-02: writes when each named hooks file is a regular file inside the pl
   }
 });
 
-test("HSRC-02 / NFR-10: refuses a named hooks file that is a symbolic link and writes nothing", async () => {
+test("HSRC-02 / NFR-10: refuses a named hooks file linked outside the plugin and writes nothing", async () => {
   const { externalRoot, locations, pluginRoot, scopeRoot } =
     await allocateCasePaths("hooks-stage-named-link-");
   try {
@@ -1021,4 +1021,30 @@ test("rejects when the hooks.json path does not exist", async () => {
   } finally {
     await rm(scopeRoot, { recursive: true, force: true, maxRetries: 3 });
   }
+});
+
+test("accepts standard and named hooks files linked inside their marketplace", async (t) => {
+  // arrange
+  const { locations, pluginRoot, scopeRoot, externalRoot } =
+    await allocateCasePaths("hooks-shared-");
+  t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+  await mkdir(path.join(pluginRoot, "hooks"), { recursive: true });
+  await mkdir(externalRoot);
+  const file = path.join(externalRoot, "shared.json");
+  await writeFile(file, "{}");
+  await symlink(file, path.join(pluginRoot, "hooks", "hooks.json"));
+  await symlink(file, path.join(pluginRoot, "named.json"));
+
+  // act
+  const result = await writeHookConfig({
+    locations,
+    pluginRoot,
+    pluginName: PLUGIN,
+    hooksValue: HOOKS_VALUE,
+    namedFiles: ["named.json"],
+    boundary: { pluginRoot, roots: [pluginRoot, scopeRoot], label: "plugin and marketplace" },
+  });
+
+  // assert
+  assert.strictEqual(await readFile(result.path, "utf8"), EXPECTED_HOOKS_BYTES);
 });
