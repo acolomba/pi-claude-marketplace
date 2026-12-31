@@ -99,6 +99,7 @@ import {
   type ActiveMcpImplementation,
 } from "../../domain/mcp-implementation.ts";
 import { componentPrefix } from "../../domain/name.ts";
+import { forcedStyleWarnings } from "../../domain/output-styles.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import {
@@ -140,6 +141,7 @@ import {
   withStateGuard,
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
+import { installedPromptFields } from "../installed-plugins.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import {
   assertSoleWorkflowClaimant,
@@ -1083,6 +1085,9 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
 
   sRecord.resolvedSource = installable.pluginRoot;
   replaceSnapshot(sRecord, preflight.snapshot);
+  delete sRecord.outputStyles;
+  delete sRecord.mainAgent;
+  Object.assign(sRecord, installedPromptFields(installable));
   if (installable.manifestName === undefined) {
     delete sRecord.manifestName;
   } else {
@@ -1972,6 +1977,7 @@ export async function swapPluginUpdate(
   // D-PG4-01 refused listed skills paths.
   const stagingWarnings = [
     ...shadowedFolderDiscoveryWarnings(installable.shadowedFolders),
+    ...forcedStyleWarnings(installable.outputStyles),
     ...refusedListedSkillPathMessages(installable.refusedListedSkillPaths).map(discoveryWarning),
     ...generatedNames.workflowAgentNotes.map(discoveryWarning),
     ...collectUpdateWarnings(handles),

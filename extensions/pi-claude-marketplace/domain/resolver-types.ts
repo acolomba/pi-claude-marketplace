@@ -5,6 +5,7 @@ import type {
   MismatchedHook,
 } from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
+import type { OutputStyle } from "./output-styles.ts";
 import type { PluginDisplay } from "./plugin-display.ts";
 import type {
   GitHubSource,
@@ -182,6 +183,7 @@ interface MaterializableFields {
   installable: Type.TLiteral<true>;
   name: Type.TString;
   manifestName: Type.TOptional<Type.TString>;
+  outputStyles: Type.TOptional<Type.TArray<Type.TUnsafe<OutputStyle>>>;
   pluginRoot: Type.TString;
   supported: Type.TArray<Type.TString>;
   unsupported: Type.TArray<Type.TString>;
@@ -284,6 +286,7 @@ interface MaterializableFields {
   // D-PG10-23: the parsed option schema as declared, present only when the
   // plugin declares `userConfig`. It holds no value a user typed.
   declaredUserConfig: Type.TOptional<Type.TUnsafe<UserConfigSchema>>;
+  mainAgent: Type.TOptional<Type.TString>;
   defaultEnabled: Type.TBoolean;
   manifestDisplay: Type.TOptional<Type.TUnsafe<PluginDisplay>>;
   // ANAME-06: written on every MCP server entry of the plugin.

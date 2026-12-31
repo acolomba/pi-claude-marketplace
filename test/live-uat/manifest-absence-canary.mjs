@@ -315,6 +315,8 @@ async function loadExtension() {
   const pi = {
     // ASTAT-01: the factory subscribes to pi-mcp-adapter's status channel.
     events: { on: () => () => {} },
+    registerFlag: () => undefined,
+    getFlag: () => undefined,
     registerCommand: (name, command) => commands.set(name, command),
     registerTool: () => {},
     on: () => {},

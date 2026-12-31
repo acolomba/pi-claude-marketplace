@@ -799,7 +799,7 @@ Feature: Plugin update
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the published plugin "demo" of the marketplace "fixtures" has a theme
     When the user runs "/claude:plugin update demo@fixtures --scope project"
     Then the result has these fields:
       | kind         | cascade                             |
@@ -827,7 +827,7 @@ Feature: Plugin update
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the published plugin "demo" of the marketplace "fixtures" has a theme
     When the user runs "/claude:plugin update demo@fixtures --scope project --partial"
     Then the result has these fields:
       | kind         | cascade |
@@ -848,7 +848,7 @@ Feature: Plugin update
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the published plugin "demo" of the marketplace "fixtures" has a theme
     Given the user has run "/claude:plugin update demo@fixtures --scope project --partial"
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
@@ -871,7 +871,7 @@ Feature: Plugin update
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the published plugin "demo" of the marketplace "fixtures" has a theme
     Given the user has run "/claude:plugin update demo@fixtures --scope project --partial"
     When the user runs "/claude:plugin list --scope project"
     Then the result has these fields:

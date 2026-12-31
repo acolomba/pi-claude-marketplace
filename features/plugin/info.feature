@@ -67,7 +67,7 @@ Feature: Plugin info
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name | event       | matcher |
       | post | PostToolUse | Read    |
-    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the published plugin "demo" of the marketplace "fixtures" has a theme
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
       | kind                           | plugin-info                                |
@@ -136,7 +136,7 @@ Feature: Plugin info
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has an output style
+    Given the published plugin "demo" of the marketplace "fixtures" has a theme
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:

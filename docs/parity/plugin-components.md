@@ -6,16 +6,12 @@ Each row is a component that a plugin can hold, a rule for its dependencies, or 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (12)
+## Open (8)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `frontmatter.style.description` | Describes an output style in the list from which the user chooses one. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
-| `frontmatter.style.force-for-plugin` | Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose. | PKND-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
-| `frontmatter.style.keep-coding-instructions` | Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
-| `frontmatter.style.name` | Names an output style. Without it, the name of the file is the name of the style. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `plugin.behavior.channel-answers-a-permission-question` | Sends a permission question also to a channel, so the user can answer it from a chat on another device. Proposed: deferred. It needs the channels of PKND-04 first, and Pi itself never asks before a tool runs, so there is no question to send today. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/channels-reference#relay-permission-prompts) |
 | `plugin.behavior.monitor-that-always-runs` | Starts a monitor of a plugin with the session, and again when the plugins are reloaded. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
 | `plugin.behavior.monitor-that-starts-with-a-skill` | Starts a monitor the first time that the skill runs that its `when` field names, as in `on-skill-invoke:deploy`. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
@@ -60,12 +56,16 @@ The maintainer decided against this.
 | `plugin.behavior.options-in-lsp-servers` | Replaces `${user_config.<key>}` in the settings of a language server with the value of the option. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value) |
 | `plugin.behavior.release-whose-engines-do-not-fit` | Passes over a release whose `engines` range leaves out the user's version of Claude Code, and installs an earlier release that fits. Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range. | D-CPL5-06 | [2.1.358](https://code.claude.com/docs/en/plugins/publish#offer-an-earlier-compatible-release) |
 
-## Works (16)
+## Works (20)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `frontmatter.style.description` | Describes an output style in the list from which the user chooses one. | [The style list shows the chosen name and description until the user turns it off](../../features/plugin/output-styles.feature) | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.force-for-plugin` | Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose. | [Installing a plugin reports its forced output style](../../features/plugin/output-styles.feature)<br>[A forced style replaces the coding instructions until the plugin is disabled](../../features/plugin/output-styles.feature) | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.keep-coding-instructions` | Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise. | [A chosen style keeps the coding instructions when its author asks](../../features/plugin/output-styles.feature)<br>[A forced style replaces the coding instructions until the plugin is disabled](../../features/plugin/output-styles.feature) | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.name` | Names an output style. Without it, the name of the file is the name of the style. | [The style list shows the chosen name and description until the user turns it off](../../features/plugin/output-styles.feature)<br>[A chosen style keeps the coding instructions when its author asks](../../features/plugin/output-styles.feature) | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `manifest.userConfig.default` | Gives the value of an option for a user who provides none: a string, a number, a boolean, or a list of strings. Hooks read the default here too. Claude Code gives a hook only the values that the user saved (D-PG10-19). | [A hook receives the declared default of an option of \<declaration>](../../features/plugin/options.feature)<br>[A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)](../../features/skill/options.feature)<br>[A plugin option reaches an argument of a stdio server (PG-CORE-03)](../../features/mcp-server/options.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) |
 | `manifest.userConfig.max` | Sets the highest number that the user can give for an option of the type `number`. | [A hook receives the declared default of an option of \<declaration>](../../features/plugin/options.feature)<br>[Info shows a plugin as unavailable when its option declares \<fault>](../../features/plugin/options.feature)<br>[Configure refuses a value outside the rule of its option: \<pairs> (D-PO1-02)](../../features/plugin/configure.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) |
 | `manifest.userConfig.min` | Sets the lowest number that the user can give for an option of the type `number`. | [A hook receives the declared default of an option of \<declaration>](../../features/plugin/options.feature)<br>[Info shows a plugin as unavailable when its option declares \<fault>](../../features/plugin/options.feature)<br>[Configure refuses a value outside the rule of its option: \<pairs> (D-PO1-02)](../../features/plugin/configure.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) |

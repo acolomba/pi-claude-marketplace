@@ -28,6 +28,7 @@ Esta extensión de Pi instala complementos desde los mercados de complementos de
 
 - Comandos.
 - Habilidades.
+- Estilos de respuesta. Consulta [plugin style](#plugin-style).
 - Agentes. Requiere [pi-subagents](https://pi.dev/packages/pi-subagents). Para más información, consulta [Compatibilidad de agentes](docs/agents-compatibility.md).
 - Hooks (ganchos). Soporte parcial. Un hook de un complemento puede enviar datos a una URL o llamar a un modelo, lo que puede costar dinero. Para más información, consulta [Compatibilidad de hooks](docs/hooks-compatibility.md).
 - Servidores MCP. Usa el MCP integrado de Pi o, para más funciones de MCP, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). Para más información, consulta [Compatibilidad de MCP](docs/mcp-compatibility.md).
@@ -568,6 +569,16 @@ Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. La
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
 ```
 
+#### plugin style
+
+Ejecuta `/claude:plugin style` para ver el estilo activo y los estilos disponibles. Elige uno con `/claude:plugin style demo:brief`. El comando guarda `outputStyle` en tu archivo de usuario `claude-plugins.json`. Usa `/claude:plugin style off` para borrar tu elección. Un estilo con `force-for-plugin: true` tiene prioridad mientras el complemento esté habilitado. El estilo sustituye las instrucciones de programación de Pi salvo que indique `keep-coding-instructions: true`.
+
+#### Agente principal y lista de habilidades
+
+Con `pi --agent demo:reviewer`, la sesión usa las instrucciones, el modelo y los límites de herramientas de ese agente. Un complemento habilitado puede elegir el agente predeterminado con `agent` en `settings.json` o en el campo `settings` del manifiesto. La opción de inicio tiene prioridad.
+
+En `claude-plugins.json`, usa `skillListingMaxDescChars` para limitar cada descripción y `skillListingBudgetFraction` para limitar la parte del contexto que ocupa la lista. `SLASH_COMMAND_TOOL_CHAR_BUDGET` fija el presupuesto en caracteres y tiene prioridad sobre la fracción. Los nombres se conservan. `skillOverrides` no se aplica a las habilidades de los complementos de un mercado.
+
 #### plugin update
 
 Actualiza un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
@@ -579,7 +590,7 @@ Actualiza un complemento instalado, todos los complementos instalados de un merc
 ```
 
 > [!NOTE]
-> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Una entrada `Agent` o `Task` en `tools` permite que un agente inicie cualquier subagente, aunque la entrada nombre tipos de agente, como en `Agent(helper)`. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
+> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Para los subagentes, una entrada `Agent` o `Task` en `tools` permite iniciar cualquier subagente. En la sesión principal, `Agent(helper)` limita la delegación al agente indicado. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 

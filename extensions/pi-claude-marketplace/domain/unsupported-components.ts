@@ -23,11 +23,10 @@ import type { StatKindReader } from "./resolver-types.ts";
  * this kind.
  *
  * `syntaxHighlighting` adds highlight.js languages to the terminal
- * UI, like `themes`. It and `outputStyles` also count when nested under
+ * UI, like `themes`. It also counts when nested under
  * `experimental`, as `themes` and `monitors` do.
  *
- * D-CPL5-10: only usable `agent` and `subagentStatusLine` settings count.
- * Pi does not yet run either one for the plugin.
+ * D-CPL16-01: only a usable subagent status line needs a partial install.
  *
  * D-CPL5-11: the files need the user's claude.ai account. This kind only
  * warns that they will be missing. Claude Code downloads the files of a non-empty `binaries` map
@@ -47,7 +46,6 @@ const UNSUPPORTED_COMPONENT_KINDS = [
   "lspServers",
   "monitors",
   "themes",
-  "outputStyles",
   "channels",
   "settings",
   "syntaxHighlighting",
@@ -67,7 +65,6 @@ const UNSUPPORTED_COMPONENT_CONVENTIONS: Partial<
   lspServers: [{ relativePath: ".lsp.json", kind: "file" }],
   monitors: [{ relativePath: path.join("monitors", "monitors.json"), kind: "file" }],
   themes: [{ relativePath: "themes", kind: "dir" }],
-  outputStyles: [{ relativePath: "output-styles", kind: "dir" }],
 };
 
 // Current Claude Code schemas nest these components under `experimental`,
@@ -75,7 +72,6 @@ const UNSUPPORTED_COMPONENT_CONVENTIONS: Partial<
 const EXPERIMENTAL_KINDS: ReadonlySet<UnsupportedComponentKind> = new Set([
   "themes",
   "monitors",
-  "outputStyles",
   "syntaxHighlighting",
 ]);
 

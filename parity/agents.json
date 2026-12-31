@@ -25,9 +25,10 @@
     {
       "id": "agent.behavior.agent-types-of-the-main-agent",
       "capability": "Limits the agents that the main conversation can start to the types in `Agent(<type>, <type>)`, when the main conversation itself runs as an agent.",
-      "state": "open",
-      "requirement": "PAGT-07",
-      "note": "On Pi, the main conversation cannot run as an agent yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/main-session.feature :: A manifest default lets the main agent start only the listed agent types"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned"
     },

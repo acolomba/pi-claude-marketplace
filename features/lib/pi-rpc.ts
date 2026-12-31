@@ -243,6 +243,7 @@ export interface RpcProfile {
   readonly session?: PiSessionLaunch;
   /** Starts Pi with `--tools` and these names, its tool allowlist. */
   readonly tools?: readonly string[];
+  readonly mainAgent?: string | undefined;
 }
 
 /**
@@ -270,6 +271,7 @@ export interface PiArgumentOptions {
   readonly session?: PiSessionLaunch;
   /** Adds `--tools` with these names joined by commas, Pi's tool allowlist. */
   readonly tools?: readonly string[];
+  readonly mainAgent?: string | undefined;
 }
 
 /** One parsed stdout record, read only through narrowing. */
@@ -487,6 +489,7 @@ export function piArguments(
     "--offline",
     ...sessionFlags(options.session),
     ...(options.noMcp === true ? ["--no-mcp"] : []),
+    ...(options.mainAgent === undefined ? [] : ["--agent", options.mainAgent]),
     ...(options.tools === undefined ? [] : ["--tools", options.tools.join(",")]),
     ...extensions.flatMap((extension) => ["--extension", extension]),
   ];
@@ -552,6 +555,7 @@ export async function startRpcPi(
         : { leadingExtensions: profile.leadingExtensions }),
       ...(profile?.realExtension === undefined ? {} : { realExtension: profile.realExtension }),
       ...(profile?.session === undefined ? {} : { session: profile.session }),
+      mainAgent: profile?.mainAgent,
       ...(profile?.tools === undefined ? {} : { tools: profile.tools }),
     },
   );

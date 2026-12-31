@@ -23,6 +23,9 @@ import { createReadTool } from "@earendil-works/pi-coding-agent";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
+/** Pi's own skill listing and the parser for a skill that the user ran. */
+export { formatSkillsForPrompt, parseSkillBlock } from "@earendil-works/pi-coding-agent";
+
 export { getAgentDir } from "@earendil-works/pi-coding-agent";
 
 /**

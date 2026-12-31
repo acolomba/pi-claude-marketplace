@@ -165,6 +165,8 @@ async function loadExtension(projectDir) {
   const extension = (await import(pathToFileURL(entry).href)).default;
   const commands = new Map();
   const pi = {
+    registerFlag: () => undefined,
+    getFlag: () => undefined,
     registerCommand: (name, command) => commands.set(name, command),
     registerTool: () => {},
     on: () => {},

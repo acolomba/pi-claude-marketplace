@@ -120,8 +120,11 @@ const unsupportedConventionScenarios = [
     stat: { contents: "[]" },
   },
   { kind: "themes", relativePath: "themes", stat: "dir" },
-  { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
-  { kind: "settings", relativePath: "settings.json", stat: { contents: '{"agent":"reviewer"}' } },
+  {
+    kind: "settings",
+    relativePath: "settings.json",
+    stat: { contents: '{"subagentStatusLine":{"type":"command","command":"show"}}' },
+  },
 ] as const;
 
 function installableLocal(localRoot: string, description?: string): ResolvedPlugin {
@@ -248,18 +251,36 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 function settingsCases(): void {
+  test("a plugin can name the main agent without a partial install", async () => {
+    // arrange
+    const root = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [root]: "dir",
+      [path.join(root, "settings.json")]: { contents: '{"agent":"reviewer"}' },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.strictEqual(plugin.mainAgent, "reviewer");
+    assert.deepStrictEqual(plugin.unsupported, []);
+  });
+
   for (const { withSkills, expectedState } of [
     { withSkills: true, expectedState: "partially-available" },
     { withSkills: false, expectedState: "unavailable" },
   ]) {
-    test(`a manifest agent setting makes the plugin ${expectedState}`, async () => {
+    test(`a manifest subagent status line makes the plugin ${expectedState}`, async () => {
       // arrange
       const root = pathUnderMarketplace("./local");
       const context = resolveContext(marketplaceRoot, {
         [root]: "dir",
         ...(withSkills && { [path.join(root, "skills")]: "dir" }),
         [path.join(root, ".claude-plugin", "plugin.json")]: {
-          contents: '{"name":"p1","settings":{"agent":"reviewer"}}',
+          contents:
+            '{"name":"p1","settings":{"subagentStatusLine":{"type":"command","command":"show"}}}',
         },
       });
 
@@ -6494,5 +6515,71 @@ describe("resolveStrict userConfig", () => {
     // assert
     requireInstallable(resolved);
     assert.deepStrictEqual(resolved.declaredUserConfig, { mode: modeOption });
+  });
+});
+
+test("a marketplace entry can install a style alone under the plugin name", async () => {
+  // arrange
+  const root = pathUnderMarketplace("./local");
+  const context = resolveContext(marketplaceRoot, {
+    [root]: "dir",
+    [path.join(root, "brief.md")]: { contents: "Write short answers." },
+  });
+
+  // act
+  const resolved = await resolveStrict(pluginEntry({ outputStyles: "./brief.md" }), context);
+
+  // assert
+  assert.deepStrictEqual(resolved, {
+    ...installableLocal(root),
+    supported: ["outputStyles"],
+    outputStyles: [
+      {
+        name: "p1:brief",
+        description: "",
+        prompt: "Write short answers.",
+        keepCodingInstructions: false,
+        forceForPlugin: false,
+      },
+    ],
+  });
+});
+
+test("a marketplace adds styles after the ones the plugin manifest declares", async () => {
+  // arrange
+  const root = pathUnderMarketplace("./local");
+  const context = resolveContext(marketplaceRoot, {
+    [root]: "dir",
+    [path.join(root, ".claude-plugin", "plugin.json")]: {
+      contents: '{"name":"tools","outputStyles":"./warm.md"}',
+    },
+    [path.join(root, "warm.md")]: { contents: "Be friendly." },
+    [path.join(root, "brief.md")]: { contents: "Be brief." },
+  });
+
+  // act
+  const resolved = await resolveStrict(pluginEntry({ outputStyles: ["./brief.md"] }), context);
+
+  // assert
+  assert.deepStrictEqual(resolved, {
+    ...installableLocal(root),
+    manifestName: "tools",
+    supported: ["outputStyles"],
+    outputStyles: [
+      {
+        name: "tools:warm",
+        description: "",
+        prompt: "Be friendly.",
+        keepCodingInstructions: false,
+        forceForPlugin: false,
+      },
+      {
+        name: "tools:brief",
+        description: "",
+        prompt: "Be brief.",
+        keepCodingInstructions: false,
+        forceForPlugin: false,
+      },
+    ],
   });
 });

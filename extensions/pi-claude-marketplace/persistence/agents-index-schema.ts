@@ -70,7 +70,8 @@ const AGENTS_INDEX_OPTION_BODY_SCHEMA = Type.Object({
  * AG-2: per-row schema for agents-index.json.
  *
  * D-CPL5-01: Each stage writes the whole declaredName. Earlier rows lack it.
- * Every field except `declaredName`, `originalModel`, `optionBody`, `memoryForm`, and
+ * A main agent can limit child types with the optional agentTypes list.
+ * Every other field except `declaredName`, `originalModel`, `optionBody`, `memoryForm`, and
  * `toldLeftOut` is required so the AG-4 per-row validator can drop malformed rows without
  * crashing the load. A row has an `optionBody` only when its agent's text names
  * an option of its plugin. A row without one stays valid at schemaVersion 1,
@@ -102,6 +103,7 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
   targetPath: Type.String(),
   sourceHash: Type.String(),
   originalModel: Type.Optional(Type.String()),
+  agentTypes: Type.Optional(Type.Array(Type.String())),
   droppedFields: Type.Array(Type.String()),
   droppedTools: Type.Array(Type.String()),
   warnings: Type.Array(Type.String()),

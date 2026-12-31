@@ -64,6 +64,10 @@ function isReadOnly(commandId: CommandId, args: string): boolean {
   }
 
   const tokens = tokenizeArgs(args);
+  if (commandId === "plugin style") {
+    return tokens.length === 0;
+  }
+
   if (commandId === CONFIGURE_COMMAND_ID) {
     return tokens.length <= 1;
   }

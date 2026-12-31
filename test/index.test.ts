@@ -691,6 +691,39 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on(
+      "before_agent_start",
+      It.willCapture<EventListener<BeforeAgentStartEvent>>("skill listing"),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.registerFlag("agent", {
+        type: "string",
+        description: "Run the session as an installed plugin agent.",
+      });
+    })
+      .thenReturn()
+      .times(1);
+    if (probes > 0) {
+      when(() => pi.getFlag("agent"))
+        .thenReturn(undefined)
+        .atMost(probes);
+    }
+
+    when(() => {
+      pi.on(
+        "before_agent_start",
+        It.willCapture<EventListener<BeforeAgentStartEvent>>("session prompts"),
+      );
+    })
+      .thenReturn()
+      .times(2);
+  }
+
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
     pi.on("session_start", runSettingsHealListener);
@@ -966,6 +999,14 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on("tool_call", It.willCapture<ToolCallListener>("main agent limits"));
+    })
+      .thenReturn()
+      .times(1);
+  }
+
   const childHooksToolCall = It.willCapture<EventListener<ToolCallEvent>>("child hooks tool call");
   const childHooksShutdown =
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
@@ -974,59 +1015,28 @@ async function loadExtension(
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 
-  const discover = discoverListener.value;
-  const bridgeSessionStart = bridgeSessionStartListener.value;
-  const sessionEnv = sessionEnvListener.value;
-  const backgroundInput = backgroundInputListener.value;
-  const backgroundShutdown = backgroundShutdownListener.value;
-  const toolCall = toolCallListener.value;
-  const earlyLimits = runSettingsEarlyToolCall.value;
-  const lateLimits = runSettingsToolCall.value;
-  const command = commandRegistration.value;
-  const commandInvocation = commandInvocationListener.value;
-  const publishStatus = statusListener.value;
-  const runSettingsHeal = runSettingsHealListener.value;
-  const bridgeModelSelect = bridgeModelSelectListener.value;
-  if (
-    runSettingsHeal === undefined ||
-    bridgeModelSelect === undefined ||
-    publishStatus === undefined ||
-    bridgeSessionStart === undefined ||
-    discover === undefined ||
-    sessionEnv === undefined ||
-    backgroundInput === undefined ||
-    backgroundShutdown === undefined ||
-    toolCall === undefined ||
-    earlyLimits === undefined ||
-    lateLimits === undefined ||
-    command === undefined ||
-    commandInvocation === undefined
-  ) {
-    throw new Error("the extension factory installed an incomplete callback surface");
-  }
-
   return {
     pi,
-    runSettingsHeal,
-    bridgeModelSelect,
-    bridgeSessionStart,
-    discover,
-    sessionEnv,
-    backgroundInput,
-    backgroundShutdown,
+    runSettingsHeal: captured(runSettingsHealListener),
+    bridgeModelSelect: captured(bridgeModelSelectListener),
+    bridgeSessionStart: captured(bridgeSessionStartListener),
+    discover: captured(discoverListener),
+    sessionEnv: captured(sessionEnvListener),
+    backgroundInput: captured(backgroundInputListener),
+    backgroundShutdown: captured(backgroundShutdownListener),
     optionShutdown: captured(optionShutdownListener),
-    toolCall,
+    toolCall: captured(toolCallListener),
     typedRefusalInput: typedRefusalInputListener,
     secretResult: secretResultListener,
-    runSettingsToolCalls: [earlyLimits, lateLimits],
-    command,
-    commandInvocation,
+    runSettingsToolCalls: [captured(runSettingsEarlyToolCall), captured(runSettingsToolCall)],
+    command: captured(commandRegistration),
+    commandInvocation: captured(commandInvocationListener),
     skillInvocation: captured(skillInvocationListener),
     skillRead: skillReadListener,
     tools: [firstTool.value, secondTool.value],
     ctx: boundary.ctx,
     notifications: boundary.notifications,
-    publishStatus,
+    publishStatus: captured(statusListener),
     verifyBoundary: (): void => {
       boundary.verifyBoundary();
       verify(pi);
@@ -3520,7 +3530,7 @@ test("D-PO5-03: a load looks for the servers in the adapter's memory after its o
   const { discover, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_DISCOVER,
-    { value: scope.cwd, reads: 2 },
+    { value: scope.cwd, reads: 3 },
     undefined,
     undefined,
     TRUST_READS_PER_DISCOVER + 2,
@@ -3574,6 +3584,7 @@ test("NFR-2: a load whose look for the servers in the adapter's memory fails sti
   assert.deepStrictEqual(linesUntilSessionStart(logged), [
     "[mcp] MCP registration in memory after the load skipped: no working directory",
     "[mcp] agent grants skipped: no working directory",
+    "[models] Could not apply the main agent settings.",
     SESSION_START_BUCKET_LINE,
   ]);
   verifyBoundary();
@@ -4553,7 +4564,8 @@ async function offeringSession(
       return launches.splice(0);
     },
     runCommandTool: async () => {
-      await fire({ type: "before_agent_start" });
+      const start = { type: "before_agent_start", systemPromptOptions: { skills: [] } };
+      await fire(start);
       const execute = registered.get("run_plugin_command");
       assert.ok(execute);
       await execute("call-1", { command: FORK_COMMAND }, undefined, undefined, ctx);
@@ -4605,7 +4617,7 @@ async function runChild(
     { type: "session_start", reason: "startup" },
     {
       type: "before_agent_start",
-      systemPromptOptions: { customPrompt: `<active_agent name="${agent}"/>\n\n` },
+      systemPromptOptions: { skills: [], customPrompt: `<active_agent name="${agent}"/>\n\n` },
     },
     ...calls,
   ]) {

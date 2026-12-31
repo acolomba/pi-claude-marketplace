@@ -33,7 +33,7 @@
       ],
       "limits": [
         {
-          "text": "Pi has no `--agent` for a session, so a hook of the main conversation never gets the field.",
+          "text": "Hooks in the main conversation do not receive the selected plugin agent in this field.",
           "requirement": "PLDG-09"
         }
       ],
@@ -866,9 +866,9 @@
     {
       "id": "hook.input.SessionStart.agent_type",
       "capability": "Names the agent when the user started the session with `claude --agent <name>`.",
-      "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "Pi has no option that starts a session as an agent, and the field is optional.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "The extension resolves the main agent after plugin reconciliation. The SessionStart hook does not receive its name.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
     },

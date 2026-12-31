@@ -11,6 +11,7 @@ import {
   loadAutoapplyFiles,
   loadHttpHookLists,
   loadMergedScopeConfig,
+  loadPromptSettings,
   mergeScopeConfigs,
 } from "../../extensions/pi-claude-marketplace/persistence/config-merge.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -1033,4 +1034,51 @@ describe("hasInvalidConfigLayer", () => {
       assert.strictEqual(invalidLayerFound, expected);
     });
   }
+});
+
+describe("loadPromptSettings", () => {
+  test("the most specific valid file wins for each setting", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "prompt-settings-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    await writeFile(
+      user.baseConfigJsonPath,
+      '{"outputStyle":"Brief","skillListingMaxDescChars":40,"skillListingBudgetFraction":1}',
+    );
+    await writeFile(user.localConfigJsonPath, '{"skillListingBudgetFraction":0.3}');
+    await writeFile(
+      project.baseConfigJsonPath,
+      '{"skillListingMaxDescChars":20,"outputStyle":"Long"}',
+    );
+    await writeFile(project.localConfigJsonPath, '{"outputStyle":"Friendly","autoapply":true}');
+
+    // act
+    const settings = await loadPromptSettings(user, project);
+
+    // assert
+    assert.deepStrictEqual(settings, {
+      outputStyle: "Friendly",
+      skillListingMaxDescChars: 20,
+      skillListingBudgetFraction: 0.3,
+    });
+  });
+
+  test("reads only the user files without a trusted project and skips invalid layers", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "prompt-settings-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    await writeFile(project.baseConfigJsonPath, '{"outputStyle":"Long"}');
+    await writeFile(user.baseConfigJsonPath, '{"skillListingMaxDescChars":40}');
+    await writeFile(user.localConfigJsonPath, '{"outputStyle":false,"skillListingMaxDescChars":5}');
+
+    // act
+    const settings = await loadPromptSettings(user, undefined);
+
+    // assert
+    assert.deepStrictEqual(settings, { skillListingMaxDescChars: 40 });
+  });
 });

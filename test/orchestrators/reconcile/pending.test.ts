@@ -1542,8 +1542,8 @@ test("D-12 / D-24: pending lists a consent decline with the hint naming update -
   await stageDependencyScope(cwd, project, seed);
   await stageOfferedPlugins(project, seed.offered);
   await writeUnder(
-    path.join(project.extensionRoot, "marketplaces", "tools", "demo", "output-styles", "terse.md"),
-    "# Terse\n",
+    path.join(project.extensionRoot, "marketplaces", "tools", "demo", "themes", "dark.json"),
+    '{"name":"Dark"}\n',
   );
   await mkdir(path.join(project.extensionRoot, "marketplaces", "tools", "demo", "skills"));
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);

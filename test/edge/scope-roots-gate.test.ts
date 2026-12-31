@@ -58,6 +58,7 @@ const CLASS_OF = {
   "plugin enable": "writing",
   "plugin disable": "writing",
   "plugin configure": "conditionally read-only",
+  "plugin style": "conditionally read-only",
   "plugin import": "writing",
   "plugin browse": "writing",
   "plugin reload": "ungated",
@@ -98,6 +99,7 @@ const READ_ONLY_ROUTES: readonly GatedRoute[] = [
   { commandId: "plugin autoapply", args: "" },
   { commandId: "plugin autoapply", args: "--scope project --local" },
   { commandId: "plugin configure", args: "" },
+  { commandId: "plugin style", args: "" },
   { commandId: "plugin configure", args: "demo@fixtures" },
 ];
 
@@ -111,6 +113,7 @@ const WRITING_ROUTES: readonly GatedRoute[] = [
   { commandId: "plugin autoapply", args: "on" },
   { commandId: "plugin autoapply", args: "off --scope user" },
   { commandId: "plugin configure", args: "demo@fixtures mode=slow" },
+  { commandId: "plugin style", args: "demo@fixtures mode=slow" },
   { commandId: "plugin configure", args: "demo@fixtures mode" },
 ];
 

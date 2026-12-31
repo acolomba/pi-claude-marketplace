@@ -60,8 +60,8 @@ Feature: Plugin list
       | delta | 1.0.0   |
       | eps   | 1.0.0   |
       | gamma | 1.0.0   |
-    Given the published plugin "delta" of the marketplace "tools" has an output style
-    Given the published plugin "gamma" of the marketplace "tools" has an output style
+    Given the published plugin "delta" of the marketplace "tools" has a theme
+    Given the published plugin "gamma" of the marketplace "tools" has a theme
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "extras" offers these plugins:
       | name | version |
@@ -519,7 +519,7 @@ Feature: Plugin list
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | app  | 1.1.0   |
-    Given the published plugin "app" of the marketplace "tools" has an output style
+    Given the published plugin "app" of the marketplace "tools" has a theme
     When the user runs "/claude:plugin list --scope project"
     Then the result has these fields:
       | kind                | cascade     |

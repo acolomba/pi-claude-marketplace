@@ -285,6 +285,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "enable", value: "enable " },
     { label: "disable", value: "disable " },
     { label: "configure", value: "configure " },
+    { label: "style", value: "style " },
     { label: "import", value: "import " },
     { label: "browse", value: "browse " },
     { label: "reload", value: "reload " },
@@ -312,6 +313,7 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
 for (const prefix of [
   "reload -",
   "configure -",
+  "style -",
   "configure held@hub -",
   "configure held@hub mode=slow --sc",
 ]) {

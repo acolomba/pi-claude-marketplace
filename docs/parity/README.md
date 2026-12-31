@@ -20,22 +20,22 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Agents](agents.md) | 11 | 16 | 0 | 5 | 0 | 11 | 33 |
-| [Commands](commands.md) | 34 | 18 | 2 | 0 | 3 | 7 | 12 |
+| [Agents](agents.md) | 10 | 16 | 0 | 5 | 0 | 11 | 34 |
+| [Commands](commands.md) | 33 | 18 | 2 | 0 | 3 | 7 | 13 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
 | [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
 | [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
-| [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
+| [Hook input](hook-input.md) | 15 | 27 | 0 | 0 | 1 | 0 | 22 |
 | [Hook matchers and conditions](hook-matchers.md) | 24 | 16 | 0 | 5 | 0 | 0 | 16 |
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 33 | 5 | 0 | 6 | 1 | 1 | 30 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
-| [The plugin manifest](manifest.md) | 12 | 5 | 0 | 0 | 3 | 12 | 28 |
+| [The plugin manifest](manifest.md) | 9 | 5 | 0 | 0 | 3 | 12 | 31 |
 | [Marketplaces](marketplaces.md) | 11 | 17 | 0 | 0 | 2 | 13 | 51 |
 | [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
-| [Components and options of a plugin](plugin-components.md) | 12 | 15 | 0 | 0 | 6 | 0 | 16 |
-| [Settings and environment variables](settings-and-variables.md) | 60 | 7 | 0 | 1 | 16 | 26 | 8 |
+| [Components and options of a plugin](plugin-components.md) | 8 | 15 | 0 | 0 | 6 | 0 | 20 |
+| [Settings and environment variables](settings-and-variables.md) | 55 | 7 | 0 | 1 | 16 | 26 | 13 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |
-| [Skills](skills.md) | 21 | 10 | 0 | 2 | 1 | 3 | 25 |
+| [Skills](skills.md) | 20 | 10 | 0 | 2 | 1 | 3 | 26 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

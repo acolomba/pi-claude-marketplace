@@ -591,8 +591,10 @@
     {
       "id": "env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET",
       "capability": "Sets how many characters the list of skills may have that the model sees.",
-      "state": "open",
-      "requirement": "PSKL-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing-budget.feature :: A fixed character budget takes precedence over the context fraction"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -1003,10 +1005,14 @@
     {
       "id": "setting.key.outputStyle",
       "capability": "Chooses the output style, a set of instructions for the role, the tone, and the form of the answers.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/output-styles.feature :: The style list shows the chosen name and description until the user turns it off",
+        "features/plugin/output-styles.feature :: A chosen style keeps the coding instructions when its author asks"
+      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/settings-reference#outputstyle"
+      "source": "https://code.claude.com/docs/en/settings-reference#outputstyle",
+      "note": "Run `/claude:plugin style` to see the active style and available names. Pass a name to choose it or `off` to clear your choice."
     },
     {
       "id": "setting.key.pluginConfigs",
@@ -1066,24 +1072,30 @@
     {
       "id": "setting.key.skillListingBudgetFraction",
       "capability": "Sets which share of the context the list of skills may fill. When the list is longer, the skills used least lose their description.",
-      "state": "open",
-      "requirement": "PSKL-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing-budget.feature :: A small fraction of the context leaves every skill name and location"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction"
     },
     {
       "id": "setting.key.skillListingMaxDescChars",
       "capability": "Sets how many characters of its description each skill shows in the list that the model sees.",
-      "state": "open",
-      "requirement": "PSKL-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing-budget.feature :: The description cap shortens a long skill and marketplace skills ignore skillOverrides"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars"
     },
     {
       "id": "setting.key.skillOverrides",
-      "capability": "Hides a skill, or shortens its place in the list that the model sees and in the `/` menu, without a change of the skill.",
-      "state": "open",
-      "requirement": "PSKL-07",
+      "capability": "Excludes skills from marketplace plugins from individual visibility overrides. Manage these skills through the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing-budget.feature :: The description cap shortens a long skill and marketplace skills ignore skillOverrides"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#skilloverrides"
     },

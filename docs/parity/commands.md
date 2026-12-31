@@ -6,7 +6,7 @@ Each row is a command, an option, or a view that Claude Code has for plugins and
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (34)
+## Open (33)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -17,7 +17,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `cli.behavior.install-with-no-marketplace` | Takes a plugin name with no marketplace in `/plugin install <plugin>` and opens the details of the plugin, where the user can install it. | PCMD-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
 | `cli.behavior.local-scope` | Installs a plugin or adds a marketplace for one user in one project only, with `--scope local`. Proposed: declined. Pi has two places for its settings, the user's and the project's, so this extension has two scopes. `--local` writes to a local config file of either scope, which a project need not share. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope) |
 | `cli.command.workflows` | Shows the workflow runs of the session and how far each one is, with `/workflows`. This works, and no scenario proves it: `/workflows` lists a run that a plugin's workflow started, with its state. The command belongs to pi-dynamic-workflows, which runs the workflows of a plugin. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/workflows#watch-the-run) |
-| `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | PAGT-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
 | `cli.option.plugin-dir` | Loads a plugin from a folder or a `.zip` file for one session, with no install, so that an author can try it. | PSRK-05 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session) |
 | `cli.option.plugin-url` | Downloads a plugin as a `.zip` file from a web address and loads it for one session, with no install. | PSRK-05 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session) |
 | `cli.plugin.configure.json` | Prints the options of a plugin, or the result of saving them, as one JSON object, so that a script can read it. | POPT-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure) |
@@ -105,12 +104,13 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `cli.plugin.test` | Runs the test files of a mod, a plugin whose code changes Claude Code itself. | The command tests mods only, and a mod is written for the inside of Claude Code.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-test) |
 | `cli.plugin.uninstall.yes` | Removes, with `--prune`, the dependencies that nothing needs any more with no question before. | `uninstall --prune` here asks nothing, so there is no question to skip. The row `cli.plugin.prune.yes` waits for the same answer.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) |
 
-## Works (12)
+## Works (13)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | [The --agent option overrides the plugin default for the main session](../../features/agent/main-session.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
 | `cli.plugin.help` | Prints the list of the plugin commands in the session. | [Help shows the plugin usage](../../features/plugin/help.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
 | `cli.plugin.install` | Installs one plugin of an added marketplace, named `name@marketplace`, so that its components load in the next session or after a reload. | [Installing a plugin reports it installed in the chosen scope](../../features/plugin/install.feature)<br>[A reload offers the skills of the installed plugin](../../features/plugin/install.feature)<br>[A session in another project offers the skills of a plugin installed with no --scope](../../features/plugin/install.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |
 | `cli.plugin.install.config` | Sets an option of the plugin during the install, with `--config key=value`. | [Values given at the install reach a hook, a server, a skill, and an agent after one reload (D-PO3-03)](../../features/plugin/install-options.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |

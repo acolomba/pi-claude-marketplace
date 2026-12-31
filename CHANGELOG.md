@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Choose a plugin output style with `/claude:plugin style` or start Pi as a plugin agent with `--agent`.
+
+  - An enabled plugin can force a style or set a default agent.
+  - The skill list drops descriptions to fit your context budget and keeps every name.
+
 - Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
 
   - `omitClaudeMd` skips both instruction files and keeps Git status.

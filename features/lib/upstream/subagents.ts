@@ -220,6 +220,7 @@ const OWN_REFUSAL_PATTERNS: readonly RegExp[] = [
   /^PreToolUse:\S+ hook error: /u,
   /^Agent ".+" cannot start\. Unknown tools: /u,
   /^Permission to use Agent has been denied\.$/u,
+  /^The main agent cannot start this type of agent\.$/u,
   /^Agent type '[^']+' has been denied by permission rule '[^']+' from command\.$/u,
 ];
 

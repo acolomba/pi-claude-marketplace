@@ -62,6 +62,7 @@ export type CatalogVerb =
   | "enable"
   | "disable"
   | "configure"
+  | "style"
   | "pending"
   | "apply"
   | "reset"
@@ -240,6 +241,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   enable: [WRITE_TARGET_FLAG_ENTRY],
   disable: [WRITE_TARGET_FLAG_ENTRY],
   configure: [],
+  style: [],
   pending: [],
   apply: [],
   reset: [RESET_KEEP_DATA_FLAG_ENTRY],

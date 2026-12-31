@@ -70,6 +70,7 @@ const EXPECTED_CATALOG_VERBS = [
   "enable",
   "disable",
   "configure",
+  "style",
   "pending",
   "apply",
   "reset",

@@ -63,10 +63,10 @@ import {
   linkPublishedManifest,
   linkPublishedSkillFile,
   publishAgent,
-  publishOutputStyle,
+  publishTheme,
   publishReadOnlySkillDirectory,
   readOnlySkillRemovalError,
-  removePublishedOutputStyle,
+  removePublishedTheme,
   removePublishedPluginManifest,
   restoreDirectoryWrites,
   rewritePublishedManifest,
@@ -400,9 +400,9 @@ Given(
 );
 
 Given(
-  "the published plugin {string} of the marketplace {string} has an output style",
+  "the published plugin {string} of the marketplace {string} has a theme",
   async function (this: ScenarioWorld, plugin: string, name: string) {
-    const file = await publishOutputStyle(this.requirePublished(name), plugin);
+    const file = await publishTheme(this.requirePublished(name), plugin);
     assert.strictEqual((await stat(file)).isFile(), true, `${file} is not a file`);
   },
 );
@@ -429,9 +429,9 @@ Given(
 );
 
 Given(
-  "the published plugin {string} of the marketplace {string} no longer has an output style",
+  "the published plugin {string} of the marketplace {string} no longer has a theme",
   async function (this: ScenarioWorld, plugin: string, name: string) {
-    const directory = await removePublishedOutputStyle(this.requirePublished(name), plugin);
+    const directory = await removePublishedTheme(this.requirePublished(name), plugin);
     await assert.rejects(stat(directory), { code: "ENOENT" }, `${directory} still exists`);
   },
 );

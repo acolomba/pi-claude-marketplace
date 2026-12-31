@@ -17278,7 +17278,7 @@ for (const { title, file, partial, manifest, memberRow } of [
       "a partial dependency with a malformed command reports both reasons and keeps its requester installed",
     file: "commands/run.md",
     partial: true,
-    manifest: { outputStyles: ["./styles"] },
+    manifest: { themes: ["./themes"] },
     memberRow: "  ◉ lib@mp v1.0.0 (partially-installed) {malformed command, unsupported component}",
   },
 ]) {

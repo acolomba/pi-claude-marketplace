@@ -130,6 +130,19 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // Absence means the key. Like resolvedSha, this optional field needs
   // no schemaVersion bump (GEN-01, D-CPL5-01).
   manifestName: Type.Optional(Type.String()),
+  // Prompt settings belong to the installed version, even after a catalog refresh.
+  mainAgent: Type.Optional(Type.String()),
+  outputStyles: Type.Optional(
+    Type.Array(
+      Type.Object({
+        name: Type.String(),
+        description: Type.String(),
+        prompt: Type.String(),
+        keepCodingInstructions: Type.Boolean(),
+        forceForPlugin: Type.Boolean(),
+      }),
+    ),
+  ),
   // D-RG6-07 / HMAT-01: how many staged skills and commands of the plugin
   // fork, so a row names pi-subagents when it is missing. OPTIONAL and
   // additive -- NO schemaVersion bump (the resolvedSha precedent, GEN-01).

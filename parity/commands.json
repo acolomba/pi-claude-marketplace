@@ -133,8 +133,10 @@
     {
       "id": "cli.option.agent",
       "capability": "Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`.",
-      "state": "open",
-      "requirement": "PAGT-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/main-session.feature :: The --agent option overrides the plugin default for the main session"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly"
     },

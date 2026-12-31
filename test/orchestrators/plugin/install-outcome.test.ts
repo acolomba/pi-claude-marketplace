@@ -5969,3 +5969,36 @@ test("records a verified package copy without a Git commit", async (t) => {
   assert.strictEqual(record.version, "1.2.3");
   assert.strictEqual(record.resolvedSha, undefined);
 });
+
+test("records the plugin's main agent and forced style for the installed version", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-prompt-");
+  const { state, pluginRoot } = await seedPlugin(cwd, {
+    pluginJson: { name: "tools", settings: { agent: "tools:writer" } },
+  });
+  await mkdir(path.join(pluginRoot, "output-styles"));
+  await writeFile(
+    path.join(pluginRoot, "output-styles", "short.md"),
+    "---\nforce-for-plugin: true\n---\nBe brief.",
+  );
+
+  // act
+  const result = await runEmptyPluginLedger(state, locationsFor("project", cwd), cwd);
+
+  // assert
+  assert.strictEqual(result.kind, "installed");
+  const record = state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(record?.mainAgent, "tools:writer");
+  assert.deepStrictEqual(record?.outputStyles, [
+    {
+      name: "tools:short",
+      description: "",
+      prompt: "Be brief.",
+      keepCodingInstructions: false,
+      forceForPlugin: true,
+    },
+  ]);
+  assert.deepStrictEqual(result.summary.discoveryWarnings, [
+    { kind: "discovery", message: "This plugin forces output style tools:short when enabled." },
+  ]);
+});

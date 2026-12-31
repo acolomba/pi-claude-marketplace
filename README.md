@@ -28,6 +28,7 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 
 - Commands.
 - Skills.
+- Output styles. See [plugin style](#plugin-style).
 - Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents). For more information, see [Agent compatibility](docs/agents-compatibility.md).
 - Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
@@ -568,6 +569,16 @@ Set or change options by passing `<key>=<value>` pairs to `configure`. Options y
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
 ```
 
+#### plugin style
+
+Run `/claude:plugin style` to see the active style and the available names. Choose one with `/claude:plugin style demo:brief`. The command saves `outputStyle` in your user `claude-plugins.json`. Use `/claude:plugin style off` to clear your choice. A style with `force-for-plugin: true` takes priority while its plugin is enabled. A style replaces Pi's coding instructions unless it sets `keep-coding-instructions: true`.
+
+#### Main agent and skill list
+
+Start Pi with `pi --agent demo:reviewer` to use that agent's instructions, model and tool limits for the session. An enabled plugin can choose a default agent with `agent` in its `settings.json` or in the manifest's `settings` field. The start option takes priority.
+
+In `claude-plugins.json`, use `skillListingMaxDescChars` to cap each description and `skillListingBudgetFraction` to limit the share of context the list uses. `SLASH_COMMAND_TOOL_CHAR_BUDGET` sets a character budget that overrides the fraction. Names stay in the list. `skillOverrides` does not apply to skills from marketplace plugins.
+
 #### plugin update
 
 Update one installed plugin, every installed plugin from one marketplace, or all installed plugins.
@@ -579,7 +590,7 @@ Update one installed plugin, every installed plugin from one marketplace, or all
 ```
 
 > [!NOTE]
-> An agent definition in a plugin can name a model, and the agent then runs on it. A family word such as `opus` means the newest model of that family from the provider of the conversation. If that provider has none, another provider for which you have a key gets the agent's prompt. If the conversation already runs on a model of that family, the agent uses the same one. When the model cannot run, the agent runs on the session's model, with a warning. An agent that `/run`, a workflow, or another extension starts does not get its own model. The option `--map-model` of `install` and `update` has no effect. The section [Model](docs/agents-compatibility.md#model) gives the details. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
+> An agent definition in a plugin can name a model, and the agent then runs on it. A family word such as `opus` means the newest model of that family from the provider of the conversation. If that provider has none, another provider for which you have a key gets the agent's prompt. If the conversation already runs on a model of that family, the agent uses the same one. When the model cannot run, the agent runs on the session's model, with a warning. An agent that `/run`, a workflow, or another extension starts does not get its own model. The option `--map-model` of `install` and `update` has no effect. The section [Model](docs/agents-compatibility.md#model) gives the details. For subagents, a `tools` entry `Agent` or `Task` allows any subagent. In the main session, `Agent(helper)` limits delegation to the named agent. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 

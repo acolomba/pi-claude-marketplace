@@ -737,7 +737,7 @@ Feature: Plugin update dependencies
       | name   | version | dependencies |
       | widget | 1.1.0   | zcore        |
       | zcore  | 1.0.0   |              |
-    Given the published plugin "zcore" of the marketplace "tools" has an output style
+    Given the published plugin "zcore" of the marketplace "tools" has a theme
     When the user runs "/claude:plugin marketplace update tools --scope project"
     Then the result has these fields:
       | kind         | cascade                             |
@@ -747,7 +747,7 @@ Feature: Plugin update dependencies
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | id           | name        | status | reasons           | scope   | version | cause chain                                              | cause truncated | leaks | rollback partial |
       | tools            | project           | updated            | widget@tools | widget      | failed | dependency failed | project | 1.0.0   |                                                          |                 |       |                  |
-      | tools            | project           | updated            | zcore@tools  | zcore@tools | failed |                   | project |         | Plugin "zcore" is not installable: contains outputStyles | false           |       |                  |
+      | tools            | project           | updated            | zcore@tools  | zcore@tools | failed |                   | project |         | Plugin "zcore" is not installable: contains themes | false           |       |                  |
     Then the installation record of the project scope holds these plugins:
       | id           | version | enabled |
       | widget@tools | 1.0.0   | true    |

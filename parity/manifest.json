@@ -447,8 +447,10 @@
     {
       "id": "manifest.plugin.outputStyles",
       "capability": "Names the output styles of a plugin, which change how the model writes its answers, in place of its `output-styles/` folder.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/output-styles.feature :: The style list shows the chosen name and description until the user turns it off"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields"
     },
@@ -475,8 +477,11 @@
     {
       "id": "manifest.plugin.settings",
       "capability": "Gives default settings with a plugin, in the field or in a `settings.json` at its root; a key that Claude Code does not honor there is ignored.",
-      "state": "open",
-      "requirement": "PAGT-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/main-session.feature :: Plugin settings select the main agent's instructions, tools and model",
+        "features/agent/main-session.feature :: A manifest default lets the main agent start only the listed agent types"
+      ],
       "note": "A `settings.json` with no honored key has no effect and needs no `--partial`.",
       "claudeCode": "2.1.358",
       "source": "binary:Loaded settings from manifest for plugin"
@@ -591,8 +596,10 @@
     {
       "id": "manifest.settings.agent",
       "capability": "Runs the main session as an agent of the plugin, with the agent's prompt, tools, and model.",
-      "state": "open",
-      "requirement": "PAGT-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/main-session.feature :: Plugin settings select the main agent's instructions, tools and model"
+      ],
       "note": "Claude Code calls the setting deprecated and still applies it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/changelog#2-1-323"
