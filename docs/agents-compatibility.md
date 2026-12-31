@@ -255,7 +255,7 @@ An ordinary plugin agent or fork receives Pi's global and project instructions a
 
 The agent file and the agent details that pi-subagents shows can include an HTML comment with the scope and generated file name. It identifies the settings of the selected agent when two scopes share a name. The extension strips the comment from the child prompt.
 
-Only the first 32 entries in `skills` count, including missing and repeated names. Use `<plugin>:<skill>` to refer to a skill of another installed plugin. The agent reads that skill at launch and preserves the order of local and external skills. A skill without a description or `when_to_use` is skipped. Reinstall plugins staged by earlier releases to distinguish generated descriptions from those a skill author wrote.
+Only the first 32 entries in `skills` count, including missing and repeated names. Use `<plugin>:<skill>` to refer to a skill of another installed plugin. The agent reads that skill at launch and preserves the order of local and external skills. A skill without a description or `when_to_use` is skipped.
 
 ## Fields that have no effect
 
