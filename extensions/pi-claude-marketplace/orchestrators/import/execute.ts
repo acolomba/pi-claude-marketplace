@@ -29,7 +29,7 @@ import {
   type PluginConfigEntry,
   type ScopeConfig,
 } from "../../persistence/config-io.ts";
-import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
+import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import {
   writeBatchedConfigEntries,
   writePluginConfigEntry,
@@ -405,6 +405,7 @@ export type ScopeObservation =
       readonly scope: Scope;
       readonly outcomes: readonly ImportOutcome[];
       readonly declarations?: "failed" | "repaired";
+      readonly repairedLayers?: readonly ("base" | "local")[];
       readonly enableCorrections?: readonly { name: string; layer: "base" | "local" }[];
       readonly needsReload: boolean;
       readonly diagnostics?: readonly ImportDiagnosticCode[];
@@ -1635,15 +1636,31 @@ function desiredConfigFor(scopePlan: ScopedImportPlan): MergedConfig {
   return { marketplaces, plugins };
 }
 
+function outstandingEnables(
+  merged: MergedConfig,
+  repairs: readonly EnableRepair[],
+): EnableRepair[] {
+  return repairs.filter(({ plugin, declared }) => {
+    const declaredEnabled = ownValue(merged.plugins, plugin + "@" + declared)?.entry.enabled;
+    return declaredEnabled !== true;
+  });
+}
+
 /** Checks the settings without writing or locking. Execution plans again under its own lock. */
 export async function pendingImportScopes(
   cwd: string,
   scopes: readonly Scope[],
-  enableRepairs?: ReadonlyMap<Scope, unknown>,
+  enableRepairs?: ReadonlyMap<Scope, readonly EnableRepair[]>,
 ): Promise<Scope[]> {
   const pending = await Promise.all(
     scopes.map(async (scope) => {
-      if (enableRepairs?.has(scope)) {
+      const locations = locationsFor(scope, cwd);
+      const repairs = enableRepairs?.get(scope);
+      const reviewed = repairs && (await loadMergedScopeConfig(locations));
+      if (
+        reviewed &&
+        (hasInvalidConfigLayer(reviewed) || outstandingEnables(reviewed.merged, repairs).length)
+      ) {
         return true;
       }
 
@@ -1653,7 +1670,6 @@ export async function pendingImportScopes(
         return false;
       }
 
-      const locations = locationsFor(scope, cwd);
       const state = await defaultLoadState(locations.extensionRoot);
       const verdict = await buildScopeSatisfactionVerdict({ state, locations });
       const plan = planReconcile(desiredConfigFor(desired), state, scope, verdict);
@@ -1672,7 +1688,7 @@ export async function pendingImportScopes(
       }
 
       // With every record present, the post-pass still repairs missing Base declarations.
-      const config = await loadMergedScopeConfig(locations);
+      const config = reviewed ?? (await loadMergedScopeConfig(locations));
       if (config.base.status === "invalid") {
         return true;
       }
@@ -2147,67 +2163,56 @@ async function retryEnables(
   opts: ImportRunOptions,
   plan: ScopedImportPlan,
   repairs: EnableRepair[],
-): Promise<boolean> {
+): Promise<{ pending: EnableRepair[]; written: EnableRepair[] }> {
   const locations = locationsFor(plan.scope, opts.cwd);
+  let pending = repairs;
+  const written: EnableRepair[] = [];
   try {
-    return await withLockedStateTransaction(locations, async ({ state }) => {
+    await withLockedStateTransaction(locations, async ({ state }) => {
       const { settings } = await settingsLoader(opts.deps)(plan.scope, { cwd: opts.cwd });
       const current = buildClaudeImportPlan([{ scope: plan.scope, settings }]);
       if (!isDeepStrictEqual(current.scopes, [plan])) {
-        return false;
+        return;
       }
 
       const layers = await loadMergedScopeConfig(locations);
-      const pending: EnableRepair[] = [];
-      for (const repair of repairs) {
-        const { plugin, marketplace, declared, expected } = repair;
-        const key = plugin + "@" + declared;
-        const entry = ownValue(layers.merged.plugins, key);
+      if (hasInvalidConfigLayer(layers)) {
+        return;
+      }
+
+      pending = outstandingEnables(layers.merged, repairs);
+      for (const { plugin, marketplace, declared, expected } of pending) {
         const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
         if (
-          !entry ||
-          layers.base.status === "invalid" ||
-          layers.local.status === "invalid" ||
           !record ||
-          isRecordedButDisabled(record)
-        ) {
-          return false;
-        }
-
-        if (entry.entry.enabled === true) {
-          continue;
-        }
-
-        if (
+          isRecordedButDisabled(record) ||
           enableFingerprint(plan, layers.merged, declared, plugin, state, marketplace) !== expected
         ) {
-          return false;
+          return;
         }
-
-        pending.push(repair);
       }
 
       for (const layer of ["base", "local"] as const) {
         const config = layers[layer];
-        const plugins = Object.fromEntries(
-          pending
-            .filter((r) => r.layer === layer)
-            .map((r) => [r.plugin + "@" + r.declared, { enabled: true }]),
-        );
-        if (config.status === "valid" && Object.keys(plugins).length) {
+        const entries = pending.filter((r) => r.layer === layer);
+        if (config.status === "valid" && entries.length) {
           // eslint-disable-next-line no-await-in-loop -- both writes share the scope lock
           await writeBatchedConfigEntries(config.config, config.filePath, locations.scopeRoot, {
             marketplaces: {},
-            plugins,
+            plugins: Object.fromEntries(
+              entries.map((r) => [r.plugin + "@" + r.declared, { enabled: true }]),
+            ),
           });
+          written.push(...entries);
+          pending = pending.filter((r) => r.layer !== layer);
         }
       }
-
-      return true;
     });
   } catch {
-    return false;
+    // A failed layer stays pending, including when another layer already committed.
   }
+
+  return { pending, written };
 }
 
 /**
@@ -2916,6 +2921,19 @@ function scopedOutcomes(
   }));
 }
 
+function declarationFacts(declarations: DeclarationChange, layers: Set<EnableRepair["layer"]>) {
+  if (!layers.size) {
+    return declarations && { declarations };
+  }
+
+  // A separate repair of missing keys always targets Base.
+  if (declarations === "repaired") {
+    layers.add("base");
+  }
+
+  return { declarations: declarations ?? ("repaired" as const), repairedLayers: [...layers] };
+}
+
 async function runScope(
   opts: ImportRunOptions,
   result: MutableImportResult,
@@ -2931,18 +2949,27 @@ async function runScope(
   const diagnostics = result.diagnostics.filter(({ scope }) => scope === plan.scope);
   let finished = false;
   let declarations: DeclarationChange;
-  const pending = opts.onScope.enableRepairs?.get(plan.scope);
+  const repairedLayers = new Set<EnableRepair["layer"]>();
+  const repairs = opts.onScope.enableRepairs;
+  const pending = repairs?.get(plan.scope);
   try {
-    if (pending && !(await retryEnables(opts, plan, pending))) {
-      declarations = "failed";
-      finished = true;
-      return;
+    if (repairs && pending) {
+      const retry = await retryEnables(opts, plan, pending);
+      for (const entry of retry.written) {
+        repairedLayers.add(entry.layer);
+      }
+
+      if (retry.pending.length) {
+        repairs.set(plan.scope, retry.pending);
+        declarations = "failed";
+        finished = true;
+        return;
+      }
+
+      repairs.delete(plan.scope);
     }
 
-    opts.onScope.enableRepairs?.delete(plan.scope);
-    declarations =
-      (await executeScopedPlan({ ...opts, replacements }, result, plan)) ??
-      (pending ? "repaired" : undefined);
+    declarations = await executeScopedPlan({ ...opts, replacements }, result, plan);
     finished = true;
   } finally {
     const codes = [...diagnostics, ...changes.diagnostics()].map(({ code }) => code);
@@ -2952,9 +2979,9 @@ async function runScope(
       status: row.status,
     }));
     const notices = changes.notices().map(({ kind }) => kind);
-    const failed = opts.onScope.enableRepairs?.get(plan.scope);
-    const corrections = failed ?? (declarations === "repaired" ? pending : undefined);
+    const corrections = repairs?.get(plan.scope);
     opts.onScope({
+      ...declarationFacts(declarations, repairedLayers),
       ...(corrections && {
         enableCorrections: corrections.map(({ plugin, declared, layer }) => ({
           name: safeIdentity(plugin + "@" + declared),
@@ -2963,8 +2990,7 @@ async function runScope(
       }),
       stage: finished ? "finished" : "interrupted",
       scope: plan.scope,
-      outcomes: scopedOutcomes(plan, changes, replacements, finished && !failed),
-      ...(declarations && { declarations }),
+      outcomes: scopedOutcomes(plan, changes, replacements, finished && !corrections),
       needsReload:
         changes.installed().some((plugin) => plugin.resourcesChanged) ||
         changes.dependencies().some(({ row }) => row.needsReload),

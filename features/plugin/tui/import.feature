@@ -595,6 +595,58 @@ Feature: Plugin TUI import
       | id        | enabled |
       | app@tools | true    |
 
+  Scenario: Import retires Retry after a manual repair before opening Messages
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true },
+        "extraKnownMarketplaces": { "tools": { "directory": "{home}/marketplaces/tools" } }
+      }
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the project scope folder becomes read-only for import
+    When the user presses "Left Down Enter Down Enter" in the plugin browser
+    Then the browser reports "Import failed." and "❯ Import" with reload
+    When the project scope folder becomes writable again for import
+    When the user has edited the "claude-plugins.json" file of the project scope by hand to hold this "plugins" member:
+      """
+      { "app@tools": { "enabled": true } }
+      """
+    When the config and installation record bytes of the project scope are remembered
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Import failed." and "❯ Dismiss message" with reload
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Import retires Retry after a manual repair while Retry is visible
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "enabledPlugins": { "app@tools": true },
+        "extraKnownMarketplaces": { "tools": { "directory": "{home}/marketplaces/tools" } }
+      }
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the project scope folder becomes read-only for import
+    When the user presses "Left Down Enter Down Enter" in the plugin browser
+    Then the browser reports "Import failed." and "❯ Import" with reload
+    When the project scope folder becomes writable again for import
+    When the user presses "Left Enter" in the plugin browser
+    Then the browser reports "Check claude-plugins.json [project]. Review enabled: true for app@tools before retrying." and "❯ Retry" with reload
+    When the user has edited the "claude-plugins.json" file of the project scope by hand to hold this "plugins" member:
+      """
+      { "app@tools": { "enabled": true } }
+      """
+    When the config and installation record bytes of the project scope are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "Nothing left to retry." and "❯ Dismiss message" with reload
+    Then the config and installation record bytes of the project scope are unchanged
+
   Scenario: Import retries only the scope whose declarations were not saved
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"

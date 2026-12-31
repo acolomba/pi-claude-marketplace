@@ -178,11 +178,34 @@ export function makeBrowseImport(command: ReturnType<typeof makeImportHandler>) 
 type ImportObservation = Parameters<NonNullable<ImportClaudeSettingsOptions["onScope"]>>[0];
 type ImportResult = Exclude<ImportObservation, { stage: "planned" }>;
 
+function importDeclarationRows(
+  { declarations, enableCorrections, repairedLayers }: ImportResult,
+  suffix: string,
+): string[] {
+  const lines: string[] = [];
+  const layers = repairedLayers ?? (declarations === "repaired" ? ["base"] : []);
+  for (const layer of layers) {
+    const file = layer === "base" ? "claude-plugins.json" : "claude-plugins.local.json";
+    lines.push("Repaired declarations in " + file + suffix + ".");
+  }
+
+  if (enableCorrections) {
+    for (const { name, layer } of enableCorrections) {
+      const file = layer === "base" ? "claude-plugins.json" : "claude-plugins.local.json";
+      lines.push(
+        "Check " + file + suffix + ". Review enabled: true for " + name + " before retrying.",
+      );
+    }
+  } else if (declarations === "failed") {
+    lines.push("Failed to save declarations in claude-plugins.json" + suffix + ".");
+  }
+
+  return lines;
+}
+
 // The cascade omits some skips. Use its owner's scoped facts, never raw settings or causes.
-function importRows(
-  { scope, outcomes, dependencies, declarations, enableCorrections }: ImportResult,
-  discovered: number,
-) {
+function importRows(result: ImportResult, discovered: number) {
+  const { scope, outcomes, dependencies, declarations } = result;
   const suffix = " [" + scope + "]";
   const failed = outcomes.filter((row) => row.status === "failed").length;
   const skipped = outcomes.filter(
@@ -214,18 +237,7 @@ function importRows(
         suffix,
     ),
   ];
-  if (enableCorrections) {
-    const details = enableCorrections.map(({ name, layer }) => {
-      const file = layer === "base" ? "claude-plugins.json" : "claude-plugins.local.json";
-      return declarations === "repaired"
-        ? "Repaired declarations in " + file + suffix + "."
-        : "Check " + file + suffix + ". Review enabled: true for " + name + " before retrying.";
-    });
-    lines.push(...new Set(details));
-  } else if (declarations) {
-    const action = declarations === "failed" ? "Failed to save" : "Repaired";
-    lines.push(action + " declarations in claude-plugins.json" + suffix + ".");
-  }
+  lines.push(...importDeclarationRows(result, suffix));
 
   return {
     lines,

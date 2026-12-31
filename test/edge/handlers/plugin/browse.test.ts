@@ -1342,7 +1342,15 @@ test("Import identifies the winning layer for unsaved enable declarations", asyn
       import: makeBrowseImport((_args, _ctx, _run, _view, observe) => {
         assert.ok(observe?.enableRepairs);
         const retry = observe.enableRepairs.has("project");
-        observe.enableRepairs.set("project", []);
+        observe.enableRepairs.set("project", [
+          {
+            plugin: "app",
+            declared: "tools",
+            marketplace: "tools",
+            layer: "base",
+            expected: "original",
+          },
+        ]);
         observe({ stage: "planned", scope: "project", entries: [] });
         observe({
           stage: "finished",
@@ -1350,10 +1358,14 @@ test("Import identifies the winning layer for unsaved enable declarations", asyn
           outcomes: [],
           declarations: retry ? "repaired" : "failed",
           needsReload: false,
-          enableCorrections: [
-            { name: "app@tools", layer: "base" },
-            { name: "fmt@tools", layer: "local" },
-          ],
+          ...(retry
+            ? { repairedLayers: ["base", "local"] as const }
+            : {
+                enableCorrections: [
+                  { name: "app@tools", layer: "base" },
+                  { name: "fmt@tools", layer: "local" },
+                ] as const,
+              }),
         });
         return Promise.resolve();
       }),

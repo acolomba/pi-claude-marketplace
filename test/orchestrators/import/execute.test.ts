@@ -7774,6 +7774,66 @@ test("D-SG-22: an import names the clone each enable ran on its row, and an enab
   verifyBoundary();
 });
 
+async function failImportEnableWrite(
+  t: TestContext,
+  cwd: string,
+  project: ScopedLocations,
+  plugins: readonly string[],
+  keepLock = false,
+) {
+  const { ctx, verifyBoundary } = createNotificationBoundary(3);
+  const enabled = recordedState([
+    recordedMarketplace({
+      name: "mp",
+      scope: "project",
+      source: pathSource("./mp"),
+      plugins,
+    }),
+  ]);
+  await saveState(project.extensionRoot, enabled);
+  const observations: ScopeObservation[] = [];
+  const enableRepairs = new Map<Scope, EnableRepair[]>();
+  const onScope = Object.assign(
+    (event: ScopeObservation) => {
+      observations.push(event);
+    },
+    { enableRepairs },
+  );
+  let release: (() => Promise<void>) | undefined;
+  t.after(async () => {
+    await release?.();
+  });
+  const options = {
+    ctx,
+    cwd,
+    run: runWithNothingLoaded(),
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"] as const,
+  };
+  await importClaudeSettings({
+    ...options,
+    onScope,
+    deps: collaborators({
+      loadSettings: () => Promise.resolve(settingsForMp(...plugins)),
+      loadState: () => Promise.resolve(stateWithDisabled(...plugins)),
+      setPluginEnabled: async ({ plugin }) => {
+        release ??= await lockfile.lock(project.extensionRoot, {
+          lockfilePath: project.stateLockFile,
+          realpath: false,
+        });
+        return { status: "enabled", name: plugin };
+      },
+    }),
+  });
+  assert.ok(release);
+  if (!keepLock) {
+    await release();
+    release = undefined;
+  }
+
+  return { enabled, observations, enableRepairs, onScope, options, verifyBoundary };
+}
+
 async function changeBeforeRetry(
   change: string,
   project: ScopedLocations,
@@ -7820,7 +7880,6 @@ for (const change of [
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "retry-enable");
     await createScopeRoots(project);
-    const { ctx, verifyBoundary } = createNotificationBoundary(3);
     const key = "sample@mp";
     const marketplaces = { mp: { source: "./mp" } };
     const disabled = configBytes({
@@ -7836,54 +7895,8 @@ for (const change of [
       await writeFile(layer, disabled);
     }
 
-    const enabled = recordedState([
-      recordedMarketplace({
-        name: "mp",
-        scope: "project",
-        source: pathSource("./mp"),
-        plugins: ["sample"],
-      }),
-    ]);
-    await saveState(project.extensionRoot, enabled);
-    const observations: ScopeObservation[] = [];
-    const enableRepairs = new Map<Scope, EnableRepair[]>();
-    const onScope = Object.assign(
-      (event: ScopeObservation) => {
-        observations.push(event);
-      },
-      { enableRepairs },
-    );
-    let release: (() => Promise<void>) | undefined;
-    t.after(async () => {
-      await release?.();
-    });
-    const options = {
-      ctx,
-      cwd,
-      run: runWithNothingLoaded(),
-      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
-      selectedScopes: ["project"] as const,
-    };
-    await importClaudeSettings({
-      ...options,
-      onScope,
-      deps: collaborators({
-        loadSettings: () => Promise.resolve(settingsForMp("sample")),
-        loadState: () => Promise.resolve(stateWithDisabled("sample")),
-        setPluginEnabled: async () => {
-          release = await lockfile.lock(project.extensionRoot, {
-            lockfilePath: project.stateLockFile,
-            realpath: false,
-          });
-          return { status: "enabled", name: "sample" };
-        },
-      }),
-    });
-    assert.ok(release);
-    if (change !== "lock") {
-      await release();
-      release = undefined;
-    }
+    const { enabled, observations, enableRepairs, onScope, options, verifyBoundary } =
+      await failImportEnableWrite(t, cwd, project, ["sample"], change === "lock");
 
     await changeBeforeRetry(change, project, disabled);
 
@@ -7911,11 +7924,15 @@ for (const change of [
     // assert
     const repaired = change === "base" || change === "local";
     const done = repaired || change === "already enabled" || change === "missing key";
-    assert.deepStrictEqual(pending, change === "missing key" ? [] : ["project"]);
+    assert.deepStrictEqual(
+      pending,
+      ["missing key", "already enabled"].includes(change) ? [] : ["project"],
+    );
     assert.equal(enableRepairs.size, done ? 0 : 1);
     const last = observations.at(-1);
     assert.ok(last?.stage === "finished");
-    assert.equal(last.declarations, done ? "repaired" : "failed");
+    const saved = change === "already enabled" ? undefined : "repaired";
+    assert.equal(last.declarations, done ? saved : "failed");
     if (change !== "ordinary") {
       assert.equal(last.needsReload, false);
     }
@@ -7930,6 +7947,75 @@ for (const change of [
 
     verifyBoundary();
   });
+}
+
+for (const manual of ["base", "local", "both", "none"]) {
+  test(
+    "Import retries only outstanding enable writes after manual correction in " + manual,
+    async (t) => {
+      // arrange
+      const { cwd, project } = await createHermeticScopes(t, "mixed-enable");
+      await createScopeRoots(project);
+      const settings = settingsForMp("alpha", "beta");
+      const marketplaces = { mp: { source: "./mp" } };
+      const base = (enabled: boolean) =>
+        configBytes({
+          marketplaces,
+          plugins: { "alpha@mp": { enabled }, "beta@mp": {} },
+        });
+      const local = (enabled: boolean) =>
+        configBytes({
+          marketplaces,
+          plugins: { "beta@mp": { enabled } },
+        });
+      await writeFile(project.baseConfigJsonPath, base(false));
+      await writeFile(project.localConfigJsonPath, local(false));
+      const { enabled, observations, enableRepairs, onScope, options, verifyBoundary } =
+        await failImportEnableWrite(t, cwd, project, ["alpha", "beta"]);
+      assert.equal(enableRepairs.get("project")?.length, 2);
+
+      // act
+      const offered = await pendingImportScopes(cwd, ["project"], enableRepairs);
+      if (manual === "base" || manual === "both") {
+        await writeFile(project.baseConfigJsonPath, base(true));
+      }
+
+      if (manual === "local" || manual === "both") {
+        await writeFile(project.localConfigJsonPath, local(true));
+      }
+
+      const afterEdit = await pendingImportScopes(cwd, ["project"], enableRepairs);
+      await writeUnder(
+        path.join(cwd, ".claude", "settings.json"),
+        JSON.stringify(settingsForMp("extra").settings),
+      );
+      const otherWork = await pendingImportScopes(cwd, ["project"], enableRepairs);
+      await importClaudeSettings({
+        ...options,
+        onScope,
+        deps: collaborators({
+          loadSettings: () => Promise.resolve(settings),
+          loadState: () => Promise.resolve(enabled),
+        }),
+      });
+
+      // assert
+      assert.deepStrictEqual(offered, ["project"]);
+      assert.deepStrictEqual(afterEdit, manual === "both" ? [] : ["project"]);
+      assert.deepStrictEqual(otherWork, ["project"]);
+      assert.equal(enableRepairs.size, 0);
+      const last = observations.at(-1);
+      assert.ok(last?.stage === "finished");
+      const expected = ["base", "local"].filter((layer) => manual !== layer && manual !== "both");
+      assert.deepStrictEqual(last.repairedLayers ?? [], expected);
+      assert.equal(last.declarations, expected.length ? "repaired" : undefined);
+      assert.equal(last.enableCorrections, undefined);
+      assert.equal(last.needsReload, false);
+      assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), base(true));
+      assert.equal(await readFile(project.localConfigJsonPath, "utf8"), local(true));
+      verifyBoundary();
+    },
+  );
 }
 
 test("Import retries the missing declarations of a failed Base write and reports only the repair", async (t) => {
