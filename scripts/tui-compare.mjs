@@ -2376,6 +2376,17 @@ if (mode === "--negative") {
       }
     });
   });
+  test("Help opens from both entry points and after a literal question mark", () => {
+    const keysOf = (id) =>
+      cases
+        .find((item) => item.id === id)
+        ?.events.slice(1)
+        .map((event) => event.text);
+    assert.deepEqual(keysOf("N18"), [..."a? i1", "\x1b", "\x1b", "?", "\x1b", "\x1b"]);
+    assert.deepEqual(keysOf("HP1"), ["\x1b[D", "\x1b[F", "\r", "\x1b", "\x1b"]);
+    assert.deepEqual(keysOf("HP2"), [" ", "?", "\x1b[B", "\r", "\x1b", "\x1b", "\x1b"]);
+  });
+
   test("Settings keeps all actions through Help (D-PBT-02)", async () => {
     const context = { id: "I1", step: {} };
     const items = {
