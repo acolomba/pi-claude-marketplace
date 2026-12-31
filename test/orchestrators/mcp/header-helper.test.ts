@@ -89,10 +89,19 @@ test("Disabled servers skip the helper and command failure preserves static head
   assert.deepStrictEqual(config.headers, { "X-Team": "old" });
 });
 
-test("The helper sees a scrubbed URL and no token even when the URL contains a literal credential", async (t) => {
+test("The helper sees no token and a URL with overlapping credentials fully redacted", async (t) => {
   // arrange
   const { pluginRoot } = await session(t);
-  const config = { url: url + "?team=t$1" };
+  const previous = process.env.PI_CM_LONG_TOKEN;
+  t.after(() => {
+    if (previous === undefined) {
+      delete process.env.PI_CM_LONG_TOKEN;
+    } else {
+      process.env.PI_CM_LONG_TOKEN = previous;
+    }
+  });
+  process.env.PI_CM_LONG_TOKEN = "t$1-long";
+  const config = { url: url + "?team=t$1-long&org=t$1" };
   const helper = headerHelper(
     { type: "http", headersHelper: "node sign.cjs" },
     pluginRoot,
@@ -109,7 +118,7 @@ test("The helper sees a scrubbed URL and no token even when the URL contains a l
 
   // assert
   assert.deepStrictEqual(config, {
-    url: url + "?team=t$1",
-    headers: { "x-url": url + "?team=REDACTED" },
+    url: url + "?team=t$1-long&org=t$1",
+    headers: { "x-url": url + "?team=REDACTED&org=REDACTED" },
   });
 });
