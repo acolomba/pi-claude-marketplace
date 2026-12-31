@@ -12727,7 +12727,11 @@ function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
  * returns what it collected. The boundary states no emission, so any notify
  * fails the case.
  */
-async function rebuildOneScope(cwd: string, scope: Scope): Promise<ScopePassAccumulators> {
+async function rebuildOneScope(
+  cwd: string,
+  scope: Scope,
+  rebuild?: Parameters<ReturnType<typeof createRebuildScopePass>>[0]["rebuild"],
+): Promise<ScopePassAccumulators> {
   const accumulators = rebuildAccumulators();
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
   const rebuildScope = createRebuildScopePass({ loadState });
@@ -12743,6 +12747,7 @@ async function rebuildOneScope(cwd: string, scope: Scope): Promise<ScopePassAccu
         Promise.reject(new Error(PROBE_REFUSED)),
       ),
       readWorkflowClaims: claimsNothing,
+      ...(rebuild && { rebuild }),
     },
     scope,
     accumulators,
@@ -12758,6 +12763,27 @@ const RESET_LABELLED_CONTEXT = {
 };
 
 describe("createRebuildScopePass", () => {
+  test("requests another review when a declaration appears after the sweep", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-changed");
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(project.baseConfigJsonPath, "{}");
+    let calls = 0;
+
+    // act
+    const result = await rebuildOneScope(cwd, "project", {
+      base: { status: "absent" },
+      local: { status: "absent" },
+      onReviewNeeded: () => {
+        calls += 1;
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(result, { outcomes: [], mcpLoadStepNotices: [] });
+    assert.equal(calls, 1);
+  });
+
   test("RST-07: a bare entry whose manifest defaults to disabled installs enabled, keeps the config bytes, and notifies nothing", async (t) => {
     // arrange
     const { cwd, project, baseBytes } = await seedDeclaredScope(

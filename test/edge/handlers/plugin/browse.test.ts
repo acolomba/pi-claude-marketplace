@@ -2841,6 +2841,7 @@ for (const mode of [
   "empty",
   "data",
   "kept",
+  "drift",
   "partial",
   "failed",
   "stale",
@@ -2891,7 +2892,15 @@ for (const mode of [
 
       request.onOutcome({
         stale: mode === "stale",
-        scopes: [{ scope: "project", swept: !partial, rebuildFinished: !partial, effects }],
+        scopes: [
+          {
+            scope: "project",
+            swept: !partial,
+            rebuildFinished: !partial && mode !== "drift",
+            reviewNeeded: mode === "drift",
+            effects,
+          },
+        ],
         outcomes: [],
         notices: [],
       });
@@ -2962,6 +2971,8 @@ for (const mode of [
       partial:
         /sweep incomplete\. Some data removed\. Restored claude-plugins\.json\. Rebuild incomplete\.\nUpdated lint@tools/u,
       failed: /sweep complete\. Rebuild incomplete\.\n.*\nFailed lint@tools/u,
+      drift:
+        /sweep complete\. Rebuild incomplete\.\nReset targets changed\. Review pending changes/u,
       stale: /Reset targets changed/u,
       throw: /Reset could not start/u,
       refused: /PI_CODING_AGENT_DIR/u,
@@ -2975,7 +2986,7 @@ for (const mode of [
     assert.equal(session.reloadDue, mode === "partial");
     assert.equal(
       message.isError,
-      ["partial", "failed", "stale", "throw", "refused"].includes(mode),
+      ["partial", "failed", "stale", "drift", "throw", "refused"].includes(mode),
     );
   });
 }

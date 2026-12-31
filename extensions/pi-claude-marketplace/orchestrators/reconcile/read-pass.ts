@@ -34,10 +34,12 @@
 // no git surface; BLOCK F rejects any `platform/git` import here.
 
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
+import { DEFAULT_STATE } from "../../persistence/state-io.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
@@ -360,6 +362,7 @@ export async function readPassForScope(
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
   reviewed?: ReadonlyMap<Scope, PendingReview>,
+  rebuild?: RebuildReview,
 ): Promise<ScopeReadResult> {
   return readScopeLocked(
     reader,
@@ -428,6 +431,7 @@ export async function readPassForScope(
         }),
       };
     },
+    rebuild,
   );
 }
 
@@ -468,6 +472,7 @@ async function readScopeLocked(
   scope: Scope,
   cwd: string,
   finish: (toggled: ToggledScope) => Promise<ScopeReadResult>,
+  rebuild?: RebuildReview,
 ): Promise<ScopeReadResult> {
   const loc = locationsFor(scope, cwd);
 
@@ -475,6 +480,10 @@ async function readScopeLocked(
   const configExists =
     (await pathExists(loc.baseConfigJsonPath)) || (await pathExists(loc.localConfigJsonPath));
   if (!stateExists && !configExists) {
+    if (rebuild && (rebuild.base.status !== "absent" || rebuild.local.status !== "absent")) {
+      return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+    }
+
     // Pristine scope: nothing recorded, nothing declared -- no-op without
     // touching the disk.
     return { plan: undefined, invalidOutcomes: [] };
@@ -489,6 +498,14 @@ async function readScopeLocked(
 
       // (1) Load the merged scope config (base + local).
       const outcome = await loadMergedScopeConfig(loc);
+      if (
+        rebuild &&
+        (!isDeepStrictEqual(state, DEFAULT_STATE) ||
+          !isDeepStrictEqual(outcome.base, rebuild.base) ||
+          !isDeepStrictEqual(outcome.local, rebuild.local))
+      ) {
+        return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+      }
 
       // (2) CFG-03 abort: surface invalid arm(s) as structured (failed) rows
       // with the file BASENAME (T-55-02-01 / T-53-02-02 information-disclosure
@@ -733,9 +750,17 @@ export interface ScopePassAccumulators {
   readonly mcpLoadStepNotices: McpConfigNotice[];
 }
 
+/** A reviewed Reset expects an empty store and exactly these two declarations after its sweep. */
+export interface RebuildReview {
+  readonly base: ConfigLoadResult;
+  readonly local: ConfigLoadResult;
+  readonly onReviewNeeded: () => void;
+}
+
 /** One scope's pass inputs; `mcpLoadStep` is optional. */
 export interface ScopePassInput extends ScopePassAccumulators {
   readonly reviewed?: ReadonlyMap<Scope, PendingReview> | undefined;
+  readonly rebuild?: RebuildReview | undefined;
   readonly reader: ReconcileStateReader;
   readonly scope: Scope;
   readonly cwd: string;
@@ -775,6 +800,7 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
       input.cwd,
       input.mcpImplementation,
       input.reviewed,
+      input.rebuild,
     );
   } catch (err) {
     input.outcomes.push(readPassFailureOutcome(input.scope, err));

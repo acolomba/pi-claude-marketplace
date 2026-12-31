@@ -289,7 +289,7 @@ function importFailure({ presentation, text }: TuiPresentation): string[] {
 }
 
 function resetProgressLines(
-  { scope, effects, swept }: Readonly<ResetProgress>,
+  { scope, effects, swept, reviewNeeded }: Readonly<ResetProgress>,
   keepData: boolean,
   unfinished: boolean,
 ): string[] {
@@ -309,7 +309,9 @@ function resetProgressLines(
   }
 
   const lines = [parts.join(" ")];
-  if (swept && unfinished) {
+  if (reviewNeeded) {
+    lines.push("Reset targets changed. Review pending changes before applying them.");
+  } else if (swept && unfinished) {
     lines.push(
       "After fixing the error, run /claude:plugin apply --scope " +
         scope +

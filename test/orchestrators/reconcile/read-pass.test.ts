@@ -956,6 +956,54 @@ async function holdScopeLock(t: TestContext, locations: ScopedLocations): Promis
 }
 
 describe("openScopePass", () => {
+  for (const change of ["removed Base", "removed Local", "state", "new Base", "new Local"]) {
+    test(`rejects ${change} before a reviewed rebuild can plan or sync servers`, async (t) => {
+      // arrange
+      const scope = await createProjectScope(t, "review-rebuild");
+      const inputs: McpLoadStepInput[] = [];
+      if (change === "state") {
+        await seedRecordedState(scope);
+      } else if (change === "new Base" || change === "new Local") {
+        await writeUnder(
+          change === "new Base"
+            ? scope.project.baseConfigJsonPath
+            : scope.project.localConfigJsonPath,
+          "{}",
+        );
+      }
+
+      const pass = accumulators();
+      const absent = { status: "absent" } as const;
+      const rebuild = {
+        base:
+          change === "removed Base"
+            ? { status: "valid" as const, filePath: scope.project.baseConfigJsonPath, config: {} }
+            : absent,
+        local:
+          change === "removed Local"
+            ? { status: "valid" as const, filePath: scope.project.localConfigJsonPath, config: {} }
+            : absent,
+        onReviewNeeded: () => assert.fail(),
+      } as const;
+
+      // act
+      const result = await openScopePass({
+        ...pass,
+        reader,
+        scope: "project",
+        cwd: scope.cwd,
+        mcpImplementation: "adapter",
+        mcpLoadStep: recordingStep(inputs),
+        rebuild,
+      });
+
+      // assert
+      assert.deepStrictEqual(result, { plan: undefined, invalidOutcomes: [], reviewNeeded: true });
+      assert.deepStrictEqual(inputs, []);
+      assert.deepStrictEqual(pass.outcomes, []);
+    });
+  }
+
   test("returns a new marketplace removal for review before the MCP step", async (t) => {
     // arrange
     const scope = await createProjectScope(t, "open-review");

@@ -84,6 +84,7 @@ export interface SweepSummary {
 /** Comparison data stays inside Reset and expires with its review. */
 export interface SweepReview {
   readonly summary: SweepSummary;
+  readonly rebuild: Pick<ScopeLoadOutcome, "base" | "local">;
   readonly files: RemovalTargets;
   readonly controls: Awaited<ReturnType<typeof controlFiles>>;
   readonly current: readonly WorkflowTarget[];
@@ -462,7 +463,14 @@ async function inspectScope(locations: ScopedLocations, options: SweepOptions, a
     workflows: [...current, ...former].filter(({ identity }) => identity !== "").length,
   };
   requireReviewed(await controlFiles(locations), controls);
-  const review: SweepReview = { summary, controls, files, current, former };
+  const rebuild: SweepReview["rebuild"] = {
+    base:
+      projection === undefined
+        ? config.base
+        : { status: "valid", filePath: locations.baseConfigJsonPath, config: projection },
+    local: config.local,
+  };
+  const review: SweepReview = { summary, controls, files, current, former, rebuild };
   return { review, projection, legacy, view, keep };
 }
 

@@ -21,7 +21,7 @@ import type { Scope } from "../../shared/types.ts";
 import type { PluginTransportContext } from "../github-transport.ts";
 import type { BuiltinRegistrationStepInput } from "../mcp/builtin-registration-step.ts";
 import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
-import type { ScopePassAccumulators } from "../reconcile/read-pass.ts";
+import type { RebuildReview, ScopePassAccumulators } from "../reconcile/read-pass.ts";
 import type { ApplyReconcileOptions } from "../reconcile/types.ts";
 import type { EarlierStateView } from "./legacy/earlier-state.ts";
 import type { SweepEffect } from "./sweep-removals.ts";
@@ -52,6 +52,7 @@ export interface ResetProgress {
   readonly effects: Set<SweepEffect>;
   swept: boolean;
   rebuildFinished: boolean;
+  reviewNeeded?: boolean;
 }
 
 /** A finished rebuild can have failed rows. A throw can leave earlier changes in place. */
@@ -292,6 +293,7 @@ async function dropCompletionCaches(
  */
 async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
   const { opts } = run;
+  const approval = run.plan?.approvals.get(scope);
   await run.composition.rebuildScope(
     {
       ctx: opts.ctx,
@@ -301,6 +303,14 @@ async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
       completionCache: opts.completionCache,
       transportContext: run.transportContext,
       readWorkflowClaims: readOtherScopeClaims,
+      ...(approval?.expected && {
+        rebuild: {
+          ...approval.expected.rebuild,
+          onReviewNeeded: () => {
+            approval.progress.reviewNeeded = true;
+          },
+        },
+      }),
     },
     scope,
     run.accumulators,
@@ -363,6 +373,11 @@ async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
   await rebuildScope(run, swept.scope);
   const approval = run.plan?.approvals.get(swept.scope);
   if (approval !== undefined) {
+    if (approval.progress.reviewNeeded) {
+      reportUnrebuilt(run, [swept]);
+      return;
+    }
+
     approval.progress.rebuildFinished = true;
   }
 
@@ -598,6 +613,7 @@ export function createResetScopes(composition: {
     opts: ApplyReconcileOptions & {
       readonly transportContext: PluginTransportContext;
       readonly readWorkflowClaims: typeof readOtherScopeClaims;
+      readonly rebuild?: RebuildReview;
     },
     scope: Scope,
     accumulators: ScopePassAccumulators,

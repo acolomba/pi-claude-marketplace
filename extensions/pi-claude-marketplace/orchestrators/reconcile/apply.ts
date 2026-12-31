@@ -198,7 +198,7 @@ import type {
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergenceCascade, PlannedMove } from "./convergence.ts";
 import type { ScopeSatisfactionVerdict, UnsatisfiedDeclaration } from "./dependency-verdict.ts";
-import type { ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
+import type { RebuildReview, ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
 import type {
   ApplyReconcileOptions,
   DeferredPinRestore,
@@ -221,6 +221,7 @@ const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] 
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
   reviewNeeded?: Scope;
+  readonly rebuild?: RebuildReview;
   readonly transportContext: PluginTransportContext;
   /**
    * D-NBC-04 / RST-07: the reset rebuild installs each declared plugin as
@@ -2519,6 +2520,7 @@ async function applyScopes(
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
     const readResult = await openScopePass({
       reviewed: opts.review?.scopes,
+      rebuild: opts.rebuild,
       ...accumulators,
       reader,
       scope,
@@ -2526,6 +2528,11 @@ async function applyScopes(
       mcpImplementation: opts.run.softDeps.mcpImplementation,
       mcpLoadStep: opts.mcpLoadStep,
     });
+    if (opts.rebuild && (!readResult || readResult.reviewNeeded)) {
+      opts.rebuild.onReviewNeeded();
+      return;
+    }
+
     if (opts.review && (!readResult || readResult.reviewNeeded)) {
       opts.reviewNeeded = scope;
       return;
@@ -2705,6 +2712,7 @@ export function createRebuildScopePass(
   opts: ApplyReconcileOptions & {
     readonly transportContext: PluginTransportContext;
     readonly readWorkflowClaims: typeof otherScopeWorkflowClaims;
+    readonly rebuild?: RebuildReview;
   },
   scope: Scope,
   accumulators: ScopePassAccumulators,

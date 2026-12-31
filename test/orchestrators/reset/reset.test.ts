@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
 import { mock } from "strong-mock";
 
+import { createRebuildScopePass } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import { RESET_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/reset.messaging.ts";
 import {
   createResetScopes,
@@ -30,7 +31,7 @@ import { createNotificationBoundary } from "../../edge/notification-boundary.ts"
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
-import { marketplaceRecord, pluginRecord } from "../scope-state-seeds.ts";
+import { marketplaceRecord, pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
 
 import type { PluginTransportContext } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { BuiltinRegistrationStepInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
@@ -327,6 +328,76 @@ for (const change of ["selection", "keepData", "generation", "declaration", "sco
     // assert
     assert.deepStrictEqual(results, [{ stale: true, scopes: [], outcomes: [], notices: [] }]);
     assert.deepStrictEqual([sweeps, rebuilds, resyncs], [[], [], []]);
+  });
+}
+
+for (const change of ["state", "base", "local", "removed Base", "reconstructed Base"]) {
+  test(`Reset preserves data and requests review when ${change} changes after the sweep`, async (t) => {
+    // arrange
+    const cwd = await hermeticCwd(t);
+    const project = locationsFor("project", cwd);
+    const data = path.join(project.dataRoot, "catalog", "app");
+    const note = path.join(data, "note");
+    await mkdir(data, { recursive: true });
+    await writeFile(note, "retained");
+    const state = stateFor("project", cwd, { app: pluginRecord(cwd, true) });
+    if (change === "reconstructed Base") {
+      await seedState(project.extensionRoot, state);
+    } else {
+      await writeFile(project.baseConfigJsonPath, "{}");
+    }
+
+    let first = true;
+    const { composition, opts } = createResetHarness(
+      cwd,
+      {
+        resync: async () => {
+          if (!first) {
+            return;
+          }
+
+          first = false;
+          if (change === "state") {
+            await seedState(project.extensionRoot, state);
+          } else if (change === "removed Base") {
+            await unlink(project.baseConfigJsonPath);
+          } else {
+            await writeFile(
+              change === "local" ? project.localConfigJsonPath : project.baseConfigJsonPath,
+              '{"autoapply":true}',
+            );
+          }
+        },
+      },
+      { scope: "project", keepData: true },
+    );
+    const reset = createResetScopes({
+      ...composition,
+      loadState,
+      sweepScope,
+      rebuildScope: createRebuildScopePass({ loadState }),
+    });
+    const review = await reviewOf(reset, opts);
+    const results: ResetOutcome[] = [];
+
+    // act
+    await reset({ ...opts, request: confirm(review, results) });
+
+    // assert
+    assert.deepStrictEqual(results[0]?.scopes, [
+      {
+        scope: "project",
+        effects: new Set(change === "reconstructed Base" ? ["base", "state"] : []),
+        swept: true,
+        rebuildFinished: false,
+        reviewNeeded: true,
+      },
+    ]);
+    assert.strictEqual(await readFile(note, "utf8"), "retained");
+    if (change === "state") {
+      assert.strictEqual(await readFile(project.stateJsonPath, "utf8"), JSON.stringify(state));
+      assert.deepStrictEqual(results[0]?.outcomes, []);
+    }
   });
 }
 
