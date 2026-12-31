@@ -62,7 +62,7 @@ Each line ends with where the item stands for us. "Out of scope" refers to the s
 
 - npm and archive plugin sources: PSRC-01.
 - Command plugin sources, with stored consent: no item.
-- Plugin option values and a `configure` command: run since plugin-options (D-PO-01 to D-PO-08). A form in the terminal is OPTFORM-01.
+- Plugin option values and a `configure` command: run since plugin-options (D-PO-01 to D-PO-08). The terminal form follows D-CPL19-01.
 - `http`, `prompt`, and `agent` hook handlers: run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04). `agent` needs pi-subagents here.
 - `FileChanged`: HOOK-18. `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). Start context and a block also work in a foreground child of pi-subagents (D-FCH-01, D-FCH-04). A child under a capability ceiling that denies extensions gets neither (SAGAP-01).
 - `Notification`: runs for `idle_prompt` since runtime-gaps (D-RG9-01 to D-RG9-04). Pi has no source for the other notification types.
@@ -173,7 +173,7 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 - **npm sources:** PSRC-01.
 - **Archive sources:** a zip over HTTPS with an optional `sha256` pin. PSRC-01.
 - **Command sources:** a command that the marketplace declares installs the plugin after the user accepts it. No item.
-- **`userConfig` values:** closed in plugin-options (D-PO-01 to D-PO-08), except the dialog at install or enable, which is OPTFORM-01.
+- **`userConfig` values:** closed in plugin-options (D-PO-01 to D-PO-08), with the terminal form added under D-CPL19-01.
 - **`prompt` and `mcp_tool` hook handlers:** run since runtime-gaps (D-RG12-01 to D-RG12-05, D-RG14-01 to D-RG14-05). `mcp_tool` needs pi-mcp-adapter. What remains is a Pi gap: Pi's built-in MCP has no tool call for an extension. PRD row HOOK-20.
 - **`http` and `agent` hook handlers:** run since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG13-01 to D-RG13-04). `agent` needs pi-subagents.
 - **`FileChanged`:** needs our own file watcher. PRD row HOOK-18.

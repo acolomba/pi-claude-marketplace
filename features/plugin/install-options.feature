@@ -653,6 +653,36 @@ Feature: Plugin install options
       | usage        | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
     Then no result of the command contains "dummy-value"
 
+  Scenario: Canceling the form after invalid install options leaves the warning free of typed values
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8" in pi's terminal
+    Then the plugin options form shows:
+      """
+      Configure demo
+      Plugin options
+      ❯ Token*
+      Mode fast
+      Save
+      The token.
+      ↑/↓ to move · enter to continue · esc to cancel
+      """
+    When the user types "" in pi's terminal and presses "Escape"
+    Then the plugin options form closes
+    Then pi's terminal shows this result of the command:
+      """
+      Warning: A plugin operation needs attention.
+
+      ● fixtures [user]
+        ● demo v1.0.0 (installed) {invalid options}
+
+      --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures
+      KEY=VALUE.
+      mode must be one of: fast, slow
+      2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+      /reload to pick up changes
+      """
+
   Scenario Outline: An install line shows no typed value in pi's terminal (D-PO3-03, D-PO1-09)
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install <arguments>" in pi's terminal
@@ -663,7 +693,7 @@ Feature: Plugin install options
 
     Examples:
       | arguments                                                              | result                                                                                                                                                                                                                                                                                                                                                                                                                        |
-      | demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8 | Warning: A plugin operation needs attention.\n\n● fixtures [user]\n  ● demo v1.0.0 (installed) {invalid options}\n\n--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures\nKEY=VALUE.\nmode must be one of: fast, slow\n2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.\n\n/reload to pick up changes |
+      | --config token=dummy-value-8 demo@fixtures x                           | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
       | demo@fixtures --config token=two dummy-value-7                         | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
       | other@fixtures --config token=dummy-value-7                            | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ other (failed) {not in manifest}\n    cause: Plugin "other" not found in marketplace "fixtures".                                                                                                                                                                                                                                                              |
 

@@ -14,6 +14,7 @@
 // parsing the key.
 
 import { createHash } from "node:crypto";
+import path from "node:path";
 
 import { GITHUB_ORIGIN, gitHubAddressOf } from "../shared/github-base-url.ts";
 
@@ -26,6 +27,28 @@ import type { GitHubSource, GitSubdirSource, UrlSource } from "./source.ts";
  * (`domain/version.ts::HASH_TRUNC`). Both halves of the key are 12 hex chars.
  */
 const KEY_TRUNC = 12;
+
+/** A snapshot has its own directory and never names a Git mirror. */
+export const SNAPSHOT_KEY = /^snapshot-[a-f0-9]{32}$/u;
+
+/** Confirms the marker names this exact scope's direct child before physical path checks. */
+export function snapshotKeyOf(
+  record: {
+    readonly resolvedSource: string;
+    readonly snapshot?: { readonly key: string; readonly revision: string } | undefined;
+    readonly resolvedSha?: string | undefined;
+  },
+  pluginClonesDir: string,
+): string | undefined {
+  const { snapshot } = record;
+  return snapshot !== undefined &&
+    record.resolvedSha === undefined &&
+    SNAPSHOT_KEY.test(snapshot.key) &&
+    snapshot.revision === "hash-" + snapshot.key.slice(-KEY_TRUNC) &&
+    record.resolvedSource === path.join(pluginClonesDir, snapshot.key)
+    ? snapshot.key
+    : undefined;
+}
 
 /**
  * PURL-04 / D-77-04: derive the cache key for a plugin clone.

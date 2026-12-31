@@ -11,10 +11,8 @@
 // `edge/marketplace-counts.ts`, NFR-5 / NFR-8, and the per-marketplace
 // `pluginLoader` -> `loadPluginListPayload`, which can write the status cache,
 // SCACHE-01). The action screen uses loadPluginDetails. No loader uses the network.
-// The chosen action is dispatched to the existing
-// install/uninstall/info/enable/disable handlers with a constructed
-// `<plugin>@<marketplace> --scope <scope>` arg string, so arg-parsing, usage
-// errors, and notify surfaces stay byte-identical with the typed subcommands.
+// The option editor takes the selected installation directly. Other actions
+// use the same arguments and handlers as the typed subcommands.
 //
 // IL-2: no direct `ctx.ui.notify` -- the action handlers route through
 // shared/notify.ts themselves. BLOCK C: imports from picker/ (sibling),
@@ -27,6 +25,7 @@ import {
 } from "../../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
 import { loadPluginDetails } from "../../../orchestrators/plugin/operations.ts";
+import { hasEditableOptions } from "../../../orchestrators/plugin/option-edit.ts";
 import { notify, notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import {
   PluginBrowser,
@@ -45,6 +44,7 @@ import type {
   PluginNotificationMessage,
 } from "../../../shared/notification-types.ts";
 import type { SubcommandHandler } from "../../router.ts";
+import type { editPluginOptions } from "./edit-options.ts";
 
 const USAGE = "Usage: /claude:plugin browse";
 
@@ -60,6 +60,7 @@ export interface BrowseActionHandlers {
   readonly pluginInfo: SubcommandHandler;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
+  readonly editPluginOptions: typeof editPluginOptions;
 }
 
 /**
@@ -73,11 +74,19 @@ async function loadMarketplaceEntries(cwd: string): Promise<readonly Marketplace
   return Promise.all(
     visible.map(async ({ scope, record }): Promise<MarketplaceEntry> => {
       const source = record.source as ParsedSource;
+      const installed = Object.entries(record.plugins);
+      const configurable = await Promise.all(
+        installed.map(([name, plugin]) => hasEditableOptions(cwd, scope, name, plugin)),
+      );
+
       return {
         name: record.name,
         scope,
         pluginCount: await offeredPluginCount(record.name, source, recordedManifestPath(record)),
-        installedCount: Object.keys(record.plugins).length,
+        installedCount: installed.length,
+        configurablePlugins: new Set(
+          installed.filter((_, index) => configurable[index]).map(([name]) => name),
+        ),
         source: sourceLogical(source),
       };
     }),
@@ -137,6 +146,11 @@ async function dispatch(
   ctx: ExtensionCommandContext,
   run: NotificationRun,
 ): Promise<void> {
+  if (result.action === "configure") {
+    const { plugin, marketplace, scope } = result;
+    return handlers.editPluginOptions(ctx, run, { plugin, marketplace, scope }, "configure");
+  }
+
   const args = actionArgs(result);
   switch (result.action) {
     case "install":

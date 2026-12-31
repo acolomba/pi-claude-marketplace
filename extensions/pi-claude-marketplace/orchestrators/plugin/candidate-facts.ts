@@ -1,8 +1,8 @@
 // orchestrators/plugin/candidate-facts.ts
 //
 // SCACHE-01: the one place that turns a catalog entry's plugin files into a
-// fact, and the one reader and writer of the facts in the status cache. A row
-// is composed from the fact and reads no file of its own.
+// fact, and the one reader and writer of the facts in the status cache.
+// Text from an installed snapshot belongs to its record and stays out of that cache.
 
 import { catalogFate, catalogFateNote } from "../../domain/catalog-renames.ts";
 import {
@@ -15,7 +15,9 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { narrowProbeError, narrowResolverNotes } from "../../shared/probe-classifiers.ts";
 
+import { REAL_DEPENDENCY_DECLARATION_READER } from "./dependency-declaration-read.ts";
 import { resolveListCandidate } from "./list-candidate-version.ts";
+import { readInstalledManifest, type InstalledManifestOptions } from "./own-manifest-read.ts";
 
 import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
@@ -27,10 +29,14 @@ export type RowTexts = Pick<PluginDisplay, "displayName" | "description">;
 
 /** D-CPL5-05: keep only the two texts used in inventory rows. */
 export function rowTextsOf(entry: ManifestPluginEntry, fact: PluginFact | undefined): RowTexts {
-  const { displayName, description } = pluginDisplay(
-    entry,
-    fact?.kind === "resolved" ? fact : undefined,
-  );
+  return inventoryTexts(entry, fact?.kind === "resolved" ? fact : undefined);
+}
+
+function inventoryTexts(
+  entry: ManifestPluginEntry,
+  manifest?: Readonly<Record<string, unknown>>,
+): RowTexts {
+  const { displayName, description } = pluginDisplay(entry, manifest);
   return {
     ...(displayName !== undefined && { displayName }),
     ...(description !== undefined && { description }),
@@ -41,11 +47,19 @@ export function rowTextsOf(entry: ManifestPluginEntry, fact: PluginFact | undefi
 export async function readRowTexts(
   entry: ManifestPluginEntry,
   factOf: CatalogFacts["factOf"],
+  installed?: InstalledManifestOptions,
 ): Promise<RowTexts> {
   const texts = rowTextsOf(entry, undefined);
-  return texts.displayName !== undefined && texts.description !== undefined
-    ? texts
-    : rowTextsOf(entry, await factOf(entry));
+  if (texts.displayName !== undefined && texts.description !== undefined) {
+    return texts;
+  }
+
+  if (installed !== undefined) {
+    const read = await readInstalledManifest(REAL_DEPENDENCY_DECLARATION_READER, installed);
+    return read.kind === "readable" ? inventoryTexts(entry, read.manifest) : texts;
+  }
+
+  return rowTextsOf(entry, await factOf(entry));
 }
 
 function missingTexts(entry: ManifestPluginEntry, manifest: PluginDisplay | undefined): RowTexts {

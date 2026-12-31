@@ -7166,7 +7166,7 @@ An invalid config fails the command closed (D-03): it emits the failed `{invalid
 
 ### Plugin options (D-PO3-05)
 
-Run `/claude:plugin configure` to list all installed plugins that declare options, including disabled plugins. The list groups plugins by marketplace and scope. If none declare options, the command prints `No installed plugins have options.` Add a plugin reference to see just that plugin and the command to set its options.
+Run `/claude:plugin configure` to list all installed plugins that declare options, including disabled plugins. The list groups plugins by marketplace and scope. If none declare options, the command prints `No installed plugins have options.` With a plugin reference, the terminal opens an editor for editable options. Other modes list just that plugin and the command to set its options.
 
 Both forms emit `plugin-options` with severity `info` and no reload hint. They take no lock and write nothing. Each plugin lists its options in manifest order. A default alone counts as `not set`. The list never prints saved values or defaults (D-PO1-09, D-PO7-01).
 

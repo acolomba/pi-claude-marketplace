@@ -13,6 +13,7 @@ import {
   previewInstall,
   runInstallLedger,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
+import { withSourceSnapshots } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/source-snapshot.ts";
 import { loadAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
@@ -2571,6 +2572,7 @@ test("HSRC-05: stages the hooks a plugin.json declares inline when the plugin ha
   const record = seeded.state.marketplaces.marketplace?.plugins.empty;
   assert.deepStrictEqual(record?.resources.hooks, ["empty"]);
   assert.deepStrictEqual(record?.hookEntries, [{ event: "SessionStart" }]);
+  assert.strictEqual(record?.commandHook, true);
 });
 
 test("HSRC-02: stages the hooks of a file that plugin.json names", async (t) => {
@@ -5933,4 +5935,38 @@ test("only the outgoing plugin gives up its generated names in a preview", async
   );
   await previewInstall(renamed, locations, { ...opts, replaces: { plugin: "old" } });
   assert.deepEqual(renamed, before);
+});
+
+test("records a verified package copy without a Git commit", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-npm-copy-");
+  const { state } = await seedPlugin(cwd, { gitSource: { source: "npm", package: "demo" } });
+  const locations = locationsFor("project", cwd);
+
+  // act
+  await withSourceSnapshots(
+    locations,
+    undefined,
+    () => runEmptyPluginLedger(state, locations, cwd),
+    {
+      npm: async (_source, _work, tree) => {
+        await mkdir(path.join(tree, ".claude-plugin"));
+        await writeFile(
+          path.join(tree, ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "empty", version: "1.2.3" }),
+        );
+        return tree;
+      },
+    },
+  );
+
+  // assert
+  const record = state.marketplaces.marketplace?.plugins.empty;
+  assert.ok(record?.snapshot);
+  assert.strictEqual(
+    record.resolvedSource,
+    path.join(locations.pluginClonesDir, record.snapshot.key),
+  );
+  assert.strictEqual(record.version, "1.2.3");
+  assert.strictEqual(record.resolvedSha, undefined);
 });

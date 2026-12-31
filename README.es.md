@@ -343,25 +343,27 @@ Para más información, consulta [Activación de complementos](docs/plugin-enabl
 
 ## Opciones de los complementos
 
-Un complemento puede declarar opciones como la dirección de un servidor o un token de API. Después de instalar el complemento, ejecuta `configure` con el nombre del complemento y su mercado para ver qué opciones tienen un valor asignado.
+Un complemento puede declarar opciones como la dirección de un servidor o un token de API. En la terminal, ejecuta `configure` con el nombre del complemento y su mercado o elige **Configure options** en el explorador de complementos.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
+El formulario también se abre tras la instalación si una opción obligatoria no tiene valor ni valor predeterminado. Al activar un complemento, el formulario pide las opciones que aún no has definido. Antes de escribir un token, comprueba que el campo indique `sensitive`. El formulario oculta lo que escribes en ese campo y los secretos guardados. Elige **Save** para guardar los cambios o pulsa Escape para descartarlos. El complemento sigue instalado o activo.
+
 Ejecuta `/claude:plugin configure` sin argumentos para ver las opciones de todos los complementos instalados, agrupadas por mercado. La lista marca los secretos como `sensitive`. Si un valor guardado no es válido, la lista muestra `{invalid}` y explica el motivo. Nunca muestra los valores.
 
 Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
 También puedes establecer las opciones al instalar el complemento. Usa `--config` una vez por cada opción.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
 En ambos casos, ejecuta `/reload` para que los cambios surtan efecto.
@@ -542,7 +544,7 @@ Instala un complemento con el formato `<plugin>@<marketplace>`.
 Instala un complemento y establece sus [opciones](#opciones-de-los-complementos). Usa `--config` una vez por cada opción.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
 Instala en el ámbito del proyecto en lugar del ámbito de usuario.
@@ -555,7 +557,7 @@ Un complemento puede declarar otros complementos que necesita. La instalación t
 
 #### plugin configure
 
-Consulta las opciones de todos los complementos instalados o de uno solo.
+Usa `configure` o su alias `config` para ver las opciones de todos los complementos instalados. Añade la referencia de un complemento para editar sus opciones en la terminal o verlas en otros modos.
 
 ```text
 /claude:plugin configure
@@ -565,7 +567,7 @@ Consulta las opciones de todos los complementos instalados o de uno solo.
 Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. Las opciones que omitas conservan sus valores guardados o predeterminados.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
 #### plugin update

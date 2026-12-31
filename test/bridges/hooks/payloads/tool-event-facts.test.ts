@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  fileResultEvent,
   toolFactFields,
   withToolFacts,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/payloads/tool-event-facts.ts";
@@ -104,4 +105,20 @@ test("gives no stdin member for the facts of a foreground child (HMAT-01)", () =
 
   // assert
   assert.deepStrictEqual(fields, {});
+});
+
+test("uses the original file result only for a proven staged skill read", () => {
+  // arrange
+  const event = { ...resultEvent(), toolName: "Skill" };
+  const read = withToolFacts(event, {
+    hookEquivalentCall: { piName: "read", skillName: "status" },
+  });
+
+  // act
+  const file = fileResultEvent(read);
+  const command = fileResultEvent(event);
+
+  // assert
+  assert.deepStrictEqual(file, { ...read, toolName: "read" });
+  assert.strictEqual(command, event);
 });

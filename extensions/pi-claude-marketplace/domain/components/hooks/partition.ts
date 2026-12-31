@@ -192,9 +192,9 @@ function partitionGroups(
 
 /**
  * Separate the hook declarations that run from the dropped ones and from the
- * handlers whose type Claude Code does not run on their event (HTYP-01). It
- * tests no plugin pattern, so the bridge's parse of the staged hooks runs
- * none; `matcherMismatchedHooks` does, on the resolver path.
+ * handlers whose type Claude Code does not run on their event (HTYP-01).
+ * Closed-set patterns select from the event vocabulary here. The resolver
+ * separately checks model and notification names in `matcherMismatchedHooks`.
  */
 export function partitionHooks(config: HooksConfig): HooksPartition {
   const supported: Record<string, HooksConfig[string]> = {};

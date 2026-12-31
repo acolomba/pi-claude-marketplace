@@ -74,11 +74,12 @@ import { readPluginSettings } from "./plugin-settings.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parseEntrySource,
+  parseSnapshotSource,
+  type SnapshotSource,
   parsePluginSource,
   type GitHubSource,
   type GitSubdirSource,
   type PathSource,
-  type ParsedSource,
   type UrlSource,
 } from "./source.ts";
 import { collectUnsupportedKinds } from "./unsupported-components.ts";
@@ -281,12 +282,8 @@ function partiallyAvailable(
   };
 }
 
-// PURL-01 / D-77-01: the four installable source kinds return undefined. `path`
-// derives its pluginRoot from marketplaceRoot; `url` / `git-subdir` / `github`
-// derive theirs from the injected `resolveGitPluginRoot` callback. `npm` stays
-// out of scope, and `unknown` is the NFR-12 forward-compat tail. The exhaustive
-// switch keeps this sound: a future ParsedSource kind fails the compile.
-type SupportedParsedSource = PathSource | GitHubSource | UrlSource | GitSubdirSource;
+type SupportedParsedSource =
+  PathSource | GitHubSource | UrlSource | GitSubdirSource | SnapshotSource;
 
 type SourceSupport =
   | { readonly kind: "supported"; readonly source: SupportedParsedSource }
@@ -304,14 +301,19 @@ export function entryDefect(entry: PluginEntry): string | undefined {
   return fault === undefined ? undefined : `${ENTRY_MALFORMED_NOTE}: ${fault}`;
 }
 
-function classifySourceSupport(parsedSource: ParsedSource): SourceSupport {
+function classifySourceSupport(entry: PluginEntry): SourceSupport {
+  const parsedSource = parseSnapshotSource(entry) ?? parseEntrySource(entry.source);
   switch (parsedSource.kind) {
     case "path":
     case "github":
     case "url":
     case "git-subdir":
-      return { kind: "supported", source: parsedSource };
     case "npm":
+    case "archive":
+    case "command":
+      return { kind: "supported", source: parsedSource };
+    case "invalid":
+      return { kind: "rejected", reason: parsedSource.reason };
     case "hosted":
       return { kind: "rejected", reason: `unsupported source kind: ${parsedSource.kind}` };
     case "unknown":
@@ -554,7 +556,7 @@ type SourcePluginRoot =
  *   structural detail; `not-cached` reports the plugin is not installed.
  *
  * `parsedSource` is pre-narrowed by the caller's `sourceUnsupportedReason` gate,
- * so `npm` / `unknown` never reach here.
+ * so invalid and unknown sources never reach here.
  *
  * D-PL5-32: a hosted catalog has no plugin directory, so the `path` arm of a
  * marketplace whose recorded source is hosted refuses first, before the
@@ -594,6 +596,24 @@ async function deriveSourcePluginRoot(
     }
 
     return { kind: "ok", boundary: inPlaceManifestBoundary(pluginRoot, ctx.marketplaceRoot) };
+  }
+
+  if (
+    parsedSource.kind === "npm" ||
+    parsedSource.kind === "archive" ||
+    parsedSource.kind === "command"
+  ) {
+    if (ctx.resolveSnapshotPluginRoot === undefined) {
+      return {
+        kind: "unavailable",
+        result: unavailable(entry.name, [...partial.notes, "plugin source has not been fetched"]),
+      };
+    }
+
+    return {
+      kind: "ok",
+      boundary: copyManifestBoundary(await ctx.resolveSnapshotPluginRoot(parsedSource)),
+    };
   }
 
   // url | git-subdir | github -- the injected policy owns clone-vs-probe and,
@@ -678,12 +698,7 @@ async function preflightStages(
     };
   }
 
-  // Classify source. PluginEntry.source is Type.Unknown() per MM-3.
-  const parsedSource: ParsedSource = parseEntrySource(entry.source);
-
-  // PR-2 case 1 / PURL-01: url / git-subdir / github / path are installable;
-  // npm and unknown reject here.
-  const sourceSupport = classifySourceSupport(parsedSource);
+  const sourceSupport = classifySourceSupport(entry);
   if (sourceSupport.kind === "rejected") {
     return {
       kind: "unavailable",

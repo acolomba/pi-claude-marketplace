@@ -58,12 +58,11 @@ import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 
 import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
-import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
 import {
-  AGENT_TOOL_NAME,
-  isAgentSubagentCall,
-  SUBAGENT_TOOL_NAME,
-} from "../../domain/components/hooks/agent-call.ts";
+  EQUIVALENT_TOOL_NAMES,
+  mapPiToClaudeToolName,
+} from "../../domain/components/hook-tool-names.ts";
+import { AGENT_TOOL_NAME } from "../../domain/components/hooks/agent-call.ts";
 import {
   asksForReachedTool,
   claudeFormToolName,
@@ -89,6 +88,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
 import { promptFailure } from "./dispatch-prompt.ts";
+import { type EquivalentTool, equivalentTool } from "./equivalent-tool.ts";
 import {
   adaptInputResult,
   adaptPreCompactResult,
@@ -197,6 +197,18 @@ export type HookExecutor = (
 
 // Whether a regex matcher fires on a name of `tool` that is known.
 function patternNamesTool(pattern: RegExp, tool: McpToolIdentity): boolean {
+  if (tool.equivalent !== undefined) {
+    return pattern.test(tool.equivalent);
+  }
+
+  if (EQUIVALENT_TOOL_NAMES.has(tool.piName)) {
+    return false;
+  }
+
+  if (tool.piName === "edit" && pattern.test("MultiEdit")) {
+    return true;
+  }
+
   return hookPatternNames(tool, pattern.source).some((name) =>
     pattern.test(mapPiToClaudeToolName(name)),
   );
@@ -218,9 +230,15 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
     case "match-all":
       return true;
     case "tool-set":
-      return [...matcher.toolNames].some((literal) =>
-        literal === AGENT_TOOL_NAME ? tool.agentCall === true : toolLiteralNames(literal, tool),
-      );
+      return [...matcher.toolNames].some((literal) => {
+        if (literal === AGENT_TOOL_NAME) {
+          return tool.agentCall === true;
+        }
+
+        return tool.equivalent !== undefined || EQUIVALENT_TOOL_NAMES.has(literal)
+          ? tool.equivalent === literal
+          : toolLiteralNames(literal, tool);
+      });
     case "regex":
       return tool.agentCall === true
         ? AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name))
@@ -236,7 +254,7 @@ function matcherFiresOnToolEvent(matcher: ParsedMatcher, tool: McpToolIdentity):
 /**
  * Closed-set matcher-fires predicate shared by the session and compaction
  * composite paths and the settle-time StopFailure path. The parser keeps only
- * match-all (`""` / `"*"`) and lists with a member of the event's closed set
+ * match-all (`""` / `"*"`) and lists or patterns that select a value
  * (D-BG-302, CLOSEDLIST-01), so a hook fires when the event's Claude-side
  * value is one of its listed values, exactly and case-sensitively (the mapped
  * SessionStart `source` and SessionEnd `reason`, D-CF5-01 / D-CF5-02; the
@@ -1544,6 +1562,7 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       pi,
       attributedTo: folded.attributedTo,
       tools,
+      tool: view.tool,
       otherServers: view.tool?.proxied?.otherServers === true,
     };
     return (await adaptForEvent(claudeEvent, folded, view.event, context)) as CompositeReturnFor<E>;
@@ -1577,13 +1596,16 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       return undefined as CompositeReturnFor<E>;
     }
 
-    const agentCheck = preToolUseAgentCheck(claudeEvent, event, tools);
+    const check =
+      claudeEvent === "PreToolUse"
+        ? equivalentTool(event as ToolCallEvent, tools, pi, ctx.cwd)
+        : undefined;
     const views = hookEventViews(
       runtime,
       claudeEvent,
       event,
       tools,
-      agentCheck === undefined ? false : await agentCheck,
+      check === undefined ? undefined : await check,
     );
     for (const view of views) {
       // eslint-disable-next-line no-await-in-loop -- D-PO5-04: a view gives only what the views before it did not give, and no hook starts after a block
@@ -2127,16 +2149,16 @@ export function toolResultCompositeHandler(
     }
 
     const verified = event.isError ? undefined : adapterResultTool(event.details);
-    const agentCheck = agentToolCheck(event, tools);
-    const agentCall = agentCheck === undefined ? false : await agentCheck;
-    if (agentCall && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+    const check = equivalentTool(event, tools, pi, ctx.cwd);
+    const equivalent = check === undefined ? undefined : await check;
+    if (equivalent?.name === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
       return undefined;
     }
 
     const seen = toolResultView(runtime, event, tools, {
       nested,
       asked,
-      agentCall,
+      equivalent,
       reached,
       verified,
     });
@@ -2466,7 +2488,7 @@ function directToolIdentity(
  * whose literal has the whole name still runs, because the hash of the
  * literal's tool is compared.
  *
- * HMAT-01: an `agentCall` (`agentToolCheck`) is seen as `Agent`, in a copy
+ * HMAT-01: a proven Agent call is seen as `Agent`, in a copy
  * that shares Pi's `input` and `content` and carries the `hookAgentCall` fact:
  * `launch` for a `subagent_launch` call, `single` for a `subagent` call
  * (D-RG4-02).
@@ -2475,17 +2497,26 @@ function directToolView<T extends ToolCallEvent | ToolResultEvent>(
   runtime: HooksRuntime,
   event: T,
   tools: HookToolView,
-  agentCall: boolean,
+  equivalent: EquivalentTool | undefined,
   told: Partial<Pick<ToolResultFacts, "reached" | "verified">>,
 ): ToolEventView<T> {
   const tool = directToolIdentity(runtime, event.toolName, tools, told);
-  if (agentCall) {
+  if (equivalent?.name === AGENT_TOOL_NAME) {
     return {
       event: withToolFacts(
         { ...event, toolName: AGENT_TOOL_NAME },
         { hookAgentCall: event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ? "launch" : "single" },
       ),
       tool: { ...tool, agentCall: true },
+    };
+  }
+
+  if (equivalent !== undefined) {
+    const { name: toolName, ...facts } = equivalent;
+    const hookEquivalentCall = { piName: event.toolName, ...facts };
+    return {
+      event: withToolFacts({ ...event, toolName }, { hookEquivalentCall }),
+      tool: { ...tool, equivalent: toolName },
     };
   }
 
@@ -2524,7 +2555,7 @@ function toolCallViews(
   runtime: HooksRuntime,
   event: ToolCallEvent,
   tools: HookToolView,
-  agentCall: boolean,
+  equivalent: EquivalentTool | undefined,
 ): readonly ToolEventView<ToolCallEvent>[] {
   const call = runtime.proxiedCall(event.toolCallId);
   if (call !== undefined) {
@@ -2552,7 +2583,7 @@ function toolCallViews(
   // repetition, so all that its hooks give counts.
   const isSameCall = given !== undefined || (around && asksForTool(around, event.toolName));
   const reached = runtime.openCalls.knownTool(event.toolName);
-  const view = directToolView(runtime, event, tools, agentCall, { reached });
+  const view = directToolView(runtime, event, tools, equivalent, { reached });
   return [isSameCall && around?.runs !== undefined ? { ...view, runs: around.runs } : view];
 }
 
@@ -2589,7 +2620,7 @@ interface ToolResultFacts {
   readonly nested: boolean;
   /** D-PO5-04: whether pi-mcp-adapter asked about the call just before the server got it. */
   readonly asked: boolean;
-  readonly agentCall: boolean;
+  readonly equivalent: EquivalentTool | undefined;
   /** D-PO5-04: the tool that the call reached. */
   readonly reached: ReachedToolName | undefined;
   /** The tool that the adapter's result names. */
@@ -2607,7 +2638,7 @@ function toolResultView(
   tools: HookToolView,
   facts: ToolResultFacts,
 ): ToolEventView<ToolResultEvent> | undefined {
-  const { nested, agentCall, reached, verified } = facts;
+  const { nested, equivalent, reached, verified } = facts;
   const judged = judgedNestedTool(runtime, event, tools);
   if (judged !== undefined) {
     const { parentToolCallId: toolCallId = event.toolCallId } = event;
@@ -2623,7 +2654,7 @@ function toolResultView(
 
   return isSkippedProxyCall(event, tools)
     ? insideProxyView(runtime, event, tools, facts)
-    : directToolView(runtime, event, tools, agentCall, { reached, verified });
+    : directToolView(runtime, event, tools, equivalent, { reached, verified });
 }
 
 // D-PO5-04: the view of the result of a proxy's call that reached a server with an entry
@@ -2649,41 +2680,15 @@ function insideProxyView(
   return { event: { ...event, toolName: tool.piName, input: proxiedArguments(event) }, tool };
 }
 
-/**
- * HMAT-01, HMAT-03: whether a tool event is a call of pi-subagents' own tool
- * (D-RG4-01) that starts one child (D-RG4-02): a `subagent` call whose input
- * starts one child, or a `subagent_launch` call, which approves one child of
- * a workflow, whatever its input. The name and input are read first, so only
- * such a call asks the view about the tool's source. Every other event gets
- * `undefined` at once, so its hooks start with no wait.
- */
-function agentToolCheck(
-  event: ToolCallEvent | ToolResultEvent,
-  tools: HookToolView,
-): Promise<boolean> | undefined {
-  const startsOneChild =
-    event.toolName === SUBAGENT_LAUNCH_TOOL_NAME ||
-    (event.toolName === SUBAGENT_TOOL_NAME && isAgentSubagentCall(event.input));
-  return startsOneChild ? tools.agentTool(event.toolName) : undefined;
-}
-
-function preToolUseAgentCheck(
-  claudeEvent: CompositeDispatchEvent,
-  event: unknown,
-  tools: HookToolView,
-): Promise<boolean> | undefined {
-  return claudeEvent === "PreToolUse" ? agentToolCheck(event as ToolCallEvent, tools) : undefined;
-}
-
 function hookEventViews(
   runtime: HooksRuntime,
   claudeEvent: CompositeDispatchEvent,
   event: unknown,
   tools: HookToolView,
-  agentCall: boolean,
+  equivalent: EquivalentTool | undefined,
 ): readonly HookEventView[] {
   return claudeEvent === "PreToolUse"
-    ? toolCallViews(runtime, event as ToolCallEvent, tools, agentCall).map((seen) => ({
+    ? toolCallViews(runtime, event as ToolCallEvent, tools, equivalent).map((seen) => ({
         ...seen,
         ran: runtime.openCalls.judgedAs(seen.event.toolCallId, seen.tool),
         event: withToolFacts(seen.event, mcpServerFacts(runtime, seen.tool)),

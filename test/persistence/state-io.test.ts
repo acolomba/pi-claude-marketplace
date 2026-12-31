@@ -564,7 +564,30 @@ test("loads complete hook and resolved-sha plugin records", async (t) => {
   assert.deepStrictEqual(loadedState, storedState);
 });
 
-for (const extra of [{}, { manifestName: "tools" }, { heldSha: "a".repeat(40) }]) {
+test("refuses a snapshot key with a parent segment on reload", async (t) => {
+  // arrange
+  const root = await createExtensionRoot(t, "state-snapshot-");
+  const stored = storedStateWithPluginKeys({
+    snapshot: { key: "../other", revision: "hash-123456789abc", identity: "a".repeat(64) },
+  });
+  await writeFile(path.join(root, "state.json"), JSON.stringify(stored));
+
+  // act & assert
+  await assert.rejects(loadState(root), Error);
+});
+
+for (const extra of [
+  {},
+  {
+    snapshot: {
+      key: "snapshot-" + "b".repeat(20) + "123456789abc",
+      revision: "hash-123456789abc",
+      identity: "a".repeat(64),
+    },
+  },
+  { manifestName: "tools" },
+  { heldSha: "a".repeat(40) },
+]) {
   test(
     "preserves optional record fields across a save and reload with " + JSON.stringify(extra),
     async (t) => {
@@ -713,6 +736,9 @@ for (const { name, extra, accepted } of [
   { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
   { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
   { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },
+  { name: "a command hook", extra: { commandHook: true }, accepted: true },
+  { name: "only non-command hooks", extra: { commandHook: false }, accepted: true },
+  { name: "a string command hook flag", extra: { commandHook: "true" }, accepted: false },
   { name: "a false plugin agent hook flag", extra: { agentHook: false }, accepted: false },
   { name: "a numeric plugin agent hook flag", extra: { agentHook: 1 }, accepted: false },
   { name: "a false skill agent hook flag", extra: { skillAgentHook: false }, accepted: false },

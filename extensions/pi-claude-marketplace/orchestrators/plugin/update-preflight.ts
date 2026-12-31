@@ -21,6 +21,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   errorMessage,
   PluginShapeError,
+  PluginUpdateConcurrencyError,
   rethrowInvalidGitHubBaseUrl,
   StateLockHeldError,
 } from "../../shared/errors.ts";
@@ -49,10 +50,12 @@ import {
   resolveGitSubdirRoot,
   resolvePluginPin,
 } from "./clone-cache.ts";
+import { collectPluginCloneCandidatesLocked } from "./clone-gc.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
 import { installedCopyReadOptions, readInstalledCopyName } from "./dependency-declaration-read.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
+import { hasRecordedSnapshot } from "./recorded-snapshot.ts";
 import {
   carriesPrefix,
   isRecordedCandidate,
@@ -60,6 +63,7 @@ import {
   resolvePluginVersion,
   resolveTagPinnedPluginVersion,
 } from "./shared.ts";
+import { prepareSnapshot } from "./source-snapshot.ts";
 import { evaluateUpdateConstraint } from "./update-constraint-gate.ts";
 
 import type { PluginEntry } from "../../domain/components/plugin.ts";
@@ -95,6 +99,7 @@ import type {
   UpdateTagPin,
 } from "./constraint-fold.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
+import type { ConfirmSource } from "./source-consent.ts";
 import type { UpdateConstraintOptions } from "./update-constraint-gate.ts";
 
 /** Target selected by the three public plugin-update invocation forms. */
@@ -113,6 +118,7 @@ export interface UpdateCloneCacheSeam {
 
 /** Direct update request validated and classified by the update flow. */
 export interface UpdatePluginsOptions {
+  readonly confirmSource?: Omit<ConfirmSource, "scope">;
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
   readonly scope?: Scope;
@@ -138,6 +144,7 @@ export interface UpdatePluginsOptions {
 
 /** Candidate state required by the staged update swap. */
 export interface PreparedPluginUpdate {
+  readonly snapshot?: NonNullable<PluginStateRecord["snapshot"]>;
   readonly state: ExtensionState;
   readonly record: ExtensionState["marketplaces"][string]["plugins"][string];
   readonly entry: PluginEntry;
@@ -297,7 +304,7 @@ export interface PreparePluginUpdateOptions {
   readonly judgeOnly?: true;
 }
 
-type PluginStateRecord = PreparedPluginUpdate["record"];
+export type PluginStateRecord = PreparedPluginUpdate["record"];
 
 /**
  * NFR-7: a `(failed)` row the preflight itself can reach. It may name the
@@ -474,6 +481,7 @@ function isPartialableUpdateShapeError(error: unknown): error is PartialableUpda
  * verdict), plus a `path`-pin's own resolved sha.
  */
 interface UpdateCandidateResolution {
+  readonly snapshot?: NonNullable<PluginStateRecord["snapshot"]>;
   readonly candidate: MaterializablePlugin | PluginUpdateSkippedOutcome | PreflightFailedOutcome;
   /**
    * The commit a `path`-source pin materialized, when one did. The git arm's
@@ -527,6 +535,7 @@ async function resolveUpdateCandidate(
     readonly partial: boolean;
     readonly mcpImplementation: ActiveMcpImplementation;
     readonly record: PluginStateRecord;
+    readonly refreshSource: boolean;
     readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
     readonly locations: ScopedLocations;
     readonly pin?: UpdateTagPin;
@@ -534,6 +543,7 @@ async function resolveUpdateCandidate(
     readonly cloneCandidates?: Set<string>;
   },
 ): Promise<UpdateCandidateResolution> {
+  let snapshot: PluginStateRecord["snapshot"];
   let pathResolvedSha: string | undefined;
   let remoteUrl: string | undefined;
   try {
@@ -541,6 +551,17 @@ async function resolveUpdateCandidate(
       marketplaceRoot: marketplace.marketplaceRoot,
       marketplaceName: marketplace.name,
       marketplaceSource: marketplace.source,
+      resolveSnapshotPluginRoot: async (source) => {
+        const prepared = await prepareSnapshot({
+          locations: options.locations,
+          marketplace,
+          entry,
+          source,
+          ...(!options.refreshSource && { installed: options.record }),
+        });
+        snapshot = prepared.snapshot;
+        return prepared.pluginRoot;
+      },
       resolveGitPluginRoot: (gitSource) => {
         remoteUrl = networkCloneUrl(gitSource);
         // D-10-17: overriding `sha` is what routes the EXISTING probe down
@@ -598,7 +619,7 @@ async function resolveUpdateCandidate(
     }
 
     requirePartialInstallable(resolved, "update");
-    return { candidate: resolved, pathResolvedSha };
+    return { candidate: resolved, pathResolvedSha, ...(snapshot !== undefined && { snapshot }) };
   } catch (error: unknown) {
     // GHB-03: an invalid GitHub base override fails the whole command; it never
     // becomes a skipped row.
@@ -823,6 +844,7 @@ function widensPartialGate(record: PluginStateRecord): boolean {
 export const DISABLED_PIN_FIELDS = [
   "version",
   "resolvedSource",
+  "snapshot",
   "resolvedSha",
   "resolvedVersion",
   "compatibility",
@@ -838,6 +860,7 @@ function disabledPinProjection(pin: DisabledPin): string {
   return JSON.stringify([
     pin.version,
     pin.resolvedSource,
+    pin.snapshot,
     pin.resolvedSha ?? null,
     pin.resolvedVersion ?? null,
     pin.compatibility.installable,
@@ -881,6 +904,7 @@ function nextDisabledPin(preflight: PreparedPluginUpdate): {
     projection: disabledPinProjection({
       version: preflight.toVersion,
       resolvedSource: preflight.installable.pluginRoot,
+      ...(preflight.snapshot !== undefined && { snapshot: preflight.snapshot }),
       ...(preflight.resolvedSha !== undefined && { resolvedSha: preflight.resolvedSha }),
       ...(preflight.resolvedVersion !== undefined && {
         resolvedVersion: preflight.resolvedVersion,
@@ -921,6 +945,18 @@ async function refreshDisabledRecord(
         return false;
       }
 
+      if (
+        record.snapshot?.key !== preflight.record.snapshot?.key ||
+        record.updatedAt !== preflight.record.updatedAt
+      ) {
+        throw new PluginUpdateConcurrencyError(
+          "plugin-updated",
+          options.plugin,
+          options.marketplace,
+          { expectedVersion: preflight.fromVersion, actualVersion: record.version },
+        );
+      }
+
       // A disabled update saves its new pin without running the package step.
       // Invalidate our old packages under the lock so enable reads the new lockfile.
       if (
@@ -937,6 +973,7 @@ async function refreshDisabledRecord(
       delete record.heldSha;
       record.version = preflight.toVersion;
       record.resolvedSource = preflight.installable.pluginRoot;
+      replaceSnapshot(record, preflight.snapshot);
       // WR-01: a re-resolution that produced no pin (a `path` source with no
       // satisfying marketplace tag) must not leave the OLD `resolvedSha` on the
       // record -- it would name a commit `resolvedSource` no longer sits at.
@@ -966,6 +1003,29 @@ async function refreshDisabledRecord(
   );
 }
 
+/** Records the copy that supplies the updated plugin, or clears a retired copy. */
+export function replaceSnapshot(
+  record: PluginStateRecord,
+  snapshot: PluginStateRecord["snapshot"],
+): void {
+  if (snapshot === undefined) {
+    delete record.snapshot;
+  } else {
+    record.snapshot = snapshot;
+  }
+}
+
+/** Queues the prior snapshot only after a successful save. Collection rechecks live records. */
+export async function retireSnapshot(
+  locations: ScopedLocations,
+  preflight: PreparedPluginUpdate,
+): Promise<void> {
+  const previous = preflight.record.snapshot;
+  if (previous !== undefined && previous.key !== preflight.snapshot?.key) {
+    await collectPluginCloneCandidatesLocked(locations, new Set([previous.key]));
+  }
+}
+
 async function refreshDisabledPluginUpdate(
   options: PreparePluginUpdateOptions,
   preflight: PreparedPluginUpdate,
@@ -981,6 +1041,10 @@ async function refreshDisabledPluginUpdate(
     : false;
   // The sweep runs whenever the record's commit identity MOVED -- including
   // to nothing, which is when the old clone stops being referenced at all.
+  if (wrote) {
+    await retireSnapshot(options.locations, preflight);
+  }
+
   if (wrote && preflight.resolvedSha !== preflight.record.resolvedSha) {
     try {
       await options.cleanupClones(options.locations);
@@ -994,6 +1058,8 @@ async function refreshDisabledPluginUpdate(
   }
 
   if (
+    preflight.snapshot === undefined &&
+    preflight.record.snapshot === undefined &&
     isSameRevision(preflight.record, preflight.toVersion, preflight.resolvedSha, {
       resolvedVersion: preflight.resolvedVersion,
       searched: options.policy.searchReleaseTags,
@@ -1024,6 +1090,7 @@ async function refreshDisabledPluginUpdate(
 
 /** What candidate resolution reaches once a pin (if any) has been threaded through it. */
 interface PinnedUpdateCandidateResolution {
+  readonly snapshot?: NonNullable<PluginStateRecord["snapshot"]>;
   readonly candidate: MaterializablePlugin | PluginUpdateSkippedOutcome | PreflightFailedOutcome;
   readonly resolvedSha: string | undefined;
   readonly pin: UpdateTagPin | undefined;
@@ -1046,6 +1113,7 @@ async function resolvePinnedUpdateCandidate(
     readonly partial: boolean;
     readonly mcpImplementation: ActiveMcpImplementation;
     readonly record: PluginStateRecord;
+    readonly refreshSource: boolean;
     readonly readRecordDegradeBaseline: RecordDegradeBaselineReader | undefined;
     readonly locations: ScopedLocations;
     readonly cloneCandidates?: Set<string>;
@@ -1063,6 +1131,7 @@ async function resolvePinnedUpdateCandidate(
   });
   return {
     candidate: resolution.candidate,
+    ...(resolution.snapshot !== undefined && { snapshot: resolution.snapshot }),
     resolvedSha: clone.resolvedSha() ?? resolution.pathResolvedSha,
     pin,
   };
@@ -1305,9 +1374,10 @@ async function canSkipCandidate(
 
   return (
     options.policy.skipSameRevision &&
-    !isRecordedButDisabled(record) &&
+    (revision.snapshot !== undefined || !isRecordedButDisabled(record)) &&
     isRecordedCandidate(record, revision) &&
-    carriesPrefix(record, options.plugin, candidate)
+    carriesPrefix(record, options.plugin, candidate) &&
+    (revision.snapshot === undefined || (await hasRecordedSnapshot(options.locations, record)))
   );
 }
 
@@ -1375,7 +1445,7 @@ export async function preparePluginUpdate(
     options.cloneCandidates,
     updateCloneTransport(options),
   );
-  const { candidate, resolvedSha, pin } = await resolvePinnedUpdateCandidate(
+  const { candidate, resolvedSha, pin, snapshot } = await resolvePinnedUpdateCandidate(
     triaged.entry,
     marketplace,
     clone,
@@ -1386,6 +1456,7 @@ export async function preparePluginUpdate(
       partial: options.partial === true || widensPartialGate(triaged.record),
       mcpImplementation: options.mcpImplementation,
       record: triaged.record,
+      refreshSource: options.policy.refreshSource,
       readRecordDegradeBaseline: options.readRecordDegradeBaseline,
       locations: options.locations,
       ...(options.cloneCandidates !== undefined && {
@@ -1420,6 +1491,7 @@ export async function preparePluginUpdate(
     toVersion,
     resolvedSha,
     pluginRoot: candidate.pluginRoot,
+    snapshot,
     resolvedVersion: pin?.version,
     searchedReleaseTags: options.policy.searchReleaseTags,
   };
@@ -1450,6 +1522,7 @@ export async function preparePluginUpdate(
     // back to the verdict this preflight already evaluated.
     constraint: constraintFromVerdict(verdict),
     ...(resolvedSha !== undefined && { resolvedSha }),
+    ...(snapshot !== undefined && { snapshot }),
     ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
   return isRecordedButDisabled(triaged.record) && options.judgeOnly !== true

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
@@ -252,6 +252,29 @@ describe("recordedMcpServers", () => {
     assert.deepStrictEqual(recorded, { kind: "unreadable" });
   });
 
+  test("returns the stored servers of an owned snapshot", async (t) => {
+    // arrange
+    const marketplace = await marketplaceListing(t, "checkout");
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    const resolvedSource = path.join(marketplace.locations.pluginClonesDir, key);
+    await mkdir(resolvedSource, { recursive: true });
+    const record: PluginInstallRecord = {
+      ...installRecord(resolvedSource),
+      snapshot: { key, revision: "hash-123456789abc", identity: "a".repeat(64) },
+      mcpServerConfigs: [{ name: "tool", config: { command: "node" } }],
+    };
+
+    // act
+    const servers = await recordedMcpServers(marketplace.sourceFor(record));
+
+    // assert
+    assert.deepStrictEqual(servers, {
+      kind: "recorded",
+      servers: [{ name: "tool", config: { command: "node" } }],
+      bundle: false,
+    });
+  });
+
   test("UF-1: returns the stored servers of a git record inside its own plugin clone", async (t) => {
     // arrange
     const marketplace = await marketplaceListing(t, "checkout");
@@ -362,6 +385,35 @@ describe("recordedMcpServers", () => {
   });
 
   for (const { title, cloned, record } of [
+    {
+      title: "a snapshot naming a sibling",
+      cloned: undefined,
+      record: ({ locations }: MarketplaceFixture) =>
+        Promise.resolve({
+          ...installRecord(
+            path.join(locations.pluginClonesDir, "snapshot-" + "b".repeat(20) + "123456789abc"),
+          ),
+          snapshot: {
+            key: "snapshot-" + "a".repeat(20) + "123456789abc",
+            revision: "hash-123456789abc",
+            identity: "a".repeat(64),
+          },
+        }),
+    },
+    {
+      title: "a snapshot naming a file",
+      cloned: undefined,
+      record: async ({ locations }: MarketplaceFixture) => {
+        const key = "snapshot-" + "b".repeat(20) + "123456789abc";
+        const file = path.join(locations.pluginClonesDir, key);
+        await mkdir(locations.pluginClonesDir, { recursive: true });
+        await writeFile(file, "unexpected");
+        return {
+          ...installRecord(file),
+          snapshot: { key, revision: "hash-123456789abc", identity: "a".repeat(64) },
+        };
+      },
+    },
     {
       title: "a git record whose plugin root runs through a symlink out of its clone",
       cloned: undefined,

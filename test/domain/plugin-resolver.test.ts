@@ -3538,7 +3538,7 @@ describe("resolveStrict", () => {
     }
   });
 
-  // A non-regex `cond`: an unmapped Claude tool (`MultiEdit`) has no Pi TOOL-01
+  // A non-regex `cond`: an unmapped Claude tool (`ListAgents`) has no Pi TOOL-01
   // reverse-map entry, so its matcher group drops with `cond:"unmapped-tool"`.
   test("PHOOK-01: an unmapped-tool matcher drops the group with cond unmapped-tool -> unsupported", async () => {
     // arrange
@@ -3548,7 +3548,7 @@ describe("resolveStrict", () => {
       [path.join(localRoot, "skills")]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
         contents: JSON.stringify({
-          PreToolUse: [{ matcher: "MultiEdit", hooks: [{ type: "command", command: "echo x" }] }],
+          PreToolUse: [{ matcher: "ListAgents", hooks: [{ type: "command", command: "echo x" }] }],
         }),
       },
     });
@@ -3564,7 +3564,7 @@ describe("resolveStrict", () => {
     );
     if (resolvedPlugin.state === "partially-available") {
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "group", event: "PreToolUse", matcher: "MultiEdit", cond: "unmapped-tool" },
+        { kind: "group", event: "PreToolUse", matcher: "ListAgents", cond: "unmapped-tool" },
       ]);
     }
   });
@@ -3650,7 +3650,39 @@ describe("resolveStrict", () => {
     }
   });
 
-  test("PURL-01: npm source stays unavailable with unsupported-source note", async () => {
+  test("resolves a verified snapshot without a Git clone", async () => {
+    // arrange
+    const entry = pluginEntry({ source: { source: "command", command: "render" } });
+    const context = resolveContext(marketplaceRoot, {
+      [CLONE_ROOT]: "dir",
+      [path.join(CLONE_ROOT, "skills")]: "dir",
+    });
+
+    // act
+    const resolved = await resolveStrict(entry, {
+      ...context,
+      resolveSnapshotPluginRoot: () => Promise.resolve(CLONE_ROOT),
+    });
+
+    // assert
+    assert.strictEqual(resolved.installable, true);
+    assert.strictEqual(resolved.pluginRoot, CLONE_ROOT);
+  });
+
+  test("refuses an invalid snapshot before acquisition", async () => {
+    // arrange
+    const entry = pluginEntry({ source: { source: "command", command: "tool", mode: "link" } });
+
+    // act
+    const resolved = await resolveStrict(entry, resolveContext(marketplaceRoot, {}));
+
+    // assert
+    assert.deepStrictEqual(resolved.notes, [
+      "source.mode: only copy is supported because links can leave the plugin cache",
+    ]);
+  });
+
+  test("keeps an unfetched npm source offline", async () => {
     // arrange
     const context = gitCtx({
       kind: "materialized",
@@ -3666,7 +3698,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.deepStrictEqual(resolvedPlugin.notes, ["unsupported source kind: npm"]);
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin source has not been fetched"]);
   });
 
   test("D-PL5-05: hosted source stays unavailable with unsupported-source note", async () => {
@@ -5342,7 +5374,7 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("MKT-02 / D-PL5-32: a hosted marketplace's npm entry keeps its unsupported-source note", async () => {
+  test("keeps a hosted marketplace npm entry offline", async () => {
     // arrange
     const context: ResolveContext = {
       ...resolveContext(marketplaceRoot, {}),
@@ -5360,7 +5392,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["unsupported source kind: npm"],
+      notes: ["plugin source has not been fetched"],
     });
   });
 

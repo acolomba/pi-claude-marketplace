@@ -2002,6 +2002,36 @@ test("ENBL-13 / ENBL-18: disable of a hooks-only plugin removes hooks.json but r
 // CR-01 / ENBL-01 / ENBL-03: fresh enable success (end-to-end, real clone)
 // ──────────────────────────────────────────────────────────────────────────
 
+test("offers options for the resolved scope after the enable reports success", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      marketplaceName: "acme-plugins",
+      pluginName: "foo-plugin",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+    const offered: string[] = [];
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "acme-plugins",
+      plugin: "foo-plugin",
+      enable: true,
+      onEnabled: (scope) => {
+        offered.push(`${scope} after ${notifications.length} report`);
+        return Promise.resolve();
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(offered, ["user after 1 report"]);
+  });
+});
+
 test("CR-01: fresh enable succeeds end-to-end against a real on-disk marketplace (single lock, catalog enable-fresh byte form, state re-populated)", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange

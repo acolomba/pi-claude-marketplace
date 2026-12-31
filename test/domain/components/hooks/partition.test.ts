@@ -147,7 +147,7 @@ describe("partitionHooks", () => {
   test("keeps a mixed matcher group with no dropped entries", () => {
     // arrange
     const config = {
-      PreToolUse: [{ matcher: "Edit|MultiEdit", hooks: [{ type: "command", command: "edit" }] }],
+      PreToolUse: [{ matcher: "Edit|ListAgents", hooks: [{ type: "command", command: "edit" }] }],
     };
 
     // act
@@ -156,7 +156,7 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {
-        PreToolUse: [{ matcher: "Edit|MultiEdit", hooks: [{ type: "command", command: "edit" }] }],
+        PreToolUse: [{ matcher: "Edit|ListAgents", hooks: [{ type: "command", command: "edit" }] }],
       },
       dropped: [],
       mismatched: [],
@@ -187,7 +187,7 @@ describe("partitionHooks", () => {
       PostToolUse: [
         { matcher: "Edit.*", hooks: [{ type: "command", command: "regex" }] },
         { matcher: "[", hooks: [{ type: "command", command: "invalid" }] },
-        { matcher: "MultiEdit", hooks: [{ type: "command", command: "unmapped" }] },
+        { matcher: "ListAgents", hooks: [{ type: "command", command: "unmapped" }] },
         { matcher: "Write", hooks: [{ type: "command", command: "write" }] },
       ],
     };
@@ -208,7 +208,7 @@ describe("partitionHooks", () => {
         {
           kind: "group",
           event: "PostToolUse",
-          matcher: "MultiEdit",
+          matcher: "ListAgents",
           cond: "unmapped-tool",
         },
       ],
@@ -535,7 +535,7 @@ describe("partitionHooks", () => {
     { event: "StopFailure", matcher: "network_error|rate_limit", kept: true },
     { event: "StopFailure", matcher: "|rate_limit|", kept: true },
     { event: "StopFailure", matcher: "network_error|timeout", kept: false },
-    { event: "StopFailure", matcher: "rate_limit|server-error", kept: false },
+    { event: "StopFailure", matcher: "rate_limit|server-error", kept: true },
     { event: "StopFailure", matcher: "rate_limit,overloaded", kept: false },
     { event: "StopFailure", matcher: "|", kept: false },
     { event: "StopFailure", matcher: "Rate_Limit", kept: false },
@@ -546,7 +546,7 @@ describe("partitionHooks", () => {
     { event: "SessionStart", matcher: "reload|quit", kept: false },
     { event: "SessionEnd", matcher: "Clear, Resume", kept: false },
     { event: "PreCompact", matcher: "threshold, overflow", kept: false },
-    { event: "PostCompact", matcher: "manual.*", kept: false },
+    { event: "PostCompact", matcher: "manual.*", kept: true },
     { event: "PostCompact", matcher: ", |", kept: false },
   ] as const) {
     const group = { matcher, hooks: [{ type: "command", command: "observe" }] };
@@ -558,7 +558,7 @@ describe("partitionHooks", () => {
           mismatched: [],
         };
 
-    test(`partitions the ${event} list matcher ${JSON.stringify(matcher)} as ${kept ? "kept" : "dropped"} (D-BG-302, CLOSEDLIST-01)`, () => {
+    test(`partitions the ${event} matcher ${JSON.stringify(matcher)} as ${kept ? "kept" : "dropped"} (D-BG-302, CLOSEDLIST-01)`, () => {
       // arrange
       const config = { [event]: [group] };
 

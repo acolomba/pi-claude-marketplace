@@ -17,6 +17,7 @@ import {
   registerAgentStarts,
   registerBackgroundAgentStarts,
 } from "./edge/agent-model.ts";
+import { registerAgentRuntime } from "./edge/agent-runtime.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
@@ -85,7 +86,7 @@ import { projectScopeLoads, scopeRootsProbe } from "./orchestrators/scope-roots.
 import { createSecretValues } from "./orchestrators/secret-values.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createSkillHookSession, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
-import { invokeBridgedSkill } from "./orchestrators/skill-invocation.ts";
+import { invokeBridgedSkill, stagedSkillName } from "./orchestrators/skill-invocation.ts";
 import {
   createTypedExpansionResolver,
   createTypedRefusalResolver,
@@ -131,6 +132,7 @@ import type { ChildHooksOffer, OfferedReports } from "./shared/child-hooks-slot.
 // the one reader of its stored servers. D-PO1-03: it takes the option values
 // that the user saved from their one reader.
 const HOOKS_HYDRATION = {
+  stagedSkillName,
   loadState,
   readHooksJson,
   readMcpServerNames: recordedMcpServerNames,
@@ -195,8 +197,17 @@ function createChildHooksOffering(
     isFork: isForkChild,
   });
   // The slot tells the loads apart by `attach`, so it is one function per load.
+  const attach = attachWithReadFill(children.attach, host, readFill);
   const own: ChildHooksOffer = {
-    attach: attachWithReadFill(children.attach, host, readFill),
+    attach: async (api, lane) => {
+      const session = host();
+      if (session === undefined) {
+        return;
+      }
+
+      registerAgentRuntime(api, { lane, projectTrusted: session.ctx.isProjectTrusted() });
+      await attach(api, lane);
+    },
     reports: children.reports,
     isOpen: stands,
   };
@@ -365,6 +376,13 @@ export default async function claudeMarketplaceExtension(
   const binding: ForkBinding | "unreadable" | undefined = child
     ? readForkBinding(process.env)
     : undefined;
+  if (child) {
+    registerAgentRuntime(pi, {
+      lane: "background",
+      backgroundAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
+    });
+  }
+
   const inheritedLimits = child
     ? withForkRules(readChildLimits(process.env), binding)
     : { kind: "none" as const };

@@ -15,6 +15,7 @@ import Type from "typebox";
 import { Compile } from "typebox/compile";
 
 import { parseDeclaredDependencies } from "../dependencies.ts";
+import { parseSnapshotSource } from "../source.ts";
 import { parseUserConfig } from "../user-config.ts";
 
 import { isClaudeHookEvent } from "./hooks/claude-hook-events.ts";
@@ -78,6 +79,10 @@ export const PLUGIN_ENTRY_SCHEMA = Type.Object({
   // required
   name: Type.String(),
   source: Type.Unknown(), // MM-3 -- classified by parsePluginSource; not validated here
+
+  strict: Type.Optional(Type.Boolean()),
+  headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+  headersHelper: Type.Optional(Type.String()),
 
   // optional metadata (MM-2)
   ...PLUGIN_METADATA_FIELDS,
@@ -314,8 +319,11 @@ function hookEventFault(hooks: unknown): string | undefined {
 
 /** D-CPL5-08: the same for an entry of marketplace.json, whose display fields count too. */
 export function entryFault(entry: Readonly<Record<string, unknown>>): string | undefined {
+  const snapshot = parseSnapshotSource(entry);
+  const fault = snapshot?.kind === "invalid" ? snapshot.reason : undefined;
   return isText(entry.source) || isMap(entry.source)
     ? (firstFault(entry, ENTRY_RULES) ??
+        fault ??
         firstFault(entry.author, AUTHOR_RULES, "author.") ??
         manifestFault(entry) ??
         hookEventFault(entry.hooks))

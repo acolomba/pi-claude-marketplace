@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (26)
+## Open (23)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -19,11 +19,8 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.behavior.default-timeout-of-message-display` | Stops a `MessageDisplay` hook after 10 seconds when the hook sets no `timeout`. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-pre-model-switch-and-interrupt` | Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`. PHEV-06 covers `PreModelSwitch`. The part about `Interrupt` waits for PHEV-09. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-prompt-submit-and-model-switch` | Stops a `command`, `http`, or `mcp_tool` hook on `UserPromptSubmit` or `PostModelSwitch` after 30 seconds when the hook sets no `timeout`. This works, and no scenario proves it: a hook on each of the two events with no `timeout` that is stopped after 30 seconds. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
-| `hook.behavior.file-with-no-hooks-key` | Refuses a hooks file that holds the events with no `hooks` key around them. The extension refuses such a file when `plugin.json` names it, and still loads it as `hooks/hooks.json`. | PHRN-04 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#hooks) |
 | `hook.behavior.hooks-screen` | Lists the hooks of the session, and where each one comes from, on the `/hooks` screen. Proposed: declined. `/claude:plugin info` lists the event and the matcher of each hook of one plugin. No view lists the hooks of all plugins, or what a hook runs. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#the-/hooks-menu) |
 | `hook.behavior.linked-hooks-file` | Follows a symbolic link in the path of a hooks file that `plugin.json` names. The extension follows a link at `hooks/hooks.json` that stays inside the plugin. It refuses a link in any other hooks path. | PHRN-05 | [2.1.358](https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks) |
-| `hook.behavior.one-bad-hook` | Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load. The extension refuses the whole plugin on every event. | PHRN-04 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
-| `hook.behavior.one-bad-source` | Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed. The extension refuses the whole plugin. | PHRN-04 | [2.1.358](https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load) |
 | `hook.exit.ConfigChange` | Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Elicitation` | Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.ElicitationResult` | Holds back the user's answer when an `ElicitationResult` hook exits with code 2, and tells the MCP server that the user declined. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
@@ -39,15 +36,16 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeCreate` | Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
-## Works, with a limit (5)
+## Works, with a limit (6)
 
 It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `hook.behavior.async-goes-on-over-a-reload` | Lets an `async` hook go on in the background until it ends, also when the plugins are reloaded. The scenario of the limit runs on Linux only. No scenario shows what a reload does on macOS or Windows. | On Linux, a `/reload` or the next start of Pi stops a hook that still runs. Reason: PLDG-07<br>An `async` hook that a subagent started ends when the subagent ends. Reason: PLDG-07<br>[A plain async hook goes on running after the prompt that started it](../../features/hook/async.feature)<br>[Reloading Pi stops a plain async hook that is running](../../features/hook/async.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#how-async-hooks-execute) |
+| `hook.behavior.file-with-no-hooks-key` | Refuses a hooks file that holds the events with no `hooks` key around them. | A bare event map is valid at the default hooks/hooks.json path. Reason: D-CPL6-02<br>[A bare event map in hooks/hooks.json installs and its hook runs](../../features/hook/sources.feature)<br>[Info on a plugin whose named hooks file has no hooks wrapper shows Claude Code's reason](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#hooks) |
 | `hook.behavior.hooks-file-named-twice` | Loads `hooks/hooks.json` once when `plugin.json` names that file too. | The paths are compared letter by letter. On a disk that ignores case, a path such as `./Hooks/hooks.json` loads the file a second time. Reason: PLDG-07<br>[A plugin whose plugin.json names its hooks/hooks.json, a symbolic link inside the plugin, installs and runs its hooks once](../../features/hook/sources.feature) | 2.1.358 (`binary:names the standard hooks/hooks.json, which loads on its own`) |
-| `hook.behavior.unknown-event` | Ignores the hooks of an event that Claude Code does not know, and runs the other hooks of the file. | A plugin whose own hooks name such an event installs only with `--partial`. Claude Code installs it with a warning. Reason: PHRN-04<br>[A hooks/hooks.json with an event that Claude Code does not know installs with --partial and its other hooks run](../../features/hook/sources.feature)<br>[A skill hook for an event that Claude Code does not know does not make its plugin partial](../../features/skill/hooks.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
+| `hook.behavior.unknown-event` | Ignores the hooks of an event that Claude Code does not know, and runs the other hooks of the file. | Claude Code warns and skips the unknown event. Pi requires `--partial` for a plugin's own hooks. An unknown event in a skill hook does not require it. Reason: D-CPL6-03<br>[A hooks/hooks.json with an event that Claude Code does not know installs with --partial and its other hooks run](../../features/hook/sources.feature)<br>[A skill hook for an event that Claude Code does not know does not make its plugin partial](../../features/skill/hooks.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
 | `hook.exit.SessionEnd` | Shows the user the stderr of a `SessionEnd` hook that exits with code 2. The session still ends. | When the user quits Pi in the terminal, the stderr is not shown. Reason: PLDG-07<br>[A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting](../../features/hook/session-end.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.SubagentStop` | Keeps the subagent working when a `SubagentStop` hook exits with code 2, and gives it the stderr of the hook. | When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working. Reason: PLDG-09<br>A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer. Reason: PHRN-15<br>[A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
@@ -64,13 +62,15 @@ The maintainer put this off. It does not count as closed.
 | `hook.exit.TeammateIdle` | Keeps the teammate working when a `TeammateIdle` hook exits with code 2. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeRemove` | Fails the removal of the worktree when a `WorktreeRemove` hook exits with any code other than 0 and the folder still exists. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
-## Declined (1)
+## Declined (3)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-module` | Loads the `modules` of a hooks file as hooks in program code, which makes the plugin a mod. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/create) |
+| `hook.behavior.one-bad-hook` | Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load. An entry that fails validation makes the plugin unavailable on every event. See the invalid HTTP URL cases in features/hook/handler-types.feature. | D-CPL6-02 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
+| `hook.behavior.one-bad-source` | Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed. An invalid source makes the plugin unavailable even beside a valid default file. See the named file schema failure in features/hook/sources.feature. | D-CPL6-02 | [2.1.358](https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load) |
 
 ## Not applicable (1)
 

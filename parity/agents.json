@@ -188,18 +188,27 @@
     {
       "id": "agent.behavior.deny-one-mcp-server",
       "capability": "Takes all tools of one MCP server away from an agent whose `disallowedTools` holds `mcp__<server>`, also when the agent has no `tools` list.",
-      "state": "open",
-      "requirement": "PAGT-04",
-      "note": "Today this works only for an agent with a `tools` list. Without one, the install warns that the entry has no effect.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/mcp-server/agent-grants.feature :: An agent without a tools list excludes a whole denied server under <implementation>",
+        "features/mcp-server/agent-grants.feature :: A background agent can use its own server through the gateway when it denies another plugin's server (PAGT-04)"
+      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
+      "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use",
+      "limits": [
+        {
+          "text": "On the adapter a call through the shared gateway must name an allowed server. A truncated or overlapping direct tool prefix can exclude similarly named tools.",
+          "requirement": "PLDG-07"
+        }
+      ]
     },
     {
       "id": "agent.behavior.empty-tool-list",
       "capability": "Starts an agent with no tools when its `tools` is empty, or when `disallowedTools` takes every named tool away.",
-      "state": "open",
-      "requirement": "PAGT-04",
-      "note": "Today the whole plugin is refused at the install.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/frontmatter.feature :: An agent starts without tools when its list is <list>"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-tools-a-subagent-can-use"
     },
@@ -217,26 +226,31 @@
     {
       "id": "agent.behavior.git-status",
       "capability": "Gives an agent a short report of the git status of the project when it starts.",
-      "state": "open",
-      "requirement": "PAGT-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/invocation.feature :: An agent gets git status and skips both instruction files only with omitClaudeMd set to true"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
     },
     {
       "id": "agent.behavior.global-context-file",
       "capability": "Gives an agent the user's own context file, `~/.claude/CLAUDE.md`, beside the files of the project.",
-      "state": "open",
-      "requirement": "PAGT-02",
-      "note": "On Pi, this is the context file in Pi's agent folder.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/invocation.feature :: An agent gets git status and skips both instruction files only with omitClaudeMd set to true"
+      ],
+      "note": "Pi reads the global instructions from its agent folder.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
     },
     {
       "id": "agent.behavior.limit-of-preloaded-skills",
       "capability": "Puts at most the first 32 skills of the field `skills` into the context of an agent.",
-      "state": "open",
-      "requirement": "PAGT-05",
-      "note": "Today every named skill goes into the context, with no limit.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/source-fields.feature :: The agent preloads the 32nd skill and ignores the 33rd"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents"
     },
@@ -251,18 +265,20 @@
     {
       "id": "agent.behavior.lone-carriage-returns",
       "capability": "Reads the fields of an agent file whose lines end with single carriage returns, also when a value has to be repaired first because it is not valid YAML.",
-      "state": "open",
-      "requirement": "PAGT-05",
-      "note": "Today such a file gives an agent without its tool lists when a value has to be repaired.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/source-fields.feature :: Repair keeps an agent's tool list when lone carriage returns end its lines"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#write-subagent-files"
     },
     {
       "id": "agent.behavior.long-name",
       "capability": "Names an agent after its file when its `name` has more than 256 characters.",
-      "state": "open",
-      "requirement": "PAGT-05",
-      "note": "Today the agent keeps the long name.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/source-fields.feature :: An agent whose name exceeds 256 characters takes its file name"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },
@@ -341,9 +357,16 @@
     {
       "id": "agent.behavior.numeric-effort",
       "capability": "Takes a whole number as the `effort` of an agent.",
-      "state": "open",
-      "requirement": "PAGT-05",
-      "note": "Today the install drops the number with a warning.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/source-fields.feature :: An integer effort sets no named thinking level and gives no warning"
+      ],
+      "limits": [
+        {
+          "text": "On Anthropic Messages the agent sends no named effort, as observed for integer values in Claude Code. Other APIs keep their own defaults.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "binary:Thinking effort"
     },
@@ -359,18 +382,20 @@
     {
       "id": "agent.behavior.skill-of-another-plugin",
       "capability": "Puts a skill of another installed plugin into the context of an agent whose `skills` names it as `<plugin>:<skill>`.",
-      "state": "open",
-      "requirement": "PAGT-05",
-      "note": "Today the install drops the name with a warning.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/source-fields.feature :: An agent preloads the current skill of another plugin and skips a missing skill"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents"
     },
     {
       "id": "agent.behavior.tool-names-that-mean-nothing",
       "capability": "Refuses to start an agent when no name in its `tools` is a tool, and says which names it does not know. The plugin still loads.",
-      "state": "open",
-      "requirement": "PAGT-04",
-      "note": "Today the whole plugin is refused at the install.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/frontmatter.feature :: An agent with only unknown tools installs and names those tools when asked to run"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/errors#agent-would-be-spawned-with-zero-tools"
     },
@@ -469,9 +494,10 @@
     {
       "id": "agent.tool.PowerShell",
       "capability": "Gives an agent whose `tools` names `PowerShell` the tool that runs PowerShell commands.",
-      "state": "open",
-      "requirement": "PAGT-04",
-      "note": "Pi has such a tool. Today the name is dropped from the list.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/frontmatter.feature :: An agent that grants PowerShell gets the PowerShell tool"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#powershell-tool"
     },
@@ -561,8 +587,17 @@
     {
       "id": "frontmatter.agent.autoCompactWindow",
       "capability": "Shortens the conversation of the agent earlier, when it reaches this number of tokens. The least value is 100,000.",
-      "state": "open",
-      "requirement": "PAGT-05",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime",
+        "features/agent/limits.feature :: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache"
+      ],
+      "limits": [
+        {
+          "text": "Pi compacts between turns with its own token reserve. The window can shrink the model window only.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#subagent-auto-compact-window"
     },
@@ -629,16 +664,28 @@
     {
       "id": "frontmatter.agent.experimental",
       "capability": "Holds the settings of an agent that Claude Code is still trying out. A plugin can use one of them, `cacheTtl`.",
-      "state": "open",
-      "requirement": "PAGT-05",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime",
+        "features/agent/limits.feature :: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },
     {
       "id": "frontmatter.agent.experimental.cacheTtl",
       "capability": "Sets how long the prompt cache of the agent lives, `5m` or `1h`.",
-      "state": "open",
-      "requirement": "PAGT-05",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/limits.feature :: An agent keeps its compaction window and prompt cache lifetime",
+        "features/agent/limits.feature :: Only the child with autoCompactWindow and cacheTtl set compacts early and extends its cache"
+      ],
+      "limits": [
+        {
+          "text": "The extension changes existing cache markers on Anthropic Messages requests only.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },
@@ -672,9 +719,16 @@
     {
       "id": "frontmatter.agent.maxTurns",
       "capability": "Stops the agent after this number of turns, and marks what it returns as partial.",
-      "state": "open",
-      "requirement": "PAGT-01",
-      "note": "Today the install drops the field with a warning, and the agent has no limit.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/limits.feature :: An agent stops after two turns in the foreground and background and a fork reports partial work"
+      ],
+      "limits": [
+        {
+          "text": "pi-subagents reports an abort for direct launches. A waiting skill fork reports partial work.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },
@@ -720,9 +774,9 @@
     {
       "id": "frontmatter.agent.memory.local",
       "capability": "Gives the agent a folder for notes about this project that stay out of the project's repository, with `memory: local`.",
-      "state": "open",
-      "requirement": "PAGT-03",
-      "note": "Today the install drops the field with a warning.",
+      "state": "deferred",
+      "decision": "D-CPL14-01",
+      "note": "The install warns and drops this field until pi-subagents supports local memory.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#enable-persistent-memory"
     },
@@ -817,9 +871,10 @@
     {
       "id": "frontmatter.agent.omitClaudeMd",
       "capability": "Starts the agent without the context files of the user and the project when the value is `true`.",
-      "state": "open",
-      "requirement": "PAGT-02",
-      "note": "Today the install drops the field with a warning, and the agent gets the context files of the project.",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/invocation.feature :: An agent gets git status and skips both instruction files only with omitClaudeMd set to true"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },

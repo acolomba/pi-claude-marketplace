@@ -688,10 +688,11 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
 // optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`,
 // and D-RG14-04 the optional `mcpToolHook` and `skillMcpToolHook`.
-// D-CPL5-12 adds the optional `heldSha`.
+// D-CPL5-12 adds the optional `heldSha`. POPT-01 adds the optional `commandHook`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
   | "agentHook"
+  | "commandHook"
   | "compatibility"
   | "compatibilityBasis"
   | "dependencyDisabled"
@@ -706,6 +707,7 @@ void (true satisfies IsExact<
   | "provenance"
   | "resolvedSha"
   | "resolvedSource"
+  | "snapshot"
   // D-CPL5-01 allows the installed name to differ from the record key.
   | "manifestName"
   | "resolvedVersion"

@@ -1592,8 +1592,18 @@ export function isRecordedCandidate(
     readonly pluginRoot: string;
     readonly resolvedVersion?: string | undefined;
     readonly searchedReleaseTags?: boolean;
+    readonly snapshot?: PluginInstallRecord["snapshot"];
   },
 ): boolean {
+  if (candidate.snapshot !== undefined || record.snapshot !== undefined) {
+    return (
+      candidate.snapshot !== undefined &&
+      candidate.snapshot.revision === record.snapshot?.revision &&
+      candidate.snapshot.identity === record.snapshot.identity &&
+      candidate.toVersion === record.version
+    );
+  }
+
   return (
     isSameRevision(record, candidate.toVersion, candidate.resolvedSha, {
       resolvedVersion: candidate.resolvedVersion,

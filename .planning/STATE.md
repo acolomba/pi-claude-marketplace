@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 6
-current_phase_name: Hook Matching and Sources
+current_phase: 8
+current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 7 verified on features/gaps7. Phase 6 remains ready for planning.
+stopped_at: Phase 7 verified on features/gaps7. Phase 8 is ready for planning.
 last_updated: "2026-12-31T14:06:42.091Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 7 passed all five checks on features/gaps7.
 state_head: f7b9c47921a69c6153ff1005d97b4ed4bf98d2ec
 progress:
   total_phases: 24
-  completed_phases: 6
-  total_plans: 66
-  completed_plans: 66
-  percent: 25
+  completed_phases: 10
+  total_plans: 92
+  completed_plans: 92
+  percent: 42
 ---
 
 # Project State
@@ -27,11 +27,11 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 — Hook Matching and Sources
+**Current focus:** Phase 7 verified. Phase 8 is next.
 
 ## Current Position
 
-Phase: 6 — Hook Matching and Sources
+Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
 Last activity: 2026-12-31 — Phase 7 passed all five checks on features/gaps7.
@@ -102,8 +102,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
-| 81 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
-| 82 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
+| 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
+| 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
+| 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
+| 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
 
 ## Operator Next Steps
 
@@ -150,5 +152,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2026-12-31T07:22:04.777Z
-Stopped at: Phase 7 verified on features/gaps7. Phase 6 remains ready for planning.
+Stopped at: Phase 7 verified on features/gaps7. Phase 8 is ready for planning.
 Resume file: None

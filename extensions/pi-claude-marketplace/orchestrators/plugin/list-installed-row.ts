@@ -12,6 +12,7 @@ import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { optionFaultReasonsOf } from "../reconcile/delisted-plugins.ts";
 
 import { readRowTexts } from "./candidate-facts.ts";
+import { installedCopyReadOptions } from "./dependency-declaration-read.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { recordMcpDependency } from "./mcp-verdict.ts";
 import { classifyInstalledRecord } from "./plugin-state-classifier.ts";
@@ -274,10 +275,17 @@ async function composeRecordRow(
   };
 
   const view = await classifySource(source, { ...options, factOf });
+  const copy =
+    record.snapshot === undefined
+      ? undefined
+      : installedCopyReadOptions(record, {
+          marketplaceRoot: source.marketplace.marketplaceRoot,
+          pluginClonesDir: source.locations.pluginClonesDir,
+        });
   const texts =
     manifestEntry === undefined
       ? catalogCause(options.catalogNote)
-      : await readRowTexts(manifestEntry, factOf);
+      : await readRowTexts(manifestEntry, factOf, copy);
 
   if (view.kind === "disabled") {
     return {

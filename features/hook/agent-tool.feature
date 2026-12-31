@@ -221,7 +221,7 @@ Feature: Hook agent tool
     When the user prompts "Ask the reviewer to go on with the LICENSE."
     Then the hooks record these runs:
       | event      | session | tool name       | tool use id  | tool input                                           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | subagent_resume | {tool use 1} | {"id":"no-such-run","message":"Review the LICENSE."} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | SendMessage     | {tool use 1} | {"message":"Review the LICENSE.","to":"no-such-run"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A foreign subagent tool keeps its own name, input, and result in the tool hooks
     Given pi runs with the scripted model and a foreign subagent tool

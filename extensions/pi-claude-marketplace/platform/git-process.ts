@@ -176,6 +176,9 @@ export type GitSubcommand =
   | "read-tree"
   | "submodule"
   | "ls-files"
+  | "status"
+  | "log"
+  | "symbolic-ref"
   | "grep"
   | "version";
 
@@ -495,6 +498,9 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   "rev-parse": { operands: VERIFY_MARKER_RULE, ssh: false },
   checkout: { operands: DASH_REFUSED_RULE, ssh: false },
   "ls-files": { operands: NO_OPERANDS_RULE, ssh: false },
+  log: { operands: NO_OPERANDS_RULE, ssh: false },
+  "symbolic-ref": { operands: NO_OPERANDS_RULE, ssh: false },
+  status: { operands: NO_OPERANDS_RULE, ssh: false, variables: { GIT_OPTIONAL_LOCKS: "0" } },
   grep: { operands: PATTERNS_RULE, ssh: false, variables: MAGIC_PATHSPECS },
   version: { operands: NO_OPERANDS_RULE, ssh: false },
 };

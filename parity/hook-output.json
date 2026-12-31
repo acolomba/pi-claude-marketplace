@@ -750,12 +750,18 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A PreToolUse hook's updatedInput replaces the tool's whole input",
-        "features/hook/tool-use.feature :: An unsupported rewrite runs the original whole call and shows a notice"
+        "features/hook/tool-use.feature :: An unsupported rewrite runs the original whole call and shows a notice",
+        "features/hook/equivalent-tools.feature :: A TaskStop hook reads and rewrites a single target in Claude Code form",
+        "features/hook/rewrite-identity.feature :: A hook cannot turn an ordinary read into a staged skill invocation"
       ],
       "limits": [
         {
           "text": "When the new input holds an argument or a value that Pi's tool does not take, such as `run_in_background` for `Bash`, the original call runs unchanged, and the user sees a notice.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "Pi translates equivalent fields back to the tool's own arguments. A rewrite can change a single `TaskStop` target with `task_id`. Fields with no equivalent keep their Pi names.",
+          "decision": "D-CPL6-06"
         }
       ],
       "claudeCode": "2.1.358",

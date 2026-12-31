@@ -126,6 +126,7 @@ const EXPECTED_CATALOG_VERBS = [
 const COMPLETION_HEADS: { head: string; verb: CatalogVerb }[] = [
   ...EXPECTED_CATALOG_VERBS.map((verb) => ({ head: verb, verb })),
   { head: "ls", verb: "list" },
+  { head: "config", verb: "configure" },
   { head: "marketplace ls", verb: "marketplace list" },
   { head: "marketplace rm", verb: "marketplace remove" },
   // D-PL5-11: `market` completes exactly as `marketplace`.

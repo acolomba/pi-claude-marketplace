@@ -146,7 +146,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -163,7 +163,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -172,7 +172,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -189,7 +189,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -3150,7 +3150,7 @@ test("a registered install drops the cache of its marketplace, and the next comp
     .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);
@@ -3270,7 +3270,7 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
     .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);
@@ -3903,6 +3903,7 @@ const COMMAND_ARGUMENT_CASES = [
   {
     // D-PO1-09: configure repeats no argument, so its sentences are its own.
     verb: "configure",
+    aliases: ["config"],
     operand: "alpha@official mode=slow",
     usage: "configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
     surplus:
@@ -4170,3 +4171,108 @@ for (const { verb, aliases = [], operand, usage } of COMMAND_ARGUMENT_CASES.filt
     }
   }
 }
+
+test("only a direct terminal install can ask to run the source", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "source-consent");
+  const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
+  const command = `echo run >> "${cwd}/runs" && echo "$HOME/missing"`;
+  const { manifestPath } = marketplaceRecordIn(cwd, "local");
+  await mkdir(path.dirname(manifestPath), { recursive: true });
+  await writeFile(
+    manifestPath,
+    JSON.stringify({
+      name: "local",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "hello", source: { source: "command", command } }],
+    }),
+  );
+  await seedProjectMarketplaces(cwd, ["local"]);
+  const prompts: string[][] = [];
+  const notices: string[] = [];
+  const ctx = {
+    mode: "tui",
+    hasUI: true,
+    cwd,
+    ui: {
+      notify: (message: string) => {
+        notices.push(message);
+      },
+      confirm: (title: string, message: string) => {
+        prompts.push([title, message]);
+        return Promise.resolve(prompts.length === 1);
+      },
+      custom: () =>
+        Promise.resolve({
+          action: "install",
+          plugin: "hello",
+          marketplace: "local",
+          scope: "project",
+        }),
+    },
+  } as unknown as ExtensionCommandContext;
+
+  // act
+  await registration.handler("install hello@local --scope project", ctx);
+  await registration.handler("browse", ctx);
+  await registration.handler("install hello@local --scope project", { ...ctx, hasUI: false });
+  await registration.handler("install hello@local --scope project", ctx);
+
+  // assert
+  const title = "Run this command for hello@local?";
+  const warning = "It runs with your permissions and can access files and the network.";
+  assert.deepStrictEqual(prompts, [[title, command + "\n" + warning]]);
+  assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
+  assert.strictEqual(notices.length, 4);
+  assert.strictEqual(notices.join("").includes(command), false);
+  verifyRegistrar();
+});
+
+test("only a named terminal update reuses the producer approval", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "update-source");
+  const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
+  const plugin = path.join(cwd, "plugin");
+  await mkdir(path.join(plugin, "skills", "tool"), { recursive: true });
+  await writeFile(
+    path.join(plugin, "skills", "tool", "SKILL.md"),
+    "---\nname: tool\n---\n\nSkill.\n",
+  );
+  const command = `echo run >> "${cwd}/runs" && echo "${plugin}"`;
+  const { manifestPath } = marketplaceRecordIn(cwd, "local");
+  await mkdir(path.dirname(manifestPath), { recursive: true });
+  await writeFile(
+    manifestPath,
+    JSON.stringify({
+      name: "local",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "hello", version: "1.0.0", source: { source: "command", command } }],
+    }),
+  );
+  await seedProjectMarketplaces(cwd, ["local"]);
+  const prompts: string[] = [];
+  const ctx = {
+    mode: "tui",
+    hasUI: true,
+    cwd,
+    ui: {
+      notify: () => undefined,
+      confirm: (_title: string, message: string) => {
+        prompts.push(message);
+        return Promise.resolve(true);
+      },
+    },
+  } as unknown as ExtensionCommandContext;
+
+  // act
+  await registration.handler("install hello@local --scope project", ctx);
+  await registration.handler("update @local --scope project", ctx);
+  await registration.handler("update --scope project", ctx);
+  await registration.handler("update hello@local", ctx);
+
+  // assert
+  const warning = "It runs with your permissions and can access files and the network.";
+  assert.deepStrictEqual(prompts, [command + "\n" + warning]);
+  assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
+  verifyRegistrar();
+});

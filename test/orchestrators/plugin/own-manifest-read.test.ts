@@ -167,6 +167,17 @@ test("an installed root outside the owner cannot open a file", async (t) => {
   assert.deepStrictEqual({ result, opened }, { result: { kind: "unusable" }, opened: [] });
 });
 
+test("a snapshot with no verified owner is unusable", async (t) => {
+  // arrange
+  const { boundary } = await tree(t);
+
+  // act
+  const read = await readInstalledManifest(reader(), { boundary, ownerRoot: undefined });
+
+  // assert
+  assert.deepStrictEqual(read, { kind: "unusable" });
+});
+
 test("a copy below a regular file is absent", async (t) => {
   // arrange
   const { bare, ownerRoot } = await tree(t);

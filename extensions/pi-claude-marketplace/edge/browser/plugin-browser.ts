@@ -11,8 +11,7 @@
 // no dependency on `ctx` / `pi` / orchestrators. The browse handler supplies
 // a loader that wraps `loadPluginListPayload`; tests and the standalone demo
 // supply canned data. The chosen action is returned to the caller (the browse
-// handler), which dispatches to the existing install/uninstall/info/enable/
-// disable handlers.
+// handler), which calls the matching command handler.
 //
 // BLOCK C: imports only from shared/ (types), platform/ (Theme + DynamicBorder
 // chokepoint), the `@earendil-works/pi-tui` peer dep, which the Pi peer
@@ -45,7 +44,8 @@ import type { Scope } from "../../shared/types.ts";
 
 // ─── public types ─────────────────────────────────────────────────────────
 
-export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable";
+/** An action the picker can return to the browse handler. */
+export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable" | "configure";
 
 /** Action chosen by the user; the browse handler dispatches it. */
 export interface PickerResult {
@@ -67,6 +67,8 @@ export interface MarketplaceEntry {
   readonly pluginCount: number | undefined;
   /** The plugins the marketplace's installation record holds in its scope (D-BG-1201). */
   readonly installedCount: number;
+  /** Names of installed plugins that have options to edit in this scope. */
+  readonly configurablePlugins: ReadonlySet<string>;
   readonly source: string;
 }
 
@@ -229,9 +231,17 @@ function statusDescription(status: RowStatus): string {
   return STATUS_DESCRIPTION[status];
 }
 
-/** Actions offered for a plugin, filtered by its list-surface status. */
-function availableActions(status: RowStatus): readonly PickerAction[] {
-  return [...STATUS_ACTIONS[status], "info"];
+/** Offers the editor only for an installed plugin in the selected marketplace. */
+function availableActions(mp: MarketplaceEntry, plugin: PluginEntry): readonly PickerAction[] {
+  const actions = STATUS_ACTIONS[plugin.status];
+  if (
+    (actions === INSTALLED_ACTIONS || actions === DISABLED_ACTIONS) &&
+    mp.configurablePlugins.has(plugin.name)
+  ) {
+    return [...actions, "configure", "info"];
+  }
+
+  return [...actions, "info"];
 }
 
 function makeSelectListTheme(theme: Theme): SelectListTheme {
@@ -462,15 +472,21 @@ export class PluginBrowser {
   // --- screen: actions ---
 
   private showActions(mp: MarketplaceEntry, plugin: PluginEntry): void {
-    const actions = availableActions(plugin.status);
-    const items: SelectItem[] = actions.map((a) => ({
-      value: a,
-      label: capitalize(a),
-      description:
-        a === "install"
-          ? `install ${plugin.name}@${mp.name} (choose scope next)`
-          : `${a} ${plugin.name}@${mp.name} --scope ${plugin.scope}`,
-    }));
+    const ref = `${plugin.name}@${mp.name}`;
+    const items: SelectItem[] = availableActions(mp, plugin).map((action) => {
+      if (action === "configure") {
+        return { value: action, label: "Configure options", description: `configure ${ref}` };
+      }
+
+      return {
+        value: action,
+        label: capitalize(action),
+        description:
+          action === "install"
+            ? `install ${ref} (choose scope next)`
+            : `${action} ${ref} --scope ${plugin.scope}`,
+      };
+    });
     const list = new SelectList(items, Math.min(items.length, MAX_VISIBLE), this.listTheme());
     list.onSelect = (item) => {
       // Every item value above comes from `availableActions`.

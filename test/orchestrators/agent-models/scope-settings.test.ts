@@ -4,7 +4,9 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
+  nearestGitRoot,
   projectRootOf,
+  projectRoots,
   readScopeSettings,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/scope-settings.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -173,4 +175,17 @@ test("NFR-2: settings that are no JSON throw, as they stop pi-subagents", async 
 
   // act & assert
   assert.throws(() => readScopeSettings(cwd, false), SyntaxError);
+});
+
+test("A nested child uses the nearest checkout and the nearest project for its notes", async (t) => {
+  // arrange
+  const cwd = await createProject(t, { repo: REPO_GIT, "repo/app": APP }, ["repo/.git"]);
+
+  // act
+  const checkout = nearestGitRoot(cwd);
+  const projects = projectRoots(cwd);
+
+  // assert
+  assert.strictEqual(checkout, path.resolve(cwd, "../.."));
+  assert.deepStrictEqual(projects, [path.resolve(cwd, ".."), path.resolve(cwd, "../..")]);
 });
