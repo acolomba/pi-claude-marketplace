@@ -37,3 +37,10 @@ Clean commit `5d994c0c4f3e9fe2dc028459ca13627d30d45c2a`, Node v26.15.1, 2026-12-
 
 - `TEST_CONCURRENCY=6 timeout 2400 npm run check:merge` exited 0 at 16:51:42. All static checks, unpaired tests, integration tests and direct coverage passed. The merged LCOV contains 574 records.
 - Two adapter attempts on that commit failed. Seven failures in the first run passed on focused retry. Three failed in the second run. The MCP setup timeout cleared on retry. Two reload scenarios still read a startup warning before the reload completed. The terminal driver now waits for Pi's completion message after issuing the reload command. The three state warnings, ordinary reload and MCP configuration passed all 50 steps together. The full gate must run again after this test change.
+
+## Final verification after the reload test correction
+
+Both gates ran on clean `ae459adad3595b4eacb4b076409919896b9ea436`, Node v26.15.1. The final changes after these checks are planning Markdown only.
+
+- `TEST_CONCURRENCY=6 timeout 2400 npm run check:merge` exited 0 on 2026-12-30 at 20:05:47 UTC. The combined tree passed static checks, unpaired tests, integration tests and full direct coverage with 574 LCOV records.
+- The first adapter attempt on this commit passed the reload scenarios but timed out waiting for the wake hook in features/hook/async.feature:508. That scenario passed all 16 steps alone. With the shared test lock in place, `npm run test:cucumber` exited 0 on 2026-12-31 at 00:09:28 UTC (December 30 local). Adapter seed 694340 passed 4,521 scenarios and 61,686 steps. Built-in seed 31182 passed 359 scenarios and 5,144 steps. All 32 hooks passed in each profile. No deadline or assertion was relaxed.
