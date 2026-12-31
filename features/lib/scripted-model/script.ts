@@ -589,8 +589,8 @@ export function reserveChild(
       ? {
           inspection: inspectionResults(call.messages),
           fresh:
-            call.systemPrompt.includes(
-              "Check the supplied rule for PreToolUse. No transcript file is available.",
+            /Check the supplied rule for PreToolUse\. The transcript path is "[^"]+[/\\]hook-sessions[/\\]+[a-f0-9-]{36}[/\\]+temporary\.jsonl"\./u.test(
+              call.systemPrompt,
             ) && !call.systemPrompt.toLowerCase().includes("parent only"),
         }
       : {}),

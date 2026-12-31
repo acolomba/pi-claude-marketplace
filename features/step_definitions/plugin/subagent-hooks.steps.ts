@@ -68,6 +68,7 @@ import {
   parseConcurrentLaunches,
   parseExtraHooks,
   parseRealChildAgents,
+  realStarts,
   runConcurrentRealSubagentChildren,
   runRealSubagentChild,
   runRealSubagentWorkflow,
@@ -136,6 +137,7 @@ const REAL_STUB_CALLS_LOG = "real-pi-subagents-stub-calls";
 // A child session as a run of real children records it in the turn.
 interface RealChildSession {
   readonly generation: number;
+  readonly agentId: string | undefined;
   readonly agent: string;
   readonly mode: string;
   readonly state: string;
@@ -289,22 +291,63 @@ function asyncByDefaultOption(word: string): { readonly asyncByDefault?: boolean
   return word === "unset" ? {} : { asyncByDefault: word === "true" };
 }
 
+// Single launches run in order. A detached child gets its hook id from
+// the parent's Agent result. Match each result to the task of the agent
+// pi-subagents actually ran, including children that made no tool calls.
+function childAgentIds(observed: RealChildObservation): readonly (string | undefined)[] {
+  const launches = observed.hookRuns
+    .filter(
+      ({ event, stdin }) =>
+        event === "PostToolUse" &&
+        stdin.session_id === observed.mainSessionId &&
+        stdin.tool_name === "Agent" &&
+        stdin.agent_id === undefined,
+    )
+    .map(({ stdin }) => stdin.tool_response as Record<string, unknown>)
+    .filter((response) => response.status === "async_launched");
+  const detached = observed.children.filter(({ mode }) => mode === "background");
+  assert.strictEqual(launches.length, detached.length, "one Agent result per detached child");
+  const ids = new Set<string>();
+  let index = 0;
+  return observed.children.map(({ mode, agent, sessionId }) => {
+    if (mode === "foreground") {
+      return sessionId;
+    }
+
+    const launch = launches[index++];
+    assert.ok(launch && agent && sessionId);
+    assert.strictEqual(launch.prompt, realStarts.taskText(agent));
+    const id = launch.agentId;
+    assert.ok(typeof id === "string" && id.length > 0);
+    assert.notStrictEqual(id, sessionId);
+    assert.notStrictEqual(id, observed.mainSessionId);
+    assert.ok(!ids.has(id), "each detached child has its own launch id");
+    ids.add(id);
+    return id;
+  });
+}
+
 // The child sessions of a run of real children, in launch order.
 function childSessions(observed: RealChildObservation): RealChildSession[] {
+  const agentIds = childAgentIds(observed);
   return observed.children.map(
-    ({
-      agent,
-      mode,
-      state,
-      sessionId,
-      sessionFile,
-      pid,
-      firstUserTexts,
-      lastUserTexts,
-      lastToolResults,
-      firstTools,
-    }) => ({
+    (
+      {
+        agent,
+        mode,
+        state,
+        sessionId,
+        sessionFile,
+        pid,
+        firstUserTexts,
+        lastUserTexts,
+        lastToolResults,
+        firstTools,
+      },
+      index,
+    ) => ({
       generation: 1,
+      agentId: agentIds[index],
       agent: agent ?? "",
       mode,
       state: state ?? "",
@@ -357,13 +400,17 @@ function realMainSession(world: ScenarioWorld): RealMainSession {
   return main;
 }
 
-// Each child session's id by its ordinal, in launch order.
-function childOrdinals(sessions: readonly RealChildSession[]): ReadonlyMap<string, string> {
+// Each child session or agent id by its ordinal, in launch order.
+function childOrdinals(
+  sessions: readonly RealChildSession[],
+  key: "sessionId" | "agentId" = "sessionId",
+): ReadonlyMap<string, string> {
   return new Map(
-    sessions.flatMap(({ sessionId }, index) => {
+    sessions.flatMap((session, index) => {
+      const id = session[key];
       const ordinal = CHILD_ORDINALS[index];
       assert.ok(ordinal !== undefined, `more child sessions than ${CHILD_ORDINALS.length}`);
-      return sessionId === undefined ? [] : [[sessionId, ordinal] as const];
+      return id === undefined ? [] : [[id, ordinal] as const];
     }),
   );
 }
@@ -519,7 +566,7 @@ Then(
     const runs = logs.get(HOOK_RUNS_LOG) as readonly HookRun[];
     const stops = runs.filter(({ event }) => event === "SubagentStop");
     const [child] = realChildSessions(this);
-    assert.ok(child?.sessionId);
+    assert.ok(child?.sessionId && child.agentId);
     const background = child.mode === "background";
     const main = realMainSession(this);
     assert.deepStrictEqual(
@@ -530,7 +577,7 @@ Then(
         stdin.stop_hook_active,
         stdin.last_assistant_message,
       ]),
-      [false, true].map((flag) => [main.sessionId, child.sessionId, "demo:runner", flag, "Done."]),
+      [false, true].map((flag) => [main.sessionId, child.agentId, "demo:runner", flag, "Done."]),
     );
 
     const parent = [];
@@ -826,6 +873,7 @@ When(
     const sessions = observed.generations.flatMap((launched, index) =>
       launched.map(({ agent, sessionId, sessionFile, pid }) => ({
         generation: index + 1,
+        agentId: sessionId,
         agent,
         mode: "runner",
         state: "disposed",
@@ -966,7 +1014,7 @@ Then(
     const turn = this.requireTurn();
     const runs = (turn.logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
     const sessions = realChildSessions(this);
-    const ordinals = childOrdinals(sessions);
+    const ordinals = childOrdinals(sessions, "agentId");
     const names = realSessionNames(sessions, realMainSession(this));
     const isChild = (run: HookRun): boolean => ordinals.has(String(run.stdin.agent_id));
     const [header = [], ...stated] = table.raw();
@@ -979,15 +1027,17 @@ Then(
       .map((run) => {
         const fields = projectHookFields(run.stdin);
         return columns.map(([column, read]) => {
-          if (column === "transcript path" && fields.transcript_path === "{session file}") {
-            return `session file of ${stdinCell(run.stdin.session_id, names)}`;
+          if (column === "transcript path") {
+            return fields.transcript_path === "{session file}"
+              ? `session file of ${stdinCell(run.stdin.session_id, names)}`
+              : "";
           }
 
           if (column === "agent transcript path" && fields.agent_transcript_path) {
-            return `session file of ${stdinCell(run.stdin.agent_id, names)}`;
+            return `session file of ${stdinCell(run.stdin.agent_id, ordinals)}`;
           }
 
-          return stdinCell(read(run), names);
+          return stdinCell(read(run), column === "agent id" ? ordinals : names);
         });
       })
       .sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
@@ -1166,7 +1216,7 @@ Then(
     const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
     const sessions = realChildSessions(this);
     const names = realSessionNames(sessions, realMainSession(this));
-    const rows = [...childOrdinals(sessions).keys()].flatMap((agentId) =>
+    const rows = [...childOrdinals(sessions, "agentId").keys()].flatMap((agentId) =>
       runs
         .filter(
           ({ event, stdin }) =>

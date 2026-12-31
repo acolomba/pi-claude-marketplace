@@ -40,6 +40,7 @@ import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { isInPeerCache } from "../lib/companions.ts";
 import { HOOK_RUNS_LOG, waitForHookLifecycle } from "../lib/hook-recorder.ts";
+import { projectHookText } from "../lib/hook-session-tokens.ts";
 import { INPUT_REWRITER_EXTENSION } from "../lib/input-rewriter.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
@@ -85,7 +86,7 @@ const EM_DASH = /\u2014/gu;
 // `{uuid}`, so a scenario states a per-run id without knowing its value, and
 // each zero-width space read as `{zero width space}`.
 function projectCallText(text: string, tokens: RunTokens): string {
-  return projectTokens("text", text, tokens)
+  return projectTokens("text", projectHookText(text), tokens)
     .replaceAll(UUID_PATTERN, "{uuid}")
     .replaceAll(ZERO_WIDTH_SPACE, "{zero width space}");
 }
