@@ -15,3 +15,5 @@ Use a materialization callback in ResolveContext so read-only callers have no do
 ## Deferred
 
 No user-owned server interception or milestone closeout.
+
+D-CPL21-04 leaves WebSocket transport and elicitation interception to the upstream clients. Keep MCP tool hooks in scope. Investigate dynamic headers without a relay.

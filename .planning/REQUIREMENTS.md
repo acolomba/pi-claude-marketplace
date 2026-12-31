@@ -59,7 +59,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
 - [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
-- [ ] **PHEV-14**: `Elicitation` and `ElicitationResult` hooks run for the servers of a plugin, under pi-mcp-adapter and under Pi's built-in MCP, and the notifications about an elicitation run too. An MCP tool hook also runs under Pi's built-in MCP, gets the error text of its tool, and stops the call at its timeout. **[trial]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
+- [ ] **PHEV-14**: D-CPL21-04 defers interception of `Elicitation` and `ElicitationResult` and associated notifications to the MCP clients. An MCP tool hook runs under Pi's built-in MCP, gets the error text of its tool, and stops the call at its timeout. **[trial]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
 - [ ] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
 
 ### Hook input and output (PHIO)
@@ -160,7 +160,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ### MCP servers (PMCP)
 
 - [ ] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
-- [ ] **PMCP-02**: Each server form that Claude Code takes installs: `ws`, a leading `~`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. A path without `./` is refused, as in Claude Code. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
+- [ ] **PMCP-02**: D-CPL21-04 defers `ws` to the MCP clients. Support a leading `~`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. A path without `./` is refused, as in Claude Code. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
 - [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
 - [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
 - [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25, P-18.
