@@ -8,10 +8,10 @@ import { tuiNoticeTexts } from "../../lib/pi-tui.ts";
 import { PROFILE_PI_START_TIMEOUT_MS, type ScenarioWorld } from "../../support/world.ts";
 
 Given(
-  "the user starts a wide terminal for prompt warnings",
+  "the user starts a wide terminal for prompt errors",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld) {
-    // Keep the warning on one row so that the notice reader can compare it in full.
+    // Keep the error on one row so that the notice reader can compare it in full.
     await this.startTuiSession("scripted", 240);
     this.expectTuiNotices();
   },
@@ -32,17 +32,17 @@ Then(
 );
 
 Then(
-  "the terminal shows only the prompt warning {string}",
-  function (this: ScenarioWorld, warning: string) {
+  "the terminal shows only the prompt error {string}",
+  function (this: ScenarioWorld, message: string) {
     const { text } = this.requireTuiSession();
     assert.doesNotMatch(text, /private-/u);
-    assert.deepStrictEqual(tuiNoticeTexts(text), []);
+    assert.deepStrictEqual(tuiNoticeTexts(text), [message]);
     assert.deepStrictEqual(
       this.requireTuiSession()
         .screenLines()
         .filter((line) => line.includes("hook error:"))
         .map((line) => line.trim()),
-      [warning],
+      [message],
     );
     this.markTuiNoticesCompared();
   },

@@ -173,7 +173,7 @@ Feature: Slash command aliases
       | /fancy          | its body            | Ship the branch.\n\nARGUMENTS: production |
       | /demo:demo-ship | plain text          | /demo:demo-ship production                |
 
-  Scenario: Pi's terminal menu keeps the template row and leaves out the alias of a command the user may not type
+  Scenario: Pi's terminal menu hides the template and alias of a command the user may not type
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "hidden" with this command file:
       """
       ---
@@ -184,9 +184,42 @@ Feature: Slash command aliases
 
       Run the hidden check.
       """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "health" with this command file:
+      """
+      ---
+      description: Runs the health check.
+      ---
+
+      Check the service.
+      """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user types the slash command prefix "/demo:h" in pi's terminal
     Then pi's terminal menu offers these slash commands:
       | command     | argument hint | description            |
-      | demo:hidden |               | Runs the hidden check. |
+      | demo:health |               | Runs the health check. |
+
+  Scenario: A hidden command leaves a longer command available at the full hidden name
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "ship-builds" with this command file:
+      """
+      ---
+      user-invocable: false
+      description: Ships a build.
+      ---
+
+      Ship the build.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "ship-builds-now" with this command file:
+      """
+      ---
+      description: Checks shipping.
+      ---
+
+      Check shipping.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/demo:ship-builds" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command              | argument hint | description      |
+      | demo:ship-builds-now |               | Checks shipping. |

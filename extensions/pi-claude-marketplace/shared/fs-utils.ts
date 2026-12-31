@@ -189,7 +189,7 @@ export async function readDirEntriesTolerant(dir: string): Promise<Dirent[]> {
 
 /**
  * T-03-27: whether a dirent is a component source file the bridges will read --
- * a regular, non-dotfile `.md` file that is not a symlink.
+ * a regular `.md` file that is not a symlink.
  *
  * The `lstat` decides the symlink question for a caller that has not already
  * asked it. `readdir`'s `withFileTypes` does NOT report a symlink's target
@@ -205,7 +205,7 @@ export async function readDirEntriesTolerant(dir: string): Promise<Dirent[]> {
  * calls in.
  */
 export async function isPlainMarkdownFile(dir: string, entry: Dirent): Promise<boolean> {
-  if (entry.name.startsWith(".") || !entry.isFile() || !entry.name.endsWith(".md")) {
+  if (!entry.isFile() || !entry.name.endsWith(".md")) {
     return false;
   }
 

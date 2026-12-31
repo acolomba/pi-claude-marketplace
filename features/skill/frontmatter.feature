@@ -557,3 +557,38 @@ Feature: Skill frontmatter
     Then the model call 1 lists these skills in its system prompt:
       | name       | description            | location                                                                     |
       | demo-skill | A skill of demo 1.0.0. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |
+
+  Scenario: A skill that disables model invocation with yes stays out of the model's list
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "manual" with this skill file:
+      """
+      ---
+      name: manual
+      description: Runs by hand.
+      disable-model-invocation: yes
+      ---
+
+      Run by hand.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Ready. |
+    When the user prompts "List skills."
+    Then the model call 1 lists these skills in its system prompt:
+      | name       | description            | location                                                                     |
+      | demo-skill | A skill of demo 1.0.0. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |
+
+  Scenario: Installing a skill with more than 64 kb of frontmatter names the skipped file
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "huge" with a description of 65536 bytes
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                                                              | lines                                                        |
+      | cascade    | info     | true         |                                                                     |                                                              |
+      | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | Skipped "huge/SKILL.md" because its frontmatter exceeds 64 KB. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

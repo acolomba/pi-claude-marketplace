@@ -84,6 +84,7 @@ import type {
   BackgroundUpdatePlugin,
   CascadeNotificationMessage,
   HookSurface,
+  Severity,
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
@@ -523,7 +524,7 @@ export function notifyStopHookOverrideCap(
  * says: <text>` for a `systemMessage`, and calls this once per notice, in
  * routing order. The seam strips terminal escapes and control characters and
  * bounds the length (`terminalSafeHookNotice`); the text strategy renders the
- * result at `"info"` severity, and the JSON strategy appends it as `text`; it
+ * result at the supplied severity, and the JSON strategy appends it as `text`; it
  * never reaches the model. A text that is empty, or that holds nothing but
  * escapes, emits nothing. The byte form is locked by
  * `test/architecture/hooks-notice-notify.test.ts` against the `hook-notice`
@@ -533,13 +534,14 @@ export function notifyHookNotice(
   ctx: NotificationContext,
   run: NotificationRun,
   text: string,
+  severity: Severity,
 ): void {
   const notice = terminalSafeHookNotice(text);
   if (notice.length === 0) {
     return;
   }
 
-  emitHookSurface(ctx, run, { kind: "hook-notice", text: notice });
+  emitHookSurface(ctx, run, { kind: "hook-notice", text: notice, severity });
 }
 
 /**

@@ -1076,7 +1076,13 @@ for (const { body, expected } of [
     expected: { kind: "noop", systemMessage: "hello", succeeded: true },
   },
   {
-    body: { hookSpecificOutput: { permissionDecision: "allow", updatedInput: { command: "pwd" } } },
+    body: {
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "allow",
+        updatedInput: { command: "pwd" },
+      },
+    },
     expected: {
       kind: "mutate",
       permissionDecision: "allow",
@@ -1085,7 +1091,10 @@ for (const { body, expected } of [
     },
   },
   {
-    body: { continue: true, hookSpecificOutput: { additionalContext: "hello" } },
+    body: {
+      continue: true,
+      hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "hello" },
+    },
     expected: { kind: "mutate", additionalContext: "hello", succeeded: true },
   },
 ]) {
@@ -1447,7 +1456,9 @@ test("saves the whole project context and returns its preview", async (t) => {
   runtime.recordProjectTrust(cwd, true);
   const directory = join(cwd, ".pi", "pi-claude-marketplace", "data", "_shared", "hook-output");
   const additionalContext = "x".repeat(12 * 1024 * 1024);
-  const body = JSON.stringify({ hookSpecificOutput: { additionalContext } });
+  const body = JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext },
+  });
 
   // act
   const decision = await dispatch(
@@ -1487,7 +1498,9 @@ test("keeps truncated context without the private path when saving fails", async
   const shared = join(agentDir, "pi-claude-marketplace", "data", "_shared");
   await mkdir(shared, { recursive: true });
   await writeFile(join(shared, "hook-output"), "existing");
-  const body = JSON.stringify({ hookSpecificOutput: { additionalContext: "x".repeat(12000) } });
+  const body = JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "x".repeat(12000) },
+  });
 
   // act
   const decision = await dispatch(
@@ -1550,7 +1563,9 @@ test("discards context when Pi cancels a pending save", async (t) => {
   // arrange
   await createHermeticEnvironment(t, "http-late-");
   const caller = new AbortController();
-  const body = JSON.stringify({ hookSpecificOutput: { additionalContext: "x".repeat(12000) } });
+  const body = JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "x".repeat(12000) },
+  });
 
   // act
   const decision = await dispatch(
@@ -1774,7 +1789,9 @@ test("D-FCH-02: a foreground child's project HTTP hook saves its long context in
   const childFolder = join(root, "elsewhere");
   await mkdir(childFolder);
   const additionalContext = "x".repeat(12_000);
-  const body = JSON.stringify({ hookSpecificOutput: { additionalContext } });
+  const body = JSON.stringify({
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext },
+  });
 
   // act
   await dispatch(

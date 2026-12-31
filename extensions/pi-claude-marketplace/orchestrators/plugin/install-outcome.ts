@@ -1704,6 +1704,7 @@ async function runInstallLedgerBody(
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginDataDir: installCtx.pluginDataDir,
         agentsDirs: installCtx.agentsDirs,
+        boundary: installCtx.resolved.boundary,
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
@@ -1787,6 +1788,7 @@ async function runInstallLedgerBody(
         pluginName: installCtx.plugin,
         pluginRoot: installCtx.resolved.pluginRoot,
         hooksValue,
+        boundary: installCtx.resolved.boundary,
         namedFiles: installCtx.resolved.hooksNamedFiles ?? [],
       });
       installCtx.hooksFileWritten = true;

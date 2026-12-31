@@ -1956,6 +1956,7 @@ export interface StopOverrideCapSurface {
  */
 export interface HookNoticeSurface {
   readonly kind: "hook-notice";
+  readonly severity: Severity;
   readonly text: string;
 }
 

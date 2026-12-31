@@ -1109,7 +1109,7 @@ function blocks(outcomes: readonly BucketOutcome[]): HookBlock[] {
 }
 
 // D-PG5-10: Claude Code shows a hook's non-blocking failure on these events.
-// A SessionEnd failure stays a debug line (D-BG-603), and the line after
+// The line after
 // `/compact` already reports a PostCompact failure (D-BG-501). SubagentStart
 // shows its stderr to the user, and SubagentStop answers as Stop does.
 function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
@@ -1125,8 +1125,8 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
     case "SessionStart":
     case "PreCompact":
     case "PostModelSwitch":
-      return true;
     case "SessionEnd":
+      return true;
     case "PostCompact":
       return false;
   }
@@ -1152,6 +1152,7 @@ function startFailureKey(claudeEvent: FailureNoticeEvent, entry: RoutingEntry): 
  */
 export interface HookNotice {
   readonly text: string;
+  readonly severity?: "warning" | "error";
   readonly startFailureKey?: string;
   readonly unchecked?: { readonly text: string; readonly key: string };
 }
@@ -1215,7 +1216,10 @@ export function failureNotices(
     });
     const repeated = built.some((prior) => prior.entry === entry && prior.notice.text === text);
     if (!repeated) {
-      built.push({ entry, notice: failureNotice(claudeEvent, entry, result.failure, text) });
+      built.push({
+        entry,
+        notice: { ...failureNotice(claudeEvent, entry, result.failure, text), severity: "error" },
+      });
     }
   }
 
@@ -1261,10 +1265,19 @@ function decisionNotices(
   label: string,
   folded: FoldedBucket,
   originalPrompt?: string,
-): string[] {
+): (string | HookNotice)[] {
+  const severity =
+    claudeEvent === "UserPromptSubmit" ||
+    claudeEvent === "UserPromptExpansion" ||
+    claudeEvent === "PreCompact"
+      ? "warning"
+      : "error";
   return [
     ...systemMessageNotices(claudeEvent, label, folded.outcomes),
-    ...blockNotices(claudeEvent, label, folded, originalPrompt),
+    ...blockNotices(claudeEvent, label, folded, originalPrompt).map((text): HookNotice => ({
+      text,
+      severity,
+    })),
   ];
 }
 
@@ -1314,8 +1327,9 @@ function showHookNotices(
     const host = runtime.host({ pi, ctx });
     const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
-      showHookNotice(runtime, typeof notice === "string" ? { text: notice } : notice, (text) => {
-        notifyHookNotice(host.ctx, run, text);
+      const item = typeof notice === "string" ? { text: notice } : notice;
+      showHookNotice(runtime, item, (text) => {
+        notifyHookNotice(host.ctx, run, text, item.severity ?? "info");
       });
     }
   } catch (error: unknown) {
@@ -1798,7 +1812,7 @@ export function reachedToolCheckFor(
       }
 
       if (!call.isToolCall && !isShown) {
-        showHookNotices(runtime, ctx, pi, [reason]);
+        showHookNotices(runtime, ctx, pi, [{ text: reason, severity: "error" }]);
       }
 
       return { reason };

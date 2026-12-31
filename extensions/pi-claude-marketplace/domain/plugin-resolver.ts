@@ -200,7 +200,7 @@ interface PluginMetadata {
 // discriminated-union return type with no cast.
 function materializableFields(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): Omit<ResolvedPluginInstallable, "state"> {
@@ -208,10 +208,11 @@ function materializableFields(
   return {
     installable: true,
     name,
-    pluginRoot,
+    pluginRoot: boundary.pluginRoot,
     supported: partial.supported,
     unsupported: partial.unsupported,
     notes: partial.notes,
+    boundary,
     componentPaths: partial.componentPaths,
     // D-CF1-06: component-path collection creates the list only to add a kind.
     ...(partial.shadowedFolders !== undefined && { shadowedFolders: partial.shadowedFolders }),
@@ -258,13 +259,13 @@ function materializableFields(
 
 function installable(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): ResolvedPluginInstallable {
   return {
     state: "installable",
-    ...materializableFields(name, pluginRoot, partial, metadata),
+    ...materializableFields(name, boundary, partial, metadata),
   };
 }
 
@@ -272,13 +273,13 @@ function installable(
 // (including `pluginRoot`); only the `state` tag differs.
 function partiallyAvailable(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): ResolvedPluginPartiallyAvailable {
   return {
     state: "partially-available",
-    ...materializableFields(name, pluginRoot, partial, metadata),
+    ...materializableFields(name, boundary, partial, metadata),
   };
 }
 
@@ -876,6 +877,7 @@ export async function resolveStrict(
   const { boundary, manifest, partial, metadata } = pre;
   const { pluginRoot } = boundary;
   const prefix = componentPrefix(entry.name, metadata.ownName);
+  partial.boundary = boundary;
   const dirty = await runStructuralStages({ prefix, entry, ctx, pluginRoot, manifest, partial });
   const optionsDirty = resolveUserConfig(entry, manifest, partial);
 
@@ -889,7 +891,7 @@ export async function resolveStrict(
   // in the decision below.
   await addUnsupportedKindNotes(entry, manifest, boundary, ctx, partial);
 
-  return decideResolution(entry.name, pluginRoot, partial, dirty || optionsDirty, metadata);
+  return decideResolution(entry.name, boundary, partial, dirty || optionsDirty, metadata);
 }
 
 /**
@@ -1061,7 +1063,7 @@ function unsupportedKindNotes(partial: PartialResolution): string[] {
  */
 function decideResolution(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   structuralDirty: boolean,
   metadata: PluginMetadata,
@@ -1075,7 +1077,7 @@ function decideResolution(
   }
 
   if (partial.unsupported.length === 0) {
-    return installable(name, pluginRoot, partial, metadata);
+    return installable(name, boundary, partial, metadata);
   }
 
   if (!hasSupportedComponent(partial)) {
@@ -1090,7 +1092,7 @@ function decideResolution(
     });
   }
 
-  return partiallyAvailable(name, pluginRoot, partial, metadata);
+  return partiallyAvailable(name, boundary, partial, metadata);
 }
 
 /**

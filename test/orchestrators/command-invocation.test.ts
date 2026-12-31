@@ -1125,7 +1125,7 @@ describe("expandStagedCommand", () => {
   test("D-CF3-01: refuses a command that sets disable-model-invocation with Claude Code's message", async () => {
     // arrange
     const files = {
-      [PROJECT_COMMAND]: commandFile("Greet.", ["disable-model-invocation: true"]),
+      [PROJECT_COMMAND]: commandFile("Greet.", ["disable-model-invocation: YES"]),
     };
 
     // act
@@ -1298,7 +1298,7 @@ describe("listModelCommands", () => {
       [userCommand("demo:long")]: commandFile("Long.", [`when_to_use: ${"w".repeat(1600)}`]),
       [userCommand("demo:fallback")]: "---\ndescription: Fallback body.\n---\n\nFallback body.",
       [userCommand("demo:empty")]: "---\ndescription: '  '\n---\n\nEmpty body.",
-      [userCommand("demo:manual")]: commandFile("Manual.", ["disable-model-invocation: true"]),
+      [userCommand("demo:manual")]: commandFile("Manual.", ["disable-model-invocation: YES"]),
       [userCommand("demo:broken")]: "---\ndescription: [unclosed\n---\n\nBroken.",
     };
     const names = [

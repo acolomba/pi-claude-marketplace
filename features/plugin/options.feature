@@ -1080,7 +1080,7 @@ Feature: Plugin options
       | UserPromptSubmit | first   | Help the team. | {project dir} |                 | observer  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                        |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "team" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "team" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
     Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-demo-helper.md" of the project scope, which reads:
       """
       The agent works for [${user_config.team}].
