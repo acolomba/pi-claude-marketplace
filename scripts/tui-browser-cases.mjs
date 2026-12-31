@@ -4666,6 +4666,12 @@ cases.push(
     "X Left Down Down Enter",
     "Pi changes the target after a failed sweep and retry.",
   ),
+  route(
+    "RS19-local",
+    empty,
+    "X Left Down Down Enter",
+    "Pi reads the missing Local marketplace during preview and excludes Project.",
+  ),
   route("IM1", empty, "X Left Down Enter Down Back Enter Back"),
   route("IM2", empty, "X Left Down Enter", "Only Pi can read the two Claude settings files."),
   route(
@@ -4722,6 +4728,12 @@ cases.push(
     catalog([tools(user)], [lib], [held(user, false, lib)]),
     "X Left Down Enter",
     "Pi imports an app, updates its dependency and loads its skill and server.",
+  ),
+  route(
+    "IM13-repair",
+    installedRepository,
+    "X Left Down Enter",
+    "Pi fails a Project declaration write and retries only that scope.",
   ),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
@@ -5117,7 +5129,11 @@ const branches = [
     "Help distinguishes flags from browser choices",
     [["HP4-target", [], 10, "wrong target"]],
   ],
-  ["help", "Help keeps the same command after rewrap", [["HP5-rewrap", [], 35, "lost focus"]]],
+  [
+    "help",
+    "Help keeps the same command after rewrap",
+    [["HP5-rewrap", [], 24, "wrong marketplace default"]],
+  ],
   [
     "help",
     "Help returns to the original action",
@@ -5380,7 +5396,7 @@ const branches = [
   [
     "reset",
     "Reset removes marked servers without a project installation folder",
-    [["RS16-marked", [], 14, "lost server owner"]],
+    [["RS16-marked", [], 18, "lost server owner"]],
   ],
   [
     "reset",
@@ -7852,7 +7868,7 @@ const branches = [
           "app@tools",
         ],
         26,
-        "lost row",
+        "lost removals",
       ],
       [
         "RS2-user-discard",
@@ -7870,7 +7886,7 @@ const branches = [
           "app@tools",
         ],
         26,
-        "lost row",
+        "lost removals",
       ],
       [
         "RS2-project-keep",
@@ -7888,7 +7904,7 @@ const branches = [
           "app@tools (data kept)",
         ],
         26,
-        "lost row",
+        "lost removals",
       ],
       [
         "RS2-user-keep",
@@ -7906,7 +7922,7 @@ const branches = [
           "app@tools (data kept)",
         ],
         26,
-        "lost row",
+        "lost removals",
       ],
     ],
   ],
@@ -7929,7 +7945,7 @@ const branches = [
   ["import", "Import counts skipped and failed items separately", [["IM5", [], 19, "lost retry"]]],
   ["import", "Import finds no settings", [["IM6", [], 14, "write on cancel"]]],
   ["import", "Import adds only a marketplace", [["IM7", [], 15, "lost row"]]],
-  ["import", "Import keeps credentials out of results", [["IM8", [], 19, "lost row"]]],
+  ["import", "Import keeps credentials out of results", [["IM8", [], 19, "unmasked marketplace"]]],
   [
     "import",
     "Import retries the failed scope after a lock is released",
@@ -7942,6 +7958,16 @@ const branches = [
     [["IM11", [], 30, "duplicate result"]],
   ],
   ["import", "Import activates the installed skill and server", [["IM12", [], 19, "lost notice"]]],
+  [
+    "import",
+    "Import retries only the scope whose declarations were not saved",
+    [["IM13-repair", [], 19, "wrong import scope"]],
+  ],
+  [
+    "reset",
+    "Reset identifies the missing marketplace in Local",
+    [["RS19-local", [], 7, "wrong recovery layer"]],
+  ],
   [
     "reload-now",
     "Reload now activates the plugin that the browser installed",

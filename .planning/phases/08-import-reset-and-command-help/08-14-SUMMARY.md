@@ -118,3 +118,19 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 ## Self-Check: PASSED
 
 All eight changed files and the four task commits are present. The coverage classifier passed D1, D2 and D3.
+
+## Review follow-up
+
+The [nine review fixes](08-REVIEW-FIX.md) landed on the parent branch before integration. The first shared replay failed on three cases. IM13 lacked its installed Project fixture, RS19 had no inventory document, and HP5 expected a scope check absent from the archive. The initial ledger audit also rejected HP5's old target step.
+
+- IM13-repair checks the All import dispatch and return to Import. Pi verifies the Project-only retry, saved declarations, stable User records and absence of a reload request.
+- RS19-local checks Cancel on the common question and Local as the source of the missing marketplace in Pi. RS16-marked retains the owner assertion after the new MCP warning. All four RS2 variants now fail if the generated-file removal disappears.
+- IM8 fails when the masked marketplace becomes visible. HP5-rewrap checks the archived wording for an unnamed update. The paired document and Pi check both the unnamed and named defaults. The 29 command tuples are unchanged.
+
+All 455 shared examples and 38 comparator self-tests passed. The [case index](08-CASES.md#evidence-and-replay) points to 18 paired replays covering 229 transitions. The four selected reports at `/var/tmp/pbt/browser-selected.IMTOJP` used revision `2e7aa9302` and the saved `working.patch`. Nine adapter and one builtin assertions failed as planned. The clean reruns passed 214 and 18 Gherkin steps. The candidate reproduced byte for byte, retained 710 unselected records and passed all six audit tests and the standalone audit.
+
+The updated inventory expects 692 production examples, 690 adapter and 30 builtin with 28 in both. The 677 paired journeys expand to 10,824 primary folders and 16 restored siblings. The parent owns the full combined playback, unfiltered reports and project gates.
+
+## Threat Flags for the follow-up
+
+None. The changes use the existing isolated fixtures and test-only fault hooks. No private paths or credential values entered the ledger.

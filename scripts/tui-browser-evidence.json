@@ -1862,12 +1862,12 @@
   [
     "HP5-rewrap",
     "adapter",
-    "e7389a86726741e8c3bd585789bcb857f1a29754715c3983c22ac3a36f77db37",
-    35,
-    "the plugin browser marks the row \"marketplace list\"",
-    "lost focus",
-    "plugin/picker-input.steps.ts:170",
-    39
+    "8d9ff5969a08fea1d1e1c4484e9d70787db12456f38d1062c02b1b8eed5eb0a5",
+    24,
+    "the browser reports \"refresh all marketplaces in both scopes when no name is given\" and \"use the Project record if present\" without reload",
+    "wrong marketplace default",
+    "plugin/picker.steps.ts:710",
+    40
   ],
   [
     "HP6-plugin",
@@ -2082,10 +2082,10 @@
   [
     "IM8",
     "adapter",
-    "a57345f2bc6bc9d66d513d9fba8e3e4e151f7094f34f86387fad3379d0c225ef",
+    "2d4ee8f9e624f27ccc87136b3219c2c76a187df5159c40591d2c98d6b36955f4",
     19,
     "the plugin browser shows these rows:",
-    "lost row",
+    "unmasked marketplace",
     "plugin/picker.steps.ts:371",
     20
   ],
@@ -2098,6 +2098,16 @@
     "lost retry",
     "plugin/picker.steps.ts:371",
     26
+  ],
+  [
+    "IM13-repair",
+    "adapter",
+    "14ce2be828200932873f2ef0abfafc3b3ccb8ba98ba25315c4f7ff91c540a0a4",
+    19,
+    "the browser reports \"Imported from Claude Code into Project scope.\" and \"/claude:plugin import --scope project\" without reload",
+    "wrong import scope",
+    "plugin/picker.steps.ts:711",
+    24
   ],
   [
     "IM10",
@@ -4942,40 +4952,40 @@
   [
     "RS2-project-discard",
     "adapter",
-    "26d8a7324ea92ee83b25daa549429c3277edc2796b70cc34e97505003c4b2abe",
+    "4a7ae797c063f82eb886943e6b8ff701a63ee7f912674475a0a08589077ea2f0",
     26,
     "the plugin browser shows these rows:",
-    "lost row",
+    "lost removals",
     "plugin/picker.steps.ts:371",
     26
   ],
   [
     "RS2-user-discard",
     "adapter",
-    "54c0de4012be3c1ac98e41972a1ee60f857a6ab8b7d1f61fa672ac7e0abe6937",
+    "2dc373fe3c4c292408aa5c94e62c1bff208e03313a54b6dbfee2ee352efdc062",
     26,
     "the plugin browser shows these rows:",
-    "lost row",
+    "lost removals",
     "plugin/picker.steps.ts:371",
     26
   ],
   [
     "RS2-project-keep",
     "adapter",
-    "90734df4c9e47ca4b2fc7795d65313ff46bd07c9d9de688b75974000df24afa3",
+    "dd4cba01a4a7e7addbf6e8d6d45723502176d114496c636428af7182ad3f7917",
     26,
     "the plugin browser shows these rows:",
-    "lost row",
+    "lost removals",
     "plugin/picker.steps.ts:371",
     26
   ],
   [
     "RS2-user-keep",
     "adapter",
-    "87614ae83004dadc07e2195758c16a9480a6417bd23a269dff3037677c920236",
+    "6e6bc3c2e793cbfb2b848e325e61a18c3f6f131c132fbe7a69f8ec2beb80094f",
     26,
     "the plugin browser shows these rows:",
-    "lost row",
+    "lost removals",
     "plugin/picker.steps.ts:371",
     26
   ],
@@ -5118,6 +5128,16 @@
     "lost sweep",
     "plugin/picker.steps.ts:711",
     21
+  ],
+  [
+    "RS19-local",
+    "adapter",
+    "316afb8a10d44365f8dc06765d54e5732525ee5d2ea3d02d606bf7445cb09a0d",
+    7,
+    "the browser reports \"Project excluded.\" and \"Check claude-plugins.local.json.\" without reload",
+    "wrong recovery layer",
+    "plugin/picker.steps.ts:711",
+    8
   ],
   [
     "RS8-repair",
@@ -5292,12 +5312,12 @@
   [
     "RS16-marked",
     "adapter",
-    "914ca454a8ebe3b93998183336ff4ad2f0174cddf40963399da9bdf3c5c1a828",
-    14,
+    "f12e2b7f85220fcd1acb53bc1afaab72d11d4959d3dee997b23fdda202d37b1a",
+    18,
     "the mcp configuration file \"mcp.json\" of the project scope holds this text:",
     "lost server owner",
-    "mcp-configuration.steps.ts:266",
-    14
+    "mcp-configuration.steps.ts:276",
+    18
   ],
   [
     "RS17-apply",
@@ -7132,12 +7152,12 @@
   [
     "RS16-marked",
     "builtin",
-    "914ca454a8ebe3b93998183336ff4ad2f0174cddf40963399da9bdf3c5c1a828",
-    14,
+    "f12e2b7f85220fcd1acb53bc1afaab72d11d4959d3dee997b23fdda202d37b1a",
+    18,
     "the mcp configuration file \"mcp.json\" of the project scope holds this text:",
     "lost server owner",
-    "mcp-configuration.steps.ts:266",
-    14
+    "mcp-configuration.steps.ts:276",
+    18
   ],
   [
     "Q6-ends",

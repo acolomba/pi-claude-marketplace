@@ -273,7 +273,7 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The current inventory has 675 paired journeys, 10,792 primary folders and 16 restored siblings, for 10,808 expected folders. Fourteen entry checks and one direct Configure example run outside the matrix. Of the 690 production examples, 688 run under adapter and 30 under builtin, with 28 in both. These counts describe the expected coverage. Verify the results with the reports below. Reserve space for the recordings and keep the output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
+The current inventory has 677 paired journeys, 10,824 primary folders and 16 restored siblings, for 10,840 expected folders. Fourteen entry checks and one direct Configure example run outside the matrix. Of the 692 production examples, 690 run under adapter and 30 under builtin, with 28 in both. These counts describe the expected coverage. Verify the results with the reports below. Reserve space for the recordings and keep the output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
 
 Run this from the repository root with all the parts of one comparison. It derives the expected folders from the current journeys and checks that each appears exactly once and passed every planned transition. Omit the file arguments to print just the inventory.
 

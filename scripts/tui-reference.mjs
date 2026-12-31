@@ -372,9 +372,9 @@ function reviewedHelp(app) {
       "marketplace update",
       [
         "/claude:plugin marketplace update [<name>]",
-        "Marketplaces → marketplace → Update marketplace. Omit the name to refresh all marketplaces in both scopes.",
+        "Marketplaces → marketplace → Update marketplace.",
         "--scope user|project",
-        "Without --scope, use the Project record if present, otherwise User.",
+        "Without --scope, refresh all marketplaces in both scopes when no name is given. When a name is given, use the Project record if present, otherwise User.",
       ],
     ],
   ]);

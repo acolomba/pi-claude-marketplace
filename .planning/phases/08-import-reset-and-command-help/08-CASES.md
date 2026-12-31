@@ -33,10 +33,12 @@ All five Settings actions and the contextual Help hints are active. No controls 
 | --- | --- | --- |
 | IM1–IM4 | From Browse use Left, Down and Enter. Start on All. Escape returns to Import. Use Down or End and Up to select a scope. Cancel a drag, then click Project. | The chosen command imports actual Claude Code settings. Check separate records and staged skills for both versions of app@tools, untouched sibling bytes and reload. |
 | IM5–IM12 | Use the same menu with a disabled record, absent settings, a marketplace alone or an existing User dependency. The raw replay checks the command at dispatch. | Count skipped and failed items, redact credentials, retry only failed work, retire settled Retry, retain one result across close and activate the skill and server. |
+| IM13 | With app already installed in Project, open Import on All. The raw replay checks the command and the return to Import. | Damage the Project Base file, then repair it. Retry saves only Project declarations, leaves User bytes intact and requests no reload. |
 | RS1–RS4 | Left, Down twice, Enter. Review All or one scope with Keep data on or off. Cancel starts selected. The raw replay checks the common question and the resulting command. | Check the real preview, both scope snapshots, data-only removal, rebuilt files, saved options and other owners. |
 | RS5–RS8, RS10, RS14 | Stop at Reset before another session changes generations, damages a file or changes a target. | Check each target set and exclusion. Preserve the untouched scope. Refuse stale consent and drop a resolved Retry. |
 | RS9, RS11, RS12, RS17, RS18 | Enter the scope menu and set Keep data when requested. The raw replay can reach the question before a held lock, a delayed read or a changed skill. | Review unfinished work afresh, preserve completed effects, reject a changed retry target and keep the result across close. Check activation or a scoped Apply repair after a failed rebuild. |
 | RS13, RS15, RS16 | Stop at Autoapply, All or Project before replacing a record, aliasing roots or planting an old MCP file. | Recover missing Base, block a shared store, and remove only marked registrations even when the project installation folder is absent. |
+| RS19 | Review All with a marketplace declared in Base and its plugin in Local. The raw replay checks Cancel. | Exclude Project and point to claude-plugins.local.json. |
 | HP1, HP2, HP6, HP7, N18 | Open Help with Settings then End and Enter, or with `?` outside an editor. Return from Browse command help to the same action or tab. N18 first types `a? i1` and leaves the field. | Check the selected action or empty state, preserved checkmark and caret, and return to the editor. The comparator also rejects a lost Help transition. |
 | HP3, HP4, HP5 | Replay the original 26 command headings, flags and Back on the raw pin. For paired terminals, page through shortcuts to the command list. Rewrap during a pointer press, shrink below minimum, restore and return twice. | Check all 29 current usage strings and complete flag sets, unchanged scope files and the full Update document. See the [command and alias inventory](08-11-SUMMARY.md#evidence). |
 | HP8, A8-configure, OC1–OC12 | Search, cut, paste and edit Source, then close. The pin has no Configure form. Shared install routes end before Pi decides whether to open it. | Check the next typed command, masked sensitive fields, validation, retained values, saved files and activation. A required value supplied by defaults or saved options skips the automatic install prompt. |
@@ -51,9 +53,11 @@ From the repository root, use the [three replay commands](../../../docs/interact
 
 The first N18 mismatch was Help's scrollbar at input 8, row 23, column 117 in `/var/tmp/pbt/pi-tui-compare-XdPOt6`. The original 26 entries filled 52 rows. The three later entries made 55. At 60×20 the first HP2 mismatch was an unchanged Enter at input 10 in `/var/tmp/pbt/pi-tui-compare-1kiUq1`. The commands started below the shortcuts. After supplying the three labels and paging on both sides, check `/var/tmp/pbt/pi-tui-compare-1JZEWz` for the short routes and `/var/tmp/pbt/pi-tui-compare-qB4mcD` for 80×24 and 100×32. The IM4 resize and RS13 scope replays are in `/var/tmp/pbt/pi-tui-compare-XflAJh`.
 
-Selected reports are in `/var/tmp/pbt/browser-selected.j4qqkt`. Use `ids`, `names`, `revision` and `working.patch` there. These are local run artifacts. The first recorded adapter assertion failed in OC2 on the missing option. The first recorded builtin assertion failed in U7-mixed on the lost names. The 160 adapter and 9 builtin rows each failed at their assigned assertion, then passed without the fault. Clean replay covered 3,355 adapter and 182 builtin Gherkin steps. A second recording from the reports reproduced the candidate byte for byte. It retains 549 unselected records. The fingerprint covers the feature, title, ordered steps and tags, example tuple, ID, fault and target step. A step definition can move without changing those inputs. Refresh its recorded line number in the unfiltered run.
+The first selected reports are in `/var/tmp/pbt/browser-selected.j4qqkt`. Use `ids`, `names`, `revision` and `working.patch` there. These are local run artifacts. The first recorded adapter assertion failed in OC2 on the missing option. The first recorded builtin assertion failed in U7-mixed on the lost names. The 160 adapter and 9 builtin rows each failed at their assigned assertion, then passed without the fault. Clean replay covered 3,355 adapter and 182 builtin Gherkin steps. A second recording from the reports reproduced the candidate byte for byte. It retains 549 unselected records. The fingerprint covers the feature, title, ordered steps and tags, example tuple, ID, fault and target step. A step definition can move without changing those inputs. Refresh its recorded line number in the unfiltered run.
 
-The **expected** matrix has 675 journeys, 10,792 primary folders and 16 restored siblings. Give each primary folder to exactly one shard. Each K10-refuse run creates its own restored sibling. The [guide](../../../docs/interactive-tui-harness.md#repeat-the-full-comparison) separates the 14 admission cases and direct A8-configure from paired journeys. Of 690 production examples, 688 use adapter and 30 use builtin. The overlap is 28 examples. Reserve fresh directories on the combined tree for complete pin replay, the 10,808 paired folders and four unfiltered reports. Record the full ledger, audit with and without the reports, and run the project gates there.
+The [review fixes](08-REVIEW-FIX.md) changed nine examples. Their selected reports are in `/var/tmp/pbt/browser-selected.IMTOJP`. The first adapter failure dropped a generated-file removal from RS2-user-discard. The builtin failure removed the surviving server owner in RS16-marked. All nine adapter examples and the one shared builtin example failed at the targeted assertion and passed on the clean run. The 18 paired replays matched 229 transitions in `/var/tmp/pbt/pi-tui-compare-g8tDhl`. HP5-rewrap checks both scopes without a marketplace name and Project first with one. The original reference describes only the unnamed case.
+
+The **expected** matrix has 677 journeys, 10,824 primary folders and 16 restored siblings. Give each primary folder to exactly one shard. Each K10-refuse run creates its own restored sibling. The [guide](../../../docs/interactive-tui-harness.md#repeat-the-full-comparison) separates the 14 admission cases and direct A8-configure from paired journeys. Of 692 production examples, 690 use adapter and 30 use builtin. The overlap is 28 examples. Reserve fresh directories on the combined tree for complete pin replay, the 10,840 paired folders and four unfiltered reports. Record the full ledger, audit with and without the reports, and run the project gates there.
 
 ## Current examples
 
@@ -304,19 +308,19 @@ Each title links to its feature. Follow the steps with the tuple in column order
 | HP3-help | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["27","help","help [marketplace\|search]","none"]` | A | 12 wrong command |
 | HP3-marketplace-help | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["28","marketplace help","marketplace help","none"]` | A | 12 wrong command |
 | HP4-target | [Help distinguishes flags from browser choices](../../../features/plugin/tui/help.feature#L105) | `[]` | A | 10 wrong target |
-| HP5-rewrap | [Help keeps the same command after rewrap](../../../features/plugin/tui/help.feature#L129) | `[]` | A | 35 lost focus |
-| HP6-plugin | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Enter","Install"]` | A | 14 lost focus |
-| HP6-filters | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Ctrl+F","[ ] Installed"]` | A | 14 lost focus |
-| HP6-markets | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Right Right","tools [project]"]` | A | 14 lost focus |
-| HP6-market | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Right Right Enter","Browse plugins (1)"]` | A | 14 lost focus |
-| HP6-catalog | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Right Right Enter Enter","○ app (available)  [project]"]` | A | 14 lost focus |
-| HP6-settings | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Left Down","Import"]` | A | 14 lost focus |
-| HP6-import | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Left Down Enter Down","Project"]` | A | 14 lost focus |
-| HP6-reset | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Left Down Down Enter","All"]` | A | 14 lost focus |
-| HP7-installed | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L193) | `["Right","No plugins installed. Install one from Browse."]` | A | 10 lost row |
-| HP7-pending | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L193) | `["Right Right Right","No pending changes. Configuration edits appear here."]` | A | 10 lost row |
-| HP7-messages | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L193) | `["Left Left","No messages. Operation results appear here."]` | A | 10 lost row |
-| HP8-edit | [Help leaves a typed or pasted question mark in its field](../../../features/plugin/tui/help.feature#L216) | `[]` | A | 21 lost question mark |
+| HP5-rewrap | [Help keeps the same command after rewrap](../../../features/plugin/tui/help.feature#L129) | `[]` | A | 24 wrong marketplace default |
+| HP6-plugin | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Enter","Install"]` | A | 14 lost focus |
+| HP6-filters | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Ctrl+F","[ ] Installed"]` | A | 14 lost focus |
+| HP6-markets | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Right Right","tools [project]"]` | A | 14 lost focus |
+| HP6-market | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Right Right Enter","Browse plugins (1)"]` | A | 14 lost focus |
+| HP6-catalog | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Right Right Enter Enter","○ app (available)  [project]"]` | A | 14 lost focus |
+| HP6-settings | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Left Down","Import"]` | A | 14 lost focus |
+| HP6-import | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Left Down Enter Down","Project"]` | A | 14 lost focus |
+| HP6-reset | [Help returns to the original action](../../../features/plugin/tui/help.feature#L168) | `["Left Down Down Enter","All"]` | A | 14 lost focus |
+| HP7-installed | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L194) | `["Right","No plugins installed. Install one from Browse."]` | A | 10 lost row |
+| HP7-pending | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L194) | `["Right Right Right","No pending changes. Configuration edits appear here."]` | A | 10 lost row |
+| HP7-messages | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L194) | `["Left Left","No messages. Operation results appear here."]` | A | 10 lost row |
+| HP8-edit | [Help leaves a typed or pasted question mark in its field](../../../features/plugin/tui/help.feature#L217) | `[]` | A | 21 lost question mark |
 
 ### import.feature
 
@@ -331,11 +335,12 @@ Each title links to its feature. Follow the steps with the tuple in column order
 | IM5 | [Import counts skipped and failed items separately](../../../features/plugin/tui/import.feature#L349) | `[]` | A | 19 lost retry |
 | IM6 | [Import finds no settings](../../../features/plugin/tui/import.feature#L405) | `[]` | A | 14 write on cancel |
 | IM7 | [Import adds only a marketplace](../../../features/plugin/tui/import.feature#L427) | `[]` | A | 15 lost row |
-| IM8 | [Import keeps credentials out of results](../../../features/plugin/tui/import.feature#L465) | `[]` | A | 19 lost row |
-| IM9 | [Import retries the failed scope after a lock is released](../../../features/plugin/tui/import.feature#L508) | `[]` | A | 19 lost retry |
-| IM10 | [Import drops a resolved retry](../../../features/plugin/tui/import.feature#L563) | `[]` | A | 23 stale retry |
-| IM11 | [Import still reports a slow operation after close](../../../features/plugin/tui/import.feature#L596) | `[]` | A | 30 duplicate result |
-| IM12 | [Import activates the installed skill and server](../../../features/plugin/tui/import.feature#L648) | `[]` | AB | 19 lost notice |
+| IM8 | [Import keeps credentials out of results](../../../features/plugin/tui/import.feature#L465) | `[]` | A | 19 unmasked marketplace |
+| IM9 | [Import retries the failed scope after a lock is released](../../../features/plugin/tui/import.feature#L511) | `[]` | A | 19 lost retry |
+| IM10 | [Import drops a resolved retry](../../../features/plugin/tui/import.feature#L606) | `[]` | A | 23 stale retry |
+| IM11 | [Import still reports a slow operation after close](../../../features/plugin/tui/import.feature#L639) | `[]` | A | 30 duplicate result |
+| IM12 | [Import activates the installed skill and server](../../../features/plugin/tui/import.feature#L691) | `[]` | AB | 19 lost notice |
+| IM13-repair | [Import retries only the scope whose declarations were not saved](../../../features/plugin/tui/import.feature#L566) | `[]` | A | 19 wrong import scope |
 
 ### install-configuration.feature
 
@@ -718,45 +723,46 @@ Each title links to its feature. Follow the steps with the tuple in column order
 
 | ID | Scenario | Tuple | Profile | Control |
 | --- | --- | --- | --- | --- |
-| RS5-current-current | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["current","current","Project and User","scopes","deleted","deleted"]` | A | 17 lost result |
-| RS5-earlier-current | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["earlier","current","Project","scope","deleted","kept"]` | A | 17 lost result |
-| RS5-current-earlier | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["current","earlier","User","scope","kept","deleted"]` | A | 17 lost result |
-| RS5-earlier-earlier | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["earlier","earlier","User and Project","scopes","deleted","deleted"]` | A | 17 lost result |
-| RS6-earlier-current-project | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["earlier","current","Project","Down","project","user"]` | A | 18 changed project |
-| RS6-current-earlier-user | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["current","earlier","User","Down Down","user","project"]` | A | 18 changed project |
-| RS6-earlier-current-user | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["earlier","current","User","Down Down","user","project"]` | A | 18 changed project |
-| RS6-current-earlier-project | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["current","earlier","Project","Down","project","user"]` | A | 18 changed project |
-| RS7-state | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["state.json"]` | A | 18 lost sweep |
-| RS7-local | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["claude-plugins.local.json"]` | A | 18 lost sweep |
-| RS7-adapter | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["mcp-adapter.json"]` | AB | 18 lost sweep |
-| RS7-builtin | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["mcp.json"]` | AB | 18 lost sweep |
-| RS8-repair | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["earlier","Project","repairing the record"]` | A | 20 write on cancel |
-| RS8-downgrade | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["earlier","Project","downgrading user"]` | A | 20 write on cancel |
-| RS8-replace | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["current","Project and User","replacing a plugin"]` | A | 20 write on cancel |
-| RS8-data | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["current","Project and User","adding data"]` | A | 20 write on cancel |
-| RS8-config | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["current","Project and User","changing the declarations"]` | A | 20 write on cancel |
-| RS9-project-kept | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["project","user","Project","User","Enter End Space Home","kept","Keep saved plugin data.","project --keep-data","kept"]` | A | 26 wrong retry |
-| RS9-user-kept | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["user","project","User","Project","Enter End Space Home","kept","Keep saved plugin data.","user --keep-data","kept"]` | A | 26 wrong retry |
-| RS9-project-removed | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["project","user","Project","User","Enter","removed","Delete saved plugin data before rebuilding.","project","deleted"]` | A | 26 wrong retry |
-| RS9-user-removed | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["user","project","User","Project","Enter","removed","Delete saved plugin data before rebuilding.","user","deleted"]` | A | 26 wrong retry |
-| RS10-resolved | [Reset retries only unresolved recovery work](../../../features/plugin/tui/reset.feature#L390) | `[]` | A | 20 stale retry |
-| RS11-close | [Reset keeps its result after closing during rebuild](../../../features/plugin/tui/reset.feature#L413) | `[]` | A | 23 lost result |
-| RS12-activate | [Reset activates the rebuilt skill and server](../../../features/plugin/tui/reset.feature#L443) | `[]` | AB | 14 lost notice |
-| RS13-base | [Reset restores a missing base file after Autoapply refuses an old record](../../../features/plugin/tui/reset.feature#L461) | `[]` | A | 21 newer version |
-| RS14-old | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L484) | `["as release \"0.23.0\" wrote it","with a schema version this release does not read"]` | A | 17 write on cancel |
-| RS14-invalid | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L484) | `["with a nonnumeric schema version before the reset","with a schema version this release does not read"]` | A | 17 write on cancel |
-| RS14-new | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L484) | `["with a schema version this release does not read","with a schema version this release does not read"]` | A | 17 write on cancel |
-| RS15-alias | [Reset refuses aliased roots before showing a destructive action](../../../features/plugin/tui/reset.feature#L508) | `[]` | A | 10 lost result |
-| RS16-marked | [Reset removes marked servers without a project installation folder](../../../features/plugin/tui/reset.feature#L520) | `[]` | AB | 14 lost server owner |
-| RS17-apply | [Reset suggests Apply after a successful sweep and failed rebuild](../../../features/plugin/tui/reset.feature#L566) | `[]` | A | 15 stale retry command |
-| RS18-replaced | [Reset rejects a changed target after opening a retry](../../../features/plugin/tui/reset.feature#L584) | `[]` | A | 24 write on cancel |
-| RS3-data | [Reset reports a data-only sweep](../../../features/plugin/tui/reset.feature#L147) | `[]` | A | 17 lost row |
-| RS4-owners | [Reset retains saved options and other owners](../../../features/plugin/tui/reset.feature#L169) | `[]` | A | 30 lost row |
+| RS5-current-current | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L234) | `["current","current","Project and User","scopes","deleted","deleted"]` | A | 17 lost result |
+| RS5-earlier-current | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L234) | `["earlier","current","Project","scope","deleted","kept"]` | A | 17 lost result |
+| RS5-current-earlier | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L234) | `["current","earlier","User","scope","kept","deleted"]` | A | 17 lost result |
+| RS5-earlier-earlier | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L234) | `["earlier","earlier","User and Project","scopes","deleted","deleted"]` | A | 17 lost result |
+| RS6-earlier-current-project | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L262) | `["earlier","current","Project","Down","project","user"]` | A | 18 changed project |
+| RS6-current-earlier-user | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L262) | `["current","earlier","User","Down Down","user","project"]` | A | 18 changed project |
+| RS6-earlier-current-user | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L262) | `["earlier","current","User","Down Down","user","project"]` | A | 18 changed project |
+| RS6-current-earlier-project | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L262) | `["current","earlier","Project","Down","project","user"]` | A | 18 changed project |
+| RS7-state | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L289) | `["state.json"]` | A | 18 lost sweep |
+| RS7-local | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L289) | `["claude-plugins.local.json"]` | A | 18 lost sweep |
+| RS7-adapter | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L289) | `["mcp-adapter.json"]` | AB | 18 lost sweep |
+| RS7-builtin | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L289) | `["mcp.json"]` | AB | 18 lost sweep |
+| RS8-repair | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L337) | `["earlier","Project","repairing the record"]` | A | 20 write on cancel |
+| RS8-downgrade | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L337) | `["earlier","Project","downgrading user"]` | A | 20 write on cancel |
+| RS8-replace | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L337) | `["current","Project and User","replacing a plugin"]` | A | 20 write on cancel |
+| RS8-data | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L337) | `["current","Project and User","adding data"]` | A | 20 write on cancel |
+| RS8-config | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L337) | `["current","Project and User","changing the declarations"]` | A | 20 write on cancel |
+| RS9-project-kept | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L368) | `["project","user","Project","User","Enter End Space Home","kept","Keep saved plugin data.","project --keep-data","kept"]` | A | 26 wrong retry |
+| RS9-user-kept | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L368) | `["user","project","User","Project","Enter End Space Home","kept","Keep saved plugin data.","user --keep-data","kept"]` | A | 26 wrong retry |
+| RS9-project-removed | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L368) | `["project","user","Project","User","Enter","removed","Delete saved plugin data before rebuilding.","project","deleted"]` | A | 26 wrong retry |
+| RS9-user-removed | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L368) | `["user","project","User","Project","Enter","removed","Delete saved plugin data before rebuilding.","user","deleted"]` | A | 26 wrong retry |
+| RS10-resolved | [Reset retries only unresolved recovery work](../../../features/plugin/tui/reset.feature#L405) | `[]` | A | 20 stale retry |
+| RS11-close | [Reset keeps its result after closing during rebuild](../../../features/plugin/tui/reset.feature#L428) | `[]` | A | 23 lost result |
+| RS12-activate | [Reset activates the rebuilt skill and server](../../../features/plugin/tui/reset.feature#L458) | `[]` | AB | 14 lost notice |
+| RS13-base | [Reset restores a missing base file after Autoapply refuses an old record](../../../features/plugin/tui/reset.feature#L476) | `[]` | A | 21 newer version |
+| RS14-old | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L499) | `["as release \"0.23.0\" wrote it","with a schema version this release does not read"]` | A | 17 write on cancel |
+| RS14-invalid | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L499) | `["with a nonnumeric schema version before the reset","with a schema version this release does not read"]` | A | 17 write on cancel |
+| RS14-new | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L499) | `["with a schema version this release does not read","with a schema version this release does not read"]` | A | 17 write on cancel |
+| RS15-alias | [Reset refuses aliased roots before showing a destructive action](../../../features/plugin/tui/reset.feature#L523) | `[]` | A | 10 lost result |
+| RS16-marked | [Reset removes marked servers without a project installation folder](../../../features/plugin/tui/reset.feature#L535) | `[]` | AB | 18 lost server owner |
+| RS17-apply | [Reset suggests Apply after a successful sweep and failed rebuild](../../../features/plugin/tui/reset.feature#L585) | `[]` | A | 15 stale retry command |
+| RS18-replaced | [Reset rejects a changed target after opening a retry](../../../features/plugin/tui/reset.feature#L603) | `[]` | A | 24 write on cancel |
+| RS19-local | [Reset identifies the missing marketplace in Local](../../../features/plugin/tui/reset.feature#L323) | `[]` | A | 7 wrong recovery layer |
+| RS3-data | [Reset reports a data-only sweep](../../../features/plugin/tui/reset.feature#L148) | `[]` | A | 17 lost row |
+| RS4-owners | [Reset retains saved options and other owners](../../../features/plugin/tui/reset.feature#L170) | `[]` | A | 30 lost row |
 | RS1 | [Reset starts with Cancel and keeps both scopes unchanged](../../../features/plugin/tui/reset.feature#L12) | `[]` | A | 14 lost focus |
-| RS2-project-discard | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["project","user","Project","Down","Delete saved plugin data before rebuilding.","Delete all other data, including entries without an installation.","1 data entry","deleted","project","Data removed.","app@tools"]` | A | 26 lost row |
-| RS2-user-discard | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["user","project","User","Down Down","Delete saved plugin data before rebuilding.","Delete all other data, including entries without an installation.","1 data entry","deleted","user","Data removed.","app@tools"]` | A | 26 lost row |
-| RS2-project-keep | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["project","user","Project","End Space Up Up","Keep saved plugin data.","Keep data for unrecorded installations too.","data kept","kept","project --keep-data","Data kept.","app@tools (data kept)"]` | A | 26 lost row |
-| RS2-user-keep | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["user","project","User","End Enter Up","Keep saved plugin data.","Keep data for unrecorded installations too.","data kept","kept","user --keep-data","Data kept.","app@tools (data kept)"]` | A | 26 lost row |
+| RS2-project-discard | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["project","user","Project","Down","Delete saved plugin data before rebuilding.","Delete all other data, including entries without an installation.","1 data entry","deleted","project","Data removed.","app@tools"]` | A | 26 lost removals |
+| RS2-user-discard | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["user","project","User","Down Down","Delete saved plugin data before rebuilding.","Delete all other data, including entries without an installation.","1 data entry","deleted","user","Data removed.","app@tools"]` | A | 26 lost removals |
+| RS2-project-keep | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["project","user","Project","End Space Up Up","Keep saved plugin data.","Keep data for unrecorded installations too.","data kept","kept","project --keep-data","Data kept.","app@tools (data kept)"]` | A | 26 lost removals |
+| RS2-user-keep | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["user","project","User","End Enter Up","Keep saved plugin data.","Keep data for unrecorded installations too.","data kept","kept","user --keep-data","Data kept.","app@tools (data kept)"]` | A | 26 lost removals |
 
 ### retry.feature
 

@@ -913,17 +913,27 @@ async function replayImport(Browser, scenario, first, fixture, size, setup, pale
     scope,
     enabled,
   ]);
+  const repair = "Import retries only the scope whose declarations were not saved";
   const seeds = new Map([
+    [repair, [["app", "tools", "project", true]]],
     ["Import counts skipped and failed items separately", [["app", "tools", "project", false]]],
     ["Import activates the installed skill and server", [["lib", "tools", "user", true]]],
   ]);
   assert.deepEqual(installed, seeds.get(scenario.name) ?? []);
   const common = result < 0 ? route : route.slice(0, result);
+  if (scenario.name === repair) {
+    // The pin has no Base file. Check dispatch and the return to Import.
+    assert.equal(common.shift().text, "a config in scope project and layer base, with this text:");
+    common.push({ text: 'the plugin browser marks the row "Import"' });
+  }
+
   await replayEntry(ImportBrowser, fixture, size, common, setup, palette);
   const command = route
     .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
     .find((line) => line.startsWith("/claude:plugin import"));
-  const all = common.some(({ text }) => text === 'the plugin browser marks the row "All"');
+  const all =
+    scenario.name === repair ||
+    common.some(({ text }) => text === 'the plugin browser marks the row "All"');
   assert.deepEqual(commands, result < 0 ? [] : [all ? "/claude:plugin import" : command]);
 }
 
@@ -1012,6 +1022,10 @@ async function replay(Browser, example, ansiPalette) {
 
 // From these steps on, only Pi can run the scenario.
 const firstOnlyInPi = new Map([
+  [
+    "Reset identifies the missing marketplace in Local",
+    'the browser reports "Project excluded." and "Check claude-plugins.local.json." without reload',
+  ],
   [
     "Help leaves a typed or pasted question mark in its field",
     'the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker',
@@ -1415,6 +1429,7 @@ function sharedSteps({ name, steps }, first) {
   ]).get(name);
   if (
     [
+      "Reset identifies the missing marketplace in Local",
       "Removing a marketplace asks again for a new dependent",
       "Removal keeps its confirmation when only dependent order changes",
       "A marketplace whose catalog is broken can still go",
@@ -1895,6 +1910,18 @@ function checkInstalledInfo(app, text) {
 
 /** Compare the pin's spelling of operands and the flags it already supported. */
 function checkCommandHelp(app, text) {
+  if (
+    text ===
+    'the browser reports "refresh all marketplaces in both scopes when no name is given" and "use the Project record if present" without reload'
+  ) {
+    // The archived reference covers the unnamed case only.
+    assert.match(
+      sharedRows(app).join(" "),
+      /Without a name it works on both scopes, or on the one that --scope names\./u,
+    );
+    return true;
+  }
+
   const match = /^the plugin browser describes "(.+)" with flags "(.+)"$/u.exec(text);
   if (!match) {
     return false;

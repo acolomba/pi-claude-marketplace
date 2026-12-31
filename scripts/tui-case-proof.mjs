@@ -209,6 +209,17 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "wrong marketplace default": (lines) =>
+    lines.map((line) => line.replace("refresh all marketplaces", "refresh User marketplaces")),
+  "wrong recovery layer": (lines) =>
+    lines.map((line) =>
+      line.replace("Check claude-plugins.local.json.", "Check claude-plugins.json."),
+    ),
+  "lost removals": (lines) => lines.filter((line) => !line.includes("Removed generated files")),
+  "unmasked marketplace": (lines) =>
+    lines.map((line) => line.replace("Skipped marketplace ***", "Skipped marketplace visible")),
+  "wrong import scope": (lines) =>
+    lines.map((line) => line.replace("import --scope project", "import --scope user")),
   "wrong command": (lines) =>
     lines.map((line) => line.replace(/\/claude:plugin .+$/u, "/claude:plugin reset --keep-data")),
   "wrong target": (lines) =>
