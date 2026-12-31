@@ -2,7 +2,7 @@
 phase: 16-output-styles-and-the-main-agent
 status: complete
 source: [16-01-SUMMARY.md, 16-02-SUMMARY.md, 16-03-SUMMARY.md]
-updated: 2026-12-31T12:49:50Z
+updated: 2026-12-31T17:48:42Z
 ---
 
 ## Current Test
@@ -37,11 +37,11 @@ evidence: Four examples check the description cap, fractional budget, fixed over
 
 ## Verification evidence
 
-Clean commit `d64f0af86cd4a3b918240c227f3d71076c0e0b1f` on features/gaps10, Node v26.15.1.
+Clean commit `f6252378fa137a59d7162b5167cf1075020e4d72` on features/gaps10, Node v26.15.1.
 
-- Serialized `npm run check` exited 0. It ran check:merge including static checks, parity, unit and integration tests, and 595 direct coverage records. Adapter seed 334081 passed 4,572 scenarios and 62,453 steps. Built-in seed 699251 passed 362 scenarios and 5,183 steps.
-- Serialized `npm run test:cucumber:profile -- --profile adapter features/hook/agent-tool.feature` exited 0 with 21 scenarios and 320 steps. Earlier runs recorded both hook calls and both notices on only three model requests. The scenario checks both notices and uses three scripted replies. Separate delivery in a future runtime would overflow the script.
-- Earlier focused retries passed 242 command examples and all four style examples. These checks supplement the clean run above.
+- Serialized `TEST_CONCURRENCY=8 npm run check` exited 0. It ran check:merge including static checks, parity, unit and integration tests, and 595 direct coverage records. Adapter seed 57135 passed 4,571 scenarios and 62,439 steps. Built-in seed 867353 passed 362 scenarios and 5,183 steps.
+- The initial run failed when a background agent was still processing a request. The named D-CPL-08 integration test passed alone and on the full retry without edits.
+- The focused profiles passed 243 adapter scenarios and 16 built-in scenarios. The strict startup mocks reject registration or lookup of an agent flag. Pi 1.11.0 help with the extension loaded lost only its extension flag section. The built-in `--agent-dir` remained.
 
 ## Summary
 
