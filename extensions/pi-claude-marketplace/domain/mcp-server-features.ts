@@ -398,20 +398,13 @@ function elicitationFeature(server: {
   return server.bareElicitationCapability === true ? "bareElicitationCapability" : undefined;
 }
 
-/**
- * The remote field features both implementations block, in table order:
- * `headersHelper`. Tool permission rules do not
- * block (`unenforcedToolRules`).
- */
-export function remoteFieldFeature(server: {
-  readonly headersHelper?: string;
-  readonly oauth?: { readonly xaa?: unknown };
-}): McpUnsupportedFeature | undefined {
-  if (server.headersHelper !== undefined) {
-    return "headersHelper";
-  }
-
-  return undefined;
+/** Only remote plugin servers can supply a connection header command. */
+export function remoteHeadersHelper(server: unknown): string | undefined {
+  return isPlainObject(server) &&
+    (server.type === "http" || server.type === "sse" || server.type === "streamable-http") &&
+    typeof server.headersHelper === "string"
+    ? server.headersHelper
+    : undefined;
 }
 
 /** A Claude Code tool permission field that pi-mcp-adapter does not enforce. */
@@ -543,7 +536,7 @@ export function checkClaudeShape(server: unknown): McpServerShape {
  * shared Claude-shape check finds malformed is `malformed`; a host-only type
  * is `blocked` by its type. A valid server that uses a feature pi-mcp-adapter
  * cannot honor is `blocked` with the first such feature in table order: `ws`,
- * `headersHelper`, then for stdio `command ~` and `args ~`
+ * then for stdio `command ~` and `args ~`
  * (AVAR-03), then `bareElicitationCapability`. `role`, `discoveryCache` and
  * the tool permission rules never block (`unenforcedToolRules`, ANAME-07), and
  * neither does a `~` in a remote server's `url` or `headers`, which the
@@ -561,6 +554,6 @@ export function classifyMcpServer(server: unknown): McpServerVerdict {
     case "stdio":
       return featureVerdict(leadingHomeFeature(shape.server) ?? elicitationFeature(shape.server));
     case "remote":
-      return featureVerdict(remoteFieldFeature(shape.server) ?? elicitationFeature(shape.server));
+      return featureVerdict(elicitationFeature(shape.server));
   }
 }

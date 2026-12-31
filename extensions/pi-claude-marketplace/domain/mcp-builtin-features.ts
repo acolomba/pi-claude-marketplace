@@ -5,7 +5,7 @@
 // pi-mcp-adapter verdict in `mcp-server-features.ts`, so a server is malformed
 // for both implementations or for neither. Only what is blocked differs.
 
-import { checkClaudeShape, leadingHomeFeature, remoteFieldFeature } from "./mcp-server-features.ts";
+import { checkClaudeShape, leadingHomeFeature } from "./mcp-server-features.ts";
 
 import type {
   McpServerShape,
@@ -16,8 +16,7 @@ import type {
 /**
  * The first feature Pi's built-in MCP cannot honor in a server the shape check
  * accepted. The transport comes first: `ws`, then `sse`, which Pi rejects.
- * Then the remote field features (`headersHelper`), or
- * for stdio the leading home features (`command ~`, `args ~`). Pi announces no
+ * Then for stdio the leading home features (`command ~`, `args ~`). Pi announces no
  * elicitation capability, so `bareElicitationCapability` never blocks.
  */
 function builtinFeature(
@@ -29,7 +28,7 @@ function builtinFeature(
     case "ws":
       return "ws";
     case "remote":
-      return shape.transport === "sse" ? "sse" : remoteFieldFeature(shape.server);
+      return shape.transport === "sse" ? "sse" : undefined;
     case "stdio":
       return leadingHomeFeature(shape.server);
   }
@@ -39,7 +38,7 @@ function builtinFeature(
  * Classifies one declared server for Pi's built-in MCP (MSEL-01). A server the
  * shared Claude-shape check rejects is `malformed` with the same detail the
  * pi-mcp-adapter verdict gives. A host-only type, `ws`, `sse`,
- * `headersHelper`, and a leading `~` in a stdio
+ * and a leading `~` in a stdio
  * server's `command` or `args` block it with the same tokens.
  */
 export function classifyBuiltinMcpServer(server: unknown): McpServerVerdict {

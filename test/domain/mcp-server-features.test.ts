@@ -7,7 +7,7 @@ import {
   classifyMcpServer,
   defaultRequestTimeoutMs,
   leadingHomeFeature,
-  remoteFieldFeature,
+  remoteHeadersHelper,
   translateMcpServer,
   unenforcedToolRules,
 } from "../../extensions/pi-claude-marketplace/domain/mcp-server-features.ts";
@@ -685,9 +685,9 @@ const VERDICT_ROWS: readonly VerdictRow[] = [
     verdict: { kind: "blocked", feature: "claudeai-proxy" },
   },
   {
-    title: "ANAME-07: headersHelper blocks a remote server",
+    title: "ANAME-07: headersHelper runs at registration",
     server: { type: "http", url: "x", headersHelper: "./headers.sh" },
-    verdict: { kind: "blocked", feature: "headersHelper" },
+    verdict: { kind: "supported" },
   },
   {
     title: "ANAME-07: a legacy oauth.xaa does not block a remote server",
@@ -729,9 +729,9 @@ const VERDICT_ROWS: readonly VerdictRow[] = [
     verdict: { kind: "blocked", feature: "bareElicitationCapability" },
   },
   {
-    title: "ANAME-07: headersHelper wins over bareElicitationCapability in table order",
+    title: "ANAME-07: bareElicitationCapability still blocks with headersHelper",
     server: { type: "http", url: "x", bareElicitationCapability: true, headersHelper: "./h.sh" },
-    verdict: { kind: "blocked", feature: "headersHelper" },
+    verdict: { kind: "blocked", feature: "bareElicitationCapability" },
   },
   {
     title: "ANAME-07: a remote server with both tool permission rules is supported",
@@ -1057,41 +1057,33 @@ describe("leadingHomeFeature", () => {
   }
 });
 
-interface RemoteFieldRow {
-  readonly title: string;
-  readonly server: { readonly headersHelper?: string; readonly oauth?: { readonly xaa?: unknown } };
-  readonly feature: McpUnsupportedFeature | undefined;
-}
-
-const REMOTE_FIELD_ROWS: readonly RemoteFieldRow[] = [
-  {
-    title: "ANAME-07: reports headersHelper alongside an ignored oauth.xaa",
-    server: { headersHelper: "./h.sh", oauth: { xaa: true } },
-    feature: "headersHelper",
-  },
-  {
-    title: "ANAME-07: ignores a truthy oauth.xaa",
-    server: { oauth: { xaa: { idp: "x" } } },
-    feature: undefined,
-  },
-  {
-    title: "ANAME-07: reports nothing for a falsy oauth.xaa and no headersHelper",
-    server: { oauth: { xaa: 0 } },
-    feature: undefined,
-  },
-];
-
-describe("remoteFieldFeature", () => {
-  for (const { title, server, feature } of REMOTE_FIELD_ROWS) {
-    test(title, () => {
+describe("remoteHeadersHelper", () => {
+  for (const [type, expected] of [
+    ["http", "sign"],
+    ["sse", "sign"],
+    ["streamable-http", "sign"],
+    ["stdio", undefined],
+  ] as const) {
+    test(`reads a command only for remote transports (${type})`, () => {
       // arrange
-      const expectedFeature = feature;
+      const server = { type, headersHelper: "sign" };
 
       // act
-      const fieldFeature = remoteFieldFeature(server);
+      const helper = remoteHeadersHelper(server);
 
       // assert
-      assert.strictEqual(fieldFeature, expectedFeature);
+      assert.strictEqual(helper, expected);
     });
   }
+
+  test("ignores a missing command", () => {
+    // arrange
+    const server = { type: "http" };
+
+    // act
+    const helper = remoteHeadersHelper(server);
+
+    // assert
+    assert.strictEqual(helper, undefined);
+  });
 });
