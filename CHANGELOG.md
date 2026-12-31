@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Plugin agents now follow their turn limits and load your global instructions alongside project instructions.
+- Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
 
   - `omitClaudeMd` skips both instruction files and keeps Git status.
   - Forks read the agent's user or project notes and report partial work at the turn limit.
