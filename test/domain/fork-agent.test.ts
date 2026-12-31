@@ -65,6 +65,7 @@ test("D-RG6-05: the general-purpose agent takes pi-subagents' delegate fields an
     tools: ["read", "grep", "find", "ls", "bash", "edit", "write", "contact_supervisor"],
     systemPromptMode: "append",
     inheritProjectContext: true,
+    inheritGlobalContext: true,
     inheritSkills: false,
   });
 });
@@ -108,7 +109,8 @@ test("D-RG6-03: the Explore agent has only the read-only tools and a prompt of i
       "When you finish, reply with what you found.",
     tools: READ_ONLY_TOOLS,
     systemPromptMode: "append",
-    inheritProjectContext: true,
+    inheritProjectContext: false,
+    inheritGlobalContext: false,
     inheritSkills: false,
   });
 });
@@ -126,7 +128,8 @@ test("D-RG6-03: the Plan agent has only the read-only tools and a prompt of its 
       "When you finish, reply with the plan, one step at a time.",
     tools: READ_ONLY_TOOLS,
     systemPromptMode: "append",
-    inheritProjectContext: true,
+    inheritProjectContext: false,
+    inheritGlobalContext: false,
     inheritSkills: false,
   });
 });
@@ -166,6 +169,7 @@ test("D-RG6-03: a plugin agent copy takes the generated file's fields and leaves
     skillPath: "../pi-claude-marketplace/resources/skills",
     systemPromptMode: "replace",
     inheritProjectContext: true,
+    inheritGlobalContext: true,
     inheritSkills: true,
     async: true,
     memory: { scope: "project", path: "demo-reviewer" },
@@ -189,6 +193,7 @@ test("D-RG6-03: a plugin agent copy takes the generated file's fields and leaves
     skillPath: ["/scope/pi-claude-marketplace/resources/skills"],
     systemPromptMode: "replace",
     inheritProjectContext: true,
+    inheritGlobalContext: true,
     inheritSkills: true,
   });
 });
@@ -241,6 +246,7 @@ test("D-RG6-03: a plugin agent copy of a file with no fields takes pi-subagents'
     systemPrompt: "Review.",
     systemPromptMode: "replace",
     inheritProjectContext: false,
+    inheritGlobalContext: false,
     inheritSkills: false,
   });
 });
@@ -266,6 +272,18 @@ test("D-RG6-03: a plugin agent copy takes the append mode and drops values of an
     systemPrompt: "Review.",
     systemPromptMode: "append",
     inheritProjectContext: false,
+    inheritGlobalContext: false,
     inheritSkills: false,
   });
+});
+
+test("An explicit empty tool list gives the fork no tools", () => {
+  // arrange
+  const frontmatter = { tools: "" };
+
+  // act
+  const agent = pluginAgentCopy(frontmatter, "Read.", AGENTS_DIR);
+
+  // assert
+  assert.deepStrictEqual(agent.tools, []);
 });

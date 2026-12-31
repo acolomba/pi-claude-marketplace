@@ -5913,6 +5913,39 @@ for (const { relation, dispatchedScopes } of [
   });
 }
 
+test("a trusted project stops SessionStart hooks in both scopes until the setting is removed", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root, projectRoot } = await makeSessionStartFixture(t);
+  const config = locationsFor("project", projectRoot).localConfigJsonPath;
+  await writeFile(config, '{"disableAllHooks":true}');
+  const dispatched: string[] = [];
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
+  }).registerHooksBridge(pi, {
+    cwd: projectRoot,
+    executor: (entry) => {
+      dispatched.push(entry.scope);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  const start = registeredHandler(registrations, "session_start");
+
+  // act
+  await start({ type: "session_start", reason: "startup" }, makeContext(projectRoot, root));
+  const disabled = dispatched.slice();
+  await rm(config);
+  await start({ type: "session_start", reason: "new" }, makeContext(projectRoot, root));
+
+  // assert
+  assert.deepStrictEqual(disabled, []);
+  assert.deepStrictEqual(dispatched, ["project", "user"]);
+});
+
 test("ISO-04: a session_start in a project Pi does not trust runs only the user's SessionStart hooks", async (t) => {
   // arrange
   const runtime = createHooksRuntime();

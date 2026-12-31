@@ -98,7 +98,7 @@ Feature: Hook agent usage
       | 2    | tool result | bash returned: ok\n                                        |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                        |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the saved parent records 503 main tokens and one charge for the agent hook "private", cancelled after 51 tool calls
 

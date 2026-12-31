@@ -8,7 +8,16 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import type { HookExecResult } from "../../../extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts";
 import type { BucketAEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 
-test("keeps a command block when continue has a nonboolean value", () => {
+const INVALID_ANSWER = {
+  kind: "noop",
+  failure: { kind: "output", error: "Hook JSON output validation failed" },
+} as const;
+const INVALID_JSON = {
+  kind: "noop",
+  failure: { kind: "output", error: "Invalid JSON hook output" },
+} as const;
+
+test("rejects a command block when continue has a nonboolean value", () => {
   // arrange
   const stdout = '{"continue":"yes","decision":"block","reason":"guard"}';
 
@@ -16,7 +25,7 @@ test("keeps a command block when continue has a nonboolean value", () => {
   const decision = parseHookStdout(0, stdout, "", "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(decision, { kind: "block", reason: "guard" });
+  assert.deepStrictEqual(decision, INVALID_ANSWER);
 });
 
 test("blocks exit 2 with its trimmed stderr reason, marked, when stdout names no block reason", () => {
@@ -390,7 +399,7 @@ test("adds no context for UserPromptSubmit stdout that is braced but not JSON", 
   const hookOutcome = parseHookStdout(0, "{not json}", "", "UserPromptSubmit");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(hookOutcome, INVALID_JSON);
 });
 
 for (const claudeEvent of [
@@ -496,7 +505,7 @@ test("defaults malformed JSON to noop and reports its semantic diagnostic", (t) 
 
   // assert
   assert.equal(thrown, undefined);
-  assert.deepEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(hookOutcome, INVALID_JSON);
   const diagnostic = String(consoleErrorSpy.mock.calls[0]?.arguments[0]);
   assert.deepEqual(
     {
@@ -558,7 +567,7 @@ test("defaults a non-Error JSON parser failure to noop without throwing", (t) =>
 
   // assert
   assert.equal(thrown, undefined);
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(hookOutcome, INVALID_JSON);
   const diagnostic = String(consoleErrorSpy.mock.calls[0]?.arguments[0]);
   assert.deepStrictEqual(
     {
@@ -610,7 +619,7 @@ test("gives top-level stop precedence over top-level block and nested output", (
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"continue":false,"stopReason":"top stop","decision":"block","reason":"top block","hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"nested deny","updatedInput":{"source":"nested mutation"}},"suppressOutput":true}';
+    '{"continue":false,"stopReason":"top stop","decision":"block","reason":"top block","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nested deny","updatedInput":{"source":"nested mutation"}},"suppressOutput":true}';
   const stderr = "ignored stderr";
 
   // act
@@ -624,7 +633,7 @@ test("gives top-level block precedence over nested decisions", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"decision":"block","reason":"top block","hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"nested deny","updatedToolOutput":{"source":"nested mutation"}},"suppressOutput":true}';
+    '{"decision":"block","reason":"top block","hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nested deny","updatedToolOutput":{"source":"nested mutation"}},"suppressOutput":true}';
   const stderr = "ignored stderr";
 
   // act
@@ -638,7 +647,7 @@ test("gives a nested deny precedence over every mutation field and keeps its con
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":"nested deny","updatedInput":{"command":"ignored input"},"updatedToolOutput":{"content":"ignored output"},"additionalContext":"denied context"},"suppressOutput":true}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"nested deny","updatedInput":{"command":"ignored input"},"updatedToolOutput":{"content":"ignored output"},"additionalContext":"denied context"},"suppressOutput":true}';
   const stderr = "ignored stderr";
 
   // act
@@ -652,24 +661,25 @@ test("gives a nested deny precedence over every mutation field and keeps its con
   });
 });
 
-test("omits a wrong-type nested deny reason", () => {
+test("rejects a wrong-type nested deny reason", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"permissionDecision":"deny","permissionDecisionReason":["not","a","reason"],"updatedInput":{"command":"ignored input"}}}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":["not","a","reason"],"updatedInput":{"command":"ignored input"}}}';
   const stderr = "ignored stderr";
 
   // act
   const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "block" });
+  assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
 test("returns updated input as an exact mutation", () => {
   // arrange
   const exitCode = 0;
-  const stdout = '{"hookSpecificOutput":{"updatedInput":{"command":"replacement input"}}}';
+  const stdout =
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"replacement input"}}}';
   const stderr = "ignored stderr";
 
   // act
@@ -686,11 +696,11 @@ test("returns updated tool output as an exact mutation", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"updatedToolOutput":{"content":[{"type":"text","text":"replacement output"}],"isError":false}}}';
+    '{"hookSpecificOutput":{"hookEventName":"PostToolUse","updatedToolOutput":{"content":[{"type":"text","text":"replacement output"}],"isError":false}}}';
   const stderr = "ignored stderr";
 
   // act
-  const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PreToolUse");
+  const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PostToolUse");
 
   // assert
   assert.deepStrictEqual(hookOutcome, {
@@ -706,6 +716,7 @@ test("keeps modern and legacy MCP output fields without choosing between them", 
   // arrange
   const stdout = JSON.stringify({
     hookSpecificOutput: {
+      hookEventName: "PostToolUse",
       updatedToolOutput: false,
       updatedMCPToolOutput: [{ type: "text", text: "legacy" }],
     },
@@ -725,7 +736,8 @@ test("keeps modern and legacy MCP output fields without choosing between them", 
 test("returns additional context as an exact mutation", () => {
   // arrange
   const exitCode = 0;
-  const stdout = '{"hookSpecificOutput":{"additionalContext":"replacement context"}}';
+  const stdout =
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"replacement context"}}';
   const stderr = "ignored stderr";
 
   // act
@@ -742,7 +754,7 @@ test("retains an allow decision with its string reason", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"permissionDecision":"allow","permissionDecisionReason":"approved by policy"}}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"approved by policy"}}';
   const stderr = "ignored stderr";
 
   // act
@@ -760,7 +772,7 @@ test("retains an ask decision with its string reason", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"permissionDecision":"ask","permissionDecisionReason":"confirm with the user"}}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"confirm with the user"}}';
   const stderr = "ignored stderr";
 
   // act
@@ -774,11 +786,11 @@ test("retains an ask decision with its string reason", () => {
   });
 });
 
-test("retains every mutation field together before output suppression", () => {
+test("keeps PreToolUse fields and ignores a tool output before output suppression", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"updatedInput":{"command":"combined input"},"updatedToolOutput":{"content":[{"type":"text","text":"combined output"}],"isError":true},"additionalContext":"combined context","permissionDecision":"allow","permissionDecisionReason":"combined approval"},"suppressOutput":true}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"combined input"},"updatedToolOutput":{"content":[{"type":"text","text":"combined output"}],"isError":true},"additionalContext":"combined context","permissionDecision":"allow","permissionDecisionReason":"combined approval"},"suppressOutput":true}';
   const stderr = "ignored stderr";
 
   // act
@@ -788,34 +800,27 @@ test("retains every mutation field together before output suppression", () => {
   assert.deepStrictEqual(hookOutcome, {
     kind: "mutate",
     updatedInput: { command: "combined input" },
-    updatedToolOutput: {
-      content: [{ type: "text", text: "combined output" }],
-      isError: true,
-    },
     additionalContext: "combined context",
     permissionDecision: "allow",
     permissionDecisionReason: "combined approval",
   });
 });
 
-test("omits wrong-type optional mutation fields without coercion", () => {
+test("rejects wrong-type optional mutation fields without coercion", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"additionalContext":{"text":"not a string"},"permissionDecision":"allow","permissionDecisionReason":17}}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":{"text":"not a string"},"permissionDecision":"allow","permissionDecisionReason":17}}';
   const stderr = "ignored stderr";
 
   // act
   const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, {
-    kind: "mutate",
-    permissionDecision: "allow",
-  });
+  assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
-test("omits a wrong-type top-level stop reason", () => {
+test("rejects a wrong-type top-level stop reason", () => {
   // arrange
   const exitCode = 0;
   const stdout = '{"continue":false,"stopReason":{"text":"not a string"}}';
@@ -825,10 +830,10 @@ test("omits a wrong-type top-level stop reason", () => {
   const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "stop" });
+  assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
-test("omits a wrong-type top-level block reason", () => {
+test("rejects a wrong-type top-level block reason", () => {
   // arrange
   const exitCode = 0;
   const stdout = '{"decision":"block","reason":false}';
@@ -838,13 +843,13 @@ test("omits a wrong-type top-level block reason", () => {
   const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "block" });
+  assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
 test("honors output suppression when nested output has no mutation", () => {
   // arrange
   const exitCode = 0;
-  const stdout = '{"hookSpecificOutput":{},"suppressOutput":true}';
+  const stdout = '{"hookSpecificOutput":{"hookEventName":"PreToolUse"},"suppressOutput":true}';
   const stderr = "ignored stderr";
 
   // act
@@ -854,7 +859,7 @@ test("honors output suppression when nested output has no mutation", () => {
   assert.deepStrictEqual(hookOutcome, { kind: "noop", suppressOutput: true });
 });
 
-test("ignores null nested output and nonboolean output suppression", () => {
+test("rejects null nested output and nonboolean output suppression", () => {
   // arrange
   const exitCode = 0;
   const stdout = '{"hookSpecificOutput":null,"suppressOutput":"true"}';
@@ -864,14 +869,14 @@ test("ignores null nested output and nonboolean output suppression", () => {
   const hookOutcome = parseHookStdout(exitCode, stdout, stderr, "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
 test("ignores unrecognized nested fields instead of widening the mutation whitelist", () => {
   // arrange
   const exitCode = 0;
   const stdout =
-    '{"hookSpecificOutput":{"replacementInput":{"command":"not allowed"},"replacementOutput":"not allowed","context":["not allowed"],"permissionDecision":"later"}}';
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","replacementInput":{"command":"not allowed"},"replacementOutput":"not allowed","context":["not allowed"]}}';
   const stderr = "ignored stderr";
 
   // act
@@ -900,13 +905,13 @@ for (const { name, stdout, hookOutcome } of [
   {
     name: "a block",
     stdout:
-      '{"decision":"block","reason":"r","systemMessage":"shown","hookSpecificOutput":{"additionalContext":"ctx"}}',
+      '{"decision":"block","reason":"r","systemMessage":"shown","hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ctx"}}',
     hookOutcome: { kind: "block", reason: "r", systemMessage: "shown", additionalContext: "ctx" },
   },
   {
     name: "a stop",
     stdout:
-      '{"continue":false,"stopReason":"halt","systemMessage":"shown","hookSpecificOutput":{"additionalContext":"ctx"}}',
+      '{"continue":false,"stopReason":"halt","systemMessage":"shown","hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ctx"}}',
     hookOutcome: {
       kind: "stop",
       stopReason: "halt",
@@ -917,7 +922,7 @@ for (const { name, stdout, hookOutcome } of [
   {
     name: "a mutation",
     stdout:
-      '{"systemMessage":"shown","hookSpecificOutput":{"updatedInput":{"command":"x"},"additionalContext":"ctx"}}',
+      '{"systemMessage":"shown","hookSpecificOutput":{"hookEventName":"PreToolUse","updatedInput":{"command":"x"},"additionalContext":"ctx"}}',
     hookOutcome: {
       kind: "mutate",
       updatedInput: { command: "x" },
@@ -944,7 +949,7 @@ test("keeps the stdout outputs on an exit-2 stderr block", () => {
   // act
   const hookOutcome = parseHookStdout(
     2,
-    '{"systemMessage":"shown","hookSpecificOutput":{"additionalContext":"ctx"}}',
+    '{"systemMessage":"shown","hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"ctx"}}',
     "denied\n",
     "PreToolUse",
   );
@@ -990,7 +995,7 @@ for (const { name, exitCode, claudeEvent, stdout, hookOutcome } of [
     claudeEvent: "UserPromptExpansion",
     stdout:
       '{"decision":"block","reason":"r","hookSpecificOutput":{"hookEventName":"UserPromptExpansion","suppressOriginalPrompt":"true"}}',
-    hookOutcome: { kind: "block", reason: "r" },
+    hookOutcome: INVALID_ANSWER,
   },
   {
     name: "suppressOriginalPrompt on a stop",
@@ -1014,7 +1019,7 @@ for (const { name, exitCode, claudeEvent, stdout, hookOutcome } of [
     claudeEvent: "UserPromptSubmit",
     stdout:
       '{"decision":"block","reason":"r","hookSpecificOutput":{"suppressOriginalPrompt":true}}',
-    hookOutcome: { kind: "block", reason: "r" },
+    hookOutcome: INVALID_ANSWER,
   },
   {
     name: "suppressOriginalPrompt under another event's hookEventName",
@@ -1048,17 +1053,17 @@ for (const { name, exitCode, claudeEvent, stdout, hookOutcome } of [
   });
 }
 
-test("ignores a non-string system message and context", () => {
+test("rejects a non-string system message and context", () => {
   // act
   const hookOutcome = parseHookStdout(
     0,
-    '{"systemMessage":7,"hookSpecificOutput":{"additionalContext":["ctx"]}}',
+    '{"systemMessage":7,"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":["ctx"]}}',
     "ignored stderr",
     "PreToolUse",
   );
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
+  assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
 test("ignores a defer decision and reports it (D-CF5-11)", (t) => {
@@ -1090,4 +1095,83 @@ test("ignores a defer decision and reports it (D-CF5-11)", (t) => {
     consoleErrorSpy.mock.calls.map(({ arguments: consoleArguments }) => consoleArguments),
     [["[hooks] wire-protocol: permissionDecision defer ignored (the call is not put off)"]],
   );
+});
+
+test("keeps a top-level block and message but no context from a different event", () => {
+  // arrange
+  const stdout = JSON.stringify({
+    decision: "block",
+    reason: "guard",
+    systemMessage: "notice",
+    hookSpecificOutput: { hookEventName: "Stop", additionalContext: "wrong event" },
+  });
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "UserPromptSubmit");
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "guard", systemMessage: "notice" });
+});
+
+test("discards a nested denial and message from a different event", () => {
+  // arrange
+  const stdout = JSON.stringify({
+    systemMessage: "notice",
+    hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny" },
+  });
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "UserPromptSubmit");
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: { kind: "output", error: "Hook returned incorrect event name" },
+  });
+});
+
+test("keeps two JSON log lines together as prompt context", () => {
+  // arrange
+  const stdout = '{"x":1}\n{"y":2}';
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "UserPromptSubmit");
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "mutate", additionalContext: stdout });
+});
+
+test("rejects several JSON lines when one gives a hook answer", () => {
+  // arrange
+  const stdout = '{"x":1}\n{"continue":true}';
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "UserPromptSubmit");
+
+  // assert
+  assert.deepStrictEqual(decision, INVALID_JSON);
+});
+
+test("ignores a permission decision supplied on a prompt", () => {
+  // arrange
+  const stdout =
+    '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","permissionDecision":"deny"}}';
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "UserPromptSubmit");
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("blocks a PreToolUse denial without a reason", () => {
+  // arrange
+  const stdout =
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny"}}';
+
+  // act
+  const decision = parseHookStdout(0, stdout, "", "PreToolUse");
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block" });
 });

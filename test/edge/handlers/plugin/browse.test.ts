@@ -150,6 +150,10 @@ function createMockActionHandlers(): {
       pluginInfo: pluginInfoHandler,
       enable: enableHandler,
       disable: disableHandler,
+      editPluginOptions: mock<BrowseActionHandlers["editPluginOptions"]>({
+        exactParams: true,
+        name: "option editor",
+      }),
     },
     installHandler,
     uninstallHandler,
@@ -586,6 +590,34 @@ test("TUI mode with cancel (null result) invokes no action handler", async (t) =
   verify(ui);
 });
 
+test("browse opens the option editor for the installation the user chose", async (t) => {
+  // arrange
+  const run = runWithNothingLoaded();
+  const { cwd } = await createHermeticScope(t, "browse-configure");
+  await seedMarketplace(cwd, "official");
+  const target = { plugin: "demo", marketplace: "official", scope: "project" } as const;
+  const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
+  const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
+  when(() => ctx.mode).thenReturn("tui");
+  when(() => ctx.cwd)
+    .thenReturn(cwd)
+    .times(2);
+  when(() => ctx.ui).thenReturn(ui);
+  const factory = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
+  when(() => ui.custom(factory)).thenResolve({ ...target, action: "configure" });
+  const handlers = mock<BrowseActionHandlers>({ exactParams: true, name: "browse actions" });
+  when(() => handlers.editPluginOptions(ctx, run, target, "configure")).thenResolve(undefined);
+  const browse = makeBrowseHandler(handlers);
+
+  // act
+  await browse("", ctx, run);
+
+  // assert
+  verify(handlers);
+  verify(ctx);
+  verify(ui);
+});
+
 for (const { action, local, expectedHandler, expectedArgs } of [
   {
     action: "install" as const,
@@ -706,7 +738,10 @@ test("TUI mode exercises custom UI factory, render, invalidate, handleInput, and
     { version: "1.0.0" },
     { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
   ) as unknown as MarketplaceRecord["plugins"][string];
-  await seedMarketplace(scope.cwd, "official", { "test-plugin": pluginRecord });
+  const userConfig = {
+    token: { type: "string", title: "Token", description: "Access token.", sensitive: true },
+  };
+  await seedMarketplace(scope.cwd, "official", { "test-plugin": { ...pluginRecord, userConfig } });
   const folder = path.join(scope.cwd, "marketplaces/official/plugins/test-plugin/.claude-plugin");
   await mkdir(folder, { recursive: true });
   await writeFile(
@@ -771,6 +806,7 @@ test("TUI mode exercises custom UI factory, render, invalidate, handleInput, and
       "Repository: https://example.org/repo",
       "→ Uninstall uninstall test-plugin@official --scope project",
       "Disable disable test-plugin@official --scope project",
+      "Configure options configure test-plugin@official",
       "Info info test-plugin@official --scope project",
       "↑↓ navigate • enter select • esc back",
       "─".repeat(120),

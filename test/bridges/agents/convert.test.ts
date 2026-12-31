@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 
 import {
   convertAgent,
-  convertAgentForm,
   GUIDED_DROPPED_FIELDS,
   listedToolNames,
   preloadedSkillNames,
@@ -96,6 +95,7 @@ aliases: pi-claude-marketplace-acme-bot
 ${expected.toolsField}
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: ${expected.inheritSkills}
 ${asyncLine(expected.async)}${memoryLines(expected.memory)}provenance:
   generatedBy: pi-claude-marketplace
@@ -231,23 +231,22 @@ describe("convertAgent", () => {
       assert.match(agent.fileContent, /^Run \/skill:tools-review then acme:review\.$/m);
       assert.match(agent.fileContent, /^ {2}sourcePlugin: acme$/m);
       assert.match(agent.fileContent, /^tools: mcp:plugin_tools_db_\/query$/m);
-      assert.ok(
-        agent.warnings.includes(
-          'skill reference "acme:review" is qualified with a different plugin -- dropped (only this plugin\'s skills can be preloaded)',
-        ),
-      );
+      assert.deepStrictEqual(parseFrontmatter(agent.frontmatter).frontmatter.qualifiedSkills, [
+        "acme:review",
+      ]);
     });
   }
 
-  test("names the entry in the error for an empty tool list", () => {
+  test("names every unknown tool when none of the tools map", () => {
     // arrange
-    const input = mcpAgentInput({ tools: "WebFetch" }, undefined);
+    const input = mcpAgentInput({ tools: "NoSuch, Unknown" }, undefined);
 
-    // act & assert
-    assert.throws(
-      () => convertAgent({ ...input, prefix: "tools" }),
-      /Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty/,
-    );
+    // act
+    const agent = convertAgent({ ...input, prefix: "tools" });
+
+    // assert
+    assert.match(agent.frontmatter, /^tools: ""\nunknownTools: NoSuch, Unknown$/m);
+    assert.deepStrictEqual(agent.droppedTools, ["NoSuch", "Unknown"]);
   });
 
   for (const {
@@ -416,6 +415,7 @@ description: Reviews files
 aliases: pi-claude-marketplace-acme-reviewer
 ${expectedMapping}systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -479,7 +479,9 @@ skills: spec-tree-review-changes
 skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
+qualifiedSkills: ["other-plugin:foreign"]
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: spec-tree
@@ -491,7 +493,6 @@ provenance:
     - hooks
   droppedTools: []
   warnings:
-    - skill reference "other-plugin:foreign" is qualified with a different plugin -- dropped (only this plugin's skills can be preloaded)
     - unknown skill reference "phantom" -- dropped
     - agent-level \`hooks\` is not converted -- dropped (Claude Code ignores it for plugin agents too; plugin-level hooks/hooks.json still installs).
 ---
@@ -511,7 +512,6 @@ Keep \${CLAUDE_SKILL_DIR} literal.
       droppedFields: ["color", "hooks"],
       droppedTools: [],
       warnings: [
-        'skill reference "other-plugin:foreign" is qualified with a different plugin -- dropped (only this plugin\'s skills can be preloaded)',
         'unknown skill reference "phantom" -- dropped',
         "agent-level `hooks` is not converted -- dropped (Claude Code ignores it for plugin agents too; plugin-level hooks/hooks.json still installs).",
       ],
@@ -617,6 +617,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
             "tools: read",
             "systemPromptMode: replace",
             "inheritProjectContext: true",
+            "inheritGlobalContext: true",
             "inheritSkills: false",
             "provenance:",
           ],
@@ -724,7 +725,13 @@ Keep \${CLAUDE_SKILL_DIR} literal.
       sourceThinking: undefined,
       sourceEffort: "32000",
       expectedThinkingLine: undefined,
-      expectedWarnings: ['unknown effort value "32000" -- omitted from generated frontmatter'],
+      expectedWarnings: [],
+    },
+    {
+      sourceThinking: "turbo",
+      sourceEffort: "0",
+      expectedThinkingLine: undefined,
+      expectedWarnings: ['unknown thinking value "turbo" -- using effort "0" as fallback'],
     },
     {
       sourceThinking: "max",
@@ -789,12 +796,24 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     });
   }
 
+  test("keeps the numeric effort flag only when thinking does not override it", () => {
+    // arrange
+    const request = { description: "Checks files.", effort: " 42 " };
+
+    // act
+    const numeric = convertMcpAgent(request, []);
+    const override = convertMcpAgent({ ...request, thinking: "high" }, []);
+
+    // assert
+    assert.strictEqual(parseFrontmatter(numeric.frontmatter).frontmatter.numericEffort, true);
+    assert.strictEqual(parseFrontmatter(override.frontmatter).frontmatter.numericEffort, undefined);
+  });
+
   test("keeps warning order across fallback, thinking, skill, and dropped-field degradation", () => {
     // arrange
     const expectedWarnings = [
       "source description was missing or empty -- using fallback",
       'unknown effort value "turbo" -- omitted from generated frontmatter',
-      'skill reference "other-plugin:foreign" is qualified with a different plugin -- dropped (only this plugin\'s skills can be preloaded)',
       'unknown skill reference "phantom" -- dropped',
       "`allowed-tools` is a slash-command field, not an agent frontmatter field -- dropped (Claude Code ignores it on agents too). Declare `tools:` in the source agent instead.",
       "agent-level `mcpServers` is not converted -- dropped (Claude Code ignores it for plugin agents too). " +
@@ -875,65 +894,39 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     );
   });
 
-  test("rejects a source whose unknown tools leave no safe Pi tool", () => {
+  test("maps a PowerShell grant and denies it by name", () => {
     // arrange
-    const convertUnknownTools = () =>
-      convertAgent({
-        pluginName: "acme",
-        prefix: "acme",
-        pluginRoot: "/plugins/acme",
-        pluginDataDir: "/data/acme",
-        knownSkills: [],
-        discovered: {
-          sourceName: "reviewer",
-          generatedName: "pi-claude-marketplace-acme-reviewer",
-          sourcePath: "/plugins/acme/agents/reviewer.md",
-          sourceHash: "discovery-hash",
-          raw: { description: "Reviews files", tools: "WebFetch" },
-          body: "Review files.\n",
-        },
-        sourceHash: "converted-hash",
-        options: undefined,
-      });
+    const raw = { description: "d", tools: "PowerShell, Read" };
 
-    // act & assert
-    assert.throws(
-      convertUnknownTools,
-      new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: WebFetch; disallowedTools: (none).',
-      ),
-    );
+    // act
+    const granted = convertMcpAgent(raw, undefined);
+    const denied = convertMcpAgent({ ...raw, disallowedTools: "PowerShell" }, undefined);
+
+    // assert
+    assert.match(granted.frontmatter, /^tools: powershell,read$/m);
+    assert.match(denied.frontmatter, /^tools: read$/m);
   });
 
-  test("rejects an explicit tools list fully removed by disallowedTools", () => {
-    // arrange
-    const convertDisallowEmptiedTools = () =>
-      convertAgent({
-        pluginName: "acme",
-        prefix: "acme",
-        pluginRoot: "/plugins/acme",
-        pluginDataDir: "/data/acme",
-        knownSkills: [],
-        discovered: {
-          sourceName: "reviewer",
-          generatedName: "pi-claude-marketplace-acme-reviewer",
-          sourcePath: "/plugins/acme/agents/reviewer.md",
-          sourceHash: "discovery-hash",
-          raw: { description: "Reviews files", tools: "Edit", disallowedTools: "Edit" },
-          body: "Review files.\n",
-        },
-        sourceHash: "converted-hash",
-        options: undefined,
-      });
+  for (const raw of [
+    { tools: "" },
+    { tools: "Edit", disallowedTools: "Edit" },
+    { tools: "BadTool, Read", disallowedTools: "Read" },
+    { tools: "Agent", disallowedTools: "Task" },
+    { tools: "mcp__plugin_acme_db", disallowedTools: "mcp__*" },
+    { tools: "WebFetch", memory: "project", disallowedTools: "Write, Edit, Read" },
+  ]) {
+    test("grants no tools and allows a start for " + JSON.stringify(raw), () => {
+      // arrange
+      const input = mcpAgentInput({ description: "d", ...raw }, ["db"]);
 
-    // act & assert
-    assert.throws(
-      convertDisallowEmptiedTools,
-      new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: Edit; disallowedTools: Edit.',
-      ),
-    );
-  });
+      // act
+      const agent = convertAgent(input);
+
+      // assert
+      assert.match(agent.frontmatter, /^tools: ""$/m);
+      assert.doesNotMatch(agent.frontmatter, /^(unknownTools|allowNestedSubagents):/m);
+    });
+  }
 
   test("drops inheritSkills when a declared Skill is also disallowed", () => {
     // arrange & act
@@ -961,35 +954,20 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     assert.deepStrictEqual(agent.warnings, []);
   });
 
-  test("rejects a Skill-only source with the inheritSkills explanation", () => {
-    // arrange
-    const convertSkillOnlyAgent = () =>
-      convertAgent({
-        pluginName: "acme",
-        prefix: "acme",
-        pluginRoot: "/plugins/acme",
-        pluginDataDir: "/data/acme",
-        knownSkills: [],
-        discovered: {
-          sourceName: "reviewer",
-          generatedName: "pi-claude-marketplace-acme-reviewer",
-          sourcePath: "/plugins/acme/agents/reviewer.md",
-          sourceHash: "discovery-hash",
-          raw: { description: "Reviews files", tools: "Skill" },
-          body: "Review files.\n",
-        },
-        sourceHash: "converted-hash",
-        options: undefined,
-      });
+  for (const tools of ["Skill", "Skill(helper)"]) {
+    test(tools + " alone grants skills and no Pi tools", () => {
+      // arrange
+      const input = mcpAgentInput({ description: "d", tools }, undefined);
 
-    // act & assert
-    assert.throws(
-      convertSkillOnlyAgent,
-      new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: Skill; disallowedTools: (none). Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list.',
-      ),
-    );
-  });
+      // act
+      const agent = convertAgent(input);
+
+      // assert
+      assert.match(agent.frontmatter, /^tools: ""$/m);
+      assert.match(agent.frontmatter, /^inheritSkills: true$/m);
+      assert.doesNotMatch(agent.frontmatter, /^unknownTools:/m);
+    });
+  }
 
   test("grants inheritSkills for a Skill entry with a pattern, as for a bare Skill", () => {
     // arrange & act
@@ -1041,79 +1019,6 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     // assert
     assert.match(agent.fileContent, /^inheritSkills: false$/m);
     assert.deepStrictEqual(agent.warnings, []);
-  });
-
-  test("rejects a source whose only tool is a Skill entry with a pattern with the inheritSkills explanation", () => {
-    // arrange
-    const convertSkillPatternOnlyAgent = () =>
-      convertAgent({
-        pluginName: "acme",
-        prefix: "acme",
-        pluginRoot: "/plugins/acme",
-        pluginDataDir: "/data/acme",
-        knownSkills: [],
-        discovered: {
-          sourceName: "reviewer",
-          generatedName: "pi-claude-marketplace-acme-reviewer",
-          sourcePath: "/plugins/acme/agents/reviewer.md",
-          sourceHash: "discovery-hash",
-          raw: { description: "Reviews files", tools: "Skill(helper)" },
-          body: "Review files.\n",
-        },
-        sourceHash: "converted-hash",
-        options: undefined,
-      });
-
-    // act & assert
-    assert.throws(
-      convertSkillPatternOnlyAgent,
-      new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: Skill(helper); disallowedTools: (none). Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list.',
-      ),
-    );
-  });
-
-  test("labels a malformed changing tools accessor as omitted when the value disappears", () => {
-    // arrange
-    let toolsReadCount = 0;
-    const raw = {
-      description: "Reviews files",
-      get tools(): string {
-        toolsReadCount += 1;
-        if (toolsReadCount === 1) {
-          return "WebFetch";
-        }
-
-        // @ts-expect-error Intentionally exercise an invalid runtime getter result.
-        return undefined;
-      },
-    };
-    const convertMalformedAgent = () =>
-      convertAgent({
-        pluginName: "acme",
-        prefix: "acme",
-        pluginRoot: "/plugins/acme",
-        pluginDataDir: "/data/acme",
-        knownSkills: [],
-        discovered: {
-          sourceName: "reviewer",
-          generatedName: "pi-claude-marketplace-acme-reviewer",
-          sourcePath: "/plugins/acme/agents/reviewer.md",
-          sourceHash: "discovery-hash",
-          raw,
-          body: "Review files.\n",
-        },
-        sourceHash: "converted-hash",
-        options: undefined,
-      });
-
-    // act & assert
-    assert.throws(
-      convertMalformedAgent,
-      new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: (omitted); disallowedTools: (none).',
-      ),
-    );
   });
 
   test("warn-drops malformed skill metadata and ignores malformed body tokens", () => {
@@ -1210,6 +1115,7 @@ skills: acme-knowledge
 skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1262,6 +1168,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read,bash
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1308,6 +1215,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1357,6 +1265,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1404,6 +1313,7 @@ excludeTools: edit
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1451,6 +1361,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1497,6 +1408,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1545,6 +1457,7 @@ excludeTools: edit,write
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1591,6 +1504,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1641,6 +1555,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read,bash
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1687,6 +1602,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1783,6 +1699,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1832,6 +1749,7 @@ aliases: pi-claude-marketplace-acme-review-security
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1881,6 +1799,7 @@ skills: acme-knowledge
 skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2188,17 +2107,15 @@ Body.\r
     assert.strictEqual(agent.fileContent, expectedFileContent);
   });
 
-  test("ANAME-02: with no tools: list a per-tool disallow becomes excludeTools and a whole-server disallow warns", () => {
+  test("ANAME-02: an agent without a tools list excludes individual tools and whole servers", () => {
     // arrange
     const expectedFileContent = expectedMcpAgentFile({
-      toolsField: "excludeTools: mcp__plugin_acme_db__a\nallowNestedSubagents: true",
+      toolsField:
+        "deniedMcpServers: plugin_acme_db_\nexcludeTools: mcp__plugin_acme_db__a,mcp__plugin_acme_db__*,mcp__plugin_acme_db_\nallowNestedSubagents: true",
       inheritSkills: true,
       async: true,
       droppedTools: [],
-      warnings: [
-        "disallowedTools entries with no Pi tool mapping (mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
-        MCP_ASYNC_WARNING_ITEM,
-      ],
+      warnings: [MCP_ASYNC_WARNING_ITEM],
     });
 
     // act
@@ -2332,6 +2249,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 async: true
 provenance:
@@ -2364,6 +2282,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2487,6 +2406,7 @@ aliases: pi-claude-marketplace-acme-bot
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2554,6 +2474,7 @@ excludeTools: bash,edit
 allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2578,18 +2499,15 @@ Body content.
     assert.strictEqual(agent.fileContent, expectedFileContent);
   });
 
-  test("an explicit space-separated list that maps to nothing still refuses the conversion", () => {
+  test("records unknown names separated by spaces for a launch refusal", () => {
+    // arrange
+    const raw = { description: "d", tools: "WebFetch NotebookEdit" };
+
     // act
-    const convert = (): ConvertedAgent =>
-      convertMcpAgent({ description: "d", tools: "WebFetch NotebookEdit" }, undefined);
+    const agent = convertMcpAgent(raw, undefined);
 
     // assert
-    assert.throws(convert, {
-      message:
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, ' +
-        "and this extension does not install an agent with no tools. " +
-        "Source tools: WebFetch NotebookEdit; disallowedTools: (none).",
-    });
+    assert.match(agent.frontmatter, /^unknownTools: WebFetch, NotebookEdit$/m);
   });
 
   test("a skills list splits on spaces into its references", () => {
@@ -2722,20 +2640,6 @@ describe("D-PG7-08 Agent and Task grants", () => {
     });
   }
 
-  test("AG-11: an Agent grant that disallowedTools Task removes refuses the conversion", () => {
-    // act
-    const convert = (): ConvertedAgent =>
-      convertMcpAgent({ description: "d", tools: "Agent", disallowedTools: "Task" }, undefined);
-
-    // assert
-    assert.throws(convert, {
-      message:
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, ' +
-        "and this extension does not install an agent with no tools. " +
-        "Source tools: Agent; disallowedTools: Task.",
-    });
-  });
-
   test("with no tools list a disallowed Agent becomes excludeTools: subagent with no unmapped warning", () => {
     // arrange
     const expectedFileContent = `---
@@ -2745,6 +2649,7 @@ aliases: pi-claude-marketplace-acme-bot
 excludeTools: subagent
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2880,7 +2785,7 @@ describe("D-PG7-13 disallowedTools without a tools list", () => {
 
     // assert
     assert.deepStrictEqual(agent.warnings, [
-      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
+      "disallowedTools entries with no Pi tool mapping (WebFetch) cannot narrow the default tool set -- ignored",
       MCP_ASYNC_WARNING,
     ]);
   });
@@ -3018,7 +2923,7 @@ describe("D-RG17-08 a deny list that holds mcp__*", () => {
   test("the names beside it that Pi cannot exclude still warn", () => {
     // arrange
     const unmappedWarning =
-      "disallowedTools entries with no Pi tool mapping (WebFetch, mcp__plugin_acme_db) cannot narrow the default tool set -- ignored";
+      "disallowedTools entries with no Pi tool mapping (WebFetch) cannot narrow the default tool set -- ignored";
     const expectedFileContent = expectedMcpAgentFile({
       toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
       inheritSkills: true,
@@ -3075,23 +2980,6 @@ describe("D-RG17-08 a deny list that holds mcp__*", () => {
     // assert
     assert.strictEqual(agent.fileContent, expectedFileContent);
   });
-
-  test("a tools list that it leaves empty refuses the conversion", () => {
-    // act
-    const convert = (): ConvertedAgent =>
-      convertMcpAgent(
-        { description: "d", tools: "mcp__plugin_acme_db", disallowedTools: "mcp__*" },
-        ["db"],
-      );
-
-    // assert
-    assert.throws(convert, {
-      message:
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, ' +
-        "and this extension does not install an agent with no tools. " +
-        "Source tools: mcp__plugin_acme_db; disallowedTools: mcp__*.",
-    });
-  });
 });
 
 describe("listedToolNames", () => {
@@ -3125,6 +3013,22 @@ describe("listedToolNames", () => {
 });
 
 describe("preloadedSkillNames", () => {
+  test("counts repeated references toward the first 32 before it reads any files", () => {
+    // arrange
+    const skills = [...Array<string>(31).fill("book:first"), "last", "extra"];
+
+    // act
+    const names = preloadedSkillNames(
+      skills.join(","),
+      "acme",
+      ["acme-last", "acme-extra"],
+      new Map(),
+    );
+
+    // assert
+    assert.deepStrictEqual(names, ["acme-last"]);
+  });
+
   test("lists the known references of the plugin once each in skills order", () => {
     // act
     const names = preloadedSkillNames(
@@ -3172,6 +3076,7 @@ skills: acme-baz
 skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -3257,6 +3162,7 @@ skills: acme-three
 skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -3285,6 +3191,27 @@ One.
     // assert
     assert.strictEqual(agent.fileContent, expectedFileContent);
     assert.deepStrictEqual(agent.warnings, []);
+  });
+
+  test("records where each group of other plugins' skills precedes a staged skill", () => {
+    // arrange
+    const preloads = new Map<string, SkillPreload>([
+      ["acme-one", { kind: "inline", text: "Base directory for this skill: /s/acme-one\n\nOne." }],
+      ["acme-two", { kind: "inline", text: "Base directory for this skill: /s/acme-two\n\nTwo." }],
+      ["acme-three", { kind: "skip", reason: "no-description" }],
+    ]);
+
+    // act
+    const agent = convertPreloadingAgent("book:a three one book:b acme:one two book:c", preloads);
+
+    // assert
+    assert.deepStrictEqual(parseFrontmatter(agent.frontmatter).frontmatter.qualifiedSkills, [
+      "book:a",
+      { before: "Base directory for this skill: /s/acme-one" },
+      "book:b",
+      { before: "Base directory for this skill: /s/acme-two" },
+      "book:c",
+    ]);
   });
 
   for (const { reason, expectedWarning } of [
@@ -3507,24 +3434,6 @@ describe("D-RG15-01 agent memory", () => {
     });
   }
 
-  test("AG-11: refuses an agent with memory whose disallowedTools leave it no tool", () => {
-    // arrange
-    const raw = {
-      description: "d",
-      tools: "WebFetch",
-      disallowedTools: "Write, Edit, Read",
-      memory: "project",
-    };
-
-    // act & assert
-    assert.throws(
-      () => convertMcpAgent(raw, undefined),
-      new Error(
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: WebFetch; disallowedTools: Write, Edit, Read.',
-      ),
-    );
-  });
-
   for (const memory of [
     "local",
     "true",
@@ -3636,15 +3545,15 @@ describe("convertAgent tool token edge cases", () => {
     });
   }
 
-  test("rejects an agent whose only tool is a parenthesized name", () => {
+  test("records a parenthesized name as unknown", () => {
     // arrange
     const raw = { description: "d", tools: "(Bash)" } satisfies RawAgentFrontmatter;
 
-    // act & assert
-    assert.throws(
-      () => convertMcpAgent(raw, undefined),
-      /the mapped tool list is empty.*Source tools: \(Bash\)/,
-    );
+    // act
+    const agent = convertMcpAgent(raw, undefined);
+
+    // assert
+    assert.match(agent.frontmatter, /^unknownTools: \(Bash\)$/m);
   });
 });
 
@@ -3995,6 +3904,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -4113,17 +4023,115 @@ describe("D-PG10-13 plugin options in the body", () => {
   });
 });
 
-describe("convertAgentForm", () => {
-  test("AG-11: returns nothing for an explicit tools list that maps to nothing", () => {
+describe("convertAgent MCP grants", () => {
+  for (const implementation of ["adapter", "builtin"] as const) {
+    test("denies the user's own server under " + implementation, () => {
+      // arrange
+      const raw = { description: "d", disallowedTools: "mcp__srv, mcp__srv__*" };
+
+      // act
+      const agent = convertMcpAgent(raw, [], implementation);
+
+      // assert
+      const lines = agent.frontmatter
+        .split("\n")
+        .filter((line) => /^(deniedMcpServers|excludeTools):/u.test(line));
+      assert.deepStrictEqual(
+        lines,
+        implementation === "adapter"
+          ? ["deniedMcpServers: srv", "excludeTools: mcp__srv_*,mcp__srv,srv_*"]
+          : ["excludeTools: mcp__srv__*"],
+      );
+      assert.deepStrictEqual(agent.warnings, []);
+    });
+  }
+
+  test("denies the gateway and proxies of another plugin and a matching user server", () => {
     // arrange
-    const raw = { description: "d", tools: "mcp__plugin_acme_web__get, WebFetch" };
+    const raw = { description: "d", disallowedTools: "mcp__plugin_other_srv" };
 
     // act
-    const agent = convertAgentForm(mcpAgentInput(raw, [], "builtin"));
+    const agent = convertMcpAgent(raw, [], "adapter");
 
     // assert
-    assert.strictEqual(agent, undefined);
+    const { frontmatter } = parseFrontmatter(agent.frontmatter);
+    assert.strictEqual(frontmatter.deniedMcpServers, "plugin_other_srv,plugin_other_srv_");
+    assert.strictEqual(
+      frontmatter.excludeTools,
+      "mcp__plugin_other_srv_*,mcp__plugin_other_srv,mcp__plugin_other_srv__*,mcp__plugin_other_srv_,plugin_other_srv_*",
+    );
   });
+
+  for (const disallowedTools of ["mcp__srv, mcp__*", "mcp__*, mcp__srv"]) {
+    test(`keeps the direct server exclusion for ${disallowedTools}`, () => {
+      // arrange
+      const raw = { description: "d", disallowedTools };
+
+      // act
+      const agent = convertMcpAgent(raw, [], "adapter");
+
+      // assert
+      const { frontmatter } = parseFrontmatter<{ excludeTools: string }>(agent.frontmatter);
+      assert.deepStrictEqual(frontmatter.excludeTools.split(",").sort(), [
+        "mcp",
+        "mcp__*",
+        "srv_*",
+      ]);
+    });
+  }
+
+  test("the built-in wildcard covers every name of an external server", () => {
+    // arrange
+    const raw = { description: "d", disallowedTools: "mcp__*, mcp__srv" };
+
+    // act
+    const agent = convertMcpAgent(raw, [], "builtin");
+
+    // assert
+    const { frontmatter } = parseFrontmatter(agent.frontmatter);
+    assert.strictEqual(frontmatter.excludeTools, "mcp,mcp__*");
+    assert.strictEqual(frontmatter.deniedMcpServers, undefined);
+  });
+
+  test("keeps a denied gateway server name as text when YAML reads it as a number", () => {
+    // arrange
+    const raw = { description: "d", disallowedTools: "mcp__42" };
+
+    // act
+    const agent = convertMcpAgent(raw, [], "adapter");
+
+    // assert
+    assert.strictEqual(parseFrontmatter(agent.frontmatter).frontmatter.deniedMcpServers, "42");
+  });
+
+  test("does not broaden a single unknown tool denial to an entire server", () => {
+    // arrange
+    const raw = { description: "d", disallowedTools: "mcp__srv__echo" };
+
+    // act
+    const agent = convertMcpAgent(raw, [], "adapter");
+
+    // assert
+    assert.doesNotMatch(agent.frontmatter, /^(deniedMcpServers|excludeTools):/m);
+    assert.deepStrictEqual(agent.warnings, [
+      "disallowedTools entries with no Pi tool mapping (mcp__srv__echo) cannot narrow the default tool set -- ignored",
+    ]);
+  });
+
+  for (const implementation of ["adapter", "builtin"] as const) {
+    test("excludes even shortened names under " + implementation, () => {
+      // arrange
+      const server = "x".repeat(68);
+      const raw = { description: "d", disallowedTools: "mcp__plugin_acme_" + server };
+
+      // act
+      const agent = convertMcpAgent(raw, [server], implementation);
+
+      // assert
+      assert.match(agent.frontmatter, /^excludeTools: mcp__plugin_acme_x{38}\*/m);
+      assert.doesNotMatch(agent.frontmatter, /cannot narrow/);
+    });
+  }
 
   test("MGRT-01: returns the converted agent of a form whose tools list maps", () => {
     // arrange
@@ -4137,7 +4145,7 @@ describe("convertAgentForm", () => {
     const body = "\nBody content.\n";
 
     // act
-    const agent = convertAgentForm(
+    const agent = convertAgent(
       mcpAgentInput(
         { description: "d", tools: "Read, WebFetch, mcp__plugin_acme_db__query" },
         ["db"],
@@ -4243,14 +4251,12 @@ describe("denied tools of a server whose text names an option (D-PO5-04)", () =>
       warnings: [],
     },
     {
-      title: "a deny of the whole server warns and excludes nothing",
+      title: "a deny of the whole server excludes the direct and proxy names",
       raw: { disallowedTools: "mcp__plugin_acme_db" },
-      toolsField: "allowNestedSubagents: true",
+      toolsField:
+        "deniedMcpServers: plugin_acme_db_\nexcludeTools: mcp__plugin_acme_db__*,mcp__plugin_acme_db_\nallowNestedSubagents: true",
       inheritSkills: true,
-      warnings: [
-        "disallowedTools entries with no Pi tool mapping (mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
-        MCP_ASYNC_WARNING_ITEM,
-      ],
+      warnings: [MCP_ASYNC_WARNING_ITEM],
     },
     {
       title: "a denied tool of another server keeps its one name",
@@ -4305,4 +4311,31 @@ describe("denied tools of a server whose text names an option (D-PO5-04)", () =>
       }),
     );
   });
+});
+
+test("An agent with omitClaudeMd set to true inherits neither instruction file", () => {
+  // arrange
+  const input = mcpAgentInput({ description: "Reviews files.", omitClaudeMd: "true" }, undefined);
+
+  // act
+  const agent = convertAgent(input);
+
+  // assert
+  assert.deepStrictEqual(agent.droppedFields, []);
+  assert.match(agent.frontmatter, /^inheritProjectContext: false\ninheritGlobalContext: false$/mu);
+});
+
+test("keeps only positive turns, supported windows and cache durations", () => {
+  for (const [maxTurns, autoCompactWindow, experimental, expected] of [
+    ["2", "100000", "5m", [2, 100000, "5m"]],
+    ["0", "99999", "1h", [undefined, undefined, "1h"]],
+    ["1.5", "invalid", "2m", [undefined, undefined, undefined]],
+  ] as const) {
+    const agent = convertMcpAgent({ maxTurns, autoCompactWindow, experimental }, []);
+    const { frontmatter } = parseFrontmatter(agent.frontmatter);
+    assert.deepStrictEqual(
+      [frontmatter.maxTurns, frontmatter.autoCompactWindow, frontmatter.cacheTtl],
+      expected,
+    );
+  }
 });

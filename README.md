@@ -343,25 +343,27 @@ For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options
 
-A plugin can declare options such as a server address or an API token. After you install the plugin, run `configure` with its name and marketplace to see which options are set.
+A plugin can declare options such as a server address or an API token. In the terminal, run `configure` with the plugin name and marketplace or choose **Configure options** in the plugin browser.
 
 ```text
 /claude:plugin install grafana-mcp@claude-plugins-official
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
+The form also opens after installation if a required option has no value or default. When you enable a plugin, the form asks for any options you have yet to set. Check that a token field says `sensitive` before you type. The form masks your input and hides saved secrets. Choose **Save** to keep your changes or press Escape to discard them. The plugin stays installed or enabled.
+
 Run `/claude:plugin configure` without arguments to list options for all installed plugins, grouped by marketplace. The list marks secrets as `sensitive`. If a saved value fails validation, the list shows `{invalid}` and explains why. It never displays the values.
 
 To set or change options, pass `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
 You can also set options when you install the plugin. Use `--config` once per option.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
 In either case, run `/reload` for the changes to take effect.
@@ -542,7 +544,7 @@ Install a plugin with the `<plugin>@<marketplace>` format.
 Install a plugin and set its [options](#plugin-options). Use `--config` once per option.
 
 ```text
-/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com --config grafana_service_account_token=<token>
+/claude:plugin install grafana-mcp@claude-plugins-official --config grafana_url=https://grafana.example.com
 ```
 
 Install in the project scope instead of the user scope.
@@ -555,7 +557,7 @@ A plugin can declare other plugins it needs. The install adds them too, into the
 
 #### plugin configure
 
-List options for all installed plugins or just one.
+Use `configure` or its alias `config` to list options for all installed plugins. Add a plugin reference to edit its options in the terminal or list them in other modes.
 
 ```text
 /claude:plugin configure
@@ -565,7 +567,7 @@ List options for all installed plugins or just one.
 Set or change options by passing `<key>=<value>` pairs to `configure`. Options you omit keep their saved values or their defaults.
 
 ```text
-/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
+/claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
 #### plugin update

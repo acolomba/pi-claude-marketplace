@@ -140,8 +140,8 @@ Feature: Hook MCP tool hooks
       | 3    | tool result | bash returned: two\n                  |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                            |
-      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook of the "demo" plugin gave no usable answer, so it didn't check this action. |
-      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.                                                                                     |
+      | error    | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook of the "demo" plugin gave no usable answer, so it didn't check this action. |
+      | error    | PreToolUse:Bash hook error: The MCP tool returned an error.                                                                                     |
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments           |
       | echo | {"text":"echo one"} |
@@ -187,7 +187,7 @@ Feature: Hook MCP tool hooks
       | 2    | tool result | bash returned: done\n                  |
     Then the hooks show the user these messages:
       | severity | text                                                             |
-      | info     | PostToolUse:Bash hook error: MCP server '<server>' not connected |
+      | error    | PostToolUse:Bash hook error: MCP server '<server>' not connected |
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
 
     Examples:
@@ -239,7 +239,7 @@ Feature: Hook MCP tool hooks
     When the user prompts "hello"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                           |
-      | info     | UserPromptSubmit operation blocked by hook:\nBlocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
+      | warning  | UserPromptSubmit operation blocked by hook:\nBlocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
     Then the prompt the hook blocked reaches the model in no call
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
 
@@ -299,7 +299,9 @@ Feature: Hook MCP tool hooks
       | 2    | user      | finish up                       |
       | 2    | assistant | Done.                           |
       | 2    | user      | Stop hook feedback:\nkeep going |
-    Then the hooks show the user no messages
+    Then the hooks show the user these messages:
+      | severity | text                                     |
+      | warning  | Stop hook reported a problem\nkeep going |
     Then the stop sequence has these counts:
       | run starts | model calls |
       | 1          | 2           |
@@ -394,7 +396,7 @@ Feature: Hook MCP tool hooks
     When the user prompts "/skill:demo-guard"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                       |
-      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook gave no usable answer, so it didn't check this action. |
+      | error    | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook gave no usable answer, so it didn't check this action. |
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments           |
       | echo | {"text":"echo one"} |

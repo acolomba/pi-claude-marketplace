@@ -71,23 +71,23 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
 - [ ] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
 - [ ] **PHIO-10**: The text that a `PreCompact` hook prints becomes instructions of that compaction. **[trial]** Row of STACK.md: F-14. Rows: OH-49.
-- [ ] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
+- [x] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
 - [ ] **PHIO-08**: A `PreToolUse` hook that allows an MCP call skips the approval dialog of pi-mcp-adapter. Rows: OH-13.
-- [ ] **PHIO-09**: The user sees the hook notices that Claude Code shows, each with its severity. Rows: EX-41, EX-48, EX-49, EX-50.
+- [x] **PHIO-09**: The user sees the hook notices that Claude Code shows, each with its severity. Rows: EX-41, EX-48, EX-49, EX-50.
 - [ ] **PHIO-11**: A hook gets a transcript file in the form of Claude Code, the effort level at which the model runs, and an `async` hook gives its answer to the model inside a longer run. Rows: CI-02, CI-08, HF-18.
 
 ### Hook matching and running (PHRN)
 
-- [ ] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes, and a hook with a rule that Claude Code never runs is held back. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
-- [ ] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Rows: TN-12 to TN-16, TN-18 to TN-24.
-- [ ] **PHRN-03**: A hook on a tool that Pi does not have does not make the plugin partial, as in Claude Code (amends D-CF5-19). Rows: MA-30.
-- [ ] **PHRN-04**: One malformed hook source or entry leaves the others working, with the exceptions that Claude Code makes. A hooks file with no `hooks` key is refused as Claude Code refuses it. Rows: SRC-11, SRC-12, SRC-13.
+- [x] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes, and a hook with a rule that Claude Code never runs is held back. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
+- [x] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Defer the three Cron selectors until a session prompt scheduler exists (D-CPL6-04). Match installed skill reads only as Skill (D-CPL6-05) and translate equivalent inputs and rewrites (D-CPL6-06). Rows: TN-12 to TN-16, TN-18 to TN-24.
+- [x] **PHRN-03**: Keep `--partial` when a hook matcher selects only tools Pi lacks. Verify the existing behavior and record the exception to parity (D-CPL6-01). Row MA-30.
+- [x] **PHRN-04**: Preserve the existing refusal of malformed hook sources and entries. Keep bare event maps valid in the default `hooks/hooks.json` and require the wrapper for a named event file. Verify and document these exceptions (D-CPL6-02). Rows SRC-11, SRC-12, SRC-13.
 - [x] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.
 - [x] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run. Startup warns once when a conflict appears or changes (D-CPL5-04). Rows: SRC-16.
-- [ ] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.
-- [ ] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. On each system, `bash` and `powershell` start the shell that Claude Code starts. Rows: HF-12 to HF-15.
+- [x] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.
+- [x] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. On each system, `bash` and `powershell` start the shell that Claude Code starts. Rows: HF-12 to HF-15.
 - [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13, FM-02.
-- [ ] **PHRN-10**: A user can turn off all plugin hooks with one setting. Rows: SRC-17, G-21.
+- [x] **PHRN-10**: A user can turn off all plugin hooks with one setting. Rows: SRC-17, G-21.
 - [ ] **PHRN-11**: A tool call that a `PreToolUse` hook answers with `defer` does not run. In a run without a user, the run stops at the call, and a resumed session asks the hook again. Rows: OH-16.
 - [ ] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
 - [ ] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
@@ -98,15 +98,15 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - [ ] **PENF-01**: The variables that a hook writes to `CLAUDE_ENV_FILE` reach the later bash and PowerShell calls of the session. **[trial]** Rows: EN-15, EN-16, EN-17, EN-19.
 - [ ] **PENF-02**: A bash call gets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION`. Rows: EN-20.
-- [ ] **PENF-03**: A hook process does not get the variables that Claude Code removes, and the shell prefix variable wraps hook commands. Rows: EN-21, EN-22, EN-23.
+- [x] **PENF-03**: A hook process does not get the variables that Claude Code removes, and the shell prefix variable wraps hook commands. Rows: EN-21, EN-22, EN-23.
 
 ### Agents (PAGT)
 
-- [ ] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
-- [ ] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status, and none of it for `omitClaudeMd`, `Explore`, and `Plan`. Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
-- [ ] **PAGT-03**: An agent with `memory: local` keeps its memory, and a fork to a plugin agent gives the agent its memory. **[trial]** Rows: AF-21, FK-11.
-- [ ] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
-- [ ] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
+- [x] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
+- [x] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status with the project instructions. `omitClaudeMd` skips both files but keeps git status. Explore and Plan skip all three (D-CPL14-02). Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
+- [x] **PAGT-03**: An agent with `memory: local` keeps its warning pending pi-subagents support (D-CPL14-01). A fork sees its plugin agent’s user or project memory. **[trial]** Rows: AF-21, FK-11.
+- [x] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
+- [x] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
 - [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19, AR-12.
 - [ ] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
 - [ ] **PAGT-08**: An agent with `isolation: worktree`, in its file or in the call that starts it, works in a worktree of its own by Claude Code's rules (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
@@ -144,8 +144,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Plugin options (POPT)
 
-- [ ] **POPT-01**: A user sets a plugin's options in a dialog, at install, at enable, or with `configure`, and the values are kept. Rows: U-12, U-13, X-04, X-23, X-24, G-04.
-- [ ] **POPT-02**: A sensitive option is masked, never shown, and kept outside the shared config file. **[decision]** Rows: U-11.
+- [x] **POPT-01**: A user sets a plugin's options in a dialog, at install, at enable, or with `configure`, and the values are kept. Rows: U-12, U-13, X-04, X-23, X-24, G-04.
+- [x] **POPT-02**: A sensitive option is masked, never shown, and kept outside the shared config file. **[decision]** Rows: U-11.
 
 ### Commands and settings (PCMD)
 
@@ -247,20 +247,20 @@ The roadmap fills this table.
 | PHIO-05 | Phase 9 | Pending |
 | PHIO-06 | Phase 8 | Pending |
 | PHIO-10 | Phase 8 | Pending |
-| PHIO-07 | Phase 7 | Pending |
+| PHIO-07 | Phase 7 | Complete |
 | PHIO-08 | Phase 9 | Pending |
-| PHIO-09 | Phase 7 | Pending |
+| PHIO-09 | Phase 7 | Complete |
 | PHIO-11 | Phase 8 | Pending |
-| PHRN-01 | Phase 6 | Pending |
-| PHRN-02 | Phase 6 | Pending |
-| PHRN-03 | Phase 6 | Pending |
-| PHRN-04 | Phase 6 | Pending |
+| PHRN-01 | Phase 6 | Complete |
+| PHRN-02 | Phase 6 | Complete |
+| PHRN-03 | Phase 6 | Complete |
+| PHRN-04 | Phase 6 | Complete |
 | PHRN-05 | Phase 11 | Complete |
 | PHRN-06 | Phase 5 | Complete |
-| PHRN-07 | Phase 7 | Pending |
-| PHRN-08 | Phase 7 | Pending |
+| PHRN-07 | Phase 7 | Complete |
+| PHRN-08 | Phase 7 | Complete |
 | PHRN-09 | Phase 15 | Pending |
-| PHRN-10 | Phase 6 | Pending |
+| PHRN-10 | Phase 6 | Complete |
 | PHRN-11 | Phase 9 | Pending |
 | PHRN-12 | Phase 9 | Pending |
 | PHRN-13 | Phase 9 | Pending |
@@ -268,12 +268,12 @@ The roadmap fills this table.
 | PHRN-15 | Phase 9 | Pending |
 | PENF-01 | Phase 10 | Pending |
 | PENF-02 | Phase 10 | Pending |
-| PENF-03 | Phase 7 | Pending |
-| PAGT-01 | Phase 14 | Pending |
-| PAGT-02 | Phase 14 | Pending |
-| PAGT-03 | Phase 14 | Pending |
-| PAGT-04 | Phase 14 | Pending |
-| PAGT-05 | Phase 14 | Pending |
+| PENF-03 | Phase 7 | Complete |
+| PAGT-01 | Phase 14 | Complete |
+| PAGT-02 | Phase 14 | Complete |
+| PAGT-03 | Phase 14 | Complete |
+| PAGT-04 | Phase 14 | Complete |
+| PAGT-05 | Phase 14 | Complete |
 | PAGT-06 | Phase 15 | Pending |
 | PAGT-07 | Phase 16 | Pending |
 | PAGT-08 | Phase 15 | Pending |
@@ -299,8 +299,8 @@ The roadmap fills this table.
 | PSRK-03 | Phase 17 | Complete |
 | PSRK-04 | Phase 18 | Pending |
 | PSRK-05 | Phase 18 | Pending |
-| POPT-01 | Phase 19 | Pending |
-| POPT-02 | Phase 19 | Pending |
+| POPT-01 | Phase 19 | Complete |
+| POPT-02 | Phase 19 | Complete |
 | PCMD-01 | Phase 20 | Pending |
 | PCMD-02 | Phase 20 | Pending |
 | PCMD-03 | Phase 20 | Pending |

@@ -670,7 +670,11 @@ export function agentMemoryPath(
   source: string,
   namespace: readonly string[] = [],
 ): string {
-  const joined = [plugin, ...namespace, source].join("-");
+  return agentMemoryFolder([plugin, ...namespace, source].join("-"));
+}
+
+/** Names the notes folder from the generated file name without its Pi prefix. */
+export function agentMemoryFolder(joined: string): string {
   const safe = joined.replaceAll(/[^A-Za-z0-9_-]/gu, "-");
   if (safe === joined && !/-[0-9a-f]{8}$/i.test(joined)) {
     return safe;

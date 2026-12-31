@@ -94,7 +94,7 @@ import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { when } from "strong-mock";
+import { It, mock, verify, when } from "strong-mock";
 
 import {
   createHooksRouting,
@@ -116,6 +116,7 @@ import {
 import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
 import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
+import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /**
@@ -1010,6 +1011,45 @@ for (const mode of ["json", "rpc"] as const) {
     });
   }
 }
+
+test("a repeated install asks again for the required value that the user skipped", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "repeated-install");
+  await seedBothScopes(workspace);
+  await seedPlugin(path.join(workspace.cwd, "mp-src-user"), "alpha", {
+    name: "alpha",
+    version: "2.0.0",
+    userConfig: { url: { type: "string", title: "URL", description: "The URL.", required: true } },
+  });
+  const handler = makeInstallHandler();
+  function attempt() {
+    const boundary = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 }, 2);
+    const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "form" });
+    when(() => boundary.ctx.ui).thenReturn(ui);
+    const form = It.willCapture<Parameters<typeof ui.custom>[0]>();
+    when(() =>
+      ui.custom(form, {
+        overlay: true,
+        overlayOptions: { width: "100%", anchor: "bottom-center" },
+      }),
+    ).thenResolve(undefined);
+    return { ...boundary, ui };
+  }
+
+  const first = attempt();
+  const repeat = attempt();
+  await handler("alpha@mp", first.ctx, runWithNothingLoaded());
+
+  // act
+  await handler("alpha@mp", repeat.ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual((await readFootprint(workspace)).user.records, [ALPHA_USER_RECORD]);
+  first.verifyBoundary();
+  repeat.verifyBoundary();
+  verify(first.ui);
+  verify(repeat.ui);
+});
 
 test("offers a source prompt for the selected plugin and scope", async (t) => {
   // arrange

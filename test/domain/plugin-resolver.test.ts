@@ -3563,7 +3563,7 @@ describe("resolveStrict", () => {
     }
   });
 
-  // A non-regex `cond`: an unmapped Claude tool (`MultiEdit`) has no Pi TOOL-01
+  // A non-regex `cond`: an unmapped Claude tool (`ListAgents`) has no Pi TOOL-01
   // reverse-map entry, so its matcher group drops with `cond:"unmapped-tool"`.
   test("PHOOK-01: an unmapped-tool matcher drops the group with cond unmapped-tool -> unsupported", async () => {
     // arrange
@@ -3573,7 +3573,7 @@ describe("resolveStrict", () => {
       [path.join(localRoot, "skills")]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
         contents: JSON.stringify({
-          PreToolUse: [{ matcher: "MultiEdit", hooks: [{ type: "command", command: "echo x" }] }],
+          PreToolUse: [{ matcher: "ListAgents", hooks: [{ type: "command", command: "echo x" }] }],
         }),
       },
     });
@@ -3589,7 +3589,7 @@ describe("resolveStrict", () => {
     );
     if (resolvedPlugin.state === "partially-available") {
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "group", event: "PreToolUse", matcher: "MultiEdit", cond: "unmapped-tool" },
+        { kind: "group", event: "PreToolUse", matcher: "ListAgents", cond: "unmapped-tool" },
       ]);
     }
   });

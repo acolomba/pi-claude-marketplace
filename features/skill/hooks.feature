@@ -246,7 +246,7 @@ Feature: Skill hooks
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | observer  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                         |
-      | info     | PreToolUse:Bash hook error: Failed to run: Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only). |
+      | error    | PreToolUse:Bash hook error: Failed to run: Hook command references ${CLAUDE_PLUGIN_DATA} but only ${CLAUDE_PLUGIN_ROOT} is available for skill hooks (${CLAUDE_PLUGIN_DATA} is plugin-only). |
 
   Scenario: A command that the plugin's hooks and the skill both declare runs once, as the skill's hook
     Given pi runs with the scripted model

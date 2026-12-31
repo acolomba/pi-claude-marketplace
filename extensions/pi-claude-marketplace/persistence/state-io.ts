@@ -136,6 +136,8 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // Absent when none forks. A record written before it has none and shows no
   // fork marker until a reinstall or an update writes it.
   forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
+  // Disable removes the staged copy. The options picker still needs the handler type.
+  commandHook: Type.Optional(Type.Boolean()),
   // The hooks and skills bridges can commit independently. Each records
   // whether its staged files contain a runnable agent hook. The skill flag also
   // records a skill hook whose tool matcher names only `Agent` or `Task`, because

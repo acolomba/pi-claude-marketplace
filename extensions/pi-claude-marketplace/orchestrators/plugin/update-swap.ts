@@ -93,7 +93,7 @@ import {
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
   type ActiveMcpImplementation,
@@ -931,6 +931,11 @@ function replaceHookFacts(
   if (bridge === "hooks") {
     delete record.agentHook;
     delete record.mcpToolHook;
+    if (installable.hooksValue === undefined) {
+      delete record.commandHook;
+    } else {
+      record.commandHook = hasCommandHook(installable.hooksValue);
+    }
   } else {
     delete record.skillAgentHook;
     delete record.skillMcpToolHook;

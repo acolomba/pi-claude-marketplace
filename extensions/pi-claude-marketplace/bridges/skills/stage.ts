@@ -404,6 +404,10 @@ async function stageSkill(
     names,
     pluginRoot: context.pluginRoot,
     pluginData: context.pluginDataDir,
+    ...(parsed !== undefined &&
+      ![parsed.frontmatter.description, parsed.frontmatter.when_to_use].some(
+        (field) => typeof field === "string" && field.trim() !== "",
+      ) && { preload: false }),
     ...rawHooks,
   });
   // Look up the staged name on disk so even a case variant on a

@@ -244,7 +244,7 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                                                          |
-      | info     | PreToolUse:Bash hook error: HTTP <status> from http://{http hook host}/canary |
+      | error    | PreToolUse:Bash hook error: HTTP <status> from http://{http hook host}/canary |
     Then the http hook server has received these requests:
       | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                            |
       | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
@@ -277,7 +277,7 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                                                         |
-      | info     | PreToolUse:Bash hook error: HTTP <status> from http://{http hook host}/guard |
+      | error    | PreToolUse:Bash hook error: HTTP <status> from http://{http hook host}/guard |
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
@@ -312,7 +312,7 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                                   |
-      | info     | PreToolUse:Bash hook error: Invalid HTTP hook response |
+      | error    | PreToolUse:Bash hook error: Invalid HTTP hook response |
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
@@ -361,6 +361,7 @@ Feature: Hook HTTP answers
       | 200    | null                                                   | Invalid HTTP hook response                  |
       | 200    | {"broken"                                              | Invalid HTTP hook response                  |
       | 200    | {"continue":"yes"}                                     | Invalid HTTP hook response                  |
+      | 200    | {"hookSpecificOutput":{"hookEventName":"Stop"}}        | Invalid HTTP hook response                  |
 
   Scenario: An unanswered HTTP hook times out
     Given the http hook server keeps the request open
@@ -384,7 +385,7 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                       |
-      | info     | PreToolUse:Bash hook error: Hook cancelled |
+      | error    | PreToolUse:Bash hook error: Hook cancelled |
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
@@ -444,8 +445,8 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\nagain\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                                                     |
-      | info     | PreToolUse:Bash hook error: HTTP 500 from http://{http hook host}/canary |
-      | info     | PreToolUse:Bash hook error: HTTP 500 from http://{http hook host}/canary |
+      | error    | PreToolUse:Bash hook error: HTTP 500 from http://{http hook host}/canary |
+      | error    | PreToolUse:Bash hook error: HTTP 500 from http://{http hook host}/canary |
     Then the http hook server has received these requests:
       | method | path and query      | headers                                                                                                                                                                                                          | body                                                                                                                                                                                                                |
       | POST   | /canary?token=dummy | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"authorization":["Basic a2V5OnBAc3M="],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"}     |
@@ -473,7 +474,7 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                       |
-      | info     | PreToolUse:Bash hook error: socket hang up |
+      | error    | PreToolUse:Bash hook error: socket hang up |
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                                                            |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ran > marker && echo ok"},"tool_use_id":"{tool use 1}"} |
@@ -525,7 +526,7 @@ Feature: Hook HTTP answers
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the hooks show the user these messages:
       | severity | text                                                                |
-      | info     | PreToolUse:Bash hook error: HTTP hook request failed (ECONNREFUSED) |
+      | error    | PreToolUse:Bash hook error: HTTP hook request failed (ECONNREFUSED) |
     Then the http hook server has received no requests
 
   Scenario: A refused connection blocks a guarded call
@@ -627,7 +628,7 @@ Feature: Hook HTTP answers
     Then the prompt the hook blocked reaches the model in no call
     Then the hooks show the user these messages:
       | severity | text                                                                                  |
-      | info     | UserPromptSubmit operation blocked by hook:\nprompt refused\n\nOriginal prompt: hello |
+      | warning  | UserPromptSubmit operation blocked by hook:\nprompt refused\n\nOriginal prompt: hello |
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                           |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptSubmit","prompt":"hello"} |
@@ -644,7 +645,7 @@ Feature: Hook HTTP answers
     Then the prompt the hook blocked reaches the model in no call
     Then the hooks show the user these messages:
       | severity | text                                                        |
-      | info     | UserPromptSubmit operation blocked by hook:\nprompt refused |
+      | warning  | UserPromptSubmit operation blocked by hook:\nprompt refused |
     Then the http hook server has received these requests:
       | method | path and query | headers                                                                                                                                                                   | body                                                                                                                           |
       | POST   | /guard         | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"UserPromptSubmit","prompt":"hello"} |
@@ -714,7 +715,9 @@ Feature: Hook HTTP answers
       | 2    | user      | finish up                       |
       | 2    | assistant | Done.                           |
       | 2    | user      | Stop hook feedback:\nkeep going |
-    Then the hooks show the user no messages
+    Then the hooks show the user these messages:
+      | severity | text                                     |
+      | warning  | Stop hook reported a problem\nkeep going |
     Then the stop sequence has these counts:
       | run starts | model calls |
       | 1          | 2           |
@@ -740,7 +743,7 @@ Feature: Hook HTTP answers
       | 1    | user | finish up |
     Then the hooks show the user these messages:
       | severity | text                                                         |
-      | info     | Stop hook error: HTTP 500 from http://{http hook host}/guard |
+      | error    | Stop hook error: HTTP 500 from http://{http hook host}/guard |
     Then the stop sequence has these counts:
       | run starts | model calls |
       | 1          | 1           |

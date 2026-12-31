@@ -157,7 +157,7 @@ async function collectAgentFile(
   const fileName = file.name;
   const stem = fileName.endsWith(".md") ? fileName.slice(0, -3) : fileName;
   const declaredName = raw.name?.trim() ?? "";
-  const sourceName = declaredName === "" ? stem : declaredName;
+  const sourceName = declaredName === "" || declaredName.length > 256 ? stem : declaredName;
   assertSafeName(sourceName, `agent name in ${sourcePath}`);
 
   const generatedName = generatedAgentName(pluginName, sourceName, file.namespace);
@@ -189,9 +189,9 @@ async function collectAgentFile(
  *   the other paths still contribute.
  * - Walks each folder recursively in `localeCompare` order; skips files whose name does not end in `.md` in any case (T-03-27).
  * - sourceHash over raw bytes for BOM/line-ending tolerance.
- * - D-PG7-05: sourceName = the frontmatter `name:` value, trimmed; when it is
- *   absent or empty, the file name without a lower-case `.md`. The folders
- *   become `namespace`.
+ * - D-PG7-05: `sourceName` takes the trimmed `name` field. If it is missing,
+ *   blank or longer than 256 characters, the file name without a lower-case
+ *   `.md` supplies the name. The folders become `namespace`.
  * - AG-12: first-discovered generated names win within and across paths;
  *   later duplicates warn with both full paths. Discovery owns this policy.
  * - D-PG7-04: an agent whose frontmatter cannot be parsed, even after the

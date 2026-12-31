@@ -94,7 +94,30 @@ Feature: Plugin command completion
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
 
-  Scenario: Enter after the plugin of configure lists its options (D-PO3-07)
+  Scenario: Tab keeps the config alias when it completes a plugin and an option key
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "Access token.", "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin config" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin config demo@fixtures" typed and no menu
+    When the user types "to" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin config demo@fixtures token=" typed and no menu
+
+  Scenario: Enter after the plugin of configure opens its options (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -112,15 +135,17 @@ Feature: Plugin command completion
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
-    Then pi's terminal shows this result of the command:
+    Then the plugin options form shows:
       """
-      ● fixtures [project]
-        ● demo
-          ● mode (optional, not set)
-            Mode
-
-      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      Configure demo
+      Plugin options
+      ❯ Mode
+      Save
+      The mode.
+      ↑/↓ to move · enter to continue · esc to cancel
       """
+    When the user types "" in pi's terminal and presses "Escape"
+    Then the plugin options form closes
     When the user types "/claude:plugin configure demo@fixtures mode=slow" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
