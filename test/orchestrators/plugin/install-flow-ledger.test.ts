@@ -12046,7 +12046,7 @@ test("CFG-03: an invalid base layer aborts an install with --local and changes n
 // UAT-05: merged-view membership gate for the adopted-marketplace declaration
 // ──────────────────────────────────────────────────────────────────────────
 
-test("LAYER-06: an install with --local under a marketplace only the base layer declares also declares it in the local layer; the base autoupdate survives the merge", async () => {
+test("LAYER-06: --local install declares a marketplace with independent autoupdate defaults", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     // arrange
     const cwd = await mkdtemp(path.join(tmpdir(), "install-uat05-local-"));
@@ -12062,7 +12062,7 @@ test("LAYER-06: an install with --local under a marketplace only the base layer 
       // The base layer declares the marketplace with autoupdate: true. A
       // layer that declares a plugin also declares its marketplace, so the
       // --local install declares it in the local layer from the recorded
-      // source, and the merge keeps the base autoupdate.
+      // source, with its own autoupdate default.
       const { saveConfig } =
         await import("../../../extensions/pi-claude-marketplace/persistence/config-io.ts");
       await saveConfig(
@@ -12102,7 +12102,7 @@ test("LAYER-06: an install with --local under a marketplace only the base layer 
         plugins: { "hello@mp": {} },
       });
 
-      // The merged view's autoupdate (from base) survives the install.
+      // The base value stays on disk. The local declaration uses its default.
       const baseCfg = await loadConfig(locations.baseConfigJsonPath);
       assert.equal(baseCfg.status, "valid");
       if (baseCfg.status !== "valid") {
@@ -12112,11 +12112,8 @@ test("LAYER-06: an install with --local under a marketplace only the base layer 
       const { mergeScopeConfigs } =
         await import("../../../extensions/pi-claude-marketplace/persistence/config-merge.ts");
       const merged = mergeScopeConfigs(baseCfg.config, localCfg.config);
-      assert.equal(
-        merged.marketplaces["mp"]?.entry.autoupdate,
-        true,
-        "the merged autoupdate reads the base value",
-      );
+      assert.equal(baseCfg.config.marketplaces?.["mp"]?.autoupdate, true);
+      assert.equal(merged.marketplaces["mp"]?.entry.autoupdate, undefined);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
