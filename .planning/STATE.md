@@ -72,6 +72,7 @@ Last activity: 2026-12-30 — Verified all seven Phase 19 plans, including selec
 
 | Phase | State | Resume |
 |-------|-------|--------|
+| 21 | verification_deferred_gaps | $gsd-plan-phase 21 --gaps |
 
 ## Known Risk Worth Revisiting
 
