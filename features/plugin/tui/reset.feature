@@ -320,6 +320,20 @@ Feature: Plugin TUI reset
       | mcp-adapter.json          |
       | mcp.json                  |
 
+  Scenario: Reset identifies the missing marketplace in Local
+    Given a config in scope project and layer base, with this text:
+      """
+      {"marketplaces":{"tools":{"source":"{home}/marketplaces/tools"}}}
+      """
+    Given a config in scope project and layer local, with this text:
+      """
+      {"plugins":{"app@tools":{}}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Down Down Enter Enter" in the plugin browser
+    Then the browser reports "Project excluded." and "Check claude-plugins.local.json." without reload
+    Then the removal question highlights "Cancel"
+
   Scenario Outline: Reset refuses a changed preview
     Given the marketplace "tools" is added to the user scope
     Given the marketplace "tools" is added to the project scope

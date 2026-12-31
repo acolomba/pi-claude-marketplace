@@ -136,10 +136,9 @@ const SWEEP_LABEL = "reset sweep";
 class InvalidResetConfig extends Error {
   readonly filePath: string;
 
-  constructor(config: ScopeLoadOutcome) {
+  constructor(layer: "base" | "local") {
     super("Fix the scope configuration before Reset.");
-    this.filePath =
-      config.local.status === "invalid" ? "claude-plugins.local.json" : "claude-plugins.json";
+    this.filePath = layer === "local" ? "claude-plugins.local.json" : "claude-plugins.json";
   }
 }
 
@@ -410,8 +409,13 @@ function reviewDeclarations(config: ScopeLoadOutcome, view: EarlierStateView) {
   const projection = projectedConfig(config, view);
   const base = projection ?? validConfigOf(config.base);
   const local = validConfigOf(config.local);
-  if (hasInvalidConfigLayer(config) || findLayerMarketplaceGaps(base, local).length > 0) {
-    throw new InvalidResetConfig(config);
+  if (hasInvalidConfigLayer(config)) {
+    throw new InvalidResetConfig(config.local.status === "invalid" ? "local" : "base");
+  }
+
+  const [gap] = findLayerMarketplaceGaps(base, local);
+  if (gap) {
+    throw new InvalidResetConfig(gap.layer);
   }
 
   const merged = mergeScopeConfigs(base, local);
