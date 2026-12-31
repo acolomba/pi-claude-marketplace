@@ -370,12 +370,12 @@ Feature: Plugin TUI import
     When the user presses "Left Down Enter Down" in the plugin browser
     Then the plugin browser marks the row "Project"
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the browser reports "Import partially completed." and "❯ Import" with reload
     When the user presses "Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Import failed. See Messages. Reload to activate.
+      Import partially completed. See Messages. Reload to activate.
       Project: 8 discovered, 0 added, 1 enabled, 6 skipped, 1 failed.
       Skipped marketplace tools [project] (already present)
       Failed marketplace other [project] (add failed)
@@ -528,7 +528,7 @@ Feature: Plugin TUI import
     Then the plugin browser marks the row "All"
     When another process holds the state lock of the user scope
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the browser reports "Import partially completed." and "❯ Import" with reload
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
@@ -539,7 +539,7 @@ Feature: Plugin TUI import
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Import failed. See Messages. Reload to activate.
+      Import partially completed. See Messages. Reload to activate.
       Project: 2 discovered, 2 added, 0 skipped, 0 failed.
       Added marketplace tools [project]
       Installed plugin app@tools [project]
@@ -577,7 +577,7 @@ Feature: Plugin TUI import
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the project scope folder becomes read-only for import
     When the user presses "Left Down Enter Down Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the browser reports "Import partially completed." and "❯ Import" with reload
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
@@ -609,7 +609,7 @@ Feature: Plugin TUI import
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the project scope folder becomes read-only for import
     When the user presses "Left Down Enter Down Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the browser reports "Import partially completed." and "❯ Import" with reload
     When the project scope folder becomes writable again for import
     When the user has edited the "claude-plugins.json" file of the project scope by hand to hold this "plugins" member:
       """
@@ -617,7 +617,7 @@ Feature: Plugin TUI import
       """
     When the config and installation record bytes of the project scope are remembered
     When the user presses "Left Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Dismiss message" with reload
+    Then the browser reports "Import partially completed." and "❯ Dismiss message" with reload
     Then the config and installation record bytes of the project scope are unchanged
 
   Scenario: Import retires Retry after a manual repair while Retry is visible
@@ -634,7 +634,7 @@ Feature: Plugin TUI import
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the project scope folder becomes read-only for import
     When the user presses "Left Down Enter Down Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the browser reports "Import partially completed." and "❯ Import" with reload
     When the project scope folder becomes writable again for import
     When the user presses "Left Enter" in the plugin browser
     Then the browser reports "Check claude-plugins.json [project]. Review enabled: true for app@tools before retrying." and "❯ Retry" with reload
@@ -667,7 +667,7 @@ Feature: Plugin TUI import
       {
       """
     When the user presses "Left Down Enter Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" without reload
+    Then the browser reports "Import partially completed." and "❯ Import" without reload
     When the config and installation record bytes of the user scope are remembered
     When a config in scope project and layer base, with this text:
       """
@@ -707,7 +707,7 @@ Feature: Plugin TUI import
     Then the plugin browser marks the row "All"
     When another process holds the state lock of the project scope
     When the user presses "Enter" in the plugin browser
-    Then the browser reports "Import failed." and "❯ Import" with reload
+    Then the browser reports "Import partially completed." and "❯ Import" with reload
     When the other process releases the state lock of the project scope
     When the user presses "Left Enter" in the plugin browser
     Then the browser reports "Retry checks all current Claude Code settings in Project scope." and "❯ Retry" with reload

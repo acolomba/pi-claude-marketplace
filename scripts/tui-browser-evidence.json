@@ -2052,7 +2052,7 @@
   [
     "IM5",
     "adapter",
-    "b5a86091ee99a0c57de06bd9ecc72fd3de2b3e492f5d2864f470b76bf63e14eb",
+    "bf2a6751d90e9118ba3eb7d0bc4756d9b5e9e87e14236cd1cdda826d3bd4094c",
     19,
     "the plugin browser shows these rows:",
     "lost retry",
@@ -2092,7 +2092,7 @@
   [
     "IM9",
     "adapter",
-    "7aef91c8e550a40383ef450af73a59b78a5155a0dfe5cb3be0e07e4ed94bd53a",
+    "5de29c185ba61f309c30e90e86d3186f3a21c5c2b3b0bb0db3394a588843277d",
     19,
     "the plugin browser shows these rows:",
     "lost retry",
@@ -2102,7 +2102,7 @@
   [
     "IM14-enable",
     "adapter",
-    "3a92fabfc5d34ca53bf88721335d2d2723e274c233c026ffbdcd581091889ac3",
+    "651202146993d69b08e46539c9e965004baeb7613183c98741f3e0f265678531",
     23,
     "the \"claude-plugins.json\" file of the project scope declares these plugins:",
     "unsaved enable",
@@ -2112,9 +2112,9 @@
   [
     "IM15-before",
     "adapter",
-    "7a96180217357997f6f1ccd51eac712063382fa99be14d524b73fc9a7a351e8b",
+    "f64962f847cf1bb6249d0a21798d7b16639d06a4c638bd665aa940aecf5ed415",
     18,
-    "the browser reports \"Import failed.\" and \"❯ Dismiss message\" with reload",
+    "the browser reports \"Import partially completed.\" and \"❯ Dismiss message\" with reload",
     "stale retry",
     "plugin/picker.steps.ts:711",
     19
@@ -2122,7 +2122,7 @@
   [
     "IM16-visible",
     "adapter",
-    "fb94f41155091e2bbcfdf57f38c9a3b68dffa7ddbdf8c299bfe184e6db819e0a",
+    "c1f189d1b06a85a0eb0856c1c23e3651370b2cb3aa07949fb37428a46d28ff0b",
     20,
     "the browser reports \"Nothing left to retry.\" and \"❯ Dismiss message\" with reload",
     "stale retry",
@@ -2132,7 +2132,7 @@
   [
     "IM13-repair",
     "adapter",
-    "14ce2be828200932873f2ef0abfafc3b3ccb8ba98ba25315c4f7ff91c540a0a4",
+    "60949c796b745366301af2af0d21bdc63bf735caa18747cf308e2b43338ca4df",
     19,
     "the browser reports \"Imported from Claude Code into Project scope.\" and \"/claude:plugin import --scope project\" without reload",
     "wrong import scope",
@@ -2142,7 +2142,7 @@
   [
     "IM10",
     "adapter",
-    "5730bf72cc94cbdcf4dcedf41f824aa4a364a3f780c402f5c38705fcdc9a6618",
+    "1d081725a2e9053f33e916befb3f292f5b274d7af7db7766cc31f5b21368e3be",
     23,
     "the browser reports \"Failed marketplace tools [project] (lock held)\" and \"❯ Dismiss message\" with reload",
     "stale retry",

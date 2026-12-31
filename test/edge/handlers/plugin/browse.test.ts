@@ -1313,7 +1313,7 @@ test("Import keeps both scopes, dependencies and notices without copying private
   // assert
   assert.deepEqual(calls, [""]);
   assert.deepEqual(session.messages[0]?.lines, [
-    "Import failed. See Messages. Reload to activate.",
+    "Import partially completed. See Messages. Reload to activate.",
     "Project: 2 discovered, 2 added, 0 skipped, 0 failed.",
     "Added marketplace tools [project]",
     "Installed plugin app@tools [project]",
@@ -1489,7 +1489,7 @@ test("Import distinguishes replacements and enables from additions before interr
 
   // assert
   assert.deepEqual(session.messages[0]?.lines, [
-    "Import failed. See Messages. Reload to activate.",
+    "Import partially completed. See Messages. Reload to activate.",
     "Project: 2 discovered, 0 added, 1 updated, 1 enabled, 0 skipped, 0 failed.",
     "Updated marketplace tools [project]",
     "Enabled plugin app@tools [project]",
@@ -1505,6 +1505,48 @@ test("Import distinguishes replacements and enables from additions before interr
   });
   assert.equal(session.reloadDue, true);
 });
+
+for (const status of ["installed", "failed"] as const) {
+  test("Import reports a failed plugin with a dependency that " + status, async (t) => {
+    // arrange
+    const session = createBrowserSession();
+    const browser = await mount(
+      await seedOffer(t),
+      {
+        autoapply: () => Promise.resolve(),
+        import: makeBrowseImport((_args, _ctx, _run, _view, observe) => {
+          assert.ok(observe);
+          const entry = { kind: "plugin", name: "app@tools" } as const;
+          observe({ stage: "planned", scope: "user", entries: [entry] });
+          observe({
+            stage: "finished",
+            scope: "user",
+            outcomes: [{ ...entry, status: "failed" }],
+            dependencies: [{ marketplace: "tools", name: "lib", status }],
+            needsReload: false,
+          });
+          return Promise.resolve();
+        }),
+      },
+      undefined,
+      undefined,
+      session,
+    );
+
+    // act
+    browser.press("\x1b[D", down, enter, end);
+    await browser.choose();
+    await browser.close();
+
+    // assert
+    assert.equal(
+      session.messages[0]?.lines[0],
+      status === "installed"
+        ? "Import partially completed. See Messages."
+        : "Import failed. See Messages.",
+    );
+  });
+}
 
 test("Import reports an interruption without replaying the completed scope", async (t) => {
   // arrange

@@ -241,7 +241,11 @@ function importRows(result: ImportResult, discovered: number) {
 
   return {
     lines,
-    hasChanges: skipped !== outcomes.length || declarations !== undefined,
+    hasChanges:
+      outcomes.length > skipped + failed ||
+      Boolean(result.repairedLayers?.length) ||
+      declarations === "repaired" ||
+      Boolean(dependencies?.some((row) => row.status !== "failed")),
     failed: failed > 0 || declarations === "failed",
   };
 }
@@ -296,12 +300,13 @@ function importReport(
 
   const remaining = [...unfinished];
   const isError = remaining.length > 0 || items.some((item) => item.severity === "error");
+  const errorHeadline = hasChanges ? "Import partially completed." : "Import failed.";
   return {
     lines: [...lines, ...diagnostics, ...notices, ...items.flatMap(importFailure)],
     remaining,
     isError,
     ...(!hasChanges && { success: hasEntries ? "No changes to import." : "No items to import." }),
-    failure: isError ? "Import failed." : "Import finished with warnings.",
+    failure: isError ? errorHeadline : "Import finished with warnings.",
     warning: items.some((item) => item.severity === "warning"),
     reload: needsReload(items) || changed,
   };
