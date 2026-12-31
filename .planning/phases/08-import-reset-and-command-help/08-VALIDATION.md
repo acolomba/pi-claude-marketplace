@@ -138,3 +138,11 @@ At 962761f27 the normal hooks passed, including direct coverage. Both Import fea
 Phase 8 review 2 of 3. The maintainer chose A. Show “Reset partially completed.” when cleanup or rebuilding made changes before an error. Refusals and failed attempts alone do not count. Keep Cancel selected on the initial review and on Retry. Use scoped Apply when cleanup finished but rebuilding failed.
 
 At 8718a7e02 the normal hooks passed, including direct coverage. The browser and typed Reset features passed 98 adapter and 17 builtin scenarios. All ten affected examples passed the shared and paired checks. Twelve fault controls failed at the expected assertions and all 337 clean steps passed. The regenerated selection matched the saved ledger, which passed the audit. Logs are in `/var/tmp/pbt/browser-selected.AQtZRc`. Repeat the full phase checks after Help review.
+
+## Final acceptance on 2026-12-31
+
+The maintainer chose A on the third review. Keep the contextual Help shortcut, literal question marks in text fields, read-only command reference, Esc behavior and both language guides. The preceding two decisions approved the revised partial completion headlines and retained the recovery behavior. No human review items remain.
+
+On `039c81c76` with Node v26.15.1 the combined check and full behavioral suite both exited 0. The full project check covered 5,070 adapter and 384 builtin scenarios. The module and browser tests, six audit tests, 38 comparison self-tests, 459 shared cases and three reference probes passed. The three deliberate faults for lost focus, a changed control and a missing transition each exited 1 as expected. Both standalone tests passed outside Git and planning. Logs are in `/var/tmp/pbt/pbt-08-full-tIPhMJ`.
+
+The complete comparison at `/var/tmp/pbt/pbt-08-matrix-tKHuLI` matched 128,076 transitions in all 10,904 unique folders. All 724 injected faults in `/var/tmp/pbt/pbt-08-evidence-ALaBlF` failed at the intended assertion. All 724 clean runs passed. The full ledger matched byte for byte and passed audit with and without the raw reports.
