@@ -421,6 +421,7 @@ test("names the session variables by the hook-facing session and the env file by
 // production filter.
 function inheritedByHook(): NodeJS.ProcessEnv {
   const tokenVariables = new Set([
+    "ANTHROPIC_OAUTH_TOKEN",
     "CCR_AGENT_PROXY_TOKEN_FILE_DESCRIPTOR",
     "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR",
     "CLAUDE_CODE_OAUTH_TOKEN",

@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+- Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
+
+  - The slash menu hides skills and commands with `user-invocable: false`.
+  - Run settings honor YAML aliases and spellings such as `yes` and `off`.
+  - Pi skips skills, commands and agents with more than 64 KB of frontmatter and names each skipped file.
+
+- Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
+
+  - When a `SubagentStop` hook asks a child to continue after it has already finished, Pi warns you and shows the reason.
+  - PowerShell hooks use `-ExecutionPolicy Bypass` by default. Set `CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY=1` to keep the Windows execution policy in force.
+
+- You can now edit plugin options in the terminal with `configure`, its alias `config`, or **Configure options** in the browser. The form masks sensitive values. (#412)
+
 - Plugin hooks now match session events by regular expression and recognize more Pi tools. (#411)
 
   - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.

@@ -422,7 +422,7 @@ function showAdapterNotice(context: HookAdapterContext, notice: string, failed: 
   try {
     const host = context.runtime.host({ pi: context.pi, ctx: context.ctx });
     const run = openNotificationRun(host.pi, { kind: "hook" });
-    notifyHookNotice(host.ctx, run, notice);
+    notifyHookNotice(host.ctx, run, notice, "info");
   } catch (error: unknown) {
     hookDebugLog(`${failed}: ${errorMessage(error)}`);
   }

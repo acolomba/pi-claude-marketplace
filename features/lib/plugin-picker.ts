@@ -182,7 +182,7 @@ export async function choosePickerRow(tui: PiTuiSession, label: string): Promise
   const mark = tui.markOutput();
   tui.typeText(ENTER_KEY);
   await waitForScreenChange(tui, title);
-  if (pickerFrame(tui.screenLines()) === undefined) {
+  if (label !== "Configure options" && pickerFrame(tui.screenLines()) === undefined) {
     await waitForActionNotice(tui, screen, mark);
   }
 }

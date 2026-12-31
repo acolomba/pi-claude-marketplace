@@ -4,7 +4,7 @@ Feature: Skill fork
   types it or the model reads its file, and the child's result reaches the conversation. A scripted
   model stands in for a real one, and a local marketplace for a published one.
 
-  Scenario: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
+  Scenario Outline: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
     Given pi runs with the scripted model and these companions:
       | companion    |
       | pi-subagents |
@@ -18,7 +18,7 @@ Feature: Skill fork
       name: fork
       description: Summarizes the notes.
       context: fork
-      background: false
+      background: <setting>
       ---
 
       Summarize the notes.
@@ -39,6 +39,13 @@ Feature: Skill fork
       | call | role | text                                       |
       | 2    | user | /skill:demo-fork\n\nThe notes are short.   |
       | 2    | user | And then?                                  |
+
+    Examples:
+      | setting |
+      | false   |
+      | No      |
+      | off     |
+      | 0       |
 
   Scenario: A typed skill that forks runs in the session with a notice when pi-subagents is not loaded
     Given pi runs with the scripted model
@@ -1181,7 +1188,7 @@ Feature: Skill fork
       | tool result | write failed: Permission to use Write has been denied.                                                                     |
     Then the hooks show the user these messages:
       | severity | text                                                                    |
-      | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
+      | error    | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
     Then the project has no file "out.txt"
 
   Scenario: A waiting fork that the user detaches goes on under its limits and runs its own end hooks
@@ -1507,10 +1514,12 @@ Feature: Skill fork
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
       """
       ---
-      name: fork
+      license: &agent general-purpose
+      name: &agent Plan
       description: Plans the notes.
       context: fork
-      agent: Plan
+      ? agent
+      : *agent
       background: false
       ---
 
@@ -1522,10 +1531,10 @@ Feature: Skill fork
     Given the scripted model plays these steps:
       | reply                |
       | Planned two notes.   |
-    When the user prompts "/skill:demo-fork"
+    When the user prompts "/skill:demo-plan"
     Then the model receives these calls:
       | call | role | text                                                                                                                     |
-      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nPlan the notes. |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-plan\n\nPlan the notes. |
     Then the agent's model call 1 is offered these of the tools an agent can name:
       | tool  |
       | read  |

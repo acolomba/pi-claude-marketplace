@@ -33,6 +33,11 @@ import {
   type MatcherMismatchedHook,
   type MismatchedHook,
 } from "./components/hooks.ts";
+import {
+  copyManifestBoundary,
+  locateManifestCandidate,
+  type ManifestBoundary,
+} from "./manifest-containment.ts";
 import { forMessage } from "./workflow-script.ts";
 
 import type { StatKindReader } from "./resolver-types.ts";
@@ -87,6 +92,7 @@ interface ComposeDependencies {
 
 /** What the elements of one compose share: the plugin and the files loaded. */
 interface ComposeContext extends ComposeDependencies {
+  readonly boundary: ManifestBoundary;
   readonly pluginRoot: string;
   readonly pluginName: string;
   readonly standardPath: string;
@@ -144,12 +150,21 @@ function parseFileText(
 async function readStandardFile(
   context: ComposeContext,
 ): Promise<{ readonly ok: true; readonly hooks?: FileHooks } | Refusal> {
-  if ((await context.statKind(context.standardPath)) !== "file") {
+  const standard = await locateManifestCandidate(context.boundary, context.standardPath);
+  if (standard.kind === "absent") {
+    return { ok: true };
+  }
+
+  if (standard.kind !== "open") {
+    return refused(`Path escapes plugin directory: ${STANDARD_FILE} (hooks)`, context.debug);
+  }
+
+  if ((await context.statKind(standard.path)) !== "file") {
     return { ok: true };
   }
 
   // Read failures keep their identity for the outer probe classifier.
-  const raw = await context.readFileText(context.standardPath);
+  const raw = await context.readFileText(standard.path);
   return parseFileText(
     raw,
     "standard-file",
@@ -161,14 +176,19 @@ async function readStandardFile(
 /**
  * HSRC-02 / NFR-10 / D-14: the containment check of a manifest path, before
  * any stat or read. An absolute path, a path that leaves the plugin root, and
- * a path with a symbolic link in any segment are refused in Claude Code's
+ * a link that points outside the source boundary are refused in Claude Code's
  * words.
  */
 async function containedNamedPath(
   context: ComposeContext,
   raw: string,
 ): Promise<{ readonly ok: true; readonly absolutePath: string } | Refusal> {
-  const contained = await resolveContainedComponentPath(context.pluginRoot, raw, "hooks");
+  const contained = await resolveContainedComponentPath(
+    context.pluginRoot,
+    raw,
+    "hooks",
+    context.boundary,
+  );
   return contained.ok
     ? contained
     : refused(`Path escapes plugin directory: ${raw} (hooks)`, context.debug);
@@ -226,7 +246,7 @@ async function loadNamedFile(
   return {
     ok: true,
     hooks: parsed.hooks,
-    namedFile: path.relative(context.pluginRoot, absolutePath),
+    namedFile: path.relative(context.pluginRoot, path.resolve(context.pluginRoot, raw)),
   };
 }
 
@@ -374,6 +394,7 @@ function declaredEventsOf(events: HooksConfig): string[] {
 export async function composeHooks(
   input: {
     readonly pluginRoot: string;
+    readonly boundary?: ManifestBoundary | undefined;
     readonly pluginName: string;
     readonly entry: { readonly hooks?: unknown };
     readonly manifest: { readonly hooks?: unknown } | null;
@@ -386,6 +407,7 @@ export async function composeHooks(
 ): Promise<ComposedHooks> {
   const context: ComposeContext = {
     ...dependencies,
+    boundary: input.boundary ?? copyManifestBoundary(input.pluginRoot),
     pluginRoot: input.pluginRoot,
     pluginName: input.pluginName,
     standardPath: path.resolve(input.pluginRoot, STANDARD_FILE),

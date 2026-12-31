@@ -884,3 +884,56 @@ Feature: Plugin info
           component prefix: kit
           skills: kit-alpha-skill
       """
+
+  Scenario: Info lists a shared command under the name of its link
+    Given the marketplace "fixtures" is published as a url source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" has the file "shared/check.md" at its root with this text:
+      """
+      Check the sources.
+      """
+    Given the marketplace "fixtures" has a link at "plugins/demo/commands/.lint.md" to "../../../shared/check.md"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info   |
+      | marketplace details autoupdate | false         |
+      | marketplace name               | fixtures      |
+      | marketplace scope              | project       |
+      | needs reload                   | false         |
+      | plugin components commands     | .lint         |
+      | plugin components resolved     | true          |
+      | plugin components skills       | demo-skill    |
+      | plugin id                      | demo@fixtures |
+      | plugin name                    | demo          |
+      | plugin reasons                 |               |
+      | plugin status                  | available     |
+      | plugin version                 | 1.0.0         |
+      | severity                       | info          |
+
+  Scenario: Info on a malformed plugin skips hooks outside its marketplace
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo",
+      """
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" has the file "outside.json" at its root with this text:
+      """
+      {"hooks":{"Stop":[{"hooks":[{"type":"command","command":"true"}]}]}}
+      """
+    Given the hooks file "hooks/hooks.json" of the published plugin "demo" of the marketplace "fixtures" is a symbolic link to "../../../../extras/outside.json"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project] <no autoupdate>
+        ⊘ demo v1.0.0 (unavailable) {unparseable}
+          skills: demo-skill
+          note: plugin.json is not valid JSON
+      """

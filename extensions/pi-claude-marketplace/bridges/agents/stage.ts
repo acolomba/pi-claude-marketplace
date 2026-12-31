@@ -101,6 +101,7 @@ export async function prepareStagePluginAgents(
   const discoverResult = await discoverPluginAgents({
     pluginName: prefix,
     agentsDirs: input.agentsDirs,
+    boundary: input.boundary,
   });
   const discovered: readonly DiscoveredAgent[] = discoverResult.discovered;
   const discoverWarnings: readonly string[] = discoverResult.warnings;

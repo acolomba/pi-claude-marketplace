@@ -202,7 +202,7 @@ Feature: Hook session
       | PreCompact | first   | manual  | null                | {project dir} |                 | keep      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                      |
-      | info     | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
+      | warning  | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
 
   Scenario: A PreCompact hook that exits 2 blocks the compaction when another PreCompact hook stops
     Given pi keeps only one recent token when the hooks session compacts
@@ -231,7 +231,7 @@ Feature: Hook session
       | PreCompact | first   | manual  | null                | {project dir} |                 | keep      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                      |
-      | info     | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
+      | warning  | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
 
   Scenario: A second compaction in a session runs SessionStart compact again
     Given pi keeps only one recent token when the hooks session compacts

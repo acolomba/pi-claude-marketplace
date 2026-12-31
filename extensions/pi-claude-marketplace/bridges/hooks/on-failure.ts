@@ -2,12 +2,12 @@
 //
 // D-CF5-18 (FG-22): the `onFailure` field of a hook. HTTP and MCP tool hooks use
 // the field too, with failures of their own. Claude Code treats
-// five outcomes of a command hook as a failure: it cannot start, it exits with
-// a code other than 0 and 2, its timeout kills it, it prints broken JSON, or it
+// a command hook as failed if it cannot start, it exits with
+// a code other than 0 and 2, its timeout kills it, it prints an invalid answer, or it
 // exits 2 because its script is missing (D-PG5-09). The wire protocol decides
 // the last one and marks it with a `missing-script` failure on its noop, which
 // this module reads, so one rule decides both. Broken JSON is trimmed stdout
-// that starts with `{`, ends with `}`, does not parse, and is not JSON lines.
+// that starts with `{`, ends with `}`, does not parse, and is not a list of plain JSON lines.
 // Stdout that starts with `{` and ends with anything else is plain text, which
 // is a success. With `onFailure: "block"` a failure does what exit code 2 does
 // on the event, and the reason is
@@ -24,9 +24,9 @@
 // and on background hooks (`async`, `asyncRewake`), whose outcome arrives
 // after the event. A JSON block or deny that a failed hook prints still
 // applies with its own reason, as upstream keeps a deny and drops the rest of
-// the JSON. Schema validation of JSON that does parse stays permissive: that
-// failure kind is a recorded divergence (D-CF5-18, BACKLOG HOOKSCHEMAFAIL-01).
+// the JSON. The reader marks an invalid answer as a failure.
 
+import { isHookAnswerLine } from "../../domain/components/hooks/hook-output.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { hookDisplayName, redactHttpHookText } from "./hook-labels.ts";
@@ -37,6 +37,8 @@ import type { RoutingEntry } from "./routing-state.ts";
 
 /** How a hook process ended, as the dispatch lane observed it. */
 export interface HookExitFacts {
+  /** The shell ran without Git Bash on a Windows tool guard. */
+  readonly blockWithoutBash?: boolean | undefined;
   /** The process never started (a spawn `error`). */
   readonly startFailed: boolean;
   /** The timeout ladder signalled the process at its deadline. */
@@ -61,14 +63,17 @@ function parses(text: string): boolean {
   }
 }
 
-// Several lines that each parse as JSON. Claude Code does not count them as
-// broken JSON.
-function isJsonLines(trimmed: string): boolean {
+/** Several JSON lines are plain text only when none gives a hook answer. */
+export function isPlainJsonLines(trimmed: string): boolean {
   const lines = trimmed
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => line !== "");
-  return lines.length > 1 && lines.every(parses);
+  try {
+    return lines.length > 1 && lines.every((line) => !isHookAnswerLine(JSON.parse(line)));
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -82,7 +87,7 @@ export function isBrokenJson(stdout: string): boolean {
     return false;
   }
 
-  return !parses(trimmed) && !isJsonLines(trimmed);
+  return !parses(trimmed) && !isPlainJsonLines(trimmed);
 }
 
 function isFailure(facts: HookExitFacts, answer: HookExecResult): boolean {
@@ -98,7 +103,7 @@ function isFailure(facts: HookExitFacts, answer: HookExecResult): boolean {
     return true;
   }
 
-  return isBrokenJson(facts.stdout);
+  return answer.kind === "noop" && answer.failure !== undefined;
 }
 
 // Why upstream ignores `onFailure` on this entry, or `undefined` when it applies.
@@ -126,6 +131,19 @@ export function blocksOnFailure({ onFailure }: HookHandlerEntry): boolean {
   return onFailure !== undefined && onFailure !== "continue";
 }
 
+function failureCause(facts: HookExitFacts): string {
+  if (!facts.blockWithoutBash) {
+    return 'onFailure is "block"';
+  }
+
+  const cause = "Git Bash wasn't found, so only exit code 0 or 2 counts as this hook's verdict.";
+
+  return facts.exitCode === 127
+    ? cause +
+        " The hook ended with exit code 127. If its command is only quoted strings, PowerShell started no program."
+    : cause;
+}
+
 /**
  * The block a failed hook with `onFailure: "block"` turns into (D-CF5-18), or
  * `undefined` when the hook did not fail, sets no such `onFailure`, runs where
@@ -141,7 +159,7 @@ export function onFailureBlock(
   facts: HookExitFacts,
   answer: HookExecResult,
 ): HookExecResult | undefined {
-  if (!blocksOnFailure(entry.handlerDecl)) {
+  if (!facts.blockWithoutBash && !blocksOnFailure(entry.handlerDecl)) {
     return undefined;
   }
 
@@ -173,7 +191,7 @@ export function onFailureBlock(
       : facts.stderr
     ).trim(),
   };
-  const head = `[${hookDisplayName(decl)}]: ${outcome}; blocking because onFailure is "block"${tail}`;
+  const head = `[${hookDisplayName(decl)}]: ${outcome}; blocking because ${failureCause(facts)}${tail}`;
   return {
     kind: "block",
     reason: detail === "" ? head : `${head}\n${detail}`,

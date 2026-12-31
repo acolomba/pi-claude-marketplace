@@ -360,7 +360,7 @@ Feature: Hook agent install
     Then the project has no file "blocked"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
     Then the model call 5 receives these messages:
       | role        | text                                                                                                                                                                                                                                             |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nFollow the rule.\n</skill> |

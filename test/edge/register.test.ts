@@ -146,7 +146,7 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -163,7 +163,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -172,7 +172,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -189,7 +189,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]\n" +
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -3150,7 +3150,7 @@ test("a registered install drops the cache of its marketplace, and the next comp
     .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);
@@ -3270,7 +3270,7 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
     .times(3);
   when(() => ctx.mode)
     .thenReturn("tui")
-    .times(3);
+    .times(4);
   when(() => ctx.ui)
     .thenReturn(ui)
     .times(1);
@@ -3903,6 +3903,7 @@ const COMMAND_ARGUMENT_CASES = [
   {
     // D-PO1-09: configure repeats no argument, so its sentences are its own.
     verb: "configure",
+    aliases: ["config"],
     operand: "alpha@official mode=slow",
     usage: "configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
     surplus:

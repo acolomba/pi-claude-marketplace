@@ -17,10 +17,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  createHooksRuntime,
-  STOP_OVERRIDE_CAP,
-} from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import { createHooksRuntime } from "../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { notifyStopHookOverrideCap } from "../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 import { runWithNothingLoaded } from "../shared/notification-run-seeds.ts";
 
@@ -33,6 +30,7 @@ import type { TestContext } from "node:test";
 // byte-equality assertion drives the seam with this exact id so the emitted
 // string matches the documented example verbatim.
 const CATALOG_PLUGIN_ID = "ralph-wiggum";
+const STOP_OVERRIDE_CAP = 8;
 
 interface Notification {
   readonly message: string;

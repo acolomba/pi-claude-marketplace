@@ -5583,13 +5583,18 @@ function hookNoticeEntry(text: string): {
   readonly customType: string;
   readonly payload: Record<string, unknown>;
 } {
+  const ordinary =
+    text.includes("operation blocked by hook") || text.startsWith("Compaction blocked by")
+      ? "warning"
+      : "info";
+
   return {
     customType: "claude-plugin",
     payload: {
       schemaVersion: 1,
       origin: { kind: "hook" },
       kind: "hook-notice",
-      severity: "info",
+      severity: text.includes(" hook error:") ? "error" : ordinary,
       needsReload: false,
       text,
     },
@@ -6098,11 +6103,11 @@ describe("failure notices (D-PG5-10 / D-PG5-12)", () => {
       notices: ["PreCompact:manual hook error: Failed with non-blocking status code: boom"],
     },
     {
-      name: "no notice for a SessionEnd hook that exited with an error",
+      name: "a SessionEnd hook that exited with an error",
       claudeEvent: "SessionEnd",
       event: SESSION_END,
       results: { failer: EXIT_FAILURE },
-      notices: [],
+      notices: ["SessionEnd:clear hook error: Failed with non-blocking status code: boom"],
     },
     {
       name: "no notice for a PostCompact hook that exited with an error",
@@ -6284,7 +6289,10 @@ describe("notices of a foreground child (D-FCH-02)", () => {
     )(createToolCallEvent(), child.context);
   }
 
-  const notified = [SPOKEN, FAILED].map((text) => ({ text, severity: "info" }));
+  const notified = [
+    { text: SPOKEN, severity: "info" },
+    { text: FAILED, severity: "error" },
+  ];
   const entries = [SPOKEN, FAILED].map((text) => hookNoticeEntry(text));
   for (const { mode, shown } of [
     { mode: "tui", shown: { notified, entries: [] } },
@@ -6443,7 +6451,7 @@ describe("failureNotices for the Stop event (D-PG5-10)", () => {
 
     // assert
     assert.deepStrictEqual(notices, [
-      { text: "Stop hook error: Failed with non-blocking status code: boom" },
+      { severity: "error", text: "Stop hook error: Failed with non-blocking status code: boom" },
     ]);
   });
 });
@@ -6461,7 +6469,10 @@ describe("failureNotices for the subagent events (HEVT-05, HEVT-06)", () => {
 
       // assert
       assert.deepStrictEqual(notices, [
-        { text: `${label} hook error: Failed with non-blocking status code: boom` },
+        {
+          severity: "error",
+          text: `${label} hook error: Failed with non-blocking status code: boom`,
+        },
       ]);
     });
   }
@@ -6550,7 +6561,7 @@ describe("HTTP failure notices", () => {
     const notices = failureNotices("UserPromptSubmit", "UserPromptSubmit", [outcome, outcome]);
 
     // assert
-    assert.deepStrictEqual(notices, [{ text }]);
+    assert.deepStrictEqual(notices, [{ text, severity: "error" }]);
   });
 });
 
@@ -6818,6 +6829,26 @@ describe("MCP tool failure notices (D-RG14-05)", () => {
 });
 
 describe("start failure notices (D-PG5-12)", () => {
+  test("invalid answers leave the first start failure visible", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("UserPromptSubmit", promptEntries(["starter"]));
+    const starter = {
+      kind: "noop",
+      failure: { kind: "output", error: "Invalid JSON hook output" },
+    } as const;
+
+    // act
+    const invalid = await promptNotices(runtime, { starter }, 2);
+    const failed = await promptNotices(runtime, { starter: SPAWN_FAILURE }, 2);
+
+    // assert
+    const notice = hookNoticeEntry("UserPromptSubmit hook error: Invalid JSON hook output");
+    assert.deepStrictEqual(invalid, [notice, notice]);
+    assert.deepStrictEqual(failed, [hookNoticeEntry(SPAWN_NOTICE)]);
+  });
+
   test("shows a hook that cannot start on the first event and not on the second", async () => {
     // arrange
     const runtime = createHooksRuntime();

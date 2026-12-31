@@ -57,6 +57,7 @@ import { parseFrontmatter } from "../../platform/pi-api.ts";
 import { stripBom } from "../../shared/bom.ts";
 import { BridgeStagingError } from "../../shared/errors-bridges.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { frontmatterSizeWarning } from "../../shared/frontmatter-size.ts";
 import { substituteClaudeVars } from "../../shared/vars.ts";
 
 import { withCommandRecord } from "./command-record.ts";
@@ -142,7 +143,7 @@ function frontmatterKeys(parsed: unknown): Frontmatter {
  * kept verbatim (matching what Pi's own loader would do). Each pass removes at
  * least the opening delimiter, so the loop terminates.
  */
-function neutralizeCommandFrontmatter(content: string): string {
+function neutralizeCommandFrontmatter(content: string, name: string): string {
   let normalized = content.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
 
   for (;;) {
@@ -159,6 +160,12 @@ function neutralizeCommandFrontmatter(content: string): string {
 
     const afterClose = normalized.indexOf("\n", closeIdx + 1);
     const stripped = afterClose === -1 ? "" : normalized.slice(afterClose + 1);
+
+    // A second block becomes the header only after a malformed one is removed.
+    const warning = frontmatterSizeWarning(stripped, name);
+    if (warning !== undefined) {
+      throw new BridgeStagingError(warning);
+    }
 
     try {
       // A clean parse (empty or valid frontmatter, or no opening fence) means the
@@ -188,11 +195,16 @@ async function readCommandSource(command: DiscoveredCommand): Promise<CommandSou
   const text =
     command.kind === "file" ? await readFile(command.commandFile, "utf8") : command.content;
   const content = stripBom(text);
+  const warning = frontmatterSizeWarning(content, command.generatedName);
+  if (warning !== undefined) {
+    throw new BridgeStagingError(warning);
+  }
+
   try {
     const { parsed, ...source } = parseSkillSourceFrontmatter(content);
     return { ...source, frontmatter: frontmatterKeys(parsed.frontmatter) };
   } catch (parseErr) {
-    const neutralized = neutralizeCommandFrontmatter(content);
+    const neutralized = neutralizeCommandFrontmatter(content, command.generatedName);
     return {
       content: neutralized,
       quotedLines: [],

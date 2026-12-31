@@ -37,7 +37,13 @@ import type { StreamText } from "./stream-text.ts";
  * STOP-07: the number of consecutive Stop continuations allowed. The next
  * blocking outcome is overridden; settle passes this value to the warning.
  */
-export const STOP_OVERRIDE_CAP = 8;
+const STOP_OVERRIDE_CAP = 8;
+
+function stopBlockCap(): number {
+  const raw = process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP?.trim();
+  const value = Number(raw);
+  return raw && Number.isSafeInteger(value) && value >= 0 ? value : STOP_OVERRIDE_CAP;
+}
 
 // Pi reloads the extension modules but keeps the session manager. Weak keys
 // let Pi discard a manager even if the new extension fails to load.
@@ -369,6 +375,7 @@ export interface HooksRuntime {
    * re-entry (STOP-07), or in a run that an async rewake started (D-BG-210).
    */
   readonly isStopHookActive: () => boolean;
+  readonly stopBlockCap: number;
   readonly recordStopReentry: () => StopReentryTransition;
   /**
    * D-PG5-12: whether this bridge load already showed the notice of a hook
@@ -603,6 +610,7 @@ export function createHooksRuntime({
   let sessionHadTurn = false;
   let stopBoundaryOpen = false;
   let heldStopReason: string | undefined;
+  const cap = stopBlockCap();
   let consecutiveBlockCount = 0;
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
@@ -882,8 +890,9 @@ export function createHooksRuntime({
       return stopHookActive || runStartedByRewake;
     },
 
+    stopBlockCap: cap,
     recordStopReentry(): StopReentryTransition {
-      if (consecutiveBlockCount === STOP_OVERRIDE_CAP) {
+      if (cap !== 0 && consecutiveBlockCount === cap) {
         const notifyCap = !capNotifiedThisSession;
         capNotifiedThisSession = true;
         return { reenter: false, notifyCap };

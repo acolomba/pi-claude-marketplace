@@ -93,7 +93,7 @@ import {
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
   type ActiveMcpImplementation,
@@ -555,6 +555,7 @@ async function prepareUpdateAgents(
     pluginRoot: installable.pluginRoot,
     pluginDataDir: inputs.pluginDataDir,
     agentsDirs: inputs.agentsDirs,
+    boundary: installable.boundary,
     knownSkills: inputs.skills.result.recorded.map((record) => record.generatedName),
     skillSources: inputs.skills.result.recorded,
     referenceNames: inputs.referenceNames,
@@ -930,6 +931,11 @@ function replaceHookFacts(
   if (bridge === "hooks") {
     delete record.agentHook;
     delete record.mcpToolHook;
+    if (installable.hooksValue === undefined) {
+      delete record.commandHook;
+    } else {
+      record.commandHook = hasCommandHook(installable.hooksValue);
+    }
   } else {
     delete record.skillAgentHook;
     delete record.skillMcpToolHook;
@@ -1305,6 +1311,7 @@ async function commitUpdateHooks(
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
     hooksValue: installable.hooksValue,
+    boundary: installable.boundary,
     namedFiles: installable.hooksNamedFiles ?? [],
   });
   // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.

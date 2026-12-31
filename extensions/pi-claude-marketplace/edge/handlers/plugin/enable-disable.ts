@@ -19,6 +19,7 @@ import { notify } from "../../../shared/notification-dispatch.ts";
 // Shared scanner; see edge/handlers/shared.ts.
 import { extractLocalFlag } from "../shared.ts";
 
+import { editPluginOptions } from "./edit-options.ts";
 import { parseRequiredPluginMarketplaceRef } from "./shared.ts";
 
 import type { EnableDisableHooksRouting } from "../../../orchestrators/plugin/enable-disable.ts";
@@ -56,10 +57,12 @@ export function makeEnableDisableHandler(
     }
 
     try {
+      const cwd = ctx.cwd;
       await setPluginEnabled({
         ctx,
         run,
-        cwd: ctx.cwd,
+        cwd,
+        onEnabled: (scope) => editPluginOptions(ctx, run, { ...parsed, scope }, "enable", cwd),
         marketplace: parsed.marketplace,
         plugin: parsed.plugin,
         enable,

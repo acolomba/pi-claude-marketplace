@@ -6337,7 +6337,9 @@ Decide how to migrate existing `claude-plugins.secrets.json` entries and when to
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-05). An uninstall keeps a plugin's saved options and secrets, because another project can still use them. So they stay in `claude-plugins.json` and `claude-plugins.secrets.json` of the user scope until the user removes the entry by hand. The user asked for a separate command that deletes both the options and the secrets of a plugin, named `userconfig` or `config`, such as `/claude:plugin userconfig`. The work: settle the name, the form, and how it stands beside `configure`, whether it can delete one option or only all of a plugin, whether it lists the plugins that have saved secrets (names of options only, never a value), and what it says about a plugin that is still installed. It must also work for a plugin that is no longer installed. Claude Code has no such command: there the last uninstall deletes both (`docs/research/claude-plugin-options.md`, section E). The deletion code that D-PO-05 took out of the uninstall is in the git history (`orchestrators/plugin/option-delete.ts`).
 
-## OPTFORM-01: no form in the terminal sets a plugin's options
+## ~~OPTFORM-01: no form in the terminal sets a plugin's options~~ -- CLOSED
+
+Closed 2026-12-30 by D-CPL19-01. See `features/plugin/option-form.feature`. Automatic reload is tracked by PCMD-05.
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-08). In the terminal, Claude Code opens a form for a plugin's `userConfig` options. This extension has only `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` and `install --config KEY=VALUE`, and `configure` with no value prints a list. The user moved the form out of plugin-options: the session that builds the plugin browser takes it after plugin-options is merged.
 
@@ -6510,6 +6512,14 @@ The work then: set the model there with the rule of D-CPL-08, take the limit out
 Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
 
 **When to pick up:** when a plugin in use declares such a path.
+
+## ~~ASYNCTIMEOUT-01: When Claude Code stops a hook that goes async on stdout~~ -- CLOSED
+
+**CLOSED 2026-12-31** by maintainer review (D-CPL7-06). Pi accepts `asyncTimeout` without enforcing it, cancels the foreground timer at handoff and delivers late results. A stuck hook can keep running. Print shutdown remains a separate issue under ASYNCPRINTEXIT-01.
+
+Claude Code 2.1.358 on Linux kept eight hooks alive for 185 seconds, past both their registered and command timeouts. Closing print stdin triggered SIGTERM. Two interactive hooks survived `/exit` and finished naturally. All eight hooks finished in a 75-second run spanning 19 turns.
+
+In a separate run, the stub held the first response for 18 seconds. Six of eight registrations expired before the model returned `end_turn` (100 ms, two seconds and the 15-second default). All eight hooks were still alive at the CLI result, completed naturally at 22 seconds and supplied markers to the next model request at 25 seconds. A later independent cutoff remains unproven. See the [phase 7 probes](phases/07-hook-process-answers-and-notices/07-RESEARCH.md#first-line-async-lifetime).
 
 ## AGTTURNS-01: report partial results when an agent reaches maxTurns
 

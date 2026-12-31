@@ -15,7 +15,10 @@ import type { McpToolHookFlags } from "./mcp-implementation.ts";
 import type { StatKindReader } from "./resolver-types.ts";
 
 /** Mutable resolver fields owned by hooks configuration resolution. */
-export interface HooksResolution extends Pick<ComponentPathResolution, "supported" | "notes"> {
+export interface HooksResolution extends Pick<
+  ComponentPathResolution,
+  "supported" | "notes" | "boundary"
+> {
   unsupported: string[];
   /**
    * HSRC-01 / HSRC-05: the supported subset of the composed hooks of every
@@ -160,7 +163,7 @@ export async function resolveHooks(
   },
 ): Promise<boolean> {
   const hooks = await composeHooks(
-    { ...input, pluginName: input.entry.name },
+    { ...input, boundary: input.resolution.boundary, pluginName: input.entry.name },
     { ...dependencies, debug: hookDebugLog },
   );
   if (!hooks.ok) {
