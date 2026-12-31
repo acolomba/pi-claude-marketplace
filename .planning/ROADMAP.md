@@ -532,8 +532,8 @@ Plans:
 - [x] 08-13-PLAN.md — Verify marketplace, install and out-of-folder callers.
 
 **Wave 9** *(after the previous wave)*
-- [ ] 08-14-PLAN.md — Prove the changed journeys and update the selected evidence ledger.
-- [ ] 08-15-PLAN.md — Walk both guides through setup, recovery and activation.
+- [x] 08-14-PLAN.md — Prove the changed journeys and update the selected evidence ledger.
+- [x] 08-15-PLAN.md — Walk both guides through setup, recovery and activation.
 
 ## Progress
 
