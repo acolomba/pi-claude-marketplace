@@ -182,6 +182,10 @@ function withArrow(line: string, width: number, arrow: string): string {
   return text + " ".repeat(Math.max(0, width - visibleWidth(text) - 1)) + arrow;
 }
 
+function invalidate(): void {
+  // Each render reads the current width and the current draft.
+}
+
 /** Edits one plugin's options. Escape returns undefined and Save returns the changed pairs. */
 export function optionForm(
   plugin: string,
@@ -280,10 +284,6 @@ export function optionForm(
 
       return truncateToWidth(line, width).trimEnd();
     });
-  }
-
-  function invalidate(): void {
-    // Each render reads the current width and the current draft.
   }
 
   return { handleInput, render, invalidate };
