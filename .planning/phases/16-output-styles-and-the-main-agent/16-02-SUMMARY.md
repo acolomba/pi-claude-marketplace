@@ -4,14 +4,12 @@ plan: "02"
 requirements-completed: [PAGT-07]
 ---
 
-# Main agent
+# Keep plugin agents as subagents
 
-Resolve an enabled plugin default after reconciliation. Read the staged agent only when its frontmatter matches the index. Filter selected tools and check calls after hooks. Keep child type lists in the index.
+The maintainer declined both the startup flag and plugin defaults under D-CPL16-01. Commits `f6252378f` and `431cb265b` supersede the original plan. The extension ignores the deprecated agent key at both locations without requiring a partial install. Installed agent definitions remain available through pi-subagents.
 
-Real RPC smoke checked the selected model, read-only tool list, prompt and both allowed and denied child calls. The main-session feature checks these outcomes.
-
-The shared implementation commit `736a51827` passed the commit hook on Node v26.15.1. This includes static checks, unpaired tests and direct coverage. The phase verification records the combined gate separately.
+The new main-session examples failed against the version that applied defaults and passed after their removal. See [acceptance evidence](16-UAT.md).
 
 ## Threat Flags
 
-A plugin default changes session instructions, tools and potentially the model. Only enabled records from loaded scopes contribute. Unknown selections leave the session unchanged.
+A plugin agent can no longer replace the main session's instructions, model or tool limits. Existing subagent grants and shared gateway checks still apply.

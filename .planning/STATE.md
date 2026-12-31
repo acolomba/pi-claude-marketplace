@@ -105,6 +105,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
 | 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 | 261231-cx6 | Remove the extension agent flag | 2026-12-31 | f6252378f | complete | [261231-cx6-remove-the-extension-agent-flag](./quick/261231-cx6-remove-the-extension-agent-flag/) |
+| 261231-jm0 | Keep plugin agents as subagents only | 2026-12-31 | 431cb265b | complete | [261231-jm0-keep-plugin-agents-as-subagents-only](./quick/261231-jm0-keep-plugin-agents-as-subagents-only/) |
 
 ## Operator Next Steps
 
