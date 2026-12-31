@@ -4,7 +4,7 @@ Baseline `1ce7704b12c4da0716106ada4da645578c4c53cf`. Use [the decisions](../../s
 
 ## Decision crosswalk
 
-Each filename below selects **all** its rows under [features/plugin/tui](../../../features/plugin/tui), including outline variants. The live [case registry](../../../scripts/tui-browser-cases.mjs) gives each row's ID, path, exact title, ordered tuple, profiles, assertion step and fault in `productionCases`. Join by ID and profile to the [ledger](../../../scripts/tui-browser-evidence.json) for the fingerprint and exact failing assertion. Read the linked feature with that tuple substituted in header order. Background and Given supply initial facts, When gives keys, pointer or resize in order, and Then states the complete screen, file and activation expectations. No mutation is expected on navigation. The baseline table below links directly to those steps. They remain authoritative if a line number moves.
+Each filename below selects **all** its rows under [features/plugin/tui](../../../features/plugin/tui), including outline variants. The live [case registry](../../../scripts/tui-browser-cases.mjs) gives each row's ID, path, exact title, ordered tuple, profiles, assertion step and fault in `productionCases`. Join by ID and profile to the [ledger](../../../scripts/tui-browser-evidence.json) for the fingerprint and exact failing assertion. Read the linked feature with that tuple substituted in header order. Background and Given supply initial facts, When gives keys, pointer or resize in order, and Then states the complete screen, file and activation expectations. No mutation is expected on navigation. The example table below links directly to those steps. They remain authoritative if a line number moves.
 
 Replay that same sequence in [tui-scenarios](../../../scripts/tui-scenarios.mjs) through the last shared step. Stop before the named step for `firstOnlyInPi`, skip simulation entirely for `onlyInPi`. Files, real settings, credentials, locks, network stand-ins, Pi activation and extension output always need independent production assertions. [Harness inputs](../../../scripts/tui-browser-cases.mjs) also give the literal paired terminal journeys and dimensions. Start in a trusted isolated project unless the fixture says otherwise.
 
@@ -25,52 +25,29 @@ Replay that same sequence in [tui-scenarios](../../../scripts/tui-scenarios.mjs)
 | 67, 70, 74, 76, 77, 100, 103 | 07, 08, 10, 14 | marketplace, marketplace-autoupdate, update-marketplace, remove-marketplace, update, fetch, reinstall | Owning record and action survive resize, current catalog version, explicit scope, refresh, retention and last removal |
 | 57, 95, 105, 107, 117, 118 | 04, 09, 12, 13 | import, reset, help | Settings entries, choice, review, execution, recovery and return paths below |
 
-## New routes and ownership
+## Routes and effects
 
-The rows below are planned inputs until their owner records the final title, tuple, profile, assertion, fault and first divergence in the corresponding summary. 08-14 reconciles those changes against the registry and ledger. 08-15 walks the English and Spanish guides on the combined tree. Adapter is the default. Run both profiles for server activation. `[]` denotes a single scenario. Names in braces represent distinct cases, expanded by the owner. Use one fresh home per case.
+All five Settings actions and the contextual Help hints are active. No controls are omitted. Back restores the selected action. PN7-wide cancels a Help press on shrink and a Reload press on growth. PN7-compact checks the previous arrow. AA1 checks the effective file. Z3-settings reaches Reload now with three Down presses. Pi checks activation because the pin closes at reload. See [the navigation changes](08-12-SUMMARY.md#evidence-handoff) and [other affected routes](08-13-SUMMARY.md#case-handoff).
 
-| Owner and file under features/plugin | Title | Inputs and actions | Independent effect and fault to detect |
-| --- | --- | --- | --- |
-| 01 import.feature | Import preserves two scoped copies of the same plugin | [] app@tools 1.0.0 Project, 2.0.0 User, false sibling, bare import twice | Distinct Base sources, records, staged skills, four successes then skips without reload. Collapse a scope |
-| 01 import.feature | Import keeps the good scope when another source cannot be mapped | [] good Project, unsupported User source, bare import | Only good scope writes, public cascade then diagnostic. Drop the diagnostic |
-| 02 tui/import.feature | Import returns to Settings without changing either scope | IM1 [] Browse, Left, Down, Enter, Escape | All first, Project and User, focus Import, untouched stores. Move focus |
-| 02 tui/import.feature | Import keeps the scope of each Claude Code item | IM2 [] same two catalogs, open Import, Enter All | One command, both records, scoped history, activation. Collapse a scope |
-| 02 tui/import.feature | Import changes only the selected scope | {Project, User} arrow from All then Enter | Only chosen files and command. Change the opposite scope |
-| 02 tui/import.feature | Import ignores a canceled click | [] press, move, release outside | No command or write. Activate on press |
-| 03 tui/import.feature | Import counts skipped and failed items separately | Local override, disabled record, unavailable, unmappable, failed source and repeat | Compare exact groups and activation. Lose a skipped item |
-| 03 tui/import.feature | Import finds no settings | [] absent settings, All | No additions or reload. Claim an addition |
-| 03 tui/import.feature | Import adds only a marketplace | [] empty catalog, All | Marketplace only. Claim activation |
-| 03 tui/import.feature | Import keeps credentials out of results | [] credential-bearing source, Messages | No private material. Expose a synthetic token |
-| 03 tui/import.feature | Import retries the failed scope after a lock is released | {Project, User} lock one scope, release, Retry | Preserve successes and immutable history. Retry both |
-| 03 tui/import.feature | Import drops a resolved retry | [] externally settle failed work, Messages | No Retry. Retain stale action |
-| 03 tui/import.feature | Import still reports a slow operation after close | [] hold operation, close, reopen | One result. Duplicate dispatch |
-| 03 tui/import.feature | Import activates the installed skill and server | [] local plugin, All, Reload now | Registry and server live. Lose server |
-| 06 typed recovery | Browse refuses an old scope until Reset and reload | [] old store at startup, Browse, typed reset, reload, Browse | Refusal then recovery. Open early |
-| 07 tui/reset.feature | Reset starts with Cancel and keeps both scopes unchanged | RS1 [] Left, Down twice, Enter, preview All, Enter | Default Keep data, Cancel and byte identity. Select Reset |
-| 07 tui/reset.feature | Reset rebuilds only the chosen scope | RS2 {Project, User} × {keep, discard}, choose and confirm | Only confirmed stores rebuilt, data choice honored. Change sibling |
-| 07 tui/reset.feature | Reset reports a data-only sweep | [] data without declarations, discard and confirm | Remove only selected data. Claim activation |
-| 07 tui/reset.feature | Reset retains saved options and other owners | [] options, sibling resources, confirm | Preserve secrets and unrelated files. Delete owner |
-| 08 tui/reset.feature | Reset reviews the incompatible scopes after Browse opens | {neither, Project, User, both} change generations, All | Preview actual targets. Widen selection |
-| 08 tui/reset.feature | Reset honors a single choice during recovery | {Project, User} choose one during mismatch | Other root unchanged. Reset both |
-| 08 tui/reset.feature | Reset refuses an unsafe recovery without losing the other result | damaged scope, valid sibling, confirm | Scoped errors and completed work. Erase success |
-| 08 tui/reset.feature | Reset refuses a changed preview | change targets before or under lock, confirm | No expanded write. Reuse consent |
-| 08 tui/reset.feature | Reset retries only the unfinished scope | [] fail second sweep, Retry | Fresh Cancel review for remaining work. Repeat first |
-| 08 tui/reset.feature | Reset keeps its result after closing during rebuild | [] hold rebuild, close, reopen | One message with effects. Lose completion |
-| 08 tui/reset.feature | Reset activates the rebuilt skill and server | [] confirm, reload | Rebuilt registry with other entries intact. Lose server |
-| 10 tui/help.feature | Help opens from Settings and returns to Help | [] Left, End, Enter, Back | Help keeps focus. Move one row |
-| 10 tui/help.feature | Help opens a reference from the current page | [] mark plugin, ?, open command, Back twice | Restore selection and focus. Clear mark |
-| 11 tui/help.feature | Help describes every plugin and marketplace command | each current verb and alias, open reference | Match actual flags and activation. Omit Configure |
-| 11 tui/help.feature | Help distinguishes flags from browser choices | scope, layer and command-specific options | Reference only. Offer unsupported flag |
-| 11 tui/help.feature | Help keeps the same command after rewrap | 60×20, 80×24, 100×32 and below minimum, scroll and resize | Command identity. Preserve index instead |
-| 11 tui/help.feature | Help returns to the original action | eligible roots, detail, controls, pointer and Back | Focus survives both levels. Change action |
-| 11 tui/help.feature | Help leaves a typed or pasted question mark in its field | active search or Source, type or paste ? | Text and caret intact. Open Help |
-| 11 protected entry | Configure keeps a question mark private | protected editor, type ?, leave | No command or exposure. Leak synthetic fragment |
+| Cases | Inputs and shared checks | Independent Pi checks |
+| --- | --- | --- |
+| IM1–IM4 | From Browse use Left, Down and Enter. Start on All. Escape returns to Import. Use Down or End and Up to select a scope. Cancel a drag, then click Project. | The chosen command imports actual Claude Code settings. Check separate records and staged skills for both versions of app@tools, untouched sibling bytes and reload. |
+| IM5–IM12 | Use the same menu with a disabled record, absent settings, a marketplace alone or an existing User dependency. The raw replay checks the command at dispatch. | Count skipped and failed items, redact credentials, retry only failed work, retire settled Retry, retain one result across close and activate the skill and server. |
+| RS1–RS4 | Left, Down twice, Enter. Review All or one scope with Keep data on or off. Cancel starts selected. The raw replay checks the common question and the resulting command. | Check the real preview, both scope snapshots, data-only removal, rebuilt files, saved options and other owners. |
+| RS5–RS8, RS10, RS14 | Stop at Reset before another session changes generations, damages a file or changes a target. | Check each target set and exclusion. Preserve the untouched scope. Refuse stale consent and drop a resolved Retry. |
+| RS9, RS11, RS12, RS17, RS18 | Enter the scope menu and set Keep data when requested. The raw replay can reach the question before a held lock, a delayed read or a changed skill. | Review unfinished work afresh, preserve completed effects, reject a changed retry target and keep the result across close. Check activation or a scoped Apply repair after a failed rebuild. |
+| RS13, RS15, RS16 | Stop at Autoapply, All or Project before replacing a record, aliasing roots or planting an old MCP file. | Recover missing Base, block a shared store, and remove only marked registrations even when the project installation folder is absent. |
+| HP1, HP2, HP6, HP7, N18 | Open Help with Settings then End and Enter, or with `?` outside an editor. Return from Browse command help to the same action or tab. N18 first types `a? i1` and leaves the field. | Check the selected action or empty state, preserved checkmark and caret, and return to the editor. The comparator also rejects a lost Help transition. |
+| HP3, HP4, HP5 | Replay the original 26 command headings, flags and Back on the raw pin. For paired terminals, page through shortcuts to the command list. Rewrap during a pointer press, shrink below minimum, restore and return twice. | Check all 29 current usage strings and complete flag sets, unchanged scope files and the full Update document. See the [command and alias inventory](08-11-SUMMARY.md#evidence). |
+| HP8, A8-configure, OC1–OC12 | Search, cut, paste and edit Source, then close. The pin has no Configure form. Shared install routes end before Pi decides whether to open it. | Check the next typed command, masked sensitive fields, validation, retained values, saved files and activation. A required value supplied by defaults or saved options skips the automatic install prompt. |
 
-Typed commands have no pin parser. Stop shared Import at settings execution and Reset at the real target review. Recovery, locks, filesystem, secret storage and live activation are Pi-only. Help shares traversal and focus through opening the reference. Production verbs, flags, Configure and Inherit use the actual catalog. No write or activation is allowed from Help. Retire the Settings Import omission with 08-02, Reset with 08-07 and Help including the footer with 08-10. Recheck migrated inputs in 08-04, 09, 12 and 13. No omission survives 08-14.
+The pin uses `[name]` for optional marketplace operands and lacks Inherit, install `--config`, the search limit operand and reinstall `--keep-data`. Its list ends at marketplace noautoupdate. The paired fixture adds Configure, Help and Marketplace Help so the range and scrollbar must match. It supplies independent plain documents for Browse, Marketplace List and Marketplace Update on the return paths. HP3 compares each selected label and the exit. Pi and the raw replay open their own versions of each common document. The three later documents are Pi-only.
 
-## Baseline examples
+Typed admission, storage, network stand-ins and live registry checks outside the browser have no matching spike parser. Follow [typed Import](08-01-SUMMARY.md), [Reset selection](08-05-SUMMARY.md), [startup recovery and shared roots](08-06-SUMMARY.md), [completion](08-11-SUMMARY.md#case-handoff) and [Configure and install callers](08-13-SUMMARY.md#case-handoff). Each linked record names the specific cases and independent effects.
 
-Each linked title opens the original feature in the tree. Follow its steps in order with the stated tuple. A = adapter, B = builtin. Numbers are assertion steps for the specified negative control. The ledger records the full assertion per profile.
+## Current examples
+
+Each title links to its feature. Follow the steps with the tuple in column order. A means adapter and B means builtin. The control starts with the one-based outcome step. The ledger records the first failed assertion per profile and the clean step count.
 
 ### add-marketplace.feature
 
@@ -82,51 +59,51 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | AD3 | [Delete, Home and End keep their rules in Source](../../../features/plugin/tui/add-marketplace.feature#L124) | `[]` | A | 12 wrong caret |
 | AD4-paste | [A paste into Source never submits](../../../features/plugin/tui/add-marketplace.feature#L148) | `[]` | A | 5 submitted paste |
 | AD4-text | [Keys of the browser are text in Source](../../../features/plugin/tui/add-marketplace.feature#L168) | `[]` | A | 6 unwanted text |
-| AD5 | [An empty source is asked for](../../../features/plugin/tui/add-marketplace.feature#L193) | `[]` | A | 3 lost result |
-| AD6 | [A refused source stays and can be corrected](../../../features/plugin/tui/add-marketplace.feature#L238) | `[]` | A | 7 wrong caret |
-| AD6-retry | [Retry of a refused add keeps its source, scope and configuration](../../../features/plugin/tui/add-marketplace.feature#L270) | `[]` | A | 9 lost retry |
-| AD7-scope | [Adding a marketplace shows it although the scope hides it](../../../features/plugin/tui/add-marketplace.feature#L321) | `[]` | A | 11 lost row |
-| AD7-search | [Adding a marketplace clears only a search that hides it](../../../features/plugin/tui/add-marketplace.feature#L349) | `[]` | A | 17 lost row |
-| AD8-same | [Adding the same source again says that it is there](../../../features/plugin/tui/add-marketplace.feature#L386) | `[]` | A | 12 lost result |
-| AD8-local | [Adding the same source to Local declares it there](../../../features/plugin/tui/add-marketplace.feature#L417) | `[]` | A | 12 lost result |
-| AD9 | [Another source under a recorded name is refused with the recorded one](../../../features/plugin/tui/add-marketplace.feature#L464) | `[]` | A | 12 lost result |
-| AD10 | [Adding a name that the other scope has keeps the choices about it](../../../features/plugin/tui/add-marketplace.feature#L512) | `[]` | A | 8 lost focus |
-| AD11 | [A credential in a source stays in its field](../../../features/plugin/tui/add-marketplace.feature#L539) | `[]` | A | 24 leaked source |
-| AD11-slash | [A malformed address keeps the password inside the source field](../../../features/plugin/tui/add-marketplace.feature#L612) | `[]` | A | 11 leaked source |
-| AD12-blank | [A source reaches the command as it was typed](../../../features/plugin/tui/add-marketplace.feature#L639) | `["\\u0020\\u0020../home/marketplaces/my tools\\u0020","../home/marketplaces/my tools","\"../home/marketplaces/my tools\""]` | A | 8 lost row |
-| AD12-quote | [A source reaches the command as it was typed](../../../features/plugin/tui/add-marketplace.feature#L639) | `["../home/marketplaces/it's \\u0022tools\\u0022","../home/marketplaces/it's \"tools\"","\"../home/marketplaces/it's \"'\"'\"tools\"'\"'"]` | A | 8 lost row |
-| AD12-home | [A source reaches the command as it was typed](../../../features/plugin/tui/add-marketplace.feature#L639) | `["~/marketplaces/tools","~/marketplaces/tools","~/marketplaces/tools"]` | A | 8 lost row |
-| AD12-dash | [A source that looks like an option is a source](../../../features/plugin/tui/add-marketplace.feature#L674) | `[]` | A | 7 parsed option |
-| AD12-message | [Messages identifies an Add source that needs the form](../../../features/plugin/tui/add-marketplace.feature#L695) | `[]` | A | 10 option as source |
-| AD12-needed | [Adding a marketplace installs the dependency that waited for it](../../../features/plugin/tui/add-marketplace.feature#L741) | `[]` | A | 13 lost result |
-| AD12-closed | [An add ends by itself after the browser closes](../../../features/plugin/tui/add-marketplace.feature#L768) | `[]` | A | 24 lost notice |
-| AD12-left | [An add that ends late leaves the form that the user opened meanwhile](../../../features/plugin/tui/add-marketplace.feature#L811) | `[]` | A | 18 lost focus |
-| AD8-alias | [Retry recognizes a GitHub repository added under its short name](../../../features/plugin/tui/add-marketplace.feature#L902) | `[]` | A | 13 stale acceptance |
-| AD8-folder | [Retry adds a different folder with the same relative path](../../../features/plugin/tui/add-marketplace.feature#L881) | `[]` | A | 15 stale acceptance |
-| AD8-repair | [Retry repairs the missing checkout of a declared marketplace](../../../features/plugin/tui/add-marketplace.feature#L856) | `[]` | A | 15 stale acceptance |
+| AD5 | [An empty source is asked for](../../../features/plugin/tui/add-marketplace.feature#L199) | `[]` | A | 3 lost result |
+| AD6 | [A refused source stays and can be corrected](../../../features/plugin/tui/add-marketplace.feature#L244) | `[]` | A | 7 wrong caret |
+| AD6-retry | [Retry of a refused add keeps its source, scope and configuration](../../../features/plugin/tui/add-marketplace.feature#L276) | `[]` | A | 9 lost retry |
+| AD7-scope | [Adding a marketplace shows it although the scope hides it](../../../features/plugin/tui/add-marketplace.feature#L327) | `[]` | A | 11 lost row |
+| AD7-search | [Adding a marketplace clears only a search that hides it](../../../features/plugin/tui/add-marketplace.feature#L355) | `[]` | A | 17 lost row |
+| AD8-same | [Adding the same source again says that it is there](../../../features/plugin/tui/add-marketplace.feature#L392) | `[]` | A | 12 lost result |
+| AD8-local | [Adding the same source to Local declares it there](../../../features/plugin/tui/add-marketplace.feature#L423) | `[]` | A | 12 lost result |
+| AD9 | [Another source under a recorded name is refused with the recorded one](../../../features/plugin/tui/add-marketplace.feature#L470) | `[]` | A | 12 lost result |
+| AD10 | [Adding a name that the other scope has keeps the choices about it](../../../features/plugin/tui/add-marketplace.feature#L518) | `[]` | A | 8 lost focus |
+| AD11 | [A credential in a source stays in its field](../../../features/plugin/tui/add-marketplace.feature#L545) | `[]` | A | 24 leaked source |
+| AD11-slash | [A malformed address keeps the password inside the source field](../../../features/plugin/tui/add-marketplace.feature#L618) | `[]` | A | 11 leaked source |
+| AD12-blank | [A source reaches the command as it was typed](../../../features/plugin/tui/add-marketplace.feature#L645) | `["\\u0020\\u0020../home/marketplaces/my tools\\u0020","../home/marketplaces/my tools","\"../home/marketplaces/my tools\""]` | A | 8 lost row |
+| AD12-quote | [A source reaches the command as it was typed](../../../features/plugin/tui/add-marketplace.feature#L645) | `["../home/marketplaces/it's \\u0022tools\\u0022","../home/marketplaces/it's \"tools\"","\"../home/marketplaces/it's \"'\"'\"tools\"'\"'"]` | A | 8 lost row |
+| AD12-home | [A source reaches the command as it was typed](../../../features/plugin/tui/add-marketplace.feature#L645) | `["~/marketplaces/tools","~/marketplaces/tools","~/marketplaces/tools"]` | A | 8 lost row |
+| AD12-dash | [A source that looks like an option is a source](../../../features/plugin/tui/add-marketplace.feature#L680) | `[]` | A | 7 parsed option |
+| AD12-message | [Messages identifies an Add source that needs the form](../../../features/plugin/tui/add-marketplace.feature#L701) | `[]` | A | 10 option as source |
+| AD12-needed | [Adding a marketplace installs the dependency that waited for it](../../../features/plugin/tui/add-marketplace.feature#L747) | `[]` | A | 13 lost result |
+| AD12-closed | [An add ends by itself after the browser closes](../../../features/plugin/tui/add-marketplace.feature#L774) | `[]` | A | 24 lost notice |
+| AD12-left | [An add that ends late leaves the form that the user opened meanwhile](../../../features/plugin/tui/add-marketplace.feature#L817) | `[]` | A | 18 lost focus |
+| AD8-alias | [Retry recognizes a GitHub repository added under its short name](../../../features/plugin/tui/add-marketplace.feature#L908) | `[]` | A | 13 stale acceptance |
+| AD8-folder | [Retry adds a different folder with the same relative path](../../../features/plugin/tui/add-marketplace.feature#L887) | `[]` | A | 15 stale acceptance |
+| AD8-repair | [Retry repairs the missing checkout of a declared marketplace](../../../features/plugin/tui/add-marketplace.feature#L862) | `[]` | A | 15 stale acceptance |
 
 ### autoapply.feature
 
 | ID | Scenario | Tuple | Profile | Control |
 | --- | --- | --- | --- | --- |
 | AA1 | [Autoapply shows the winning file after each change](../../../features/plugin/tui/autoapply.feature#L6) | `[]` | A | 17 lost row |
-| AA3-ub | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L157) | `["User","Base","Down Right","User      ❯ On           Inherit","Project     Inherit      Inherit","user","claude-plugins.json","claude-plugins.local.json","project","Right"]` | A | 11 wrong Autoapply layer |
-| AA3-ul | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L157) | `["User","Local","Down","User        Inherit    ❯ On","Project     Inherit      Inherit","user","claude-plugins.local.json","claude-plugins.json","project","Left"]` | A | 11 wrong Autoapply layer |
-| AA3-pb | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L157) | `["Project","Base","Right","User        Inherit      Inherit","Project   ❯ On           Inherit","project","claude-plugins.json","claude-plugins.local.json","user","Right"]` | A | 11 wrong Autoapply layer |
-| AA3-pl | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L157) | `["Project","Local","Right Left","User        Inherit      Inherit","Project     Inherit    ❯ On","project","claude-plugins.local.json","claude-plugins.json","user","Left"]` | A | 11 wrong Autoapply layer |
-| AA4 | [Autoapply ignores a canceled or misplaced click](../../../features/plugin/tui/autoapply.feature#L202) | `[]` | A | 12 lost row |
-| AA5 | [Autoapply ignores Project until Pi trusts it](../../../features/plugin/tui/autoapply.feature#L229) | `[]` | A | 4 lost row |
-| AA6 | [Autoapply reports a shadowed save in Messages](../../../features/plugin/tui/autoapply.feature#L250) | `[]` | A | 7 lost row |
-| AA7 | [An Autoapply edit waits until the next load](../../../features/plugin/tui/autoapply.feature#L294) | `[]` | A | 8 lost result |
-| AA8-invalid | [Autoapply preserves the files after a refusal for a malformed sibling](../../../features/plugin/tui/autoapply.feature#L316) | `[]` | A | 7 lost result |
-| AA8-lock | [Autoapply preserves the files after a refusal for a locked target](../../../features/plugin/tui/autoapply.feature#L334) | `[]` | A | 14 lost row |
-| AA8-generation | [Autoapply preserves the files after a refusal for a changed generation](../../../features/plugin/tui/autoapply.feature#L391) | `[]` | A | 10 lost result |
-| AA8-roots | [Autoapply preserves the files after a refusal for shared roots](../../../features/plugin/tui/autoapply.feature#L407) | `[]` | A | 7 lost result |
-| AA8-done | [A failed Autoapply message drops Retry when the file already matches](../../../features/plugin/tui/autoapply.feature#L365) | `[]` | A | 12 stale retry |
-| AA9-base | [Inherit preserves a Base edit made during the save](../../../features/plugin/tui/autoapply.feature#L450) | `[]` | A | 7 lost Base edit |
-| AA9 | [Autoapply keeps a late save out of another page](../../../features/plugin/tui/autoapply.feature#L418) | `[]` | A | 11 lost row |
-| AA10 | [Autoapply recovers after a failed refresh](../../../features/plugin/tui/autoapply.feature#L471) | `[]` | A | 11 lost row |
-| AA2 | [Autoapply keeps the winning file under an override](../../../features/plugin/tui/autoapply.feature#L113) | `[]` | A | 9 lost row |
+| AA3-ub | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L175) | `["User","Base","Down Right","User      ❯ On           Inherit","Project     Inherit      Inherit","user","claude-plugins.json","claude-plugins.local.json","project","Right"]` | A | 11 wrong Autoapply layer |
+| AA3-ul | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L175) | `["User","Local","Down","User        Inherit    ❯ On","Project     Inherit      Inherit","user","claude-plugins.local.json","claude-plugins.json","project","Left"]` | A | 11 wrong Autoapply layer |
+| AA3-pb | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L175) | `["Project","Base","Right","User        Inherit      Inherit","Project   ❯ On           Inherit","project","claude-plugins.json","claude-plugins.local.json","user","Right"]` | A | 11 wrong Autoapply layer |
+| AA3-pl | [Autoapply changes only the clicked cell](../../../features/plugin/tui/autoapply.feature#L175) | `["Project","Local","Right Left","User        Inherit      Inherit","Project     Inherit    ❯ On","project","claude-plugins.local.json","claude-plugins.json","user","Left"]` | A | 11 wrong Autoapply layer |
+| AA4 | [Autoapply ignores a canceled or misplaced click](../../../features/plugin/tui/autoapply.feature#L226) | `[]` | A | 12 lost row |
+| AA5 | [Autoapply ignores Project until Pi trusts it](../../../features/plugin/tui/autoapply.feature#L253) | `[]` | A | 4 lost row |
+| AA6 | [Autoapply reports a shadowed save in Messages](../../../features/plugin/tui/autoapply.feature#L274) | `[]` | A | 7 lost row |
+| AA7 | [An Autoapply edit waits until the next load](../../../features/plugin/tui/autoapply.feature#L318) | `[]` | A | 8 lost result |
+| AA8-invalid | [Autoapply preserves the files after a refusal for a malformed sibling](../../../features/plugin/tui/autoapply.feature#L343) | `[]` | A | 7 lost result |
+| AA8-lock | [Autoapply preserves the files after a refusal for a locked target](../../../features/plugin/tui/autoapply.feature#L361) | `[]` | A | 14 lost row |
+| AA8-generation | [Autoapply preserves the files after a refusal for a changed generation](../../../features/plugin/tui/autoapply.feature#L418) | `[]` | A | 10 lost result |
+| AA8-roots | [Autoapply preserves the files after a refusal for shared roots](../../../features/plugin/tui/autoapply.feature#L434) | `[]` | A | 7 lost result |
+| AA8-done | [A failed Autoapply message drops Retry when the file already matches](../../../features/plugin/tui/autoapply.feature#L392) | `[]` | A | 12 stale retry |
+| AA9-base | [Inherit preserves a Base edit made during the save](../../../features/plugin/tui/autoapply.feature#L483) | `[]` | A | 7 lost Base edit |
+| AA9 | [Autoapply keeps a late save out of another page](../../../features/plugin/tui/autoapply.feature#L445) | `[]` | A | 11 lost row |
+| AA10 | [Autoapply recovers after a failed refresh](../../../features/plugin/tui/autoapply.feature#L504) | `[]` | A | 11 lost row |
+| AA2 | [Autoapply keeps the winning file under an override](../../../features/plugin/tui/autoapply.feature#L125) | `[]` | A | 9 lost row |
 
 ### bootstrap.feature
 
@@ -207,6 +184,7 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 
 | ID | Scenario | Tuple | Profile | Control |
 | --- | --- | --- | --- | --- |
+| A8-configure | [Configure keeps a question mark private](../../../features/plugin/tui/configure.feature#L535) | `[]` | A | 16 exposed secret |
 | OC2 | [A detail install asks for a missing required value](../../../features/plugin/tui/configure.feature#L6) | `[]` | A | 9 missing option |
 | OC3 | [Optional-only detail install goes straight to Configure options](../../../features/plugin/tui/configure.feature#L55) | `[]` | A | 8 lost result |
 | OC4 | [A detail install accepts a default for a required value](../../../features/plugin/tui/configure.feature#L106) | `[]` | A | 8 lost result |
@@ -216,8 +194,8 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | OC8 | [Marked installation of several plugins also skips Configure](../../../features/plugin/tui/configure.feature#L271) | `[]` | A | 8 lost result |
 | OC9 | [Disabled details open Configure options for the selected scope](../../../features/plugin/tui/configure.feature#L303) | `[]` | A | 19 exposed secret |
 | OC10 | [Explicit Enable asks even for an unset optional default](../../../features/plugin/tui/configure.feature#L390) | `[]` | A | 14 missing option |
-| OC11 | [Space enables without a form](../../../features/plugin/tui/configure.feature#L446) | `[]` | A | 11 lost result |
-| OC12 | [A late result cannot replace another page](../../../features/plugin/tui/configure.feature#L492) | `[]` | A | 14 lost result |
+| OC11 | [Space enables without a form](../../../features/plugin/tui/configure.feature#L454) | `[]` | A | 11 lost result |
+| OC12 | [A late result cannot replace another page](../../../features/plugin/tui/configure.feature#L500) | `[]` | A | 14 lost result |
 
 ### entry.feature
 
@@ -279,6 +257,75 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | F20 | [A catalog with nothing to install points to Filters](../../../features/plugin/tui/filters.feature#L516) | `[]` | A | 6 lost row |
 | N17 | [Interrupt closes the browser from a search and from Filters](../../../features/plugin/tui/filters.feature#L546) | `[]` | A | 17 lingering overlay |
 | N20 | [A reopened browser starts with its first view](../../../features/plugin/tui/filters.feature#L572) | `[]` | A | 18 lost row |
+
+### help.feature
+
+| ID | Scenario | Tuple | Profile | Control |
+| --- | --- | --- | --- | --- |
+| HP1 | [Help opens from Settings and returns to Help](../../../features/plugin/tui/help.feature#L12) | `[]` | A | 10 lost focus |
+| HP2 | [Help opens a reference from the current page](../../../features/plugin/tui/help.feature#L35) | `[]` | A | 14 wrong check |
+| HP3-bootstrap | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["0","bootstrap","bootstrap","none"]` | A | 12 wrong command |
+| HP3-browse | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["1","browse","browse","none"]` | A | 12 wrong command |
+| HP3-list | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["2","list","list [<marketplace>]","--installed --available --unavailable --partial --remote --scope user\|project"]` | A | 12 wrong command |
+| HP3-info | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["3","info","info <plugin>@<marketplace>","--fetch --scope user\|project"]` | A | 12 wrong command |
+| HP3-search | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["4","search","search <term>...","--installed --available --unavailable --partial --remote --limit <n> --scope user\|project"]` | A | 12 wrong command |
+| HP3-install | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["5","install","install <plugin>@<marketplace>","--map-model --partial --local --config KEY=VALUE --scope user\|project"]` | A | 12 wrong command |
+| HP3-update | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["6","update","update [<plugin>@<marketplace> \| @<marketplace>]","--map-model --partial --local --scope user\|project"]` | A | 12 wrong command |
+| HP3-fetch | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["7","fetch","fetch [<plugin>@<marketplace> \| @<marketplace>]","--scope user\|project"]` | A | 12 wrong command |
+| HP3-reinstall | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["8","reinstall","reinstall [<plugin>@<marketplace> \| @<marketplace>]","--keep-data --local --scope user\|project"]` | A | 12 wrong command |
+| HP3-enable | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["9","enable","enable <plugin>@<marketplace>","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-disable | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["10","disable","disable <plugin>@<marketplace>","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-uninstall | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["11","uninstall","uninstall <plugin>@<marketplace>","--keep-data --prune --local --scope user\|project"]` | A | 12 wrong command |
+| HP3-prune | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["12","prune","prune","--dry-run --scope user\|project"]` | A | 12 wrong command |
+| HP3-pending | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["13","pending","pending","--scope user\|project"]` | A | 12 wrong command |
+| HP3-apply | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["14","apply","apply","--scope user\|project"]` | A | 12 wrong command |
+| HP3-reset | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["15","reset","reset","--keep-data --scope user\|project"]` | A | 12 wrong command |
+| HP3-autoapply | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["16","autoapply","autoapply [on\|off\|inherit]","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-import | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["17","import","import","--scope user\|project"]` | A | 12 wrong command |
+| HP3-reload | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["18","reload","reload","none"]` | A | 12 wrong command |
+| HP3-marketplace-add | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["19","marketplace add","marketplace add <source>","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-marketplace-remove | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["20","marketplace remove","marketplace remove <name>","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-marketplace-info | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["21","marketplace info","marketplace info <name>","--scope user\|project"]` | A | 12 wrong command |
+| HP3-marketplace-list | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["22","marketplace list","marketplace list","--scope user\|project"]` | A | 12 wrong command |
+| HP3-marketplace-update | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["23","marketplace update","marketplace update [<name>]","--scope user\|project"]` | A | 12 wrong command |
+| HP3-marketplace-autoupdate | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["24","marketplace autoupdate","marketplace autoupdate [<name>]","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-marketplace-noautoupdate | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["25","marketplace noautoupdate","marketplace noautoupdate [<name>]","--local --scope user\|project"]` | A | 12 wrong command |
+| HP3-configure | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["26","configure","configure [<plugin>@<marketplace> [KEY=VALUE ...]]","none"]` | A | 12 wrong command |
+| HP3-help | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["27","help","help [marketplace\|search]","none"]` | A | 12 wrong command |
+| HP3-marketplace-help | [Help describes every plugin and marketplace command](../../../features/plugin/tui/help.feature#L56) | `["28","marketplace help","marketplace help","none"]` | A | 12 wrong command |
+| HP4-target | [Help distinguishes flags from browser choices](../../../features/plugin/tui/help.feature#L105) | `[]` | A | 10 wrong target |
+| HP5-rewrap | [Help keeps the same command after rewrap](../../../features/plugin/tui/help.feature#L129) | `[]` | A | 35 lost focus |
+| HP6-plugin | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Enter","Install"]` | A | 14 lost focus |
+| HP6-filters | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Ctrl+F","[ ] Installed"]` | A | 14 lost focus |
+| HP6-markets | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Right Right","tools [project]"]` | A | 14 lost focus |
+| HP6-market | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Right Right Enter","Browse plugins (1)"]` | A | 14 lost focus |
+| HP6-catalog | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Right Right Enter Enter","○ app (available)  [project]"]` | A | 14 lost focus |
+| HP6-settings | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Left Down","Import"]` | A | 14 lost focus |
+| HP6-import | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Left Down Enter Down","Project"]` | A | 14 lost focus |
+| HP6-reset | [Help returns to the original action](../../../features/plugin/tui/help.feature#L167) | `["Left Down Down Enter","All"]` | A | 14 lost focus |
+| HP7-installed | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L193) | `["Right","No plugins installed. Install one from Browse."]` | A | 10 lost row |
+| HP7-pending | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L193) | `["Right Right Right","No pending changes. Configuration edits appear here."]` | A | 10 lost row |
+| HP7-messages | [Help restores an empty tab](../../../features/plugin/tui/help.feature#L193) | `["Left Left","No messages. Operation results appear here."]` | A | 10 lost row |
+| HP8-edit | [Help leaves a typed or pasted question mark in its field](../../../features/plugin/tui/help.feature#L216) | `[]` | A | 21 lost question mark |
+
+### import.feature
+
+| ID | Scenario | Tuple | Profile | Control |
+| --- | --- | --- | --- | --- |
+| IM1 | [Import returns to Settings without changing either scope](../../../features/plugin/tui/import.feature#L24) | `[]` | A | 19 lost focus |
+| IM2 | [Import keeps the scope of each Claude Code item](../../../features/plugin/tui/import.feature#L107) | `[]` | A | 20 newer version |
+| IM3-project | [Import changes only the selected scope](../../../features/plugin/tui/import.feature#L208) | `["Down","Project","project","user","1.0.0"]` | A | 24 disabled |
+| IM3-user | [Import changes only the selected scope](../../../features/plugin/tui/import.feature#L208) | `["Down Down","User","user","project","2.0.0"]` | A | 24 disabled |
+| IM3-up | [Import changes only the selected scope](../../../features/plugin/tui/import.feature#L208) | `["End Up","Project","project","user","1.0.0"]` | A | 22 lost row |
+| IM4 | [Import ignores a canceled click](../../../features/plugin/tui/import.feature#L274) | `[]` | A | 20 lost focus |
+| IM5 | [Import counts skipped and failed items separately](../../../features/plugin/tui/import.feature#L349) | `[]` | A | 19 lost retry |
+| IM6 | [Import finds no settings](../../../features/plugin/tui/import.feature#L405) | `[]` | A | 14 write on cancel |
+| IM7 | [Import adds only a marketplace](../../../features/plugin/tui/import.feature#L427) | `[]` | A | 15 lost row |
+| IM8 | [Import keeps credentials out of results](../../../features/plugin/tui/import.feature#L465) | `[]` | A | 19 lost row |
+| IM9 | [Import retries the failed scope after a lock is released](../../../features/plugin/tui/import.feature#L508) | `[]` | A | 19 lost retry |
+| IM10 | [Import drops a resolved retry](../../../features/plugin/tui/import.feature#L563) | `[]` | A | 23 stale retry |
+| IM11 | [Import still reports a slow operation after close](../../../features/plugin/tui/import.feature#L596) | `[]` | A | 30 duplicate result |
+| IM12 | [Import activates the installed skill and server](../../../features/plugin/tui/import.feature#L648) | `[]` | AB | 19 lost notice |
 
 ### install-configuration.feature
 
@@ -485,18 +532,18 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 
 | ID | Scenario | Tuple | Profile | Control |
 | --- | --- | --- | --- | --- |
-| K6 | [Interrupting the browser returns control to Pi](../../../features/plugin/tui/navigation.feature#L896) | `[]` | A | 8 lingering overlay |
-| K8 | [Reloading Pi after browser exit leaves one usable browser](../../../features/plugin/tui/navigation.feature#L913) | `[]` | A | 11 lingering overlay |
-| K9 | [Returning before inspection finishes cannot replace a newer selection](../../../features/plugin/tui/navigation.feature#L930) | `[]` | A | 12 lost result |
-| K2 | [Cancelling on the first screen leaves both scopes unchanged](../../../features/plugin/tui/navigation.feature#L992) | `[]` | A | 18 write on cancel |
-| K10-install | [Installing from a marketplace preserves every parent page](../../../features/plugin/tui/navigation.feature#L176) | `[]` | A | 29 lost focus |
-| K10-fresh | [A fresh browser lists installed plugins alphabetically after installing lib before app](../../../features/plugin/tui/navigation.feature#L331) | `[]` | A | 15 installation order |
-| K10-reopen | [Installing from a marketplace keeps the summary alphabetical after reopening](../../../features/plugin/tui/navigation.feature#L384) | `[]` | A | 36 installation order |
-| K10-remove | [Removing from a marketplace returns to that catalog](../../../features/plugin/tui/navigation.feature#L593) | `[]` | A | 34 lost focus |
-| K10-refuse | [A refused marketplace action keeps the scoped Back path](../../../features/plugin/tui/navigation.feature#L748) | `[]` | A | 30 lost focus |
-| K3 | [Returning from Info preserves the selected row](../../../features/plugin/tui/navigation.feature#L1016) | `[]` | A | 14 lost focus |
+| K6 | [Interrupting the browser returns control to Pi](../../../features/plugin/tui/navigation.feature#L926) | `[]` | A | 8 lingering overlay |
+| K8 | [Reloading Pi after browser exit leaves one usable browser](../../../features/plugin/tui/navigation.feature#L943) | `[]` | A | 11 lingering overlay |
+| K9 | [Returning before inspection finishes cannot replace a newer selection](../../../features/plugin/tui/navigation.feature#L960) | `[]` | A | 12 lost result |
+| K2 | [Cancelling on the first screen leaves both scopes unchanged](../../../features/plugin/tui/navigation.feature#L1022) | `[]` | A | 18 write on cancel |
+| K10-install | [Installing from a marketplace preserves every parent page](../../../features/plugin/tui/navigation.feature#L206) | `[]` | A | 29 lost focus |
+| K10-fresh | [A fresh browser lists installed plugins alphabetically after installing lib before app](../../../features/plugin/tui/navigation.feature#L361) | `[]` | A | 15 installation order |
+| K10-reopen | [Installing from a marketplace keeps the summary alphabetical after reopening](../../../features/plugin/tui/navigation.feature#L414) | `[]` | A | 36 installation order |
+| K10-remove | [Removing from a marketplace returns to that catalog](../../../features/plugin/tui/navigation.feature#L623) | `[]` | A | 34 lost focus |
+| K10-refuse | [A refused marketplace action keeps the scoped Back path](../../../features/plugin/tui/navigation.feature#L778) | `[]` | A | 30 lost focus |
+| K3 | [Returning from Info preserves the selected row](../../../features/plugin/tui/navigation.feature#L1046) | `[]` | A | 14 lost focus |
 | PN5 | [Pending is the fourth tab and Back leaves Autoapply on Settings](../../../features/plugin/tui/navigation.feature#L6) | `[]` | A | 16 lost focus |
-| PN6 | [Tab and Shift Tab reach every root in order](../../../features/plugin/tui/navigation.feature#L101) | `[]` | A | 20 lost row |
+| PN6 | [Tab and Shift Tab reach every root in order](../../../features/plugin/tui/navigation.feature#L119) | `[]` | A | 16 lost focus |
 
 ### operations.feature
 
@@ -504,15 +551,15 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | --- | --- | --- | --- | --- |
 | W1-move | [Users can move, search and read Info while an installation runs](../../../features/plugin/tui/operations.feature#L36) | `[]` | A | 21 lost progress |
 | W2-busy | [A second action during an installation only says what still runs](../../../features/plugin/tui/operations.feature#L69) | `[]` | A | 18 lost progress |
-| W3-late | [A result never takes the page of a user who went elsewhere](../../../features/plugin/tui/operations.feature#L125) | `[]` | A | 15 submitted paste |
-| W4-closed | [A result after closing waits for the next browser](../../../features/plugin/tui/operations.feature#L153) | `[]` | A | 15 lost result |
-| W5-toggle | [Space changes a plugin without leaving the list](../../../features/plugin/tui/operations.feature#L228) | `[]` | A | 12 lost progress |
-| W6-away | [A toggle lets the user go elsewhere](../../../features/plugin/tui/operations.feature#L265) | `[]` | A | 16 lost focus |
-| W7-unread | [A plugin that cannot be read keeps its row and its state](../../../features/plugin/tui/operations.feature#L302) | `[]` | A | 11 lost result |
-| W8-gone | [Install works on a page whose marketplace left the scope meanwhile](../../../features/plugin/tui/operations.feature#L379) | `[]` | A | 22 lost focus |
-| W9-reopen | [A browser that opens during an installation says what still runs](../../../features/plugin/tui/operations.feature#L439) | `[]` | A | 20 lost result |
-| W10-below | [A browser below another one knows what the other one started](../../../features/plugin/tui/operations.feature#L484) | `[]` | A | 18 lost progress |
-| X32-closed | [An update ends by itself after the browser closes](../../../features/plugin/tui/operations.feature#L183) | `[]` | A | 27 lost versions |
+| W3-late | [A result never takes the page of a user who went elsewhere](../../../features/plugin/tui/operations.feature#L135) | `[]` | A | 15 submitted paste |
+| W4-closed | [A result after closing waits for the next browser](../../../features/plugin/tui/operations.feature#L163) | `[]` | A | 15 lost result |
+| W5-toggle | [Space changes a plugin without leaving the list](../../../features/plugin/tui/operations.feature#L238) | `[]` | A | 12 lost progress |
+| W6-away | [A toggle lets the user go elsewhere](../../../features/plugin/tui/operations.feature#L275) | `[]` | A | 16 lost focus |
+| W7-unread | [A plugin that cannot be read keeps its row and its state](../../../features/plugin/tui/operations.feature#L312) | `[]` | A | 11 lost result |
+| W8-gone | [Install works on a page whose marketplace left the scope meanwhile](../../../features/plugin/tui/operations.feature#L389) | `[]` | A | 22 lost focus |
+| W9-reopen | [A browser that opens during an installation says what still runs](../../../features/plugin/tui/operations.feature#L449) | `[]` | A | 24 lost result |
+| W10-below | [A browser below another one knows what the other one started](../../../features/plugin/tui/operations.feature#L504) | `[]` | A | 18 lost progress |
+| X32-closed | [An update ends by itself after the browser closes](../../../features/plugin/tui/operations.feature#L193) | `[]` | A | 27 lost versions |
 | W5-closed | [Closing during a marketplace change leaves its result in Messages](../../../features/plugin/tui/operations.feature#L7) | `[]` | A | 10 lost result |
 
 ### pending.feature
@@ -576,18 +623,18 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 
 | ID | Scenario | Tuple | Profile | Control |
 | --- | --- | --- | --- | --- |
-| P15 | [Page keys reach the first and the last plugin](../../../features/plugin/tui/pointer.feature#L117) | `[]` | A | 12 wrong range |
-| P15-mixed | [Page keys leave out no plugin where only some have a description](../../../features/plugin/tui/pointer.feature#L184) | `[]` | A | 10 wrong range |
-| P1 | [A click focuses a plugin and a second click opens it](../../../features/plugin/tui/pointer.feature#L228) | `[]` | A | 12 lost focus |
-| P2 | [A canceled press never uninstalls](../../../features/plugin/tui/pointer.feature#L266) | `[]` | A | 13 write on cancel |
-| P5 | [A checkbox and its row are separate targets](../../../features/plugin/tui/pointer.feature#L316) | `[]` | A | 20 lost focus |
-| P6 | [A click on the search field starts typing at the end](../../../features/plugin/tui/pointer.feature#L366) | `[]` | A | 17 lost cut |
-| P7 | [Titles, menus, choices and buttons take clicks](../../../features/plugin/tui/pointer.feature#L390) | `[]` | A | 38 lost focus |
-| P7-notice | [A click works while an install notice of two rows shows](../../../features/plugin/tui/pointer.feature#L451) | `[]` | A | 12 lost focus |
-| P9 | [The scrollbar and the wheel move a long catalog](../../../features/plugin/tui/pointer.feature#L470) | `[]` | A | 44 wrong range |
-| P18 | [Long Info scrolls by wheel, scrollbar and keys](../../../features/plugin/tui/pointer.feature#L526) | `[]` | A | 14 wrong range |
-| PN7-wide | [Pointer reaches each tab and cancels a stale press on the wide strip](../../../features/plugin/tui/pointer.feature#L6) | `[]` | A | 22 lost row |
-| PN7-compact | [Pointer reaches each tab and cancels a stale press on the compact strip](../../../features/plugin/tui/pointer.feature#L59) | `[]` | A | 19 lost focus |
+| P15 | [Page keys reach the first and the last plugin](../../../features/plugin/tui/pointer.feature#L149) | `[]` | A | 12 wrong range |
+| P15-mixed | [Page keys leave out no plugin where only some have a description](../../../features/plugin/tui/pointer.feature#L216) | `[]` | A | 10 wrong range |
+| P1 | [A click focuses a plugin and a second click opens it](../../../features/plugin/tui/pointer.feature#L260) | `[]` | A | 12 lost focus |
+| P2 | [A canceled press never uninstalls](../../../features/plugin/tui/pointer.feature#L298) | `[]` | A | 13 write on cancel |
+| P5 | [A checkbox and its row are separate targets](../../../features/plugin/tui/pointer.feature#L348) | `[]` | A | 20 lost focus |
+| P6 | [A click on the search field starts typing at the end](../../../features/plugin/tui/pointer.feature#L398) | `[]` | A | 17 lost cut |
+| P7 | [Titles, menus, choices and buttons take clicks](../../../features/plugin/tui/pointer.feature#L422) | `[]` | A | 38 lost focus |
+| P7-notice | [A click works while an install notice of two rows shows](../../../features/plugin/tui/pointer.feature#L483) | `[]` | A | 12 lost focus |
+| P9 | [The scrollbar and the wheel move a long catalog](../../../features/plugin/tui/pointer.feature#L502) | `[]` | A | 44 wrong range |
+| P18 | [Long Info scrolls by wheel, scrollbar and keys](../../../features/plugin/tui/pointer.feature#L558) | `[]` | A | 14 wrong range |
+| PN7-wide | [Pointer reaches each tab and cancels a stale press on the wide strip](../../../features/plugin/tui/pointer.feature#L6) | `[]` | A | 30 lost row |
+| PN7-compact | [Pointer reaches each tab and cancels a stale press on the compact strip](../../../features/plugin/tui/pointer.feature#L73) | `[]` | A | 19 lost focus |
 
 ### prune.feature
 
@@ -624,11 +671,11 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | --- | --- | --- | --- | --- |
 | Z1-key | [Reload now activates the plugin that the browser installed](../../../features/plugin/tui/reload-now.feature#L8) | `[]` | A | 8 lost notice |
 | Z2-click | [A click on the reload notice reloads Pi](../../../features/plugin/tui/reload-now.feature#L38) | `[]` | A | 9 lost notice |
-| Z3-settings | [Settings offers Reload now when nothing has changed](../../../features/plugin/tui/reload-now.feature#L59) | `[]` | A | 10 lost row |
-| Z4-busy | [A refused reload keeps the notice and says what to do](../../../features/plugin/tui/reload-now.feature#L95) | `[]` | A | 12 lost notice |
-| Z5-journey | [A remote plugin works after Fetch, Install and Reload now](../../../features/plugin/tui/reload-now.feature#L132) | `[]` | A | 15 lost result |
-| V5-journey | [Several plugins work after a search, an install and Reload now](../../../features/plugin/tui/reload-now.feature#L203) | `[]` | A | 15 lost hidden count |
-| V30-journey | [Four operations in one browser need one Reload now](../../../features/plugin/tui/reload-now.feature#L277) | `[]` | A | 26 lost result |
+| Z3-settings | [Settings offers Reload now when nothing has changed](../../../features/plugin/tui/reload-now.feature#L59) | `[]` | A | 22 lost focus |
+| Z4-busy | [A refused reload keeps the notice and says what to do](../../../features/plugin/tui/reload-now.feature#L107) | `[]` | A | 12 lost notice |
+| Z5-journey | [A remote plugin works after Fetch, Install and Reload now](../../../features/plugin/tui/reload-now.feature#L144) | `[]` | A | 15 lost result |
+| V5-journey | [Several plugins work after a search, an install and Reload now](../../../features/plugin/tui/reload-now.feature#L215) | `[]` | A | 15 lost hidden count |
+| V30-journey | [Four operations in one browser need one Reload now](../../../features/plugin/tui/reload-now.feature#L289) | `[]` | A | 26 lost result |
 
 ### remove-marketplace.feature
 
@@ -656,6 +703,50 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | RM1 | [Removing a marketplace asks with Cancel selected and names what goes](../../../features/plugin/tui/remove-marketplace.feature#L6) | `[]` | A | 15 lost row |
 | D09-M | [A removed marketplace reports undeleted saved data](../../../features/plugin/tui/remove-marketplace.feature#L1222) | `[]` | A | 20 missing cleanup warning |
 | DC3 | [Removal keeps its confirmation when only dependent order changes](../../../features/plugin/tui/remove-marketplace.feature#L1257) | `[]` | A | 20 lost result |
+
+### reset.feature
+
+| ID | Scenario | Tuple | Profile | Control |
+| --- | --- | --- | --- | --- |
+| RS5-current-current | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["current","current","Project and User","scopes","deleted","deleted"]` | A | 17 lost result |
+| RS5-earlier-current | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["earlier","current","Project","scope","deleted","kept"]` | A | 17 lost result |
+| RS5-current-earlier | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["current","earlier","User","scope","kept","deleted"]` | A | 17 lost result |
+| RS5-earlier-earlier | [Reset reviews the incompatible scopes after Browse opens](../../../features/plugin/tui/reset.feature#L233) | `["earlier","earlier","User and Project","scopes","deleted","deleted"]` | A | 17 lost result |
+| RS6-earlier-current-project | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["earlier","current","Project","Down","project","user"]` | A | 18 changed project |
+| RS6-current-earlier-user | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["current","earlier","User","Down Down","user","project"]` | A | 18 changed project |
+| RS6-earlier-current-user | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["earlier","current","User","Down Down","user","project"]` | A | 18 changed project |
+| RS6-current-earlier-project | [Reset honors a single choice during recovery](../../../features/plugin/tui/reset.feature#L261) | `["current","earlier","Project","Down","project","user"]` | A | 18 changed project |
+| RS7-state | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["state.json"]` | A | 18 lost sweep |
+| RS7-local | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["claude-plugins.local.json"]` | A | 18 lost sweep |
+| RS7-adapter | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["mcp-adapter.json"]` | AB | 18 lost sweep |
+| RS7-builtin | [Reset refuses an unsafe recovery without losing the other result](../../../features/plugin/tui/reset.feature#L288) | `["mcp.json"]` | AB | 18 lost sweep |
+| RS8-repair | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["earlier","Project","repairing the record"]` | A | 20 write on cancel |
+| RS8-downgrade | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["earlier","Project","downgrading user"]` | A | 20 write on cancel |
+| RS8-replace | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["current","Project and User","replacing a plugin"]` | A | 20 write on cancel |
+| RS8-data | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["current","Project and User","adding data"]` | A | 20 write on cancel |
+| RS8-config | [Reset refuses a changed preview](../../../features/plugin/tui/reset.feature#L322) | `["current","Project and User","changing the declarations"]` | A | 20 write on cancel |
+| RS9-project-kept | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["project","user","Project","User","Enter End Space Home","kept","Keep saved plugin data.","project --keep-data","kept"]` | A | 26 wrong retry |
+| RS9-user-kept | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["user","project","User","Project","Enter End Space Home","kept","Keep saved plugin data.","user --keep-data","kept"]` | A | 26 wrong retry |
+| RS9-project-removed | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["project","user","Project","User","Enter","removed","Delete saved plugin data before rebuilding.","project","deleted"]` | A | 26 wrong retry |
+| RS9-user-removed | [Reset retries only the unfinished scope](../../../features/plugin/tui/reset.feature#L353) | `["user","project","User","Project","Enter","removed","Delete saved plugin data before rebuilding.","user","deleted"]` | A | 26 wrong retry |
+| RS10-resolved | [Reset retries only unresolved recovery work](../../../features/plugin/tui/reset.feature#L390) | `[]` | A | 20 stale retry |
+| RS11-close | [Reset keeps its result after closing during rebuild](../../../features/plugin/tui/reset.feature#L413) | `[]` | A | 23 lost result |
+| RS12-activate | [Reset activates the rebuilt skill and server](../../../features/plugin/tui/reset.feature#L443) | `[]` | AB | 14 lost notice |
+| RS13-base | [Reset restores a missing base file after Autoapply refuses an old record](../../../features/plugin/tui/reset.feature#L461) | `[]` | A | 21 newer version |
+| RS14-old | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L484) | `["as release \"0.23.0\" wrote it","with a schema version this release does not read"]` | A | 17 write on cancel |
+| RS14-invalid | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L484) | `["with a nonnumeric schema version before the reset","with a schema version this release does not read"]` | A | 17 write on cancel |
+| RS14-new | [Reset leaves both scopes intact when an unreadable user record blocks Project](../../../features/plugin/tui/reset.feature#L484) | `["with a schema version this release does not read","with a schema version this release does not read"]` | A | 17 write on cancel |
+| RS15-alias | [Reset refuses aliased roots before showing a destructive action](../../../features/plugin/tui/reset.feature#L508) | `[]` | A | 10 lost result |
+| RS16-marked | [Reset removes marked servers without a project installation folder](../../../features/plugin/tui/reset.feature#L520) | `[]` | AB | 14 lost server owner |
+| RS17-apply | [Reset suggests Apply after a successful sweep and failed rebuild](../../../features/plugin/tui/reset.feature#L566) | `[]` | A | 15 stale retry command |
+| RS18-replaced | [Reset rejects a changed target after opening a retry](../../../features/plugin/tui/reset.feature#L584) | `[]` | A | 24 write on cancel |
+| RS3-data | [Reset reports a data-only sweep](../../../features/plugin/tui/reset.feature#L147) | `[]` | A | 17 lost row |
+| RS4-owners | [Reset retains saved options and other owners](../../../features/plugin/tui/reset.feature#L169) | `[]` | A | 30 lost row |
+| RS1 | [Reset starts with Cancel and keeps both scopes unchanged](../../../features/plugin/tui/reset.feature#L12) | `[]` | A | 14 lost focus |
+| RS2-project-discard | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["project","user","Project","Down","Delete saved plugin data before rebuilding.","Delete all other data, including entries without an installation.","1 data entry","deleted","project","Data removed.","app@tools"]` | A | 26 lost row |
+| RS2-user-discard | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["user","project","User","Down Down","Delete saved plugin data before rebuilding.","Delete all other data, including entries without an installation.","1 data entry","deleted","user","Data removed.","app@tools"]` | A | 26 lost row |
+| RS2-project-keep | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["project","user","Project","End Space Up Up","Keep saved plugin data.","Keep data for unrecorded installations too.","data kept","kept","project --keep-data","Data kept.","app@tools (data kept)"]` | A | 26 lost row |
+| RS2-user-keep | [Reset rebuilds only the chosen scope](../../../features/plugin/tui/reset.feature#L89) | `["user","project","User","End Enter Up","Keep saved plugin data.","Keep data for unrecorded installations too.","data kept","kept","user --keep-data","Data kept.","app@tools (data kept)"]` | A | 26 lost row |
 
 ### retry.feature
 
@@ -716,11 +807,11 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 | S20 | [A search without a match names what is empty](../../../features/plugin/tui/search.feature#L305) | `[]` | A | 7 ignored query |
 | S20-long | [A long search without a match keeps the hints on the screen](../../../features/plugin/tui/search.feature#L364) | `[]` | A | 9 lost hints |
 | S24 | [Uninstalling the last plugin clears the search of the installed list](../../../features/plugin/tui/search.feature#L397) | `[]` | A | 11 unexpected field |
-| N3 | [An empty search field passes the tab keys to the tabs](../../../features/plugin/tui/search.feature#L432) | `[]` | A | 9 lost focus |
-| N9 | [Escape clears the search before it closes the browser](../../../features/plugin/tui/search.feature#L491) | `[]` | A | 19 lost row |
-| N14 | [A resize keeps the search text and the caret](../../../features/plugin/tui/search.feature#L526) | `[]` | A | 9 wrong caret |
-| N18 | [A question mark on a list starts no search](../../../features/plugin/tui/search.feature#L554) | `[]` | A | 6 wrong caret |
-| P8 | [A long catalog shows a scrollbar and reaches its last plugin](../../../features/plugin/tui/search.feature#L571) | `[]` | A | 14 lost focus |
+| N3 | [An empty search field passes the tab keys to the tabs](../../../features/plugin/tui/search.feature#L432) | `[]` | A | 10 lost focus |
+| N9 | [Escape clears the search before it closes the browser](../../../features/plugin/tui/search.feature#L505) | `[]` | A | 19 lost row |
+| N14 | [A resize keeps the search text and the caret](../../../features/plugin/tui/search.feature#L540) | `[]` | A | 9 wrong caret |
+| N18 | [A question mark on a list starts no search](../../../features/plugin/tui/search.feature#L568) | `[]` | A | 6 wrong caret |
+| P8 | [A long catalog shows a scrollbar and reaches its last plugin](../../../features/plugin/tui/search.feature#L588) | `[]` | A | 14 lost focus |
 
 ### selection.feature
 
@@ -740,17 +831,17 @@ Each linked title opens the original feature in the tree. Follow its steps in or
 
 | ID | Scenario | Tuple | Profile | Control |
 | --- | --- | --- | --- | --- |
-| E5 | [The browser uses its requested width when reopened](../../../features/plugin/tui/terminal.feature#L82) | `[]` | A | 12 wrong width |
-| K4-59x20 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L112) | `["59","20"]` | A | 15 lost focus |
-| K4-60x19 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L112) | `["60","19"]` | A | 15 lost focus |
-| K4-59x19 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L112) | `["59","19"]` | A | 15 lost focus |
-| K4-59x20-Exit | [A small terminal returns to the editor on Escape](../../../features/plugin/tui/terminal.feature#L158) | `["59","20","Escape"]` | A | 14 lingering overlay |
-| K4-60x19-Interrupt | [A small terminal returns to the editor on Ctrl+C](../../../features/plugin/tui/terminal.feature#L158) | `["60","19","Ctrl+C"]` | A | 14 lingering overlay |
-| K5 | [A released key never confirms installation](../../../features/plugin/tui/terminal.feature#L186) | `[]` | A | 13 lost focus |
-| L6 | [A small terminal keeps the search until it grows again](../../../features/plugin/tui/terminal.feature#L237) | `[]` | A | 19 wrong caret |
-| L5 | [A terminal without inverse styling marks the active field](../../../features/plugin/tui/terminal.feature#L289) | `[]` | A | 11 lost focus |
+| E5 | [The browser uses its requested width when reopened](../../../features/plugin/tui/terminal.feature#L88) | `[]` | A | 12 wrong width |
+| K4-59x20 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L118) | `["59","20"]` | A | 15 lost focus |
+| K4-60x19 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L118) | `["60","19"]` | A | 15 lost focus |
+| K4-59x19 | [A small terminal cannot activate a hidden install](../../../features/plugin/tui/terminal.feature#L118) | `["59","19"]` | A | 15 lost focus |
+| K4-59x20-Exit | [A small terminal returns to the editor on Escape](../../../features/plugin/tui/terminal.feature#L164) | `["59","20","Escape"]` | A | 14 lingering overlay |
+| K4-60x19-Interrupt | [A small terminal returns to the editor on Ctrl+C](../../../features/plugin/tui/terminal.feature#L164) | `["60","19","Ctrl+C"]` | A | 14 lingering overlay |
+| K5 | [A released key never confirms installation](../../../features/plugin/tui/terminal.feature#L192) | `[]` | A | 13 lost focus |
+| L6 | [A small terminal keeps the search until it grows again](../../../features/plugin/tui/terminal.feature#L243) | `[]` | A | 19 wrong caret |
+| L5 | [A terminal without inverse styling marks the active field](../../../features/plugin/tui/terminal.feature#L295) | `[]` | A | 11 lost focus |
 | PN8-pending | [The active tab survives a shrink and restore on Pending](../../../features/plugin/tui/terminal.feature#L6) | `[]` | A | 8 lost row |
-| PN8-autoapply | [The active tab survives a shrink and restore on Autoapply](../../../features/plugin/tui/terminal.feature#L30) | `[]` | A | 8 lost row |
+| PN8-autoapply | [The active tab survives a shrink and restore on Autoapply](../../../features/plugin/tui/terminal.feature#L30) | `[]` | A | 12 lost focus |
 
 ### text-editing.feature
 

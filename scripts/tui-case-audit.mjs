@@ -106,7 +106,7 @@ function checkInventory(visual, rows, examples) {
     );
   }
 
-  // The cases before a browser opens have no route.
+  // Admission checks and direct Configure run outside the browser.
   const isAdmission = (id) => /^A\d/u.test(id);
   requireSet(
     rows.filter((r) => !isAdmission(r.id)).map((r) => r.id),
@@ -130,6 +130,7 @@ function checkInventory(visual, rows, examples) {
       "A6-print-bogus",
       "A7-hosted",
       "A7-url",
+      "A8-configure",
     ],
     "admission cases",
   );

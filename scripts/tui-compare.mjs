@@ -21,7 +21,7 @@ import {
   scrollbarCell,
 } from "../features/lib/plugin-picker.ts";
 
-import { cases, journeys } from "./tui-browser-cases.mjs";
+import { cases, journeys, productionCases } from "./tui-browser-cases.mjs";
 import { obstruct, publishNext, seed, withPair, withReference } from "./tui-reference.mjs";
 
 const deadline = 15_000;
@@ -1047,7 +1047,7 @@ const lengths = {
   N3: 21,
   N9: 11,
   N14: 8,
-  N18: 9,
+  N18: 11,
   P1: 9,
   P2: 24,
   P5: 17,
@@ -1103,7 +1103,7 @@ const lengths = {
   PN4: 8,
   PN5: 18,
   PN6: 14,
-  "PN7-wide": 21,
+  "PN7-wide": 27,
   "PN7-compact": 19,
   "PN8-pending": 9,
   "PN8-autoapply": 11,
@@ -1154,6 +1154,83 @@ const lengths = {
   "AA9-base": 4,
   AA9: 5,
   AA10: 5,
+  HP1: 6,
+  HP2: 8,
+  "HP3-bootstrap": 4,
+  "HP3-browse": 5,
+  "HP3-list": 6,
+  "HP3-info": 7,
+  "HP3-search": 8,
+  "HP3-install": 9,
+  "HP3-update": 10,
+  "HP3-fetch": 11,
+  "HP3-reinstall": 12,
+  "HP3-enable": 13,
+  "HP3-disable": 14,
+  "HP3-uninstall": 15,
+  "HP3-prune": 16,
+  "HP3-pending": 17,
+  "HP3-apply": 18,
+  "HP3-reset": 19,
+  "HP3-autoapply": 20,
+  "HP3-import": 21,
+  "HP3-reload": 22,
+  "HP3-marketplace-add": 23,
+  "HP3-marketplace-remove": 24,
+  "HP3-marketplace-info": 25,
+  "HP3-marketplace-list": 26,
+  "HP3-marketplace-update": 27,
+  "HP3-marketplace-autoupdate": 28,
+  "HP3-marketplace-noautoupdate": 29,
+  "HP3-configure": 30,
+  "HP3-help": 31,
+  "HP3-marketplace-help": 32,
+  "HP4-target": 8,
+  "HP5-rewrap": 34,
+  "HP6-plugin": 8,
+  "HP6-filters": 8,
+  "HP6-markets": 9,
+  "HP6-market": 10,
+  "HP6-catalog": 11,
+  "HP6-settings": 9,
+  "HP6-import": 11,
+  "HP6-reset": 11,
+  "HP7-installed": 5,
+  "HP7-pending": 7,
+  "HP7-messages": 6,
+  "HP8-edit": 23,
+  "RS5-current-current": 4,
+  "RS5-earlier-current": 4,
+  "RS5-current-earlier": 4,
+  "RS5-earlier-earlier": 4,
+  "RS6-earlier-current-project": 4,
+  "RS6-current-earlier-user": 4,
+  "RS6-earlier-current-user": 4,
+  "RS6-current-earlier-project": 4,
+  "RS7-state": 4,
+  "RS7-local": 4,
+  "RS7-adapter": 4,
+  "RS7-builtin": 4,
+  "RS8-repair": 4,
+  "RS8-downgrade": 4,
+  "RS8-replace": 4,
+  "RS8-data": 4,
+  "RS8-config": 4,
+  "RS9-project-kept": 8,
+  "RS9-user-kept": 8,
+  "RS9-project-removed": 5,
+  "RS9-user-removed": 5,
+  "RS10-resolved": 4,
+  "RS11-close": 6,
+  "RS12-activate": 7,
+  "RS13-base": 4,
+  "RS14-old": 4,
+  "RS14-invalid": 4,
+  "RS14-new": 4,
+  "RS15-alias": 5,
+  "RS16-marked": 6,
+  "RS17-apply": 6,
+  "RS18-replaced": 5,
   RS1: 7,
   "RS2-project-discard": 6,
   "RS2-user-discard": 7,
@@ -1166,7 +1243,7 @@ const lengths = {
   "IM3-project": 5,
   "IM3-user": 6,
   "IM3-up": 6,
-  IM4: 9,
+  IM4: 12,
   IM5: 5,
   IM6: 4,
   IM7: 4,
@@ -1747,10 +1824,50 @@ function droppedResizes({ id, columns }) {
         "MV4-hidden": 3,
         N14: 2,
         "PN7-compact": 1,
+        "HP5-rewrap": columns === 60 ? 1 : 0,
         "PN9-scroll": columns === 60 ? 1 : 0,
         "U5-list": 1,
         "U10-names": 1,
       }[id] ?? 0);
+}
+
+function checkTransitions(scenario, cell) {
+  const minimum = cell.columns === 60 && !shrinks(cell);
+  const resizes = droppedResizes(cell);
+  const helpPages = /^HP[123467](?:-|$)/u.test(cell.id)
+    ? { 60: 3, 61: 3, 79: 2, 80: 2, 100: 1, 120: 0 }[cell.columns]
+    : 0;
+  const expected = scenario.events.length + (minimum ? 6 : 0) - resizes + helpPages;
+  assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));
+  const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
+  const base = scenario.events.filter(
+    (event) =>
+      !resizes ||
+      !event.columns ||
+      (cell.id === "PN9-scroll" && event.rows === 40) ||
+      (cell.id === "HP5-rewrap" && event.name !== "Narrow help"),
+  );
+  if (cell.id === "IM4" && cell.columns === 80) {
+    base[8] = { name: "Resize during User press", columns: 100, rows: 32 };
+  }
+
+  if (helpPages) {
+    const start = base.findIndex((event) => event.text === (cell.id === "HP1" ? "\r" : "?"));
+    assert.ok(start > 0);
+    base.splice(start + 1, 0, ...Array(helpPages).fill({ name: "PgDn", text: "\x1b[6~" }));
+  }
+
+  assert.deepEqual(
+    ordered.map((event) => (event.restore > 0 ? { ...event, columns: 60, rows: 20 } : event)),
+    base,
+    "reordered transition in " + cellId(cell),
+  );
+  if (minimum) {
+    assert.deepEqual(
+      cell.events.slice(1, 7).map((step) => (step.columns ? sizeKey(step) : step.text)),
+      ["59x20", "\x1b[C", "60x20", "60x19", "\r", "60x20"],
+    );
+  }
 }
 
 function checkMatrix(inventory, matrix) {
@@ -1777,25 +1894,7 @@ function checkMatrix(inventory, matrix) {
   assert.deepEqual(matrix.map(cellId).sort(), required.sort(), "missing or duplicate matrix cell");
   for (const cell of matrix) {
     const scenario = inventory.find((item) => item.id === cell.id);
-    const minimum = cell.columns === 60 && !shrinks(cell);
-    const resizes = droppedResizes(cell);
-    const expected = scenario.events.length + (minimum ? 6 : 0) - resizes;
-    assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));
-    const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
-    const base = scenario.events.filter(
-      (event) => !resizes || !event.columns || (cell.id === "PN9-scroll" && event.rows === 40),
-    );
-    assert.deepEqual(
-      ordered.map((event) => (event.restore > 0 ? { ...event, columns: 60, rows: 20 } : event)),
-      base,
-      "reordered transition in " + cellId(cell),
-    );
-    if (minimum) {
-      assert.deepEqual(
-        cell.events.slice(1, 7).map((step) => (step.columns ? sizeKey(step) : step.text)),
-        ["59x20", "\x1b[C", "60x20", "60x19", "\r", "60x20"],
-      );
-    }
+    checkTransitions(scenario, cell);
   }
 }
 
@@ -1954,11 +2053,11 @@ function withPin(check) {
     const { BrowserPrototype } = await import(pathToFileURL(source.renderer).href);
     const opened = [];
     try {
-      await check((fixture) => {
+      await check((fixture, size = { columns: 100, rows: 32 }) => {
         const app = new BrowserPrototype(
           undefined,
           () => {},
-          () => ({ columns: 100, rows: 32 }),
+          () => size,
           "empty",
         );
         opened.push(app);
@@ -2213,9 +2312,28 @@ async function selfTest(folder, source, context) {
     events: marker.events.slice(0, 1),
   });
   await stagedControls(catalog, quoted.scenario, quoted.frames);
+  const search = cases.find((c) => c.id === "N18");
+  const help = path.join(folder, "help");
+  await mkdir(help);
+  const opened = await cleanControl(help, source, journeys(search, false).next().value);
+  const idle = opened.frames[7];
+  assert.ok(opened.frames[8].snapshot.lines.some((line) => line.trim() === "‹ Help"));
+  await mutation(
+    help,
+    opened.scenario,
+    opened.frames,
+    8,
+    "lost-help",
+    (changed) => {
+      // The terminal receives the question mark, but leaves Browse on screen.
+      changed.raw = idle.raw;
+      changed.normalized = idle.normalized;
+    },
+    "stale frame",
+  );
   await widthControls();
   context.diagnostic(
-    `Matched ${frames.length + checked.frames.length + clipped.frames.length + quoted.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
+    `Matched ${frames.length + checked.frames.length + clipped.frames.length + quoted.frames.length + opened.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
   );
 }
 
@@ -2385,6 +2503,43 @@ if (mode === "--negative") {
     assert.deepEqual(keysOf("N18"), [..."a? i1", "\x1b", "\x1b", "?", "\x1b", "\x1b"]);
     assert.deepEqual(keysOf("HP1"), ["\x1b[D", "\x1b[F", "\r", "\x1b", "\x1b"]);
     assert.deepEqual(keysOf("HP2"), [" ", "?", "\x1b[B", "\r", "\x1b", "\x1b", "\x1b"]);
+  });
+
+  test("the Help keys reach every command in order at each width", async () => {
+    const commands = productionCases
+      .filter(({ id }) => id.startsWith("HP3-"))
+      .map(({ example }) => example[1]);
+    const last = cases.find(({ id }) => id === "HP3-marketplace-help");
+    await withPin((open) => {
+      const raw = open(last.fixture);
+      raw.go("help");
+      assert.deepEqual(
+        raw
+          .items()
+          .filter((item) => item.id)
+          .map((item) => item.label),
+        commands.slice(0, 26),
+      );
+      for (const cell of journeys(last, true)) {
+        if (cell.noColor || cell.theme !== "dark") {
+          continue;
+        }
+
+        const app = open({ ...cell.fixture, terminalComparison: true }, cell);
+        app.render();
+        const visited = [];
+        const start = cell.events.findIndex(({ text }) => text === "?");
+        for (const event of cell.events.slice(start, -2)) {
+          app.handleInput(event.text);
+          const focus = plainRows(app).find((line) => line.startsWith("  ❯ "));
+          if (focus) {
+            visited.push(focus.slice(4).split("  ")[0]);
+          }
+        }
+
+        assert.deepEqual(visited, commands, sizeKey(cell));
+      }
+    });
   });
 
   test("Settings keeps all actions through Help (D-PBT-02)", async () => {
@@ -3010,6 +3165,9 @@ if (mode === "--negative") {
     for (const route of [
       ...routes,
       ...Array.from({ length: 19 }, (_, i) => "PN" + String(i + 1)),
+      ...Array.from({ length: 12 }, (_, i) => "IM" + String(i + 1)),
+      ...Array.from({ length: 18 }, (_, i) => "RS" + String(i + 1)),
+      ...Array.from({ length: 8 }, (_, i) => "HP" + String(i + 1)),
       ...Array.from({ length: 10 }, (_, i) => "AA" + String(i + 1)),
       "N13",
       "N19",
