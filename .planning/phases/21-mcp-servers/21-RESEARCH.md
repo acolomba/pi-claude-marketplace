@@ -1,0 +1,30 @@
+# Plugin MCP server trials
+
+## Tool permissions on 2026-12-31
+
+Claude Code 2.1.358, Linux. The binary contains both field names. The test below distinguishes parsing a field from enforcing it. Confidence is high for plugin HTTP servers under the tested flags. It does not establish how client-hosted servers, managed policy or another transport behave.
+
+Each run used a fresh temporary directory, a scrubbed environment with a dummy key, separate HOME, config and plugin cache paths, and a new network namespace with only loopback up. A local Anthropic API stub requested each advertised trial tool once with empty arguments and ended the next turn. The plugin had name trial and version 1.0.0. Its .mcp.json declared trial with type http and the URL of a loopback JSON-RPC server. That server offered baseline, blockedtest and denytest with empty object schemas and logged every tools/call. The two rows below give the extra fields of the server in separate runs.
+
+```sh
+timeout 35 claude --plugin-dir ./plugin --allowedTools mcp__plugin_trial_trial --permission-mode dontAsk -p 'call tools' --output-format json --debug-file "$HOME/log"
+```
+
+ENABLE_TOOL_SEARCH was false. Both commands exited 0.
+
+| Extra fields | Model saw | Server received | permission_denials |
+| --- | --- | --- | --- |
+| `{"toolPermissions":{"blockedtest":"blocked","denytest":"ask"}}` | baseline, denytest | baseline | denytest |
+| `{"tools":[{"name":"denytest","permission_policy":"always_deny"}]}` | baseline, blockedtest, denytest | baseline, blockedtest, denytest | empty |
+
+The server allow rule did not override ask. The tools list alone did not enforce always_deny. Keep these cases separate when amending ANAME-07. The [MCP reference](https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool) also requires confirmation on each call for a Boolean true in `_meta["anthropic/requiresUserInteraction"]` (read 2026-12-31).
+
+## WebSocket and elicitation trial on 2026-12-31
+
+Node 26.15.1, pi-mcp-adapter 7.0.1 McpServerManager.connect and Pi's @earendil-works/pi-mcp McpClient.connect with StdioTransport. Ran `timeout 25 node --import "$PWD/scripts/isolated-pi-home.mjs" tmp/relay-trial.mjs` in this worktree. Exit 0. The scratch script is local. The steps to reproduce are below.
+
+1. Start a loopback WebSocket server on a dynamic port. Answer initialize with protocol 2025-11-25 and tools capability. Return echo from tools/list.
+2. Have each client start a Node stdio child with one base64 JSON argument holding the address and the string `~/literal`. Use no secrets. The child decodes the argument, verifies the literal and opens a WebSocket with subprotocol mcp. Send each stdin line as a frame and each ordinary incoming frame as a stdout line.
+3. On tools/call hold the request open and send an elicitation/create request with a different ID. Have the child intercept it and accept with the literal in content.arg. Return that value as the pending tool's text result. Assert the exact text at each client and close both connections.
+
+Both clients returned `~/literal`. This demonstrates bidirectional routing and literal argument preservation through the clients. The trial used a fixed answer. It did not test Pi dialogs, hook dispatch, permission checks, remote authentication, timeouts, or spawning a command with a tilde in its name. Arguments are visible to process inspection. Encoded arguments cannot carry secrets.
