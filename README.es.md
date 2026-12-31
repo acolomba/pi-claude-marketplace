@@ -291,7 +291,13 @@ El comando fija esta clave en la configuración:
 }
 ```
 
-Ejecuta `/claude:plugin autoapply` sin valor para ver qué ajuste se aplica y de qué archivo procede. El valor predeterminado es **Off**. Si solo cambias el ajuste, los complementos siguen como están hasta la próxima sesión o hasta que ejecutes `/reload`.
+Ejecuta `/claude:plugin autoapply` sin valor para ver qué ajuste se aplica y de qué archivo procede. El valor predeterminado es `off`. Si solo cambias el ajuste, los complementos siguen como están hasta la próxima sesión o hasta que ejecutes `/reload`.
+
+Si el proyecto tiene activada la aplicación automática y tú la desactivaste en tu copia local, usa `inherit` para eliminar el ajuste local y volver a usar el del proyecto.
+
+```text
+/claude:plugin autoapply inherit --scope project --local
+```
 
 ### Ámbitos y capas
 

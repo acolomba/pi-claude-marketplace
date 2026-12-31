@@ -291,7 +291,13 @@ The command sets this key in the config:
 }
 ```
 
-Run `/claude:plugin autoapply` with no value to see which setting takes effect and which file supplies it. The default is **Off**. Changing the setting alone leaves your plugins as they are until the next session or `/reload`.
+Run `/claude:plugin autoapply` with no value to see which setting takes effect and which file supplies it. The default is `off`. Changing the setting alone leaves your plugins as they are until the next session or `/reload`.
+
+If the project enables Autoapply but you turned it off locally, use `inherit` to remove your local override and use the project's setting again.
+
+```text
+/claude:plugin autoapply inherit --scope project --local
+```
 
 ### Scopes and layers
 
