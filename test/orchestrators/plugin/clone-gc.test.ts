@@ -116,6 +116,88 @@ async function cloneEntries(locations: ScopedLocations): Promise<string[]> {
 }
 
 describe("collectPluginClonesLocked", () => {
+  test("a separate operation cannot sweep a reserved candidate", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const key = "snapshot-" + "e".repeat(32);
+    await seedState(locations, {});
+    await seedCloneDirectories(locations, [key]);
+    const directory = await locations.pluginCloneDir(key);
+    const release = await lockfile.lock(directory, { realpath: false });
+
+    // act
+    await collectPluginClonesLocked(locations);
+    await release();
+
+    // assert
+    assert.deepStrictEqual(await cloneEntries(locations), [key]);
+  });
+
+  test("protects a live snapshot during full and targeted sweeps", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    const stale = "snapshot-" + "b".repeat(20) + "123456789abc";
+    const snapshot = { key, revision: "hash-123456789abc", identity: "a".repeat(64) };
+    const record = {
+      ...pluginRecord({ resolvedSource: path.join(locations.pluginClonesDir, key) }),
+      snapshot,
+    };
+    await seedState(locations, { mp: marketplace(locations, "mp", { remaining: record }) });
+    await seedCloneDirectories(locations, [key, stale]);
+
+    // act
+    await collectPluginCloneCandidatesLocked(locations, new Set([key, stale]));
+    const targeted = await cloneEntries(locations);
+    await collectPluginClonesLocked(locations);
+    const full = await cloneEntries(locations);
+    await seedState(locations, {});
+    await collectPluginCloneCandidatesLocked(locations, new Set([key]));
+
+    // assert
+    assert.deepStrictEqual(
+      { targeted, full, removed: await cloneEntries(locations) },
+      { targeted: [key], full: [key], removed: [] },
+    );
+  });
+
+  test("does not retain a sibling for a forged marker or collect unknown snapshot files", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    const sibling = "snapshot-" + "b".repeat(20) + "123456789abc";
+    const snapshot = { key, revision: "hash-123456789abc", identity: "a".repeat(64) };
+    const record = {
+      ...pluginRecord({ resolvedSource: path.join(locations.pluginClonesDir, sibling) }),
+      snapshot,
+    };
+    await seedState(locations, { mp: marketplace(locations, "mp", { forged: record }) });
+    await seedCloneDirectories(locations, [sibling, "snapshot-invalid"]);
+    await writeFile(path.join(locations.pluginClonesDir, "unrelated"), "other");
+
+    // act
+    await collectPluginClonesLocked(locations);
+
+    // assert
+    assert.deepStrictEqual(await cloneEntries(locations), ["snapshot-invalid", "unrelated"]);
+  });
+
+  test("refuses a redirected clone base before removing a snapshot", async (t) => {
+    // arrange
+    const locations = await freshLocations(t);
+    const outside = path.join(path.dirname(locations.scopeRoot), "outside");
+    const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+    await mkdir(path.join(outside, key), { recursive: true });
+    await symlink(outside, locations.pluginClonesDir);
+    await seedState(locations, {});
+
+    // act
+    const sweep = collectPluginClonesLocked(locations);
+
+    // assert
+    await assert.rejects(sweep, { name: "SymlinkRefusedError" });
+    assert.deepStrictEqual(await readdir(outside), [key]);
+  });
   test("GLK-03 / D-PL7-05: refuses while another holder has the scope lock and deletes nothing", async (t) => {
     // arrange
     const locations = await freshLocations(t);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -2795,7 +2795,7 @@ test("WR-01: a successful path-source swap drops a stale resolvedSha the fresh r
           mcpImplementation: "none",
           cleanupClones: () => {
             cleanupCalls += 1;
-            return Promise.resolve();
+            return Promise.reject(new Error("post-commit cleanup failed"));
           },
         },
         preflight,
@@ -5186,3 +5186,48 @@ for (const [command, policy] of [
     assert.deepStrictEqual(Object.keys(doc.mcpServers), ["plugin_tools_srv_"]);
   });
 }
+
+test("a swap records the new snapshot and retires only the previous copy", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "swap-snapshot-");
+  const args = await seedMcpRecordUpdate(cwd, {}, { mcpJson: {} });
+  const root = args.locations.extensionRoot;
+  const state = await loadState(root);
+  const previous = state.marketplaces.mp?.plugins.hello;
+  assert.ok(previous);
+  const snapshot = {
+    key: "snapshot-" + "a".repeat(20) + "0123456789ab",
+    revision: "hash-0123456789ab",
+    identity: "b".repeat(64),
+  };
+  previous.snapshot = snapshot;
+  previous.resolvedSource = path.join(args.locations.pluginClonesDir, snapshot.key);
+  await mkdir(previous.resolvedSource, { recursive: true });
+  const other = path.join(args.locations.pluginClonesDir, "snapshot-" + "d".repeat(32));
+  await mkdir(other);
+  await saveState(root, state);
+  const prepared = await preparePluginUpdate({ ...args, policy: UPDATE_POLICY, partial: true });
+  assert.ok(!("partition" in prepared));
+  const next = { ...snapshot, key: "snapshot-" + "c".repeat(20) + "0123456789ab" };
+
+  const pluginRoot = path.join(args.locations.pluginClonesDir, next.key);
+  await cp(prepared.installable.pluginRoot, pluginRoot, { recursive: true });
+
+  // act
+  const outcome = await swapPluginUpdate(
+    args,
+    {
+      ...prepared,
+      snapshot: next,
+      installable: { ...prepared.installable, pluginRoot: asAbsolutePluginRoot(pluginRoot) },
+    },
+    UPDATE_POLICY,
+  );
+
+  // assert
+  assert.strictEqual(outcome.partition, "updated");
+  assert.deepStrictEqual((await loadState(root)).marketplaces.mp?.plugins.hello?.snapshot, next);
+  assert.strictEqual(await pathExists(previous.resolvedSource), false);
+  assert.strictEqual(await pathExists(pluginRoot), true);
+  assert.strictEqual(await pathExists(other), true);
+});

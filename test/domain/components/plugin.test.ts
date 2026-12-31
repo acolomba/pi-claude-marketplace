@@ -34,6 +34,9 @@ describe("PLUGIN_ENTRY_SCHEMA", () => {
       properties: {
         name: { type: "string" },
         source: {},
+        strict: { type: "boolean" },
+        headers: { type: "object", patternProperties: { "^.*$": { type: "string" } } },
+        headersHelper: { type: "string" },
         description: { type: "string" },
         version: { type: "string" },
         defaultEnabled: { type: "boolean" },
@@ -463,6 +466,19 @@ function checkPaths(check: typeof entryFault): void {
 }
 
 describe("entryFault", () => {
+  test("refuses a helper outside a non-strict archive entry", () => {
+    // arrange
+    const entry = {
+      source: { source: "archive", url: "https://example.org" },
+      headersHelper: "token",
+    };
+
+    // act
+    const fault = entryFault(entry);
+
+    // assert
+    assert.strictEqual(fault, "headersHelper: requires strict false and a valid command");
+  });
   test("accepts every Claude Code event beside a hook file", () => {
     // arrange
     const events = {

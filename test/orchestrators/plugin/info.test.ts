@@ -6344,7 +6344,7 @@ test("INFO-05: not-installed npm-source plugin still emits `components: not reso
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ remote v1.0.0 (unavailable) {unsupported source}",
+          "  ◌ remote v1.0.0 (remote)",
           "    Remote plugin sourced from an external npm package.",
           "    components: not resolved",
         ].join("\n"),
@@ -9136,9 +9136,9 @@ test("OUT-03: an `(unavailable)` row never acquires `installs disabled`, however
         plugins: [
           {
             name: "remote",
-            source: { source: "npm", package: "@scope/remote-plugin", version: "1.0.0" },
+            source: { source: "unknown" },
             version: "1.0.0",
-            description: "Remote plugin sourced from an external npm package.",
+            description: "Unknown plugin source.",
             defaultEnabled: false,
           },
         ],
@@ -9161,7 +9161,7 @@ test("OUT-03: an `(unavailable)` row never acquires `installs disabled`, however
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ remote v1.0.0 (unavailable) {unsupported source}",
-          "    Remote plugin sourced from an external npm package.",
+          "    Unknown plugin source.",
           "    components: not resolved",
         ].join("\n"),
       },
@@ -11108,7 +11108,7 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [user] <no autoupdate>\n  ⊘ remote v1.0.0 (unavailable) {unsupported source}\n    components: not resolved",
+          "● mp [user] <no autoupdate>\n  ◌ remote v1.0.0 (remote)\n    components: not resolved",
       },
     ]);
   });
@@ -16144,3 +16144,78 @@ test("a partially available warm clone shows its component prefix", async () => 
     );
   });
 });
+
+for (const { owner, dependency } of [
+  { owner: "matching", dependency: "local" },
+  { owner: "forged", dependency: "catalog" },
+  { owner: "absent", dependency: "catalog" },
+]) {
+  test(`reads snapshot dependencies offline when the owner is ${owner}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const locations = locationsFor("user", cwd);
+      const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+      const sibling = "snapshot-" + "b".repeat(20) + "123456789abc";
+      const root = path.join(locations.pluginClonesDir, owner === "forged" ? sibling : key);
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [
+            {
+              name: "p",
+              source: { source: "archive", url: "https://plugins.example/plugin.zip?token=secret" },
+              dependencies: ["catalog"],
+            },
+          ],
+        },
+        installed: { p: { version: "1.0.0", resolvedSource: root } },
+      });
+      const statePath = locations.stateJsonPath;
+      const state = JSON.parse(await readFile(statePath, "utf8")) as {
+        marketplaces: { mp: { plugins: { p: Record<string, unknown> } } };
+      };
+      state.marketplaces.mp.plugins.p.snapshot = {
+        key,
+        identity: "a".repeat(64),
+        revision: "hash-123456789abc",
+      };
+      await writeFile(statePath, JSON.stringify(state));
+      if (owner !== "absent") {
+        await mkdir(root, { recursive: true });
+        await writeFile(
+          path.join(root, "plugin.json"),
+          JSON.stringify({ name: "p", dependencies: ["local"] }),
+        );
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "p",
+        scope: "user",
+        cwd,
+        fetch: true,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ● p v1.0.0 (installed)",
+            "    skills: p-skill",
+            `    dependencies: ${dependency}@mp`,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}

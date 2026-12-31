@@ -3650,7 +3650,39 @@ describe("resolveStrict", () => {
     }
   });
 
-  test("PURL-01: npm source stays unavailable with unsupported-source note", async () => {
+  test("resolves a verified snapshot without a Git clone", async () => {
+    // arrange
+    const entry = pluginEntry({ source: { source: "command", command: "render" } });
+    const context = resolveContext(marketplaceRoot, {
+      [CLONE_ROOT]: "dir",
+      [path.join(CLONE_ROOT, "skills")]: "dir",
+    });
+
+    // act
+    const resolved = await resolveStrict(entry, {
+      ...context,
+      resolveSnapshotPluginRoot: () => Promise.resolve(CLONE_ROOT),
+    });
+
+    // assert
+    assert.strictEqual(resolved.installable, true);
+    assert.strictEqual(resolved.pluginRoot, CLONE_ROOT);
+  });
+
+  test("refuses an invalid snapshot before acquisition", async () => {
+    // arrange
+    const entry = pluginEntry({ source: { source: "command", command: "tool", mode: "link" } });
+
+    // act
+    const resolved = await resolveStrict(entry, resolveContext(marketplaceRoot, {}));
+
+    // assert
+    assert.deepStrictEqual(resolved.notes, [
+      "source.mode: only copy is supported because links can leave the plugin cache",
+    ]);
+  });
+
+  test("keeps an unfetched npm source offline", async () => {
     // arrange
     const context = gitCtx({
       kind: "materialized",
@@ -3666,7 +3698,7 @@ describe("resolveStrict", () => {
 
     // assert
     assert.strictEqual(resolvedPlugin.state, "unavailable");
-    assert.deepStrictEqual(resolvedPlugin.notes, ["unsupported source kind: npm"]);
+    assert.deepStrictEqual(resolvedPlugin.notes, ["plugin source has not been fetched"]);
   });
 
   test("D-PL5-05: hosted source stays unavailable with unsupported-source note", async () => {
@@ -5342,7 +5374,7 @@ describe("resolveStrict", () => {
     });
   });
 
-  test("MKT-02 / D-PL5-32: a hosted marketplace's npm entry keeps its unsupported-source note", async () => {
+  test("keeps a hosted marketplace npm entry offline", async () => {
     // arrange
     const context: ResolveContext = {
       ...resolveContext(marketplaceRoot, {}),
@@ -5360,7 +5392,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["unsupported source kind: npm"],
+      notes: ["plugin source has not been fetched"],
     });
   });
 

@@ -954,7 +954,7 @@ test("PUP-3: version equality -> outcome.partition='unchanged'; no bridge state 
 
 // ─── PUP-4: skipped, no longer installable ─────────────────────────────────────
 
-test("PUP-4: source overridden to unsupported npm -> outcome.partition='skipped' with 'is no longer installable'", async (testContext) => {
+test("PUP-4: source overridden to an unknown kind -> outcome.partition='skipped' with 'is no longer installable'", async (testContext) => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-pup4-");
@@ -963,12 +963,11 @@ test("PUP-4: source overridden to unsupported npm -> outcome.partition='skipped'
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
-        // MM-3 / PR-2: npm-source plugin entry is not installable.
         manifestPlugins: {
           hello: {
             version: "1.1.0",
             hasSkill: true,
-            rawSourceOverride: { source: "npm", package: "some-pkg" },
+            rawSourceOverride: { source: "future" },
           },
         },
         installedVersions: { hello: "1.0.0" },
@@ -4063,7 +4062,7 @@ test("SEV-03 / D-69-01: autoupdate cascade (updateSinglePlugin) TAKES the partia
   });
 });
 
-test("SEV-03 / FORCE-05: autoupdate cascade does NOT bypass a hard failure -- an npm-source (`unavailable`) candidate still returns partition='skipped' {no longer installable}", async () => {
+test("SEV-03 / FORCE-05: autoupdate cascade does NOT bypass a hard failure -- an unknown source (`unavailable`) candidate still returns partition='skipped' {no longer installable}", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-sev03-unavail-");
@@ -4072,15 +4071,11 @@ test("SEV-03 / FORCE-05: autoupdate cascade does NOT bypass a hard failure -- an
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
-        // MM-3 / PR-2: an npm-source entry from a path marketplace is
-        // structurally `unavailable` -- `requirePartialInstallable` blocks it even
-        // on the partial path (`--partial` degrades `partially-available`, never
-        // `unavailable`).
         manifestPlugins: {
           hello: {
             version: "1.1.0",
             hasSkill: true,
-            rawSourceOverride: { source: "npm", package: "some-pkg" },
+            rawSourceOverride: { source: "future" },
           },
         },
         installedVersions: { hello: "1.0.0" },
@@ -9095,13 +9090,11 @@ test("FORCE-05: --partial cannot bypass an unavailable (non-path source) candida
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
-        // An npm source resolves `unavailable` (non-path source),
-        // which `requirePartialInstallable` still rejects.
         manifestPlugins: {
           hello: {
             version: "1.1.0",
             hasSkill: true,
-            rawSourceOverride: { source: "npm", package: "some-pkg" },
+            rawSourceOverride: { source: "future" },
           },
         },
         installedVersions: { hello: "1.0.0" },
@@ -16889,5 +16882,45 @@ test("an update reports when an updated dependency's optional declarations canno
       "Optional dependencies could not be checked. Install any missing plugins you need by name.",
     );
     assert.equal(outcome.dependencyRows?.[0]?.name, "lib@mp");
+  });
+});
+
+test("a named update keeps exactly one live copy after retry", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-producer-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const locations = locationsFor("project", cwd);
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    const command = `echo "${marketplaceRoot}/plugins/hello"`;
+    const source = { source: "command", command };
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      manifestPlugins: { hello: { version: "2.0.0", rawSourceOverride: source } },
+      installedVersions: { hello: "1.0.0" },
+    });
+    const { ctx, run } = makeCtx();
+    const target = { kind: "plugin" as const, plugin: "hello", marketplace: "mp" };
+    const options = {
+      ctx,
+      run,
+      cwd,
+      target,
+      confirmSource: { ...target, confirm: () => Promise.resolve(true) },
+    };
+
+    // act
+    await updatePlugins(options);
+    const first = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    await updatePlugins(options);
+    const second = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+
+    // assert
+    assert.strictEqual(first?.version, "2.0.0");
+    assert.ok(first.snapshot);
+    assert.deepStrictEqual(second, first);
+    assert.deepStrictEqual(await readdir(locations.pluginClonesDir), [first.snapshot.key]);
   });
 });

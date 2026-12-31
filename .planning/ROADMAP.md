@@ -186,7 +186,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
 - [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
-- [ ] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
+- [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
 - [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
 - [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
@@ -584,7 +584,17 @@ Plans:
   2. A plugin with an `archive` source installs over HTTPS. A wrong checksum, or an entry that would leave the plugin's folder, refuses the install and leaves no file (PSRK-02).
   3. For a `command` source the user reads the exact command, nothing runs before the user accepts it, and a changed command asks again (PSRK-03).
   4. `list`, `search`, `info` without `--fetch`, `uninstall`, and a load still use no network for these plugins (NFR-5).
-**Plans**: TBD
+**Plans**: 10 plans
+- [x] 17-01-PLAN.md — Pack npm sources without scripts and check each extracted file
+- [x] 17-02-PLAN.md — Download and verify HTTPS archives and protect entry headers
+- [x] 17-03-PLAN.md — Bind producer and helper approval to the individual install
+- [x] 17-04-PLAN.md — Resolve and install a verified plugin snapshot
+- [x] 17-05-PLAN.md — Validate ownership on reload, dependency reads and collection
+- [x] 17-06-PLAN.md — Reuse one candidate across preview, dependencies and commit
+- [x] 17-07-PLAN.md — Update snapshots with consent and rollback
+- [x] 17-08-PLAN.md — Keep catalog and installed metadata available offline
+- [x] 17-09-PLAN.md — Prove consent and lifecycle behavior through Pi
+- [x] 17-10-PLAN.md — Publish parity evidence and verify Phase 17
 
 #### Phase 18: Marketplace Sources and Plugin Folders
 
@@ -864,7 +874,7 @@ Plans:
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
 | 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
-| 17. Plugin Sources | 0/TBD | Not started | - |
+| 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
 | 19. Plugin Options | 0/TBD | Not started | - |
 | 20. Plugin Commands | 0/TBD | Not started | - |

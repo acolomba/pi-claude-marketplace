@@ -136,6 +136,7 @@ import {
   resolveInstalledMarketplaceTarget,
   resolveInstalledPluginTarget,
 } from "./shared.ts";
+import { withSourceSnapshots } from "./source-snapshot.ts";
 import {
   surfaceCascadeStagingDiagnostics,
   surfaceStagingDiagnostics,
@@ -604,14 +605,16 @@ async function updatePluginsWith(
     const report: CandidateReport = {};
     try {
       // eslint-disable-next-line no-await-in-loop -- each update locks the scope (retries: 0)
-      outcome = await runPluginUpdate(
-        buildDirectThreePhaseArgs(
-          { ...runOpts, transportContext: targetContext },
-          t,
-          cardinality,
-          bindings,
-          targetScoped,
-          report,
+      outcome = await withSourceSnapshots(t.locations, targetPrompt(opts, t.scope), () =>
+        runPluginUpdate(
+          buildDirectThreePhaseArgs(
+            { ...runOpts, transportContext: targetContext },
+            t,
+            cardinality,
+            bindings,
+            targetScoped,
+            report,
+          ),
         ),
       );
     } catch (err) {
@@ -1069,7 +1072,9 @@ async function runCascadeTarget(
 ): Promise<PluginUpdateOutcome> {
   const report: CandidateReport = {};
   try {
-    return await runner({ ...args, ...recordCandidate(report) });
+    return await withSourceSnapshots(args.locations, undefined, () =>
+      runner({ ...args, ...recordCandidate(report) }),
+    );
   } catch (err) {
     // GHB-03: an invalid GitHub base override fails the command that runs
     // the cascade.
@@ -1469,6 +1474,12 @@ function notifyBareFormEnumerateFailure(args: {
 // ─────────────────────────────────────────────────────────────────────────────
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
+
+function targetPrompt(options: UpdatePluginsOptions, scope: Scope) {
+  return options.target.kind === "plugin" && options.confirmSource !== undefined
+    ? { ...options.confirmSource, scope }
+    : undefined;
+}
 
 interface ResolvedTarget {
   readonly plugin: string;

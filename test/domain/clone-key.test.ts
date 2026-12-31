@@ -12,6 +12,7 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
   pluginSubmoduleCopyKey,
+  snapshotKeyOf,
 } from "../../extensions/pi-claude-marketplace/domain/clone-key.ts";
 import { setGitHubBaseUrl } from "../shared/github-base-url-environment.ts";
 
@@ -147,6 +148,57 @@ describe("marketplaceTagCopyKey", () => {
   });
 });
 
+describe("snapshotKeyOf", () => {
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  test("a different well-formed revision cannot authorize the same directory", () => {
+    // arrange
+    const record = {
+      resolvedSource: "/copies/" + key,
+      snapshot: { key, revision: "hash-bbbbbbbbbbbb" },
+    };
+
+    // act
+    const owner = snapshotKeyOf(record, "/copies");
+
+    // assert
+    assert.strictEqual(owner, undefined);
+  });
+  test("a Git commit cannot authorize a snapshot", () => {
+    // arrange
+    const record = { resolvedSource: "/copies/" + key, resolvedSha: "b".repeat(40) };
+
+    // act
+    const owners = [
+      snapshotKeyOf(record, "/copies"),
+      snapshotKeyOf({ ...record, snapshot: { key, revision: "hash-123456789abc" } }, "/copies"),
+    ];
+
+    // assert
+    assert.deepStrictEqual(owners, [undefined, undefined]);
+  });
+  for (const [name, marker, root, expected] of [
+    ["the exact snapshot", key, key, key],
+    ["a sibling", key, "snapshot-" + "b".repeat(20) + "123456789abc", undefined],
+    ["a descendant", key, key + "/child", undefined],
+    ["a forged key", "../outside", "../outside", undefined],
+    ["a mirror", "97393e7e6b5a", "97393e7e6b5a", undefined],
+  ] as const) {
+    test(`checks a marker naming ${name}`, () => {
+      // arrange
+      const record = {
+        snapshot: { key: marker, revision: "hash-123456789abc" },
+        resolvedSource: "/copies/" + root,
+      };
+
+      // act
+      const owner = snapshotKeyOf(record, "/copies");
+
+      // assert
+      assert.strictEqual(owner, expected);
+    });
+  }
+});
+
 describe("isPluginCloneKey", () => {
   for (const key of [
     "97393e7e6b5a",
@@ -210,7 +262,12 @@ describe("perCommitMirrorKey", () => {
     });
   }
 
-  for (const key of ["97393e7e6b5a", "shared", "97393e7e6b5a-a1b2c3d4e5f6-modules"]) {
+  for (const key of [
+    "snapshot-" + "a".repeat(20) + "123456789abc",
+    "97393e7e6b5a",
+    "shared",
+    "97393e7e6b5a-a1b2c3d4e5f6-modules",
+  ]) {
     test(`GIT-02: gives no mirror key for ${JSON.stringify(key)}, which is no per-commit key`, () => {
       // arrange
       const cloneKey = key;

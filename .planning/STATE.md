@@ -12,10 +12,10 @@ last_activity_desc: Phase 14 completed separately on features/gaps4. The shared 
 state_head: be87e98a890856622562b57e3a3203bc22fc9b80
 progress:
   total_phases: 24
-  completed_phases: 6
-  total_plans: 70
-  completed_plans: 70
-  percent: 25
+  completed_phases: 7
+  total_plans: 80
+  completed_plans: 80
+  percent: 29
 ---
 
 # Project State

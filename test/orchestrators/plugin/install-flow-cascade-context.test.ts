@@ -29,6 +29,7 @@ import {
   withMcpConfigNotices,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-cascade-context.ts";
 import { DEFAULT_MARKETPLACE_ADD } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
+import { withSourceSnapshots } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/source-snapshot.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   DEFAULT_STATE,
@@ -961,4 +962,34 @@ test("records no subject for a root-only member failure", () => {
     error,
   );
   assert.strictEqual(sink.subject, undefined);
+});
+
+test("reads dependencies from an acquired package when the catalog omits them", async (t) => {
+  // arrange
+  const cwd = await temporaryCwd(t, "package-catalog-");
+  const record = await seedCatalogRecord(cwd, "mp", {
+    plugins: [{ name: "app", source: { source: "npm", package: "demo" } }],
+  });
+  const locations = locationsFor("project", cwd);
+  const lookup = catalogLookup(() => Promise.resolve(record), locations, { mcpConfigNotices: [] });
+
+  // act
+  const found = await withSourceSnapshots(
+    locations,
+    undefined,
+    () => lookup({ key: "app@mp", name: "app", marketplace: "mp" }),
+    {
+      npm: async (_source, _work, tree) => {
+        await mkdir(path.join(tree, ".claude-plugin"));
+        await writeFile(
+          path.join(tree, ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "app", dependencies: ["lib"] }),
+        );
+        return tree;
+      },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(found, { kind: "found", dependencies: [{ name: "lib" }] });
 });

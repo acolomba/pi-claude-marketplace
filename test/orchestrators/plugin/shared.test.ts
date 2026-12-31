@@ -3250,6 +3250,37 @@ for (const [previous, next, expected] of [
 }
 
 describe("isRecordedCandidate", () => {
+  test("the same snapshot revision at a new path needs no update", () => {
+    // arrange
+    const snapshot = {
+      key: "snapshot-" + "a".repeat(20) + "0123456789ab",
+      revision: "hash-0123456789ab",
+      identity: "b".repeat(64),
+    };
+    const record = { ...makePluginRecord({}), snapshot };
+    const candidate = {
+      toVersion: record.version,
+      resolvedSha: undefined,
+      pluginRoot: "/next",
+      snapshot: { ...snapshot, key: "snapshot-" + "f".repeat(20) + "0123456789ab" },
+    };
+
+    // act
+    const same = isRecordedCandidate(record, candidate);
+    const changed = isRecordedCandidate(record, {
+      ...candidate,
+      snapshot: { ...snapshot, revision: "hash-000000000000" },
+    });
+    const moved = isRecordedCandidate(record, {
+      ...candidate,
+      snapshot: { ...snapshot, identity: "c".repeat(64) },
+    });
+
+    // assert
+    assert.strictEqual(same, true);
+    assert.strictEqual(changed, false);
+    assert.strictEqual(moved, false);
+  });
   for (const [commit, expected] of [
     ["a", false],
     ["b", true],
