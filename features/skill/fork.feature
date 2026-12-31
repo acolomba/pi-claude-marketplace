@@ -1514,10 +1514,12 @@ Feature: Skill fork
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
       """
       ---
-      name: fork
+      license: &agent general-purpose
+      name: &agent Plan
       description: Plans the notes.
       context: fork
-      agent: Plan
+      ? agent
+      : *agent
       background: false
       ---
 
