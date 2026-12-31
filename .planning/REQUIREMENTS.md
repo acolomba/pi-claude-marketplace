@@ -159,16 +159,16 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### MCP servers (PMCP)
 
-- [ ] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
+- [x] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
 - [ ] **PMCP-02**: D-CPL21-04 defers `ws` to the MCP clients. Support a leading `~`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. A path without `./` is refused, as in Claude Code. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
 - [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
 - [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
 - [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25, P-18.
 - [x] **PMCP-06**: Keep native tool controls and the warnings for unenforced plugin rules (D-CPL21-08, ANAME-07). **[closed by decision]** Rows: P-21, P-22, P-49.
-- [ ] **PMCP-07**: A long MCP call moves to the background after the time that Claude Code sets, and a call to a remote server that may be repeated is sent once more after a lost connection. Rows: P-35, P-54, N-24.
-- [ ] **PMCP-08**: A tool of a server whose input schema the model API refuses does not stop the session: a schema with a choice at its top is flattened, and a broken one is left out and named. Rows: P-51, P-52.
-- [ ] **PMCP-09**: A long MCP result goes to a file by the limits of Claude Code, a tool can raise its own limit, and the model sees a picture in a result. Rows: P-46, P-47, P-50, N-21.
-- [ ] **PMCP-10**: `ENABLE_TOOL_SEARCH` and the mark of a tool decide whether the tool loads at the start or on demand. Rows: P-48, N-22.
+- [x] **PMCP-07**: Use native call scheduling and retry rules. (D-CPL21-09) **[closed by decision]** Rows: P-35, P-54, N-24.
+- [x] **PMCP-08**: Leave schema validation and conversion to the client. (D-CPL21-09) **[closed by decision]** Rows: P-51, P-52.
+- [x] **PMCP-09**: Keep native output limits, file handling and image delivery. (D-CPL21-09) **[closed by decision]** Rows: P-46, P-47, P-50, N-21.
+- [x] **PMCP-10**: Keep native tool discovery and server-wide loading settings. (D-CPL21-09) **[closed by decision]** Rows: P-48, N-22.
 - [ ] **PMCP-11**: A server that fails is named to the model with its reason and tried again in the next session, a missing permission is asked for at the next sign-in, and an unset variable in a header stays as text. Rows: P-11, P-58, P-59.
 - [ ] **PMCP-12**: The prompts of a server run under the names of Claude Code, and a job that a server runs as an MCP task returns at once and gives its result later. Rows: P-36, P-40.
 - [x] **PMCP-13**: Use each MCP client's native disable switch. The adapter persists a project choice and built-in MCP keeps it for the session (D-CPL21-07). Rows: G-30.

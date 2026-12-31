@@ -129,6 +129,17 @@ This extension never edits Pi settings files. The choice to add this setting is 
 
 If you start Pi with `--no-extensions`, Pi also leaves out its built-in `tool_search` and `codemode`, even with this setting. To keep `tool_search`, also pass `-e builtin:tool-search`. Pi then registers `tool_search`, and the setting turns it on.
 
+## Calls and results
+
+The active MCP client controls the following behavior (D-CPL21-09).
+
+- **Long calls and retries.** A call can hold the session until it finishes or times out. Pi ignores `CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS`. If the connection drops after the server accepted a call, check what the server did before trying again. The extension never replays the call. A client can retry a request that the server rejected before execution.
+- **Tool schemas.** A choice at the top of a schema can lose parameters during conversion. A malformed schema can cause the model API to reject a request with the adapter. Built-in MCP can withhold an invalid tool. The extension does no additional schema repair.
+- **Large results.** The adapter's default `outputGuard` limits inline text to 50 KiB or 2,000 lines. Built-in MCP keeps the start and end of text over 20 KB and saves the full text to a temporary file. Both can pass images to the model. The extension gives the model no separate image file path. It ignores `MAX_MCP_OUTPUT_TOKENS` and the tool's `maxResultSizeChars` override.
+- **Discovery.** Use the server's `alwaysLoad` setting or the client's own search controls. The extension ignores `ENABLE_TOOL_SEARCH` and per-tool `alwaysLoad` metadata.
+
+See pi-mcp-adapter's `docs/tools.md`, Pi's `dist/extensions/mcp/tools.js` and `runtime.js`, and the search and image scenarios in `features/mcp-server/invocation.feature`.
+
 ## Name length
 
 Claude Code does not shorten MCP tool names and does not check their length when it installs a plugin. This extension does the same: no install-time length check exists (ANAME-03).

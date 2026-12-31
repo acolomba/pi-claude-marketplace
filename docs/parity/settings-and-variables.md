@@ -6,7 +6,7 @@ Each row is a setting of Claude Code or an environment variable that changes how
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (56)
+## Open (53)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -29,7 +29,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `env.var.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH` | Sets how many characters of the description of an MCP tool, and of the instructions of a server, reach the model. Without it, 4,096 do, and 16,384 for a tool that Claude loads through a search. Proposed: declined. The description of a tool reaches the model whole here, so there is no limit to raise. Pi and pi-mcp-adapter decide themselves how much of the instructions of a server the model gets. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH` | Sets how many levels of subagents can stand below the main conversation. Without it, three can. Proposed: declined. pi-subagents has a setting of its own for this, `maxSubagentDepth`, which is 2 unless the user changes it (`agent.behavior.agents-start-agents`). | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_MCP_ALLOWLIST_ENV` | Starts an MCP server that is a program with only a few safe variables and its own `env`, and not with all variables of the shell. | PMCP-05 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
-| `env.var.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | Sets after how many milliseconds a call of an MCP tool that still runs goes to the background. `0` turns this off. | PMCP-07 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_MCP_STARTUP_WAIT_MS` | Sets how many milliseconds the first turn of a run without a terminal waits for MCP servers that are still starting. Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT` | Sets after how many milliseconds without an answer or a sign of progress a call of an MCP tool ends with an error. | PMCP-05 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_PLUGIN_CACHE_DIR` | Names another folder for the marketplaces and the plugins, in place of `~/.claude/plugins`. | PSRK-05 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
@@ -42,8 +41,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS` | Sets how many milliseconds a run that waits for its plugins waits while marketplaces are added. Then it goes on with those that are there. | PCMD-06 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS` | Sets how many agents of one workflow run at once, from 1 to 256. Without it, up to 16 do. The workflow engine never runs more than 16 agents at once, so a higher number would have no effect. The requirement lists this variable by its research row only. | PWFL-01 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS` | Sets how many milliseconds an agent of a workflow waits for another with the same start of its prompt, so that it can use the prompt cache. Proposed: deferred. It saves money only when a workflow starts many agents at once. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
-| `env.var.ENABLE_TOOL_SEARCH` | Chooses when the tools of MCP servers are loaded on demand: always, never, or only when their descriptions fill a set share of the context. Nothing reads the variable today. The tools of a plugin server always load on demand, unless the server sets `alwaysLoad`. | PMCP-10 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
-| `env.var.MAX_MCP_OUTPUT_TOKENS` | Sets how many tokens the answer of an MCP tool may have. Without it, the limit is 25,000 tokens. Nothing reads the variable today. pi-mcp-adapter has a setting of its own for this, `outputGuard`, and Pi's built-in MCP has a fixed limit. | PMCP-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.MAX_STRUCTURED_OUTPUT_RETRIES` | Sets how often a model may try again when its answer does not fit the schema that a run or a workflow asks for. Proposed: deferred. The three tries that the workflow engine gives are enough for most models. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.MCP_CONNECTION_NONBLOCKING` | Makes a run without a terminal wait at its start for the MCP servers when it is set to `0`. Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.MCP_CONNECT_TIMEOUT_MS` | Sets how many milliseconds a run without a terminal waits at its start for the MCP servers, when it waits for them. Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
@@ -92,12 +89,15 @@ The maintainer put this off. It does not count as closed.
 | --- | --- | --- | --- |
 | `env.var.CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS` | Turns on MCP events, with which a server can tell the session that something happened. Claude subscribes with a tool of its own, and tools like that wait for a later milestone. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 
-## Declined (19)
+## Declined (22)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `env.var.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS` | Sets after how many milliseconds a call of an MCP tool that still runs goes to the background. `0` turns this off. The active MCP client controls call scheduling. The extension ignores this variable. | D-CPL21-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
+| `env.var.ENABLE_TOOL_SEARCH` | Chooses when the tools of MCP servers are loaded on demand: always, never, or only when their descriptions fill a set share of the context. Nothing reads the variable today. The tools of a plugin server always load on demand, unless the server sets `alwaysLoad`. | D-CPL21-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
+| `env.var.MAX_MCP_OUTPUT_TOKENS` | Sets how many tokens the answer of an MCP tool may have. Without it, the limit is 25,000 tokens. Nothing reads the variable today. pi-mcp-adapter has a setting of its own for this, `outputGuard`, and Pi's built-in MCP has a fixed limit. | D-CPL21-09 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `setting.key.allowManagedHooksOnly` | Lets only the hooks of an organization run. Hooks of the user, of the project, and of other plugins stop. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#allowmanagedhooksonly) |
 | `setting.key.allowManagedMcpServersOnly` | Makes the list of allowed MCP servers from an administrator the only one that counts. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#allowmanagedmcpserversonly) |
 | `setting.key.allowManagedModsOnly` | Refuses every mod that does not come from the organization. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/admin#stop-user-installed-mods-from-loading) |

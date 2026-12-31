@@ -204,10 +204,11 @@
     {
       "id": "env.var.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
       "capability": "Sets after how many milliseconds a call of an MCP tool that still runs goes to the background. `0` turns this off.",
-      "state": "open",
-      "requirement": "PMCP-07",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-09",
+      "note": "The active MCP client controls call scheduling. The extension ignores this variable."
     },
     {
       "id": "env.var.CLAUDE_CODE_MCP_STARTUP_WAIT_MS",
@@ -430,11 +431,11 @@
     {
       "id": "env.var.ENABLE_TOOL_SEARCH",
       "capability": "Chooses when the tools of MCP servers are loaded on demand: always, never, or only when their descriptions fill a set share of the context.",
-      "state": "open",
-      "requirement": "PMCP-10",
+      "state": "declined",
       "note": "Nothing reads the variable today. The tools of a plugin server always load on demand, unless the server sets `alwaysLoad`.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "env.var.FORCE_AUTOUPDATE_PLUGINS",
@@ -449,11 +450,11 @@
     {
       "id": "env.var.MAX_MCP_OUTPUT_TOKENS",
       "capability": "Sets how many tokens the answer of an MCP tool may have. Without it, the limit is 25,000 tokens.",
-      "state": "open",
-      "requirement": "PMCP-09",
+      "state": "declined",
       "note": "Nothing reads the variable today. pi-mcp-adapter has a setting of its own for this, `outputGuard`, and Pi's built-in MCP has a fixed limit.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "env.var.MAX_STRUCTURED_OUTPUT_RETRIES",

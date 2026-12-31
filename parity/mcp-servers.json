@@ -131,11 +131,11 @@
     {
       "id": "mcp.behavior.invalid-schema",
       "capability": "Leaves out a tool whose input schema breaks a rule of the API, keeps the other tools of the server, and tells Claude which tool is missing and why.",
-      "state": "open",
-      "requirement": "PMCP-08",
+      "state": "declined",
       "note": "With pi-mcp-adapter, one such tool can make the API refuse each request that holds it. Pi's built-in MCP withholds a tool with a bad parameter name and checks nothing else.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#tools-with-invalid-input-schemas"
+      "source": "https://code.claude.com/docs/en/mcp#tools-with-invalid-input-schemas",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "mcp.behavior.leading-tilde",
@@ -149,11 +149,11 @@
     {
       "id": "mcp.behavior.long-call-goes-to-the-background",
       "capability": "Moves a call of a tool that runs longer than two minutes to the background, so that Claude goes on and gets the result later.",
-      "state": "open",
-      "requirement": "PMCP-07",
+      "state": "declined",
       "note": "Today such a call holds the session until it ends.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#automatic-backgrounding-of-long-tool-calls"
+      "source": "https://code.claude.com/docs/en/mcp#automatic-backgrounding-of-long-tool-calls",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "mcp.behavior.long-result-goes-to-a-file",
@@ -184,11 +184,11 @@
     {
       "id": "mcp.behavior.lost-call-is-sent-again",
       "capability": "Sends a call once more over a new connection when the first one was lost and the tool is marked `idempotentHint` or `readOnlyHint`. This holds for HTTP servers.",
-      "state": "open",
-      "requirement": "PMCP-07",
+      "state": "declined",
       "note": "Today such a call fails. Only a call that the server refused before it ran is sent again.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#mark-tools-that-are-safe-to-call-twice"
+      "source": "https://code.claude.com/docs/en/mcp#mark-tools-that-are-safe-to-call-twice",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "mcp.behavior.lost-connection-is-made-again",
@@ -244,7 +244,7 @@
       "limits": [
         {
           "text": "The picture is saved to no file, so the model gets no path to it.",
-          "requirement": "PMCP-09"
+          "decision": "D-CPL21-09"
         }
       ],
       "claudeCode": "2.1.358",
@@ -328,11 +328,11 @@
     {
       "id": "mcp.behavior.schema-with-a-choice-at-the-top",
       "capability": "Turns an input schema with `anyOf`, `oneOf`, or `allOf` at its top into one plain object, because the API takes no other form, and tells Claude which parameters belong together.",
-      "state": "open",
-      "requirement": "PMCP-08",
+      "state": "declined",
       "note": "Today such a tool reaches an Anthropic model without the parameters that stand inside the choice, so Claude has to guess them.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#tool-input-schemas-with-a-root-level-combinator"
+      "source": "https://code.claude.com/docs/en/mcp#tool-input-schemas-with-a-root-level-combinator",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "mcp.behavior.server-types-of-anthropic-hosts",
@@ -750,20 +750,20 @@
     {
       "id": "mcp.meta.alwaysLoad",
       "capability": "Lets the author of a server mark one tool, `anthropic/alwaysLoad` in its `_meta`, to be in every request from the start or, with `false`, to wait for a search.",
-      "state": "open",
-      "requirement": "PMCP-10",
+      "state": "declined",
       "note": "Today only the field `alwaysLoad` of the whole server decides.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#mark-a-tool-to-load-upfront-or-stay-deferred"
+      "source": "https://code.claude.com/docs/en/mcp#mark-a-tool-to-load-upfront-or-stay-deferred",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "mcp.meta.maxResultSizeChars",
       "capability": "Lets the author of a server raise the length that a result of one tool may have before it goes to a file, up to 500,000 characters.",
-      "state": "open",
-      "requirement": "PMCP-09",
+      "state": "declined",
       "note": "Today the limit of the MCP program holds for every tool.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool"
+      "source": "https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "mcp.meta.requiresUserInteraction",
