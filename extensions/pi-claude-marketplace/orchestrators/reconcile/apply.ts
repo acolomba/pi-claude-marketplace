@@ -435,6 +435,7 @@ async function applyMarketplaceAdds(
       scope: op.scope,
       cwd: opts.cwd,
       rawSource: op.source,
+      declaredName: op.marketplace,
       ...optionFields(op.options),
       completionCache: opts.completionCache,
       notifications: { mode: "orchestrated" },

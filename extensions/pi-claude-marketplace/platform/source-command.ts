@@ -88,16 +88,27 @@ function scrubbedEnvironment(request: ShellRequest): NodeJS.ProcessEnv {
 export async function helperHeaders(
   request: ShellRequest & { readonly agentDir: string } & (
       | { readonly plugin: string; readonly url: string }
-      | { readonly marketplaceScope: "user" | "project" }
+      | {
+          readonly marketplaceScope: "user" | "project";
+          readonly marketplaceName: string | undefined;
+          readonly marketplaceUrl: string;
+        }
     ),
 ): Promise<Record<string, string>> {
   const env =
     "marketplaceScope" in request && request.marketplaceScope === "user"
-      ? request.env
+      ? { ...request.env }
       : scrubbedEnvironment(request);
   if ("plugin" in request) {
     env.CLAUDE_CODE_PLUGIN_NAME = request.plugin;
     env.CLAUDE_CODE_PLUGIN_ARCHIVE_URL = request.url;
+  } else {
+    env.CLAUDE_CODE_MARKETPLACE_URL = request.marketplaceUrl;
+    if (request.marketplaceName === undefined) {
+      delete env.CLAUDE_CODE_MARKETPLACE_NAME;
+    } else {
+      env.CLAUDE_CODE_MARKETPLACE_NAME = request.marketplaceName;
+    }
   }
 
   const output = await runShell({ ...request, env }, request.agentDir, 10000);

@@ -243,6 +243,7 @@ export type AddMarketplaceOutcome =
 
 /** Inputs to `addMarketplace`: the notification context, scope, source, and injected ports. */
 export interface AddMarketplaceOptions {
+  readonly declaredName?: string;
   readonly ctx: MarketplaceContext;
   /**
    * D-05 / D-07: the command's run, or the composer's run when bootstrap,
@@ -933,6 +934,7 @@ export function parseAddableSource(
  * cleans its own staging (MA-9).
  */
 export async function addMarketplaceToState(args: {
+  readonly declaredName?: string | undefined;
   readonly ctx?: MarketplaceContext;
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
@@ -977,7 +979,16 @@ export async function addMarketplaceToState(args: {
 
   const steps =
     source.kind === "hosted"
-      ? hostedStagingSteps({ source, fetchCatalog, locations, ctx: args.ctx }, removalOps)
+      ? hostedStagingSteps(
+          {
+            source,
+            fetchCatalog,
+            locations,
+            ctx: args.ctx,
+            name: args.previous?.name ?? args.declaredName,
+          },
+          removalOps,
+        )
       : gitStagingSteps(source, gitOps, args);
   const name = await addStagedInGuard({
     state,
@@ -1284,6 +1295,7 @@ async function runAddInGuard<U>(args: {
       cloneNotes,
       hostedManifestFetch: opts.hostedManifestFetch,
       previous: action?.record,
+      declaredName: opts.declaredName,
     };
     const added: AddedToState =
       opts.replaceRecorded === undefined

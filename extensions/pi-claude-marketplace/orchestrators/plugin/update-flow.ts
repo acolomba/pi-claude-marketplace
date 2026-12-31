@@ -603,17 +603,21 @@ async function updatePluginsWith(
     const report: CandidateReport = {};
     try {
       // eslint-disable-next-line no-await-in-loop -- each update locks the scope (retries: 0)
-      outcome = await withSourceSnapshots(t.locations, targetPrompt(opts, t.scope), () =>
-        runPluginUpdate(
-          buildDirectThreePhaseArgs(
-            { ...runOpts, transportContext: targetContext },
-            t,
-            cardinality,
-            bindings,
-            targetScoped,
-            report,
+      outcome = await withSourceSnapshots(
+        t.locations,
+        targetPrompt(opts, t.scope),
+        () =>
+          runPluginUpdate(
+            buildDirectThreePhaseArgs(
+              { ...runOpts, transportContext: targetContext },
+              t,
+              cardinality,
+              bindings,
+              targetScoped,
+              report,
+            ),
           ),
-        ),
+        { ctx },
       );
     } catch (err) {
       // GHB-03: an invalid GitHub base override fails the whole command.
@@ -973,6 +977,7 @@ async function updateSinglePluginWith(
   marketplace: string,
   scope: Scope,
   runScoped: {
+    readonly ctx: NotificationContext;
     readonly tagMemo: Map<string, readonly RemoteTag[]>;
     readonly marketplaceTagMemo: Map<string, readonly ReleaseTagCandidate[]>;
     readonly transportContext: PluginTransportContext;
@@ -985,38 +990,42 @@ async function updateSinglePluginWith(
   // dependency-injection seam if needed.
   const cwd = process.cwd();
   const targetContext = withOwnCloneNotes(runScoped.transportContext);
-  const outcome = await runCascadeTarget(runPluginUpdate, {
-    plugin,
-    marketplace,
-    scope,
-    cwd,
-    locations: locationsFor(scope, cwd),
-    ...bindings,
-    cascade: true,
-    // SEV-03 / D-69-01: the autoupdate cascade TAKES the partial path
-    // automatically. A partially-upgradable candidate (re-resolves `partially-available`)
-    // degrades in place -- supported components materialize, unsupported kinds
-    // skip -- and renders `(partially-installed) {dropped kinds}` instead of
-    // declining with `(skipped) {no longer installable}`. `requirePartialInstallable`
-    // still BLOCKS an `unavailable` candidate (FORCE-05), so the automatic
-    // partial path never materializes a plugin with a structural defect or
-    // with no supported component (D-NSC-01).
-    // The manual `update` path (`updatePlugins` -> `runThreePhaseUpdate`
-    // directly) is unaffected; it sets `partial` from the user's `--partial` flag.
-    // D-P3-13: so a switch of MCP implementation never holds an autoupdate.
-    partial: true,
-    // D-P3-12: the outcome reports the kinds this implementation drops.
-    mcpImplementation,
-    // D-10-18: the SAME pair for every plugin of ONE autoupdate run, so a
-    // cascade over many plugins of one marketplace lists it once -- see
-    // `beginPluginUpdateRun` below for why the pair is allocated per run
-    // and not beside the binding.
-    constraintTagMemo: runScoped.tagMemo,
-    constraintMarketplaceTagMemo: runScoped.marketplaceTagMemo,
-    // D-SG-19: the run's one transport context, through the target's view.
-    transportContext: targetContext,
-    cleanupClones: collectPluginClonesLocked,
-  });
+  const outcome = await runCascadeTarget(
+    runPluginUpdate,
+    {
+      plugin,
+      marketplace,
+      scope,
+      cwd,
+      locations: locationsFor(scope, cwd),
+      ...bindings,
+      cascade: true,
+      // SEV-03 / D-69-01: the autoupdate cascade TAKES the partial path
+      // automatically. A partially-upgradable candidate (re-resolves `partially-available`)
+      // degrades in place -- supported components materialize, unsupported kinds
+      // skip -- and renders `(partially-installed) {dropped kinds}` instead of
+      // declining with `(skipped) {no longer installable}`. `requirePartialInstallable`
+      // still BLOCKS an `unavailable` candidate (FORCE-05), so the automatic
+      // partial path never materializes a plugin with a structural defect or
+      // with no supported component (D-NSC-01).
+      // The manual `update` path (`updatePlugins` -> `runThreePhaseUpdate`
+      // directly) is unaffected; it sets `partial` from the user's `--partial` flag.
+      // D-P3-13: so a switch of MCP implementation never holds an autoupdate.
+      partial: true,
+      // D-P3-12: the outcome reports the kinds this implementation drops.
+      mcpImplementation,
+      // D-10-18: the SAME pair for every plugin of ONE autoupdate run, so a
+      // cascade over many plugins of one marketplace lists it once -- see
+      // `beginPluginUpdateRun` below for why the pair is allocated per run
+      // and not beside the binding.
+      constraintTagMemo: runScoped.tagMemo,
+      constraintMarketplaceTagMemo: runScoped.marketplaceTagMemo,
+      // D-SG-19: the run's one transport context, through the target's view.
+      transportContext: targetContext,
+      cleanupClones: collectPluginClonesLocked,
+    },
+    runScoped.ctx,
+  );
   return withTargetCloneNotes(outcome, targetContext.notes, `${plugin}@${marketplace}`);
 }
 
@@ -1067,11 +1076,15 @@ function convergePluginWith(
 async function runCascadeTarget(
   runner: UpdatePluginRunner,
   args: Omit<CascadeThreePhaseArgs, "onCandidate" | "onRecord" | "onStagingWarnings">,
+  ctx?: NotificationContext,
 ): Promise<PluginUpdateOutcome> {
   const report: CandidateReport = {};
   try {
-    return await withSourceSnapshots(args.locations, undefined, () =>
-      runner({ ...args, ...recordCandidate(report) }),
+    return await withSourceSnapshots(
+      args.locations,
+      undefined,
+      () => runner({ ...args, ...recordCandidate(report) }),
+      { ctx },
     );
   } catch (err) {
     // GHB-03: an invalid GitHub base override fails the command that runs
@@ -1866,6 +1879,7 @@ export function createPluginUpdateOperations(
     transportContext?: PluginTransportContext,
   ): PluginUpdateFn => {
     const runScoped = {
+      ctx: notification.ctx,
       tagMemo: new Map<string, readonly RemoteTag[]>(),
       marketplaceTagMemo: new Map<string, readonly ReleaseTagCandidate[]>(),
       transportContext: transportContext ?? newTransportContext(),

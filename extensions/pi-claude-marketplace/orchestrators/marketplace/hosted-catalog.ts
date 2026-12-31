@@ -61,20 +61,21 @@ function hostedMarkerPath(dir: string): string {
 }
 
 /** The source and fetch context shared by an add and a refresh. */
-export interface CatalogRequest {
+export interface HeaderRequest {
+  readonly name?: string | undefined;
   readonly source: HostedManifestSource;
   readonly locations: ScopedLocations;
   readonly ctx?: MarketplaceContext | undefined;
+}
+
+export interface CatalogRequest extends HeaderRequest {
   readonly fetchCatalog: HostedManifestFetch;
 }
 
 // Keep one short-lived answer in memory. Never share it across roots or URLs.
 let cachedHelper: { key: string; expires: number; headers: Record<string, string> } | undefined;
 
-async function runHelper(
-  request: CatalogRequest,
-  command: string,
-): Promise<Record<string, string>> {
+async function runHelper(request: HeaderRequest, command: string): Promise<Record<string, string>> {
   const { source, locations } = request;
   const url = new URL(source.url);
   if (
@@ -98,6 +99,8 @@ async function runHelper(
     agentDir,
     command,
     marketplaceScope: locations.scope,
+    marketplaceName: request.name,
+    marketplaceUrl: source.url,
     env: process.env,
     launcher: { spawn: NODE_PROMPT_SHELL_SPAWN as ProcessSpawn, host: NODE_PROCESS_HOST },
   });
@@ -105,7 +108,7 @@ async function runHelper(
   return headers;
 }
 
-async function requestHeaders(request: CatalogRequest): Promise<Headers> {
+export async function requestHeaders(request: HeaderRequest): Promise<Headers> {
   const { source, locations } = request;
   try {
     const headers = new Headers(await marketplaceHeaders(source, locations));

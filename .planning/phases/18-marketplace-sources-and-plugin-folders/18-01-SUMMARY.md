@@ -23,7 +23,8 @@ key-files:
 key-decisions:
   - D-CPL18-01 keeps the existing scope and storage model.
   - D-CPL18-02 stores imported headers in user secrets.
-  - D-CPL18-03 allows configured headers on the original catalog origin.
+  - D-CPL18-03 allows configured headers for catalogs and same-origin archives.
+  - D-CPL18-04 skips submodules for sparse checkouts.
 ---
 
 # Marketplace sources and plugin folders
@@ -32,8 +33,8 @@ Commit 3ac71b9cc implements the marketplace fields, import, checkout, recovery, 
 
 ## Threat Flags
 
-A catalog helper can run during a background fetch with user permissions. Pi trust gates project helpers. Imported headers stay in user secrets and a hop off origin drops them. Catalog credentials do not transfer to archive downloads. The approval reviewer rejected sending them beyond the catalog. Archive-specific authentication remains separate.
+A catalog helper can run during a background fetch with user permissions. Pi trust gates project helpers. Imported headers stay in user secrets and a hop off origin drops them. The maintainer approved sending catalog credentials to archives on the same origin. Entry headers take precedence and entry helpers still require separate approval.
 
 ## Decisions for review
 
-The maintainer declined cache relocation, read-only seed directories, session directories, mod watching and the session folder and URL flags. Inline catalogs reuse the hosted staging code with a reserved .invalid address as identity. Missing owner defaults to the marketplace name. A project must import its own credentials to use a protected catalog. See D-CPL18-01 through D-CPL18-03.
+The maintainer declined cache relocation, read-only seed directories, session directories, mod watching and the session folder and URL flags. Inline catalogs reuse the hosted staging code with a reserved .invalid address as identity. Missing owner defaults to the marketplace name. A project must import its own credentials to use a protected catalog. See D-CPL18-01 through D-CPL18-04.

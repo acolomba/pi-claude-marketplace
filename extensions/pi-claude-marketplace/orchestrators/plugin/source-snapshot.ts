@@ -8,12 +8,14 @@ import path from "node:path";
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { parsePluginSource } from "../../domain/source.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { checkArchiveUrl } from "../../platform/archive-download.ts";
 import { materializeArchive } from "../../platform/archive-zip.ts";
 import { materializeNpm } from "../../platform/npm-source.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { reserveSnapshot } from "../../transaction/with-state-guard.ts";
+import { requestHeaders, type MarketplaceContext } from "../marketplace/hosted-catalog.ts";
 
 import { withDeferredCloneCollection } from "./clone-gc.ts";
 import { hasRecordedSnapshot } from "./recorded-snapshot.ts";
@@ -57,6 +59,7 @@ interface Operation {
   readonly candidates: Set<string>;
   readonly copies: Map<string, Promise<Prepared>>;
   readonly adapters: typeof providers;
+  readonly ctx: MarketplaceContext | undefined;
 }
 
 const operations = new AsyncLocalStorage<Operation>();
@@ -66,7 +69,10 @@ export function withSourceSnapshots<T>(
   locations: ScopedLocations,
   confirm: ConfirmSource | undefined,
   run: () => Promise<T>,
-  adapters: Partial<typeof providers> = {},
+  {
+    ctx,
+    ...adapters
+  }: Partial<typeof providers> & { readonly ctx?: MarketplaceContext | undefined } = {},
 ): Promise<T> {
   return withDeferredCloneCollection(locations, async (candidates) => {
     const releases: Operation["releases"] = [];
@@ -75,6 +81,7 @@ export function withSourceSnapshots<T>(
         {
           root: locations.extensionRoot,
           confirm,
+          ctx,
           candidates,
           releases,
           copies: new Map(),
@@ -112,6 +119,20 @@ function shellRequest(
   };
 }
 
+async function archiveCredentials(
+  { marketplace, locations }: Request,
+  ctx: MarketplaceContext | undefined,
+  target: URL,
+) {
+  const source = parsePluginSource(marketplace.source);
+  if (source.kind !== "hosted" || URL.parse(source.url)?.origin !== target.origin) {
+    return {};
+  }
+
+  const headers = await requestHeaders({ source, locations, ctx, name: marketplace.name });
+  return { marketplaceHeaders: Object.fromEntries(headers) };
+}
+
 async function populate(
   request: Request,
   operation: Operation,
@@ -129,7 +150,7 @@ async function populate(
         tree,
       );
     case "archive": {
-      checkArchiveUrl(source.url);
+      const target = checkArchiveUrl(source.url);
       const helperHeaders =
         entry.headersHelper === undefined
           ? undefined
@@ -142,6 +163,7 @@ async function populate(
       return adapters.archive(
         {
           ...source,
+          ...(await archiveCredentials(request, operation.ctx, target)),
           ...(entry.headers !== undefined && { headers: entry.headers }),
           ...(helperHeaders !== undefined && { helperHeaders }),
         },

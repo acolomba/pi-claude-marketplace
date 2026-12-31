@@ -863,6 +863,7 @@ test("passes the marketplace add an options object that carries the git port onl
   assert.deepStrictEqual(requested, [
     {
       ctx: withPort.ctx,
+      declaredName: "mp",
       completionCache: completionCacheFor(withRouting),
       cwd,
       gitOps,
@@ -873,6 +874,7 @@ test("passes the marketplace add an options object that carries the git port onl
     },
     {
       ctx: withoutPort.ctx,
+      declaredName: "mp",
       completionCache: completionCacheFor(withoutRouting),
       cwd,
       notifications: { mode: "orchestrated" },
@@ -1241,6 +1243,7 @@ for (const { stored, title } of [
         cwd,
         notifications: { mode: "orchestrated" },
         rawSource: "owner/new",
+        declaredName: "mp",
         replaceRecorded: "mp",
         run,
         scope: "project",

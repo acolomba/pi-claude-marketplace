@@ -1059,22 +1059,24 @@
     },
     {
       "id": "marketplace.source.url.headers",
-      "capability": "Holds the HTTP headers that are sent with the download of a catalog file, such as a token for a private host.",
+      "capability": "Supplies headers for the catalog and plugin archives on its origin.",
       "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
       "scenarios": [
-        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one"
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one",
+        "features/plugin/archive-source.feature :: A same-origin archive receives the stored and helper headers of its marketplace"
       ]
     },
     {
       "id": "marketplace.source.url.headersHelper",
-      "capability": "Names a command that prints the HTTP headers for the download of a catalog file, for a token that expires soon.",
+      "capability": "Names a command that receives the catalog URL and known marketplace name and supplies headers for the catalog and same-origin plugin archives.",
       "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
       "scenarios": [
-        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one"
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one",
+        "features/plugin/archive-source.feature :: A same-origin archive receives the stored and helper headers of its marketplace"
       ]
     },
     {

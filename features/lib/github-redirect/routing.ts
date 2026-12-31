@@ -4,7 +4,7 @@
  * without patching any global (D-BG-01).
  */
 
-const GITHUB_HOST = "github.com";
+const ROUTED_HOSTS = new Set(["github.com", "registry.example"]);
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 /**
@@ -26,7 +26,7 @@ export type Route =
 
 /**
  * Returns what the redirect does with a request for `url` under `config`:
- * a loopback host passes; an https request for `github.com` is routed to the
+ * a loopback host passes; an https request for GitHub or the archive registry is routed to the
  * git host, with its path and query kept; anything else is refused, and so is
  * `github.com` with no config.
  */
@@ -35,7 +35,7 @@ export function routeRequest(url: URL, config: RedirectConfig | undefined): Rout
     return { decision: "passed" };
   }
 
-  if (config === undefined || url.protocol !== "https:" || url.hostname !== GITHUB_HOST) {
+  if (config === undefined || url.protocol !== "https:" || !ROUTED_HOSTS.has(url.hostname)) {
     return { decision: "refused", host: url.hostname };
   }
 

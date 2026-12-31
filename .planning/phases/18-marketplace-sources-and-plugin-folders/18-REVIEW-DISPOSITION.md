@@ -11,3 +11,7 @@
 | CR-07 | Return the unknown variant for malformed options at the parser boundary. | domain/source exercises traversal. |
 | WR-01 | Compare the matched record with the target declaration including its options. | The same comparison guards reconciliation and reuse. |
 | WR-02 | Refuse conflicting credential sets for one scope and URL before writing. | import/headers covers conflicting declarations. |
+
+## Maintainer review
+
+The maintainer approved keeping declaration identity, scope isolation and helper execution. D-CPL18-03 adds the marketplace URL and known name to helper launches and permits credentials on same-origin archives. The archive tests cover header precedence, trust changes, origin checks and redirects.

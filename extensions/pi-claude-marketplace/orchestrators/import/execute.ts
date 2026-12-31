@@ -1507,6 +1507,7 @@ async function addOnePlannedMarketplace(
       scope: marketplace.scope,
       cwd: opts.cwd,
       rawSource: marketplace.source,
+      declaredName: marketplace.marketplace,
       ...optionFields(marketplace.options),
       completionCache: opts.completionCache,
       notifications: { mode: "orchestrated" },
