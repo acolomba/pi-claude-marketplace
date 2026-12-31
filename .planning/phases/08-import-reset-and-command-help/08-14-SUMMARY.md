@@ -134,3 +134,18 @@ The updated inventory expects 692 production examples, 690 adapter and 30 builti
 ## Threat Flags for the follow-up
 
 None. The changes use the existing isolated fixtures and test-only fault hooks. No private paths or credential values entered the ledger.
+
+## Second review follow-up
+
+The [second review fixes](08-REVIEW-FIX-2.md) added two plain adapter examples. The first raw replay lacked the disabled installation in Import and expected a file inventory in Reset. The ledger rejected the unmapped Import title. Both titles now have a paired route and an independent check of the effect in Pi.
+
+- IM14-enable imports Project with app disabled. The pin checks dispatch and the return to Import. After a failed declaration write in Pi, Retry changes the declaration even though the installation record is already enabled. Reverting just the saved value failed step 23.
+- RS20-links previews All, starts on Cancel and confirms both scopes. The pin checks the unscoped command. Pi counts one data entry per scope and removes the two links. Reintroducing the User entry failed step 11.
+
+All 457 shared examples, 38 comparator self-tests, 52 transitions in eight paired replays and six audit tests passed. The [case index](08-CASES.md#evidence-and-replay) records both report locations. The selected adapter reports used revision `25e5897d4` with the recorded patch. Both target assertions failed with passing hooks, then all 34 Gherkin steps passed cleanly. The second recording matched byte for byte and the standalone audit passed. All 720 earlier ledger records remain unchanged.
+
+Expected coverage is 694 production examples, 692 adapter and 30 builtin with 28 shared. The 679 paired journeys produce 10,856 primary folders plus 16 restored siblings. Full unfiltered proofs, the combined matrix and phase gates remain with the parent.
+
+## Threat Flags for the second follow-up
+
+None. Both faults change only disposable test data. No private paths or credential values entered the ledger.

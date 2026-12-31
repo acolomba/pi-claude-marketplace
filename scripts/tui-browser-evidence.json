@@ -2100,6 +2100,16 @@
     26
   ],
   [
+    "IM14-enable",
+    "adapter",
+    "3a92fabfc5d34ca53bf88721335d2d2723e274c233c026ffbdcd581091889ac3",
+    23,
+    "the \"claude-plugins.json\" file of the project scope declares these plugins:",
+    "unsaved enable",
+    "config.steps.ts:173",
+    23
+  ],
+  [
     "IM13-repair",
     "adapter",
     "14ce2be828200932873f2ef0abfafc3b3ccb8ba98ba25315c4f7ff91c540a0a4",
@@ -4988,6 +4998,16 @@
     "lost removals",
     "plugin/picker.steps.ts:371",
     26
+  ],
+  [
+    "RS20-links",
+    "adapter",
+    "818176736cdb7addffc4f3360248f657d3e1371373b6dd2652481f45a090312e",
+    11,
+    "the user scope holds no plugin data",
+    "retained user link",
+    "plugin/installation.steps.ts:787",
+    11
   ],
   [
     "RS3-data",

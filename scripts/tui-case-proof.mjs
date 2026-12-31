@@ -97,6 +97,13 @@ async function changeDeclaration(root, text, fault) {
   const [file] = text.match(/claude-plugins(?:\.local)?\.json/u);
   const target = path.join(root, file);
   const config = await json(target);
+  if (fault === "unsaved enable") {
+    const plugin = config.plugins["app@tools"];
+    assert.equal(plugin.enabled, true);
+    plugin.enabled = false;
+    return replace(target, config);
+  }
+
   if (fault === "lost Base edit") {
     assert.equal(config.future, "keep");
     delete config.future;
@@ -898,6 +905,7 @@ async function visitGitHost({ gitHost }) {
 }
 
 const declarationFaults = new Set([
+  "unsaved enable",
   "lost Base edit",
   "lost adopted marketplace",
   "unexpected enabled field",
@@ -938,6 +946,12 @@ async function inject(world, fault, text) {
       const skills = path.join(root, "pi-claude-marketplace", "resources", "skills");
       const [name] = await readdir(skills);
       return rename(path.join(skills, name), path.join(root, "missing-skill"));
+    }
+
+    case "retained user link": {
+      const data = path.join(root, "pi-claude-marketplace", "data");
+      await mkdir(data, { recursive: true });
+      return replace(path.join(data, "two"), "Saved.");
     }
 
     case "lost server owner": {

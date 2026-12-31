@@ -867,6 +867,7 @@ async function replayReset(Browser, scenario, first, fixture, size, setup, palet
     return;
   }
 
+  const hardLinks = scenario.name === "Reset All removes reviewed hard links across scopes";
   const end = route.findIndex(
     ({ text }) => text.startsWith("the browser reports ") || text.startsWith("the files of "),
   );
@@ -874,14 +875,25 @@ async function replayReset(Browser, scenario, first, fixture, size, setup, palet
   const common = structuredClone(
     route.slice(0, end).filter((step) => step.text !== "the user starts tracing the confirmation"),
   );
-  const review = common.find(({ argument }) =>
-    argument?.docString?.content.includes("Cancel    Reset"),
-  );
-  const rows = review.argument.docString.content.split("\n");
-  const firstExtra = rows.indexOf("Keep saved options and shared data (_shared).");
-  assert.ok(firstExtra > 0);
   // The pin has declarations but no file inventory or saved plugin options.
-  review.argument.docString.content = [...rows.slice(0, firstExtra), "Cancel    Reset"].join("\n");
+  if (hardLinks) {
+    assert.equal(
+      route[end].text,
+      'the browser reports "Project: 1 data entry." and "User: 1 data entry." without reload',
+    );
+    common.push(route[end + 1], route[end + 2]);
+  } else {
+    const review = common.find(({ argument }) =>
+      argument?.docString?.content.includes("Cancel    Reset"),
+    );
+    const rows = review.argument.docString.content.split("\n");
+    const firstExtra = rows.indexOf("Keep saved options and shared data (_shared).");
+    assert.ok(firstExtra > 0);
+    review.argument.docString.content = [...rows.slice(0, firstExtra), "Cancel    Reset"].join(
+      "\n",
+    );
+  }
+
   const commands = [];
   class ResetBrowser extends Browser {
     execute() {
@@ -889,9 +901,11 @@ async function replayReset(Browser, scenario, first, fixture, size, setup, palet
     }
   }
   await replayEntry(ResetBrowser, fixture, size, common, setup, palette);
-  const command = route
-    .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
-    .find((line) => line.startsWith("/claude:plugin reset"));
+  const command = hardLinks
+    ? "/claude:plugin reset"
+    : route
+        .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
+        .find((line) => line.startsWith("/claude:plugin reset"));
   assert.deepEqual(commands, command ? [command] : []);
 }
 
@@ -914,23 +928,32 @@ async function replayImport(Browser, scenario, first, fixture, size, setup, pale
     enabled,
   ]);
   const repair = "Import retries only the scope whose declarations were not saved";
+  const enable = "Import retries a failed enable declaration";
   const seeds = new Map([
+    [enable, [["app", "tools", "project", false]]],
     [repair, [["app", "tools", "project", true]]],
     ["Import counts skipped and failed items separately", [["app", "tools", "project", false]]],
     ["Import activates the installed skill and server", [["lib", "tools", "user", true]]],
   ]);
   assert.deepEqual(installed, seeds.get(scenario.name) ?? []);
   const common = result < 0 ? route : route.slice(0, result);
-  if (scenario.name === repair) {
+  const setupStep = new Map([
+    [repair, "a config in scope project and layer base, with this text:"],
+    [enable, "the project scope folder becomes read-only for import"],
+  ]).get(scenario.name);
+  if (setupStep) {
     // The pin has no Base file. Check dispatch and the return to Import.
-    assert.equal(common.shift().text, "a config in scope project and layer base, with this text:");
+    assert.equal(common.shift().text, setupStep);
     common.push({ text: 'the plugin browser marks the row "Import"' });
   }
 
   await replayEntry(ImportBrowser, fixture, size, common, setup, palette);
-  const command = route
-    .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
-    .find((line) => line.startsWith("/claude:plugin import"));
+  const command =
+    scenario.name === enable
+      ? "/claude:plugin import --scope project"
+      : route
+          .flatMap((step) => step.argument?.docString?.content.split("\n") ?? [])
+          .find((line) => line.startsWith("/claude:plugin import"));
   const all =
     scenario.name === repair ||
     common.some(({ text }) => text === 'the plugin browser marks the row "All"');

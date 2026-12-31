@@ -4672,6 +4672,12 @@ cases.push(
     "X Left Down Down Enter",
     "Pi reads the missing Local marketplace during preview and excludes Project.",
   ),
+  route(
+    "RS20-links",
+    empty,
+    "X Left Down Down Enter",
+    "Pi previews and removes the two links to the same data file across scopes.",
+  ),
   route("IM1", empty, "X Left Down Enter Down Back Enter Back"),
   route("IM2", empty, "X Left Down Enter", "Only Pi can read the two Claude settings files."),
   route(
@@ -4734,6 +4740,12 @@ cases.push(
     installedRepository,
     "X Left Down Enter",
     "Pi fails a Project declaration write and retries only that scope.",
+  ),
+  route(
+    "IM14-enable",
+    catalog([tools(project)], [app], [held(project, false, app, false)]),
+    "X Left Down Enter Down",
+    "Pi blocks the Project declaration write and retries the pending enable.",
   ),
   // The pin only closes at Reload now, so the comparison stops before it.
   route("Z1-key", repository, "X Enter Enter Enter Back Exit"),
@@ -7967,6 +7979,16 @@ const branches = [
     "reset",
     "Reset identifies the missing marketplace in Local",
     [["RS19-local", [], 7, "wrong recovery layer"]],
+  ],
+  [
+    "reset",
+    "Reset All removes reviewed hard links across scopes",
+    [["RS20-links", [], 11, "retained user link"]],
+  ],
+  [
+    "import",
+    "Import retries a failed enable declaration",
+    [["IM14-enable", [], 23, "unsaved enable"]],
   ],
   [
     "reload-now",
