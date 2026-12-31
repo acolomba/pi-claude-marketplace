@@ -186,7 +186,7 @@ A later load of a main session reaps a child's journal only when the child's pro
 
 A hook on an event that the bridge does not support is never dropped silently. If the plugin has at least one supported component (a supported hook, a skill, a command, an agent, a workflow, or an MCP server that an MCP implementation runs), it reports `(partially-available)` with the reason `{unsupported hooks}`, and `plugin info` lists the hook as `<event> (unsupported)`. You install such a plugin with `--partial`, and its supported hooks then run (D-CF5-19). A plugin with no supported component reports `(unavailable)` with the same reason, and `--partial` does not install it (D-NSC-01).
 
-`UserPromptExpansion` groups install with no `--partial`. A plugin that you installed with an earlier release dropped those groups at install, so its `UserPromptExpansion` hooks do not run. After the upgrade, run `/claude:plugin reset` once, then `/reload` (see [Upgrading](../README.md#reset)). Reset installs each declared plugin again with this release, so the groups install (RST-03). Reset deletes the data of each plugin unless you add `--keep-data` (RST-04). Until you run reset, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses (GEN-03). A load does not restore the groups (D-PG6-21).
+`UserPromptExpansion` groups install with no `--partial`. A plugin that you installed with an earlier release dropped those groups at install, so its `UserPromptExpansion` hooks do not run. After the upgrade, run `/claude:plugin reset` once, then `/reload` (see [Upgrading](../README.commands.md#reset)). Reset installs each declared plugin again with this release, so the groups install (RST-03). Reset deletes the data of each plugin unless you add `--keep-data` (RST-04). Until you run reset, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses (GEN-03). A load does not restore the groups (D-PG6-21).
 
 `Notification` groups install with no `--partial` too (D-RG9-03). If an earlier release installed the plugin, its `Notification` hooks do not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
@@ -1922,7 +1922,7 @@ These parts of a plugin work after the reinstall and the reload:
 
 `/claude:plugin update` repairs a plugin only when it installs a new version, because an update to the same version changes nothing. At the same version, `/claude:plugin apply` repairs a plugin only when the earlier install left out a whole kind of component, such as all of its hooks. If the plugin already runs one hook, `apply` does not see that another one is missing. The reinstall skips a disabled plugin, which gets its hooks when you enable it.
 
-If Pi shows a warning at its start that asks for `/claude:plugin reset`, that is a different case, and `reinstall` refuses until you run the reset. See [Reset](../README.md#reset).
+If Pi shows a warning at its start that asks for `/claude:plugin reset`, that is a different case, and `reinstall` refuses until you run the reset. See [Reset](../README.commands.md#reset).
 
 ## Further reading
 
