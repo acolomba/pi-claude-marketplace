@@ -45,6 +45,16 @@ The pin uses `[name]` for optional marketplace operands and lacks Inherit, insta
 
 Typed admission, storage, network stand-ins and live registry checks outside the browser have no matching spike parser. Follow [typed Import](08-01-SUMMARY.md), [Reset selection](08-05-SUMMARY.md), [startup recovery and shared roots](08-06-SUMMARY.md), [completion](08-11-SUMMARY.md#case-handoff) and [Configure and install callers](08-13-SUMMARY.md#case-handoff). Each linked record names the specific cases and independent effects.
 
+## Evidence and replay
+
+From the repository root, use the [three replay commands](../../../docs/interactive-tui-harness.md#check-import-reset-and-help) for IM2, RS1 and HP2. The first run matched the three pinned examples, 19 paired transitions and 94 clean adapter steps. The paired directory is `/var/tmp/pbt/pi-tui-compare-yUgZAT`.
+
+The first N18 mismatch was Help's scrollbar at input 8, row 23, column 117 in `/var/tmp/pbt/pi-tui-compare-XdPOt6`. The original 26 entries filled 52 rows. The three later entries made 55. At 60×20 the first HP2 mismatch was an unchanged Enter at input 10 in `/var/tmp/pbt/pi-tui-compare-1kiUq1`. The commands started below the shortcuts. After supplying the three labels and paging on both sides, check `/var/tmp/pbt/pi-tui-compare-1JZEWz` for the short routes and `/var/tmp/pbt/pi-tui-compare-qB4mcD` for 80×24 and 100×32. The IM4 resize and RS13 scope replays are in `/var/tmp/pbt/pi-tui-compare-XflAJh`.
+
+Selected reports are in `/var/tmp/pbt/browser-selected.j4qqkt`. Use `ids`, `names`, `revision` and `working.patch` there. These are local run artifacts. The first recorded adapter assertion failed in OC2 on the missing option. The first recorded builtin assertion failed in U7-mixed on the lost names. The 160 adapter and 9 builtin rows each failed at their assigned assertion, then passed without the fault. Clean replay covered 3,355 adapter and 182 builtin Gherkin steps. A second recording from the reports reproduced the candidate byte for byte. It retains 549 unselected records. The fingerprint covers the feature, title, ordered steps and tags, example tuple, ID, fault and target step. A step definition can move without changing those inputs. Refresh its recorded line number in the unfiltered run.
+
+The **expected** matrix has 675 journeys, 10,792 primary folders and 16 restored siblings. Give each primary folder to exactly one shard. Each K10-refuse run creates its own restored sibling. The [guide](../../../docs/interactive-tui-harness.md#repeat-the-full-comparison) separates the 14 admission cases and direct A8-configure from paired journeys. Of 690 production examples, 688 use adapter and 30 use builtin. The overlap is 28 examples. Reserve fresh directories on the combined tree for complete pin replay, the 10,808 paired folders and four unfiltered reports. Record the full ledger, audit with and without the reports, and run the project gates there.
+
 ## Current examples
 
 Each title links to its feature. Follow the steps with the tuple in column order. A means adapter and B means builtin. The control starts with the one-based outcome step. The ledger records the first failed assertion per profile and the clean step count.
