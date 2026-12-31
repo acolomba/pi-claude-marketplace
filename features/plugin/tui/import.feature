@@ -49,6 +49,8 @@ Feature: Plugin TUI import
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -71,6 +73,8 @@ Feature: Plugin TUI import
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -93,6 +97,8 @@ Feature: Plugin TUI import
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     Then both scopes' declarations and staged files are unchanged
     Then the import leaves no installation record in the project scope
@@ -125,6 +131,8 @@ Feature: Plugin TUI import
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -227,6 +235,8 @@ Feature: Plugin TUI import
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -289,6 +299,8 @@ Feature: Plugin TUI import
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:

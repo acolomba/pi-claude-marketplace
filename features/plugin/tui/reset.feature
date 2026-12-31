@@ -31,6 +31,8 @@ Feature: Plugin TUI reset
       Preview a rebuild from the existing configuration
       Reload now
       Reload Pi even when no plugin changes are pending
+      Help
+      Keys, plugin states and the command reference
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
