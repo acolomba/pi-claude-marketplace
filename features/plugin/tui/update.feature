@@ -3,7 +3,7 @@ Feature: Plugin TUI update
   Update now moves one installed plugin to the version that its marketplace offers.
   Local plugins and git repositories in isolated Pi sessions stand in for published ones.
 
-  Scenario: The form of an update opens on Update, or on Partial when it is needed
+  Scenario: The update form opens on Info when Pi would omit components
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -51,7 +51,6 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """
@@ -62,9 +61,11 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
     When the user presses "Escape Escape Up Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -73,7 +74,6 @@ Feature: Plugin TUI update
       Installed and offered: 1.0.0
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """
@@ -119,7 +119,6 @@ Feature: Plugin TUI update
       Installed: 1.0.0. The offered version is not known here.
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """
@@ -180,7 +179,7 @@ Feature: Plugin TUI update
       ⊖ Hook: ConfigChange · unsupported
       Skills · supported
       """
-    When the user presses "Escape Home Down Enter Down Enter" in the plugin browser
+    When the user presses "Escape Home Down Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -218,11 +217,13 @@ Feature: Plugin TUI update
       Installed and offered: 1.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
-    When the user presses "Space End Up Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -309,7 +310,7 @@ Feature: Plugin TUI update
       {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
       """
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space End Up Enter" in the plugin browser
+    When the user presses "Right Enter Down Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -426,11 +427,13 @@ Feature: Plugin TUI update
       ‹ Update · app
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
-    When the user presses "Space End Up Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -535,7 +538,6 @@ Feature: Plugin TUI update
       Installed and offered: 1.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """
@@ -583,7 +585,6 @@ Feature: Plugin TUI update
       Installed and offered: 1.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """
@@ -627,7 +628,7 @@ Feature: Plugin TUI update
     Then the git host is holding a request for "app"
     When the user presses "Escape" while the browser works and sees "‹ app"
     When the git host gives its answer for the plugin "app"
-    Then the plugin browser waits until it says "⊘ app needs Partial. Info lists what it omits."
+    Then the plugin browser waits until it says "⊘ app needs Force update. Info lists what it omits."
     When the user presses "End Enter" in the plugin browser
     Then the open page of the plugin browser gets the row "⊖ Hook: ConfigChange · unsupported"
     Then the plugin browser shows these rows:
@@ -645,7 +646,7 @@ Feature: Plugin TUI update
       | id       | version | enabled |
       | app@gits | 1.0.0   | true    |
 
-  Scenario: An update that leaves parts out needs Partial
+  Scenario: An update that omits components offers only Force update
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -661,24 +662,24 @@ Feature: Plugin TUI update
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Enter Down Enter" in the plugin browser
     When the user notes both scopes' declarations and staged files
-    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · lib
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
-      Info
-      ❯ Update
-      ⊘ lib needs Partial. Info lists what it omits.
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
     Then both scopes' declarations and staged files are unchanged
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@tools | 1.0.0   | true    |
 
-  Scenario: An update with Partial names what it leaves out
+  Scenario: Force update names what it leaves out
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -693,7 +694,7 @@ Feature: Plugin TUI update
       | notice | ConfigChange |         |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Enter Down Enter" in the plugin browser
-    When the user presses "Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ lib
@@ -735,16 +736,18 @@ Feature: Plugin TUI update
       """
     Given the user has run "/claude:plugin fetch app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space" in the plugin browser
+    When the user presses "Right Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [x] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
     When the git repository "app" holds these plugins:
       | name | version | path |
@@ -761,13 +764,15 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 3.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported mcp.
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Force update
       ⊘ The offer changed. Check it again.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -809,16 +814,18 @@ Feature: Plugin TUI update
       """
     Given the user has run "/claude:plugin fetch app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space" in the plugin browser
+    When the user presses "Right Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [x] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
     When the git repository "app" holds these plugins:
       | name | version | path |
@@ -835,13 +842,16 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 3.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ Hook: CwdChanged · unsupported
+      Force update
       ⊘ The offer changed. Check it again.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -883,16 +893,18 @@ Feature: Plugin TUI update
       """
     Given the user has run "/claude:plugin fetch app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space" in the plugin browser
+    When the user presses "Right Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [x] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
     When the git repository "app" holds these plugins:
       | name | version | path |
@@ -947,25 +959,26 @@ Feature: Plugin TUI update
       Installed: 1.0.0. The offered version is not known here.
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """
     When the user notes both scopes' declarations and staged files
-    When the user presses "Home Space End Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update · app
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
       Info
-      Update
-      ⊘ The offer changed. Check it again.
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      ❯ Force update
+      ⊘ app needs Force update. Info lists what it omits.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Space End Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -1018,9 +1031,11 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      Force update
       """
     When the git repository "lib" holds these plugins:
       | name | version | path |
@@ -1037,9 +1052,12 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 3.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ Hook: CwdChanged · unsupported
+      Force update
       ⊘ The offer changed. Check it again.
       """
     Then both scopes' declarations and staged files are unchanged
@@ -1118,7 +1136,6 @@ Feature: Plugin TUI update
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
       ❯ Update
       """

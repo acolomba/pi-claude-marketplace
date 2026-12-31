@@ -1195,17 +1195,21 @@ async function seedOffer(t: TestContext, name = "alpha") {
   return cwd;
 }
 
-const inspect: SubcommandHandler = (args, ctx, run) => {
-  assert.equal(args, "alpha@official --scope project");
-  notify(ctx, run, {
-    kind: "plugin-info",
-    marketplaceName: "official",
-    marketplaceScope: "project",
-    marketplaceDetails: { autoupdate: false },
-    plugin: { name: "alpha", status: "available", componentsResolved: true, components: {} },
-  });
-  return Promise.resolve(undefined);
-};
+function inspectOffer(status: "available" | "partially-available"): SubcommandHandler {
+  return (args, ctx, run) => {
+    assert.equal(args, "alpha@official --scope project");
+    notify(ctx, run, {
+      kind: "plugin-info",
+      marketplaceName: "official",
+      marketplaceScope: "project",
+      marketplaceDetails: { autoupdate: false },
+      plugin: { name: "alpha", status, componentsResolved: true, components: {} },
+    });
+    return Promise.resolve(undefined);
+  };
+}
+
+const inspect = inspectOffer("available");
 
 /** Answers Info of each plugin of the marketplace, and notes the plugin in `events`. */
 function inspectAny(events: string[] = []): SubcommandHandler {
@@ -1850,10 +1854,13 @@ test("PBL-01: dispatches the options of the form in the order of the typed comma
     return Promise.resolve();
   };
 
-  const browser = await mount(await seedOffer(t), { pluginInfo: inspect, install });
+  const browser = await mount(await seedOffer(t), {
+    pluginInfo: inspectOffer("partially-available"),
+    install,
+  });
   await browser.choose();
   await browser.choose();
-  browser.press(home, right, down, " ", end);
+  browser.press(home, right, end);
 
   // act
   await browser.choose();
@@ -2726,34 +2733,36 @@ const sayNothing: BrowseActionHandlers["update"] = () => Promise.resolve();
 
 for (const { title, keys, args } of [
   { title: "everything", keys: toEverything, args: "" },
-  { title: "Project", keys: [...toEverything, down], args: "--scope project" },
+  { title: "Project", keys: [...toEverything, home, right, end, up], args: "--scope project" },
   {
     title: "Local alone",
-    keys: [...toEverything, up, down, down, down, " ", home],
+    keys: [...toEverything, up, " ", down],
     args: "--local",
   },
   {
     title: "User with every option",
-    keys: [...toEverything, end, " ", up, " ", up],
+    keys: [...toEverything, home, right, right, down, " ", end],
     args: "--scope user --local --partial",
   },
   {
     title: "a marketplace",
-    keys: [...toOfficial, end],
+    keys: [...toOfficial, down],
     args: "@official --scope project",
   },
   {
     title: "a marketplace with every option",
-    keys: [...toOfficial, " ", down, " ", end],
+    keys: [...toOfficial, " ", end],
     args: "@official --scope project --local --partial",
   },
 ]) {
-  test("PBL-07: an update of " + title + " gets its exact words and no shown offer", async (t) => {
+  test("PBL-07: an update of " + title + " limits omissions to the Force action", async (t) => {
     // act
     const { calls } = await updateOfSeveral(t, sayNothing, keys);
 
     // assert
-    assert.deepStrictEqual(calls, [[args, ["onProgress"]]]);
+    assert.deepStrictEqual(calls, [
+      [args, args.includes("--partial") ? ["onProgress"] : ["onProgress", "shownOffer"]],
+    ]);
   });
 }
 
@@ -2811,8 +2820,8 @@ for (const { title, update, expected } of [
     }),
     expected: {
       lines: [
-        "Nothing updated. Needs Partial: alpha.",
-        "alpha@official [project]: needs Partial (lsp).",
+        "Nothing updated. Needs Force: alpha.",
+        "alpha@official [project]: needs Force (lsp).",
       ],
       isError: false,
       reload: false,
@@ -3721,7 +3730,7 @@ for (const { title, selection, row, words, given } of [
     selection: { action: "update" },
     row: updatedTo2,
     words: "",
-    given: ["onProgress"],
+    given: ["onProgress", "shownOffer"],
   },
   {
     title: "an update with Partial",
@@ -3735,7 +3744,7 @@ for (const { title, selection, row, words, given } of [
     selection: { action: "reinstall", keepData: true },
     row: reinstalledAt1,
     words: " --keep-data",
-    given: [],
+    given: ["shownOffer"],
   },
 ] as const) {
   test("PBO-05: Retry of " + title + " gives each plugin its exact words", async (t) => {
@@ -3791,8 +3800,8 @@ test("PBO-05: a marketplace that cannot be synced stops only its own plugins", a
   // assert
   await browser.close();
   assert.deepStrictEqual(calls, [
-    ["alpha@official --scope project", ["onProgress"]],
-    ["alpha@tools --scope project", ["onProgress"]],
+    ["alpha@official --scope project", ["onProgress", "shownOffer"]],
+    ["alpha@tools --scope project", ["onProgress", "shownOffer"]],
   ]);
   assert.deepStrictEqual(message?.lines, [
     "Updated 1 plugin. Failed: alpha. Not started: beta.",
@@ -3937,7 +3946,7 @@ async function reinstallOfSeveral(
   const handlers = {
     reinstall: (...given: Parameters<typeof reinstall>) => {
       calls.push(given[0]);
-      assert.equal(given[4], undefined);
+      assert.deepStrictEqual(given[4], keys.at(-1) === end ? undefined : { shownOffer: {} });
       return reinstall(...given);
     },
   };
@@ -3953,21 +3962,21 @@ const toReinstallAll = [right, "\x01", down, enter];
 const toReinstallOfficial = [right, right, enter, end, up, enter];
 
 for (const { title, keys, args } of [
-  { title: "everything", keys: [...toReinstallAll, home], args: "" },
-  { title: "everything and its data", keys: [...toReinstallAll, " ", home], args: "--keep-data" },
+  { title: "everything", keys: [...toReinstallAll, down], args: "" },
+  { title: "everything and its data", keys: [...toReinstallAll, " ", down], args: "--keep-data" },
   {
     title: "Project",
-    keys: [...toReinstallAll, home, down],
+    keys: [...toReinstallAll, home, right, end, up],
     args: "--scope project",
   },
   {
     title: "Local alone",
-    keys: [...toReinstallAll, up, " ", home],
+    keys: [...toReinstallAll, up, " ", end, up],
     args: "--local",
   },
   {
     title: "User with every choice",
-    keys: [...toReinstallAll, " ", up, " ", up],
+    keys: [...toReinstallAll, " ", up, " ", home, right, right, end, up],
     args: "--scope user --local --keep-data",
   },
   {
@@ -4053,7 +4062,7 @@ for (const { title, reinstall, expected } of [
 }[]) {
   test("PBL-07: the result of a reinstall of several " + title, async (t) => {
     // act
-    const ended = await reinstallOfSeveral(t, reinstall, [...toReinstallAll, home]);
+    const ended = await reinstallOfSeveral(t, reinstall, [...toReinstallAll, down]);
 
     // assert
     assert.partialDeepStrictEqual(ended, expected);
@@ -4475,7 +4484,7 @@ test("PBL-07: an update that lacks consent keeps its form", async (t) => {
   // assert
   assert.equal(shown[0], "‹ Update · alpha");
   assert.ok(shown.includes("❯ Update"), shown.join("\n"));
-  assert.equal(shown.at(-1), "⊘ alpha needs Partial. Info lists what it omits.");
+  assert.equal(shown.at(-1), "⊘ alpha needs Force update. Info lists what it omits.");
 });
 
 /** Reinstalls alpha from its page with `keys` in the form. Returns the arguments and the result. */
@@ -5223,7 +5232,7 @@ test("PBL-03: an install that needs Partial says so and claims no install", asyn
   const lines = await confirmWith(t, install);
 
   // assert
-  assert.match(lines, /⊘ alpha needs Partial\./u);
+  assert.match(lines, /⊘ alpha needs Force install\./u);
   assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
 });
 
@@ -6602,13 +6611,13 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
   {
     title: "needs Partial when it lacks some parts",
     row: refusedRow,
-    message: "⊘ alpha needs Partial.",
-    lines: ["alpha needs Partial."],
+    message: "⊘ alpha needs Force install.",
+    lines: ["alpha needs Force install."],
   },
   {
     title: "is already installed when Partial could not help",
     row: refusedRow,
-    partial: ["\x1b[H", down, " ", end],
+    partial: [end],
     message: "⊘ Install failed for alpha: already installed. See Messages.",
     lines: ["Install failed for alpha: already installed."],
   },
@@ -6630,7 +6639,10 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
       return Promise.resolve();
     };
 
-    const actions = { pluginInfo: inspect, install };
+    const actions = {
+      pluginInfo: partial.length ? inspectOffer("partially-available") : inspect,
+      install,
+    };
     const browser = await mount(cwd, actions, undefined, undefined, session);
     await browser.choose();
     await browser.choose();
@@ -6838,8 +6850,8 @@ for (const scope of ["project", "user"] as const) {
       assert.equal(
         session.messages[0]?.lines[0],
         own.length > 0
-          ? "⚠ Content left out. Installed beta. Needs Partial: alpha."
-          : "Needs Partial: alpha, beta. See Selected plugins.",
+          ? "⚠ Content left out. Installed beta. Needs Force: alpha."
+          : "Needs Force: alpha, beta. See Selected plugins.",
       );
     });
   }

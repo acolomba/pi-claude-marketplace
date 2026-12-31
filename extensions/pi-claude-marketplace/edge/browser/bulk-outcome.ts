@@ -74,8 +74,9 @@ function updateEnd(row: ResolvedRow): End {
   switch (outcome?.kind) {
     case "updated":
       return ["done", movedText(row, versionStep(outcome).slice(2) || "updated")];
+    case "offer-changed":
     case "needs-partial":
-      return ["needs-partial", said("needs Partial", row.reasons)];
+      return ["needs-partial", said("needs Force", row.reasons)];
     case "recorded":
       return ["recorded", "disabled. The offered version is recorded, nothing installed."];
     case "gone":
@@ -87,7 +88,6 @@ function updateEnd(row: ResolvedRow): End {
 
     case "current":
       return ["current", ""];
-    case "offer-changed":
     case undefined:
       return ["failed", (row.reasons.join(", ") || row.status) + "."];
   }
@@ -494,7 +494,7 @@ export function bulkText(report: BulkReport, command: BulkChange, market: string
   // The first sentence already says why when nothing moved.
   const failed = of("done").length ? of("failed") : [];
   const groups = [
-    ["Needs Partial", of("needs-partial")],
+    ["Needs Force", of("needs-partial")],
     ["Disabled, not installed", of("recorded")],
     ["Disabled, not reinstalled", isAllDisabled(report) ? [] : of("disabled")],
     ["No longer offered", of("gone")],

@@ -205,7 +205,7 @@ export function updateText(
     case "disabled":
       return `${name} is disabled: nothing reinstalled.`;
     case "needs-partial":
-      return `${name} needs Partial. Info lists what it omits.`;
+      return `${name} needs Force update. Info lists what it omits.`;
     case "offer-changed":
       return "The offer changed. Check it again.";
     case "recorded": {

@@ -79,10 +79,11 @@ Feature: Plugin TUI reinstall
       Scope: Project (this repository)
       Configuration: Base
       ❯ [ ] Keep data
+      ⚠ Pi will omit unsupported components.
       Without it, the plugin's saved data is deleted.
       The offered version leaves parts out: unsupported hooks.
       ⊖ Hook: ConfigChange · unsupported
-      Reinstall
+      Force reinstall
       """
     Then both scopes' declarations and staged files are unchanged
 
@@ -243,10 +244,11 @@ Feature: Plugin TUI reinstall
       Scope: Project (this repository)
       Configuration: Base
       ❯ [x] Keep data
+      ⚠ Pi will omit unsupported components.
       Without it, the plugin's saved data is deleted.
       The offered version leaves parts out: unsupported hooks.
       ⊖ Hook: ConfigChange · unsupported
-      Reinstall
+      Force reinstall
       ⊘ The offer changed. Check it again.
       """
     When the user presses "Escape" in the plugin browser
@@ -274,11 +276,12 @@ Feature: Plugin TUI reinstall
       Scope: Project (this repository)
       Configuration: Base
       ❯ [x] Keep data
+      ⚠ Pi will omit unsupported components.
       Without it, the plugin's saved data is deleted.
       The offered version leaves parts out: unsupported hooks.
       ⊖ Hook: ConfigChange · unsupported
       ⊖ Hook: CwdChanged · unsupported
-      Reinstall
+      Force reinstall
       ⊘ The offer changed. Check it again.
       """
     Then both scopes' declarations and staged files are unchanged
@@ -388,9 +391,12 @@ Feature: Plugin TUI reinstall
       Configurations: (x) All  ( ) Local only
       ❯ [ ] Keep data
       Without it, the plugins' saved data is deleted.
+      Reinstall skips partially supported plugins.
+      Force reinstall omits unsupported components.
       Reinstall
+      Force reinstall
       """
-    When the user presses "End Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the reinstall has removed the data directory of "lib@tools" from the project scope
     Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
     When the user presses "Escape Left Left Left Left Enter" in the plugin browser
@@ -457,20 +463,19 @@ Feature: Plugin TUI reinstall
       ⊖ MCP server: ws05 · unsupported \u2014 ws
       ⊖ MCP server: ws06 · unsupported \u2014 ws
       ⊖ MCP server: ws07 · unsupported \u2014 ws
-      ⊖ MCP server: ws08 · unsupported \u2014 ws
       Scope: Project (this repository)
       Configuration: Base
       [ ] Keep data
+      ⚠ Pi will omit unsupported components.
       Without it, the plugin's saved data is deleted.
-      ❯ Reinstall
-      Info 1\u201310 of 16
+      ❯ Force reinstall
+      Info 1\u20139 of 16
       """
     When the user resizes pi's terminal to 60 columns and 20 rows
     When the user presses "PgDn PgDn" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall · app
-      ⊖ MCP server: ws08 · unsupported \u2014 ws
       ⊖ MCP server: ws09 · unsupported \u2014 ws
       ⊖ MCP server: ws10 · unsupported \u2014 ws
       ⊖ MCP server: ws11 · unsupported \u2014 ws
@@ -480,7 +485,8 @@ Feature: Plugin TUI reinstall
       Scope: Project (this repository)
       Configuration: Base
       [ ] Keep data
+      ⚠ Pi will omit unsupported components.
       Without it, the plugin's saved data is deleted.
-      ❯ Reinstall
-      Info 11\u201317 of 17
+      ❯ Force reinstall
+      Info 12\u201317 of 17
       """

@@ -2350,10 +2350,7 @@ test("keeps a Local-only target fixed and shows a refusal without success feedba
   const form = await view.press(enter, enter);
   const response = await view.press(enter);
   // assert
-  assert.match(
-    form,
-    /Configuration: Local\n\[ \] Partial \(omit unsupported components\)\n❯ Install/u,
-  );
+  assert.match(form, /Configuration: Local\n❯ Install/u);
   assert.deepStrictEqual(
     view.calls.slice(-2).map(({ action, local }) => [action, local]),
     [
@@ -2457,7 +2454,7 @@ for (const { status, version, lines } of [
       "⊘ unsupported component",
       "Some files skipped",
       "│ ⊘ untrusted note",
-      "Partial cannot override this unavailable result.",
+      "Force install cannot make this plugin available.",
     ],
   })),
   { status: "failed", version: undefined, lines: ["Inspection failed"] },
@@ -4402,10 +4399,7 @@ test("restores Base after a scope with only a Local configuration", async () => 
   const fixed = await view.press(enter, enter, home, right);
   const back = await view.press(left);
   // assert
-  assert.match(
-    fixed,
-    /❯ Scope: \(x\) Project.*\nConfiguration: Local\n\[ \] Partial \(omit unsupported components\)\nInstall/u,
-  );
+  assert.match(fixed, /❯ Scope: \(x\) Project.*\nConfiguration: Local\nInstall/u);
   assert.match(back, /Configuration: \(x\) Base {2}\( \) Local/u);
 });
 
@@ -4806,6 +4800,11 @@ test("wraps a long result without repeating the success mark", async () => {
 const tab = "\t";
 const shiftTab = "\x1b[Z";
 const names = (...plugins: string[]) => market(plugins.map((name) => plugin({ name })));
+
+function partialOffer({ plugin }: Performed): Promise<BrowserResult> {
+  const result = inPart("partially-available");
+  return Promise.resolve({ ...result, info: { ...result.info!, name: plugin ?? "" } });
+}
 
 const answer = ({ plugin: name = "" }: Performed) =>
   Promise.resolve(
@@ -6163,28 +6162,27 @@ const pointerTargets = [
     route: [...toMarket, end, up, up],
     keys: [enter],
   },
-  { title: "scope of a reinstall", text: "User\n", route: toReinstallAll, keys: [up, up] },
+  {
+    title: "scope of a reinstall",
+    text: "( ) User",
+    route: toReinstallAll,
+    keys: [home, right, right],
+  },
   { title: "marked box of a reinstall", text: "[ ] Keep data", route: toReinstallAll, keys: [" "] },
   { title: "Prune row", text: "Prune unused", route: toActions, keys: [end] },
   { title: "scope of a prune", text: "( ) User (all", route: toPrune, keys: [right] },
   { title: "box of a prune", text: "[ ] Dry run", route: toPrune, keys: [down, " "] },
   { title: "label of the box of a prune", text: "Dry run", route: toPrune, keys: [down] },
   { title: "last row of a prune", text: "  Prune", route: toPrune, keys: [end] },
-  { title: "scope of an update", text: "User\n", route: toUpdate, keys: [down, down] },
-  { title: "marked scope of an update", text: "❯ All", route: toUpdate, keys: [enter] },
+  { title: "scope of an update", text: "( ) User", route: toUpdate, keys: [home, right, right] },
+  { title: "marked scope of an update", text: "❯ Update", route: toUpdate, keys: [enter] },
   {
     title: "choice of the configurations",
     text: "( ) Local only",
     route: toUpdate,
-    keys: [end, up, right],
+    keys: [up, right],
   },
-  {
-    title: "box of an update of several plugins",
-    text: "[ ] Partial",
-    route: toUpdate,
-    keys: [end, " "],
-  },
-  { title: "option of an update", text: "Partial", route: toUpdate, keys: [end] },
+  { title: "force action of an update", text: "Force update\n", route: toUpdate, keys: [end] },
   { title: "scope of a fetch", text: "Project\n", route: toScopes, keys: [down] },
   { title: "marked scope of a fetch", text: "❯ All", route: toScopes, keys: [enter] },
   { title: "Remove marketplace row", text: "Remove marketplace", route: toMarket, keys: [end] },
@@ -6204,17 +6202,18 @@ const pointerTargets = [
   },
   { title: "form choice", text: "( ) Local", route: [enter, enter], keys: [home, right] },
   {
-    title: "box of an option",
-    text: "[ ] Partial",
+    title: "Force install action",
+    text: "Force install",
+    perform: partialOffer,
     route: [enter, enter],
-    keys: [home, down, " "],
+    keys: [end],
   },
-  { title: "option", text: "Partial", route: [enter, enter], keys: [home, down] },
   {
-    title: "marked option",
-    text: "❯ [ ] Partial",
-    route: [enter, enter, up],
-    keys: [" "],
+    title: "marked Force install action",
+    text: "❯ Force install",
+    perform: partialOffer,
+    route: [enter, enter, end],
+    keys: [enter],
   },
   { title: "Selected plugins row", text: "Selected plugins", route: [" ", "i"], keys: [up] },
   {
@@ -8090,7 +8089,7 @@ describe("an install that finds its plugin unavailable", () => {
           "Status: unavailable",
           "No description provided.",
           "⊘ malformed mcp",
-          "Partial cannot override this unavailable result.",
+          "Force install cannot make this plugin available.",
           "⊘ " + sentence,
         ].join("\n"),
       ),
@@ -9052,8 +9051,6 @@ describe("a second operation while one runs", () => {
     { name: "Scope by click", keys: [home], act: pressOn("( ) Project") },
     { name: "Configuration", keys: [home, down], act: press(enter) },
     { name: "Configuration by click", keys: [home, down], act: pressOn("( ) Local") },
-    { name: "Partial", keys: [up], act: press(" ") },
-    { name: "Partial by click", keys: [up], act: pressOn("[ ] Partial") },
     { name: "Install", keys: [...toLists, ...Array.from("lib"), enter, enter], act: press(enter) },
     {
       name: "Install in another scope",
@@ -9157,7 +9154,7 @@ describe("a second operation while one runs", () => {
     ],
     [
       "reinstalling plugins",
-      [...toReinstallAll, home, enter],
+      [...toReinstallAll, down, enter],
       { bulk: { members: [ended("held")], notes: [] } },
       ["Reinstalled 1 plugin.", "held@tools [project]: done."],
     ],
@@ -10073,13 +10070,14 @@ describe("Reinstall of several plugins", () => {
       keys: toReinstallAll,
       rows: [
         "‹ Reinstall plugins",
-        "Scope",
-        "All",
-        "Project",
-        "User",
+        "Scope: (x) All  ( ) Project  ( ) User",
         configurations,
         "❯ [ ] Keep data",
         warning,
+        "Reinstall skips partially supported plugins.",
+        "Force reinstall omits unsupported components.",
+        "Reinstall",
+        "Force reinstall",
       ],
     },
     {
@@ -10091,7 +10089,10 @@ describe("Reinstall of several plugins", () => {
         configurations,
         "❯ [ ] Keep data",
         warning,
+        "Reinstall skips partially supported plugins.",
+        "Force reinstall omits unsupported components.",
         "Reinstall",
+        "Force reinstall",
       ],
     },
   ]) {
@@ -10127,21 +10128,21 @@ describe("Reinstall of several plugins", () => {
   for (const { title, keys, selection, command, from } of [
     {
       title: "both scopes",
-      keys: [...toReinstallAll, home, enter],
+      keys: [...toReinstallAll, down, enter],
       selection: {},
       command: "/claude:plugin reinstall",
       from: "‹ Plugin actions\nUpdate plugins\n❯ Reinstall plugins\nPrune unused dependencies\n",
     },
     {
       title: "User with every choice",
-      keys: [...toReinstallAll, " ", up, " ", up, enter],
+      keys: [...toReinstallAll, " ", up, " ", home, right, right, end, up, enter],
       selection: { scope: "user", local: true, keepData: true },
       command: "/claude:plugin reinstall --scope user --local --keep-data",
       from: "‹ Plugin actions\nUpdate plugins\n❯ Reinstall plugins\nPrune unused dependencies\n",
     },
     {
       title: "a marketplace",
-      keys: [...toMarketReinstall, end, enter],
+      keys: [...toMarketReinstall, down, enter],
       selection: { marketplace: "tools", scope: "project" },
       command: "/claude:plugin reinstall @tools --scope project",
       from: "Browse plugins (1)\nUpdate marketplace\nUpdate plugins\n❯ Reinstall plugins\n",
@@ -10188,7 +10189,7 @@ describe("Reinstall of several plugins", () => {
       const view = reinstalling(changes);
 
       // act
-      const shown = await view.press(...toReinstallAll, home, enter);
+      const shown = await view.press(...toReinstallAll, down, enter);
 
       // assert
       const lines = shown.split("\n");
@@ -10201,7 +10202,7 @@ describe("Reinstall of several plugins", () => {
     // arrange
     const go = delayedCommand();
     const view = setup(twice, { perform: () => go.promise });
-    const running = await view.press(...toReinstallAll, home, enter);
+    const running = await view.press(...toReinstallAll, down, enter);
 
     // act
     const refused = await view.press(end, " ", "\x18", escape, enter);
@@ -10227,7 +10228,7 @@ describe("Reinstall of several plugins", () => {
     await view.press(down, enter);
 
     // assert
-    const local = { local: true, keepData: true };
+    const local = { forceReinstall: true, local: true, keepData: true };
     const command = { action: "reinstall", marketplace: "tools", scope: "project", ...local };
     assert.deepStrictEqual(messageMenuOf(message), [
       "❯ Open marketplace",
@@ -10476,7 +10477,10 @@ describe("Update of several plugins", () => {
   const twice = [market([held]), inUser(held)];
   const toMarketUpdate = [...toMarket, down, down, enter];
   const all = "Configurations: (x) All  ( ) Local only";
-  const boxes = ["[ ] Partial (omit unsupported components)"];
+  const boxes = [
+    "Update skips partially supported plugins.",
+    "Force update omits unsupported components.",
+  ];
   const ended = (name: string, kind: BulkMember["kind"]): BulkMember => ({
     name,
     kind,
@@ -10497,8 +10501,15 @@ describe("Update of several plugins", () => {
     {
       title: "both scopes",
       keys: toUpdate,
-      rows: ["‹ Update plugins", "Scope", "❯ All", "Project", "User", all, ...boxes],
-      hint: "↑ ↓ navigate · Enter update",
+      rows: [
+        "‹ Update plugins",
+        "Scope: (x) All  ( ) Project  ( ) User",
+        all,
+        ...boxes,
+        "❯ Update",
+        "Force update",
+      ],
+      hint: "↑ ↓ navigate · Enter select",
     },
     {
       title: "a marketplace",
@@ -10509,6 +10520,7 @@ describe("Update of several plugins", () => {
         "❯ " + all,
         ...boxes,
         "Update",
+        "Force update",
       ],
       hint: "↑ ↓ navigate · ← → choose · Space/Enter next",
     },
@@ -10522,6 +10534,7 @@ describe("Update of several plugins", () => {
         "❯ " + all,
         ...boxes,
         "Update",
+        "Force update",
       ],
       hint: "↑ ↓ navigate · ← → choose · Space/Enter next",
     },
@@ -10530,7 +10543,7 @@ describe("Update of several plugins", () => {
       // arrange
       const view = setup(markets);
       const first = await view.press(...keys);
-      await view.press(end, ...(keys === toUpdate ? [] : [up]), " ", up, " ", escape);
+      await view.press(end, up, up, " ", escape);
 
       // act
       const again = await view.press(enter);
@@ -10555,7 +10568,7 @@ describe("Update of several plugins", () => {
     },
     {
       title: "Project",
-      keys: [...toUpdate, down, enter],
+      keys: [...toUpdate, home, right, down, down, enter],
       selection: { scope: "project" },
       command: "/claude:plugin update --scope project",
       scopes: "[project]",
@@ -10563,7 +10576,7 @@ describe("Update of several plugins", () => {
     },
     {
       title: "User with every choice",
-      keys: [...toUpdate, end, " ", up, " ", up, enter],
+      keys: [...toUpdate, home, right, right, down, " ", end, enter],
       selection: { scope: "user", local: true, partial: true },
       command: "/claude:plugin update --scope user --local --partial",
       scopes: "[user]",
@@ -10571,7 +10584,7 @@ describe("Update of several plugins", () => {
     },
     {
       title: "a marketplace",
-      keys: [...toMarketUpdate, right, end, enter],
+      keys: [...toMarketUpdate, right, down, enter],
       selection: { marketplace: "tools", scope: "project", local: true },
       command: "/claude:plugin update @tools --scope project --local",
       scopes: "[project]",
@@ -10660,7 +10673,7 @@ describe("Update of several plugins", () => {
     {
       title: "that needs Partial goes back",
       members: [ended("lib", "needs-partial")],
-      text: "\u2713 Nothing updated. Needs Partial: lib.",
+      text: "\u2713 Nothing updated. Needs Force: lib.",
       page: "\u2039 Plugin actions",
     },
   ] satisfies {
@@ -10775,7 +10788,7 @@ describe("Update of several plugins", () => {
   test("PBO-05: an update that named no plugin runs again whole", async () => {
     // arrange
     const view = updating([market([held])], { success: false, text: "A gate refused it." });
-    await view.press(...toMarketUpdate, end, enter);
+    await view.press(...toMarketUpdate, down, enter);
     const message = await view.press(escape, right, right, enter);
 
     // act
@@ -10875,7 +10888,7 @@ function answerAll(changes: Partial<BrowserResult> = {}): PluginBrowserOptions["
 }
 
 describe("the options of an installation", () => {
-  const partialRow = "[ ] Partial (omit unsupported components)";
+  const warning = "⚠ Pi will omit unsupported components.";
   const partial = plugin({ status: "partially-available" });
   /** The commands of an install, without the reads before them. */
   const installsOf = ({ calls }: View) => calls.filter(({ action }) => action === "install");
@@ -10901,64 +10914,20 @@ describe("the options of an installation", () => {
       .split("\n")
       .slice(0, 4);
 
-  for (const { title, use } of [
-    { title: "Space", use: (view: View) => view.key(" ") },
-    { title: "Enter", use: (view: View) => view.key(enter) },
-    { title: "a click on its box", use: (view: View) => click(view, "[ ] Partial") },
-    {
-      title: "a second click on its row",
-      use: (view: View) => clickAt(view, cellOf(view, "omit unsupported")),
-    },
-  ]) {
-    test("PBL-01: " + title + " changes a marked option and leaves the marker there", async () => {
-      // arrange
-      const view = setup();
-      const before = await view.press(enter, enter, up);
-
-      // act
-      const after = use(view);
-
-      // assert
-      assert.ok(before.includes("❯ " + partialRow + "\n"), before);
-      assert.equal(after, before.replace("❯ [ ] Partial", "❯ [x] Partial"));
-      assert.match(after, /↑ ↓ navigate · Space toggle\n/u);
-    });
-  }
-
-  test("PBL-01: a click on the box of another option marks and changes it at once", async () => {
+  test("Install on a supported offer never asks for partial consent", async () => {
     // arrange
     const view = setup();
-    await view.press(enter, enter);
+    const form = await view.press(enter, enter);
 
     // act
-    const after = click(view, "[ ] Partial");
+    await view.press(enter);
 
     // assert
-    assert.deepStrictEqual(choicesOf(after).slice(2), [
-      "❯ [x] Partial (omit unsupported components)",
-      "Install",
+    assert.doesNotMatch(form, /Partial|Force install/u);
+    assert.deepStrictEqual(installsOf(view), [
+      { action: "install", plugin: "fmt", marketplace: "tools", scope: "project", local: false },
     ]);
   });
-
-  for (const { title, keys, chosen } of [
-    { title: "no option", keys: [], chosen: {} },
-    { title: "Partial", keys: [up, " "], chosen: { partial: true } },
-    { title: "an option that is off again", keys: [up, " ", " "], chosen: {} },
-  ]) {
-    test("PBL-01: an install with " + title + " asks its command for it", async () => {
-      // arrange
-      const view = setup();
-      const command = { action: "install", plugin: "fmt", marketplace: "tools", scope: "project" };
-
-      // act
-      await view.press(enter, enter, ...keys, end, enter);
-
-      // assert
-      const [message] = view.session.messages;
-      assert.deepStrictEqual(installsOf(view), [{ ...command, local: false, ...chosen }]);
-      assert.deepStrictEqual(message?.selection, { ...command, local: false, ...chosen });
-    });
-  }
 
   for (const { title, markets, rows } of [
     {
@@ -11001,19 +10970,22 @@ describe("the options of an installation", () => {
 
       // assert
       const isMarked = rows.some((row) => row.startsWith("❯ "));
-      assert.match(page, /Install shows what Partial will omit\.\n[\s\S]*❯ Install\nInfo\n/u);
+      assert.match(
+        page,
+        /Install shows which components Pi will omit\.\n[\s\S]*❯ Install\nInfo\n/u,
+      );
       assert.deepStrictEqual(choicesOf(form), [
         ...rows,
-        (isMarked ? "" : "❯ ") + partialRow,
-        "Install",
+        warning,
+        (isMarked ? "" : "❯ ") + "Force install",
       ]);
     });
   }
 
   test("PBL-01: another scope keeps the options and the marker", async () => {
     // arrange
-    const view = setup(scopes());
-    await view.press(enter, enter, up, " ", home);
+    const view = setup(scopes(partial), { perform: partly() });
+    await view.press(enter, enter, home);
 
     // act
     const form = await view.press(left);
@@ -11022,45 +10994,26 @@ describe("the options of an installation", () => {
     assert.deepStrictEqual(choicesOf(form), [
       "❯ Scope: (x) Project (this repository)  ( ) User (all projects)",
       "Configuration: (x) Base  ( ) Local",
-      partialRow.replace("[ ]", "[x]"),
-      "Install",
+      warning,
+      "Force install",
     ]);
   });
 
-  test("PBL-03: an install without the consent that it needs runs no command", async () => {
+  test("PBL-03: leaving Force install sends no command", async () => {
     // arrange
     const view = setup([market([partial])], { perform: partly() });
     view.terminal.columns = 60;
     view.terminal.rows = 20;
     const form = await view.press(enter, enter, end);
-    await view.press(pageDown);
-    const reads = view.calls.length;
 
     // act
-    const refused = await view.press(enter);
+    await view.press(escape);
 
     // assert
-    assert.match(form, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
-    assert.match(refused, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
-    assert.match(refused, /❯ Install\n⊘ fmt needs Partial\.\n/u);
-    assert.equal(view.calls.length, reads);
-    assert.equal(view.session.reloadDue, false);
-    assert.deepStrictEqual(
-      view.session.messages.map(({ lines, commands, isError, mayRetry }) => ({
-        lines,
-        commands,
-        isError,
-        mayRetry,
-      })),
-      [
-        {
-          lines: ["fmt needs Partial."],
-          commands: ["/claude:plugin install fmt@tools --scope project"],
-          isError: true,
-          mayRetry: false,
-        },
-      ],
-    );
+    assert.match(form, /⊖ MCP server: live · unsupported/u);
+    assert.match(form, /⚠ Pi will omit unsupported components.\n❯ Force install/u);
+    assert.deepStrictEqual(installsOf(view), []);
+    assert.deepStrictEqual(view.session.messages, []);
   });
 
   /** An offer whose left-out servers take more rows than Info has at 60 columns and 20 rows. */
@@ -11084,16 +11037,15 @@ describe("the options of an installation", () => {
     view.terminal.columns = 60;
     view.terminal.rows = 20;
     const before = await view.press(enter, enter);
-    click(view, "[ ] Partial");
 
     // act
     const moved = view.key(pageDown);
-    const after = click(view, "[x] Partial");
+    const after = click(view, "Force install");
 
     // assert
     assert.match(before, /\nInfo 1\u2013\d+ of 15/u);
     assert.doesNotMatch(moved, /\nInfo 1\u2013/u);
-    assert.deepStrictEqual(choicesOf(after).slice(2), ["❯ " + partialRow, "Install"]);
+    assert.deepStrictEqual(choicesOf(after).slice(2), [warning, "❯ Force install"]);
   });
 
   test("PBL-01: the first choice of a form keeps the place in a long Info", async () => {
@@ -11116,13 +11068,13 @@ describe("the options of an installation", () => {
     assert.equal(/\nInfo .+/u.exec(first)?.[0], /\nInfo .+/u.exec(moved)?.[0]);
   });
 
-  test("PBL-03: the install runs once Partial is on", async () => {
+  test("PBL-03: Force install sends consent once", async () => {
     // arrange
     const view = setup([market([partial])], { perform: partly() });
-    await view.press(enter, enter, end, enter);
+    await view.press(enter, enter, end);
 
     // act
-    await view.press(up, " ", end, enter);
+    await view.press(enter);
 
     // assert
     assert.deepStrictEqual(
@@ -11154,13 +11106,13 @@ describe("the options of an installation", () => {
     assert.deepStrictEqual(choicesOf(form), [
       "Scope: ( ) Project (this repository)  (x) User (all projects)",
       "Configuration: ( ) Base  (x) Local",
-      partialRow,
-      "❯ Install",
+      warning,
+      "❯ Force install",
     ]);
-    assert.match(form, /❯ Install\n⊘ fmt needs Partial\.\n/u);
+    assert.match(form, /❯ Force install\n⊘ fmt needs Force install\.\n/u);
     assert.deepStrictEqual(
       view.session.messages.map(({ lines, mayRetry }) => ({ lines, mayRetry })),
-      [{ lines: ["fmt needs Partial."], mayRetry: false }],
+      [{ lines: ["fmt needs Force install."], mayRetry: false }],
     );
   });
 
@@ -11169,14 +11121,14 @@ describe("the options of an installation", () => {
       title: "the new omissions as soon as the form asks for Partial",
       source: market(),
       keys: [enter, enter],
-      notice: "fmt needs Partial.",
+      notice: "fmt needs Force install.",
       components: "Skills · unsupported: MCP server: live",
     },
     {
       title: "the User installation when the Project offer needs Partial",
       source: market([installed({ scope: "user" })], { scope: "user" }),
       keys: [right, enter, end, up, enter],
-      notice: "fmt in Project scope needs Partial.",
+      notice: "fmt in Project scope needs Force install.",
       components: "Skills, MCP servers",
     },
   ]) {
@@ -11208,7 +11160,7 @@ describe("the options of an installation", () => {
 
       // assert
       assert.match(form, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
-      assert.ok(form.includes("\n❯ Install\n⊘ " + notice + "\n"), form);
+      assert.ok(form.includes("\n❯ Force install\n⊘ " + notice + "\n"), form);
       assert.match(page, /‹ fmt\n/u);
       assert.ok(page.includes("\nComponents: " + components + "\n"), page);
     });
@@ -11249,7 +11201,7 @@ describe("the options of an installation", () => {
 
     // assert
     assert.doesNotMatch(page, /Partial \(omit/u);
-    assert.match(page, /⊘ fmt needs Partial\./u);
+    assert.match(page, /⊘ fmt needs Force install\./u);
   });
 
   test("PBL-03: a user who left the form gets only the notice and the message", async () => {
@@ -11261,8 +11213,8 @@ describe("the options of an installation", () => {
     await finish(mixed(["app", "lib", "lint"], ["held", "kept"]), needs);
 
     // assert
-    assert.match(view.screen(), /⌕[\s\S]*\n⊘ app needs Partial\.\n/u);
-    assert.deepStrictEqual(linesOf(view), [["app needs Partial."]]);
+    assert.match(view.screen(), /⌕[\s\S]*\n⊘ app needs Force install\.\n/u);
+    assert.deepStrictEqual(linesOf(view), [["app needs Force install."]]);
   });
 });
 
@@ -11431,8 +11383,8 @@ describe("the installation of a remote plugin", () => {
 
     // assert
     assert.deepStrictEqual(ran(), ["fetch", "info"]);
-    assert.match(form, /‹ Install · 1 plugin\n⊖ fmt@tools\n[\s\S]*⊘ fmt needs Partial\.\n/u);
-    assert.equal(focusedRow(form), "❯ Install 1 plugin");
+    assert.match(form, /‹ Install · 1 plugin\n⊖ fmt@tools\n[\s\S]*⊘ fmt needs Force install\.\n/u);
+    assert.equal(focusedRow(form), "❯ Configuration: (x) Base  ( ) Local");
     assert.match(list, /❯ \[x\] ⊖ fmt/u);
   });
 
@@ -11689,10 +11641,10 @@ describe("the installation of a remote plugin", () => {
     });
   }
 
-  test("PBL-03: a plugin that needs nothing is installed without the earlier Partial", async () => {
+  test("PBL-03: a fully supported download installs without partial consent", async () => {
     // arrange
     const { view, given, download, readOffer, install } = remoteBrowser();
-    await view.press(enter, enter, up, " ", end, enter);
+    await view.press(...toInstall);
     await download();
     await readOffer();
 
@@ -11707,50 +11659,35 @@ describe("the installation of a remote plugin", () => {
     assert.equal(message.confirmed?.info?.status, "available");
   });
 
-  for (const { title, keys, box, notice, command } of [
-    {
-      title: "asks for Partial",
-      keys: [],
-      box: "[ ] Partial",
-      notice: "fmt needs Partial.",
-      command: typed + " --local",
-    },
-    {
-      title: "asks again when Partial was on before the download",
-      keys: [up, " "],
-      box: "[x] Partial",
-      notice: "Check what Partial omits, then install again.",
-      command: typed + " --local --partial",
-    },
-  ]) {
-    test("PBL-03: a download that finds omissions " + title, async () => {
-      // arrange
-      const { view, ran, download, readOffer } = remoteBrowser(inPart("partially-available"));
-      await view.press(enter, enter, home, right, end, ...keys, end, enter);
-      await download();
+  test("PBL-03: a download that finds omissions asks for Force install", async () => {
+    const notice = "fmt needs Force install.";
+    const command = typed + " --local";
+    // arrange
+    const { view, ran, download, readOffer } = remoteBrowser(inPart("partially-available"));
+    await view.press(enter, enter, home, right, end, enter);
+    await download();
 
-      // act
-      const form = await readOffer();
+    // act
+    const form = await readOffer();
 
-      // assert
-      assert.deepStrictEqual(ran(), ["fetch", "info"]);
-      assert.match(form, /\n⊖ fmt@tools\nStatus: partially available · Version: 1\n⊖ MCP server/u);
-      assert.ok(
-        form.includes(
-          [
-            "Configuration: ( ) Base  (x) Local",
-            box + " (omit unsupported components)",
-            "❯ Install",
-            "⊘ " + notice,
-          ].join("\n"),
-        ),
-        form,
-      );
-      assert.deepStrictEqual(messagesOf(view), [
-        { lines: [notice], commands: [command], isError: true, mayRetry: false },
-      ]);
-    });
-  }
+    // assert
+    assert.deepStrictEqual(ran(), ["fetch", "info"]);
+    assert.match(form, /\n⊖ fmt@tools\nStatus: partially available · Version: 1\n⊖ MCP server/u);
+    assert.ok(
+      form.includes(
+        [
+          "Configuration: ( ) Base  (x) Local",
+          "⚠ Pi will omit unsupported components.",
+          "❯ Force install",
+          "⊘ " + notice,
+        ].join("\n"),
+      ),
+      form,
+    );
+    assert.deepStrictEqual(messagesOf(view), [
+      { lines: [notice], commands: [command], isError: true, mayRetry: false },
+    ]);
+  });
 
   test("PBC-05: the page behind the form shows what the download found", async () => {
     // arrange
@@ -11784,7 +11721,7 @@ describe("the installation of a remote plugin", () => {
     view.browser.handleInput(" ");
 
     // assert
-    assert.equal(focusedRow(view.screen()), "❯ [x] Partial (omit unsupported components)");
+    assert.equal(focusedRow(view.screen()), "❯ Configuration: ( ) Base  (x) Local");
   });
 
   test("PBL-03: a download that finds omissions keeps the scope", async () => {
@@ -11800,7 +11737,7 @@ describe("the installation of a remote plugin", () => {
 
     // assert
     assert.match(form, /\nScope: \(x\) Project \(this repository\) {2}\( \) User/u);
-    assert.match(form, /❯ Install\n⊘ fmt needs Partial\.\n/u);
+    assert.match(form, /❯ Force install\n⊘ fmt needs Force install\.\n/u);
   });
 
   test("PBL-03: the consent to what the download found installs without another one", async () => {
@@ -12590,13 +12527,11 @@ describe("Retry of a change", () => {
 
         // assert
         assert.match(form, /‹ Install · fmt[\s\S]*\(x\) User \(all projects\)/u);
-        assert.match(
-          form,
-          /Configuration: \( \) Base {2}\(x\) Local\n\[x\] Partial \(omit unsupported components\)\n❯ Install\n/u,
-        );
+        assert.match(form, /Configuration: \( \) Base {2}\(x\) Local\n❯ Install\n/u);
         assert.match(form, /\n⊘ The offer changed\. Check it again\.\n/u);
         assert.deepStrictEqual(before, []);
-        assert.deepStrictEqual(commandsOf(view), [install]);
+        const { partial: _, ...whole } = install;
+        assert.deepStrictEqual(commandsOf(view), [whole]);
         assert.match(list, /❯ ✓ Installed fmt\.[\s\S]*\n⊘ Failed\./u);
       },
     );
@@ -12854,10 +12789,10 @@ describe("Retry of an update or a reinstall", () => {
       check: { kind: "update", shownOffer: { row: inPart } },
     },
     {
-      title: "an update of Base without an option",
+      title: "a forced update of Base",
       offer: inPart,
       first: [right, enter, down, enter, end, enter],
-      selection: { action: "update", ...key, local: false },
+      selection: { action: "update", ...key, local: false, partial: true },
       check: { kind: "update", shownOffer: { row: inPart } },
     },
     {
@@ -13073,13 +13008,13 @@ describe("Retry of an update or a reinstall", () => {
 
     // assert
     assert.match(form, /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
-    assert.match(form, /\n❯ \[ \] Partial [^\n]*\nInfo/u);
+    assert.match(form, /\n❯ Info\n⚠ Pi will omit unsupported components.\nForce update/u);
     assert.ok(form.includes("\n⊘ " + text + "\n"), form);
     assert.equal(before, 2);
     assert.equal(asked?.mayRetry, false);
     assert.equal(asked.shownOffer, undefined);
     assert.deepStrictEqual(ran[2], [
-      { action: "update", ...key, local: false },
+      { action: "update", ...key, local: false, partial: true },
       { kind: "update", shownOffer: { row: third } },
     ]);
   });
@@ -14875,7 +14810,7 @@ describe("Every end of a change has a message", () => {
   const members = {
     done: "Updated 1 plugin.",
     current: "Already up to date.",
-    "needs-partial": "Nothing updated. Needs Partial: app.",
+    "needs-partial": "Nothing updated. Needs Force: app.",
     recorded: "Nothing updated. Disabled, not installed: app.",
     disabled: undefined,
     gone: "Nothing updated. No longer offered: app.",
@@ -15103,7 +15038,7 @@ describe("Retry of a change of several plugins", () => {
     // assert
     const [first, second] = ran;
     assert.match(form, /‹ Update · fmt\n/u);
-    assert.deepStrictEqual(first?.[1], { kind: "update", shownOffer: "any" });
+    assert.deepStrictEqual(first?.[1], { kind: "update", shownOffer: {} });
     assert.deepStrictEqual(second?.[1], { kind: "update", shownOffer: {} });
     assert.equal(view.session.messages[1]?.shownOffer, undefined);
   });
@@ -15131,6 +15066,21 @@ describe("Retry of a change of several plugins", () => {
     );
     const only = left.map((target) => ({ ...target, action: "reinstall", keepData: true }));
     assert.deepStrictEqual(ran, [[{ ...selection, keepData: true, only }, "bulk"]]);
+  });
+
+  test("Retry of Force reinstall warns before repeating the forced operation", async () => {
+    // arrange
+    const selection = { action: "reinstall", forceReinstall: true } as const;
+    const { view, ran } = retrying(selection, undefined, have("app", "kit"), outcome());
+
+    // act
+    const review = await view.press(...toFirstMessage, enter);
+    await view.press(end, enter);
+
+    // assert
+    assert.match(review, /Force reinstall omits unsupported components\./u);
+    assert.match(review, /\nForce reinstall\n/u);
+    assert.deepStrictEqual(ran, [[selection, "bulk"]]);
   });
 
   test("PBO-05: confirmation skips a resolved target and never adds a new one", async () => {
@@ -15239,7 +15189,7 @@ describe("Retry of a change of several plugins", () => {
 
   test("the last plugin of a bulk reinstall keeps bulk consent after a new data choice", async () => {
     // arrange
-    const selection = { action: "reinstall" } as const;
+    const selection = { action: "reinstall", forceReinstall: true } as const;
     const { view, ran } = retrying(selection, [targetOf("fmt")], have("fmt"), outcome());
 
     // act
@@ -15261,7 +15211,7 @@ describe("Retry of a change of several plugins", () => {
 
     // assert
     assert.deepStrictEqual(ran, [
-      [command("reinstall", "fmt", { keepData: true }), { kind: "update", shownOffer: "any" }],
+      [command("reinstall", "fmt", { keepData: true }), { kind: "update", shownOffer: {} }],
     ]);
   });
 
@@ -15649,7 +15599,7 @@ describe("Retry of several plugins", () => {
 
       // assert
       assert.deepStrictEqual(later(), []);
-      assert.match(list, /⊘ Needs Partial: app, kit\. See Selected plugins\./u);
+      assert.match(list, /⊘ Needs Force: app, kit\. See Selected plugins\./u);
       assert.match(await view.press(left, left, left, left), /\[x\] ⊖ app[\s\S]*\[x\] ⊖ kit/u);
     });
   }
@@ -15994,8 +15944,10 @@ describe("Retry keeps to what the user agreed to", () => {
     });
     const checks = names.flatMap((_, index) => (index ? [down, " "] : [" "]));
     const { choose } = places.find((place) => place.scope === scope) ?? places[0];
-    const toPartial = partial ? [down, down, " "] : [];
-    await view.press(...checks, "i", ...choose, ...toPartial, end, enter);
+    const skip =
+      !partial &&
+      Object.values(options.offers).some(({ status }) => status === "partially-available");
+    await view.press(...checks, "i", ...choose, end, ...(skip ? [up] : []), enter);
     await setImmediate();
     const commands = () =>
       view.calls
@@ -16034,7 +15986,7 @@ describe("Retry keeps to what the user agreed to", () => {
     const inBothScopes = <const Row>(rows: readonly Row[]) =>
       rows.flatMap((row) => places.map(({ scope }) => ({ ...row, scope })));
     const installsBoth = /✓ Installed 2 plugins/u;
-    const asks = /✓ Installed lib[^\n]*\. Needs Partial: kit\./u;
+    const asks = /✓ Installed lib[^\n]*\. Needs Force: kit\./u;
     for (const { title, first, now, status, ran, says, scope } of inBothScopes([
       {
         title: "offers the same keeps",
@@ -16100,9 +16052,9 @@ describe("Retry keeps to what the user agreed to", () => {
       });
     }
 
-    for (const { partial, title, box, scope } of inBothScopes([
-      { partial: false, title: "without Partial", box: "\n[ ] Partial " },
-      { partial: true, title: "with the Partial that the user checked", box: "\n[x] Partial " },
+    for (const { partial, title, scope } of inBothScopes([
+      { partial: false, title: "without Partial" },
+      { partial: true, title: "with the Partial that the user checked" },
     ])) {
       test(`PBL-03: a dependency in part that is gone opens its form ${title}, ${scope}`, async () => {
         // arrange
@@ -16127,7 +16079,7 @@ describe("Retry keeps to what the user agreed to", () => {
         assert.deepStrictEqual(before, [`lib ${scope} in part`]);
         assert.deepStrictEqual(later(), before);
         assert.match(form, /‹ Install · lib\n[\s\S]*⊘ The offer changed\. Check it again\./u);
-        assert.ok(form.includes(box), form);
+        assert.match(form, /Force install/u);
       });
     }
   });
@@ -16260,10 +16212,10 @@ describe("Retry keeps to what the user agreed to", () => {
       const form = await view.press(enter);
 
       // assert
-      assert.match(list, /Needs Partial: kit\./u);
+      assert.match(list, /Needs Force: kit\./u);
       assert.deepStrictEqual(before, ["kit " + scope, `lib ${scope} in part`]);
       assert.deepStrictEqual(later(), before);
-      assert.match(form, /‹ Install · lib\n[\s\S]*\n\[ \] Partial /u);
+      assert.match(form, /‹ Install · lib\n[\s\S]*\nForce install/u);
     });
 
     test(`PBL-03: none of several dependencies in part that are gone gets Partial, ${scope}`, async () => {
@@ -16288,7 +16240,7 @@ describe("Retry keeps to what the user agreed to", () => {
       // assert
       assert.deepStrictEqual(before, [`kit ${scope} in part`, `lib ${scope} in part`]);
       assert.deepStrictEqual(later(), before);
-      assert.match(list, /⊘ Needs Partial: kit, lib\./u);
+      assert.match(list, /⊘ Needs Force: kit, lib\./u);
     });
 
     test(`PBO-05: asks about a changed disabled dependency in the chosen scope alone, ${scope}`, async () => {
@@ -16337,7 +16289,7 @@ describe("Retry keeps to what the user agreed to", () => {
 
         // assert
         assert.deepStrictEqual(later(), left.length > 1 ? [] : ["kit " + scope]);
-        assert.ok(list.includes(`Needs Partial: ${left.join(", ")}.`), list);
+        assert.ok(list.includes(`Needs Force: ${left.join(", ")}.`), list);
       });
     }
 
@@ -16362,7 +16314,7 @@ describe("Retry keeps to what the user agreed to", () => {
         assert.deepStrictEqual(later(), expected);
         assert.match(
           screen,
-          expected.length ? /✓ Installed lib/u : /‹ Install · lib\n[\s\S]*\n\[ \] Partial /u,
+          expected.length ? /✓ Installed lib/u : /‹ Install · lib\n[\s\S]*\nForce install/u,
         );
       });
     }
@@ -16387,7 +16339,7 @@ describe("Retry keeps to what the user agreed to", () => {
 
       // assert
       assert.deepStrictEqual(later(), ["lib " + scope]);
-      assert.match(list, /✓ Installed lib[^\n]*\. Needs Partial: kit\./u);
+      assert.match(list, /✓ Installed lib[^\n]*\. Needs Force: kit\./u);
     });
   }
 
@@ -16447,7 +16399,7 @@ describe("Retry keeps to what the user agreed to", () => {
 
       // assert
       assert.deepStrictEqual(later(), ["app project"]);
-      assert.match(list, /✓ Installed app[^\n]*\. Needs Partial: kit, lib\./u);
+      assert.match(list, /✓ Installed app[^\n]*\. Needs Force: kit, lib\./u);
     });
   }
 
@@ -16477,7 +16429,7 @@ describe("Retry keeps to what the user agreed to", () => {
     assert.match(list, /⊘ Installed app[^\n]*\. Installed as a dependency: lib\./u);
     assert.deepStrictEqual(lines, [
       "lib@tools: installed as a dependency of another plugin.",
-      "lib@tools: needs Partial.",
+      "lib@tools: needs Force.",
     ]);
     assert.deepStrictEqual(later(), ["app project", "lib project"]);
     assert.match(end, /✓ Installed lib/u);
@@ -16498,7 +16450,7 @@ describe("Retry keeps to what the user agreed to", () => {
 
     // assert
     assert.deepStrictEqual(later(), ["lib project"]);
-    assert.match(list, /Needs Partial: app\./u);
+    assert.match(list, /Needs Force: app\./u);
   });
 
   test("PBO-05: disabled dependencies that all need a new consent get the form of the first one", async () => {
@@ -16517,7 +16469,10 @@ describe("Retry keeps to what the user agreed to", () => {
 
     // assert
     assert.deepStrictEqual(later(), []);
-    assert.match(form, /‹ Install · kit\n[\s\S]*\n\[ \] Partial [\s\S]*⊘ kit needs Partial\.\n/u);
+    assert.match(
+      form,
+      /‹ Install · kit\n[\s\S]*\nForce install[\s\S]*⊘ kit needs Force install\.\n/u,
+    );
   });
 
   for (const [scope, target] of [
@@ -17451,7 +17406,6 @@ describe("checked plugins", () => {
         "Install only plugins that you trust.",
         "Scope: " + scope,
         layer,
-        "[ ] Partial (omit unsupported components)",
         "Selected plugins (2)",
         "❯ Install 2 plugins",
       ]);
@@ -17459,13 +17413,21 @@ describe("checked plugins", () => {
     });
   }
 
+  function mixedSupport() {
+    const project = market([
+      plugin({ name: "app" }),
+      plugin({ name: "kit", status: "partially-available" }),
+    ]);
+    return [project, ...inBoth("app", "kit").slice(1)];
+  }
+
   test("PBL-05: the choices of the form reach every command", async () => {
     // arrange
-    const view = installer(inBoth("app", "kit"), inBoth("lib"));
+    const view = installer(mixedSupport(), inBoth("lib"));
     await view.press(" ", down, down, " ", "i");
 
     // act
-    await view.press(home, left, down, right, down, " ", end, enter);
+    await view.press(home, left, down, right, end, enter);
 
     // assert
     assert.deepStrictEqual(
@@ -17495,13 +17457,16 @@ describe("checked plugins", () => {
     },
     {
       title: "the scope and the options",
-      burst: [left, down, right, down, " ", end, enter],
+      burst: [left, down, right, end, enter],
       expected: { scope: "project", local: true, partial: true },
     },
   ]) {
     test("PBL-05: keys between two frames choose " + title + " as slow ones do", async () => {
       // arrange
-      const view = installer(inBoth("app", "kit"), inBoth("lib"));
+      const view = installer(
+        "partial" in expected ? mixedSupport() : inBoth("app", "kit"),
+        inBoth("lib"),
+      );
       await view.press(" ", down, down, " ", "i", home);
 
       // act
@@ -17532,7 +17497,7 @@ describe("checked plugins", () => {
 
     // act
     const form = await view.press(" ", down, " ", "i");
-    const page = await view.press(end, enter);
+    const page = await view.press(end, up, enter);
 
     // assert
     assert.equal(focusedRow(form), "❯ Configuration: (x) Base  ( ) Local");
@@ -17540,7 +17505,7 @@ describe("checked plugins", () => {
       changes(view).map(({ plugin: name }) => name),
       ["app"],
     );
-    assert.match(page, /✓ Installed app\. Needs Partial: some\./u);
+    assert.match(page, /✓ Installed app\. Needs Force: some\./u);
     assert.match(hintOf(view), /i install 1 ·/u);
   });
 
@@ -17658,7 +17623,7 @@ describe("checked plugins", () => {
     {
       title: "that left two plugins",
       members: ["gone", "some"],
-      text: "⊘ Nothing installed. Failed: gone. Needs Partial: some.",
+      text: "⊘ Nothing installed. Failed: gone. Needs Force: some.",
       onForm: /‹ Install · 2 plugins\n[\s\S]*Configuration: \( \) Base {2}\(x\) Local\n/u,
     },
     {
@@ -17712,12 +17677,12 @@ describe("checked plugins", () => {
       [
         {
           lines: [
-            "Installed app. Already installed: kept. Failed: gone. Needs Partial: some. Unavailable: bad.",
+            "Installed app. Already installed: kept. Failed: gone. Needs Force: some. Unavailable: bad.",
             "bad@tools: unavailable (malformed mcp).",
             "gone@tools: source missing.",
             "fetched https://***@host.example/acme/gone.git",
             "kept@tools: already installed.",
-            "some@tools: needs Partial (lsp).",
+            "some@tools: needs Force (lsp).",
           ],
           isError: true,
           mayRetry: true,
@@ -17738,7 +17703,7 @@ describe("checked plugins", () => {
     const rows = view.screen().split("\n");
     const start = rows.findIndex((row) => row.startsWith("⊘"));
     assert.deepStrictEqual(rows.slice(start, start + 2), [
-      "⊘ Nothing installed. Failed: gone. Needs Partial: some.",
+      "⊘ Nothing installed. Failed: gone. Needs Force: some.",
       "Unavailable: bad.",
     ]);
   });
@@ -17888,12 +17853,12 @@ describe("checked plugins", () => {
     const { view, finish } = heldBatch([market([plugin({ name: "app" }), some])], [names("some")]);
 
     // act
-    const running = await view.press(" ", down, " ", "i", end, enter);
+    const running = await view.press(" ", down, " ", "i", end, up, enter);
     const ended = await finish();
 
     // assert
     assert.match(running, /\nInstalling app@tools: 0 of 1 done\n/u);
-    assert.match(ended, /✓ Installed app\. Needs Partial: some\./u);
+    assert.match(ended, /✓ Installed app\. Needs Force: some\./u);
   });
 
   for (const { title, cancel } of [
@@ -18241,8 +18206,11 @@ describe("checked plugins", () => {
         name: "extras",
         scope: "user",
       });
-      const view = setup([names("app"), other], { perform: answer });
-      await view.press(...checkAll(2), "i", end, up, up, " ", down, enter);
+      const view = setup(
+        [market([plugin({ name: "app", status: "partially-available" })]), other],
+        { perform: answer },
+      );
+      await view.press(...checkAll(2), "i", end, up, up, enter);
 
       // act
       const after = await view.press(" ");
@@ -18252,7 +18220,7 @@ describe("checked plugins", () => {
       assert.equal(focusedRow(after), "❯ ○ app@extras");
       assert.equal(focusedRow(form), "❯ Selected plugins (1)");
       assert.match(form, /○ app@extras\nStatus: available/u);
-      assert.match(form, /\[ \] Partial /u);
+      assert.doesNotMatch(form, /Partial/u);
       assert.deepStrictEqual(
         view.calls.map(({ action }) => action),
         ["info"],
@@ -18317,7 +18285,7 @@ describe("checked plugins", () => {
       await view.press(" ", down, down, " ", "i");
 
       // act
-      const user = await view.press(end, up, enter);
+      const user = await view.press(end, up, up, enter);
       await view.press(enter);
       const opened = [inspected()];
       await view.press(escape, escape, home, left);
@@ -18439,7 +18407,7 @@ describe("checked plugins", () => {
         const view = setup([...inBoth("app", "kit"), numbered(9)], { perform: answer });
         view.terminal.rows = 20;
         await view.press(...times(11, down), " ", ...times(8, up), " ", "i");
-        const form = await view.press(home, left, down, right, down, " ", down);
+        const form = await view.press(home, left, down, right, down);
         const list = await view.press(enter, down);
 
         // act
@@ -18451,7 +18419,7 @@ describe("checked plugins", () => {
         assert.notEqual(opened, list);
         assert.equal(listAgain, list);
         assert.equal(formAgain, form);
-        assert.match(form, /\(x\) Project[\s\S]*\(x\) Local[\s\S]*\[x\] Partial/u);
+        assert.match(form, /\(x\) Project[\s\S]*\(x\) Local[\s\S]*Selected plugins/u);
         assert.equal(focusedRow(form), "❯ Selected plugins (2)");
       });
     }
@@ -18654,7 +18622,7 @@ describe("checked plugins", () => {
       assert.match(hintOf(view), /i install 1 ·/u);
     });
 
-    test("PBL-03: without Partial it runs nothing and stays in the form", async () => {
+    test("PBL-03: one checked plugin names Force install as its only action", async () => {
       // arrange
       const some = plugin({ status: "partially-available" });
       const info = { ...outcome().info!, status: "partially-available" as const };
@@ -18662,11 +18630,11 @@ describe("checked plugins", () => {
 
       // act
       const form = await view.press(" ", "i");
-      const refused = await view.press(end, enter);
+      const marked = await view.press(end);
 
       // assert
       assert.equal(focusedRow(form), "❯ Configuration: (x) Base  ( ) Local");
-      assert.match(refused, /‹ Install · 1 plugin\n[\s\S]*⊘ fmt needs Partial\./u);
+      assert.equal(focusedRow(marked), "❯ Force install 1 plugin");
       assert.deepStrictEqual(actionsOf(view), ["info"]);
     });
   });
@@ -18691,7 +18659,7 @@ describe("Update now", () => {
     // assert
     assert.match(
       form,
-      /‹ Update · fmt\nScope: Project .*\nConfiguration: \(x\) Base {2}\( \) Local\n\[ \] Partial .*\nInfo\n❯ Update\n/u,
+      /‹ Update · fmt\nScope: Project .*\nConfiguration: \(x\) Base {2}\( \) Local\nInfo\n❯ Update\n/u,
     );
   });
 
@@ -18725,7 +18693,6 @@ describe("Update now", () => {
         marketplace: "tools",
         scope: "project",
         local: true,
-        partial: true,
       },
     ]);
     assert.equal(focusedRow(page), "❯ Update now");
@@ -18786,7 +18753,6 @@ describe("Update now", () => {
 
   const newest = { version: "2.0.0" } as const;
   const newestInPart = { ...newest, status: "partially-available" } as const;
-  const partialRow = "[ ] Partial (omit unsupported components)";
   for (const { title, entry, offer, line, marked } of [
     {
       title: "on Update for a newer version",
@@ -18796,18 +18762,18 @@ describe("Update now", () => {
       marked: "❯ Update",
     },
     {
-      title: "on Partial, below the configuration, when the offer leaves parts out",
+      title: "on Info, below the configuration, when the offer leaves parts out",
       entry: installed({ status: "partially-upgradable", layer: "both" }),
       offer: newestInPart,
       line: "Update available: 1.0.0 → 2.0.0",
-      marked: "❯ " + partialRow,
+      marked: "❯ Info",
     },
     {
-      title: "on Partial for a plugin that lacks the same parts already",
+      title: "on Info for a plugin that lacks the same parts already",
       entry: installed({ status: "partially-installed" }),
       offer: { ...newestInPart, version: "1.0.0" },
       line: "Installed and offered: 1.0.0",
-      marked: "❯ " + partialRow,
+      marked: "❯ Info",
     },
     {
       title: "on Update without an offer",
@@ -18914,13 +18880,13 @@ describe("Update now", () => {
 
     // assert
     assert.match(form, /\nUpdate available: 1\.0\.0 →\n2\.0+\n/u);
-    assert.match(form, /\n\[ \] Partial .*\nInfo\n❯ Update\n/u);
+    assert.match(form, /\nInfo\n❯ Update\n/u);
   });
 
   test("PBL-07: a missing consent keeps the form, its choices and the marker, with the new offer", async () => {
     // arrange
     let offer: Offer = newest;
-    const text = "fmt needs Partial. Info lists what it omits.";
+    const text = "fmt needs Force update. Info lists what it omits.";
     const refused = { change: { kind: "needs-partial" }, success: false, reload: false } as const;
     const entry = installed({ status: "upgradable", layer: "both" });
     const view = setup([market([entry])], {
@@ -18944,7 +18910,7 @@ describe("Update now", () => {
       form,
       /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n.*\nConfiguration: \( \) Base {2}\(x\) Local\n/u,
     );
-    assert.equal(focusedRow(form), "❯ Update");
+    assert.equal(focusedRow(form), "❯ Force update");
     assert.ok(form.includes("\n⊘ " + text), form);
     assert.doesNotMatch(form, /Reload now/u);
     assert.match(info, /\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
@@ -19071,7 +19037,7 @@ describe("Update now", () => {
       form,
       /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n.*\nConfiguration: \( \) Base {2}\(x\) Local\n/u,
     );
-    assert.equal(focusedRow(form), "❯ " + partialRow);
+    assert.equal(focusedRow(form), "❯ Info");
     assert.ok(form.includes(changedText), form);
     assert.doesNotMatch(form, /Retry|Reload now/u);
     // One read is enough for the form and for the page behind it.
@@ -19090,7 +19056,7 @@ describe("Update now", () => {
 
     // assert
     assert.match(form, /‹ Update · fmt\nInstalled: 1\.0\.0\. The offered version is not known/u);
-    assert.ok(form.includes("\n" + partialRow), form);
+    assert.doesNotMatch(form, /Force update/u);
     assert.equal(focusedRow(form), "❯ Update");
     assert.ok(form.includes(changedText), form);
   });
@@ -19468,8 +19434,16 @@ describe("Reinstall", () => {
       for (const frame of frames) {
         assert.equal(frame.length, rows, frame.join("\n"));
         const text = frame.map((line) => line.trim()).join("\n");
-        assert.equal(focusedRow(text), "❯ Reinstall");
-        assert.ok(text.includes("[ ] Keep data\n" + warning + "\n❯ Reinstall"), text);
+        assert.equal(focusedRow(text), "❯ Force reinstall");
+        assert.ok(
+          text.includes(
+            "[ ] Keep data\n" +
+              "⚠ Pi will omit unsupported components.\n" +
+              warning +
+              "\n❯ Force reinstall",
+          ),
+          text,
+        );
         assert.match(text, /Info \d+\u2013\d+ of \d+/u);
         for (const line of text.split("\n").filter((row) => row.startsWith("⊖"))) {
           seen.add(line);
@@ -19497,7 +19471,7 @@ describe("Reinstall", () => {
     const form = await view.press(...toForm);
 
     // assert
-    assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nReinstall\n"), form);
+    assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nForce reinstall\n"), form);
     assert.equal(focusedRow(form), "❯ [ ] Keep data");
     assert.deepStrictEqual(checks.at(-1), { kind: "update" });
   });
@@ -19545,7 +19519,7 @@ describe("Reinstall", () => {
     const form = view.screen();
     assert.match(before, /‹ Reinstall · fmt\n/u);
     assert.doesNotMatch(before, /leaves parts out/u);
-    assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nReinstall\n"), form);
+    assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nForce reinstall\n"), form);
     assert.equal(focusedRow(form), "❯ [x] Keep data");
     assert.deepStrictEqual(checks.slice(-3), [undefined, { kind: "update" }, { kind: "update" }]);
   });
@@ -20174,9 +20148,13 @@ test("Retry waits for approval before it promotes a dependency that the configur
 test("Install keeps the selected layer and Partial after confirmation", async () => {
   // arrange
   const view = setup([market()], {
+    perform: (selection) =>
+      selection.action === "info"
+        ? Promise.resolve(inPart("partially-available"))
+        : answer(selection),
     previewInstall: () => Promise.resolve([{ key: "fmt@tools", layer: "Base" }]),
   });
-  await view.press(enter, enter, home, right, down, " ", end, enter);
+  await view.press(enter, enter, home, right, end, enter);
 
   // act
   await view.press(right, enter);

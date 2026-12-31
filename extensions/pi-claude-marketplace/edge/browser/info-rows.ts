@@ -206,7 +206,7 @@ export function pageNote({ plugin, info }: InspectedPlugin): string {
   }
 
   if (needsPartial(plugin.status)) {
-    return "Install shows what Partial will omit.";
+    return "Install shows which components Pi will omit.";
   }
 
   if (plugin.status === "partially-upgradable") {
@@ -226,7 +226,7 @@ function limitRows({ status, fetchable }: PluginEntry): DocumentLine[] {
       : ["Compatibility unknown until installation."];
   }
 
-  return status === "unavailable" ? ["Partial cannot override this unavailable result."] : [];
+  return status === "unavailable" ? ["Force install cannot make this plugin available."] : [];
 }
 
 /** The plugins that need this one, or why nobody can tell. */

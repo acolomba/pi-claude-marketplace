@@ -519,7 +519,7 @@ describe("infoRows", () => {
       "No description provided.",
       { inspection: "⊘ source missing" },
       { inspection: "⊘ lsp" },
-      "Partial cannot override this unavailable result.",
+      "Force install cannot make this plugin available.",
     ]);
   });
 
@@ -966,7 +966,7 @@ describe("pageNote", () => {
     {
       status: "partially-available",
       reasons: ["lsp"],
-      note: "Install shows what Partial will omit.",
+      note: "Install shows which components Pi will omit.",
     },
     {
       status: "partially-upgradable",

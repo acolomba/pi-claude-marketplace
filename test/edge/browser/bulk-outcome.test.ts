@@ -122,8 +122,8 @@ describe("The result of an update of several plugins", () => {
     {
       title: "one name in two scopes",
       rows: [moved("app"), inUser(needing("app", "lsp"))],
-      text: "Updated 1 plugin. Needs Partial: app.",
-      causes: [app, "app@tools [user]: needs Partial (lsp)."],
+      text: "Updated 1 plugin. Needs Force: app.",
+      causes: [app, "app@tools [user]: needs Force (lsp)."],
     },
     {
       title: "each plugin by its cause",
@@ -137,7 +137,7 @@ describe("The result of an update of several plugins", () => {
         moved("app"),
       ],
       text:
-        "⚠ Content left out: fan. Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off. " +
+        "⚠ Content left out: fan. Updated 2 plugins. Needs Force: lib. Disabled, not installed: off. " +
         "No longer offered: gone. Held: dep. Failed: bad.",
       isError: true,
       causes: [
@@ -147,7 +147,7 @@ describe("The result of an update of several plugins", () => {
         "dep@tools [project]: stays at 1.0.0.",
         "gone@tools [project]: not offered any more.",
         "off@tools [project]: disabled. The offered version is recorded, nothing installed.",
-        "lib@tools [project]: needs Partial (unsupported hooks).",
+        "lib@tools [project]: needs Force (unsupported hooks).",
         app,
       ],
     },
@@ -187,9 +187,13 @@ describe("The result of an update of several plugins", () => {
     {
       title: "skips that no group names, as failures",
       rows: [moved("app"), skipped("odd", "no longer installable"), skipped("lib", "lsp")],
-      text: "Updated 1 plugin. Failed: odd, lib.",
+      text: "Updated 1 plugin. Needs Force: lib. Failed: odd.",
       isError: true,
-      causes: [app, "odd@tools [project]: no longer installable.", "lib@tools [project]: lsp."],
+      causes: [
+        app,
+        "odd@tools [project]: no longer installable.",
+        "lib@tools [project]: needs Force (lsp).",
+      ],
     },
     {
       title: "failures of every plugin, each reason once",
@@ -217,9 +221,9 @@ describe("The result of an update of several plugins", () => {
     {
       title: "a failure beside a plugin that needs Partial",
       rows: [failing("one", ["source missing"]), needing("lib", "lsp")],
-      text: "Update failed: source missing. Needs Partial: lib.",
+      text: "Update failed: source missing. Needs Force: lib.",
       isError: true,
-      causes: ["one@tools [project]: source missing.", "lib@tools [project]: needs Partial (lsp)."],
+      causes: ["one@tools [project]: source missing.", "lib@tools [project]: needs Force (lsp)."],
     },
     {
       title: "the first plugin that failed and ended the command",
@@ -247,11 +251,11 @@ describe("The result of an update of several plugins", () => {
       title: "a marketplace that stopped the command after a plugin that needs Partial",
       rows: [{ ...failing("gits", ["network error"]), marketplace: "gits" }, needing("lib", "lsp")],
       events: eventsOf([target("lib")], [target("one", "gits")], "skipped"),
-      text: "Update failed: network error. Needs Partial: lib. Not started: one.",
+      text: "Update failed: network error. Needs Force: lib. Not started: one.",
       isError: true,
       causes: [
         "gits [project]: network error.",
-        "lib@tools [project]: needs Partial (lsp).",
+        "lib@tools [project]: needs Force (lsp).",
         "one@gits [project]: not started.",
       ],
     },
@@ -600,6 +604,15 @@ describe("The result of a reinstall of several plugins", () => {
 
   for (const { title, rows, command = {}, market = "", text, causes, isError = false } of [
     {
+      title: "a reinstall skips a plugin that would lose a component",
+      rows: [again("app"), skipped("lib", "unsupported hooks")],
+      text: "Reinstalled 1 plugin. Needs Force: lib.",
+      causes: [
+        "app@tools [project]: reinstalled.",
+        "lib@tools [project]: needs Force (unsupported hooks).",
+      ],
+    },
+    {
       title: "plugins at their versions and at newer ones",
       rows: [again("app"), again("lib", "2.0.0", "data kept"), inUser(off("off"))],
       text: "Reinstalled 2 plugins. Disabled, not reinstalled: off. Data kept.",
@@ -805,9 +818,9 @@ describe("The commands of a new attempt together", () => {
         ended("kit", skipped("kit", "up-to-date")),
         ended("off", failing("off", ["lock held"])),
       ],
-      text: "Update failed: lock held. Needs Partial: app.",
+      text: "Update failed: lock held. Needs Force: app.",
       causes: [
-        "app@tools [project]: needs Partial (unsupported hooks).",
+        "app@tools [project]: needs Force (unsupported hooks).",
         "off@tools [project]: lock held.",
       ],
       left: [target("off")],

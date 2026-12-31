@@ -1,10 +1,10 @@
 Feature: Plugin TUI install partial
 
-  A plugin can hold parts that Pi leaves out. Its form names them, and only Partial lets Install go on.
+  A plugin can hold parts that Pi leaves out. Its form names them, and Force install omits them.
   Local plugins and a local git repository with unsupported hooks and servers stand in for published ones.
 
   @mcp
-  Scenario: Partial names what it omits and installs the rest
+  Scenario: Force install names what it omits and installs the rest
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -27,7 +27,7 @@ Feature: Plugin TUI install partial
       Status:       ⊖ partially available
       Marketplace:  tools
       Version:      1.0.0
-      Install shows what Partial will omit.
+      Install shows which components Pi will omit.
       Components: Skills · unsupported: Hook: ConfigChange, MCP server: live
       ❯ Install
       Info
@@ -48,31 +48,10 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       """
     When the user presses "End Enter" in the plugin browser
-    Then the plugin browser shows these rows:
-      """
-      ‹ Install · app
-      ⊖ app@tools
-      Status: partially available · Version: 1.0.0
-      ⊖ Hook: ConfigChange · unsupported
-      ⊖ MCP server: live · unsupported \u2014 ws
-      Skills · supported
-      ⊘ unsupported mcp
-      ⊘ unsupported hooks
-      No description provided.
-      ⚠ Plugins can run code on your computer.
-      Install only plugins that you trust.
-      Scope: Project (this repository)
-      Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      ❯ Install
-      ⊘ app needs Partial.
-      """
-    Then both scopes' declarations and staged files are unchanged
-    When the user presses "Up Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -112,7 +91,7 @@ Feature: Plugin TUI install partial
     Then the plugin picker is closed without a duplicate notice
     Then the running pi has the skill "app-skill"
 
-  Scenario: Install without Partial starts no command
+  Scenario: Leaving Force install without confirming starts no command
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -125,7 +104,6 @@ Feature: Plugin TUI install partial
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Enter Enter End" in the plugin browser
     When the user starts tracing the confirmation
-    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -139,9 +117,8 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      ❯ Install
-      ⊘ app needs Partial.
+      ⚠ Pi will omit unsupported components.
+      ❯ Force install
       """
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -172,7 +149,6 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -257,8 +233,8 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       Info 1\u20135 of 20
       """
     When the user presses "PgDn" in the plugin browser
@@ -274,8 +250,8 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       Info 6\u201310 of 20
       """
     When the user turns the wheel down over the plugin browser
@@ -294,8 +270,8 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      ❯ [ ] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      ❯ Force install
       Info 7\u201311 of 20
       """
     When the user presses "Up" in the plugin browser
@@ -338,7 +314,6 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses enter to open the plugin options
@@ -402,7 +377,7 @@ Feature: Plugin TUI install partial
       | app@tools | 1.0.0   | true    |
 
   @mcp
-  Scenario: New omissions after the offer stop an install without Partial
+  Scenario: New omissions after the offer stop an ordinary install
     Given the git repository "app" holds these plugins:
       | name | version | path |
       | app  | 1.0.0   |      |
@@ -425,7 +400,6 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the git repository "app" adds this .mcp.json to the plugin "app":
@@ -446,9 +420,9 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      ❯ Install
-      ⊘ app needs Partial.
+      ⚠ Pi will omit unsupported components.
+      ❯ Force install
+      ⊘ app needs Force install.
       """
     Then the "claude-plugins.json" file of the project scope declares no plugins
     Then the installation record of the project scope holds no plugins
@@ -459,7 +433,7 @@ Feature: Plugin TUI install partial
       Status:       ⊖ partially available
       Marketplace:  gits
       Version:      1.0.0
-      Install shows what Partial will omit.
+      Install shows which components Pi will omit.
       Components: Skills · unsupported: MCP server: live
       ❯ Install
       Fetch
@@ -469,7 +443,7 @@ Feature: Plugin TUI install partial
     Then the plugin picker is closed without a duplicate notice
 
   @mcp
-  Scenario: A download that finds omissions asks for Partial
+  Scenario: A download that finds omissions asks for Force install
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -497,13 +471,13 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      ❯ Install
-      ⊘ ghp needs Partial.
+      ⚠ Pi will omit unsupported components.
+      ❯ Force install
+      ⊘ ghp needs Force install.
       """
     Then the "claude-plugins.json" file of the project scope declares no plugins
     Then the installation record of the project scope holds no plugins
-    When the user presses "Up Space End Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ ghp
@@ -543,7 +517,7 @@ Feature: Plugin TUI install partial
       | skill | ghp-skill |
 
   @mcp
-  Scenario: Partial checked before the download does not cover what it finds
+  Scenario: A download requires explicit confirmation of unsupported components
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -558,7 +532,7 @@ Feature: Plugin TUI install partial
     Given the marketplace "gits" is added to the project scope
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Space End Enter" in the plugin browser
+    When the user presses "Enter Enter Enter" in the plugin browser
     Then both scopes' declarations and staged files are unchanged
     Then the plugin browser shows these rows:
       """
@@ -573,9 +547,9 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
-      ❯ Install
-      ⊘ Check what Partial omits, then install again.
+      ⚠ Pi will omit unsupported components.
+      ❯ Force install
+      ⊘ ghp needs Force install.
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -621,7 +595,7 @@ Feature: Plugin TUI install partial
     Given the marketplace "gits" is added to the project scope
     Given the user has run "/claude:plugin fetch ghp@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Down Space End" in the plugin browser
+    When the user presses "Enter Enter End" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · ghp
@@ -635,8 +609,8 @@ Feature: Plugin TUI install partial
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
-      ❯ Install
+      ⚠ Pi will omit unsupported components.
+      ❯ Force install
       """
     When the git repository "ghp" adds this file "hooks/hooks.json" to the plugin "ghp":
       """

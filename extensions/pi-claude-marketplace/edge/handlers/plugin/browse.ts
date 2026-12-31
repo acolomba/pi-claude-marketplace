@@ -83,6 +83,7 @@ import {
   type AutoapplySettings,
   type ScopedResult,
   type PendingScope,
+  bulkConsent,
   type BulkChange,
   type BulkCheck,
   type OfferCheck,
@@ -1819,7 +1820,7 @@ export function makeBrowseHandler(
      * plugin could not sync the marketplace, so no other plugin of that one starts.
      */
     async function changeRest(
-      action: BulkChange["action"],
+      selection: BulkChange,
       only: readonly PluginChange[],
       follow: BulkCheck["onProgress"],
     ): Promise<BrowserResult> {
@@ -1841,7 +1842,7 @@ export function makeBrowseHandler(
         follow({ kind: "begun", target });
         const events: UpdateProgress[] = [];
         const options: RunOptions = {
-          shownOffer: "any",
+          shownOffer: bulkConsent(selection),
           onProgress(event) {
             events.push(event);
           },
@@ -1856,12 +1857,14 @@ export function makeBrowseHandler(
         }
 
         const beside =
-          action === "reinstall" && hasThrown(items) ? reinstallDoubt : movedNote(movedBy(events));
+          selection.action === "reinstall" && hasThrown(items)
+            ? reinstallDoubt
+            : movedNote(movedBy(events));
         ends.push({ target, said: saidBy(items, beside) });
         reload ||= needsReload(items) || beside !== "";
       }
 
-      const bulk = restReport(action, ends);
+      const bulk = restReport(selection.action, ends);
       return { text: "", info: undefined, success: false, reload, bulk };
     }
 
@@ -1871,12 +1874,12 @@ export function makeBrowseHandler(
       follow: BulkCheck["onProgress"],
     ): Promise<BrowserResult> {
       if (selection.only) {
-        return changeRest(selection.action, selection.only, follow);
+        return changeRest(selection, selection.only, follow);
       }
 
       if (selection.action !== "update") {
         const items = await runSelection(browserHandlers, selection, ctx, run, {
-          shownOffer: "any",
+          shownOffer: bulkConsent(selection),
         });
         return selection.action === "prune"
           ? pruneResult(items, selection.dryRun === true)
@@ -1885,7 +1888,7 @@ export function makeBrowseHandler(
 
       const events: UpdateProgress[] = [];
       const items = await runSelection(browserHandlers, selection, ctx, run, {
-        shownOffer: "any",
+        shownOffer: bulkConsent(selection),
         onProgress(event) {
           events.push(event);
           follow(event);

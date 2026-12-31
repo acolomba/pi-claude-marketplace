@@ -9,7 +9,8 @@
   - The browser flags missing or invalid options even when a plugin is disabled. Save your changes in **Configure options** to refresh the warnings.
   - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
   - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
-  - **Install** shows what Pi leaves out of a plugin, and installs the rest after you check **Partial**.
+  - If Pi supports only part of a plugin, the browser lists what it leaves out before you choose **Force install**, **Force update** or **Force reinstall**.
+  - When you select several plugins, **Install**, **Update** and **Reinstall** skip partially supported plugins. The **Force** actions include them.
   - Mark plugins with Space and press `i` to install them together. To remove one from **Selected plugins**, press Space again.
   - **Install** asks before it overrides a setting that disables a plugin.
   - In the terminal, `/claude:plugin configure` groups installed plugins by marketplace and opens a form that masks secrets and saves only your edits.

@@ -293,7 +293,6 @@ Feature: Plugin TUI navigation
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -504,7 +503,6 @@ Feature: Plugin TUI navigation
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -863,7 +861,6 @@ Feature: Plugin TUI navigation
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user has run "/claude:plugin install app@tools --scope project"

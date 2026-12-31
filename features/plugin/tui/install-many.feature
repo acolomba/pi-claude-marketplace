@@ -38,7 +38,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Selected plugins (2)
       Install 2 plugins
       """
@@ -83,7 +82,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
       ❯ Install 2 plugins
       """
@@ -147,7 +145,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (1)
       ❯ Install 1 plugin
       """
@@ -194,7 +191,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
       ❯ Install 2 plugins
       """
@@ -210,7 +206,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (1)
       ❯ Install 1 plugin
       """
@@ -234,7 +229,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
       ❯ Install 2 plugins
       """
@@ -253,7 +247,7 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
     Given the separate source "project-tools" offers app version "2.0.0" with a command
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Home Down Down Space Home" in the plugin browser
+    When the user presses "Space Down Space i Home" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 2 plugins
@@ -261,7 +255,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       Selected plugins (2)
       Install 2 plugins
       """
@@ -276,7 +269,7 @@ Feature: Plugin TUI install many
       Plugin "app" not found in marketplace "tools".
       Scope: [user]
       /claude:plugin install app@tools --scope user
-      /claude:plugin install kit@tools --scope user --partial
+      /claude:plugin install kit@tools --scope user
       ❯ Open plugin
       Dismiss message
       Changes applied. Reload now ^R
@@ -314,7 +307,7 @@ Feature: Plugin TUI install many
       | lint | 1.0.0   |                                                                                                                                                                                                                                                                                                         |
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space i Home Down Down Space Down Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space i Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Selected plugins
@@ -367,7 +360,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       ❯ Selected plugins (3)
       Install 3 plugins
       """
@@ -399,7 +391,7 @@ Feature: Plugin TUI install many
       Status:       ⊖ partially available
       Marketplace:  tools
       Version:      1.0.0
-      Install shows what Partial will omit.
+      Install shows which components Pi will omit.
       Components: Skills · unsupported: Hook: ConfigChange
       ❯ Install
       Info
@@ -436,7 +428,7 @@ Feature: Plugin TUI install many
       | lint | 1.0.0   |
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space i Home Down Down Space Down Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space i Up Enter" in the plugin browser
     When the user presses "Enter Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -471,7 +463,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       ❯ Selected plugins (2)
       Install 2 plugins
       Changes applied. Reload now ^R
@@ -506,7 +497,6 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       ❯ Selected plugins (1)
       Install 1 plugin
       Changes applied. Reload now ^R
@@ -565,11 +555,11 @@ Feature: Plugin TUI install many
     Given the published plugin "part" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space i End Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space i End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ [x] ⊖ part (partially-available)  @tools  [project]
-      ✓ Installed app. Needs Partial: part. Unavailable: ghp.
+      ✓ Installed app. Needs Force: part. Unavailable: ghp.
       1\u20131 of 1   Changes applied. Reload now ^R
       """
     Then the plugin browser shows these boxes:
@@ -587,7 +577,7 @@ Feature: Plugin TUI install many
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
-  Scenario: A batch that only lacks Partial keeps its form
+  Scenario: A batch of partially supported plugins offers only Force install
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -598,7 +588,7 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the user scope
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Right End Enter" in the plugin browser
+    When the user presses "Space Down Space i Down Right End" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 2 plugins
@@ -606,13 +596,12 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: ( ) Base  (x) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
-      ❯ Install 2 plugins
-      ⊘ Needs Partial: app, kit. See Selected plugins.
+      ⚠ Force omits parts of app, kit.
+      ❯ Force install 2 plugins
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Up Up Space End Enter" in the plugin browser
+    When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
@@ -687,7 +676,7 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user resizes pi's terminal to 60 columns and 20 rows
-    When the user presses "Space Down Space Down Space Down Space Down Space i End Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space Down Space Down Space i End" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 5 plugins
@@ -695,11 +684,9 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (5)
-      ❯ Install 5 plugins
-      ⊘ Needs Partial: app, fmt, kit and 2 more. See Selected
-      plugins.
+      ⚠ Force omits parts of app, fmt, kit and 2 more.
+      ❯ Force install 5 plugins
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -754,12 +741,12 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the project scope
     Given the git host answers 404 for the plugin "gone"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space Down Space i End Enter" in the plugin browser
+    When the user presses "Space Down Space Down Space Down Space i End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       [x] ◌ gone (remote)  @gits  [project]
       ❯ [x] ⊖ part (partially-available)  @tools  [project]
-      ⊘ Installed kit. Failed: gone. Needs Partial: part. Unavailable: bad. See Messages.
+      ⊘ Installed kit. Failed: gone. Needs Force: part. Unavailable: bad. See Messages.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the plugin browser shows these boxes:
@@ -782,14 +769,14 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Installed kit. Failed: gone. Needs Partial: part. Unavailable: bad.
+      Installed kit. Failed: gone. Needs Force: part. Unavailable: bad.
       bad@gits: unavailable (malformed mcp).
       gone@gits: source missing.
       git clone --depth failed: repository-not-found, exit code 128
       git printed: Cloning into 'mirror-6fc77ecb5248'...; fatal: repository 'https://{git host}/acme/gone.git/'
       not found
       fetched https://{git host}/acme/gone.git
-      part@tools: needs Partial.
+      part@tools: needs Force.
       Scope: [project]
       /claude:plugin install bad@gits --scope project
       /claude:plugin install gone@gits --scope project
@@ -851,14 +838,14 @@ Feature: Plugin TUI install many
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
       Scope: Project (this repository)
-      Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
+      ❯ Configuration: (x) Base  ( ) Local
       Selected plugins (1)
-      ❯ Install 1 plugin
-      ⊘ ghp needs Partial.
+      ⚠ Pi will omit unsupported components.
+      Force install 1 plugin
+      ⊘ ghp needs Force install.
       """
     Then both scopes' declarations and staged files are unchanged
-    When the user presses "Up Up Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
@@ -892,11 +879,11 @@ Feature: Plugin TUI install many
     Given the published plugin "part" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ [x] ⊖ ghp (partially-available)  @gits  [project]
-      ✓ ⚠ Content left out. Installed part. Needs Partial: ghp.
+      ✓ ⚠ Content left out. Installed part. Needs Force: ghp.
       1\u20131 of 1   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
@@ -909,8 +896,8 @@ Feature: Plugin TUI install many
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      ⚠ Content left out. Installed part. Needs Partial: ghp.
-      ghp@gits: needs Partial (unsupported mcp).
+      ⚠ Content left out. Installed part. Needs Force: ghp.
+      ghp@gits: needs Force (unsupported mcp).
       part@tools: Omitted: unsupported component.
       Scope: [project]
       /claude:plugin install ghp@gits --scope project
@@ -933,12 +920,12 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (1)
-      Install 1 plugin
+      ⚠ Pi will omit unsupported components.
+      Force install 1 plugin
       Changes applied. Reload now ^R
       """
-    When the user presses "End Up Up Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       No plugins to install. Ctrl+F shows installed and unavailable plugins.
@@ -1170,18 +1157,20 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" offers these plugins from git repositories:
       | name | source kind | repository | pinned |
       | fan  | github      | fan        | false  |
+    Given the published plugin "app" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Up Up Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ ⚠ Content left out. Installed app. Installed as a dependency: fan. See Messages."
     When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
       ⚠ Content left out. Installed app. Installed as a dependency: fan.
+      app@tools: Omitted: unsupported component.
       app@tools: fan@tools: Omitted: unsupported hooks.
       fan@tools: installed as a dependency of another plugin.
-      fan@tools: needs Partial.
+      fan@tools: needs Force.
       Scope: [project]
       /claude:plugin install app@tools --scope project --partial
       /claude:plugin install fan@tools --scope project
@@ -1211,7 +1200,7 @@ Feature: Plugin TUI install many
       | fan  | github      | fan        | false  |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Up Up Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 2 plugins
@@ -1219,13 +1208,14 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       Selected plugins (2)
-      ❯ Install 2 plugins
-      ⊘ Nothing installed. Failed: kit. Needs Partial: fan. See Messages.
+      ❯ Install supported plugins
+      ⚠ Force omits parts of fan.
+      Force install 2 plugins
+      ⊘ Nothing installed. Failed: kit. Needs Force: fan. See Messages.
       """
     Then the project scope has no installed plugins
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser waits until it says "✓ ⚠ Content left out. Installed 2 plugins."
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
@@ -1252,7 +1242,7 @@ Feature: Plugin TUI install many
       | moved | CwdChanged |         |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · 2 plugins
@@ -1260,10 +1250,10 @@ Feature: Plugin TUI install many
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       Selected plugins (2)
-      ❯ Install 2 plugins
-      ⊘ Needs Partial: fan, kit. See Selected plugins.
+      ⚠ Force omits parts of fan, kit.
+      ❯ Force install 2 plugins
+      ⊘ Needs Force: fan, kit. See Selected plugins.
       """
     Then the project scope has no installed plugins
 

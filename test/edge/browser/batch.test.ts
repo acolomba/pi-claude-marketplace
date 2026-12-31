@@ -813,7 +813,7 @@ describe("runBatch", () => {
     assert.deepStrictEqual(
       ends.map(({ plugin, kind, lines, reload }) => [plugin.name, kind, lines, reload]),
       [
-        ["app", "needs-partial", ["app@tools: needs Partial."], false],
+        ["app", "needs-partial", ["app@tools: needs Force."], false],
         ["kit", "installed", [], true],
       ],
     );
@@ -873,7 +873,7 @@ describe("runBatch", () => {
       title: "needs Partial after its download",
       first: result({ ...gone, outcome: { kind: "needs-partial" } }),
       kind: "needs-partial",
-      lines: ["app@tools: needs Partial."],
+      lines: ["app@tools: needs Force."],
     },
     {
       title: "in need of Partial for named parts",
@@ -884,7 +884,7 @@ describe("runBatch", () => {
       }),
       kind: "needs-partial",
       reason: "lsp, unsupported mcp",
-      lines: ["app@tools: needs Partial (lsp, unsupported mcp)."],
+      lines: ["app@tools: needs Force (lsp, unsupported mcp)."],
     },
     {
       title: "unavailable",
@@ -1392,7 +1392,7 @@ describe("batchText", () => {
         ...ended("unavailable", "lib"),
       ],
       "",
-      "Installed app. Needs Partial: kit. Unavailable: lib.",
+      "Installed app. Needs Force: kit. Unavailable: lib.",
       false,
     ],
     [
@@ -1405,7 +1405,7 @@ describe("batchText", () => {
       ],
       " in Project scope",
       "Installed five in Project scope. Already installed: four. Failed: three. " +
-        "Needs Partial: two. Unavailable: one.",
+        "Needs Force: two. Unavailable: one.",
       true,
     ],
     [
@@ -1417,7 +1417,7 @@ describe("batchText", () => {
     [
       [...ended("already installed", "app"), ...ended("needs-partial", "kit")],
       "",
-      "Nothing installed. Already installed: app. Needs Partial: kit.",
+      "Nothing installed. Already installed: app. Needs Force: kit.",
       true,
     ],
     [
@@ -1444,30 +1444,30 @@ describe("batchText", () => {
       "Install failed: lock held, source missing.",
       true,
     ],
-    [ended("needs-partial", "app"), "", "Needs Partial: app.", true],
-    [ended("needs-partial", "a", "b"), "", "Needs Partial: a, b. See Selected plugins.", true],
+    [ended("needs-partial", "app"), "", "Needs Force: app.", true],
+    [ended("needs-partial", "a", "b"), "", "Needs Force: a, b. See Selected plugins.", true],
     [
       ended("needs-partial", "a", "b", "c"),
       "",
-      "Needs Partial: a, b, c. See Selected plugins.",
+      "Needs Force: a, b, c. See Selected plugins.",
       true,
     ],
     [
       ended("needs-partial", "a", "b", "c", "d", "e"),
       "",
-      "Needs Partial: a, b, c and 2 more. See Selected plugins.",
+      "Needs Force: a, b, c and 2 more. See Selected plugins.",
       true,
     ],
     [
       [...ended("needs-partial", "a", "b"), ...ended("unavailable", "c")],
       "",
-      "Needs Partial: a, b. Unavailable: c. See Selected plugins.",
+      "Needs Force: a, b. Unavailable: c. See Selected plugins.",
       true,
     ],
     [
       [...ended("needs-partial", "a"), ...ended("unavailable", "c")],
       "",
-      "Needs Partial: a. Unavailable: c.",
+      "Needs Force: a. Unavailable: c.",
       true,
     ],
     [
@@ -1483,7 +1483,7 @@ describe("batchText", () => {
         ...ended("not-started", "lint"),
       ],
       "",
-      "Canceled. Failed: app. Needs Partial: kit. Not started: lint.",
+      "Canceled. Failed: app. Needs Force: kit. Not started: lint.",
       true,
     ],
     [
@@ -1535,7 +1535,7 @@ describe("batchText", () => {
     const { text } = batchText(ends, "project", "", ({ name }) => name === "a");
 
     // assert
-    assert.equal(text, "Needs Partial: a, b.");
+    assert.equal(text, "Needs Force: a, b.");
   });
 });
 

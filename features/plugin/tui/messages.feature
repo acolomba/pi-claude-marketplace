@@ -546,7 +546,7 @@ Feature: Plugin TUI messages
       | name                    | version | dependencies                                                       |
       | accessibility-linter    | 1.0.0   |                                                                    |
       | changelog-composer      | 1.0.0   |                                                                    |
-      | dependency-visualizer   | 1.0.0   |                                                                    |
+      | dependency-visualizer-2 | 1.0.0   |                                                                    |
       | gone                    | 1.0.0   | release-notes-writer, schema-migration-helper, translation-checker |
       | incident-responder      | 1.0.0   |                                                                    |
       | release-notes-writer    | 1.0.0   |                                                                    |
@@ -556,7 +556,7 @@ Feature: Plugin TUI messages
     Given the marketplace "tools" is added to the user scope
     Given the user has run "/claude:plugin install accessibility-linter@tools --scope user"
     Given the user has run "/claude:plugin install changelog-composer@tools --scope user"
-    Given the user has run "/claude:plugin install dependency-visualizer@tools --scope user"
+    Given the user has run "/claude:plugin install dependency-visualizer-2@tools --scope user"
     Given the user has run "/claude:plugin install incident-responder@tools --scope user"
     Given the user has run "/claude:plugin install telemetry-dashboard@tools --scope user"
     Given the user has run "/claude:plugin install gone@tools --scope user"
@@ -565,14 +565,14 @@ Feature: Plugin TUI messages
       | name                    | version | dependencies                                                       |
       | accessibility-linter    | 2.0.0   |                                                                    |
       | changelog-composer      | 2.0.0   |                                                                    |
-      | dependency-visualizer   | 2.0.0   |                                                                    |
+      | dependency-visualizer-2 | 2.0.0   |                                                                    |
       | gone                    | 2.0.0   | release-notes-writer, schema-migration-helper, translation-checker |
       | incident-responder      | 2.0.0   |                                                                    |
       | release-notes-writer    | 2.0.0   |                                                                    |
       | schema-migration-helper | 2.0.0   |                                                                    |
       | telemetry-dashboard     | 2.0.0   |                                                                    |
       | translation-checker     | 2.0.0   |                                                                    |
-    Given the published plugin "dependency-visualizer" of the marketplace "tools" has these hooks, each recording its runs:
+    Given the published plugin "dependency-visualizer-2" of the marketplace "tools" has these hooks, each recording its runs:
       | name   | event        | matcher |
       | notice | ConfigChange |         |
     Given the published plugin "incident-responder" of the marketplace "tools" has these hooks, each recording its runs:
@@ -590,8 +590,8 @@ Feature: Plugin TUI messages
       ❯ Update plugins
       Reinstall plugins
       Prune unused dependencies
-      ✓ See Messages. Updated 5 plugins. Needs Partial:
-      dependency-visualizer, incident-responder, telemetry-d…
+      ✓ See Messages. Updated 5 plugins. Needs Force:
+      dependency-visualizer-2, incident-responder, telemetry…
       Changes applied. Reload now ^R
       """
     When the user presses "End Enter End Enter" in the plugin browser
@@ -624,13 +624,13 @@ Feature: Plugin TUI messages
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Updated 5 plugins. Needs Partial: dependency-visualizer, incident-responder,
+      Updated 5 plugins. Needs Force: dependency-visualizer-2, incident-responder,
       telemetry-dashboard.
       accessibility-linter@tools [user]: 1.0.0 → 2.0.0.
       changelog-composer@tools [user]: 1.0.0 → 2.0.0.
-      dependency-visualizer@tools [user]: needs Partial (unsupported hooks).
-      incident-responder@tools [user]: needs Partial (unsupported hooks).
-      telemetry-dashboard@tools [user]: needs Partial (unsupported hooks).
+      dependency-visualizer-2@tools [user]: needs Force (unsupported hooks).
+      incident-responder@tools [user]: needs Force (unsupported hooks).
+      telemetry-dashboard@tools [user]: needs Force (unsupported hooks).
       release-notes-writer@tools [user]: 1.0.0 → 2.0.0.
       schema-migration-helper@tools [user]: 1.0.0 → 2.0.0.
       translation-checker@tools [user]: 1.0.0 → 2.0.0.
@@ -691,7 +691,7 @@ Feature: Plugin TUI messages
       | notice | ConfigChange |         |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Enter" in the plugin browser
-    When the user presses "Down Down Enter End Enter" in the plugin browser
+    When the user presses "Down Down Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ extras [user]
@@ -708,7 +708,7 @@ Feature: Plugin TUI messages
       ✓ Updated 1 plugin of extras.
       Changes applied. Reload now ^R
       """
-    When the user presses "Escape Left Ctrl+A Enter End Space Home Enter" in the plugin browser
+    When the user presses "Escape Left Ctrl+A Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions

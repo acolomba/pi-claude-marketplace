@@ -32,13 +32,6 @@ export interface InstallOptions {
   partial: boolean;
 }
 
-export const noOptions: Readonly<InstallOptions> = { partial: false };
-
-/** The rows of the options, in the order of the form. */
-export const optionLabels = {
-  partial: "Partial (omit unsupported components)",
-} as const;
-
 /** The row of a form that opens the list of its plugins (PBL-05). */
 export function selectedLabel(count: number): string {
   return "Selected plugins (" + String(count) + ")";
@@ -91,7 +84,9 @@ export function openingItem(status: PluginStatus, count: number): number {
 
 /** Asks for the consent that an install lacks. One from before a download names nothing (PBL-03). */
 export function partialRequest(target: string, partial: boolean): string {
-  return partial ? "Check what Partial omits, then install again." : target + " needs Partial.";
+  return partial
+    ? "Review the omissions before choosing Force install."
+    : target + " needs Force install.";
 }
 
 /**

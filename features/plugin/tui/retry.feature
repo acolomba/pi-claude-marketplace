@@ -243,7 +243,6 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: ( ) Base  (x) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -730,7 +729,6 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Install failed: lock held. See Messages.
@@ -919,7 +917,6 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
       ❯ Install 2 plugins
       ⊘ Install failed: lock held. See Messages.
@@ -957,7 +954,7 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" is added to the project scope
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
     When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
@@ -984,8 +981,8 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       ⊘ The offer changed. Check it again.
       """
     When the user presses "End Enter" in the plugin browser
@@ -1020,7 +1017,6 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       ⊘ The offer changed. Check it again.
       """
@@ -1159,7 +1155,6 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       ⊘ The offer changed. Check it again.
       Changes applied. Reload now ^R
@@ -1194,7 +1189,7 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" is added to the user scope
     Given the git host holds its answer for the plugin "far"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Down Space Down Space i Left Down Down Space End" in the plugin browser
+    When the user presses "Space Down Down Space Down Space i Left End" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Installing app@tools: 0 of 3 done   Cancel ^X"
     Then the git host is holding a request for "far"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
@@ -1229,7 +1224,7 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" is added to the project scope
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
     When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
@@ -1240,11 +1235,11 @@ Feature: Plugin TUI retry
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ⊘ Needs Partial: app, kit. See Selected plugins.  [project]
+      ❯ ⊘ Needs Force: app, kit. See Selected plugins.  [project]
       /claude:plugin install app@tools --scope project  +1 more
       ⊘ Install failed: lock held.  [project]
       /claude:plugin install app@tools --scope project --partial  +1 more
-      ⊘ Needs Partial: app, kit. See Selected plugins.
+      ⊘ Needs Force: app, kit. See Selected plugins.
       1\u20132 of 2
       """
     Then the project scope has no installed plugins
@@ -1261,7 +1256,7 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" is added to the project scope
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
     When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
@@ -1272,11 +1267,11 @@ Feature: Plugin TUI retry
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ✓ Installed kit. Needs Partial: app.  [project]
+      ❯ ✓ Installed kit. Needs Force: app.  [project]
       /claude:plugin install app@tools --scope project  +1 more
       ⊘ Install failed: lock held.  [project]
       /claude:plugin install app@tools --scope project --partial  +1 more
-      ✓ Installed kit. Needs Partial: app.
+      ✓ Installed kit. Needs Force: app.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
@@ -1303,7 +1298,7 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" is added to the project scope
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    When the user presses "Space Down Space i End Enter" in the plugin browser
     Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
     When the user presses "Escape Left Left Enter" in the plugin browser
     When the other process releases the state lock of the project scope
@@ -1314,11 +1309,11 @@ Feature: Plugin TUI retry
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ⊘ Needs Partial: app, kit. See Selected plugins.  [project]
+      ❯ ⊘ Needs Force: app, kit. See Selected plugins.  [project]
       /claude:plugin install app@tools --scope project  +1 more
       ⊘ Install failed: lock held.  [project]
       /claude:plugin install app@tools --scope project --partial  +1 more
-      ⊘ Needs Partial: app, kit. See Selected plugins.
+      ⊘ Needs Force: app, kit. See Selected plugins.
       1\u20132 of 2
       """
     Then the project scope has no installed plugins
@@ -1342,7 +1337,7 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" is added to the project scope
     Given the git host holds its answer for the plugin "far"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Down Space Down Space i Down Space End" in the plugin browser
+    When the user presses "Space Down Down Space Down Space i End" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Installing app@tools: 0 of 3 done   Cancel ^X"
     Then the git host is holding a request for "far"
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
@@ -1355,11 +1350,11 @@ Feature: Plugin TUI retry
     When the user presses "Left Left Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ✓ Installed lib. Needs Partial: kit.  [project]
+      ❯ ✓ Installed lib. Needs Force: kit.  [project]
       /claude:plugin install kit@tools --scope project  +1 more
       ⊘ Installed app. Installed as a dependency: lib. Not started: kit.  [project]
       /claude:plugin install app@tools --scope project --partial  +2 more
-      ✓ Installed lib. Needs Partial: kit.
+      ✓ Installed lib. Needs Force: kit.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope gives "lib@tools" the provenance "explicit"
@@ -1391,8 +1386,8 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" no longer holds the files of the plugin "util"
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
-    Then the plugin browser waits until it says "⊘ Nothing installed. Failed: app. Needs Partial: zed. See Messages."
+    When the user presses "Space Down Space i End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Nothing installed. Failed: app. Needs Force: zed. See Messages."
     When the marketplace "tools" offers these plugins with dependencies:
       | name | version | dependencies |
       | app  | 1.0.0   | util         |
@@ -1414,12 +1409,12 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: Project (this repository)
       ❯ Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
-      Install
-      ⊘ app needs Partial.
+      ⚠ Pi will omit unsupported components.
+      Force install
+      ⊘ app needs Force install.
       """
     Then the project scope has no installed plugins
-    When the user presses "Down Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser waits until it says "✓ Installed app. Omitted: unsupported hooks. util@tools installed"
     Then the installation record of the project scope holds these plugins:
       | id         | version | enabled |
@@ -1449,8 +1444,8 @@ Feature: Plugin TUI retry
     Given the marketplace "tools" no longer holds the files of the plugin "util"
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Space Down Space Down Space i Down Space End Enter" in the plugin browser
-    Then the plugin browser waits until it says "⊘ Nothing installed. Failed: app, kit. Needs Partial: zed. See Messages."
+    When the user presses "Space Down Space Down Space i End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Nothing installed. Failed: app, kit. Needs Force: zed. See Messages."
     When the marketplace "tools" offers these plugins with dependencies:
       | name | version | dependencies |
       | app  | 1.0.0   | util         |
@@ -1462,11 +1457,11 @@ Feature: Plugin TUI retry
     When the user presses "Escape Left Left Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ❯ ⊘ Nothing installed. Failed: kit. Needs Partial: app.  [project]
+      ❯ ⊘ Nothing installed. Failed: kit. Needs Force: app.  [project]
       /claude:plugin install app@tools --scope project  +1 more
-      ⊘ Nothing installed. Failed: app, kit. Needs Partial: zed.  [project]
+      ⊘ Nothing installed. Failed: app, kit. Needs Force: zed.  [project]
       /claude:plugin install app@tools --scope project --partial  +2 more
-      ⊘ Nothing installed. Failed: kit. Needs Partial: app. See Messages.
+      ⊘ Nothing installed. Failed: kit. Needs Force: app. See Messages.
       1\u20132 of 2
       """
     Then the project scope has no installed plugins
@@ -1474,8 +1469,8 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Nothing installed. Failed: kit. Needs Partial: app.
-      app@tools: needs Partial.
+      Nothing installed. Failed: kit. Needs Force: app.
+      app@tools: needs Force.
       kit@tools: dependency failed.
       zed@tools: Plugin "zed" is not installable: unsupported hooks
       kit@tools: util@tools failed (dependency failed)
@@ -1485,7 +1480,7 @@ Feature: Plugin TUI retry
       ❯ Retry
       Dismiss message
       """
-    When the user presses "Escape Right Right i Down Space End Enter" in the plugin browser
+    When the user presses "Escape Right Right i End Enter" in the plugin browser
     Then the plugin browser waits until it says "✓ ⚠ Content left out. Installed 3 plugins."
     Then the installation record of the project scope holds these plugins:
       | id         | version | enabled |
@@ -1595,7 +1590,7 @@ Feature: Plugin TUI retry
       | app  | 2.0.0   |
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Up Up Space End Enter" in the plugin browser
+    When the user presses "Right Enter Down Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -1620,7 +1615,7 @@ Feature: Plugin TUI retry
       completes.
       Lock file is already being held
       Scope: [project]
-      /claude:plugin update app@tools --scope project --local --partial
+      /claude:plugin update app@tools --scope project --local
       ❯ Open plugin
       Retry
       Dismiss message
@@ -1630,9 +1625,9 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Updated app: 1.0.0 → 2.0.0.  [project]
-      /claude:plugin update app@tools --scope project --local --partial
+      /claude:plugin update app@tools --scope project --local
       ⊘ Update failed for app: lock held.  [project]
-      /claude:plugin update app@tools --scope project --local --partial
+      /claude:plugin update app@tools --scope project --local
       ✓ Updated app: 1.0.0 → 2.0.0.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
@@ -1751,7 +1746,7 @@ Feature: Plugin TUI retry
       | notice | ConfigChange |         |
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter Down Enter Space End Enter" in the plugin browser
+    When the user presses "Right Enter Down Enter End Enter" in the plugin browser
     When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -1779,16 +1774,19 @@ Feature: Plugin TUI retry
       Update available: 1.0.0 → 2.0.0
       Scope: Project (this repository)
       Configuration: Base
-      ❯ [ ] Partial (omit unsupported components)
-      Info
-      Update
+      ❯ Info
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ Hook: Setup · unsupported
+      Force update
       ⊘ The offer changed. Check it again.
       """
     Then both scopes' declarations and staged files are unchanged
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@tools | 1.0.0   | true    |
-    When the user presses "Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Updated lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks.  [project]
@@ -1815,7 +1813,7 @@ Feature: Plugin TUI retry
     Given the user has run "/claude:plugin install lib@gits --scope project"
     Given the git host answers 404 for the marketplace "gits"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Enter Down Enter" in the plugin browser
+    When the user presses "Right Ctrl+A Enter Home Right End Up Enter" in the plugin browser
     When the user presses "Escape Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -1845,10 +1843,12 @@ Feature: Plugin TUI retry
       Update available: 1.0.0 → 3.0.0
       Scope: Project (this repository)
       Configuration: Base
-      [ ] Partial (omit unsupported components)
       Info
-      ❯ Update
-      ⊘ lib needs Partial. Info lists what it omits.
+      ⚠ Pi will omit unsupported components.
+      The offered version leaves parts out: unsupported hooks.
+      ⊖ Hook: ConfigChange · unsupported
+      ❯ Force update
+      ⊘ lib needs Force update. Info lists what it omits.
       """
     When the user presses "Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1864,12 +1864,12 @@ Feature: Plugin TUI retry
       ⊖ Hook: ConfigChange · unsupported
       Skills · supported
       """
-    When the user presses "Escape Home Space End Enter" in the plugin browser
+    When the user presses "Escape End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Updated lib: 1.0.0 → 3.0.0. Omitted: unsupported hooks.  [project]
       /claude:plugin update lib@gits --scope project --partial
-      ⊘ lib needs Partial. Info lists what it omits.  [project]
+      ⊘ lib needs Force update. Info lists what it omits.  [project]
       /claude:plugin update lib@gits --scope project
       ⊘ Update failed: network error.  [project]
       /claude:plugin update --scope project
@@ -1915,7 +1915,7 @@ Feature: Plugin TUI retry
       | three | 2.0.0   |
     Given the git host answers 404 for the marketplace "gits"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Enter Down Enter" in the plugin browser
+    When the user presses "Right Ctrl+A Enter Home Right End Up Enter" in the plugin browser
     Then the git host receives these requests:
       | method | path                                             | status |
       | GET    | /acme/gits.git/info/refs?service=git-upload-pack | 404    |
@@ -2156,7 +2156,7 @@ Feature: Plugin TUI retry
       | tools | {home}/marketplaces/tools | false      |
     Given another process holds the state lock of the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter Up Space End Enter" in the plugin browser
+    When the user presses "Enter Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -2188,9 +2188,9 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Installed app.  [user]
-      /claude:plugin install app@tools --scope user --partial
+      /claude:plugin install app@tools --scope user
       ⊘ Install failed for app: lock held.  [user]
-      /claude:plugin install app@tools --scope user --partial
+      /claude:plugin install app@tools --scope user
       ✓ Installed app.
       1\u20132 of 2   Changes applied. Reload now ^R
       """

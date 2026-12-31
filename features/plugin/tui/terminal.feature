@@ -143,7 +143,6 @@ Feature: Plugin TUI terminal
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -213,7 +212,6 @@ Feature: Plugin TUI terminal
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the terminal sends an enter release and a secondary mouse button report
@@ -228,7 +226,6 @@ Feature: Plugin TUI terminal
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Escape Escape" in the plugin browser

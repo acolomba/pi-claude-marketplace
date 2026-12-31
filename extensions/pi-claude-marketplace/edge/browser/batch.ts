@@ -302,7 +302,7 @@ function memberLines(
     installed: [],
     "already installed": [(failure ?? problem) ? "already installed." : text],
     failed: [failure?.reason ? failure.reason + "." : text],
-    "needs-partial": ["needs Partial" + why],
+    "needs-partial": ["needs Force" + why],
     unavailable: ["unavailable" + why],
     "not-started": ["not started" + why],
     dependency: ["installed as a dependency of another plugin."],
@@ -544,7 +544,7 @@ function shortText(
   const barred = pluginsOf(ends, "unavailable");
   if (needing.length && has("needs-partial", "unavailable")) {
     return [
-      "Needs Partial: " + listOf(needing) + ".",
+      "Needs Force: " + listOf(needing) + ".",
       ...(barred.length ? ["Unavailable: " + listOf(barred) + "."] : []),
       ...(needing.length > 1 && needing.every(isSelected) ? ["See Selected plugins."] : []),
     ].join(" ");
@@ -577,7 +577,7 @@ export function batchText(
     ["Installed as a dependency", brought],
     ["Already installed", pluginsOf(ends, "already installed")],
     ["Failed", failed],
-    ["Needs Partial", pluginsOf(ends, "needs-partial")],
+    ["Needs Force", pluginsOf(ends, "needs-partial")],
     ["Unavailable", pluginsOf(ends, "unavailable")],
     ["Not started", notStarted],
   ] as const;

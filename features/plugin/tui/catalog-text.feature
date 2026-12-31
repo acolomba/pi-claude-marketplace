@@ -183,7 +183,6 @@ Feature: Plugin TUI catalog text
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     Then the terminal has exposed no source credentials
@@ -251,7 +250,6 @@ Feature: Plugin TUI catalog text
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user resizes pi's terminal to 66 columns and 22 rows
@@ -385,7 +383,6 @@ Feature: Plugin TUI catalog text
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     Then the catalog controls are absent from the terminal output

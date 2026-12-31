@@ -568,7 +568,7 @@ const bulk = catalog(
   ],
 );
 /** The results of a bulk update and of a prune need more than two rows at 60 columns. */
-const longParts = ["dependency-visualizer", "incident-responder", "telemetry-dashboard"];
+const longParts = ["dependency-visualizer-2", "incident-responder", "telemetry-dashboard"];
 const longDependencies = ["release-notes-writer", "schema-migration-helper", "translation-checker"];
 const longPlugins = ["accessibility-linter", "changelog-composer", ...longParts];
 const longNames = {
@@ -2251,6 +2251,15 @@ cases.push(
       ...click("Reinstall plugins"),
       "Enter End Enter Back Left Left Left Left Enter Back Exit",
     ],
+  ),
+  route(
+    "B9-force",
+    catalog(
+      [tools(project)],
+      [app, lib],
+      [{ ...held(project), ...newerInPart }, held(project, false, lib)],
+    ),
+    "X Right Ctrl+A Down Enter Space Down Enter Enter Space End Enter Back Exit",
   ),
   route(
     "B9-disabled",
@@ -6898,13 +6907,13 @@ const branches = [
   ],
   [
     "install-partial",
-    "Partial names what it omits and installs the rest",
-    [["H1-partial", [], 17, "lost omission"]],
+    "Force install names what it omits and installs the rest",
+    [["H1-partial", [], 16, "lost omission"]],
   ],
   [
     "install-partial",
-    "Install without Partial starts no command",
-    [["H1-refused", [], 14, "double lock"]],
+    "Leaving Force install without confirming starts no command",
+    [["H1-refused", [], 13, "double lock"]],
   ],
   [
     "install-partial",
@@ -6923,7 +6932,7 @@ const branches = [
   ],
   [
     "install-partial",
-    "New omissions after the offer stop an install without Partial",
+    "New omissions after the offer stop an ordinary install",
     [["J7-moved", [], 11, "lost omission"]],
   ],
   [
@@ -6933,7 +6942,7 @@ const branches = [
   ],
   [
     "install-partial",
-    "A download that finds omissions asks for Partial",
+    "A download that finds omissions asks for Force install",
     [["J2-omits", [], 9, "write on cancel"]],
   ],
   [
@@ -6945,7 +6954,7 @@ const branches = [
   ["install", "Cancel stops an install while it downloads", [["J5-cancel", [], 10, "lost cancel"]]],
   [
     "install-partial",
-    "Partial checked before the download does not cover what it finds",
+    "A download requires explicit confirmation of unsupported components",
     [["J6-consent", [], 9, "write on cancel"]],
   ],
   [
@@ -7045,7 +7054,7 @@ const branches = [
   ],
   [
     "install-many",
-    "A batch that only lacks Partial keeps its form",
+    "A batch of partially supported plugins offers only Force install",
     [["U8-partial", [], 10, "write on cancel"]],
   ],
   [
@@ -7091,7 +7100,7 @@ const branches = [
   [
     "install-many",
     "A plugin that needs Partial and came in as a dependency is named as installed",
-    [["U25-late", [], 11, "wrong reason"]],
+    [["U25-late", [], 12, "wrong reason"]],
   ],
   [
     "install-many",
@@ -7246,7 +7255,7 @@ const branches = [
   ],
   [
     "update",
-    "The form of an update opens on Update, or on Partial when it is needed",
+    "The update form opens on Info when Pi would omit components",
     [["U31-form", [], 18, "wrong neighbor"]],
   ],
   [
@@ -7362,14 +7371,10 @@ const branches = [
   ],
   [
     "update",
-    "An update that leaves parts out needs Partial",
-    [["U36-partial", [], 13, "newer version"]],
+    "An update that omits components offers only Force update",
+    [["U36-partial", [], 12, "newer version"]],
   ],
-  [
-    "update",
-    "An update with Partial names what it leaves out",
-    [["U37-omits", [], 10, "lost omission"]],
-  ],
+  ["update", "Force update names what it leaves out", [["U37-omits", [], 10, "lost omission"]]],
   [
     "update",
     "An update asks again when it would leave out another part than its form showed",
@@ -8293,6 +8298,11 @@ const branches = [
     "bulk",
     "Reinstall plugins of a marketplace touches no other marketplace",
     [["B8-market", [], 20, "lost data"]],
+  ],
+  [
+    "bulk",
+    "Reinstall skips partially supported plugins until the user chooses Force reinstall",
+    [["B9-force", [], 10, "wider update"]],
   ],
   [
     "bulk",

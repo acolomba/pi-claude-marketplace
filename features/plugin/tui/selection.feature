@@ -16,7 +16,7 @@ Feature: Plugin TUI selection
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user types "app" in the plugin browser
-    When the user presses "Down Space Down Space i Up Up Space Down Enter" in the plugin browser
+    When the user presses "Down Space Down Space i Up Enter" in the plugin browser
     Then the plugin browser marks the row "○ app@tools"
     When the user presses "Space" in the plugin browser
     Then the plugin browser shows these rows:
@@ -37,7 +37,6 @@ Feature: Plugin TUI selection
       Install only plugins that you trust.
       Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Selected plugins (1)
       Install 1 plugin
       """
@@ -270,7 +269,6 @@ Feature: Plugin TUI selection
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (1)
       ❯ Install 1 plugin
       """
@@ -323,7 +321,6 @@ Feature: Plugin TUI selection
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (1)
       ❯ Install 1 plugin
       """

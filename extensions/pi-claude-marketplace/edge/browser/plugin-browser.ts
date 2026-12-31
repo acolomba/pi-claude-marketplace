@@ -18,6 +18,7 @@ import {
   firstProgress,
   installedBy,
   isLocalOnly,
+  listOf,
   marketChangedText,
   needingBy,
   noteOffers,
@@ -60,12 +61,9 @@ import {
   afterDownload,
   applyWarning,
   chosenOptions,
-  type InstallOptions,
   isInstallable,
   needsPartial,
-  noOptions,
   openingItem,
-  optionLabels,
   partialRequest,
   selectedLabel,
   selectedRows,
@@ -256,6 +254,8 @@ export interface BulkChange {
   readonly local?: boolean;
   /** Consent for every plugin to lose what Pi leaves out of its offered version. */
   readonly partial?: boolean;
+  /** Only Force reinstall accepts omissions across a batch. The typed command has no such flag. */
+  readonly forceReinstall?: boolean;
   /** Whether a reinstall leaves the saved data of its plugins (D-RG17-17). */
   readonly keepData?: boolean;
   readonly prune?: undefined;
@@ -539,17 +539,16 @@ interface Removal {
   readonly kind: "remove";
   readonly expectedRemoval: RemovalExpectation;
 }
-type Form = InstallOptions &
-  RemovalOptions & {
-    readonly operation: Operation;
-    readonly retryReinstall?: "single" | "bulk";
-    readonly detail: Detail;
-    readonly scopes: readonly Scope[];
-    scope: Scope;
-    local: boolean;
-  } & ({ readonly kind: "form" } | Removal);
+type Form = RemovalOptions & {
+  readonly operation: Operation;
+  readonly retryReinstall?: "single" | "bulk";
+  readonly detail: Detail;
+  readonly scopes: readonly Scope[];
+  scope: Scope;
+  local: boolean;
+} & ({ readonly kind: "form" } | Removal);
 /** The form of the checked plugins. The lists and the checks say which these are (TUI-S45). */
-interface BatchForm extends InstallOptions {
+interface BatchForm {
   readonly kind: "batch";
   /** The marketplace whose page opened the form. Only its own plugins are in it. */
   readonly market: MarketplaceEntry | undefined;
@@ -580,7 +579,8 @@ interface BulkPage {
   readonly kind: "actions" | "scopes" | "market-actions" | "market-scopes" | "import";
 }
 /** The form of a command on several plugins: those of a marketplace, or those of the scope that runs it. */
-interface ChangePage extends InstallOptions {
+interface ChangePage {
+  scope: (typeof scopeChoices)[number];
   readonly kind: "change";
   readonly operation: Exclude<BulkChange["action"], "prune">;
   readonly retry?: BulkChange;
@@ -1096,12 +1096,15 @@ function countOf({ length }: readonly unknown[]): string {
   return String(length) + (length === 1 ? " plugin" : " plugins");
 }
 
-function isBulkChange(command: Command): command is BulkChange {
+/** A normal bulk action must skip even an upgrade that repeats a previous omission. */
+export function bulkConsent(selection: BulkChange): UpdateConsent {
+  return selection.partial || selection.forceReinstall ? "any" : {};
+}
+
+function isBulkChange(command: Message["selection"]): command is BulkChange {
+  const { action, plugin } = command;
   return (
-    command.plugin === undefined &&
-    command.action !== "fetch" &&
-    command.action !== "install" &&
-    !isMarketCommand(command)
+    plugin === undefined && (action === "update" || action === "reinstall" || action === "prune")
   );
 }
 
@@ -2329,7 +2332,6 @@ export class PluginBrowser {
         // Only an install starts in the scope that most users want.
         const scope = operation === "install" ? at(scopes, -1) : detail.plugin.scope;
         const form: Form = {
-          ...noOptions,
           ...removalDefaults,
           kind: "form",
           scope,
@@ -2372,7 +2374,7 @@ export class PluginBrowser {
   private openMove(form: Form, kept?: string, run?: () => void): Promise<void> {
     const open = (detail: Detail) => {
       const isPartial = detail.offer !== undefined && needsPartial(detail.offer.status);
-      const mark = isPartial ? optionLabels.partial : caption(form.operation);
+      const mark = isPartial ? "Info" : caption(form.operation);
       const usual = form.operation === "reinstall" ? removalLabels.keepData : mark;
       this.position = newPosition({ ...form, detail });
       this.markAction(this.position, kept ?? usual);
@@ -2551,7 +2553,8 @@ export class PluginBrowser {
       ...this.optionItems(form),
       ...(operation === "update" ? [this.infoItem(form.detail)] : []),
       {
-        label: caption(operation),
+        label: this.needsForce(form) ? "Force " + operation : caption(operation),
+        id: caption(operation),
         run: () => {
           if (operation === "uninstall") {
             this.push({ kind: "document", lines: [] });
@@ -2666,12 +2669,9 @@ export class PluginBrowser {
     }
 
     const scope = startScope(this.markets, members, market?.scope);
-    const form: BatchForm = { ...noOptions, kind: "batch", market, scope, local: false };
-    const isShort = members.some((p) => {
-      const offer = this.sourceOf(p, scope);
-      return offer && needsPartial(offer.status);
-    });
-    this.push(form, isShort ? 0 : this.batchItems(form).length - 1);
+    const form: BatchForm = { kind: "batch", market, scope, local: false };
+    const items = this.batchItems(form);
+    this.push(form, this.partialMembers(form).length ? 0 : items.length - 1);
     const [only, ...others] = members;
     if (only && !others.length) {
       this.readOffer(form, only);
@@ -2686,9 +2686,26 @@ export class PluginBrowser {
       }
     };
 
+    const count = this.membersIn(form).length;
+    const partial = this.partialMembers(form);
+    const install = {
+      label: partial.length
+        ? "Install supported plugins"
+        : "Install " + countOf(this.membersIn(form)),
+      id: "install",
+      run: () => {
+        this.submitBatch(form, false);
+      },
+    };
+    const force = {
+      label: "Force install " + countOf(this.membersIn(form)),
+      id: "Force install",
+      run: () => {
+        this.submitBatch(form, true);
+      },
+    };
     return [
       ...this.choiceItems(form, changeScope),
-      ...this.optionItems(form),
       {
         label: selectedLabel(this.membersIn(form).length),
         id: "selected",
@@ -2696,20 +2713,15 @@ export class PluginBrowser {
           this.push({ kind: "members", market: form.market, form });
         },
       },
-      {
-        label: "Install " + countOf(this.membersIn(form)),
-        id: "install",
-        run: () => {
-          this.submitBatch(form);
-        },
-      },
+      ...(partial.length < count ? [install] : []),
+      ...(partial.length ? [force] : []),
     ];
   }
-  private submitBatch(form: BatchForm): void {
+  private submitBatch(form: BatchForm, partial: boolean): void {
     const members = this.membersIn(form);
     const { scope, local } = this.choicesOf(form);
     const place = batchPlace(this.markets, members, scope, form.market?.scope);
-    const choice = { ...form, scope, local };
+    const choice = { scope, local, partial };
     if (this.showsOffer(form)) {
       const { offer } = form;
       const subject = { target: clean(offer.plugin.name), place, from: offer.plugin.scope };
@@ -2817,15 +2829,27 @@ export class PluginBrowser {
       return [];
     }
   }
-  /**
-   * The options of an installation (PBL-01), an update (PBL-07) or a reinstall, or of a
-   * removal where the plugin really goes (PBL-08).
-   */
-  private optionItems(form: Form | BatchForm): Item[] {
-    if (form.kind === "batch" || form.operation === "install" || form.operation === "update") {
-      return boxItems(["partial"], optionLabels, form);
+  /** Use the offer for the chosen scope, even when an installed copy has different support. */
+  private needsForce(form: Form): boolean {
+    if (form.operation === "install") {
+      return needsPartial(form.detail.info.status);
     }
 
+    return isMoveForm(form) && shownOffer(form.detail).row !== undefined;
+  }
+  /** A download that discovers omissions needs a new confirmation. */
+  private partialMembers(form: BatchForm): readonly PluginEntry[] {
+    if (this.showsOffer(form)) {
+      return needsPartial(form.offer.info.status) ? [form.offer.plugin] : [];
+    }
+
+    const { scope } = this.choicesOf(form);
+    return this.membersIn(form).filter((plugin) => {
+      const source = this.sourceOf(plugin, scope);
+      return source && needsPartial(source.status);
+    });
+  }
+  private optionItems(form: Form): Item[] {
     if (form.operation === "reinstall") {
       return boxItems(["keepData"], removalLabels, form);
     }
@@ -3013,7 +3037,7 @@ export class PluginBrowser {
         this.fetchSeveral(selection);
       } else if (selection.action === "reinstall" && !selection.keepData) {
         this.push({
-          ...noOptions,
+          scope: "all",
           kind: "change",
           operation: "reinstall",
           market: undefined,
@@ -3043,7 +3067,7 @@ export class PluginBrowser {
     // A bulk form covers the last plugin even when Retry runs it alone.
     const check: UpdateCheck = {
       kind: "update",
-      shownOffer: message.selection.plugin === undefined ? "any" : shownOffer,
+      shownOffer: isBulkChange(message.selection) ? bulkConsent(message.selection) : shownOffer,
     };
     // Each action has its own way, and one without a way does not compile.
     const ways: Readonly<Record<Exclude<PluginChange["action"], "install">, () => void>> = {
@@ -3078,7 +3102,7 @@ export class PluginBrowser {
     plugin: PluginEntry,
     check: UpdateCheck,
   ): void {
-    const { scope, local = false, partial = false, keepData = false } = selection;
+    const { scope, local = false, keepData = false } = selection;
     const run = () => {
       this.begin(selection, this.subject(selection, plugin), (work) =>
         this.execute(selection, work, check),
@@ -3091,7 +3115,6 @@ export class PluginBrowser {
       ...removalDefaults,
       kind: "form",
       operation,
-      partial,
       keepData,
       scope,
       scopes: [scope],
@@ -3188,7 +3211,7 @@ export class PluginBrowser {
         this.start(isDownloaded ? plain : selection, detail, this.subject(selection, plugin));
         this.redraw();
       } else {
-        const choice = { ...removalDefaults, scope, scopes, local, partial };
+        const choice = { ...removalDefaults, scope, scopes, local };
         this.openForm({ ...choice, kind: "form", operation: "install", detail });
         const request = partialRequest(clean(name), false);
         this.say(isSame ? request : "The offer changed. Check it again.", true);
@@ -3221,7 +3244,7 @@ export class PluginBrowser {
     this.push({ kind: "document", lines: [] });
     void this.inspect(plugin, (detail) => {
       const form = { operation: "uninstall", scope, scopes: [scope], local, detail } as const;
-      const choice = { ...noOptions, ...form, keepData, prune };
+      const choice = { ...form, keepData, prune };
       this.position = newPosition(removalPage({ ...choice, kind: "form" }));
     });
   }
@@ -4010,7 +4033,7 @@ export class PluginBrowser {
       run: () => {
         if (!this.refuses()) {
           const page: ChangePage = {
-            ...noOptions,
+            scope: "all",
             kind: "change",
             operation,
             market,
@@ -4020,41 +4043,42 @@ export class PluginBrowser {
           const box = this.changeItems(page).findIndex(
             ({ label }) => label === removalLabels.keepData,
           );
-          this.push(page, Math.max(box, 0));
+          const initial = market ? 0 : 2;
+          this.push(page, box >= 0 ? box : initial);
         }
       },
     };
   }
-  /** Without a marketplace, each scope runs the command, so no action follows the choices. */
+  /** Normal changes skip partial offers. Force applies to all eligible plugins. */
   private changeItems(page: ChangePage): Item[] {
     const { market, operation, retry } = page;
     if (retry) {
       return [
         ...boxItems(["keepData"], removalLabels, page),
-        { label: "Reinstall", run: () => void this.confirmReinstall(retry, page.keepData) },
+        {
+          label: retry.forceReinstall ? "Force reinstall" : "Reinstall",
+          run: () => void this.confirmReinstall(retry, page.keepData),
+        },
       ];
     }
 
-    const actions = market
-      ? [{ scope: market.scope, label: caption(operation) }]
-      : scopeChoices.map((name) => ({
-          scope: name === "all" ? undefined : name,
-          label: caption(name),
-          use: operation,
-        }));
-    const items = actions.map(({ scope, ...item }) => ({
-      ...item,
-      run: () => {
-        this.changeSeveral(page, scope);
-      },
-    }));
-    const choices = [
+    return [
+      ...(market ? [] : [this.scopeChoice(page)]),
       this.configurations(page),
-      ...(operation === "reinstall"
-        ? boxItems(["keepData"], removalLabels, page)
-        : boxItems(["partial"], optionLabels, page)),
+      ...(operation === "reinstall" ? boxItems(["keepData"], removalLabels, page) : []),
+      {
+        label: caption(operation),
+        run: () => {
+          this.changeSeveral(page, false);
+        },
+      },
+      {
+        label: "Force " + operation,
+        run: () => {
+          this.changeSeveral(page, true);
+        },
+      },
     ];
-    return market ? [...choices, ...items] : [...items, ...choices];
   }
   private configurations(page: ChangePage | FlipForm): Item {
     return {
@@ -4072,8 +4096,8 @@ export class PluginBrowser {
       },
     };
   }
-  private flipItems(page: FlipForm): Item[] {
-    const scope: Item = {
+  private scopeChoice(page: FlipForm | ChangePage): Item {
+    return {
       label: "Scope",
       options: scopeChoices.map((name) => ({ name: caption(name), selected: page.scope === name })),
       run: (index) => {
@@ -4085,6 +4109,8 @@ export class PluginBrowser {
         this.items = this.actions(page);
       },
     };
+  }
+  private flipItems(page: FlipForm): Item[] {
     const directions = flipButtons(this.markets, page).buttons.map(({ command, label, note }) => ({
       id: command.action,
       label,
@@ -4093,18 +4119,19 @@ export class PluginBrowser {
         this.runMarket(command);
       },
     }));
-    return [scope, this.configurations(page), ...directions];
+    return [this.scopeChoice(page), this.configurations(page), ...directions];
   }
   private changeSeveral(
-    { operation: action, market, local, keepData, ...options }: ChangePage,
-    scope: Scope | undefined,
+    { operation: action, market, local, keepData, scope: choice }: ChangePage,
+    force: boolean,
   ): void {
+    const scope = market?.scope ?? (choice === "all" ? undefined : choice);
     this.runSeveral({
       action,
       ...(market && { marketplace: market.name }),
       ...(scope && { scope }),
       ...(local && { local }),
-      ...chosenOptions(options),
+      ...(force && (action === "update" ? { partial: true } : { forceReinstall: true })),
       ...(keepData && { keepData }),
     });
   }
@@ -4254,7 +4281,7 @@ export class PluginBrowser {
       detail.plugin,
     );
     if (operation === "install") {
-      this.submitInstall({ ...form, scope, local }, detail, subject);
+      this.submitInstall({ scope, local }, detail, subject);
       return;
     }
 
@@ -4266,13 +4293,13 @@ export class PluginBrowser {
       }),
       scope,
       local,
-      ...(operation === "update" && chosenOptions(form)),
+      ...(operation === "update" && chosenOptions({ partial: this.needsForce(form) })),
       ...(operation === "reinstall" && form.keepData && { keepData: true }),
     };
     this.start(command, detail, subject);
   }
   private submitInstall(
-    { scope, local, ...options }: InstallOptions & Pick<Form, "scope" | "local">,
+    { scope, local }: Pick<Form, "scope" | "local">,
     detail: Detail,
     subject: Subject,
   ): void {
@@ -4280,13 +4307,9 @@ export class PluginBrowser {
       ...keyFor(detail.plugin, "install"),
       scope,
       local,
-      ...chosenOptions(options),
+      ...chosenOptions({ partial: needsPartial(detail.info.status) }),
     };
-    if (!options.partial && needsPartial(detail.info.status)) {
-      this.refuseInstall(command, subject);
-    } else {
-      this.start(command, detail, subject);
-    }
+    this.start(command, detail, subject);
   }
   /** Reads the target configuration before starting an install. Escape cancels the read. */
   private async reviewInstall(
@@ -4325,18 +4348,6 @@ export class PluginBrowser {
     }
 
     this.redraw();
-  }
-  /** PBL-03: an install without the consent that it needs runs no command. The form stays. */
-  private refuseInstall(command: PluginChange, subject: Subject): void {
-    const { lines } = this.report(command, subject, {
-      text: "",
-      success: false,
-      reload: false,
-      outcome: { kind: "needs-partial" },
-    });
-    this.say(at(lines, 0), true);
-    // What Partial would leave out stands in the first rows of Info.
-    this.position.offset = 0;
   }
   /** Starts an operation on a plugin whose page or offer the browser just read. */
   private start(command: PluginChange, detail: Detail, subject: Subject): void {
@@ -4740,7 +4751,7 @@ export class PluginBrowser {
     }
 
     const mark = idOf(this.actions(form)[this.position.cursor]);
-    await this.openMove({ ...form, partial: false }, isUnshown(outcome) ? undefined : mark);
+    await this.openMove(form, isUnshown(outcome) ? undefined : mark);
     const { page } = this;
     if (isMoveForm(page)) {
       renewInspection(this.stack, page.detail);
@@ -5505,7 +5516,6 @@ export class PluginBrowser {
       this.toggle(p);
     } else if (this.page.kind === "members") {
       this.check(p);
-      this.page.form.partial = false;
       // Removing a plugin can give the form another scope choice above this row.
       this.markAction(at(this.stack, -1), "selected");
       this.dropFrame();
@@ -5825,12 +5835,11 @@ export class PluginBrowser {
 
     const line = versionLine(info.version, offer?.version);
     const versions = line ? proseRows(line, this.width - 7) : [];
-    const omissions =
-      form.operation === "reinstall" && row
-        ? [omissionLine(row), ...omissionRows(row)].flatMap((text) =>
-            text ? proseRows(text, this.width - 9) : [],
-          )
-        : [];
+    const omissions = row
+      ? [omissionLine(row), ...omissionRows(row)].flatMap((text) =>
+          text ? proseRows(text, this.width - 9) : [],
+        )
+      : [];
     const space = room - rows.length;
     // Keep short lists next to the data warning. Longer lists scroll with the version.
     if (versions.length + omissions.length <= space) {
@@ -5851,6 +5860,18 @@ export class PluginBrowser {
     const isFetch = form.kind === "form" && form.operation === "fetch";
     if (!isFetch && !hasLayers) {
       rows.splice(1, 0, ["    Configuration: " + (local ? "Local" : "Base")]);
+    }
+
+    if (form.kind === "batch") {
+      const affected = this.partialMembers(form);
+      if (affected.length) {
+        const warning = this.showsOffer(form)
+          ? "⚠ Pi will omit unsupported components."
+          : "⚠ Force omits parts of " + listOf(affected) + ".";
+        rows.splice(-1, 0, ["    " + cut(warning, this.width - 6)]);
+      }
+    } else if (this.needsForce(form)) {
+      rows.splice(-1, 0, ["    ⚠ Pi will omit unsupported components."]);
     }
 
     if (form.kind === "form" && form.operation === "reinstall") {
@@ -5971,9 +5992,11 @@ export class PluginBrowser {
     const rows: Line[][] = this.items.map((item, index) => this.itemRows(item, index));
     if (retry) {
       const commands = shownCommands(retry);
-      const lines = retry.only
-        ? commands
-        : ["Retry covers every plugin in this command.", ...commands];
+      const lines = [
+        ...(retry.only ? [] : ["Retry covers every plugin in this command."]),
+        ...commands,
+        ...(retry.forceReinstall ? ["Force reinstall omits unsupported components."] : []),
+      ];
       return [
         ...this.document(lines, space - 3),
         ...rows.slice(0, -1).flat(),
@@ -5983,16 +6006,14 @@ export class PluginBrowser {
     }
 
     if (operation === "reinstall") {
-      // Below `Keep data`, which only the action of a marketplace follows.
-      rows.splice(market ? -1 : rows.length, 0, ["    " + allDataWarning]);
+      rows.splice(-2, 0, ["    " + allDataWarning]);
     }
 
-    if (market) {
-      return ["    Scope: " + scopeNames[market.scope], ...rows.flat()];
-    }
-
-    rows.splice(scopeChoices.length, 0, [""]);
-    return ["    " + this.options.theme.bold("Scope"), ...rows.flat()];
+    rows.splice(-2, 0, [
+      "    " + caption(operation) + " skips partially supported plugins.",
+      "    Force " + operation + " omits unsupported components.",
+    ]);
+    return [...(market ? ["    Scope: " + scopeNames[market.scope]] : []), ...rows.flat()];
   }
   /** Text and two buttons. Without inverse styling a marker shows the selected one (D-PBT-06). */
   private question(lines: readonly DocumentLine[], space: number): Line[] {

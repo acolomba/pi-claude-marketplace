@@ -31,7 +31,7 @@ Feature: Plugin TUI plugin info
       Status:       ⊖ partially available
       Marketplace:  tools
       Version:      1.0.0
-      Install shows what Partial will omit.
+      Install shows which components Pi will omit.
       Components: Skills · unsupported: Hook: ConfigChange, MCP server: live
       ❯ Install
       Info
@@ -107,7 +107,7 @@ Feature: Plugin TUI plugin info
       Status: unavailable
       No description provided.
       ⊘ source missing
-      Partial cannot override this unavailable result.
+      Force install cannot make this plugin available.
       """
     When the user presses "Escape Escape Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -211,7 +211,6 @@ Feature: Plugin TUI plugin info
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -272,7 +271,6 @@ Feature: Plugin TUI plugin info
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Escape Escape Escape" in the plugin browser

@@ -247,7 +247,6 @@ Feature: Plugin TUI reload now
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Selected plugins (2)
       ❯ Install 2 plugins
       """

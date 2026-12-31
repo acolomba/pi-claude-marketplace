@@ -344,12 +344,12 @@ const rowFaults = {
     return lines.toSpliced(row, 1);
   },
   "lost names": (lines) => {
-    const names = /[✓⊘].* (?:and \d+ more|(?:Unavailable|Needs Partial): [^.]+\.)/u;
+    const names = /[✓⊘⚠].* (?:and \d+ more|(?:Unavailable|Needs Force): [^.]+\.)/u;
     const row = lines.findIndex((line) => names.test(line));
     assert.ok(row >= 0, "no result names a plugin that was left out");
     return lines.with(
       row,
-      lines[row].replace(/ and \d+ more| (?:Unavailable|Needs Partial): [^.]+\./u, ""),
+      lines[row].replace(/ and \d+ more| (?:Unavailable|Needs Force): [^.]+\./u, ""),
     );
   },
   "lost group": (lines) => {
@@ -419,10 +419,10 @@ const rowFaults = {
     return lines.map((line) => line.replace(...reason));
   },
   "false success": (lines) => {
-    const open = "⊘ Needs Partial: ";
+    const open = "⊘ Needs Force: ";
     assert.ok(
       lines.some((line) => line.includes(open)),
-      "no plugin needs Partial",
+      "no plugin needs Force",
     );
     return lines.map((line) => line.replace(open, "✓ Installed "));
   },

@@ -80,8 +80,8 @@ for (const { status, isOffered, found } of [
 }
 
 for (const { partial, request } of [
-  { partial: false, request: "fmt needs Partial." },
-  { partial: true, request: "Check what Partial omits, then install again." },
+  { partial: false, request: "fmt needs Force install." },
+  { partial: true, request: "Review the omissions before choosing Force install." },
 ]) {
   test(`PBL-03: asks for a consent with Partial ${partial ? "on" : "off"}`, () => {
     // act

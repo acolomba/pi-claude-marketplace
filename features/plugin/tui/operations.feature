@@ -436,7 +436,6 @@ Feature: Plugin TUI operations
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       Changes applied. Reload now ^R
       """

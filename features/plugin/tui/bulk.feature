@@ -83,12 +83,12 @@ Feature: Plugin TUI bulk
     Then the plugin browser shows these rows:
       """
       ‹ Update plugins
-      Scope
-      ❯ All
-      Project
-      User
+      Scope: (x) All  ( ) Project  ( ) User
       Configurations: (x) All  ( ) Local only
-      [ ] Partial (omit unsupported components)
+      Update skips partially supported plugins.
+      Force update omits unsupported components.
+      ❯ Update
+      Force update
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -97,7 +97,7 @@ Feature: Plugin TUI bulk
       ❯ Update plugins
       Reinstall plugins
       Prune unused dependencies
-      ✓ Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off.
+      ✓ Updated 2 plugins. Needs Force: lib. Disabled, not installed: off.
       Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
@@ -112,10 +112,10 @@ Feature: Plugin TUI bulk
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off.
+      Updated 2 plugins. Needs Force: lib. Disabled, not installed: off.
       tool@more [user]: 1.0.0 → 2.0.0.
       app@tools [project]: 1.0.0 → 2.0.0.
-      lib@tools [project]: needs Partial (unsupported hooks).
+      lib@tools [project]: needs Force (unsupported hooks).
       off@tools [project]: disabled. The offered version is recorded, nothing installed.
       Scope: [project] [user]
       /claude:plugin update
@@ -155,10 +155,12 @@ Feature: Plugin TUI bulk
       ‹ Update plugins · tools
       Scope: User (all projects)
       ❯ Configurations: (x) All  ( ) Local only
-      [ ] Partial (omit unsupported components)
+      Update skips partially supported plugins.
+      Force update omits unsupported components.
       Update
+      Force update
       """
-    When the user presses "Down Space End Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [user]
@@ -186,8 +188,10 @@ Feature: Plugin TUI bulk
       ‹ Update plugins · tools
       Scope: User (all projects)
       ❯ Configurations: (x) All  ( ) Local only
-      [ ] Partial (omit unsupported components)
+      Update skips partially supported plugins.
+      Force update omits unsupported components.
       Update
+      Force update
       Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape Left Left Left Left Enter" in the plugin browser
@@ -225,18 +229,18 @@ Feature: Plugin TUI bulk
       | both | 2.0.0   |
       | loc  | 2.0.0   |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Enter Down Down Down Space" in the plugin browser
+    When the user presses "Right Ctrl+A Enter Up Space" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Update plugins
-      Scope
-      All
-      Project
-      User
+      Scope: (x) All  ( ) Project  ( ) User
       ❯ Configurations: ( ) All  (x) Local only
-      [ ] Partial (omit unsupported components)
+      Update skips partially supported plugins.
+      Force update omits unsupported components.
+      Update
+      Force update
       """
-    When the user presses "Home Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -284,7 +288,7 @@ Feature: Plugin TUI bulk
       Prune unused dependencies
       ✓ Already up to date.
       """
-    When the user presses "Enter Down Enter" in the plugin browser
+    When the user presses "Enter Home Right End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -293,7 +297,7 @@ Feature: Plugin TUI bulk
       Prune unused dependencies
       ✓ Nothing to update: no plugins are installed in Project scope.
       """
-    When the user presses "Enter Down Down Down Space Home Enter" in the plugin browser
+    When the user presses "Enter Up Space Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -408,18 +412,18 @@ Feature: Plugin TUI bulk
       ❯ Update plugins
       Reinstall plugins
       Prune unused dependencies
-      ⊘ Updated 1 plugin. Needs Partial: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
-      bad. See Messages.
+      ⊘ Updated 1 plugin. Needs Force: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed: bad.
+      See Messages.
       Changes applied. Reload now ^R
       """
     When the user presses "Escape Left Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
-      Updated 1 plugin. Needs Partial: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
+      Updated 1 plugin. Needs Force: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
       bad.
       app@tools [project]: 1.0.0 → 2.0.0.
-      lib@tools [project]: needs Partial (unsupported hooks).
+      lib@tools [project]: needs Force (unsupported hooks).
       off@tools [project]: disabled. The offered version is recorded, nothing installed.
       dep@tools [project]: stays at 1.0.0.
       version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "top@tools"
@@ -527,15 +531,16 @@ Feature: Plugin TUI bulk
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall plugins
-      Scope
-      All
-      Project
-      User
+      Scope: (x) All  ( ) Project  ( ) User
       ❯ Configurations: ( ) All  (x) Local only
       [ ] Keep data
       Without it, the plugins' saved data is deleted.
+      Reinstall skips partially supported plugins.
+      Force reinstall omits unsupported components.
+      Reinstall
+      Force reinstall
       """
-    When the user presses "Home Down Enter" in the plugin browser
+    When the user presses "Home Right End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -608,27 +613,29 @@ Feature: Plugin TUI bulk
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall plugins
-      Scope
-      All
-      Project
-      User
+      Scope: (x) All  ( ) Project  ( ) User
       Configurations: (x) All  ( ) Local only
       ❯ [ ] Keep data
       Without it, the plugins' saved data is deleted.
+      Reinstall skips partially supported plugins.
+      Force reinstall omits unsupported components.
+      Reinstall
+      Force reinstall
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Reinstall plugins
-      Scope
-      All
-      Project
-      User
+      Scope: (x) All  ( ) Project  ( ) User
       Configurations: (x) All  ( ) Local only
       ❯ [x] Keep data
       Without it, the plugins' saved data is deleted.
+      Reinstall skips partially supported plugins.
+      Force reinstall omits unsupported components.
+      Reinstall
+      Force reinstall
       """
-    When the user presses "Home Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -682,9 +689,12 @@ Feature: Plugin TUI bulk
       Configurations: (x) All  ( ) Local only
       ❯ [ ] Keep data
       Without it, the plugins' saved data is deleted.
+      Reinstall skips partially supported plugins.
+      Force reinstall omits unsupported components.
       Reinstall
+      Force reinstall
       """
-    When the user presses "End Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [project]
@@ -748,7 +758,7 @@ Feature: Plugin TUI bulk
       | name   | event        | matcher |
       | notice | ConfigChange |         |
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Down Enter Home Down Enter" in the plugin browser
+    When the user presses "Right Ctrl+A Down Enter Home Right End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -764,7 +774,7 @@ Feature: Plugin TUI bulk
       | lib@tools | 2.0.0   | true    |
       | off@tools | 1.0.0   | false   |
     When the files of the user scope are remembered
-    When the user presses "Enter Home Down Down Enter" in the plugin browser
+    When the user presses "Enter Home Right Right End Up Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -851,7 +861,7 @@ Feature: Plugin TUI bulk
       | app  | 2.0.0   |
     Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL" set to "https://example.invalid/a=b"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Down Down Enter Home Enter" in the plugin browser
+    When the user presses "Right Ctrl+A Down Down Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -888,7 +898,7 @@ Feature: Plugin TUI bulk
       { "name": "opt", "userConfig": { "key": { "type": "string", "title": "Key", "description": "The key.", "required": true } } }
       """
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Down Enter Home Enter" in the plugin browser
+    When the user presses "Right Ctrl+A Down Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
@@ -911,3 +921,31 @@ Feature: Plugin TUI bulk
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Reinstall skips partially supported plugins until the user chooses Force reinstall
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 2.0.0   |
+      | app  | 2.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Down Enter Space Down Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 2.0.0   | true    |
+    When the user presses "Enter Space End Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+      | lib@tools | 2.0.0   | true    |

@@ -293,7 +293,7 @@ describe("lacksVersion", () => {
 describe("updateText", () => {
   for (const [outcome, expected] of [
     [{ kind: "current" }, "app is already up to date."],
-    [{ kind: "needs-partial" }, "app needs Partial. Info lists what it omits."],
+    [{ kind: "needs-partial" }, "app needs Force update. Info lists what it omits."],
     [{ kind: "offer-changed" }, "The offer changed. Check it again."],
     [
       { kind: "recorded", version: "2.0.0" },

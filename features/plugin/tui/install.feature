@@ -62,7 +62,6 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -179,7 +178,6 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user confirms "Install" twice in one burst in the plugin picker
@@ -317,7 +315,6 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -400,7 +397,6 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     Then the git host receives no request
@@ -477,7 +473,7 @@ Feature: Plugin TUI install
       No description provided.
       Skills · supported
       ⊘ malformed mcp
-      Partial cannot override this unavailable result.
+      Force install cannot make this plugin available.
       ⊘ This plugin is unavailable and cannot be installed.
       """
     Then the "claude-plugins.json" file of the project scope declares no plugins

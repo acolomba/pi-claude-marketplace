@@ -609,9 +609,26 @@ function sharedRows(app) {
     rows.splice(implementation, 1, ...(rows[0] === "‹ Info" ? ["Requires mcp"] : []));
   }
 
+  // The pinned browser always reserves a checkbox row, including supported offers.
+  const box = rows.indexOf("[ ] Partial (omit unsupported components)");
+  if (box >= 0 && /^‹ (Install|Update) · /u.test(rows[0])) {
+    rows.splice(box, 1);
+  }
+
   // The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
   return rows.map((line) =>
-    line.replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch "),
+    line
+      .replace(/^\/claude:plugin info --fetch /u, "/claude:plugin fetch ")
+      .replace(
+        "Install shows what Partial will omit.",
+        "Install shows which components Pi will omit.",
+      )
+      .replace(
+        "Partial cannot override this unavailable result.",
+        "Force install cannot make this plugin available.",
+      )
+      .replace("Needs Partial:", "Needs Force:")
+      .replace(": needs Partial ", ": needs Force "),
   );
 }
 
@@ -801,7 +818,7 @@ const priorRows = {
       "Reinstalled 2 plugins. Disabled, not reinstalled: off. Content left out: lib.",
     ],
   ],
-  "A batch that only lacks Partial keeps its form": [
+  "A batch of partially supported plugins offers only Force install": [
     ["⚠ Content left out. Installed 2 plugins.", "Installed 2 plugins."],
   ],
   "The message of several plugins lists each one": [
@@ -821,11 +838,121 @@ const priorRows = {
     ],
   ],
 };
-function referenceSteps({ name, steps }) {
+// The pin uses a checkbox for omissions and runs bulk actions from the scope list.
+// Replay the same choices with the keys that its forms accept.
+const pinnedKeys = {
+  "Update plugins of a marketplace opens on Configurations": {
+    "End Enter": "Down Space End Enter",
+  },
+  "Update plugins can take only the plugins of Local": {
+    "Right Ctrl+A Enter Up Space": "Right Ctrl+A Enter Down Down Down Space",
+    "Down Enter": "Home Enter",
+  },
+  "Update plugins with nothing to do changes nothing": {
+    "Enter Home Right End Up Enter": "Enter Down Enter",
+    "Enter Up Space Down Enter": "Enter Down Down Down Space Home Enter",
+  },
+  "Reinstall plugins opens on Keep data and keeps what the user wants to keep": {
+    "Down Enter": "Home Enter",
+  },
+  "Reinstall plugins of a marketplace touches no other marketplace": {
+    "Down Enter": "End Enter",
+  },
+  "A batch installs what it can and names the rest": {
+    "Space Down Space Down Space i End Up Enter": "Space Down Space Down Space i End Enter",
+  },
+  "A batch of partially supported plugins offers only Force install": {
+    Enter: "Up Up Space End Enter",
+  },
+  "Force install names what it omits and installs the rest": {
+    "End Enter": "Down Space End Enter",
+  },
+  "Long compatibility text leaves the choices in place": {
+    Down: "End",
+    Up: "Home",
+  },
+  "A download that finds omissions asks for Force install": {
+    Enter: "Up Space End Enter",
+  },
+  "A change of the scope keeps the options and the marker": {
+    "End Enter": "End Up Space End Enter",
+  },
+  "Info shows what an update brings": {
+    "Escape Home Down Enter Enter": "Escape Home Down Enter Down Enter",
+  },
+  "Force update names what it leaves out": {
+    "End Enter": "Space End Enter",
+  },
+  "Reinstall plugins leaves disabled plugins alone and names them": {
+    "Right Ctrl+A Down Enter Home Right End Enter": "Right Ctrl+A Down Enter Home Down Enter",
+    "Enter Home Right Right End Up Enter": "Enter Home Down Down Enter",
+  },
+  "The message of several plugins lists each one": {
+    "Down Down Enter Down Enter": "Down Down Enter End Enter",
+    "Escape Left Ctrl+A Enter End Enter": "Escape Left Ctrl+A Enter End Space Home Enter",
+  },
+};
+
+function pinnedSteps({ name, steps }) {
+  const copy = structuredClone(steps);
+  const keys = pinnedKeys[name];
+  for (const step of copy) {
+    const press = /^the user presses "(.+)" in the plugin browser$/u.exec(step.text);
+    if (press && keys?.[press[1]]) {
+      step.text = step.text.replace(press[1], keys[press[1]]);
+    }
+
+    const doc = step.argument?.docString;
+    if (doc && step.text === "the plugin browser shows these rows:") {
+      doc.content = pinnedForm(doc.content);
+    }
+  }
+
+  return copy;
+}
+
+function pinnedForm(text) {
+  if (
+    /^‹ (Update|Reinstall) plugins/u.test(text) &&
+    text.includes("skips partially supported plugins.")
+  ) {
+    const update = text.startsWith("‹ Update");
+    const market = text.includes("plugins · ");
+    const scopes = (text.includes("❯ Update") ? "Scope\n❯ All" : "Scope\nAll") + "\nProject\nUser";
+    const fields = text
+      .split(/\n(?:Update|Reinstall) skips/u)[0]
+      .replace("Scope: (x) All  ( ) Project  ( ) User", scopes);
+    const action = update ? "Update" : "Reinstall";
+    return (
+      fields +
+      (update ? "\n[ ] Partial (omit unsupported components)" : "") +
+      (market ? "\n" + action : "") +
+      (text.includes("Changes applied.") ? "\nChanges applied. Reload now ^R" : "")
+    );
+  }
+
+  return text
+    .replace(
+      /❯ Info\n⚠ Pi will omit unsupported components\.\nThe offered version leaves parts out:[^]+?Force update/u,
+      "❯ [ ] Partial (omit unsupported components)\nInfo\nUpdate",
+    )
+    .replace(
+      /⚠ (?:Pi will omit unsupported components\.|Force omits parts of .*)\n(❯ )?Force install/u,
+      "$1Install",
+    )
+    .replace("⚠ Pi will omit unsupported components.\n", "")
+    .replace("Force reinstall", "Reinstall")
+    .replace("needs Force install.", "needs Partial.")
+    .replace("installation can proceed.\n⚠ Plugins", "⚠ Plugins")
+    .replace("Info 1\\u20136 of 7", "Info 1\\u20135 of 7");
+}
+
+function referenceSteps(example) {
+  const { name } = example;
+  const steps = pinnedSteps(example);
   if (pendingScenario.test(name)) {
     // The prototype names the plugin but has no source for a disable.
-    const result = structuredClone(steps);
-    for (const { argument } of result) {
+    for (const { argument } of steps) {
       if (argument?.docString) {
         argument.docString.content = argument.docString.content.replace(
           /(Disable app@tools) \((Local|Base)\)/gu,
@@ -834,7 +961,7 @@ function referenceSteps({ name, steps }) {
       }
     }
 
-    return result;
+    return steps;
   }
 
   const differences = priorRows[name];
@@ -842,10 +969,9 @@ function referenceSteps({ name, steps }) {
     return steps;
   }
 
-  const result = structuredClone(steps);
   for (const [now, prior] of differences) {
     let replaced = false;
-    for (const { argument } of result) {
+    for (const { argument } of steps) {
       if (argument?.docString?.content.includes(now)) {
         argument.docString.content = argument.docString.content.replaceAll(now, prior);
         replaced = true;
@@ -855,7 +981,7 @@ function referenceSteps({ name, steps }) {
     assert.ok(replaced, name + ": " + now);
   }
 
-  return result;
+  return steps;
 }
 
 async function replayReset(Browser, scenario, first, fixture, size, setup, palette) {
@@ -1297,7 +1423,7 @@ const firstOnlyInPi = new Map([
   ],
   [
     "Retry asks before reinstalling the remaining plugins",
-    'the user presses "Home Down Enter" in the plugin browser',
+    'the user presses "Home Right End Up Enter" in the plugin browser',
   ],
   [
     "Prune refuses a new orphan after a dry run",
@@ -1425,7 +1551,10 @@ const firstOnlyInPi = new Map([
     "Info marks a companion extension that is not loaded",
     'the browser reports "requires pi-subagents" and "Install pi-subagents" with reload',
   ],
-  ["Install without Partial starts no command", "the user quits pi after browsing"],
+  [
+    "Leaving Force install without confirming starts no command",
+    "the user quits pi after browsing",
+  ],
   [
     "Info of a plugin that was not fetched says what is unknown",
     "the user quits pi after browsing",
@@ -2358,6 +2487,8 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  // The archived renderer always reinstalls partially supported plugins.
+  "Reinstall skips partially supported plugins until the user chooses Force reinstall",
   "Configure keeps a question mark private",
   "Reset reports a data-only sweep",
   "Reset retains saved options and other owners",
@@ -2540,10 +2671,10 @@ const onlyInPi = new Set([
   "Install works on a page whose marketplace left the scope meanwhile",
   "Interrupting the browser returns control to Pi",
   "JSON mode directs both browser commands to list",
-  "New omissions after the offer stop an install without Partial",
+  "New omissions after the offer stop an ordinary install",
   "Noninteractive browse rejects arguments before opening the browser",
   "One checked remote plugin is fetched before it is installed",
-  "Partial checked before the download does not cover what it finds",
+  "A download requires explicit confirmation of unsupported components",
   "Partial covers only the plugins whose content was known",
   "Plugins of a removed marketplace are no longer checked",
   "Print mode leaves both browser commands silent",

@@ -25,7 +25,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Install
       """
     When the user presses "End Enter Escape" in the plugin browser
@@ -67,7 +66,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Home Right" in the plugin browser
@@ -83,7 +81,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Install
       """
     When the user presses "Left" in the plugin browser
@@ -98,7 +95,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       Install
       """
     When the user presses "Right End Enter" in the plugin browser
@@ -149,7 +145,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: User (all projects)
       ❯ Configuration: ( ) Base  (x) Local
-      [ ] Partial (omit unsupported components)
       Install
       """
     When the user presses "Escape Down Enter" in the plugin browser
@@ -192,7 +187,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: <target>
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "<keys>" in the plugin browser
@@ -244,7 +238,7 @@ Feature: Plugin TUI install scope
       | notice | ConfigChange |         |
     Given the marketplace "tools" is added to the user scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter End Up Space Home" in the plugin browser
+    When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -258,8 +252,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       """
     When the user presses "Left" in the plugin browser
     Then the plugin browser shows these rows:
@@ -275,8 +269,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       """
     When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -354,7 +348,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: User (all projects)
       Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
       ❯ Install
       """
     When the user presses "Escape Escape Escape" in the plugin browser
@@ -371,7 +364,7 @@ Feature: Plugin TUI install scope
     Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
     Given the separate source "project-tools" offers app version "2.0.0" with a command
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter End Up Space Home" in the plugin browser
+    When the user presses "Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
@@ -385,8 +378,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
-      Install
+      ⚠ Pi will omit unsupported components.
+      Force install
       """
     When the user presses "Left" in the plugin browser
     Then the plugin browser shows these rows:
@@ -401,7 +394,6 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
-      [x] Partial (omit unsupported components)
       Install
       """
     When the user presses "Escape Escape Escape" in the plugin browser
