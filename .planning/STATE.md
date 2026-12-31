@@ -106,6 +106,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 | 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
 | 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
+| 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
 
 ## Operator Next Steps
 
