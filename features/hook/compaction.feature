@@ -39,6 +39,7 @@ Feature: Hook compaction
       | saved   | PostCompact | *       | script      |           | notes saved                                    |           |           |         |       |            |
       | quiet   | PostCompact | *       | script      |           |                                                |           |           |         |       |            |
       | json    | PostCompact | *       | script      |           | {"systemMessage":"compacted","continue":false} |           |           |         |       |            |
+      | invalid | PostCompact | *       | script      |           | {"systemMessage":9}                            |           |           |         |       |            |
       | broken  | PostCompact | *       | script      |           |                                                | disk full | 1         |         |       |            |
       | refused | PostCompact | *       | script      |           |                                                | not now   | 2         |         |       |            |
       | strict  | PostCompact | *       | script      |           |                                                | boom      | 1         |         |       | block      |
@@ -54,7 +55,7 @@ Feature: Hook compaction
     When the user compacts the session with the hooks recording
     Then the hooks show the user these messages:
       | severity | text |
-      | info     | PostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/slow.sh] failed: Hook cancelled\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/saved.sh] completed successfully: notes saved\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/quiet.sh] completed successfully\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/json.sh] completed successfully: {"systemMessage":"compacted","continue":false}\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/broken.sh] failed: disk full\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/refused.sh] failed: not now\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/strict.sh] failed: failed; blocking because onFailure is "block"\nboom\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/tagged.sh note] completed successfully |
+      | info     | PostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/slow.sh] failed: Hook cancelled\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/saved.sh] completed successfully: notes saved\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/quiet.sh] completed successfully\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/json.sh] completed successfully: {"systemMessage":"compacted","continue":false}\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/invalid.sh] failed: Hook JSON output validation failed\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/broken.sh] failed: disk full\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/refused.sh] failed: not now\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/strict.sh] failed: failed; blocking because onFailure is "block"\nboom\nPostCompact [${CLAUDE_PLUGIN_ROOT}/hooks/tagged.sh note] completed successfully |
 
   Scenario: After a manual compaction the notice lists each PostCompact HTTP hook
     Given pi keeps only one recent token when the hooks session compacts

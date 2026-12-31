@@ -309,7 +309,11 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
       },
     ],
   },
-  "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
+  "hook-notice": {
+    kind: "hook-notice",
+    severity: "info",
+    text: "UserPromptSubmit says: remember the tests",
+  },
   "fork-result": { kind: "fork-result", name: "/skill:demo-fork", text: "Done." },
   "reload-started": { kind: "reload-started" },
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
@@ -407,7 +411,7 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       notifyBackgroundUpdate(ctx, run, surface.plugins);
       return;
     case "hook-notice":
-      notifyHookNotice(ctx, run, surface.text);
+      notifyHookNotice(ctx, run, surface.text, surface.severity);
       return;
     case "fork-result":
       notifyForkResult(ctx, run, surface);

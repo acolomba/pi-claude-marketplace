@@ -97,8 +97,9 @@ let piRun: PiRun | undefined = undefined;
 const RUN_START_TIMEOUT_MS = 90_000;
 
 // The jiti compile cache of a Pi child whose environment has no TMPDIR:
-// Node's `os.tmpdir()` falls back to `/tmp`.
-const DEFAULT_COMPILE_CACHE = "/tmp/jiti";
+// Node's `os.tmpdir()` falls back to `/tmp`. Every other Pi links to it, so the
+// extension that the shared Pi compiled is warm for all of them.
+export const DEFAULT_COMPILE_CACHE = "/tmp/jiti";
 
 // A stub MCP server exits when its stdin closes, which the new session's
 // shutdown of the old connections causes; the margin covers a loaded CI runner.

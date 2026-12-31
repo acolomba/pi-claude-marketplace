@@ -197,7 +197,7 @@ function wireSearchRows(marketplaces: readonly ResolvedMarketplace[]) {
 }
 
 /**
- * D-01 / D-02: the payload of one resolved raw surface. Its severity comes from
+ * D-01 / D-02: the payload of one resolved raw surface. Except for hook notices, severity comes from
  * `RAW_SURFACE_SEVERITY`, the table the text strategy reads (PMOD-01). The
  * background update notice always needs a reload (D-PL8-11); every other raw
  * kind never does. A raw kind carries no `summary`; the rewake summary is
@@ -268,7 +268,7 @@ function wireRawSurface(
         plugins: surface.plugins.map((plugin) => wireBackgroundUpdatePlugin(plugin)),
       };
     case "hook-notice":
-      return { ...envelope, kind: surface.kind, text: surface.text };
+      return { ...envelope, kind: surface.kind, severity: surface.severity, text: surface.text };
     case "fork-result":
       return { ...envelope, kind: surface.kind, name: surface.name, text: surface.text };
     case "reload-started":

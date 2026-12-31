@@ -181,6 +181,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
         host.ctx,
         openNotificationRun(host.pi, { kind: "hook" }),
         `Plugin hooks do not run in a subagent: ${reason}. No hook checks its tool calls.`,
+        "info",
       );
       shown.add(reason);
     } catch (error: unknown) {

@@ -638,7 +638,7 @@ The one notice of a background update, which runs after the first message of a s
 
 #### hook-notice
 
-One notice that a plugin's hook shows the user: a hook's `systemMessage` as `<Event>[:<Tool>] says: <text>`, a blocked prompt, a blocked compaction, a block on an event that cannot block, or an MCP call that no `PreToolUse` hook checked. Its origin is `hook`, severity is always `info`, and `needsReload` is always `false`. A hook's text never reaches the model. A notice with empty text emits nothing.
+One notice that a plugin's hook shows the user: a hook's `systemMessage` as `<Event>[:<Tool>] says: <text>`, a blocked prompt, a blocked compaction, a block on an event that cannot block, or an MCP call that no `PreToolUse` hook checked. Its origin is `hook`, severity is `error` for failures, `warning` for blocked prompts, compactions and Stop decisions, and `info` for system messages, and `needsReload` is always `false`. A hook's text never reaches the model. A notice with empty text emits nothing.
 
 <!-- fields: kind:hook-notice -->
 
