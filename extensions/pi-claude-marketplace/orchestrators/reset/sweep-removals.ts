@@ -56,6 +56,8 @@ export interface RemovalTargets {
 export interface RemovalGuard {
   readonly effects: Set<SweepEffect>;
   readonly assertHeld: () => void;
+  /** Expected link count and metadata after this sweep removes a sibling link. */
+  removedLinks?: Map<string, string>;
 }
 
 /** Rejects a changed approval without disclosing a path or file contents. */
@@ -67,6 +69,13 @@ export function requireReviewed(actual: unknown, expected: unknown): void {
 
 /** Directory timestamps change when the state lock enters or leaves the root. */
 export async function fileIdentity(target: string): Promise<string> {
+  return (await removalIdentity(target)).identity;
+}
+
+async function removalIdentity(
+  target: string,
+  removedLinks?: ReadonlyMap<string, string>,
+): Promise<{ identity: string; nextLink?: string }> {
   const info = await lstat(target, { bigint: true }).catch((error: unknown) => {
     if (isErrnoException(error) && error.code === "ENOENT") {
       return undefined;
@@ -75,25 +84,35 @@ export async function fileIdentity(target: string): Promise<string> {
     throw error;
   });
   if (info === undefined) {
-    return "";
+    return { identity: "" };
   }
 
   const key = `${info.dev}:${info.ino}:${info.mode}`;
-  return info.isDirectory() ? key : `${key}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`;
+  if (info.isDirectory()) {
+    return { identity: key };
+  }
+
+  // Unlinking a sibling changes ctime. Only a link count we caused may reuse
+  // the reviewed identity, with the same inode, mode, size, birth and edit time.
+  const file = `${key}:${info.size}:${info.birthtimeNs}:${info.mtimeNs}:`;
+  const link = file + info.nlink.toString();
+  const identity = removedLinks?.get(link) ?? `${link}:${info.ctimeNs}`;
+  return { identity, ...(info.nlink > 1n && { nextLink: file + (info.nlink - 1n).toString() }) };
 }
 
 async function reviewedTree(
   directory: string,
   entries: readonly Dirent[],
+  removedLinks?: ReadonlyMap<string, string>,
 ): Promise<RemovalTarget[]> {
   const targets: RemovalTarget[] = [];
   for (const entry of entries) {
     const target = path.join(directory, entry.name);
     // eslint-disable-next-line no-await-in-loop -- keep the walk bounded even for large marketplace clones
-    const identity = await fileIdentity(target);
+    const { identity } = await removalIdentity(target, removedLinks);
     if (entry.isDirectory()) {
       // eslint-disable-next-line no-await-in-loop -- walk directories in removal order and never descend into a link
-      const children = await reviewedTree(target, await listDirectory(target));
+      const children = await reviewedTree(target, await listDirectory(target), removedLinks);
       targets.push({ target, identity, children });
     } else {
       targets.push({ target, identity });
@@ -129,10 +148,13 @@ export async function reviewRemovals(
   return { agents, generated, data };
 }
 
-async function reviewChildren(removal: ListedRemoval): Promise<RemovalTarget[]> {
+async function reviewChildren(
+  removal: ListedRemoval,
+  removedLinks?: ReadonlyMap<string, string>,
+): Promise<RemovalTarget[]> {
   await removal.guard?.();
   const entries = await listDirectory(removal.directory);
-  return reviewedTree(removal.directory, entries.filter(removal.removes));
+  return reviewedTree(removal.directory, entries.filter(removal.removes), removedLinks);
 }
 
 // A recursive rm could pick up a new child after the directory check.
@@ -144,11 +166,16 @@ async function removeReviewed(
 ): Promise<void> {
   for (const file of files) {
     // eslint-disable-next-line no-await-in-loop -- finish a reviewed child before starting its sibling
-    requireReviewed(await fileIdentity(file.target), file.identity);
+    const { identity, nextLink } = await removalIdentity(file.target, guard.removedLinks);
+    requireReviewed(identity, file.identity);
     if (file.children === undefined) {
       guard.assertHeld();
       // eslint-disable-next-line no-await-in-loop -- stop at the first failure
       await rm(file.target);
+      if (nextLink !== undefined) {
+        guard.removedLinks ??= new Map<string, string>();
+        guard.removedLinks.set(nextLink, identity);
+      }
     } else {
       // eslint-disable-next-line no-await-in-loop -- only remove empty directories
       await removeReviewed(file.children, guard, effect);
@@ -245,7 +272,7 @@ async function clearChildren(
   }
 
   try {
-    requireReviewed(await reviewChildren(removal), guard[kind]);
+    requireReviewed(await reviewChildren(removal, guard.removedLinks), guard[kind]);
     await removeReviewed(guard[kind], guard, kind);
     return undefined;
   } catch (error: unknown) {

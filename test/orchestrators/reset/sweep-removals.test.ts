@@ -4,8 +4,10 @@
 // Pi home and runs one removal against the real filesystem.
 
 import assert from "node:assert/strict";
+import { unlinkSync, writeFileSync } from "node:fs";
 import {
   chmod,
+  link,
   mkdir,
   mkdtemp,
   readdir,
@@ -135,6 +137,61 @@ describe("clearExtensionRoot", () => {
     });
     assert.deepStrictEqual(await filesUnder(outside), { "kept.txt": "outside" });
   });
+
+  test("removes reviewed hard links across generated and data directories", async (t) => {
+    // arrange
+    const locations = await createScope(t, "links");
+    await writeUnder(locations.extensionRoot, { "cache/item": "saved", "data/dir/other": "data" });
+    const file = path.join(locations.extensionRoot, "cache", "item");
+    await link(file, path.join(locations.dataRoot, "a"));
+    await link(file, path.join(locations.dataRoot, "dir", "b"));
+    const targets = await reviewRemovals(locations, false);
+    const effects = new Set<SweepEffect>();
+
+    // act
+    const failure = await clearExtensionRoot(locations, false, {
+      ...targets,
+      effects,
+      assertHeld: () => undefined,
+    });
+
+    // assert
+    assert.equal(failure, undefined);
+    assert.deepStrictEqual(effects, new Set(["generated", "data"]));
+    assert.deepStrictEqual(await filesUnder(locations.extensionRoot), {});
+  });
+
+  for (const change of ["replacement", "edit"]) {
+    test(`a concurrent ${change} of the second hard link survives the sweep`, async (t) => {
+      // arrange
+      const locations = await createScope(t, "links-replaced");
+      await writeUnder(locations.dataRoot, { a: "abc" });
+      const second = path.join(locations.dataRoot, "b");
+      await link(path.join(locations.dataRoot, "a"), second);
+      const targets = await reviewRemovals(locations, false);
+      const effects = new Set<SweepEffect>();
+
+      // act
+      const failure = await clearExtensionRoot(locations, false, {
+        ...targets,
+        effects,
+        assertHeld: () => {
+          if (!effects.size) {
+            if (change === "replacement") {
+              unlinkSync(second);
+            }
+
+            writeFileSync(second, "edited");
+          }
+        },
+      });
+
+      // assert
+      assert.equal(failure?.basename, "data");
+      assert.deepStrictEqual(effects, new Set(["data"]));
+      assert.deepStrictEqual(await filesUnder(locations.dataRoot), { b: "edited" });
+    });
+  }
 
   test("a replacement under a reviewed directory stops deletion", async (t) => {
     // arrange
