@@ -4,8 +4,11 @@
 // first failure and returns it, so the sweep reports one row and leaves
 // `state.json` for the next run (D-NBC-05).
 
-import { lstat, readdir, rm, rmdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { constants } from "node:fs";
+import { lstat, open, readdir, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
+import { pipeline } from "node:stream/promises";
 import { isDeepStrictEqual } from "node:util";
 
 import { isOwnedAgentFile } from "../../bridges/agents/marker.ts";
@@ -72,10 +75,26 @@ export async function fileIdentity(target: string): Promise<string> {
   return (await removalIdentity(target)).identity;
 }
 
+async function linkedContent(target: string, key: string): Promise<string> {
+  const handle = await open(
+    target,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  );
+  try {
+    const opened = await handle.stat({ bigint: true });
+    requireReviewed(`${opened.dev}:${opened.ino}:${opened.mode}`, key);
+    const hash = createHash("sha256");
+    await pipeline(handle.createReadStream(), hash);
+    return hash.digest("hex");
+  } finally {
+    await handle.close();
+  }
+}
+
 async function removalIdentity(
   target: string,
   removedLinks?: ReadonlyMap<string, string>,
-): Promise<{ identity: string; nextLink?: string }> {
+): Promise<{ identity: string; nextLink?: { key: string; stamp: string } }> {
   const info = await lstat(target, { bigint: true }).catch((error: unknown) => {
     if (isErrnoException(error) && error.code === "ENOENT") {
       return undefined;
@@ -96,8 +115,17 @@ async function removalIdentity(
   // the reviewed identity, with the same inode, mode, size, birth and edit time.
   const file = `${key}:${info.size}:${info.birthtimeNs}:${info.mtimeNs}:`;
   const link = file + info.nlink.toString();
-  const identity = removedLinks?.get(link) ?? `${link}:${info.ctimeNs}`;
-  return { identity, ...(info.nlink > 1n && { nextLink: file + (info.nlink - 1n).toString() }) };
+  const previous = removedLinks?.get(link);
+  const stamp = previous ?? `${link}:${info.ctimeNs}`;
+  // Even the final link needs a fresh digest when we discount our own ctime change.
+  const digest =
+    info.isFile() && (info.nlink > 1n || previous !== undefined)
+      ? await linkedContent(target, key)
+      : "";
+  return {
+    identity: stamp + ":" + digest,
+    ...(info.nlink > 1n && { nextLink: { key: file + (info.nlink - 1n).toString(), stamp } }),
+  };
 }
 
 async function reviewedTree(
@@ -174,7 +202,7 @@ async function removeReviewed(
       await rm(file.target);
       if (nextLink !== undefined) {
         guard.removedLinks ??= new Map<string, string>();
-        guard.removedLinks.set(nextLink, identity);
+        guard.removedLinks.set(nextLink.key, nextLink.stamp);
       }
     } else {
       // eslint-disable-next-line no-await-in-loop -- only remove empty directories

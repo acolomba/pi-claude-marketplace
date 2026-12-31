@@ -4,7 +4,7 @@
 // Pi home and runs one removal against the real filesystem.
 
 import assert from "node:assert/strict";
-import { unlinkSync, writeFileSync } from "node:fs";
+import { unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import {
   chmod,
   link,
@@ -161,13 +161,15 @@ describe("clearExtensionRoot", () => {
     assert.deepStrictEqual(await filesUnder(locations.extensionRoot), {});
   });
 
-  for (const change of ["replacement", "edit"]) {
+  for (const change of ["replacement", "edit", "same-size edit"]) {
     test(`a concurrent ${change} of the second hard link survives the sweep`, async (t) => {
       // arrange
       const locations = await createScope(t, "links-replaced");
       await writeUnder(locations.dataRoot, { a: "abc" });
       const second = path.join(locations.dataRoot, "b");
+      const text = change === "same-size edit" ? "xyz" : "edited";
       await link(path.join(locations.dataRoot, "a"), second);
+      utimesSync(second, 100, 100);
       const targets = await reviewRemovals(locations, false);
       const effects = new Set<SweepEffect>();
 
@@ -181,7 +183,8 @@ describe("clearExtensionRoot", () => {
               unlinkSync(second);
             }
 
-            writeFileSync(second, "edited");
+            writeFileSync(second, text);
+            utimesSync(second, 100, 100);
           }
         },
       });
@@ -189,7 +192,7 @@ describe("clearExtensionRoot", () => {
       // assert
       assert.equal(failure?.basename, "data");
       assert.deepStrictEqual(effects, new Set(["data"]));
-      assert.deepStrictEqual(await filesUnder(locations.dataRoot), { b: "edited" });
+      assert.deepStrictEqual(await filesUnder(locations.dataRoot), { b: text });
     });
   }
 
