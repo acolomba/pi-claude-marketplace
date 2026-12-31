@@ -10,3 +10,7 @@ Node v26.15.1. All full and behavioral runs held the shared lock.
 - The hosted refresh file passed all 9 scenarios and 94 steps. The first sparse run correctly skipped an unchanged catalog. After changing the catalog as well as the neighboring file, both scenarios and all 24 steps passed (seed 924456).
 - npm run check exited 0. It started at 3ac71b9cc. The fixture correction was committed before direct coverage and Cucumber began. At clean 3543a38a010bad50b2a1699a82aeed435427c4cc, adapter passed 4543 scenarios and 62012 steps (seed 982081), builtin passed 359 scenarios and 5144 steps (seed 134805).
 - npm run check:merge reran from the clean corrected commit 3543a38a010bad50b2a1699a82aeed435427c4cc and exited 0. Static checks, unpaired tests, integration tests and direct coverage (583 records) passed. Combined with both profiles above, all final build inputs passed.
+
+## Header review follow-up
+
+Commit 6585e71a4 passed check:commit and parity. On Node v26.15.1 the new adapter scenario passed alone (seed 974846) and both archive and hosted refresh files passed (16 scenarios, 188 steps, seed 421554). The full serialized npm run check passed from this clean commit with 583 coverage records, 4,544 adapter scenarios (seed 744756) and 359 builtin scenarios (seed 533207). See tmp/headers-full.log.

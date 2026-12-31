@@ -29,3 +29,5 @@ The maintainer approved D-CPL18-03. A trusted helper runs with the user's permis
 ## Security audit trail
 
 The plan's four threats were checked against implementation and passing regression tests on 3543a38a0 on 2026-12-30. Four closed, none open.
+
+Review follow-up on 6585e71a4 verified helper environment isolation and trust before cache reuse. The archive tests check different hosts and ports, entry precedence, blocked routing headers and permanent header removal across redirects. The local HTTPS registry received both expected marketplace headers without either marker appearing in output.
