@@ -80,13 +80,14 @@ No public API of Pi or of a companion extension lets the extension carry this or
 | `cli.plugin.install.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can install the plugin with no question. | @earendil-works/pi-coding-agent 1.11.0 lacks this: Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command. (read: The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command) |
 | `cli.plugin.update.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question. | @earendil-works/pi-coding-agent 1.11.0 lacks this: Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command. (read: The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
-## Declined (3)
+## Declined (4)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `cli.behavior.managed-scope` | Updates a plugin that an administrator installed for the whole organization, with `update --scope managed`. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#which-scope-the-command-updates) |
+| `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | D-CPL16-01 | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
 | `cli.plugin.install.yes` | Accepts the install command that a marketplace declares, with no question before it runs. A blanket yes cannot approve an exact marketplace command. | D-CPL17-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |
 | `cli.plugin.update.yes` | Accepts an install command that changed since the plugin was installed, with no question before it runs. A blanket yes cannot approve an exact marketplace command. | D-CPL17-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
@@ -104,13 +105,12 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `cli.plugin.test` | Runs the test files of a mod, a plugin whose code changes Claude Code itself. | The command tests mods only, and a mod is written for the inside of Claude Code.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-test) |
 | `cli.plugin.uninstall.yes` | Removes, with `--prune`, the dependencies that nothing needs any more with no question before. | `uninstall --prune` here asks nothing, so there is no question to skip. The row `cli.plugin.prune.yes` waits for the same answer.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) |
 
-## Works (13)
+## Works (12)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | [The --agent option overrides the plugin default for the main session](../../features/agent/main-session.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
 | `cli.plugin.help` | Prints the list of the plugin commands in the session. | [Help shows the plugin usage](../../features/plugin/help.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
 | `cli.plugin.install` | Installs one plugin of an added marketplace, named `name@marketplace`, so that its components load in the next session or after a reload. | [Installing a plugin reports it installed in the chosen scope](../../features/plugin/install.feature)<br>[A reload offers the skills of the installed plugin](../../features/plugin/install.feature)<br>[A session in another project offers the skills of a plugin installed with no --scope](../../features/plugin/install.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |
 | `cli.plugin.install.config` | Sets an option of the plugin during the install, with `--config key=value`. | [Values given at the install reach a hook, a server, a skill, and an agent after one reload (D-PO3-03)](../../features/plugin/install-options.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |

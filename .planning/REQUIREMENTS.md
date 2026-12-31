@@ -108,7 +108,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
 - [x] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
 - [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19, AR-12.
-- [x] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
+- [x] **PAGT-07**: The main session can run as the agent set by an enabled plugin's `settings.json` or manifest, with the agent's tool limits. D-CPL16-01 declines the startup option (AR-16). Rows: AR-15, AR-17, T-01.
 - [ ] **PAGT-08**: An agent with `isolation: worktree`, in its file or in the call that starts it, works in a worktree of its own by Claude Code's rules (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
 
 ### Skills and commands (PSKL)

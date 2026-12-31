@@ -866,9 +866,9 @@
     {
       "id": "hook.input.SessionStart.agent_type",
       "capability": "Names the agent when the user started the session with `claude --agent <name>`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "The extension resolves the main agent after plugin reconciliation. The SessionStart hook does not receive its name.",
+      "state": "not-applicable",
+      "decision": "D-CPL16-01",
+      "why": "Pi has no built-in --agent option and the extension does not register one.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
     },

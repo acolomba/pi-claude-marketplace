@@ -561,7 +561,7 @@ Plans:
 **Goal**: An output style or an agent of a plugin can shape the whole session, and the user stays in control of it.
 **Depends on**: Phase 5, Phase 14
 **Requirements**: PKND-01, PKND-02, PAGT-07, PSKL-07
-**Decision first**: Ask about the `agent` key of a plugin's `settings.json` (T-01), because it changes every session of the user and Claude Code marks it as deprecated, and about the name of the start option (AR-16).
+**Decision**: Honor the plugin's `agent` default (T-01). The extension does not register a startup option (AR-16, D-CPL16-01).
 **Trial first**: No.
 **Notes**: The four requirements change the system prompt in `before_agent_start`, so they share one step that builds it. Themes stay declined (D-CPL-02).
 **Success Criteria** (what must be TRUE):

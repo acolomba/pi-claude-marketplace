@@ -575,7 +575,7 @@ Run `/claude:plugin style` to see the active style and the available names. Choo
 
 #### Main agent and skill list
 
-Start Pi with `pi --agent demo:reviewer` to use that agent's instructions, model and tool limits for the session. An enabled plugin can choose a default agent with `agent` in its `settings.json` or in the manifest's `settings` field. The start option takes priority.
+An enabled plugin can set the main agent with `agent` in its `settings.json` or in the manifest's `settings` field. Pi uses that agent's instructions, model and tool limits for the session. The extension has no command-line option to override this choice.
 
 In `claude-plugins.json`, use `skillListingMaxDescChars` to cap each description and `skillListingBudgetFraction` to limit the share of context the list uses. `SLASH_COMMAND_TOOL_CHAR_BUDGET` sets a character budget that overrides the fraction. Names stay in the list. `skillOverrides` does not apply to skills from marketplace plugins.
 

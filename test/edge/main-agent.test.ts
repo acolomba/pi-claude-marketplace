@@ -26,14 +26,6 @@ function session(agent: MainAgent | undefined, fail = false) {
   const switches = createOwnModelSwitches();
   const problems: Parameters<AgentModelNotice["warn"]>[1][] = [];
   when(() => {
-    pi.registerFlag("agent", {
-      type: "string",
-      description: "Run the session as an installed plugin agent.",
-    });
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
     pi.on("before_agent_start", start);
   })
     .thenReturn()
@@ -42,9 +34,6 @@ function session(agent: MainAgent | undefined, fail = false) {
     pi.on("tool_call", check);
   })
     .thenReturn()
-    .times(1);
-  when(() => pi.getFlag("agent"))
-    .thenReturn("demo:plain")
     .times(1);
   when(() => ctx.cwd)
     .thenReturn("/project")
@@ -58,14 +47,12 @@ function session(agent: MainAgent | undefined, fail = false) {
       },
       forget: () => undefined,
     },
-    (cwd, project, flag) => {
+    (cwd, project) => {
       if (fail) {
         return Promise.reject(new Error("no agents"));
       }
 
-      return Promise.resolve(
-        cwd === "/project" && project && flag === "demo:plain" ? agent : undefined,
-      );
+      return Promise.resolve(cwd === "/project" && project ? agent : undefined);
     },
   );
   active.registerLimits();

@@ -53,8 +53,6 @@ export function makeMockPi(
   >();
 
   const pi = {
-    registerFlag: () => undefined,
-    getFlag: () => undefined,
     registerCommand: (name: string, command: RegisteredCommand): void => {
       commands.set(name, command);
     },

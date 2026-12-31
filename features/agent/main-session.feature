@@ -1,7 +1,7 @@
 Feature: Agent main session
 
-  A plugin can choose the agent that runs the session. The user's start option
-  takes priority. A scripted model shows which tools and instructions reach it.
+  A plugin can choose the agent that runs the session. A scripted model
+  shows which tools and instructions reach it.
 
   Scenario: Plugin settings select the main agent's instructions, tools and model
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
@@ -75,31 +75,3 @@ Feature: Agent main session
       | 4    | tool result | subagent failed: The main agent cannot start this type of agent.         |
       | 4    | assistant   | tool call subagent {"agent":"demo:helper","task":"Help.","async":false}  |
       | 4    | tool result | subagent returned: Helped.                                               |
-
-  Scenario: The --agent option overrides the plugin default for the main session
-    Given the marketplace "fixtures" is published as a dir source
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the file "settings.json" with this text:
-      """
-      {"agent":"demo:lead"}
-      """
-    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description | tools | body           |
-      | lead.md   | lead   | Delegates.  | Agent | Delegate work. |
-      | helper.md | helper | Helps.      | Read  | Help the lead. |
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
-    Given pi runs with the scripted model and main agent "demo:helper"
-    Given the scripted model plays these steps:
-      | reply |
-      | Done. |
-    When the user prompts "Help."
-    Then the system prompt of model call 1 has these counts of the given texts:
-      | text           | count |
-      | Help the lead. | 1     |
-      | Delegate work. | 0     |
-    Then the main agent's model call 1 receives exactly these tools:
-      | tool |
-      | read |

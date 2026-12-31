@@ -319,8 +319,6 @@ export interface PiProfile {
    * (D-RG4-01).
    */
   readonly toolAllowlist?: readonly string[];
-  /** The plugin agent to pass to Pi with --agent. */
-  readonly mainAgent?: string;
   /**
    * The profile Pi's agent folder is this project's `.pi` folder, made when it
    * is missing, so both scope roots are one folder (D-SI-01). The trust
@@ -2024,7 +2022,6 @@ export class ScenarioWorld extends World {
       },
       ...(launch.noMcp === true ? { noMcp: true } : {}),
       ...(launch.session === undefined ? {} : { session: launch.session }),
-      mainAgent: launch.mainAgent,
       ...(launch.toolAllowlist === undefined ? {} : { tools: launch.toolAllowlist }),
     });
     // HAR-05: the profile Pi stops first, so a stand-in that exits when its

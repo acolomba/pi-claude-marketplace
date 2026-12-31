@@ -27,7 +27,7 @@ evidence: Pi reported the forced style at install. Prompt comparisons before and
 
 result: pass
 source: automated
-evidence: The real main-session examples check settings and manifest defaults, explicit selection, model, prompt, allowed tools and child restrictions. The post-review focused run passed 48 adapter scenarios and 16 built-in scenarios. See [security review](16-SECURITY.md) for gateway and legacy records.
+evidence: The real main-session examples check settings and manifest defaults, model, prompt, allowed tools and child restrictions. The post-review focused run passed 48 adapter scenarios and 16 built-in scenarios. See [security review](16-SECURITY.md) for gateway and legacy records.
 
 ### 4. Budget the plugin skill listing
 
@@ -53,4 +53,4 @@ skipped: 0
 
 ## Gaps
 
-No manual acceptance claimed. Startup defaults, prompt behavior and budget assumptions await maintainer review.
+No manual acceptance claimed. The maintainer reviewed startup defaults. Prompt behavior and budget assumptions await review.

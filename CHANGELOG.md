@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Choose a plugin output style with `/claude:plugin style` or start Pi as a plugin agent with `--agent`.
+- Choose a plugin output style with `/claude:plugin style`.
 
   - An enabled plugin can force a style or set a default agent.
   - The skill list drops descriptions to fit your context budget and keeps every name.

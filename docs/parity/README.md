@@ -21,12 +21,12 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Agents](agents.md) | 10 | 16 | 0 | 5 | 0 | 11 | 34 |
-| [Commands](commands.md) | 33 | 18 | 2 | 0 | 3 | 7 | 13 |
+| [Commands](commands.md) | 33 | 18 | 2 | 0 | 4 | 7 | 12 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
 | [Hook handlers](hook-handlers.md) | 28 | 22 | 0 | 1 | 0 | 7 | 47 |
 | [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
-| [Hook input](hook-input.md) | 15 | 27 | 0 | 0 | 1 | 0 | 22 |
+| [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
 | [Hook matchers and conditions](hook-matchers.md) | 24 | 16 | 0 | 5 | 0 | 0 | 16 |
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 33 | 5 | 0 | 6 | 1 | 1 | 30 |

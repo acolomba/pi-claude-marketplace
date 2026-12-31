@@ -21,4 +21,4 @@ The auditor reviewed plugin input, trusted scope selection, prompt changes and t
 
 ## Remaining behavior
 
-A plugin default can choose a model as well as instructions. Only enabled records from loaded scopes contribute. Project loading requires trust. Users can override the default at startup. Earlier records that lack permission detail may restrict calls until the plugin is updated or reinstalled.
+A plugin default can choose a model as well as instructions. Only enabled records from loaded scopes contribute. Project loading requires trust. The extension offers no startup override. Earlier records that lack permission detail may restrict calls until the plugin is updated or reinstalled.

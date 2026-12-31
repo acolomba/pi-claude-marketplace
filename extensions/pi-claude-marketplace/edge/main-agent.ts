@@ -39,7 +39,7 @@ async function selectModel(
   }
 }
 
-/** Registers the startup flag and applies the chosen agent on each turn. */
+/** Applies the enabled plugin's default agent on each turn. */
 export function registerMainAgent(
   pi: ExtensionAPI,
   switches: OwnModelSwitches,
@@ -51,10 +51,6 @@ export function registerMainAgent(
   readonly registerLimits: () => void;
 } {
   let agent: MainAgent | undefined;
-  pi.registerFlag("agent", {
-    type: "string",
-    description: "Run the session as an installed plugin agent.",
-  });
   pi.on("before_agent_start", ({ systemPromptOptions }) => {
     if (agent === undefined) {
       return;
@@ -75,7 +71,7 @@ export function registerMainAgent(
     load: async (ctx: ExtensionContext, projectLoads: boolean) => {
       agent = undefined;
       try {
-        agent = await readAgent(ctx.cwd, projectLoads, pi.getFlag("agent"), pi);
+        agent = await readAgent(ctx.cwd, projectLoads, pi);
         if (agent !== undefined) {
           await selectModel(pi, ctx, switches, notice, agent);
         }

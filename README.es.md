@@ -575,7 +575,7 @@ Ejecuta `/claude:plugin style` para ver el estilo activo y los estilos disponibl
 
 #### Agente principal y lista de habilidades
 
-Con `pi --agent demo:reviewer`, la sesión usa las instrucciones, el modelo y los límites de herramientas de ese agente. Un complemento habilitado puede elegir el agente predeterminado con `agent` en `settings.json` o en el campo `settings` del manifiesto. La opción de inicio tiene prioridad.
+Un complemento habilitado puede elegir el agente principal con `agent` en su archivo `settings.json` o en el campo `settings` del manifiesto. Pi usa las instrucciones, el modelo y los límites de herramientas de ese agente durante la sesión. La extensión no ofrece una opción de línea de comandos para cambiar esta elección.
 
 En `claude-plugins.json`, usa `skillListingMaxDescChars` para limitar cada descripción y `skillListingBudgetFraction` para limitar la parte del contexto que ocupa la lista. `SLASH_COMMAND_TOOL_CHAR_BUDGET` fija el presupuesto en caracteres y tiene prioridad sobre la fracción. Los nombres se conservan. `skillOverrides` no se aplica a las habilidades de los complementos de un mercado.
 

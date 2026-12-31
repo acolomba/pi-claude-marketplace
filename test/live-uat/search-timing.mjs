@@ -274,8 +274,6 @@ async function startHost() {
   const { default: extension } = await import(pathToFileURL(ENTRY).href);
   const commands = new Map();
   await extension({
-    registerFlag: () => undefined,
-    getFlag: () => undefined,
     registerCommand: (name, spec) => commands.set(name, spec),
     registerTool: () => {},
     registerMessageRenderer: () => {},

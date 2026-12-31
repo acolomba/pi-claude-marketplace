@@ -196,11 +196,10 @@ async function readAgent(
   };
 }
 
-/** Loads the explicit choice or the last enabled default, preferring project agents. */
+/** Loads the last enabled default, preferring project agents. */
 export async function loadMainAgent(
   cwd: string,
   projectLoads: boolean,
-  flag: string | boolean | undefined,
   pi: ToolInventory,
 ): Promise<MainAgent | undefined> {
   const scopes = [locationsFor("user", cwd)];
@@ -218,13 +217,10 @@ export async function loadMainAgent(
       };
     }),
   );
-  const requested =
-    typeof flag === "string"
-      ? flag
-      : records
-          .flatMap((record) => record.plugins)
-          .reverse()
-          .find((plugin) => plugin.mainAgent !== undefined)?.mainAgent;
+  const requested = records
+    .flatMap((record) => record.plugins)
+    .reverse()
+    .find((plugin) => plugin.mainAgent !== undefined)?.mainAgent;
   if (!requested) {
     return undefined;
   }

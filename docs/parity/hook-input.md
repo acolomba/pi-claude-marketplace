@@ -6,7 +6,7 @@ Each row is a field that a hook gets on stdin. The rows with \* hold for every e
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (15)
+## Open (14)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -22,7 +22,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PostToolUse.tool_response.Agent.usage` | Gives the tokens of the subagent's last request in `usage` and `totalTokens`, and in `modelsUsed` the models when they changed. | PHIO-02 | [2.1.358](https://code.claude.com/docs/en/hooks#agent) |
 | `hook.input.PostToolUse.tool_response.bashEditDiff` | Lists the files that a `Bash` command changed in a git repository, with a diff of some of them. Claude Code does this only when the setting `bashEditDiffEnabled` or the permission mode turns it on. | PHIO-02 | [2.1.358](https://code.claude.com/docs/en/hooks#bash) |
 | `hook.input.PreToolUse.mcp_server.user-server` | Says for a tool of a server that no plugin brought where its definition comes from, such as `user` or `project`. | PHIO-02 | [2.1.358](https://code.claude.com/docs/en/hooks#pretooluse-input) |
-| `hook.input.SessionStart.agent_type` | Names the agent when the user started the session with `claude --agent <name>`. The extension resolves the main agent after plugin reconciliation. The SessionStart hook does not receive its name. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-input) |
 | `hook.input.SessionStart.context_tokens` | Gives the number of tokens that the first request of a resumed or forked session sends again. | PHIO-02 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-input) |
 | `hook.input.SessionStart.estimated_cache_write_usd` | Estimates what it costs in US dollars to write the conversation of a resumed or forked session to the prompt cache. | PHIO-02 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-input) |
 | `hook.input.SessionStart.prompt_cache_likely_expired` | Says for a resumed or forked session whether the prompt cache of the last answer is probably gone. | PHIO-02 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-input) |
@@ -69,6 +68,14 @@ The maintainer decided against this.
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `hook.input.*.permission_mode` | Tells the hook the permission mode of the session, such as `default`, `plan`, or `acceptEdits`. Pi has no permission modes, so any value would be made up. | D-PG6-11 | [2.1.358](https://code.claude.com/docs/en/hooks#common-input-fields) |
+
+## Not applicable (1)
+
+This has no meaning for a plugin on Pi, and the maintainer approved that answer.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.SessionStart.agent_type` | Names the agent when the user started the session with `claude --agent <name>`. | Pi has no built-in --agent option and the extension does not register one.<br>D-CPL16-01 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-input) |
 
 ## Works (22)
 

@@ -26,6 +26,7 @@ async function install(
   lines: string,
   options: {
     project?: boolean;
+    requested?: string;
     disabled?: boolean;
     foreign?: boolean;
     folder?: boolean;
@@ -65,7 +66,7 @@ async function install(
   ]);
   const demo = pluginRecord("demo", !options.disabled);
   demo.resources.agents.push(NAME);
-  demo.mainAgent = "plain";
+  demo.mainAgent = options.requested ?? "plain";
   await seedState(locations.extensionRoot, stateFor(scope, cwd, { demo }));
 }
 
@@ -77,37 +78,37 @@ test("an enabled project agent wins by name only when the project loads", async 
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "main-agent-");
   await install(cwd, "tools: read");
-  await install(cwd, "tools: write", { project: true });
+  await install(cwd, "tools: write", { project: true, requested: "demo:plain" });
 
   // act
-  const user = await loadMainAgent(cwd, false, undefined, NO_TOOLS);
-  const project = await loadMainAgent(cwd, true, "demo:plain", NO_TOOLS);
-  const generated = await loadMainAgent(cwd, true, NAME, NO_TOOLS);
-  const missing = await loadMainAgent(cwd, true, "other", NO_TOOLS);
+  const user = await loadMainAgent(cwd, false, NO_TOOLS);
+  const project = await loadMainAgent(cwd, true, NO_TOOLS);
 
   // assert
-  assert.deepStrictEqual(
-    [user?.prompt, project?.prompt, generated?.prompt, missing],
-    ["user prompt.", "project prompt.", "project prompt.", undefined],
-  );
+  assert.deepStrictEqual([user?.prompt, project?.prompt], ["user prompt.", "project prompt."]);
   assert.deepStrictEqual(
     [user?.name, user?.model, user?.allows("read"), project?.allows("read")],
     ["demo:plain", "haiku", true, false],
   );
 });
 
-test("a disabled agent gives neither a default nor a choice for the flag", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticEnvironment(t, "main-disabled-");
-  await install(cwd, "tools: bash", { disabled: true });
+for (const { options, expected } of [
+  { options: { disabled: true }, expected: undefined },
+  { options: { requested: "other" }, expected: undefined },
+  { options: { requested: NAME }, expected: "user prompt." },
+]) {
+  test(`resolves a plugin default with ${JSON.stringify(options)}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "main-default-");
+    await install(cwd, "tools: bash", options);
 
-  // act
-  const selected = await loadMainAgent(cwd, false, "demo:plain", NO_TOOLS);
-  const fallback = await loadMainAgent(cwd, false, undefined, NO_TOOLS);
+    // act
+    const agent = await loadMainAgent(cwd, false, NO_TOOLS);
 
-  // assert
-  assert.deepStrictEqual([selected, fallback], [undefined, undefined]);
-});
+    // assert
+    assert.strictEqual(agent?.prompt, expected);
+  });
+}
 
 for (const options of [{ folder: true }, { foreign: true }, { otherTarget: true }]) {
   test(`ignores a different agent file with ${JSON.stringify(options)}`, async (t) => {
@@ -116,7 +117,7 @@ for (const options of [{ folder: true }, { foreign: true }, { otherTarget: true 
     await install(cwd, "tools: bash", options);
 
     // act
-    const selected = await loadMainAgent(cwd, false, undefined, NO_TOOLS);
+    const selected = await loadMainAgent(cwd, false, NO_TOOLS);
 
     // assert
     assert.strictEqual(selected, undefined);
@@ -127,7 +128,7 @@ test("checks every requested child, including parallel groups, and blocks unlist
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "main-types-");
   await install(cwd, "tools: read,subagent", { types: ["demo:worker", "reviewer"] });
-  const agent = await loadMainAgent(cwd, false, undefined, NO_TOOLS);
+  const agent = await loadMainAgent(cwd, false, NO_TOOLS);
   assert.ok(agent);
   const blocked = { block: true, reason: "The main agent cannot start this type of agent." };
 
@@ -158,7 +159,7 @@ test("a deny removes the nested launch tools and every matching direct tool", as
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "main-excludes-");
   await install(cwd, "excludeTools: subagent,mcp__demo__*\ndeniedMcpServers: demo");
-  const agent = await loadMainAgent(cwd, false, "demo:plain", NO_TOOLS);
+  const agent = await loadMainAgent(cwd, false, NO_TOOLS);
   assert.ok(agent);
 
   // act
@@ -222,7 +223,7 @@ for (const { builtin, server, longName } of [
       listed(ambiguous, web),
     ];
     const pi = { getAllTools: () => entries, getCommands: () => [] };
-    const agent = await loadMainAgent(cwd, false, undefined, pi);
+    const agent = await loadMainAgent(cwd, false, pi);
     assert.ok(agent);
 
     // act
@@ -264,7 +265,7 @@ test("an eager adapter tool needs an unambiguous server name when Pi lists no na
     getCommands: () => [],
     getAllTools: () => names.map((name) => ({ ...adapterProxyTool(), name })),
   };
-  const agent = await loadMainAgent(cwd, false, undefined, pi);
+  const agent = await loadMainAgent(cwd, false, pi);
   assert.ok(agent);
 
   // act
@@ -284,7 +285,7 @@ test("an unreadable inventory grants no server tools", async (t) => {
       throw new Error("unavailable");
     },
   };
-  const agent = await loadMainAgent(cwd, false, undefined, pi);
+  const agent = await loadMainAgent(cwd, false, pi);
   assert.ok(agent);
 
   // act
@@ -302,7 +303,7 @@ for (const { types, expected } of [
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "main-legacy-");
     await install(cwd, "tools: subagent", { types });
-    const agent = await loadMainAgent(cwd, false, "demo:plain", NO_TOOLS);
+    const agent = await loadMainAgent(cwd, false, NO_TOOLS);
     assert.ok(agent);
 
     // act
@@ -323,7 +324,7 @@ test("a skill denial and a single MCP tool denial reach the session judges", asy
   });
 
   // act
-  const agent = await loadMainAgent(cwd, false, undefined, NO_TOOLS);
+  const agent = await loadMainAgent(cwd, false, NO_TOOLS);
 
   // assert
   assert.deepStrictEqual(agent?.limits, ["mcp__plugin_demo_db__write", "Skill"]);
@@ -335,7 +336,7 @@ test("an older index with a direct MCP denial keeps the gateway closed", async (
   await install(cwd, "excludeTools: mcp__plugin_demo_db__write");
 
   // act
-  const agent = await loadMainAgent(cwd, false, undefined, NO_TOOLS);
+  const agent = await loadMainAgent(cwd, false, NO_TOOLS);
 
   // assert
   assert.deepStrictEqual(agent?.limits, ["mcp__*"]);

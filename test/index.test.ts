@@ -701,20 +701,6 @@ async function loadExtension(
     .times(1);
   if (process.env.PI_SUBAGENT_CHILD !== "1") {
     when(() => {
-      pi.registerFlag("agent", {
-        type: "string",
-        description: "Run the session as an installed plugin agent.",
-      });
-    })
-      .thenReturn()
-      .times(1);
-    if (probes > 0) {
-      when(() => pi.getFlag("agent"))
-        .thenReturn(undefined)
-        .atMost(probes);
-    }
-
-    when(() => {
       pi.on(
         "before_agent_start",
         It.willCapture<EventListener<BeforeAgentStartEvent>>("session prompts"),
