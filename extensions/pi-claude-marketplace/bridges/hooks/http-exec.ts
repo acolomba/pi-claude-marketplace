@@ -305,7 +305,11 @@ export function dispatchHttpHook(ports: HttpPorts) {
 
         const { url, headers } = target;
         const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
-        const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
+        const context = buildTranslationContext(
+          ctx,
+          childHookIdentityOf(identity),
+          entry.sessionInput,
+        );
         const body = serializeWithTruncation(buildPayload(entry.claudeEvent, event, context));
         const reply = await ports.request({
           url,

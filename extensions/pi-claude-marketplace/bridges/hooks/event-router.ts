@@ -171,6 +171,7 @@ import type {
   ExtensionMode,
   InputEvent,
   InputEventResult,
+  MessageStartEvent,
   ModelSelectEvent,
   ResourcesDiscoverEvent,
   SessionCompactEvent,
@@ -1910,6 +1911,7 @@ function sessionShutdownCallback(
 ): (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<undefined> {
   return async (event, ctx) => {
     stopFollowing();
+    runtime.sessionOutput.close();
     runtime.cancelAgentChecks();
     try {
       let mode: ExtensionMode;
@@ -1938,6 +1940,8 @@ function sessionShutdownCallback(
       if (runtime.childSession()) {
         await shutdownInMemoryChildren(runtime);
       }
+
+      await runtime.hookSession.close();
     }
   };
 }
@@ -2352,8 +2356,13 @@ async function registerHooksBridgeWith(
         pi,
         opts.executor,
       );
-      return (event, ctx) =>
-        dispatchesInCurrentSession(runtime, "UserPromptSubmit") ? handler(event, ctx) : undefined;
+      return async (event: InputEvent, ctx: ExtensionContext) => {
+        await runtime.sessionOutput.beforeInput(event, ctx, pi);
+        runtime.hookSession.beginPrompt(ctx);
+        return dispatchesInCurrentSession(runtime, "UserPromptSubmit")
+          ? handler(event, ctx)
+          : undefined;
+      };
     }),
   );
   pi.on(
@@ -2365,6 +2374,18 @@ async function registerHooksBridgeWith(
         opts.resolveTypedExpansion,
       ),
     ),
+  );
+  pi.on(
+    "ui_prompt_start",
+    bind(() => () => {
+      runtime.toolPrompt(true, performance.now());
+    }),
+  );
+  pi.on(
+    "ui_prompt_end",
+    bind(() => () => {
+      runtime.toolPrompt(false, performance.now());
+    }),
   );
   // HEVT-07: a workflow's `subagent_launch` call waits for the ends in
   // progress of its workflow call before its PreToolUse hooks, so the next
@@ -2429,6 +2450,13 @@ async function registerHooksBridgeWith(
       createBeforeAgentStartHandler(runtime, generation, pi, opts.executor),
     ),
   );
+  // Queued prompts take effect when Pi reads them, after any intervening tools.
+  pi.on(
+    "message_start",
+    bindWithMode(() => (event: MessageStartEvent) => {
+      runtime.hookSession.messageStarted(userMessageText(event.message));
+    }),
+  );
   // HKRL-03: a model turn has started, so its request may already be built;
   // a compaction inside it (Pi compacts in `prepareRequest` for a virtual
   // model, after the turn's steering poll) holds its context to the turn end.
@@ -2436,6 +2464,7 @@ async function registerHooksBridgeWith(
   pi.on(
     "turn_start",
     bindWithMode(() => () => {
+      runtime.sessionOutput.started();
       runPhase.turnStarted();
       runtime.openCalls.clear();
       runtime.recordSubagentEnd(false);
@@ -2488,7 +2517,16 @@ async function registerHooksBridgeWith(
   );
   pi.on(
     "agent_settled",
-    bind((generation) => settleHandlerFor(runtime, generation, pi, opts.executor)),
+    bind((generation) => {
+      const handler = settleHandlerFor(runtime, generation, pi, opts.executor);
+      return async (event, ctx) => {
+        try {
+          await handler(event, ctx);
+        } finally {
+          runtime.sessionOutput.settled();
+        }
+      };
+    }),
   );
   // HEVT-01: Pi awaits this handler inside its model switch, so the handler
   // starts the PostModelSwitch hooks and returns before they finish. A
@@ -2519,7 +2557,8 @@ async function registerHooksBridgeWith(
     "input",
     bindWithMode((generation) => {
       const resetLoopProtection = inputResetHandlerFor(runtime, generation);
-      return (event: InputEvent) => {
+      return (event: InputEvent, ctx) => {
+        runtime.hookSession.acceptPrompt(ctx, event.text, event.streamingBehavior !== undefined);
         runPhase.inputQueued(event);
         resetLoopProtection();
       };

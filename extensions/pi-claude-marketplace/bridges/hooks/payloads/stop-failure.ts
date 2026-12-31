@@ -88,12 +88,8 @@ function childFields(
  * and its auth-failure error strings; the target token is
  * always a member of the closed StopFailure vocabulary. Order matters: the
  * first entry whose any-substring matches wins, so the more specific
- * limit/billing forms precede the broad HTTP-status forms. The table has no
- * entry for `oauth_org_not_allowed`, `account_on_hold`,
- * `verification_required`, and `cloud_credential_error`, so no error gets one of
- * these types. A 403 answer about an organization reads as
- * `authentication_failed`, and missing AWS or Google Cloud credentials read as
- * `unknown`.
+ * limit/billing forms precede the broad HTTP-status forms. The provider's organization and credential
+ * messages take precedence over a general authentication error.
  */
 // A matcher is either a case-insensitive substring (named error forms) or a
 // RegExp for HTTP-status codes. Status codes are bounded with `\b` so a bare
@@ -116,7 +112,16 @@ const CLASSIFIER_TABLE: ReadonlyArray<
     ],
   ],
   ["rate_limit", ["rate limit", /\b429\b/, "too many requests"]],
-  ["overloaded", ["overloaded", /\b529\b/]],
+  ["server_error", [/\b529\b/]],
+  ["overloaded", ["overloaded"]],
+  [
+    "oauth_org_not_allowed",
+    ["oauth authentication is currently not allowed for this organization"],
+  ],
+  [
+    "cloud_credential_error",
+    ["could not load credentials from any providers", "could not load the default credentials"],
+  ],
   ["authentication_failed", ["authentication failed", /\b401\b/, /\b403\b/]],
   [
     "server_error",

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { capHookContext } from "../../../extensions/pi-claude-marketplace/bridges/hooks/context-cap.ts";
+import {
+  capCompactionInstructions,
+  capHookContext,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/context-cap.ts";
 
 const SAVED_PATH = "/data/hook-1-additionalContext.txt";
 // The em dash (U+2014) of the write-failure line, escaped because the
@@ -9,6 +12,22 @@ const SAVED_PATH = "/data/hook-1-additionalContext.txt";
 const EM_DASH = "\u2014";
 const FAILURE_HEAD = `\n\n[Hook additionalContext truncated at 10000 chars ${EM_DASH} persist-to-disk failed: `;
 const GRINNING_FACE = "\u{1F600}";
+
+describe("capCompactionInstructions", () => {
+  test("keeps instructions up to the limit and marks longer ones without splitting a character", () => {
+    // arrange
+    const head = "x".repeat(9_999);
+    const whole = head + "y";
+
+    // act
+    const kept = capCompactionInstructions(whole);
+    const clipped = capCompactionInstructions(head + GRINNING_FACE + "z");
+
+    // assert
+    assert.strictEqual(kept, whole);
+    assert.strictEqual(clipped, head + "\n\n[Hook stdout truncated at 10000 chars]");
+  });
+});
 
 // A writer that records each text it saves and resolves to `filePath`.
 function createWriter(filePath: string): {

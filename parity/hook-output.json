@@ -52,11 +52,12 @@
     {
       "id": "hook.behavior.pre-compact-stdout-is-an-instruction",
       "capability": "Uses what a `PreCompact` hook prints as an instruction for the summary of that compaction.",
-      "state": "open",
-      "requirement": "PHIO-10",
-      "note": "The extension ignores what the hook prints. Pi lets an extension give a finished summary in place of its own, so a way exists.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#precompact-output"
+      "source": "https://code.claude.com/docs/en/hooks#precompact-output",
+      "scenarios": [
+        "features/hook/session-output.feature :: A compaction follows both the user's instructions and each hook's text"
+      ]
     },
     {
       "id": "hook.behavior.several-json-lines-are-text",
@@ -223,11 +224,18 @@
     {
       "id": "hook.output.*.terminalSequence",
       "capability": "Sets the title of the window or of the icon through an escape sequence that Claude Code writes to the terminal for the hook.",
-      "state": "open",
-      "requirement": "PHIO-06",
-      "note": "The extension does not read the field.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications"
+      "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications",
+      "limits": [
+        {
+          "text": "Only a single OSC 0 or 2 title is supported. Icon titles and sequences with more than one operation await review.",
+          "requirement": "PHIO-06"
+        }
+      ],
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+      ]
     },
     {
       "id": "hook.output.*.terminalSequence.notifications",
@@ -797,29 +805,39 @@
     {
       "id": "hook.output.SessionStart.initialUserMessage",
       "capability": "Gives the first message of the user in a run without a terminal. A prompt of the user follows as the next turn.",
-      "state": "open",
-      "requirement": "PHIO-04",
-      "note": "The extension does not read the field.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control",
+      "scenarios": [
+        "features/hook/session-output.feature :: A headless session starts with the hook's message before the user's prompt"
+      ],
+      "limits": [
+        {
+          "text": "Pi waits for the first headless input before it starts the hook's turn. Loading Pi alone stays offline.",
+          "requirement": "PHIO-04"
+        }
+      ]
     },
     {
       "id": "hook.output.SessionStart.reloadSkills",
       "capability": "Reads the folders of the skills and commands again after the hooks have ended, so that a hook can install a skill for the same session.",
-      "state": "open",
-      "requirement": "PHIO-04",
-      "note": "The extension does not read the field.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs"
+      "source": "https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs",
+      "scenarios": [
+        "features/hook/session-output.feature :: A session hook adds a skill and a prompt before the first model call"
+      ],
+      "note": "Pi checks enabled local skills and prompts at the next resource discovery. CLI switches and per-scope resource filters still apply."
     },
     {
       "id": "hook.output.SessionStart.sessionTitle",
       "capability": "Names the session, as `/rename` does.",
-      "state": "open",
-      "requirement": "PHIO-04",
-      "note": "The extension does not read the field.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control",
+      "scenarios": [
+        "features/hook/session-display.feature :: The first prompt sees the title a startup hook gave the session"
+      ]
     },
     {
       "id": "hook.output.SessionStart.watchPaths",
@@ -1003,11 +1021,12 @@
     {
       "id": "hook.output.UserPromptSubmit.sessionTitle",
       "capability": "Names the session, for example after the content of the prompt.",
-      "state": "open",
-      "requirement": "PHIO-04",
-      "note": "The extension does not read the field.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control",
+      "scenarios": [
+        "features/hook/session-display.feature :: A prompt hook renames the session for the following prompt"
+      ]
     },
     {
       "id": "hook.output.UserPromptSubmit.suppressOriginalPrompt",

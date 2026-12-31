@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { projectHookText } from "../../lib/hook-session-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import {
   parseScriptTable,
@@ -71,7 +72,7 @@ Then(
       String(child.wrapped),
       JSON.stringify([...child.tools].sort()),
       role,
-      projectTokens("text", text, this.tokens)
+      projectTokens("text", projectHookText(text), this.tokens)
         .replace(/"session_id":"[0-9a-f-]{36}"/u, '"session_id":"{session id}"')
         .replace(/"tool_use_id":"tool:[^"]+"/u, '"tool_use_id":"{tool use 1}"'),
     ]);

@@ -6,6 +6,7 @@ import { test } from "node:test";
 import {
   runsAgentFile,
   runsOutsidePi,
+  usesPiRunner,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-file.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -413,5 +414,30 @@ for (const { words, requested, runner, place, user, env, userScope, expected } o
 
     // assert
     assert.strictEqual(runsOutside, expected);
+  });
+}
+
+for (const [runner, expected] of [
+  ["", true],
+  ['runner: {"type":"pi"}', true],
+  ['runner: {"type":"external-cli","command":"run"}', false],
+  ["runner:\n  type: external-job\n  provider: jobs", false],
+  ["runner: unknown", false],
+] as const) {
+  test(`checks the resolved agent file for binding support with ${runner || "the default runner"}`, async (t) => {
+    // arrange
+    const { cwd, root } = await createHermeticEnvironment(t, "agent-runner-");
+    await writeAgentFiles(root, {
+      files: {
+        [`${PROJECT_AGENTS}/mine.md`]: agentText(`name: ${AGENT}`, "description: Selected", runner),
+      },
+    });
+    const sources = { projectRoot: cwd, settings: { user: undefined } };
+
+    // act
+    const results = [AGENT, "unknown"].map((name) => usesPiRunner(name, sources));
+
+    // assert
+    assert.deepStrictEqual(results, [expected, false]);
   });
 }

@@ -514,7 +514,7 @@ test("classifies the highest recognized status code as overload", () => {
   // arrange
   const errorMessage = "Provider returned HTTP 529.";
   const stopReason = "error";
-  const expectedError = "overloaded";
+  const expectedError = "server_error";
 
   // act
   const stopFailureError = classifyStopFailure(errorMessage, stopReason);
@@ -737,3 +737,24 @@ test("D-PG6-10: leaves out effort for a StopFailure context with none", () => {
   // assert
   assert.strictEqual(Object.hasOwn(payload, "effort"), false);
 });
+
+for (const [message, error] of [
+  [
+    "403 OAuth authentication is currently not allowed for this organization",
+    "oauth_org_not_allowed",
+  ],
+  ["Could not load credentials from any providers", "cloud_credential_error"],
+  ["Could not load the default credentials", "cloud_credential_error"],
+  ["Overloaded (529)", "server_error"],
+] as const) {
+  test(`classifies ${message} as ${error}`, () => {
+    // arrange
+    const reason = "error";
+
+    // act
+    const classification = classifyStopFailure(message, reason);
+
+    // assert
+    assert.strictEqual(classification, error);
+  });
+}

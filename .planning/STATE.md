@@ -4,11 +4,11 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
-status: ready_to_plan
-stopped_at: Phase 7 verified on features/gaps7. Phase 8 is ready for planning.
-last_updated: "2026-12-31T14:06:42.091Z"
+status: executing
+stopped_at: Phase 8 awaits review of terminal output and MCP server provenance.
+last_updated: "2026-12-31T19:37:02Z"
 last_activity: 2026-12-31
-last_activity_desc: Phase 7 passed all five checks on features/gaps7.
+last_activity_desc: Phase 8 implementation and focused checks are in progress.
 state_head: f7b9c47921a69c6153ff1005d97b4ed4bf98d2ec
 progress:
   total_phases: 24
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 7 verified. Phase 8 is next.
+**Current focus:** Phase 8 hook input and session output.
 
 ## Current Position
 
 Phase: 8 — Hook Input and Session Output
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-31 — Phase 7 passed all five checks on features/gaps7.
+Plan: 08-01
+Status: Implementation and review
+Last activity: 2026-12-31 — Phase 8 implementation and focused checks are in progress.
 
 
 ## Known Snags for the Next Close

@@ -25,7 +25,8 @@
 //   - exit 0 + plain text -> on the events that `PLAIN_STDOUT_IS_CONTEXT`
 //                        marks, a mutate whose `additionalContext` is the
 //                        trimmed stdout, as Claude Code adds plain stdout as
-//                        context on those events; on every other event noop (debug-log)
+//                        context on those events. PreCompact gives instructions
+//                        for the summary. Other events give a noop (debug-log)
 //                        (D-CF5-13)
 //   - exit 0 + JSON  -> normalize per § 4 (block / mutate / stop / noop);
 //                        stdout that starts with `{` and ends with `}` but
@@ -44,6 +45,7 @@
 import { hookOutputStatus } from "../../domain/components/hooks/hook-output.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { capCompactionInstructions } from "./context-cap.ts";
 import { isPlainJsonLines } from "./on-failure.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
@@ -135,9 +137,12 @@ export function parseHookStdout(
   return normalizeClaudeStdout(parsed as object, claudeEvent);
 }
 
-// D-CF5-13: plain stdout on exit 0 is context on each event that
-// `PLAIN_STDOUT_IS_CONTEXT` marks, and is ignored on every other event.
+// D-CF5-13: plain stdout on exit 0 can give context or guide a summary.
 function plainStdoutResult(trimmed: string, claudeEvent: BucketAEvent): HookExecResult {
+  if (claudeEvent === "PreCompact") {
+    return { kind: "mutate", compactionInstructions: capCompactionInstructions(trimmed) };
+  }
+
   if (PLAIN_STDOUT_IS_CONTEXT[claudeEvent]) {
     return { kind: "mutate", additionalContext: trimmed };
   }
@@ -274,21 +279,47 @@ function suppressesOriginalPrompt(parsed: object, claudeEvent: BucketAEvent): bo
  * top-level string `systemMessage` and a string
  * `hookSpecificOutput.additionalContext`. The caller validates the object first.
  */
-function hookOutputs(parsed: object): { additionalContext?: string; systemMessage?: string } {
-  const outputs: { additionalContext?: string; systemMessage?: string } = {};
+interface HookOutputs {
+  additionalContext?: string;
+  systemMessage?: string;
+  terminalSequence?: string;
+  sessionTitle?: string;
+  initialUserMessage?: string;
+  reloadSkills?: boolean;
+}
 
+function hookOutputs(parsed: object): HookOutputs {
+  const outputs: HookOutputs = {};
   const obj = parsed as Record<string, unknown>;
   if (typeof obj.systemMessage === "string") {
     outputs.systemMessage = obj.systemMessage;
   }
 
-  const hso = obj.hookSpecificOutput;
-  const context =
-    hso !== null && typeof hso === "object"
-      ? (hso as Record<string, unknown>).additionalContext
-      : undefined;
-  if (typeof context === "string") {
-    outputs.additionalContext = context;
+  if (typeof obj.terminalSequence === "string") {
+    outputs.terminalSequence = obj.terminalSequence;
+  }
+
+  // The event validator checked these fields only on the events that own them.
+  const hso = obj.hookSpecificOutput as (HookOutputs & { hookEventName: string }) | undefined;
+  if (hso?.additionalContext !== undefined) {
+    outputs.additionalContext = hso.additionalContext;
+  }
+
+  if (hso?.hookEventName === "SessionStart") {
+    if (hso.initialUserMessage !== undefined) {
+      outputs.initialUserMessage = hso.initialUserMessage;
+    }
+
+    if (hso.reloadSkills !== undefined) {
+      outputs.reloadSkills = hso.reloadSkills;
+    }
+  }
+
+  if (
+    (hso?.hookEventName === "SessionStart" || hso?.hookEventName === "UserPromptSubmit") &&
+    hso.sessionTitle !== undefined
+  ) {
+    outputs.sessionTitle = hso.sessionTitle;
   }
 
   return outputs;

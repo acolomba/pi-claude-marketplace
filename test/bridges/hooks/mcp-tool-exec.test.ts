@@ -735,7 +735,7 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   PostModelSwitch: { kind: "mutate", additionalContext: "looks fine" },
   PostToolUse: { kind: "noop" },
   PostToolUseFailure: { kind: "noop" },
-  PreCompact: { kind: "noop" },
+  PreCompact: { kind: "mutate", compactionInstructions: "looks fine" },
   PostCompact: { kind: "noop", postCompactRun: { succeeded: true, output: "looks fine" } },
   SessionEnd: { kind: "noop" },
   Stop: { kind: "noop" },

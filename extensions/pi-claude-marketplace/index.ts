@@ -741,15 +741,16 @@ export default async function claudeMarketplaceExtension(
         // emits this event. ISO-04: while this project's `.pi` folder is, or
         // may be, the Pi agent folder, the user scope's discovery already
         // covers that store, so the project scope is not discovered twice.
-        const discovered = await aggregateDiscoveredResources(
-          locationsFor("user", homedir()),
+        const user = locationsFor("user", homedir());
+        const project =
           ctx.isProjectTrusted() && scopeRoots.kind === "distinct"
             ? locationsFor("project", event.cwd)
-            : undefined,
-        );
+            : undefined;
+        const discovered = await aggregateDiscoveredResources(user, project);
+        const extra = await hooksRuntime.sessionOutput.discover(pi, user, project);
         return {
-          skillPaths: [...discovered.skillPaths],
-          promptPaths: [...discovered.promptPaths],
+          skillPaths: [...discovered.skillPaths, ...extra.skillPaths],
+          promptPaths: [...discovered.promptPaths, ...extra.promptPaths],
         };
       } catch (err) {
         hookDebugLog(`resource discovery skipped: ${errorMessage(err)}`, "resources");

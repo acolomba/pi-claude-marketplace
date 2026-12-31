@@ -276,7 +276,11 @@ export async function dispatchMcpToolHook(
   let args: unknown;
   try {
     const identity = childHookIdentityOf(runtime.childIdentityFor(owner.session));
-    const payload = buildPayload(entry.claudeEvent, event, buildTranslationContext(ctx, identity));
+    const payload = buildPayload(
+      entry.claudeEvent,
+      event,
+      buildTranslationContext(ctx, identity, entry.sessionInput),
+    );
     args = fillMcpToolInput(input ?? {}, payload);
   } catch {
     return failed(hook, "call-failed", "no_payload");

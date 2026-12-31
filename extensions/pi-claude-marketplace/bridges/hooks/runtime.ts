@@ -3,8 +3,10 @@ import { activeAgentName, isSubagentChild } from "../../platform/subagent-child.
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { createCallRuns } from "./call-runs.ts";
+import { createHookSession, type HookSession } from "./hook-session.ts";
 import { findMcpServer, hookMcpServerKey } from "./mcp-server-table.ts";
 import { createOpenCalls } from "./open-calls.ts";
+import { SessionOutput } from "./session-output.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
@@ -18,6 +20,7 @@ import type {
   SessionStartEvent,
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { BashCapture } from "./bash-changes.ts";
 import type { CallRuns } from "./call-runs.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
@@ -200,6 +203,8 @@ export type SkillHookChange = {
  * first runtime's routes, settle state, children, or persistence ordering.
  */
 export interface HooksRuntime {
+  readonly sessionOutput: SessionOutput;
+  readonly hookSession: HookSession;
   readonly backgroundChild: boolean;
   /** D-FCH-02: whether this runtime serves a child that runs in Pi's own process. */
   readonly foregroundChild: boolean;
@@ -387,6 +392,8 @@ export interface HooksRuntime {
   readonly recordStartFailureNotice: (key: string) => void;
   readonly recordStopNonReentry: () => void;
   readonly recordToolCall: () => void;
+  /** Suspends tool clocks while Pi waits for a blocking UI prompt. */
+  readonly toolPrompt: (active: boolean, now: number) => void;
   /**
    * D-PG6-06: keeps `now`, in milliseconds, as the mark of the call
    * `toolCallId` at the end of its PreToolUse dispatch. A call with no
@@ -423,6 +430,7 @@ export interface HooksRuntime {
   /** D-PO5-04: what `recordProxiedCall` kept for the call `toolCallId`. */
   readonly proxiedCall: (toolCallId: string) => ProxiedCall | undefined;
   /** D-PO5-04: the MCP tool calls that have not ended, and the hooks that ran for them. */
+  readonly bashCaptures: Map<string, BashCapture>;
   readonly openCalls: OpenCalls;
   /**
    * D-PG6-06: drops the mark of every call and the last top-level mark, so a
@@ -577,6 +585,7 @@ export function createHooksRuntime({
   readonly foreground?: ForegroundChild;
   readonly childReports?: HooksRuntime["childReports"];
 } = {}): HooksRuntime {
+  const hookSession = createHookSession(foreground?.host);
   const parsedConfigCache = new Map<string, CacheEntry>();
   const skillHookShares = new Map<string, SkillHookShare>();
   let skillHookListener: ((change: SkillHookChange) => void) | undefined;
@@ -614,6 +623,8 @@ export function createHooksRuntime({
   let consecutiveBlockCount = 0;
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
+  let promptStart: number | undefined;
+  const bashCaptures = new Map<string, BashCapture>();
   const toolCallMarks = new Map<string, number>();
   const proxiedCalls = new Map<string, ProxiedCall>();
   const openCalls = createOpenCalls();
@@ -651,6 +662,8 @@ export function createHooksRuntime({
 
   function clearToolCallMarks(): void {
     toolCallMarks.clear();
+    bashCaptures.clear();
+    promptStart = undefined;
     proxiedCalls.clear();
     openCalls.clear();
     lastTopLevelMark = Number.NEGATIVE_INFINITY;
@@ -673,12 +686,15 @@ export function createHooksRuntime({
   }
 
   return {
+    hookSession,
     backgroundChild,
     foregroundChild: foreground !== undefined,
     childReports,
     startSignal: foreground?.ended,
     childSession,
+    bashCaptures,
     openCalls,
+    sessionOutput: new SessionOutput(),
     isOpen(): boolean {
       return foreground?.isOpen() ?? true;
     },
@@ -926,6 +942,22 @@ export function createHooksRuntime({
       }
     },
 
+    toolPrompt(active: boolean, now: number): void {
+      if (active) {
+        promptStart = now;
+        return;
+      }
+
+      if (promptStart !== undefined) {
+        for (const [id, mark] of toolCallMarks) {
+          const start = Math.max(mark, lastTopLevelMark);
+          toolCallMarks.set(id, start + Math.max(0, now - Math.max(start, promptStart)));
+        }
+
+        promptStart = undefined;
+      }
+    },
+
     takeToolDuration(toolCallId: string, now: number): number | undefined {
       const mark = toolCallMarks.get(toolCallId);
       if (mark === undefined) {
@@ -986,6 +1018,7 @@ export function createHooksRuntime({
     },
 
     startSession(manager, reason): void {
+      hookSession.start();
       renewAgentChecks();
       const previous = reloadTurns.get(manager);
       reloadTurns.delete(manager);

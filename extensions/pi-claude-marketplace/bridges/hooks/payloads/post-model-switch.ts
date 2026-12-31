@@ -18,6 +18,7 @@ export interface PostModelSwitchEvent {
   readonly prompt_cache_warm?: boolean;
   readonly cache_ttl?: "5m" | "1h";
   readonly estimated_cache_write_usd?: number;
+  readonly pricing?: "configured" | "catalog";
 }
 
 export interface PostModelSwitchStdin {
@@ -33,12 +34,12 @@ export interface PostModelSwitchStdin {
   readonly prompt_cache_warm?: boolean;
   readonly cache_ttl?: "5m" | "1h";
   readonly estimated_cache_write_usd?: number;
+  readonly pricing?: "configured" | "catalog";
 }
 
 /**
  * The stdin of a PostModelSwitch hook: the common fields and each field of
- * the event that is present. A field never holds `null`, and `pricing` and
- * `prompt_id` are never sent (D-RG3-03).
+ * the event that is present. A field never holds `null`, and the price source follows its estimate.
  */
 export function translatePostModelSwitch(
   event: PostModelSwitchEvent,
@@ -61,5 +62,6 @@ export function translatePostModelSwitch(
     ...(event.estimated_cache_write_usd === undefined
       ? {}
       : { estimated_cache_write_usd: event.estimated_cache_write_usd }),
+    ...(event.pricing === undefined ? {} : { pricing: event.pricing }),
   };
 }

@@ -54,6 +54,7 @@ import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { inLoadOrder, resolveCompanion } from "../../lib/companions.ts";
 import { HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
+import { projectHookFields, projectHookText } from "../../lib/hook-session-tokens.ts";
 import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { startSession } from "../../lib/pi-commands.ts";
 import {
@@ -605,10 +606,13 @@ Then(
       agent_type: "demo:runner",
       agent_id: session,
     };
-    assert.deepStrictEqual(callMessageRows(calls), [
-      ["1", "user", turn.prompt],
-      ["2", "user", `Check ${JSON.stringify(event)}`],
-    ]);
+    assert.deepStrictEqual(
+      callMessageRows(calls).map(([n, role, part]) => [n, role, projectHookText(part)]),
+      [
+        ["1", "user", turn.prompt],
+        ["2", "user", `Check ${JSON.stringify(event)}`],
+      ],
+    );
     this.markTurnCompared();
   },
 );
@@ -972,7 +976,20 @@ Then(
     ];
     const rows = runs
       .filter(isChild)
-      .map((run) => columns.map(([, read]) => stdinCell(read(run), names)))
+      .map((run) => {
+        const fields = projectHookFields(run.stdin);
+        return columns.map(([column, read]) => {
+          if (column === "transcript path" && fields.transcript_path === "{session file}") {
+            return `session file of ${stdinCell(run.stdin.session_id, names)}`;
+          }
+
+          if (column === "agent transcript path" && fields.agent_transcript_path) {
+            return `session file of ${stdinCell(run.stdin.agent_id, names)}`;
+          }
+
+          return stdinCell(read(run), names);
+        });
+      })
       .sort((left, right) => left.join("\0").localeCompare(right.join("\0")));
     assert.deepStrictEqual(
       [header, ...rows],
@@ -1216,5 +1233,39 @@ Then(
       table.raw(),
     );
     this.markTurnCompared();
+  },
+);
+
+Then(
+  "the subagent stop hook reads the launch prompt in the main transcript and the task in the child's transcript",
+  function (this: ScenarioWorld) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const stop = runs.find((run) => run.event === "SubagentStop");
+    assert.ok(stop?.conversations);
+    for (const [text, id, marker] of [
+      [stop.conversations.parent, stop.stdin.session_id, "[pg3-launch-demo:plain]"],
+      [stop.conversations.child, stop.stdin.agent_id, "[pg3-task-demo:plain]"],
+    ] as const) {
+      const rows = text
+        .trim()
+        .split("\n")
+        .map(
+          (line) =>
+            JSON.parse(line) as {
+              sessionId: string;
+              message: { role: string; content: unknown };
+            },
+        );
+      assert.deepStrictEqual([...new Set(rows.map((row) => row.sessionId))], [id]);
+      assert.ok(
+        rows.some(
+          ({ message }) =>
+            message.role === "user" &&
+            typeof message.content === "string" &&
+            message.content.includes(marker),
+        ),
+        marker,
+      );
+    }
   },
 );

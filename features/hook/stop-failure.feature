@@ -42,14 +42,17 @@ Feature: Hook stop failure
       |       | <message> |
     When the user prompts "hello"
     Then the hooks record these runs:
-      | event       | session | error        | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | StopFailure | first   | <error type> | <message>              | {project dir} |                 | named     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event       | session | error        | error details | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | StopFailure | first   | <error type> | <message> | <message>              | {project dir} |                 | named     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
     Examples:
       | message                                                                                                                  | error type            | other type            |
       | Authentication failed (401)                                                                                              | authentication_failed | oauth_org_not_allowed |
       | Rate limit reached (429)                                                                                                 | rate_limit            | overloaded            |
-      | Overloaded (529)                                                                                                         | overloaded            | rate_limit            |
+      | Overloaded (529)                                                                                                         | server_error          | rate_limit            |
+      | 403 OAuth authentication is currently not allowed for this organization                                                   | oauth_org_not_allowed | authentication_failed |
+      | Could not load credentials from any providers                                                                             | cloud_credential_error | unknown               |
+      | Could not load the default credentials                                                                                     | cloud_credential_error | unknown               |
       | Internal server error (500)                                                                                              | server_error          | unknown               |
       | Prompt is too long (413)                                                                                                 | invalid_request       | unknown               |
       | Invalid request (400)                                                                                                    | unknown               | invalid_request       |
@@ -76,7 +79,7 @@ Feature: Hook stop failure
     When the user prompts "hello"
     Then the hooks record these runs:
       | event       | session | error      | last assistant message | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | StopFailure | first   | overloaded | Overloaded (529)       | {project dir} |                 | failure   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | StopFailure | first   | server_error | Overloaded (529)       | {project dir} |                 | failure   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A turn that ends normally runs the Stop hook and not the StopFailure hook
     Given pi runs with the scripted model

@@ -29,6 +29,8 @@ export interface HookToolFacts {
   readonly hookAgentCall?: "single" | "launch";
   /** The verified native call behind a translated hook input (D-CPL6-06). */
   readonly hookEquivalentCall?: { readonly piName: string; readonly skillName?: string };
+  /** Final request usage and the models the child switched between. */
+  readonly hookAgentMetrics?: Readonly<Record<string, unknown>>;
   /** HMAT-01: the id of the call's foreground child, from its session header. */
   readonly hookAgentId?: string;
   /** HMAT-01: the milliseconds the child ran, from its last progress update. */

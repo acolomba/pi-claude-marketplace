@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Hooks can name your session, show their progress and give Pi instructions for a summary.
+
+  - Hooks can read a Claude Code transcript and use a shared prompt ID to match tool calls to your prompt.
+  - In a headless session, a startup hook can send a message before your first prompt. This can add a paid turn.
+
 - Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
 
   - When a `SubagentStop` hook asks a child to continue after it has already finished, Pi warns you and shows the reason.

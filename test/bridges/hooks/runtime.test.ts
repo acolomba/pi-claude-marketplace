@@ -2082,3 +2082,21 @@ for (const [setting, allowed] of [
     );
   });
 }
+
+test("excludes only the time a prompt overlaps each prepared call", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.recordToolCallPrepared("a", undefined, 100);
+
+  // act
+  runtime.toolPrompt(false, 120);
+  runtime.toolPrompt(true, 130);
+  runtime.recordToolCallPrepared("a/1", "a", 150);
+  runtime.toolPrompt(false, 200);
+
+  // assert
+  assert.deepStrictEqual(
+    ["a", "a/1"].map((id) => runtime.takeToolDuration(id, 240)),
+    [70, 40],
+  );
+});

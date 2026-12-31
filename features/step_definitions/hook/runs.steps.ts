@@ -12,11 +12,10 @@
  * order it first appears in, and a session id inside a cell, such as the one
  * `CLAUDE_ENV_FILE` names, reads as that ordinal too (D-CF5-26). A tool use
  * id reads as its `{tool use <n>}` token from `features/lib/hook-run-tokens.ts`
- * (D-PG6-12). A `transcript_path` that names the saved session file of the
- * run's own session reads as `{session file}` from
- * `features/lib/saved-sessions.ts` (D-PG6-16), and an `agent_transcript_path`
- * that names the session file of the run's child as `{child session file}`
- * (D-FCH-02). An `error` reads with the
+ * (D-PG6-12). The projected transcript of a saved session reads as
+ * `{session file}` and the separate agent transcript as `{child session file}`.
+ * A temporary transcript keeps the empty cell for a session Pi does not save.
+ * An `error` reads with the
  * tokens of `projectHookError` (D-RG4-03). A turn that ran no hook is stated
  * by the no-runs step.
  *
@@ -49,6 +48,7 @@ import {
   projectHookError,
   projectPiPid,
 } from "../../lib/hook-run-tokens.ts";
+import { projectHookFields } from "../../lib/hook-session-tokens.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { projectChildSessionFile, projectSessionFile } from "../../lib/saved-sessions.ts";
 import { awaitProcessExits } from "../../lib/turn-records.ts";
@@ -176,8 +176,16 @@ function runsTable(world: ScenarioWorld, table: DataTable): string[][] {
   const ordinals = sessionOrdinals(runs);
   const tokenOf = hookRunTokens(runs);
   const piPids = world.startedPis();
-  const records = runs.map((run) => runRecord(run, world.tokens, ordinals, tokenOf, piPids));
   const [stated = []] = table.raw();
+  const records = runs.map((run) =>
+    runRecord(
+      { ...run, stdin: projectHookFields(run.stdin, stated) },
+      world.tokens,
+      ordinals,
+      tokenOf,
+      piPids,
+    ),
+  );
   return recordTable(stated, records);
 }
 

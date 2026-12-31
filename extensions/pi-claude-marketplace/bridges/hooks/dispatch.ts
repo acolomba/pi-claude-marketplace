@@ -87,6 +87,7 @@ import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
 import { redactShownText } from "../../shared/redact-absolute-paths.ts";
 
+import { beginBashChanges, endBashChanges } from "./bash-changes.ts";
 import { promptFailure } from "./dispatch-prompt.ts";
 import { type EquivalentTool, equivalentTool } from "./equivalent-tool.ts";
 import {
@@ -99,6 +100,7 @@ import {
   replaceToolCallInput,
 } from "./event-adapters.ts";
 import { hookDedupeKey, routeHookHandler } from "./handler-router.ts";
+import { compactWithHooks, type HookCompaction } from "./hook-compaction.ts";
 import {
   compactionBlockedText,
   hookDisplayName,
@@ -153,7 +155,7 @@ import type {
   ToolResultEventResult,
 } from "../../platform/pi-api.ts";
 import type { CallRuns } from "./call-runs.ts";
-import type { CompactionCancel, HookAdapterContext } from "./event-adapters.ts";
+import type { HookAdapterContext } from "./event-adapters.ts";
 import type { HookExecResult, HookFailure } from "./exec-result.ts";
 import type { HookBlock } from "./hook-labels.ts";
 import type { HookToolView } from "./mcp-tool-view.ts";
@@ -1637,6 +1639,15 @@ function passedOnExit<V, R>(
     const answer: unknown = await handler(event, ctx);
     const call = event as ToolCallEvent;
     if (answer === undefined) {
+      // A foreground child inherits trust for the launching project only.
+      if (
+        call.toolName === "bash" &&
+        runtime.projectFolder(ctx.cwd) === ctx.cwd &&
+        runtime.getRoutingBucket("PostToolUse").length > 0
+      ) {
+        await beginBashChanges(runtime.bashCaptures, call, ctx);
+      }
+
       runtime.openCalls.pass(call.toolCallId, () => sentArguments(call, tools));
     } else {
       runtime.openCalls.end(call.toolCallId);
@@ -2132,7 +2143,12 @@ export function toolResultCompositeHandler(
       return undefined;
     }
 
-    const facts = takeToolFacts(runtime, piEvent, now);
+    const facts = {
+      ...takeToolFacts(runtime, piEvent, now),
+      ...(runtime.bashCaptures.has(piEvent.toolCallId)
+        ? await endBashChanges(runtime.bashCaptures, piEvent, ctx)
+        : {}),
+    };
     const reached = runtime.openCalls.reachedBy(piEvent.toolCallId);
     const asked = runtime.openCalls.wasAsked(piEvent.toolCallId);
     const nested = runtime.openCalls.end(piEvent.toolCallId);
@@ -2204,7 +2220,16 @@ function takeToolFacts(
   event: ToolResultEvent,
   now: () => number,
 ): HookToolFacts {
-  const hookDurationMs = runtime.takeToolDuration(event.toolCallId, now());
+  const measured = runtime.takeToolDuration(event.toolCallId, now());
+  const output = event.toolName === "bash" ? event.structuredContent : undefined;
+  const seconds =
+    typeof output === "object" && output !== null && "wall_time_seconds" in output
+      ? output.wall_time_seconds
+      : undefined;
+  const hookDurationMs =
+    typeof seconds === "number" && Number.isFinite(seconds) && seconds >= 0
+      ? Math.round(seconds * 1000)
+      : measured;
   return hookDurationMs === undefined ? {} : { hookDurationMs };
 }
 
@@ -2274,7 +2299,7 @@ async function adaptForEvent(
   folded: FoldedBucket,
   event: unknown,
   context: HookAdapterContext,
-): Promise<ToolCallEventResult | InputEventResult | CompactionCancel | undefined> {
+): Promise<ToolCallEventResult | InputEventResult | HookCompaction | undefined> {
   const { result } = folded;
   switch (claudeEvent) {
     case "PreToolUse":
@@ -2290,8 +2315,14 @@ async function adaptForEvent(
         context,
         claudeEvent,
       );
-    case "PreCompact":
-      return adaptPreCompactResult(folded.outcomes.map((outcome) => outcome.result));
+    case "PreCompact": {
+      const results = folded.outcomes.map((outcome) => outcome.result);
+      return (
+        adaptPreCompactResult(results) ??
+        compactWithHooks(results, event as SessionBeforeCompactEvent, context)
+      );
+    }
+
     case "SessionStart":
       // HKRL-02: the adapter compares each hook's value with what a resumed
       // or forked session holds, so it gets the values and the `source`.
@@ -2299,6 +2330,11 @@ async function adaptForEvent(
         event: event as ClaudeSessionStartEvent,
         values: contextValues(folded.outcomes),
       });
+      context.runtime.sessionOutput.record(
+        event as ClaudeSessionStartEvent,
+        folded.outcomes.map((outcome) => outcome.result),
+        context.pi,
+      );
       return undefined;
     case "SessionEnd":
     case "PostCompact":
@@ -2340,8 +2376,8 @@ export type CompositeEventFor<E extends BucketAEvent> = E extends "SessionStart"
  * D-60-03: per-event return type bridge mapping each composite-handler
  * `claudeEvent` to the Pi-side handler return shape its registered
  * closure must produce. PreToolUse -> ToolCallEventResult;
- * UserPromptSubmit and UserPromptExpansion -> InputEventResult; PreCompact -> a cancel of the
- * compaction (D-CF5-18); the other observation events -> undefined (Pi
+ * UserPromptSubmit and UserPromptExpansion -> InputEventResult; PreCompact ->
+ * a cancellation or summary; the other observation events -> undefined (Pi
  * handler return slot is void for those).
  */
 export type CompositeReturnFor<E extends BucketAEvent> = E extends "PreToolUse"
@@ -2349,7 +2385,7 @@ export type CompositeReturnFor<E extends BucketAEvent> = E extends "PreToolUse"
   : E extends "UserPromptSubmit" | "UserPromptExpansion"
     ? InputEventResult | undefined
     : E extends "PreCompact"
-      ? CompactionCancel | undefined
+      ? HookCompaction | undefined
       : undefined;
 
 /**

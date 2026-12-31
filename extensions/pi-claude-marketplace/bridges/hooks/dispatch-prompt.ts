@@ -227,7 +227,7 @@ export async function dispatchPromptHook(
 
     cause = "unavailable-input";
     const maxTokens = model.maxTokens > 0 ? Math.min(4096, model.maxTokens) : 4096;
-    const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
+    const context = buildTranslationContext(ctx, childHookIdentityOf(identity), entry.sessionInput);
     const request = buildPromptRequest(
       prompt,
       serializeWithTruncation(buildPayload(entry.claudeEvent, event, context)),

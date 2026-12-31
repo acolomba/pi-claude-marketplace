@@ -23,12 +23,12 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Agents](agents.md) | 11 | 16 | 0 | 5 | 0 | 11 | 33 |
 | [Commands](commands.md) | 32 | 17 | 3 | 0 | 3 | 7 | 14 |
 | [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
-| [Hook handlers](hook-handlers.md) | 20 | 20 | 0 | 1 | 0 | 7 | 57 |
+| [Hook handlers](hook-handlers.md) | 14 | 18 | 0 | 1 | 0 | 7 | 65 |
 | [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
-| [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
-| [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
-| [Hook matchers and conditions](hook-matchers.md) | 14 | 15 | 0 | 5 | 1 | 0 | 26 |
-| [Hook output](hook-output.md) | 42 | 15 | 0 | 4 | 0 | 3 | 31 |
+| [Hook input of prompt and stop events](hook-input-prompts.md) | 1 | 3 | 0 | 0 | 0 | 0 | 31 |
+| [Hook input](hook-input.md) | 1 | 28 | 0 | 0 | 1 | 1 | 34 |
+| [Hook matchers and conditions](hook-matchers.md) | 14 | 14 | 0 | 5 | 1 | 0 | 27 |
+| [Hook output](hook-output.md) | 36 | 17 | 0 | 4 | 0 | 3 | 35 |
 | [How hooks run](hook-running.md) | 23 | 6 | 0 | 6 | 3 | 1 | 37 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 7 | 6 | 0 | 39 | 2 | 20 | 13 |
 | [The plugin manifest](manifest.md) | 12 | 4 | 0 | 0 | 3 | 12 | 29 |

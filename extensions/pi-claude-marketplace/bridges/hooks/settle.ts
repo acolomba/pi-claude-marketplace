@@ -63,6 +63,7 @@ import {
   hookStoppedText,
 } from "./hook-labels.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
+import { stopTasks } from "./stop-tasks.ts";
 
 import type { StopFailureErrorType } from "../../domain/components/hook-events.ts";
 import type {
@@ -636,10 +637,15 @@ async function runStopBucket(
     return undefined;
   }
 
+  const tasks = await stopTasks(runtime, pi, ctx);
+  if (capturedGeneration !== runtime.currentGeneration()) {
+    return undefined;
+  }
+
   const outcomes = await collectBucketOutcomes(
     runtime,
     bucket,
-    laneEvent(runtime, ending),
+    { ...laneEvent(runtime, ending), ...tasks },
     ctx,
     pi,
     laneFires(lane),
@@ -715,7 +721,7 @@ async function runStopFailure(
   const errorText = (last.errorMessage ?? "").trim();
   const event: StopFailureEvent = {
     error: classifiedError,
-    ...(errorText === "" ? {} : { last_assistant_message: errorText }),
+    ...(errorText === "" ? {} : { error_details: errorText, last_assistant_message: errorText }),
   };
   await runStopFailureEvent(event, runtime, capturedGeneration, ctx, pi, executor);
 }

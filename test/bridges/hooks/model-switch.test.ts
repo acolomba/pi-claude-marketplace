@@ -84,6 +84,7 @@ function contextOf(
   return {
     mode,
     getContextUsage,
+    modelRegistry: { getRegisteredProviderConfig: () => undefined },
     sessionManager: { getBranch: () => branch },
   } as unknown as ExtensionContext;
 }
@@ -292,6 +293,7 @@ test("D-RG3-03: a switch to a model with a prompt cache sends its cache lifetime
         context_tokens: 2000,
         cache_ttl: "5m",
         estimated_cache_write_usd: 0.0075,
+        pricing: "catalog",
       },
     ],
   );
@@ -324,6 +326,7 @@ test("D-RG3-03: under the long retention a switch sends the one-hour lifetime an
         context_tokens: 2000,
         cache_ttl: "1h",
         estimated_cache_write_usd: 0.012,
+        pricing: "catalog",
       },
     ],
   );
@@ -426,6 +429,7 @@ test("D-RG3-03: a switch from a model with a prompt cache that has not answered 
         prompt_cache_warm: false,
         cache_ttl: "5m",
         estimated_cache_write_usd: 0,
+        pricing: "catalog",
       },
     ],
   );
@@ -1019,6 +1023,7 @@ function resumedContext(
     model: model("claude-opus-4-6"),
     scopedModels: scoped.map((id) => ({ model: model(id) })),
     modelRegistry: {
+      getRegisteredProviderConfig: () => undefined,
       find: (provider: string, id: string) =>
         models.find((candidate) => candidate.provider === provider && candidate.id === id),
       hasConfiguredAuth: () => true,
@@ -1147,6 +1152,7 @@ test("D-RG3-03: a resumed session's input carries the cost fields of both models
         prompt_cache_warm: false,
         cache_ttl: "5m",
         estimated_cache_write_usd: 0.0075,
+        pricing: "catalog",
       },
     ],
   );

@@ -23,7 +23,13 @@ import { createReadTool } from "@earendil-works/pi-coding-agent";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-export { getAgentDir } from "@earendil-works/pi-coding-agent";
+export {
+  compact,
+  DefaultPackageManager,
+  getAgentDir,
+  parseArgs as parsePiArgs,
+  SettingsManager,
+} from "@earendil-works/pi-coding-agent";
 
 /**
  * PARSE-01: Pi's own frontmatter parser, surfaced here as the ONLY sanctioned
@@ -59,6 +65,7 @@ export type {
   AgentSettledEvent,
   BeforeAgentStartEvent,
   BeforeAgentStartEventResult,
+  CompactionResult,
   ExtensionAPI,
   ExtensionCommandContext,
   ExtensionContext,
@@ -68,6 +75,7 @@ export type {
   MessageStartEvent,
   ModelSelectEvent,
   RegisteredMcpServer,
+  ResolvedResource,
   SessionBeforeCompactEvent,
   SessionCompactEvent,
   SessionShutdownEvent,

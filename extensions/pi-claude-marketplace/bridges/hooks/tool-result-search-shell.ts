@@ -109,7 +109,7 @@ function grepResponse(event: ToolResultEvent): unknown {
   return response;
 }
 
-function shellResponse(event: ToolResultEvent, bash: boolean): unknown {
+function shellResponse(event: ToolResultEvent, bash: boolean): Record<string, unknown> {
   const response: Record<string, unknown> = { interrupted: false };
   if (record(event.details) && typeof event.details.fullOutputPath === "string") {
     response.persistedOutputPath = event.details.fullOutputPath;
@@ -117,6 +117,10 @@ function shellResponse(event: ToolResultEvent, bash: boolean): unknown {
 
   if (bash) {
     response.structuredContent = event.content;
+    if (record(event.structuredContent) && typeof event.structuredContent.output === "string") {
+      response.stdout = event.structuredContent.output;
+      response.stderr = "";
+    }
   }
 
   return response;
@@ -134,7 +138,9 @@ export function searchShellToolResponse(event: ToolResultEvent, cwd: string): un
     case "grep":
       return grepResponse(event);
     case "bash":
-      return shellResponse(event, true);
+      return "hookBashDiff" in event
+        ? { ...shellResponse(event, true), bashEditDiff: event.hookBashDiff }
+        : shellResponse(event, true);
     case "powershell":
       return shellResponse(event, false);
     default:

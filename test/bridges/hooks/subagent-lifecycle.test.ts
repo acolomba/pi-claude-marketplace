@@ -4,13 +4,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
 
+import { takeAgentBinding } from "../../../extensions/pi-claude-marketplace/bridges/hooks/background-agent.ts";
 import { readSessionHeaderId } from "../../../extensions/pi-claude-marketplace/bridges/hooks/child-root-session.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { createSubagentLifecycle } from "../../../extensions/pi-claude-marketplace/bridges/hooks/subagent-lifecycle.ts";
 import { WORKFLOW_STATUS_READER } from "../../../extensions/pi-claude-marketplace/bridges/hooks/workflow-status.ts";
-import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import {
+  parseMatcher,
+  parseNameMatcher,
+} from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createJsonCapture } from "../../edge/json-capture.ts";
@@ -1200,6 +1204,7 @@ describe("a failed child (HEVT-07)", () => {
         pluginId: "failure",
         event: {
           error: "unknown",
+          error_details: "400: Secret detail",
           last_assistant_message: "400: Secret detail",
           agent_id: "child-1",
           agent_type: "demo:plain",
@@ -1690,7 +1695,11 @@ describe("a workflow child (HEVT-07)", () => {
     {
       label: "an error",
       ending: { error: " 400: Secret detail \n" },
-      failure: { error: "unknown", last_assistant_message: "400: Secret detail" },
+      failure: {
+        error: "unknown",
+        error_details: "400: Secret detail",
+        last_assistant_message: "400: Secret detail",
+      },
     },
     { label: "a non-zero exit code", ending: { exitCode: 1 }, failure: { error: "unknown" } },
     { label: "a time-out", ending: { timedOut: true }, failure: { error: "unknown" } },
@@ -2213,6 +2222,7 @@ describe("a workflow child that ends at an update (HEVT-07)", () => {
         pluginId: "failure",
         event: {
           error: "unknown",
+          error_details: "400: Secret detail",
           last_assistant_message: "400: Secret detail",
           agent_id: "child-1",
           agent_type: "demo:plain",
@@ -2832,6 +2842,43 @@ function nestedCall(toolName: string, parent?: string): ToolCallEvent {
 }
 
 describe("beforeLaunch (HEVT-07)", () => {
+  for (const [pattern, ifKind, expected] of [
+    ["*", "match-all", true],
+    ["Agent", "agent-call", true],
+    ["Task", "match-all", true],
+    ["^Task$", "match-all", true],
+    ["^Bash$", "match-all", false],
+    ["Bash", "match-all", false],
+    ["missing", "match-all", false],
+    ["*", "no-call", false],
+  ] as const) {
+    test(`requests an id for a matching Agent hook only (${pattern}, ${ifKind})`, async () => {
+      // arrange
+      const runtime = childRuntime();
+      const lifecycle = lifecycleOf(runtime, noticeHost().pi, recordingExecutor().executor);
+      runtime.setRoutingBucket("PostToolUse", [
+        {
+          ...hookEntry("after", "SubagentStop"),
+          claudeEvent: "PostToolUse",
+          matcher: parseMatcher(pattern),
+          ifPredicate: { kind: ifKind },
+        },
+      ]);
+      const one = { agent: "reviewer" };
+      const many = { tasks: [{}], async: true };
+
+      // act
+      for (const input of [one, many]) {
+        await lifecycle.beforeLaunch({ ...nestedCall("subagent"), input });
+      }
+
+      // assert
+      assert.deepStrictEqual(one, { agent: "reviewer" });
+      assert.strictEqual(takeAgentBinding(one), expected);
+      assert.strictEqual(takeAgentBinding(many), false);
+    });
+  }
+
   test("HEVT-07: a subagent_launch call waits for the end in progress of its workflow call, and only that call's", async (t) => {
     // arrange
     const left = await endedSessionFile(await sessionDirectory(t), "child-1", ANSWERED);
@@ -3357,6 +3404,7 @@ describe("a child of a background workflow (HEVT-07)", () => {
         pluginId: "failure",
         event: {
           error: "unknown",
+          error_details: "400: Secret detail",
           last_assistant_message: "400: Secret detail",
           agent_id: "child-1",
           agent_type: "demo:plain",

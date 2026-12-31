@@ -118,6 +118,7 @@ describe("sweepHookOutput", () => {
     // arrange
     const { loc } = await projectScope(t, "hook-output-sweep-age-");
     await savedFile(loc, `hook-${HOOK_ID}-additionalContext.txt`, 31 * DAY_MS);
+    await savedFile(loc, `hook-${HOOK_ID}-initialUserMessage.txt`, 31 * DAY_MS);
     await savedFile(loc, "hook-thirty-systemMessage.txt", 30 * DAY_MS);
     await savedFile(loc, "hook-new-stdout.txt", DAY_MS);
 

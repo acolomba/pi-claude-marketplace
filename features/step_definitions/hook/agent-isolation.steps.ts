@@ -6,6 +6,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { projectHookText } from "../../lib/hook-session-tokens.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
   readAppliedLaunchEnvironments,
@@ -129,7 +130,7 @@ Then(
       assert.strictEqual(role, "user");
       assert.ok(text);
       assert.strictEqual(
-        projectTokens("text", text, this.tokens)
+        projectTokens("text", projectHookText(text), this.tokens)
           .replace(/"session_id":"[0-9a-f-]{36}"/u, '"session_id":"{session id}"')
           .replace(/"tool_use_id":"tool:[^"]+"/u, '"tool_use_id":"{tool use 1}"'),
         'task [[isolation]] {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"echo ok"},"tool_use_id":"{tool use 1}"}',
@@ -228,7 +229,7 @@ Then(
     const text = child.messages[0]?.[1];
     assert.ok(text);
     assert.ok(text.startsWith("task [[offline]] "));
-    const event: unknown = JSON.parse(text.slice("task [[offline]] ".length));
+    const event: unknown = JSON.parse(projectHookText(text.slice("task [[offline]] ".length)));
     assert.ok(
       event && typeof event === "object" && "session_id" in event && "transcript_path" in event,
     );
@@ -245,9 +246,10 @@ Then(
       prompt,
     });
     const checks = await readHookModelCalls(this.profileHarness());
-    assert.deepStrictEqual(callMessageRows(checks), [
-      ["1", "user", `Review ${JSON.stringify(event)}`],
-    ]);
+    assert.deepStrictEqual(
+      callMessageRows(checks).map(([n, role, part]) => [n, role, projectHookText(part)]),
+      [["1", "user", `Review ${JSON.stringify(event)}`]],
+    );
     assert.deepStrictEqual(calls, [
       {
         tag: child.tag,

@@ -443,7 +443,9 @@ Plans:
   3. While a hook with a `statusMessage` runs, the user reads that text, and it goes away when the hook ends (PHIO-03).
   4. A hook names the session, and a `SessionStart` hook gives the first user message and adds a skill that the session then has. If the trial fails, the ledger names the gap (PHIO-04).
   5. A `terminalSequence` sets the terminal title and rings or notifies in the allowed forms, and any other sequence does nothing. If the trial fails, the ledger names the gap (PHIO-06). The text of a `PreCompact` hook steers its compaction, or the ledger names the gap (PHIO-10).
-**Plans**: TBD
+**Plans**: 1 plan
+
+- [ ] 08-01-PLAN.md — Translate hook input and apply session output
 
 #### Phase 9: Stop, Batch, and Permission Hooks
 

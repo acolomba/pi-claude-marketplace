@@ -386,8 +386,8 @@ test("same-runtime reload makes every retained registration inert before argumen
   const projectRoot = path.join(root, "project");
   await hydration.registerHooksBridge(pi, { cwd: factoryRoot });
   await hydration.registerHooksBridge(pi, { cwd: factoryRoot });
-  const staleRegistrations = registrations.slice(0, 17);
-  const liveRegistrations = registrations.slice(17);
+  const staleRegistrations = registrations.slice(0, 20);
+  const liveRegistrations = registrations.slice(20);
   const registrationOrder = [
     "session_start",
     "session_shutdown",
@@ -395,10 +395,13 @@ test("same-runtime reload makes every retained registration inert before argumen
     "session_compact",
     "input",
     "input",
+    "ui_prompt_start",
+    "ui_prompt_end",
     "tool_call",
     "tool_execution_update",
     "tool_result",
     "before_agent_start",
+    "message_start",
     "turn_start",
     "turn_end",
     "agent_end",
@@ -495,13 +498,14 @@ test("D-RG9-01: same-runtime reload makes every retained idle clock site inert b
     readSavedOptions: readNoSavedOptions,
   });
   await hydration.registerHooksBridge(pi, { cwd: root, idleNotification });
+  const firstCount = events.length;
   await hydration.registerHooksBridge(pi, { cwd: root, idleNotification });
   const refusesEveryRead = new Proxy({}, { get: (_target, key) => fail(key) });
 
   // act
   const staleReturns = await Promise.all(
     handlers
-      .slice(0, 21)
+      .slice(0, firstCount)
       .map((handler) =>
         Promise.resolve(
           (handler as (...args: unknown[]) => unknown)(refusesEveryRead, refusesEveryRead),
@@ -512,9 +516,9 @@ test("D-RG9-01: same-runtime reload makes every retained idle clock site inert b
   // assert
   assert.deepStrictEqual(
     staleReturns,
-    Array.from({ length: 21 }, () => undefined),
+    Array.from({ length: firstCount }, () => undefined),
   );
-  assert.deepStrictEqual(events.slice(0, 21), events.slice(21));
+  assert.deepStrictEqual(events.slice(0, firstCount), events.slice(firstCount));
   assert.deepStrictEqual(events.slice(1, 5), [
     "agent_settled",
     "agent_start",

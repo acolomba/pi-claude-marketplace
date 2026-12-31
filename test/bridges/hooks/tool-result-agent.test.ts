@@ -89,6 +89,7 @@ describe("agentToolResponse (D-RG4-03)", () => {
     // act
     const response = agentToolResponse({
       ...agentResult(CALL, { results: [] }),
+      hookAgentMetrics: { totalTokens: 0 },
       hookAgentDurationMs: 0,
       hookAgentToolCount: 0,
     });
@@ -97,6 +98,7 @@ describe("agentToolResponse (D-RG4-03)", () => {
     assert.deepStrictEqual(response, {
       status: "completed",
       prompt: "Review the README.",
+      totalTokens: 0,
       totalDurationMs: 0,
       totalToolUseCount: 0,
     });
@@ -196,5 +198,30 @@ describe("agentToolResponse (D-RG4-03)", () => {
 
     // assert
     assert.strictEqual(response, undefined);
+  });
+});
+
+test("names the background runner's output file and resolved model when supplied", () => {
+  // act
+  const agentId = "12345678-1234-4234-8123-012345678901";
+  const response = agentToolResponse(
+    agentResult(
+      {
+        ...CALL,
+        async: true,
+        options: { extensionBindings: { "pi-claude-marketplace-agent/1": agentId } },
+      },
+      { asyncId: "id", asyncDir: "/tmp/id", model: "faux/one" },
+    ),
+  );
+
+  // assert
+  assert.deepStrictEqual(response, {
+    agentId,
+    prompt: CALL.task,
+    status: "async_launched",
+    isAsync: true,
+    outputFile: "/tmp/id/output-0.log",
+    resolvedModel: "faux/one",
   });
 });

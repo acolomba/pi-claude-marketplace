@@ -37,7 +37,8 @@ import { errorMessage } from "../../shared/errors.ts";
 import type { ClaudeEffort } from "../../domain/argument-substitution.ts";
 import type { ExtensionContext } from "../../platform/pi-api.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
-import type { ChildIdentity } from "./runtime.ts";
+import type { HookSessionInput } from "./hook-session.ts";
+import type { ChildIdentity, HooksRuntime } from "./runtime.ts";
 
 /** Child identity captured for one Pi session before hook translation. */
 export interface ChildHookIdentity {
@@ -55,6 +56,8 @@ export interface ChildHookIdentity {
  * here.
  */
 export interface TranslationContext {
+  readonly extension?: ExtensionContext;
+  readonly sessionInput?: HookSessionInput;
   readonly sessionId: string;
   readonly transcriptPath: string;
   readonly cwd: string;
@@ -92,8 +95,11 @@ export function childHookIdentityOf(identity: ChildIdentity): ChildHookIdentity 
 
 // Pi's context reads the thinking level through a getter on the session
 // runtime, so a read that throws gives no `effort` and the hook still runs.
-function dispatchEffort(ctx: ExtensionContext): TranslationContext["effort"] {
-  let thinkingLevel: string | undefined;
+function dispatchEffort(
+  ctx: ExtensionContext,
+  input?: HookSessionInput,
+): TranslationContext["effort"] {
+  let thinkingLevel: ExtensionContext["thinkingLevel"];
   try {
     thinkingLevel = ctx.thinkingLevel;
   } catch (error) {
@@ -101,7 +107,8 @@ function dispatchEffort(ctx: ExtensionContext): TranslationContext["effort"] {
     return undefined;
   }
 
-  const level = hookEffortLevel(thinkingLevel);
+  const mapped = thinkingLevel && ctx.model?.thinkingLevelMap?.[thinkingLevel];
+  const level = hookEffortLevel(input?.providerEffort) ?? hookEffortLevel(mapped ?? thinkingLevel);
   return level === undefined ? undefined : { level };
 }
 
@@ -110,36 +117,32 @@ function dispatchEffort(ctx: ExtensionContext): TranslationContext["effort"] {
  * from a Pi `ExtensionContext`. Called once per `dispatchHookExec`
  * invocation before the per-event `translate(event, ctx)` call.
  *
- * D-CF5-07: a saved Pi session has a session file path from its first
- * turn, `SessionStart` included, because Pi names the file when it
- * creates the session, before the file exists on disk; Claude Code also
- * sends a path before the file exists. An in-memory session
- * (`--no-session`) has no transcript location, so
- * `ctx.sessionManager.getSessionFile()` returns `undefined` and
- * `transcriptPath` is the empty string. An empty string is
- * preferred over a synthesized fake path -- a hook reading
- * `transcript_path` can check for empty and skip the file open, whereas a
- * synthesized path would invite an `ENOENT`. An empty path seen on a first
- * turn in the test harness comes from its `--no-session` launch, not from
- * the turn. `docs/hooks-compatibility.md` states this for plugin authors.
+ * During a session the router supplies the translated JSONL snapshot even
+ * when Pi keeps its history in memory. An empty path reports a failed
+ * snapshot and never falls back to exposing Pi's private records.
  *
  * The identity is kept only when it was captured for the own session. Only a
  * kept identity's root replaces the session fields, so a payload that names
- * the launching session always carries `agent_id`; a root with no file gives
- * an empty `transcriptPath` (D-PG6-01, D-PG6-02).
+ * the launching session always carries `agent_id` (D-PG6-01, D-PG6-02).
  */
 export function buildTranslationContext(
   ctx: ExtensionContext,
   childIdentity?: ChildHookIdentity,
+  sessionInput?: HookSessionInput,
 ): HookDispatchContext {
   const ownSessionId = ctx.sessionManager.getSessionId();
   const kept = childIdentity?.sessionId === ownSessionId ? childIdentity : undefined;
   const model = ctx.model?.id;
   const sessionTitle = ctx.sessionManager.getSessionName();
-  const effort = dispatchEffort(ctx);
+  const effort = dispatchEffort(ctx, sessionInput);
   return {
     sessionId: kept?.root?.sessionId ?? ownSessionId,
-    transcriptPath: kept?.root?.transcriptPath ?? ctx.sessionManager.getSessionFile() ?? "",
+    transcriptPath:
+      sessionInput?.transcript ??
+      kept?.root?.transcriptPath ??
+      ctx.sessionManager.getSessionFile() ??
+      "",
+    ...(sessionInput ? { sessionInput, extension: ctx } : {}),
     cwd: ctx.cwd,
     ownSessionId,
     ...(kept === undefined
@@ -149,4 +152,14 @@ export function buildTranslationContext(
     ...(sessionTitle ? { sessionTitle } : {}),
     ...(effort === undefined ? {} : { effort }),
   };
+}
+
+/** Foreground and async commands use the same session for their environment and stdin. */
+export function commandContext(
+  ctx: ExtensionContext,
+  runtime: Pick<HooksRuntime, "childIdentityFor">,
+  input: HookSessionInput | undefined,
+): HookDispatchContext {
+  const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
+  return buildTranslationContext(ctx, childHookIdentityOf(identity), input);
 }

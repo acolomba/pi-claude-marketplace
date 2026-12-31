@@ -590,8 +590,8 @@ export interface CompactionCancel {
  * `decision: "block"`, or a failure under `onFailure: "block"`) cancels the
  * compaction, as Claude Code skips a compaction when any PreCompact
  * hook blocks, whatever the other hooks return. So neither
- * SessionStart(`compact`) nor PostCompact runs. Claude Code acts on no other
- * PreCompact outcome: a stop is debug-logged, and context is dropped (D-60-03).
+ * SessionStart(`compact`) nor PostCompact runs. Only a compaction that can
+ * proceed uses the instructions from the hooks.
  * The results are every hook's own, not the fold, because a fold lets a stop
  * hide a block.
  */

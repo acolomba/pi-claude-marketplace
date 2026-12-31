@@ -46,6 +46,7 @@ import { errorMessage } from "../../shared/errors.ts";
 
 import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
 import { hookMatchLabel } from "./hook-labels.ts";
+import { modelPricing } from "./model-pricing.ts";
 import { resumedModelSwitch } from "./model-resume.ts";
 import {
   cacheRetention,
@@ -69,7 +70,7 @@ const TERMINAL_SOURCES: Readonly<Record<SwitchSource, PostModelSwitchEvent["sour
 
 type MeasuredFields = Pick<
   PostModelSwitchEvent,
-  "context_tokens" | "prompt_cache_warm" | "cache_ttl" | "estimated_cache_write_usd"
+  "context_tokens" | "prompt_cache_warm" | "cache_ttl" | "estimated_cache_write_usd" | "pricing"
 >;
 
 // The models of one switch, the session branch, and the time of the switch.
@@ -116,7 +117,9 @@ function measuredFields(
     ...(contextTokens === undefined ? {} : { context_tokens: contextTokens }),
     ...(warm === undefined ? {} : { prompt_cache_warm: warm }),
     ...(ttl === undefined ? {} : { cache_ttl: ttl }),
-    ...(usd === undefined ? {} : { estimated_cache_write_usd: usd }),
+    ...(usd === undefined || !view.to
+      ? {}
+      : { estimated_cache_write_usd: usd, pricing: modelPricing(ctx.modelRegistry, view.to) }),
   };
 }
 

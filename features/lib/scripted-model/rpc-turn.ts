@@ -64,8 +64,13 @@ export async function runPromptTurn(
   harness: string,
   prompt: string,
   start: TurnStart,
+  images?: { type: "image"; data: string; mimeType: string }[],
 ): Promise<PromptTurn> {
-  const { response } = await pi.request({ type: "prompt", message: prompt });
+  const { response } = await pi.request({
+    type: "prompt",
+    message: prompt,
+    ...(images ? { images } : {}),
+  });
   const disposition = promptDisposition(response);
   if (disposition === undefined) {
     assert.fail(`Pi refused the prompt: ${JSON.stringify(response)}`);

@@ -32,6 +32,7 @@ void ({
 test("emits the complete active Stop envelope", () => {
   // arrange
   const event = {
+    tasks: { background_tasks: [], session_crons: [] },
     last_assistant_message: "Assistant response complete",
     stop_hook_active: true,
   } satisfies StopEvent;
@@ -45,6 +46,8 @@ test("emits the complete active Stop envelope", () => {
     transcript_path: "/tmp/session-active.jsonl",
     cwd: "/project-active",
     hook_event_name: "Stop",
+    background_tasks: [],
+    session_crons: [],
     last_assistant_message: "Assistant response complete",
     stop_hook_active: true,
   } satisfies StopStdin;

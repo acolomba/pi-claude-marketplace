@@ -121,7 +121,13 @@ export type HookFailure =
  * and every dispatch fold resolves to exactly one of these arms; the
  * `kind` discriminator drives per-event adapter dispatch downstream.
  */
-export type HookExecResult =
+export type HookExecResult = {
+  readonly terminalSequence?: string;
+  readonly sessionTitle?: string;
+  readonly initialUserMessage?: string;
+  readonly reloadSkills?: boolean;
+  readonly compactionInstructions?: string;
+} & (
   | {
       kind: "noop";
       suppressOutput?: boolean;
@@ -165,4 +171,5 @@ export type HookExecResult =
       readonly postCompactRun?: PostCompactRun;
       /** D-RG10-03: the run is a success that removes a skill's `once` hook. */
       readonly succeeded?: true;
-    };
+    }
+);

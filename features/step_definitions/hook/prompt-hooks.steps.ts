@@ -7,6 +7,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
+import { projectHookText } from "../../lib/hook-session-tokens.ts";
 import { runCommand } from "../../lib/pi-commands.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
@@ -234,7 +235,7 @@ async function compareCalls(
     return [
       [...fields, "system", system],
       ...callMessageRows([call]).map(([, role, text]) => {
-        const projected = projectTokens("text", text, world.tokens)
+        const projected = projectTokens("text", projectHookText(text), world.tokens)
           .replace(/"duration_ms":\d+(?=\}$)/u, '"duration_ms":{milliseconds}')
           .replaceAll(/"session_id":"[0-9a-f-]{36}"/gu, '"session_id":"{session id}"')
           .replaceAll(/"tool_use_id":"(tool:[^"]+)"/gu, (_match: string, id: string) => {

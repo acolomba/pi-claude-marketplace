@@ -161,6 +161,18 @@ Given(
   },
 );
 
+Given(
+  "pi runs with a scripted model that maps minimal thinking to low effort",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      companions: [],
+      reasoningModel: true,
+      models: [{ id: "mapped", thinkingLevelMap: { minimal: "low" } }],
+    });
+  },
+);
+
 // D-RG5-02: the extra model reasons too, and its thinking level map marks the
 // named level as one it lacks.
 Given(
@@ -240,6 +252,14 @@ Given(
 
 // D-RG3-03: each extra model has a prompt cache and prices, so a switch to it
 // has cost fields.
+Given(
+  "pi saves its session and runs with the scripted model and these extra models:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, table: DataTable) {
+    await this.usePiWithProfile({ companions: [], models: extraModelsOf(table), session: "saved" });
+  },
+);
+
 Given(
   "pi runs with the scripted model and these extra models:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },

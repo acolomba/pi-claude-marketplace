@@ -741,7 +741,7 @@
       "capability": "Sets whether a `PostToolUse` hook gets the list of the files that changed while a Bash command ran: always with `true`, never with `false`.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. The list itself does not reach a hook here yet (`hook.input.PostToolUse.tool_response.bashEditDiff`). The variable `CLAUDE_CODE_BASH_EDIT_DIFF` does the same for one session.",
+      "note": "Pi accepts the environment variable `CLAUDE_CODE_BASH_EDIT_DIFF` for one session. It does not read this setting.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#basheditdiffenabled"
     },

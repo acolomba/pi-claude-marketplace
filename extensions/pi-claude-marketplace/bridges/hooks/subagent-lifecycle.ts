@@ -79,13 +79,17 @@
 // waits for the ends in progress.
 
 import {
+  AGENT_TOOL_NAME,
   SUBAGENT_RESUME_TOOL_NAME,
   SUBAGENT_TOOL_NAME,
   SUBAGENT_WORKFLOW_TOOL_NAME,
   isAgentSubagentCall,
 } from "../../domain/components/hooks/agent-call.ts";
+import { AGENT_MATCHER_NAMES } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { agentMetrics } from "./agent-metrics.ts";
+import { requestAgentBinding } from "./background-agent.ts";
 import { readChildLastMessage } from "./child-last-message.ts";
 import { readSessionHeaderId } from "./child-root-session.ts";
 import { SUBAGENT_LAUNCH_TOOL_NAME } from "./mcp-tool-view.ts";
@@ -104,8 +108,25 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { HookExecutor } from "./dispatch.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
+import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 import type { WorkflowStatus, WorkflowStatusReader } from "./workflow-status.ts";
+
+function readsAgent({ matcher, ifPredicate }: RoutingEntry): boolean {
+  if (ifPredicate.kind !== "match-all" && ifPredicate.kind !== "agent-call") {
+    return false;
+  }
+
+  if (matcher.kind === "tool-set") {
+    return matcher.toolNames.has(AGENT_TOOL_NAME);
+  }
+
+  if (matcher.kind === "regex") {
+    return AGENT_MATCHER_NAMES.some((name) => matcher.pattern.test(name));
+  }
+
+  return matcher.kind === "match-all";
+}
 
 /** The proof that a tool is one of pi-subagents' own tools (D-RG4-01). */
 export interface AgentToolCheck {
@@ -791,7 +812,9 @@ export function createSubagentLifecycle(
     await runStopFailureEvent(
       {
         error: classifyStopFailure(errorText, "error"),
-        ...(errorText === "" ? {} : { last_assistant_message: errorText }),
+        ...(errorText === ""
+          ? {}
+          : { error_details: errorText, last_assistant_message: errorText }),
         agent_id: child.agentId,
         agent_type: child.agentType,
       },
@@ -1074,7 +1097,12 @@ export function createSubagentLifecycle(
       await end(event, entry, { agentType, sessionFile }, textOf(result, "finalOutput"), ctx);
     }
 
-    return event.isError ? {} : childFacts(entry);
+    return event.isError
+      ? {}
+      : {
+          ...childFacts(entry),
+          ...(sessionFile === undefined ? {} : await agentMetrics(sessionFile)),
+        };
   }
 
   return {
@@ -1099,6 +1127,17 @@ export function createSubagentLifecycle(
       }
     },
     beforeLaunch(event) {
+      if (
+        event.toolName === SUBAGENT_TOOL_NAME &&
+        runtime.getRoutingBucket("PostToolUse").some(readsAgent)
+      ) {
+        return isAgentCall(event.toolName, event.input).then((verified) => {
+          if (verified) {
+            requestAgentBinding(event.input);
+          }
+        });
+      }
+
       const parent = event.parentToolCallId;
       if (event.toolName !== SUBAGENT_LAUNCH_TOOL_NAME || parent === undefined) {
         return undefined;

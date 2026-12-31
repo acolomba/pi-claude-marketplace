@@ -681,23 +681,14 @@
     {
       "id": "hook.matcher.StopFailure",
       "capability": "Selects by the type of the error that ended the turn, such as `rate_limit` or `server_error`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it",
         "features/hook/stop-failure.feature :: A StopFailure matcher that lists error types runs its hook on a listed type"
       ],
-      "limits": [
-        {
-          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the extension does not look for them in the error text of Pi. Such an error has another type, often `unknown`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "An HTTP 529 answer gives `overloaded` and not `server_error`, so a hook whose matcher is `server_error` does not run for it.",
-          "requirement": "PHIO-02"
-        }
-      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
+      "source": "https://code.claude.com/docs/en/hooks#matcher-patterns",
+      "note": "The extension uses the available provider text and HTTP status. Errors without a known signature remain unknown."
     },
     {
       "id": "hook.matcher.SubagentStart",

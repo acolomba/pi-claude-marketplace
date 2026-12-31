@@ -20,6 +20,7 @@ const context = {
 test("HEVT-06: sends every field the event holds, and the context's effort last", () => {
   // arrange
   const event = {
+    tasks: { background_tasks: [], session_crons: [] },
     agent_id: "child-session",
     agent_type: "demo:reviewer",
     stop_hook_active: true,
@@ -39,6 +40,8 @@ test("HEVT-06: sends every field the event holds, and the context's effort last"
     ["agent_id", "child-session"],
     ["agent_type", "demo:reviewer"],
     ["stop_hook_active", true],
+    ["background_tasks", []],
+    ["session_crons", []],
     ["agent_transcript_path", "/sessions/child-session.jsonl"],
     ["last_assistant_message", "Reviewed."],
     ["effort", { level: "low" }],

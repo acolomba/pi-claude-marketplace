@@ -24,6 +24,7 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 
 import {
   buildTranslationContext,
+  commandContext,
   childHookIdentityOf,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
@@ -146,6 +147,45 @@ void ({
 } satisfies TranslationContext);
 
 describe("buildTranslationContext", () => {
+  test("uses a model-specific effort for minimal thinking", () => {
+    // arrange
+    const model = { ...SONNET_MODEL, thinkingLevelMap: { minimal: "low" } };
+    const extension = inMemoryContext("s", "/work", { model, thinkingLevel: () => "minimal" });
+
+    // act
+    const context = buildTranslationContext(extension);
+
+    // assert
+    assert.deepStrictEqual(context.effort, { level: "low" });
+  });
+
+  test("uses the native model effort before the selected thinking level", () => {
+    // arrange
+    const extension = inMemoryContext("s", "/work", {
+      model: SONNET_MODEL,
+      thinkingLevel: () => "minimal",
+    });
+    const sessionInput = {
+      promptId: "p",
+      transcript: "/work/session.jsonl",
+      providerEffort: "low",
+    };
+
+    // act
+    const context = buildTranslationContext(extension, undefined, sessionInput);
+
+    // assert
+    assert.deepStrictEqual(context, {
+      sessionId: "s",
+      ownSessionId: "s",
+      transcriptPath: sessionInput.transcript,
+      cwd: "/work",
+      extension,
+      sessionInput,
+      model: "sonnet-5",
+      effort: { level: "low" },
+    });
+  });
   // ──────────────────────────────────────────────────────────────────────────
   // Block 1: PAYL-01 happy path -- all three fields populated
   // ──────────────────────────────────────────────────────────────────────────
@@ -594,4 +634,25 @@ describe("childHookIdentityOf", () => {
       root: { sessionId: "main-session", transcriptPath: "/sessions/main-session.jsonl" },
     });
   });
+});
+
+test("command context reads identity for the acting session and uses its hook snapshot", () => {
+  // arrange
+  const ctx = inMemoryContext("own", "/work");
+  const input = { promptId: "prompt", transcript: "/hook/session.jsonl" };
+
+  // act
+  const context = commandContext(
+    ctx,
+    {
+      childIdentityFor: (id) => {
+        assert.equal(id, "own");
+        return { kind: "main" };
+      },
+    },
+    input,
+  );
+
+  // assert
+  assert.equal(context.transcriptPath, input.transcript);
 });

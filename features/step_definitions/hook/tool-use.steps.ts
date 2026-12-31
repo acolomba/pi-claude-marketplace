@@ -41,6 +41,7 @@ import {
   HOOK_RESULT_OBSERVER_LOG,
 } from "../../lib/hook-result-observer.ts";
 import { hookRunTokens, projectPiPid } from "../../lib/hook-run-tokens.ts";
+import { projectHookFields } from "../../lib/hook-session-tokens.ts";
 import { mcpImplementationLaunch, waitForStubListing } from "../../lib/mcp-implementation.ts";
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { writePublishedPluginFiles } from "../../lib/published-marketplace.ts";
@@ -170,7 +171,10 @@ Then(
       }
 
       const stdin = Object.fromEntries(
-        Object.entries(run.stdin).map(([key, value]) => [key, tokenOf(key, value) ?? value]),
+        Object.entries(projectHookFields(run.stdin)).map(([key, value]) => [
+          key,
+          tokenOf(key, value) ?? value,
+        ]),
       );
       const pid = run.environment.CLAUDE_PID;
       const environment =

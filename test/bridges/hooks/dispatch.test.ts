@@ -14111,3 +14111,104 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
     assert.deepStrictEqual(host.capture.entries, []);
   });
 });
+
+for (const [seconds, duration] of [
+  [0.1, 100],
+  [-1, 75],
+  ["wrong", 75],
+] as const) {
+  test(`uses the Bash clock only for a valid wall time (${seconds})`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("PostToolUse", routedEntries("PostToolUse", ["first"]));
+    runtime.recordToolCallPrepared("dispatch-call", undefined, 100);
+    const calls: RecordedCall[] = [];
+    const handler = toolResultCompositeHandler(
+      runtime,
+      runtime.currentGeneration(),
+      undefined,
+      createRecordingExecutor({ first: { kind: "noop" } }, calls),
+      createHookToolView(undefined),
+      () => 175,
+    );
+    const event = {
+      ...createToolResultEvent(false, "bash"),
+      structuredContent: { wall_time_seconds: seconds },
+    };
+
+    // act
+    await handler(event, createExtensionContext("/workspace/marks"));
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map((call) => call.event),
+      [{ ...event, hookDurationMs: duration }],
+    );
+  });
+}
+
+test("the result handler consumes the Bash snapshot for its call", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const ctx = createExtensionContext("/workspace/skipped");
+  runtime.setRoutingBucket(
+    "PostToolUse",
+    builtinToolEntries("PostToolUse", [{ pluginId: "report", rawMatcher: "Bash" }]),
+  );
+  runtime.bashCaptures.set("dispatch-call", { skipped: true });
+  const received: ReceivedEvent[] = [];
+  const handler = toolResultCompositeHandler(
+    runtime,
+    runtime.currentGeneration(),
+    undefined,
+    createEventKeepingExecutor({}, received),
+  );
+
+  // act
+  await handler(createToolResultEvent(false), ctx);
+
+  // assert
+  assert.deepStrictEqual(received, [
+    {
+      pluginId: "report",
+      event: { ...createToolResultEvent(false), hookBashDiff: { skipped: true } },
+    },
+  ]);
+});
+
+for (const [label, runtimeFor, expected] of [
+  ["starts a change report for a trusted project", () => createHooksRuntime(), { skipped: true }],
+  [
+    "skips a change report outside a foreground child's launching project",
+    () => foregroundRuntime(),
+    undefined,
+  ],
+] as const) {
+  test("an allowed Bash call " + label, async (t) => {
+    // arrange
+    const previous = process.env.CLAUDE_CODE_BASH_EDIT_DIFF;
+    t.after(() => {
+      if (previous === undefined) {
+        delete process.env.CLAUDE_CODE_BASH_EDIT_DIFF;
+      } else {
+        process.env.CLAUDE_CODE_BASH_EDIT_DIFF = previous;
+      }
+    });
+    process.env.CLAUDE_CODE_BASH_EDIT_DIFF = "1";
+    const runtime = runtimeFor();
+    const ctx = createExtensionContext("/workspace/skipped");
+    Object.assign(ctx, { isProjectTrusted: () => true });
+    runtime.setRoutingBucket(
+      "PostToolUse",
+      builtinToolEntries("PostToolUse", [{ pluginId: "report", rawMatcher: "Bash" }]),
+    );
+    const handler = compositeHandlerFor(runtime, "PreToolUse", runtime.currentGeneration());
+
+    // act
+    await handler(createToolCallEvent("bash", { command: "git switch main" }), ctx);
+
+    // assert
+    assert.deepStrictEqual(runtime.bashCaptures.get("dispatch-call"), expected);
+  });
+}

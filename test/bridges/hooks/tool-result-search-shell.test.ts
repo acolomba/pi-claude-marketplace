@@ -242,3 +242,38 @@ test("glob omits filenames when an empty notice can be a real filename", () => {
   // assert
   assert.deepStrictEqual(hookResponse, {});
 });
+
+for (const [structuredContent, extra] of [
+  [{ output: "both\n" }, { stdout: "both\n", stderr: "" }],
+  [{ output: 42 }, {}],
+] as const) {
+  test(`projects only text from the combined Bash output ${JSON.stringify(structuredContent)}`, () => {
+    // arrange
+    const event = { ...result("bash", [{ type: "text", text: "display" }]), structuredContent };
+
+    // act
+    const response = searchShellToolResponse(event, "/work");
+
+    // assert
+    assert.deepStrictEqual(response, {
+      interrupted: false,
+      structuredContent: [{ type: "text", text: "display" }],
+      ...extra,
+    });
+  });
+}
+
+test("Bash includes the change report with its usual output", () => {
+  // arrange
+  const event = { ...result("bash", []), hookBashDiff: { skipped: true } };
+
+  // act
+  const response = searchShellToolResponse(event, "/work");
+
+  // assert
+  assert.deepStrictEqual(response, {
+    structuredContent: [],
+    interrupted: false,
+    bashEditDiff: { skipped: true },
+  });
+});

@@ -1385,6 +1385,25 @@ test("a false if predicate skips a Stop declaration", async () => {
   assert.deepStrictEqual(sent, []);
 });
 
+test("a reload while reading the registry skips the stale Stop hooks", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.advanceGeneration();
+  runtime.setRoutingBucket("Stop", [stopEntry("alpha")]);
+  let called = false;
+
+  // act
+  const pending = runStop(runtime, makePi().pi, emptyContext, () => {
+    called = true;
+    return Promise.resolve({ kind: "noop" });
+  });
+  runtime.advanceGeneration();
+  await pending;
+
+  // assert
+  assert.strictEqual(called, false);
+});
+
 test("a reload during awaited Stop work discards every stale effect", async () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -1415,9 +1434,11 @@ test("a reload during awaited Stop work discards every stale effect", async () =
     pi,
     staleExecutor,
   )(boundaryEvent, ctx, STOP_LANE);
+  await Promise.resolve();
+  assert.ok(resolveStaleOutcome);
   runtime.advanceGeneration();
   resetSettleState(runtime);
-  resolveStaleOutcome?.({ kind: "block", reason: "stale" });
+  resolveStaleOutcome({ kind: "block", reason: "stale" });
   const staleResult = await staleBoundary;
 
   // assert
@@ -1455,11 +1476,14 @@ test("a pending old-generation Stop completion cannot consume a reloaded budget"
     executor,
   )(boundaryEvent, ctx, STOP_LANE);
 
+  await Promise.resolve();
+  assert.ok(resolveOldHook);
+
   // act
   runtime.advanceGeneration();
   resetSettleState(runtime);
   const freshEight = Array.from({ length: 8 }, () => runtime.recordStopReentry());
-  resolveOldHook?.({ kind: "block", reason: "stale" });
+  resolveOldHook({ kind: "block", reason: "stale" });
   const staleResult = await pending;
   const ninth = runtime.recordStopReentry();
 
@@ -1804,15 +1828,27 @@ test("an error ending reaches matching failure observers with its payload", asyn
   assert.deepStrictEqual(observed, [
     {
       pluginId: "all",
-      event: { error: "rate_limit", last_assistant_message: "Rate limit exceeded (429)" },
+      event: {
+        error: "rate_limit",
+        error_details: "Rate limit exceeded (429)",
+        last_assistant_message: "Rate limit exceeded (429)",
+      },
     },
     {
       pluginId: "star",
-      event: { error: "rate_limit", last_assistant_message: "Rate limit exceeded (429)" },
+      event: {
+        error: "rate_limit",
+        error_details: "Rate limit exceeded (429)",
+        last_assistant_message: "Rate limit exceeded (429)",
+      },
     },
     {
       pluginId: "exact",
-      event: { error: "rate_limit", last_assistant_message: "Rate limit exceeded (429)" },
+      event: {
+        error: "rate_limit",
+        error_details: "Rate limit exceeded (429)",
+        last_assistant_message: "Rate limit exceeded (429)",
+      },
     },
   ]);
   assert.deepStrictEqual(sent, []);
@@ -1876,7 +1912,13 @@ test("a reload during awaited StopFailure work discards the stale continuation",
   assert.deepStrictEqual(sent, []);
   assert.deepStrictEqual(notified, []);
   assert.strictEqual(runtime.isStopHookActive(), false);
-  assert.deepStrictEqual(events, [{ error: "unknown", last_assistant_message: "provider failed" }]);
+  assert.deepStrictEqual(events, [
+    {
+      error: "unknown",
+      error_details: "provider failed",
+      last_assistant_message: "provider failed",
+    },
+  ]);
 });
 
 test("a length ending reports max-output classification without a continuation", async () => {
@@ -1899,7 +1941,11 @@ test("a length ending reports max-output classification without a continuation",
 
   // assert
   assert.deepStrictEqual(events, [
-    { error: "max_output_tokens", last_assistant_message: "provider text" },
+    {
+      error: "max_output_tokens",
+      error_details: "provider text",
+      last_assistant_message: "provider text",
+    },
   ]);
   assert.deepStrictEqual(sent, []);
 });
@@ -1923,7 +1969,11 @@ for (const { title, ending, expectedEvent } of [
   {
     title: "error text reaches the failure observers trimmed",
     ending: failureEnd("error", "  Rate limit exceeded (429)\n"),
-    expectedEvent: { error: "rate_limit", last_assistant_message: "Rate limit exceeded (429)" },
+    expectedEvent: {
+      error: "rate_limit",
+      error_details: "Rate limit exceeded (429)",
+      last_assistant_message: "Rate limit exceeded (429)",
+    },
   },
 ]) {
   test(`${title} (D-BG-303)`, async () => {
@@ -1995,6 +2045,7 @@ test("all failure outcomes run in order and are then discarded", async () => {
     observed.map(({ event }) => event),
     Array.from({ length: 4 }, () => ({
       error: "unknown",
+      error_details: "provider failed",
       last_assistant_message: "provider failed",
     })),
   );

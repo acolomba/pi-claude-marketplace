@@ -20,6 +20,7 @@ import {
   clone,
   fetchCommit,
   gitStatus,
+  workingFiles,
   grepCached,
   listIndexEntries,
   listRemotes,
@@ -4440,3 +4441,45 @@ describe("gitStatus", () => {
     assert.deepStrictEqual(status, { branch: "first", mainBranch: "main", files: "", recent: "" });
   });
 });
+
+test("working files include untracked files and exclude ignored ones", async (t) => {
+  // arrange
+  const git = await hermeticGitProcess(t);
+  const { dir } = await createGitTestRepository(t, { boundary: "local" });
+  await writeFile(path.join(dir, ".gitignore"), "ignored\n");
+  await writeFile(path.join(dir, "ignored"), "private");
+  await writeFile(path.join(dir, "visible"), "notes");
+
+  // act
+  const names = await workingFiles(dir, git);
+
+  // assert
+  assert.deepStrictEqual(
+    names.filter((name) => ["ignored", "visible"].includes(name)),
+    ["visible"],
+  );
+});
+
+test("rejects a cut off working tree list", async () => {
+  // arrange
+  const { gitProcess } = sequencedGitProcess([printed("truncated")]);
+
+  // act
+  const names = workingFiles("/work", gitProcess);
+
+  // assert
+  await assert.rejects(names, /Incomplete working tree list/u);
+});
+
+for (const file of ["/outside", "../outside"]) {
+  test("rejects an out-of-tree working file " + file, async () => {
+    // arrange
+    const { gitProcess } = sequencedGitProcess([printed(file + "\0")]);
+
+    // act
+    const names = workingFiles("/work", gitProcess);
+
+    // assert
+    await assert.rejects(names, /Incomplete working tree list/u);
+  });
+}

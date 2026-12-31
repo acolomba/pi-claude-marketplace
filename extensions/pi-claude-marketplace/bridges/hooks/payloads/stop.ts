@@ -6,14 +6,13 @@
 // handler builds (the boundary event names no stop reason or reply text, so
 // the handler supplies `last_assistant_message` from the cached `agent_end`
 // message and `stop_hook_active` from the loop-protection state, D-PG5-01)
-// and emits the Claude `Stop` stdin envelope. `background_tasks` and
-// `session_crons` are omitted. The bridge does not collect them, and the
-// upstream contract admits their absence.
+// and emits the Claude `Stop` stdin envelope.
 
 import type { ClaudeEffort } from "../../../domain/argument-substitution.ts";
+import type { StopTasks } from "../stop-tasks.ts";
 import type { TranslationContext } from "../translation-context.ts";
 
-export interface StopStdin {
+export interface StopStdin extends Partial<StopTasks> {
   readonly session_id: string;
   readonly transcript_path: string;
   readonly cwd: string;
@@ -29,6 +28,7 @@ export interface StopStdin {
  * cached last-assistant message and the loop-protection state.
  */
 export interface StopEvent {
+  readonly tasks?: StopTasks;
   readonly last_assistant_message: string;
   readonly stop_hook_active: boolean;
 }
@@ -41,6 +41,7 @@ export function translateStop(event: StopEvent, ctx: TranslationContext): StopSt
     hook_event_name: "Stop",
     last_assistant_message: event.last_assistant_message,
     stop_hook_active: event.stop_hook_active,
+    ...(event.tasks ?? {}),
     ...(ctx.effort === undefined ? {} : { effort: ctx.effort }),
   };
 }

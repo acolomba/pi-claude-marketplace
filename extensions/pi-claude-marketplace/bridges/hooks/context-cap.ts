@@ -11,7 +11,8 @@
 import { errorMessage } from "../../shared/errors.ts";
 
 /** The field a capped string came from, which names its saved file. */
-export type HookContextSource = "additionalContext" | "systemMessage" | "stdout";
+export type HookContextSource =
+  "additionalContext" | "initialUserMessage" | "systemMessage" | "stdout";
 
 const CONTEXT_LIMIT = 10_000;
 
@@ -29,6 +30,13 @@ const TAG_OPENER = /<(\/?persisted-output)/giu;
 function safeEnd(text: string, end: number): number {
   const code = Number(text.codePointAt(end - 1));
   return code > 0xffff ? end - 1 : end;
+}
+
+/** Claude Code cuts PreCompact stdout in place. It saves no file for the summary. */
+export function capCompactionInstructions(text: string): string {
+  return text.length > CONTEXT_LIMIT
+    ? text.slice(0, safeEnd(text, CONTEXT_LIMIT)) + "\n\n[Hook stdout truncated at 10000 chars]"
+    : text;
 }
 
 // Upstream's preview: up to the last line break of the first 2,000
