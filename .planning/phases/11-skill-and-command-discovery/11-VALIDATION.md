@@ -1,7 +1,7 @@
 ---
 phase: 11
 slug: skill-and-command-discovery
-status: pending
+status: complete
 nyquist_compliant: true
 wave_0_complete: true
 ---
@@ -16,3 +16,7 @@ wave_0_complete: true
 | PHRN-05 | Named link refused, outside file read, link swapped after resolution | hooks-composition, hooks/stage, install-outcome | hook/sources and plugin/info |
 
 Each owner runs through npm run test:coverage:direct. All changed feature files run under the adapter profile. The phase checkpoint covers all remaining areas and both profiles with npm run check. Only planning Markdown can change after the verified commit.
+
+## Results
+
+All four requirements have direct owner tests and live scenarios. The full check on 912e4df14 passed on both profiles with no skipped scenarios. See 11-01-SUMMARY.md for the commands, seeds and counts. No coverage gaps remain in the plan.
