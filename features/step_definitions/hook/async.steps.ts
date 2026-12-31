@@ -32,13 +32,14 @@ import {
 import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
-import { modelCallsOf } from "../../lib/scripted-model/script.ts";
+import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
 import {
   isRunning,
   readLogLengths,
   readLogLinesSince,
   waitForLogLines,
 } from "../../lib/turn-records.ts";
+import { hasWorkflowNotices } from "../../lib/upstream/subagents.ts";
 
 import type { HookLifecycleEvent } from "../../lib/hook-recorder.ts";
 import type { RpcRecord } from "../../lib/pi-process.ts";
@@ -139,14 +140,30 @@ async function promptUntil(
   world: ScenarioWorld,
   text: string,
   runs: number,
-  calls: number,
+  calls: number | "workflow",
 ): Promise<void> {
   const { message, lengths, from } = await sendPrompt(world, text);
   await waitForLogLines(
     world.profileHarness(),
     lengths,
-    (logs) => (logs.get(HOOK_RUNS_LOG) ?? []).length >= runs && modelCallsOf(logs).length >= calls,
-    `the hooks did not record ${runs} runs while the model answered ${calls} calls`,
+    (logs) => {
+      if ((logs.get(HOOK_RUNS_LOG) ?? []).length < runs) {
+        return false;
+      }
+
+      const answered = modelCallsOf(logs);
+      if (calls !== "workflow") {
+        return answered.length >= calls;
+      }
+
+      const messages = callMessageRows(answered);
+      return hasWorkflowNotices(
+        messages.flatMap(([, role, text]) => (role === "user" ? [text] : [])),
+      );
+    },
+    calls === "workflow"
+      ? `expected ${runs} hook runs and both background notices`
+      : `the hooks did not record ${runs} runs while the model answered ${calls} calls`,
     ASYNC_STEP_DEADLINE_MS,
   );
   const starts = world.pi.recordsSince(from).map((record) => record.type === "agent_start");
@@ -154,11 +171,14 @@ async function promptUntil(
   await keepTurn(world, message, lengths, from);
 }
 
-// D-RG4-02: a background workflow asks for the approval of each child after
-// the turn that started it, and pi-subagents wakes the model for each child
-// that ends and for the workflow's end. The step waits for the hook runs and
-// for the model calls, then for the end of the turn that made the last call,
-// and keeps the whole span as one turn.
+// D-RG4-02: a child refusal and the workflow's end may wake Pi together.
+When(
+  "the user prompts {string}, and the hooks record {int} runs while the model receives the child and workflow notices",
+  async function (this: ScenarioWorld, text: string, count: number) {
+    await promptUntil(this, text, count, "workflow");
+  },
+);
+
 When(
   "the user prompts {string}, and the hooks record {int} runs while the model answers {int} calls",
   async function (this: ScenarioWorld, text: string, count: number, calls: number) {
