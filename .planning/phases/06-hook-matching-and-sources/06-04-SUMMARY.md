@@ -18,7 +18,7 @@ actuals:
 
 Closed event patterns select from each event vocabulary with a fixed script and a 500 ms limit per pattern. The baseline rejected start.* as unsupported. After the change all 121 session, failure, source and matcher scenarios passed. The startup regression passed again after the time bound. Info reports the valid sibling hook and still marks the plugin unavailable when the named file is invalid.
 
-D-CPL6-01 preserves partial consent for missing-only tool matches. D-CPL6-02 preserves schema refusal and the default bare map. Named files still require a wrapper for events. The unknown-event warning stays separate under PLDG-07 for review. All 25 open rows and the related limits were reviewed against the committed evidence. The ledger and generated pages pass npm run check:parity.
+D-CPL6-01 preserves partial consent for missing-only tool matches. D-CPL6-02 preserves schema refusal and the default bare map. Named files still require a wrapper for events. D-CPL6-03 confirms that an unknown event in a plugin hook file requires partial consent. An unknown skill event leaves the plugin eligible for a full install. All 25 open rows and the related limits were reviewed against the committed evidence. The ledger and generated pages pass npm run check:parity.
 
 ## Execution
 

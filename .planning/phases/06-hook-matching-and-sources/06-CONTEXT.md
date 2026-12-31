@@ -24,7 +24,16 @@ Match the calls selected by Claude Code matchers and `if` rules (PHRN-01), route
 - Claude Code keeps valid sources when one source fails. A malformed entry normally leaves others working, except on `PreToolUse`, `PermissionRequest` and `PreSkillShellCommand`. It rejects a bare default file. Evidence comes from the 2026-12-26 review of 2.1.358 in `.planning/research/FEATURES-HOOKS.md` SRC-11 through SRC-13 and the 2026-12-23 observations of 2.1.357 in `.planning/BACKLOG.md` HOOKSRCLENIENT-01. Confidence is high for the measured cases. Do not extend the result to untested shapes.
 - This is a project exception. Preserve installed plugins that use bare default files. Check the unknown-event limit in `parity/hook-running.json` separately from schema errors.
 
-### Remaining work
+### Maintainer review of the implementation
+
+On 2026-12-30 the maintainer resolved four questions. The decision rows in PROJECT.md carry the rationale and the parity rows cite those decisions.
+
+- D-CPL6-03 keeps explicit partial consent for unknown events in a plugin hook file. An unknown skill event still drops only that entry.
+- D-CPL6-04 defers CronCreate, CronDelete and CronList until a tool schedules session prompts. Workflow schedules stay separate.
+- D-CPL6-05 gives an installed skill read only the Skill identity. Pi still enforces its independent file permissions.
+- D-CPL6-06 translates equivalent input fields and supported rewrites in both directions. Fields unique to Pi retain their native names.
+
+### Original research questions
 
 - Follow the event regex and `if` evidence, including rules that never select a call. Test matching and nonmatching inputs. Distinguish a bare tool name from a tool with an argument.
 - Map only equivalent operations. D-CPL-06 excludes rebuilding a missing tool. TN-21 remains unresolved. On 2026-12-30 a literal search of the installed 2.1.358 binary found the name `ListAgents` but no return contract. Confidence in equivalence to `subagent_status` is low. Probe before mapping. If a safe probe is unavailable, record the uncertainty.
