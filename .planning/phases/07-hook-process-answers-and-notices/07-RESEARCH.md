@@ -26,3 +26,25 @@ All probes below used the isolated Linux environment above on 2026-12-30.
 An isolated Claude Code 2.1.358 UserPromptSubmit hook on Linux invoked a pwsh argument recorder. The default, 0 and false supplied `-ExecutionPolicy Bypass` before `-Command`. The values 1, true, TRUE, yes and on omitted the pair. The [Claude Code variable reference](https://code.claude.com/docs/en/env-vars#variables) describes the process scope.
 
 Homebrew PowerShell 7.7.1 on Fedora ran nine checks with each policy choice. Both runs reported Unrestricted. The checks covered a real script path with spaces and an apostrophe, environment substitution, native exit 2, quoted strings and the generated fallback guard. For the fallback tests the Windows launcher supplied the arguments and Linux pwsh executed them. The guard returned 127 for a quoted path, 1 for a native exit 5 and 2 for a native exit 2. Four temporary Pi cases ran real PowerShell without the stand-ins. Both hook policy modes, skill context and slash-command context passed. These checks establish script behavior on Linux. [Microsoft documents enforcement only on Windows](https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_execution_policies).
+
+## First-line async lifetime
+
+On 2026-12-31, the installed Claude Code 2.1.358 on Linux ran with only loopback in a fresh network namespace (`unshare -rn`), a temporary HOME, config and project, a dummy key and a local model stub that answered "Done." The print runs used
+`claude -p --input-format stream-json --output-format stream-json --include-hook-events --verbose --settings "$HOME/settings.json" --debug-file "$HOME/log"`.
+
+Eight UserPromptSubmit commands each used `exec python3` to print and flush `{"async":true}` with an optional `asyncTimeout` on line one. Each recorded its PID, monotonic start, 50 ms heartbeats, signals and natural completion. One logged and ignored SIGTERM. Repeat invocations exited immediately. The observer checked the original PIDs in /proc. Debug logs confirmed the registrations below.
+
+| Registered asyncTimeout (ms) | Command timeout (seconds) |
+| --- | --- |
+| 100 | 3, 9, 9 (ignores SIGTERM), 180 |
+| 2,000 | 180 |
+| 15,000 (field omitted) | 180 |
+| 150,000 | 5, 180 |
+
+- All eight finished naturally after 70 seconds with a parallel synchronous hook holding the first prompt open for 71 seconds. All eight also finished naturally after 75 seconds with stdin open, both idle and with another prompt every four seconds (19 turns).
+- Separate runs printed a unique marker in each final system message and additional context after three or 22 seconds. The stub saw all eight markers in the next model request at four or 24 seconds respectively. In the 22-second run the requests through 20 seconds had none. Both runs exited 0.
+- Closing stdin six seconds after the first hook started caused all eight to record SIGTERM at ages 6.058 to 6.093 seconds. The hook ignoring SIGTERM disappeared at age 7.48 seconds. The observer could not identify its final signal. The CLI exited 0.
+- In a private tmux terminal, `claude --debug-file "$HOME/log"` ran two hooks with registrations of 100 and 15,000 ms and command timeouts of three and six seconds respectively. After a successful prompt, the harness submitted `/exit` at about 20 seconds. The terminal session was gone five seconds later. Both hooks recorded natural completion at age 45 seconds without a trapped signal.
+- With stdin held open for 185 seconds, all eight outlived both configured limits. Closing stdin triggered SIGTERM at ages 185.215 to 185.411 seconds. The hook ignoring it disappeared at 186.598 seconds. The CLI exited 0.
+
+These observations establish print teardown as a trigger. They leave open whether a longer independent timer exists. Pi starts termination at the registered deadline under D-CPL7-03 and can lose late results. See ASYNCTIMEOUT-01. The probes cover commands that opt into async on stdout only.

@@ -6504,3 +6504,9 @@ The work then: set the model there with the rule of D-CPL-08, take the limit out
 Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
 
 **When to pick up:** when a plugin in use declares such a path.
+
+## ASYNCTIMEOUT-01: When Claude Code stops a hook that goes async on stdout
+
+Phase 7 review, 2026-12-31. Pi starts termination at the first-line `asyncTimeout` deadline (D-CPL7-03). On Linux, Claude Code 2.1.358 kept all eight hooks alive for 185 seconds, past both their registered and command timeouts. Closing print stdin triggered SIGTERM. Two interactive hooks survived `/exit` and finished naturally. In another run the model received 22-second results even with a 100 ms registration. Pi can lose those results.
+
+**When to pick up:** Revisit D-CPL7-03 alongside ASYNCPRINTEXIT-01. Check for a later independent cutoff and decide how to preserve late answers while handling stuck children in each mode. See the [phase 7 probes](phases/07-hook-process-answers-and-notices/07-RESEARCH.md#first-line-async-lifetime).
