@@ -54,7 +54,9 @@ Install the Pi extension:
 pi install npm:pi-claude-marketplace
 ```
 
-In Pi's terminal, run `/claude:plugin` to [open the browser](#plugin-browse). Use **Marketplaces** to add a source, then choose a plugin in **Browse** and select **Install**. You can also type the commands below.
+In Pi, enter `/claude:plugin` to open a TUI. Bootstrap the official Claude plugin marketplace, or add marketplaces and install plugins.
+
+### Get started with commands
 
 Bootstrap the official Claude plugin marketplace (`anthropics/claude-plugins-official`):
 
@@ -291,15 +293,6 @@ The command sets this key in the config:
 
 Run `/claude:plugin autoapply` with no value to see which setting takes effect and which file supplies it. The default is **Off**. Changing the setting alone leaves your plugins as they are until the next session or `/reload`.
 
-For example, to turn off Autoapply for your own checkout, set Project Local to `off`. This writes `false`, which overrides `on` in a less specific file. Run the second command to clear that override.
-
-```text
-/claude:plugin autoapply off --scope project --local
-/claude:plugin autoapply inherit --scope project --local
-```
-
-`inherit` removes only the `autoapply` key from the chosen file. If the key is absent, Pi leaves the file alone. Pi does not create a missing file.
-
 ### Scopes and layers
 
 Each scope has two layers. The base layer is `claude-plugins.json`. The local layer is `claude-plugins.local.json` in the same directory:
@@ -363,17 +356,7 @@ A plugin can ask for a server address, an API token or other options. In the ter
 /claude:plugin configure grafana-mcp@claude-plugins-official
 ```
 
-The browser shows `{requires config}` when a required option has no value or default, even if the plugin is disabled. If a saved value is also invalid, you see `{invalid options, requires config}`. If Pi cannot read the options, it shows `{unreadable}` instead.
-
 When you install one plugin in the terminal, Pi checks its saved values and defaults. If a required option still needs a value, the form opens. This applies to both the typed command and **Install** on the plugin's page. If all options are optional, the install finishes without a form. You can edit them later with `configure`.
-
-If you run `enable` or choose `Enable plugin`, the form opens for any unset option, even one with a default. When the form opens automatically, it shows only unset options.
-
-Pi skips the form for marked installs, dependencies, updates, reinstalls and `apply`. Pressing Space on **Installed** also skips it. In print, JSON and RPC modes, Pi never prompts for options.
-
-Each option says `required` or `optional` and `set` or `unset`. If a saved value is `{invalid}`, the form explains why. Use Up and Down to move between fields. Where you see arrows, use Left and Right to choose a value. Enter moves to the next field and saves on the last field or on `Save`. If `Save` shows an error, go back and correct the field it names. Escape discards your edits. The plugin stays installed or enabled.
-
-For a secret, make sure that the field says `sensitive`. The form hides the saved value and masks what you type. Leave the field blank to keep the secret. Pi saves only the fields you change.
 
 You can also pass `<key>=<value>` pairs to `configure` to save without opening the form. Keep secrets out of typed commands. Pi's input history can show the whole line.
 
@@ -401,11 +384,9 @@ If the same plugin appears twice, choose the scope you want. Copies from the sam
 
 ## Command reference
 
-This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi's terminal, run `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload.
+This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi, enter `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload.
 
-For a summary, run `/claude:plugin help`. Use `/claude:plugin help search` for search options and `/claude:plugin help marketplace` or `/claude:plugin marketplace help` for marketplace commands. You can shorten `marketplace` to `market` and `list` to `ls`.
-
-`list`, `info`, `search`, `fetch`, `marketplace list` and `marketplace info` cover both scopes. To limit them to one, add `--scope user` or `--scope project`.
+For a summary, run `/claude:plugin help` or `/claude:plugin help <command>`.
 
 ### Marketplace
 
@@ -508,84 +489,12 @@ If a marketplace has no autoupdate setting, autoupdate is off. Official Claude m
 
 #### plugin browse
 
-Open the browser in Pi's terminal with either command.
+Open the browser in Pi with either command.
 
 ```text
 /claude:plugin browse
 /claude:plugin
 ```
-
-Use Left and Right to switch between **Browse**, **Installed**, **Marketplaces**, **Pending**, **Messages** and **Settings**. Move with Up and Down. Press Enter to open the selected row. If you have no marketplaces, **Bootstrap** adds the official Claude Code marketplace. To add your own, choose **Add marketplace**.
-
-For shortcuts and plugin states, open **Settings** and choose **Help**, or press `?` where the footer offers it. In a search, **Source** or a text field in **Configure options**, `?` is text. Select a command in **Help** and press Enter to read its flags without running it. Press Esc once to return to the command list and again to return to the same action on the previous screen.
-
-In **Settings**, choose [**Import**](#import) to bring in your Claude Code setup or [**Reset**](#reset) to review a rebuild.
-
-To search a list, start to type. A plugin must match every word, and quotes turn several words into one phrase. The best match comes first. Press `/` to start again with an empty search. On a list with a search, Esc clears the search first.
-
-In a search or the **Source** field, Ctrl+A moves to the start of the line. To open **Actions** from a search on **Installed** or **Marketplaces**, press Down and then Ctrl+A. You can also click **Actions**.
-
-Press Ctrl+S to change the **Scope** of a list: all scopes, the project, or the user. At first, **Browse** leaves out installed and unavailable plugins. To choose the statuses and the marketplaces that it shows, press Ctrl+F to open **Filters**, and check or clear a box with Space. Each tab keeps its own search and scope until you close the browser.
-
-Page Up and Page Down move through a long list or text. If Pi runs in fullscreen mode, you can also use the mouse. Click a row to select it, click it again to open it, and turn the wheel or drag the scrollbar to scroll.
-
-The browser shows a plugin from a git repository as `remote` until you fetch it. Open the plugin and choose **Fetch** to see what it contains. **Install** fetches the plugin first. If it contains a part that Pi does not support, the browser asks you before it installs the rest. **Fetch plugins** on the page of a marketplace fetches all of its plugins. If you have installed a plugin, you can also press Ctrl+A on **Installed** and fetch the plugins of a whole scope. You can use the browser during a fetch, and Ctrl+X cancels it. Plugins that were already fetched stay.
-
-**Messages** keeps the result of each operation until Pi reloads, and shows the command that does the same. If an operation failed and a new attempt can help, its message offers **Retry**. Press Ctrl+L to clear the list. The browser asks you to confirm first.
-
-Open **Pending** to compare your configuration with the installed plugins and marketplaces. Ctrl+S switches between all scopes, **Project** and **User**. The list is read-only. Marks in **Browse** have no effect here. If Pi cannot read a file or has to keep a plugin at its current version, the list explains why.
-
-If there are changes to make, the browser selects **Apply** above the list when you open the tab. Read the whole plan. Return to **Apply** and press Enter to run all the changes for the scopes it names. If the plan changes and Pi asks for another review, read the new list before you press Enter again. **Apply** refreshes the list. If Pi asks you to activate changes, choose **Reload now** or press Ctrl+R. If a plugin still says `requires config`, open **Configure options** on its page.
-
-If you close the browser during **Apply**, the work continues. Open **Messages** to see the result. If a scope failed, **Retry** returns you to **Pending** to review the unfinished work. If Pi cannot refresh the list, fix the reported problem and reopen the browser.
-
-To change Autoapply, open **Settings** and select **Autoapply**. Use the arrows to choose the **User** or **Project** row and the **Base** or **Local** column. Space or Enter cycles through **Inherit**, **On** and **Off**. You can also click the cell. Each change saves immediately. Read **Effective** below the cells to see which setting wins. Esc returns to **Settings**.
-
-Plugins can run code on your computer. Only install plugins you trust. Open a plugin and choose **Install** to see the offered version, what the plugin contains, and what Pi leaves out. Page Up and Page Down scroll this text.
-
-Use Left and Right on **Scope** or **Configuration** to change where you install a plugin. The defaults are **User** and **Base** when both choices are available. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
-
-If a setting turns a plugin off, **Install anyway?** names the plugin, scope and configuration. If you confirm, **Base** turns the plugin on in each file that turns it off. **Local** changes only the local file.
-
-If Pi cannot run part of a plugin, the form tells you what it leaves out. Check **Partial** with Space to install the rest. A missing required [plugin option](#plugin-options) does not require **Partial**. When you install from a plugin's page, Pi opens the form only if a required option lacks a saved value and a default.
-
-To install several plugins, mark them on **Browse** with Space and press `i`. The footer counts even the plugins that a filter or search hides. Open **Selected plugins** to review them. Enter opens a plugin's page. Space unchecks it and clears **Partial**. If you uncheck the last plugin, the form closes.
-
-The browser installs one plugin at a time. Ctrl+X lets the current one finish and skips the rest. Plugins that still qualify for installation stay checked if the install failed or never started. **Messages** gives the reasons and **Retry** tries those plugins again.
-
-If you install a dependency by name, even on **Retry**, Pi keeps it when you prune unused dependencies. An enabled dependency keeps its installed version. For a disabled one, Pi restores the recorded git commit when available. For a local folder it uses the version it finds there.
-
-On **Installed**, check the scope before pressing Space to enable or disable a plugin. If **Local** and **Base** disagree, Space changes **Local**. The plugin's page says `Local overrides Base`. Agents keep their declared models when you disable and enable the plugin. **Info** lists the installed plugins that need this one.
-
-**Update now** refreshes the marketplace first. **Reinstall** uses the catalog you already have, which can include a newer version. For a single plugin, both actions ask again if Pi must leave out a part that the form and **Info** did not name. This protection does not extend to dependencies. **Messages** warns about missing parts even when the operation succeeds.
-
-**Reinstall** deletes saved data unless you select **Keep data**. The box starts unchecked. Before **Retry** repeats a reinstall that deletes data, the browser opens the form again. Review the plugins and choose whether to keep their data.
-
-**Uninstall** deletes the plugin and its saved data, and also removes the dependencies that no other plugin needs. To keep the data, check **Keep data**. To keep the dependencies, clear **Prune unused dependencies**. Before anything goes, the browser lists every plugin that it removes and says what happens to the saved data. **Cancel** is selected at first. If **Base** and **Local** both declare the plugin, **Uninstall** removes only the declaration that you choose, and the plugin stays.
-
-To update or reinstall several plugins, press Ctrl+A on **Installed** or open a marketplace. **Partial** on a group update accepts all omissions for the group. A group reinstall also accepts omissions. If the browser cannot refresh a marketplace, the update stops there. **Messages** lists the plugins that lost parts and those that never started. **Retry** repeats only unfinished work when the result identifies it. If Pi lacks individual results, the message warns that **Retry** can repeat the whole command.
-
-Ctrl+A on **Installed** also offers **Prune unused dependencies**. It deletes the dependencies and their saved data. Select **Dry run** to see the list first. The browser remembers that list for the scope until a successful prune or a reload. If a dependency outside the list now qualifies, Pi removes nothing. Run **Dry run** again and start a new prune. Without a preview, or with the typed `prune` command, Pi removes whatever qualifies at that time.
-
-On **Marketplaces**, press Ctrl+N to add a folder, a GitHub repository (`owner/repo`) or an address. Enter in **Source** adds it with the displayed settings. To change them first, press Down and use Left and Right on **Scope** and **Configuration**. Select **Add marketplace** and press Enter. Pasting a source does not submit it. If Pi refuses it, you can correct it in place. Messages hide passwords and tokens in the source. **Retry** can still use the original source until you reload Pi.
-
-Open a marketplace to browse or fetch its plugins, update its catalog, switch autoupdate on or off, or remove it. With autoupdate on, a marketplace update also updates its plugins, even when Pi leaves out parts of the new versions. The result names the omissions.
-
-On **Marketplaces**, Ctrl+A lets you update marketplaces or change autoupdate by scope. If a change to autoupdate stops halfway, **Retry** skips successful scopes. It checks all declarations in each unfinished scope for the original configuration and changes only those that still need it.
-
-**Remove marketplace** lists the plugins that will go, those that will stay and the plugins that still need them. **Cancel** starts selected. Removal deletes saved data for the plugins it uninstalls. Removing the whole marketplace also deletes data you previously kept with `--keep-data`. There is no **Keep data** here. If **Base** and **Local** both declare the marketplace, choose which declaration to remove. The other stays.
-
-If a dependency keeps the marketplace listed after its last declaration goes, open its page to see which plugin needs it. Even disabled plugins count. Open **Info** for a long list. If Pi cannot read the dependencies it needs to check, the removal question offers only **Cancel**.
-
-Before **Uninstall** or **Remove marketplace** takes effect, Pi asks again if another plugin will be removed or lose a dependency. The next `apply` disables plugins whose dependencies it cannot restore. If Pi cannot delete saved data, **Messages** names the affected plugins. A successful removal or reinstall can still leave files behind.
-
-Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. The progress message says what closing the browser will do. Closing cancels a fetch that this browser started, even during **Install**. It can stop a pending change before the first write. For several installs, even on **Retry**, the current plugin finishes and the rest wait for another attempt.
-
-Once a change starts writing, closing the browser cannot stop or undo it. Reopen **Messages** to see the result. Wait for it before you reload or quit Pi. Reload stops a **Retry** of several updates or reinstalls after the current plugin. Quitting Pi can interrupt work sooner.
-
-When your changes need a reload, press Ctrl+R, or choose **Reload now** under **Settings**. The browser closes and Pi loads the changes. If Pi says that the session is busy, wait until it is idle and try again. If Pi reports that the reload failed, run `/reload`.
-
-For a text list, use `/claude:plugin list`. You can also install directly with `/claude:plugin install <plugin>@<marketplace>`.
 
 #### plugin list
 
@@ -671,12 +580,17 @@ Pass `<key>=<value>` pairs to save without opening the form. Options you omit ke
 
 Update one installed plugin, every installed plugin from one marketplace, or all installed plugins.
 
-For `update` and `reinstall`, a plugin name or `@<marketplace>` selects the project copy if present, otherwise the user copy. With no target, both commands cover both scopes. Use `--scope user` or `--scope project` to select one scope. For a single plugin, `--local` selects the local declaration. For a group, it limits the operation to plugins declared locally and their dependencies. Neither command edits the declarations.
-
 ```text
 /claude:plugin update context7@context7-marketplace
 /claude:plugin update @context7-marketplace
 /claude:plugin update
+```
+
+Limit updates to one scope with `--scope user` or `--scope project`. The flag can appear before or after the target:
+
+```text
+/claude:plugin update --scope project
+/claude:plugin update @context7-marketplace --scope user
 ```
 
 > [!NOTE]
@@ -698,7 +612,7 @@ A reinstall deletes the plugin's data directory. To keep it, add `--keep-data`:
 /claude:plugin reinstall context7@context7-marketplace --keep-data
 ```
 
-Limit reinstall to one scope with `--scope user` or `--scope project`. The flag can appear before or after the target:
+Limit reinstalls to one scope with `--scope user` or `--scope project`. The flag can appear before or after the target:
 
 ```text
 /claude:plugin reinstall --scope project
@@ -753,7 +667,7 @@ Reload Pi after changes. Neither `/reload` nor `/claude:plugin apply` prunes orp
 
 #### plugin reload
 
-Reload Pi with a command: `/claude:plugin reload`. In Pi's terminal, it does what `/reload` does. Over RPC, which has no `/reload`, it is how you reload. A one-shot run refuses it, because its next run loads the changes. While Pi works on a prompt, the command refuses and reloads nothing. Run it again when the prompt is done.
+Reload Pi with a command: `/claude:plugin reload`. In Pi, it does what `/reload` does. Over RPC, which has no `/reload`, it is how you reload. A one-shot run refuses it, because its next run loads the changes. While Pi works on a prompt, the command refuses and reloads nothing. Run it again when the prompt is done.
 
 ```text
 /claude:plugin reload
@@ -801,13 +715,11 @@ Bootstrap is a one-step setup. It adds the official Anthropic marketplace, `clau
 
 The `import` command adds the marketplaces and enabled plugins from your Claude Code settings.
 
-In **Settings**, open **Import**. **All** keeps each item in its original scope. Choose **Project** or **User** to import only that scope. Press Esc to go back without changes. Pressing Enter on a scope starts the import immediately.
-
 ```text
 /claude:plugin import
 ```
 
-Omitting `--scope` does the same as **All**. To import one scope, use one of these commands.
+By default, the import adds each marketplace and plugin to the same scope it has in Claude Code. You can also limit the import to a specific scope.
 
 ```text
 /claude:plugin import --scope user
@@ -816,33 +728,27 @@ Omitting `--scope` does the same as **All**. To import one scope, use one of the
 
 The import skips plugins that Pi cannot install because of unsupported components. It shows a warning for each one.
 
-After a browser import, open **Messages** to see what Pi found, added, skipped or failed to import in each scope. If one scope failed, fix the reported problem. When available, **Retry** reads all current Claude Code settings in the failed scope again. The successful scope stays as it is. Press Ctrl+R when Pi asks you to reload.
-
 ### Reset
 
-Reset removes the files that the extension generated for the selected scopes. Pi then rebuilds the marketplaces and plugins declared in their configuration files. Reset keeps your own agents, MCP servers and workflows. It also keeps saved plugin options and `data/_shared`. By default it deletes all other plugin data, even for plugins you already removed.
+Reset removes the files that the extension generated for the selected scopes. Pi then rebuilds the marketplaces and plugins declared in their configuration files. Reset keeps your own agents, MCP servers and workflows.
 
-To review the changes before you decide, open **Settings** and choose **Reset**.
+> [!WARNING]
+> `/claude:plugin reset` runs without confirmation. It keeps saved plugin options and `data/_shared` but deletes all other plugin data in the selected scopes, even for plugins you already removed. To keep that data, add `--keep-data`.
 
-1. To preserve plugin data, move to **Keep data** and press Space. The box starts unchecked.
-2. Choose **All**, **Project** or **User** and press Enter. If any scopes have incompatible records, **All** selects only those scopes. Otherwise it selects both.
-3. Review the scopes, the data at risk and what Pi will rebuild. **Cancel** starts selected. Press Enter to go back without changes. To proceed, press Right to select **Reset**, then press Enter.
+```text
+/claude:plugin reset
+/reload
+```
 
-If the preview says that Pi can restore a missing `claude-plugins.json` from installed records, it does so only after confirmation. If Pi excludes a scope because it cannot read a file, another scope can still change. Cancel and fix the named file, such as an invalid `claude-plugins.local.json`. If the targets change, open **Reset** again and review the new list.
+After an upgrade that needs reset, each load shows a warning, and the other `/claude:plugin` commands refuse until you run it. With no `--scope`, reset runs on the scopes that show the warning, or on both scopes when none does. To reset one scope, add `--scope user` or `--scope project`.
 
-Open **Messages** to see which scopes Pi cleared and which it rebuilt. After you fix a failure, **Retry** opens a new preview for unfinished work with **Cancel** selected. If Pi cleared a scope but could not rebuild it, fix the cause and run the `apply` command in the message. Reload Pi to activate the rebuilt plugins.
-
-If Pi refuses to open the browser because an installation record is incompatible, follow the startup warning. Move `state.json` aside only if the message asks you to. Keep that copy.
-
-The typed command `/claude:plugin reset` runs immediately without confirmation. Without `--scope` it selects the same scopes as **All**. Add `--keep-data` to keep plugin data. If the warning names only the project, run the commands below. For the user scope, replace `--scope project` with `--scope user`. If both scopes need recovery, omit `--scope project`.
+To reset only the project and keep its plugin data, run these commands.
 
 ```text
 /claude:plugin reset --scope project --keep-data
 /reload
 /claude:plugin browse
 ```
-
-Open **Installed** to see the rebuilt plugins and their scopes.
 
 ## Contributing
 
