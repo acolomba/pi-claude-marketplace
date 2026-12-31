@@ -7,6 +7,10 @@
 </p>
 <!-- markdownlint-enable MD033 -->
 
+## Overview
+
+This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi, enter `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload.
+
 ## Get started
 
 Bootstrap the official Claude plugin marketplace (`anthropics/claude-plugins-official`):
@@ -64,8 +68,6 @@ Run a plugin:
 ```
 
 ## Reference
-
-This extension mirrors Claude Code's `/plugin` command. Use `/claude:plugin` in Pi for marketplace and plugin operations. After you install, uninstall, update, or reinstall plugins, reload Pi. Then Pi discovers the changed resources. In Pi, enter `/reload`. Over RPC, which has no `/reload`, run `/claude:plugin reload`. A one-shot run, such as `pi -p`, needs no reload, because the next run loads the change. If you edit a config by hand, run `/claude:plugin apply` before you reload.
 
 For a summary, run `/claude:plugin help` or `/claude:plugin help <command>`.
 

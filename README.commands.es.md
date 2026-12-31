@@ -7,6 +7,10 @@
 </p>
 <!-- markdownlint-enable MD033 -->
 
+## Descripción general
+
+Esta extensión replica el comando `/plugin` de Claude Code. Usa `/claude:plugin` en Pi para operaciones de mercado y complementos. Después de instalar, desinstalar, actualizar o reinstalar complementos, recarga Pi. Así, Pi detecta los recursos modificados. En Pi, escribe `/reload`. Por RPC, que no tiene `/reload`, ejecuta `/claude:plugin reload`. Una ejecución de una sola vez, como `pi -p`, no necesita recarga, porque la siguiente ejecución carga el cambio. Si editas una configuración a mano, ejecuta `/claude:plugin apply` antes de recargar.
+
 ## Primeros pasos
 
 Inicializa (bootstrap) el mercado oficial de complementos de Claude (`anthropics/claude-plugins-official`):
@@ -64,8 +68,6 @@ Ejecuta un complemento:
 ```
 
 ## Referencia
-
-Esta extensión replica el comando `/plugin` de Claude Code. Usa `/claude:plugin` en Pi para operaciones de mercado y complementos. Después de instalar, desinstalar, actualizar o reinstalar complementos, recarga Pi. Así, Pi detecta los recursos modificados. En Pi, escribe `/reload`. Por RPC, que no tiene `/reload`, ejecuta `/claude:plugin reload`. Una ejecución de una sola vez, como `pi -p`, no necesita recarga, porque la siguiente ejecución carga el cambio. Si editas una configuración a mano, ejecuta `/claude:plugin apply` antes de recargar.
 
 Para ver un resumen, ejecuta `/claude:plugin help` o `/claude:plugin help <command>`.
 
