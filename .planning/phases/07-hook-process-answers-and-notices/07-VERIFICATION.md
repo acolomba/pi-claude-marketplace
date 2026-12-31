@@ -1,17 +1,17 @@
 ---
 phase: 07-hook-process-answers-and-notices
-verified: 2026-12-31T07:21:39.791Z
+verified: 2026-12-31T10:45:05.829Z
 status: passed
 score: 5/5 must-haves verified
 covered_files: [".planning/phases/07-hook-process-answers-and-notices/07-01-PLAN.md",".planning/phases/07-hook-process-answers-and-notices/07-01-SUMMARY.md","CHANGELOG.md","docs/hooks-compatibility.md","docs/json-output.md","docs/output-catalog.md","docs/parity/README.md","docs/parity/hook-handlers.md","docs/parity/hook-output.md","docs/parity/hook-running.md","extensions/pi-claude-marketplace/bridges/hooks/async-rewake/async-answer.ts","extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts","extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts","extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts","extensions/pi-claude-marketplace/bridges/hooks/event-adapters.ts","extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts","extensions/pi-claude-marketplace/bridges/hooks/exec-timer.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-credentials.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-env.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-labels.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-shell.ts","extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/observed-subagent.ts","extensions/pi-claude-marketplace/bridges/hooks/on-failure.ts","extensions/pi-claude-marketplace/bridges/hooks/payloads/post-compact.ts","extensions/pi-claude-marketplace/bridges/hooks/runtime.ts","extensions/pi-claude-marketplace/bridges/hooks/settle.ts","extensions/pi-claude-marketplace/bridges/hooks/spawn-helpers.ts","extensions/pi-claude-marketplace/bridges/hooks/subagent-start.ts","extensions/pi-claude-marketplace/bridges/hooks/timeout.ts","extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts","extensions/pi-claude-marketplace/domain/components/hooks/hook-output.ts","extensions/pi-claude-marketplace/domain/components/hooks/mcp-tool-answer.ts","extensions/pi-claude-marketplace/platform/prompt-shell.ts","extensions/pi-claude-marketplace/shared/notification-dispatch.ts","extensions/pi-claude-marketplace/shared/notification-grammar.ts","extensions/pi-claude-marketplace/shared/notification-json.ts","extensions/pi-claude-marketplace/shared/notification-types.ts","features/hook/additional-context.feature","features/hook/agent-failures.feature","features/hook/agent-install.feature","features/hook/agent-limits.feature","features/hook/agent-outcomes.feature","features/hook/agent-tool.feature","features/hook/agent-usage.feature","features/hook/answers.feature","features/hook/async.feature","features/hook/compaction.feature","features/hook/failures.feature","features/hook/http-answers.feature","features/hook/http-settings.feature","features/hook/mcp-reached-tools.feature","features/hook/mcp-tool-failures.feature","features/hook/mcp-tool-hooks.feature","features/hook/messages.feature","features/hook/model-switch.feature","features/hook/options.feature","features/hook/process.feature","features/hook/prompt-and-stop.feature","features/hook/prompt-commands.feature","features/hook/prompt-expansion.feature","features/hook/prompt-failures.feature","features/hook/prompt-hooks.feature","features/hook/session-end.feature","features/hook/session.feature","features/hook/shells.feature","features/plugin/options.feature","features/skill/fork.feature","features/skill/hooks.feature","features/step_definitions/hook/http-settings.steps.ts","features/step_definitions/hook/prompt-failures.steps.ts","features/step_definitions/hook/session.steps.ts","features/support/pi-process.ts","features/support/world.ts","parity/hook-handlers.json","parity/hook-output.json","parity/hook-running.json","scripts/isolated-pi-home.mjs","test/architecture/catalog-uat/catalog-wire.test.ts","test/architecture/hooks-async-rewake.test.ts","test/architecture/hooks-cap-notify.test.ts","test/architecture/hooks-notice-notify.test.ts","test/bridges/hooks/async-rewake/async-answer.test.ts","test/bridges/hooks/async-rewake/registry.test.ts","test/bridges/hooks/dispatch-exec.test.ts","test/bridges/hooks/dispatch.test.ts","test/bridges/hooks/exec-timer.test.ts","test/bridges/hooks/hook-credentials.test.ts","test/bridges/hooks/hook-env.test.ts","test/bridges/hooks/hook-labels.test.ts","test/bridges/hooks/hook-shell.test.ts","test/bridges/hooks/http-exec.test.ts","test/bridges/hooks/mcp-tool-exec.test.ts","test/bridges/hooks/on-failure.test.ts","test/bridges/hooks/payloads/post-compact.test.ts","test/bridges/hooks/runtime.test.ts","test/bridges/hooks/settle.test.ts","test/bridges/hooks/timeout.test.ts","test/bridges/hooks/wire-protocol.test.ts","test/domain/components/hooks/hook-output.test.ts","test/shared/notification-dispatch.test.ts","test/shared/notification-grammar.test.ts","test/shared/notification-json.test.ts","test/shared/notification-resolve.test.ts","test/shared/notification-types.test.ts"]
-covered_digest: "v5:sha256:df2ac80f60857d95a59dff56ce2017452b0f49f1620c49dc4ecf4790a534ad4f"
+covered_digest: "v5:sha256:a0503994e5023115b38ac488ddb3bb54265df3df9303911c9617d399c59c2548"
 behavior_unverified: 0
 overrides_applied: 0
 ---
 
 # Phase 7 verification
 
-The five phase outcomes passed on Linux at `2b60f63738eb4239b497eb6cf11574de2d43662b`. The roadmap assigns native Windows execution to item 156 when Windows is unavailable. The verdict covers the tested selection and argument construction on simulated Windows hosts. It makes no claim about native execution.
+The five phase outcomes passed on Linux at `9d8a8c0d2258088fed83befe393424ea41c56734`. The roadmap assigns native Windows execution to item 156 when Windows is unavailable. The verdict covers the tested selection and argument construction on simulated Windows hosts. It makes no claim about native execution.
 
 ## Observable truths and requirements
 
@@ -23,7 +23,7 @@ The five phase outcomes passed on Linux at `2b60f63738eb4239b497eb6cf11574de2d43
 | An inherited pipe or ignored termination cannot hold the session open indefinitely | PHRN-07 | Verified | Both foreground and registry drains stop after 10,000 ms. `exec-timer.ts` sets zero grace for SessionEnd. `timeout.ts` and `runtime.ts` read the session budget and Stop cap. `process.feature` checks the pipe and timeout precedence over a missing script. `session-end.feature` checks extra time and ignored SIGTERM. `prompt-and-stop.feature` checks the cap. |
 | Hook processes get the intended interpreter and filtered variables | PHRN-08, PENF-03 | Verified | `spawn-helpers.ts` separates exec from shell commands. `hook-shell.ts` quotes the wrapped command as one argument and selects Git Bash or the PowerShell fallback. `hook-env.ts` calls `inheritedHookEnv` before plugin options. `process.feature` and `shells.feature` exercise removed variables, explicit exec, prefix quoting, the scrub and a Unix PowerShell stand-in. |
 
-All five IDs assigned to phase 7 appear in the plan. No orphan requirement or outstanding reference to those IDs remains in the parity JSON. The diff removes 19 open row states and 12 limited states. The decision query identified no numbered decisions in the context file. The implementation retains the established transports and the Windows queue. The interoperability probes and their limits are recorded in 07-RESEARCH.md. The upstream probe establishes timeout registration in milliseconds. Pi begins termination at that deadline, while the upstream child's precise shutdown time remains uncertain.
+All five IDs assigned to phase 7 appear in the plan. No orphan requirement or outstanding reference to those IDs remains in the parity JSON. The diff removes 20 open row states and 12 limited states. The decision query identified no numbered decisions in the context file. The implementation retains the established transports and the Windows queue. The interoperability probes and their limits are recorded in 07-RESEARCH.md. The upstream probe establishes timeout registration in milliseconds. Pi begins termination at that deadline, while the upstream child's precise shutdown time remains uncertain.
 
 ## Artifacts, links and data flow
 
@@ -36,12 +36,12 @@ The key-link query reported zero of two because its fallback searches source tex
 
 ## Executed evidence
 
-The recorded clean commit matches HEAD and only planning Markdown changed afterward. On Linux with Node v26.15.1 the gate log records exit 0 for both commands.
+Only planning Markdown changed after the recorded clean implementation commit. On Linux with Node v26.15.1 the gate log records exit 0 for both commands.
 
 | Command | Evidence |
 | --- | --- |
 | `TEST_CONCURRENCY=12 npm run check:merge` | All eight static checks passed. Integration, unpaired tests and direct coverage passed. The merged LCOV contains 574 records. |
-| `npm run test:cucumber` | Adapter seed 629089 passed 4,530 scenarios with five platform skips. Builtin seed 341671 passed all 359 scenarios. |
+| `npm run test:cucumber` | Adapter seed 724579 passed 4,531 scenarios with five platform skips. Builtin seed 545809 passed all 359 scenarios. |
 
 I reran each named test separately with Node's test runner, the isolated Pi home, `--test-isolation=none` and a nine-second command limit. TAP reported one pass and zero failures for each.
 
@@ -52,7 +52,11 @@ I reran each named test separately with Node's test runner, the isolated Pi home
 | dispatch.test.ts | Invalid answers leave the first start failure visible. |
 | hook-shell.test.ts | A simulated Windows host without Git Bash selects PowerShell 7 on an absolute search path and installs the guard. |
 
-No repository probe script was declared. The four implementation and correction commits resolve. No unresolved debt markers, disabled paired tests, stubbed production values or plan prohibitions were found. The original review findings have corresponding changes and behavioral coverage. The validation record and security register report no outstanding automated gaps or blocking threats.
+No repository probe script was declared. The implementation and correction commits resolve. No unresolved debt markers, disabled paired tests, stubbed production values or plan prohibitions were found. The original review findings have corresponding changes and behavioral coverage. The validation record and security register report no outstanding automated gaps or blocking threats.
+
+## PowerShell follow-up on 2026-12-31
+
+The policy tests failed before the correction. The final launcher passed paired coverage and the Unix argument checks with both flag settings. PowerShell 7.7.1 also passed 18 live launcher checks and four temporary Pi scenarios on Linux. See 07-RESEARCH.md for the split between simulated Windows selection and actual process execution.
 
 ## Follow-up
 

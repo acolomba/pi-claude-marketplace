@@ -25,7 +25,7 @@ A plugin supplies executable code, command arguments and untrusted output. Pi su
 
 ## Accepted risks log
 
-No new risk acceptance. The scrub is optional and does not isolate a plugin from the OS. A plugin still receives its explicitly configured options. Native Windows verification is queued under item 156. The launch code leaves the host execution policy in place.
+No new risk acceptance. The scrub is optional and does not isolate a plugin from the OS. A plugin still receives its explicitly configured options. Native Windows verification is queued under item 156. Under D-CPL7-05 the maintainer approved matching Claude Code. PowerShell hooks request Bypass only for their own process unless CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY is true. This can allow scripts that a local Windows policy ordinarily restricts. It does not change the stored policy.
 
 ## Security audit
 

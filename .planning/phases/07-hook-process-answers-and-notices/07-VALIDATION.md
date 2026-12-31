@@ -22,7 +22,7 @@ Windows ledger item 156 tracks the native Windows runs with and without Git Bash
 
 ## Sign-off
 
-All four tasks and all five requirements have passing automated coverage at 2b60f6373. The full adapter and builtin profiles passed. The five native Windows cases are manual follow-up under item 156, as the roadmap directs. The paired launch tests and the Unix PowerShell stand-in ran on Linux.
+All four tasks and all five requirements have passing automated coverage at 9d8a8c0d2. The full adapter and builtin profiles passed. The five native Windows cases are manual follow-up under item 156, as the roadmap directs. The paired launch tests and the Unix PowerShell stand-in ran on Linux.
 
 ## Validation Audit 2026-12-31
 
@@ -31,3 +31,5 @@ All four tasks and all five requirements have passing automated coverage at 2b60
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+PowerShell 7.7.1 passed 18 live checks and four temporary Pi scenarios on Linux. On Windows also compare the default process bypass with the opt-out under a restrictive local policy.
