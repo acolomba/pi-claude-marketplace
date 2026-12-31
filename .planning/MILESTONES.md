@@ -1,5 +1,21 @@
 # Milestones: pi-claude-marketplace
 
+## plugin-browser-tui Plugin Browser TUI (Completed 2026-12-31)
+
+Completed on `features/tui` with 9 phases, 103 plans and 299 planned tasks.
+The [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) verified all
+[55 requirements](milestones/plugin-browser-tui-REQUIREMENTS.md) and 12 workflows.
+See the [roadmap](milestones/plugin-browser-tui-ROADMAP.md) and
+[phase records](milestones/plugin-browser-tui-phases/).
+
+- Browse, search, inspect and manage plugins and marketplaces in one terminal session.
+- Configure plugin options on demand. Single interactive installs prompt when saved values and defaults leave a required field unset.
+- Review pending changes, choose Autoapply by scope and layer, import settings and recover a damaged installation. Import and Reset report partial completion.
+- Open contextual Help and return to the same action. Use either language guide to activate the changes.
+
+The maintainer moved [Pi startup latency](debug/pi-startup-latency.md) to a separate project investigation.
+Known verification overrides: 1 newly acknowledged, 17 carried forward from a prior close (see STATE.md Deferred Items).
+
 ## plugin-options Plugin Options (Completed: 2026-12-28)
 
 7 phases, 49 plans, 69 tasks. Draft [PR #399](https://github.com/acolomba/pi-claude-marketplace/pull/399).

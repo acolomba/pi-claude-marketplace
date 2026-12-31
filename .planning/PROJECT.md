@@ -21,12 +21,12 @@ Use these terms in code, messages, docs, and planning (user decisions 2026-10-17
 - **Declaration:** an entry in a layer. **Installation:** the plugin's artifacts and record in a scope.
 - **Effective configuration:** a scope's two layers merged field by field, local winning on conflicts. The same intent may be declared in both layers.
 
-## Current Milestone: plugin-browser-tui -- Plugin Browser TUI
+## Previous Milestone: plugin-browser-tui -- Plugin Browser TUI (completed 2026-12-31 on features/tui)
 
 **Goal:** Let Pi users discover, install and manage Claude plugins across
 marketplaces in one persistent terminal browser backed by real command results.
 
-**Validated in [Phase 1](phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) on 2026-12-23**
+**Validated in [Phase 1](milestones/plugin-browser-tui-phases/01-persistent-browser-and-first-install/01-VERIFICATION.md) on 2026-12-23**
 
 - Bare `/claude:plugin` and `/claude:plugin browse` open the same persistent
   browser, including when no marketplace exists. Non-TUI responses are unchanged.
@@ -34,9 +34,9 @@ marketplaces in one persistent terminal browser backed by real command results.
   once and continue browsing. The browser distinguishes saved changes from
   activation and preserves the selected item across refreshes.
 - The paired terminals and production Cucumber scenarios cover the first
-  install. Extend both for each new interaction.
+  install and later interactions.
 
-**Validated in [Phase 2](phases/02-search-and-navigation/02-VERIFICATION.md) on 2026-12-24**
+**Validated in [Phase 2](milestones/plugin-browser-tui-phases/02-search-and-navigation/02-VERIFICATION.md) on 2026-12-24**
 
 - Browse, Installed and Marketplaces have search with the ranking of
   `/claude:plugin search`, scope and status filters, paging and mouse control.
@@ -44,21 +44,21 @@ marketplaces in one persistent terminal browser backed by real command results.
 - Info shows the cached facts of a plugin offline, with the runtime state of
   its MCP servers. The browser fits a terminal of 60 by 20 and above.
 
-**Validated in [Phase 3](phases/03-fetch-messages-and-reload/03-VERIFICATION.md) on 2026-12-25**
+**Validated in [Phase 3](milestones/plugin-browser-tui-phases/03-fetch-messages-and-reload/03-VERIFICATION.md) on 2026-12-25**
 
 - Fetch gets the source of one plugin, of a marketplace or of a scope, with
   progress and Cancel. The browser stays usable while an operation runs.
 - Messages keeps every result of the session, with Open plugin, Retry and
   Clear. Reload now activates changes without a restart of Pi.
 
-**Validated in [Phase 4](phases/04-compatibility-and-batch-installs/04-VERIFICATION.md) on 2026-12-26**
+**Validated in [Phase 4](milestones/plugin-browser-tui-phases/04-compatibility-and-batch-installs/04-VERIFICATION.md) on 2026-12-26**
 
 - An install shows the offered version and what Partial leaves out before it
   asks for consent. Map model works, and a remote plugin is downloaded first.
 - Users can check several plugins and install them in one go. The result names
   or counts each plugin, and Retry covers only what is left.
 
-**Validated in [Phase 5](phases/05-installed-plugin-management/05-VERIFICATION.md) on 2026-12-27**
+**Validated in [Phase 5](milestones/plugin-browser-tui-phases/05-installed-plugin-management/05-VERIFICATION.md) on 2026-12-27**
 
 - Users can enable, disable, update, reinstall and uninstall a plugin, and
   update or reinstall several at once. Prune removes unused dependencies.
@@ -66,17 +66,13 @@ marketplaces in one persistent terminal browser backed by real command results.
   happens to saved data. An update asks again before it leaves out a part that
   the browser did not name.
 
-**Remaining features**
-- Configure options from the browser and the terminal command. Single installs and explicit Enable share the same form (D-PBT-16 to D-PBT-18).
-- Complete marketplace management.
-  Preview the offered version, compatibility and destructive consequences.
-- Keep Browse selections separate from Pending. Show Apply before a
-  nonempty plan. Support Autoapply, Import and Reset.
-- Include AAPINHERIT-01. Allow On, Off and Inherit in the Autoapply
-  matrix and typed command. Inherit clears only the chosen layer's key.
-- Keep Pi responsive in each new operation.
-  Match the prototype in a running Pi terminal and cover every functional
-  branch with production Cucumber scenarios in the phase that delivers it.
+**Validated in phases 6 through 8**
+
+- Manage marketplaces and preview removals, including dependent plugins and their saved data.
+- Configure installed plugins by marketplace or open a plugin directly. Install and explicit Enable share the masked form under D-PBT-16 through D-PBT-18.
+- Review Pending separately from Browse. Autoapply supports On, Off and Inherit in Settings and the typed command. Inherit clears only the selected key.
+- Import and Reset identify partial changes. Reset asks for renewed consent before retrying unfinished cleanup. Use scoped Apply after a completed cleanup if rebuilding failed.
+- Help explains the keys, flags and return paths. The [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) covers the terminal comparisons and production scenarios.
 
 Use the [terminal prototype](spikes/029-plugin-browser-terminal/README.md)
 and [accepted decisions through TUI-S119](sketches/MANIFEST.md) for
@@ -1385,6 +1381,8 @@ Four distinct categories of unsupported Claude hook events. All cause plugin `(u
 
 ## Current State
 
+The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-ROADMAP.md) is complete on `features/tui`. The [startup investigation](debug/pi-startup-latency.md) tracks delays before Pi accepts a command.
+
 **Completed on branch `features/runtime-gaps`, PR
 [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391) merged to main 2026-12-25 as squash `4b35314e`:**
 milestone `foreground-child-hooks` (2026-12-25, Phase 1, 9 plans, 10/10
@@ -1619,9 +1617,7 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 
 ### Active
 
-- [ ] Deliver the production plugin browser described in the current
-      milestone and [requirements](REQUIREMENTS.md). Keep per-item
-      reconciliation (RECONUI-01) and an ASCII fallback out of this milestone.
+No milestone is active. Per-item reconciliation (RECONUI-01) and an ASCII fallback remain outside the completed browser scope.
 
 The ten FCH requirements of foreground-child-hooks are validated and archived in
 [milestones/foreground-child-hooks-REQUIREMENTS.md](milestones/foreground-child-hooks-REQUIREMENTS.md).
@@ -1666,6 +1662,8 @@ the 36 json-output requirements in
 [milestones/json-output-REQUIREMENTS.md](milestones/json-output-REQUIREMENTS.md).
 
 ### Validated
+
+- [x] All [55 Plugin Browser TUI requirements](milestones/plugin-browser-tui-REQUIREMENTS.md) passed on 2026-12-31.
 
 - ✓ An installed `mcp_tool` hook calls the named tool of the named server
   through pi-mcp-adapter, and its answer acts as a command hook's output does.
@@ -3849,4 +3847,4 @@ _Last updated: 2026-12-27 after Phase 3 of parity-ledger and the review of the m
 
 _Last updated: 2026-12-27 after Phase 4 of parity-ledger: `opus`, `sonnet`, and the other names select the models of Claude Code 2.1.358 (PMDL-01 to PMDL-04)._
 
-_Last updated: 2026-12-27 after Phase 5 of plugin-browser-tui passed acceptance._
+_Last updated 2026-12-31 after the Plugin Browser TUI milestone closed._

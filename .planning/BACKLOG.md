@@ -6154,7 +6154,9 @@ choices the current configuration format cannot express.
 Today `apply` reconciles a whole scope or both scopes. Until the planner
 and the command support these choices, Pending shows a read-only plan.
 
-## AAPINHERIT-01: support `on`, `off` and `inherit` in Autoapply
+## ~~AAPINHERIT-01: support `on`, `off` and `inherit` in Autoapply~~ -- CLOSED
+
+Closed 2026-12-31. [Phase 7](milestones/plugin-browser-tui-phases/07-pending-and-autoapply/07-VERIFICATION.md) verified the four Settings cells, the typed command, scoped writes and effective values.
 
 Noted 2026-12-20 during the [Autoapply matrix review](sketches/MANIFEST.md) (TUI-S116).
 
