@@ -102,11 +102,11 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Agents (PAGT)
 
-- [ ] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
-- [ ] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status, and none of it for `omitClaudeMd`, `Explore`, and `Plan`. Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
-- [ ] **PAGT-03**: An agent with `memory: local` keeps its memory, and a fork to a plugin agent gives the agent its memory. **[trial]** Rows: AF-21, FK-11.
-- [ ] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
-- [ ] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
+- [x] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
+- [x] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status with the project instructions. `omitClaudeMd` skips both files but keeps git status. Explore and Plan skip all three (D-CPL14-02). Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
+- [x] **PAGT-03**: An agent with `memory: local` keeps its warning pending pi-subagents support (D-CPL14-01). A fork sees its plugin agent’s user or project memory. **[trial]** Rows: AF-21, FK-11.
+- [x] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
+- [x] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
 - [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19, AR-12.
 - [ ] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
 - [ ] **PAGT-08**: An agent with `isolation: worktree`, in its file or in the call that starts it, works in a worktree of its own by Claude Code's rules (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
@@ -269,11 +269,11 @@ The roadmap fills this table.
 | PENF-01 | Phase 10 | Pending |
 | PENF-02 | Phase 10 | Pending |
 | PENF-03 | Phase 7 | Pending |
-| PAGT-01 | Phase 14 | Pending |
-| PAGT-02 | Phase 14 | Pending |
-| PAGT-03 | Phase 14 | Pending |
-| PAGT-04 | Phase 14 | Pending |
-| PAGT-05 | Phase 14 | Pending |
+| PAGT-01 | Phase 14 | Complete |
+| PAGT-02 | Phase 14 | Complete |
+| PAGT-03 | Phase 14 | Complete |
+| PAGT-04 | Phase 14 | Complete |
+| PAGT-05 | Phase 14 | Complete |
 | PAGT-06 | Phase 15 | Pending |
 | PAGT-07 | Phase 16 | Pending |
 | PAGT-08 | Phase 15 | Pending |

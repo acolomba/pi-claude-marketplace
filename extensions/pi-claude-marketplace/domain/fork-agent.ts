@@ -26,6 +26,7 @@ export interface ForkAgentDefinition {
   readonly skillPath?: readonly string[];
   readonly systemPromptMode: "append" | "replace";
   readonly inheritProjectContext: boolean;
+  readonly inheritGlobalContext: boolean;
   readonly inheritSkills: boolean;
   readonly thinking?: string;
   readonly subagentOnlyExtensions?: readonly string[];
@@ -84,6 +85,7 @@ export function generalPurposeAgent(): ForkAgentDefinition {
     tools: ["read", "grep", "find", "ls", "bash", "edit", "write", "contact_supervisor"],
     systemPromptMode: "append",
     inheritProjectContext: true,
+    inheritGlobalContext: true,
     inheritSkills: false,
   };
 }
@@ -94,7 +96,8 @@ function readOnlyAgent(claudeName: string, systemPrompt: string): ForkAgentDefin
     systemPrompt,
     tools: [...READ_ONLY_TOOLS],
     systemPromptMode: "append",
-    inheritProjectContext: true,
+    inheritProjectContext: false,
+    inheritGlobalContext: false,
     inheritSkills: false,
   };
 }
@@ -202,9 +205,8 @@ function skillFields(
  * D-RG6-03: a runtime copy of a generated plugin agent, from its file's
  * frontmatter and body. The copy leaves out `name` and `aliases`, so it never
  * collides with the original's identity keys, and `async`, `memory`, and
- * `provenance`, which a runtime definition does not take. So the
- * copy of an agent with memory has no notes, but it keeps the three tools that
- * the memory added to the agent's list (D-RG15-01). A field the file
+ * `provenance`, which a runtime definition does not take. The child
+ * reads its own notes at startup (D-CPL14-01). A field the file
  * leaves out takes pi-subagents' default for a custom agent's file.
  */
 export function pluginAgentCopy(
@@ -220,6 +222,7 @@ export function pluginAgentCopy(
     ...skillFields(frontmatter, agentFileDir),
     systemPromptMode: frontmatter.systemPromptMode === "append" ? "append" : "replace",
     inheritProjectContext: booleanField(frontmatter.inheritProjectContext) ?? false,
+    inheritGlobalContext: booleanField(frontmatter.inheritGlobalContext) ?? false,
     inheritSkills: booleanField(frontmatter.inheritSkills) ?? false,
   };
 }

@@ -207,6 +207,17 @@ describe("writeSkillRecord", () => {
     });
   }
 
+  test("preserves the instruction to skip a skill with a fallback description", () => {
+    // arrange
+    const stored = { ...record, preload: false } as const;
+
+    // act
+    const { readBack } = writtenRecord(stored);
+
+    // assert
+    assert.deepStrictEqual(readBack, stored);
+  });
+
   test("T-02-01: keeps quotes, colons, and newlines of a name inside the record", () => {
     // arrange
     const forged = { names: ['a"b: c\nd: e'], pluginRoot: "C:\\plugins", pluginData: "/data" };

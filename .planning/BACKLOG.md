@@ -6504,3 +6504,15 @@ The work then: set the model there with the rule of D-CPL-08, take the limit out
 Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
 
 **When to pick up:** when a plugin in use declares such a path.
+
+## AGTTURNS-01: report partial results when an agent reaches maxTurns
+
+Noted 2026-12-30 (parity-ledger, Phase 14, PAGT-01). A waiting skill fork explains when its agent still needs tools after the last allowed turn. For direct foreground and background agents and detached forks, pi-subagents 0.91.0 reports a generic abort. Keep the current enforcement while investigating. See the [child trials](phases/14-agent-fields-and-context/14-RESEARCH.md).
+
+Investigate whether pi-subagents can return a distinct turn-limit reason and any partial output to the caller. If its current API cannot do that, consider adding native support in pi-subagents. Check all launch modes with a continuing tool loop, a normal answer on the last turn, a user cancellation and a provider error. Only the continuing loop should report a partial result due to the limit. Revisit the limits in `frontmatter.agent.maxTurns` and `skill.behavior.fork-that-reaches-the-turn-limit` once verified.
+
+## AGTIDENT-01: expose the selected agent's identity to pi-subagents children
+
+Noted 2026-12-30 (parity-ledger, Phase 14, CR-01). A user agent and a project agent can have the same name. The child receives the name and prompt, but the working directory alone cannot tell it which file pi-subagents selected. Keep the generated scope and file comment until the companion can supply that information directly.
+
+Investigate whether pi-subagents can expose the selected scope and file identity to child extensions at launch. Consider contributing that support upstream. Before removing the comment, verify that foreground and background launches and skill forks still use the selected agent's settings in subdirectories, with colliding names, explicit scope selection and a file that shadows an installed agent. Check that previously generated agents still work.

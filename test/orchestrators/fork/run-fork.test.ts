@@ -10,6 +10,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/domain/fork-agent.ts";
 import {
   markForkLaunchLoaded,
+  recordForkLimit,
   readForkLaunch,
   setForkLaunch,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
@@ -976,6 +977,7 @@ const REVIEWER = {
   systemPrompt: "You review.",
   systemPromptMode: "replace",
   inheritProjectContext: false,
+  inheritGlobalContext: false,
   inheritSkills: false,
 };
 
@@ -2525,3 +2527,52 @@ for (const waits of [true, false]) {
     assert.deepStrictEqual(bus.emitted, []);
   });
 }
+
+test("a child that reaches its own limit reports a partial result instead of a generic failure", async () => {
+  // arrange
+  const slot = {};
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: { status: "failed", error: "aborted" } },
+    { slot, offersHooks: () => true },
+  );
+  bus.on(REQUEST, () => {
+    const read = readForkLaunch(AGENT, slot);
+    assert.strictEqual(read.kind, "launch");
+    recordForkLimit(read.launch, 2);
+  });
+
+  // act
+  const result = await runner.run(START, CTX);
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "result",
+    status: "completed",
+    text: "Partial result: this agent stopped at its 2-turn limit before finishing.",
+  });
+});
+
+test("a fork refuses an agent with only unknown tools before registering it", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t, "unknownTools: Missing\n");
+  const { bus, runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  const result = await runner.run(
+    { ...START, cwd, fork: { agent: "demo:reviewer", waits: true } },
+    CTX,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [result, registrations(bus)],
+    [
+      {
+        kind: "result",
+        status: "failed",
+        text: 'Agent "demo:reviewer" cannot start. Unknown tools: Missing.',
+      },
+      0,
+    ],
+  );
+});

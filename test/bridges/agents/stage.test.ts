@@ -56,12 +56,12 @@ const BOT_QUERY_SOURCE_HASH = createHash("sha256").update(BOT_QUERY_SOURCE).dige
 function botQueryFrontmatter(sourcePath: string, form: "adapter" | "builtin"): string {
   const selector = form === "builtin" ? "mcp:plugin_acme_db/query" : "mcp:plugin_acme_db_/query";
   const asyncWarning = form === "builtin" ? CURRENT_BUILTIN_ASYNC : CURRENT_ADAPTER_ASYNC;
-  return `---\nname: acme:bot\ndescription: Bot\naliases: pi-claude-marketplace-acme-bot\ntools: read,${selector}\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nasync: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - "${asyncWarning}"\n---\n`;
+  return `---\nname: acme:bot\ndescription: Bot\naliases: pi-claude-marketplace-acme-bot\ntools: read,${selector}\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nasync: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - "${asyncWarning}"\n---\n`;
 }
 
 /** The frontmatter block of the acme agent `name` whose only tool is `Read`. */
 function readOnlyFrontmatter(name: string, description: string, sourcePath: string): string {
-  return `---\nname: acme:${name}\ndescription: ${description}\naliases: pi-claude-marketplace-acme-${name}\ntools: read\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: ${name}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  return `---\nname: acme:${name}\ndescription: ${description}\naliases: pi-claude-marketplace-acme-${name}\ntools: read\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: ${name}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
 }
 
 /** An agents-index row of another plugin that records both grant forms (MGRT-01). */
@@ -604,6 +604,7 @@ aliases: pi-claude-marketplace-acme-acme-helper
 tools: read,grep
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -624,6 +625,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -734,6 +736,7 @@ aliases: pi-claude-marketplace-acme-user-agent
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -805,6 +808,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1103,6 +1107,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1173,6 +1178,7 @@ aliases: pi-claude-marketplace-acme-ordinary
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1193,6 +1199,7 @@ aliases: pi-claude-marketplace-acme-worker
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 async: true
 provenance:
@@ -1537,7 +1544,7 @@ Review files.
       t,
       "agents-stage-write-error-",
     );
-    const longName = "a".repeat(300);
+    const longName = "a".repeat(256);
     await writeFile(
       path.join(agentsSourceDir, "long.md"),
       `---\nname: ${longName}\ndescription: Long name\ntools: Read\n---\n\nBody.\n`,
@@ -1936,6 +1943,7 @@ aliases: pi-claude-marketplace-acme-acme-helper
 tools: read,grep
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1954,6 +1962,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace

@@ -13,8 +13,13 @@
 // their exact converted output.
 
 import { memoryToolExcludes } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
-import { profileFor } from "../../domain/mcp-implementation.ts";
-import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
+import { adapterProxyName, profileFor } from "../../domain/mcp-implementation.ts";
+import {
+  agentMemoryPath,
+  declaredAgentName,
+  foldedMcpServerKey,
+  generatedMcpServerKey,
+} from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
 import { resolveSkillReference, rewriteMarkdownReferences } from "../../domain/skill-tokens.ts";
 import {
@@ -36,7 +41,11 @@ import type {
   SkillReferenceResolution,
 } from "../../domain/skill-tokens.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
-import type { GeneratedMemoryField, GeneratedToolsFields } from "./frontmatter.ts";
+import type {
+  GeneratedMemoryField,
+  GeneratedToolsFields,
+  QualifiedSkillEntry,
+} from "./frontmatter.ts";
 import type {
   ConvertedAgent,
   DiscoveredAgent,
@@ -60,6 +69,10 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
   "effort",
   "skills",
   "background",
+  "maxTurns",
+  "autoCompactWindow",
+  "experimental",
+  "omitClaudeMd",
 ]);
 
 /**
@@ -83,6 +96,7 @@ const INHERIT_MODEL_VALUE = '""';
 const TOOL_MAP: ReadonlyMap<string, string> = new Map([
   ["Read", "read"],
   ["Bash", "bash"],
+  ["PowerShell", "powershell"],
   ["Edit", "edit"],
   ["Write", "write"],
   ["Grep", "grep"],
@@ -118,13 +132,9 @@ interface McpGrant {
 }
 
 /** ANAME-02: a Claude-form MCP name matched to a written server. */
-interface McpGrantMatch {
-  /** The grant's selector, the pi-subagents entry for every tool of the server. */
-  readonly server: string;
-  /** The raw MCP tool name; absent when the name covers the whole server. */
+interface McpGrantMatch extends McpGrant {
+  /** The raw MCP tool name. A grant without one covers the whole server. */
   readonly tool?: string;
-  /** The `excludeTools` names of the matched tool (MGRT-01, D-PG1-10, D-PO5-04). */
-  readonly excludeNames: (tool: string) => readonly string[];
 }
 
 /**
@@ -193,10 +203,10 @@ interface ToolMappingBase {
 
 interface ExplicitToolMapping extends ToolMappingBase {
   readonly omitted: false;
+  readonly unknownTools?: string;
   /**
    * Deduped, disallow-filtered Pi allowlist: Pi tool names and, for the
    * servers this install writes, pi-subagents `mcp:` entries (ANAME-02).
-   * AG-11 gates it non-empty.
    */
   readonly mapped: string[];
   /**
@@ -211,6 +221,7 @@ interface ExplicitToolMapping extends ToolMappingBase {
 
 interface OmittedToolMapping extends ToolMappingBase {
   readonly omitted: true;
+  readonly deniedMcpServers: readonly string[];
   /**
    * Names for `excludeTools:`: source disallowedTools via TOOL_MAP, plus each
    * per-tool MCP name of a written server as the form's implementation names
@@ -234,10 +245,6 @@ interface OmittedToolMapping extends ToolMappingBase {
  * mean something there (the NFR-7 `installable` idiom).
  */
 type ToolMappingResult = ExplicitToolMapping | OmittedToolMapping;
-
-/** The AG-11 validator proves the explicit allowlist is nonempty. */
-type ValidatedToolMapping =
-  (ExplicitToolMapping & { readonly mapped: [string, ...string[]] }) | OmittedToolMapping;
 
 /**
  * D-CF4-08 as amended: the tool names a `tools` or `disallowedTools` value
@@ -294,6 +301,59 @@ function modelMappingOf(raw: string | undefined): ModelMapping {
   };
 }
 
+// A server outside the plugin has no grant. Only an exact server name can
+// become a pattern in the generated file. A second "__" starts a tool name.
+function externalServer(token: string): string | undefined {
+  const server = token.replace(/__\*$/u, "").slice("mcp__".length);
+  return token.startsWith("mcp__") && /^[\w-]+$/u.test(server) && !server.includes("__")
+    ? server
+    : undefined;
+}
+
+// Both implementations keep 55 characters of a long tool name. The adapter
+// also registers a proxy and can offer the user's tools as server_tool.
+function adapterServerExclusions(key: string): string[] {
+  const proxy = adapterProxyName(key);
+  const direct = ("mcp__" + key + "_").slice(0, 55);
+  const names = [direct + "*", proxy];
+  const memory = (proxy + "__").slice(0, 55);
+  if (!memory.startsWith(direct)) {
+    names.push(memory + "*");
+  }
+
+  return names;
+}
+
+// A server outside this plugin can be a user entry under its literal name
+// or another plugin's server under the adapter key with a trailing underscore.
+function serverExclusions(
+  id: McpImplementationId,
+  key: string,
+  external: boolean,
+  denyAllMcp: boolean,
+): { names: string[]; gatewayKeys: string[] } {
+  if (id === "builtin") {
+    const names = denyAllMcp ? [] : [("mcp__" + foldedMcpServerKey(key) + "__").slice(0, 55) + "*"];
+    return { names, gatewayKeys: [] };
+  }
+
+  const gatewayKeys: string[] = [];
+  if (!denyAllMcp) {
+    gatewayKeys.push(key);
+    if (external && /^plugin_[^_]+_./u.test(key)) {
+      gatewayKeys.push(key + "_");
+    }
+  }
+
+  const names = gatewayKeys.flatMap(adapterServerExclusions);
+  // The wildcard covers mcp and mcp__*, but not a user's direct server_tool.
+  if (external) {
+    names.push((key + "_").slice(0, 55) + "*");
+  }
+
+  return { names, gatewayKeys };
+}
+
 /**
  * ANAME-02 / MGRT-01: the grant table of the MCP servers the form maps,
  * longest Claude prefix first, so a token that two prefixes match takes the
@@ -338,18 +398,16 @@ function matchMcpGrant(token: string, grants: readonly McpGrant[]): McpGrantMatc
     return undefined;
   }
 
-  const server = grant.selector;
-  const { excludeNames } = grant;
   const tool = token.slice(grant.claudePrefix.length + 2);
   if (token === grant.claudePrefix || tool === "*") {
-    return { server, excludeNames };
+    return grant;
   }
 
-  return tool === "" || /[\s,/]/u.test(tool) ? undefined : { server, tool, excludeNames };
+  return tool === "" || /[\s,/]/u.test(tool) ? undefined : { ...grant, tool };
 }
 
 function mcpEntry(match: McpGrantMatch): string {
-  return match.tool === undefined ? match.server : `${match.server}/${match.tool}`;
+  return match.tool === undefined ? match.selector : `${match.selector}/${match.tool}`;
 }
 
 /** A TOOL_MAP name, or the `mcp:` entry of a written server's MCP name. */
@@ -404,13 +462,14 @@ function mapTools(
   rawDisallowed: string | undefined,
   grants: readonly McpGrant[],
   addedTools: readonly string[],
+  implementation: McpImplementationId,
 ): ToolMappingResult {
   const disallowedTokens = disallowedToolTokens(rawDisallowed);
   const tokens = splitToolList(rawTools);
   // D-CF4-08 as amended: Claude Code reads a `*` entry as every tool, which
   // is what an omitted list grants.
   if (rawTools === undefined || tokens.includes("*")) {
-    return omittedToolMapping(disallowedTokens, grants);
+    return omittedToolMapping(disallowedTokens, grants, implementation);
   }
 
   // AGSK-05 / D-83-01: the inherit flag is computed ONCE from RAW
@@ -431,6 +490,9 @@ function mapTools(
   return {
     omitted: false,
     mapped: kept,
+    ...(mapped.length === 0 && dropped.length > 0 && !tokens.some(isSkillToken)
+      ? { unknownTools: dropped.join(", ") }
+      : {}),
     excludeTools: explicitExcludeTools(kept, disallow),
     dropped,
     warnings: [],
@@ -477,9 +539,9 @@ function explicitDisallow(
     }
 
     if (match.tool === undefined) {
-      servers.add(match.server);
+      servers.add(match.selector);
     } else {
-      perTool.push({ server: match.server, excludeNames: match.excludeNames(match.tool) });
+      perTool.push({ server: match.selector, excludeNames: match.excludeNames(match.tool) });
     }
   }
 
@@ -510,20 +572,6 @@ function explicitExcludeTools(kept: readonly string[], disallow: ExplicitDisallo
 }
 
 /**
- * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` names of a per-tool MCP
- * disallow are the names its form's MCP implementation can register: one, and
- * the further ones of a server that can run in memory (D-PO5-04). A
- * whole-server name gets no `excludeTools` name, so its deny only warns.
- */
-function perToolMcpNames(
-  token: string,
-  grants: readonly McpGrant[],
-): readonly string[] | undefined {
-  const match = matchMcpGrant(token, grants);
-  return match?.tool === undefined ? undefined : match.excludeNames(match.tool);
-}
-
-/**
  * #179: when source omits `tools:` entirely, Claude grants the agent every
  * tool available to subagents. The faithful pi-subagents equivalent is
  * omitting the allowlist -- the child then gets Pi's normal builtin tools
@@ -535,7 +583,7 @@ function perToolMcpNames(
  * (ANAME-02, MGRT-01), under each name that a server in memory can give it
  * (D-PO5-04), and `mcp__*` joins it as the names that cover every
  * MCP tool (D-RG17-08). A disallow token with no such mapping, such as another
- * pattern or a whole server, narrows nothing and warns: an author-written
+ * pattern, narrows nothing and warns: an author-written
  * restriction must not weaken without a trace (D-PG7-14).
  *
  * D-PG7-09 / PG-AGENT-03: every tool in Claude Code includes `Agent`, so the
@@ -546,27 +594,41 @@ function perToolMcpNames(
 function omittedToolMapping(
   disallowedTokens: readonly string[],
   grants: readonly McpGrant[],
+  implementation: McpImplementationId,
 ): OmittedToolMapping {
   const excluded: string[] = [];
   const unmapped: string[] = [];
-  for (const token of disallowedTokens) {
-    // Skill is excluded: it maps to inheritSkills below, not to a Pi tool.
-    if (isSkillToken(token)) {
-      continue;
-    }
-
+  const deniedMcpServers: string[] = [];
+  const denyAllMcp = disallowedTokens.includes(EVERY_MCP_TOOL);
+  // Skill maps to inheritSkills below, not to a Pi tool.
+  const tools = disallowedTokens.filter((token) => !isSkillToken(token));
+  for (const token of tools) {
     if (token === EVERY_MCP_TOOL) {
       excluded.push(...EVERY_MCP_TOOL_EXCLUDES);
       continue;
     }
 
     const piName = TOOL_MAP.get(toolNameOf(token));
-    const names = piName === undefined ? perToolMcpNames(token, grants) : [piName];
-    if (names === undefined) {
-      unmapped.push(token);
-    } else {
-      excluded.push(...names);
+    if (piName !== undefined) {
+      excluded.push(piName);
+      continue;
     }
+
+    const match = matchMcpGrant(token, grants);
+    if (match?.tool !== undefined) {
+      excluded.push(...match.excludeNames(match.tool));
+      continue;
+    }
+
+    const key = match?.selector.slice("mcp:".length) ?? externalServer(token);
+    if (key === undefined) {
+      unmapped.push(token);
+      continue;
+    }
+
+    const deny = serverExclusions(implementation, key, match === undefined, denyAllMcp);
+    excluded.push(...deny.names);
+    deniedMcpServers.push(...deny.gatewayKeys);
   }
 
   const warnings: string[] = [];
@@ -580,12 +642,19 @@ function omittedToolMapping(
   const excludeTools = dedupePreservingOrder(excluded);
   return {
     omitted: true,
+    deniedMcpServers: dedupePreservingOrder(deniedMcpServers),
     excludeTools,
     dropped: [],
     warnings,
-    inheritSkills: !disallowedTokens.some(isSkillToken),
+    inheritSkills: tools.length === disallowedTokens.length,
     allowNestedSubagents: !excludeTools.includes("subagent"),
   };
+}
+
+interface ThinkingMapping {
+  readonly emit: string | undefined;
+  readonly warning: string | undefined;
+  readonly numeric?: true;
 }
 
 /**
@@ -604,7 +673,7 @@ function omittedToolMapping(
 function mapThinking(
   rawThinking: string | undefined,
   rawEffort: string | undefined,
-): { emit: string | undefined; warning: string | undefined } {
+): ThinkingMapping {
   const effort = mapEffort(rawEffort);
   if (rawThinking === undefined || rawThinking === "") {
     return effort;
@@ -615,9 +684,9 @@ function mapThinking(
   }
 
   // thinking present but invalid -- try effort as documented fallback
-  if (effort.emit !== undefined) {
+  if (effort.emit !== undefined || effort.numeric) {
     return {
-      emit: effort.emit,
+      ...effort,
       warning: `unknown thinking value "${rawThinking}" -- using effort "${rawEffort}" as fallback`,
     };
   }
@@ -630,19 +699,19 @@ function mapThinking(
 
 /**
  * D-CF4-06 as amended: Claude Code trims and lower-cases `effort` and reads
- * `med` as `medium`. Claude Code also takes an integer effort, which
- * pi-subagents has no level for, so it is dropped with the unknown-effort
- * warning.
+ * `med` as `medium`. With an integer, Claude Code leaves the effort level
+ * out of the provider request.
  */
-function mapEffort(rawEffort: string | undefined): {
-  emit: string | undefined;
-  warning: string | undefined;
-} {
+function mapEffort(rawEffort: string | undefined): ThinkingMapping {
   if (rawEffort === undefined || rawEffort === "") {
     return { emit: undefined, warning: undefined };
   }
 
   const level = effortWord(rawEffort);
+  if (/^\d+$/u.test(level)) {
+    return { emit: undefined, warning: undefined, numeric: true };
+  }
+
   if (THINKING_VALUES.has(level)) {
     return { emit: level, warning: undefined };
   }
@@ -651,6 +720,11 @@ function mapEffort(rawEffort: string | undefined): {
     emit: undefined,
     warning: `unknown effort value "${rawEffort}" -- omitted from generated frontmatter`,
   };
+}
+
+// The limit applies before name resolution and before duplicate names collapse.
+function requestedSkills(rawSkills: string | undefined): string[] {
+  return splitToolList(rawSkills).slice(0, 32);
 }
 
 /**
@@ -665,7 +739,7 @@ export function preloadedSkillNames(
   skillsByFolderName: ReadonlyMap<string, string>,
 ): readonly string[] {
   const known = new Set(knownSkills);
-  const names = splitToolList(rawSkills).flatMap((token) => {
+  const names = requestedSkills(rawSkills).flatMap((token) => {
     const resolution = resolveSkillReference(pluginName, token, known, skillsByFolderName);
     return resolution.kind === "known" ? [resolution.generatedName] : [];
   });
@@ -676,6 +750,7 @@ export function preloadedSkillNames(
 interface SkillsMapping {
   readonly emit: string[];
   readonly inline: string[];
+  readonly qualified: QualifiedSkillEntry[];
   readonly warnings: string[];
 }
 
@@ -696,10 +771,12 @@ function mapSkills(
 ): SkillsMapping {
   const known = new Set(knownSkills);
   const seen = new Set<string>();
-  const mapping: SkillsMapping = { emit: [], inline: [], warnings: [] };
-  for (const token of splitToolList(rawSkills)) {
+  const mapping: SkillsMapping = { emit: [], inline: [], qualified: [], warnings: [] };
+  for (const token of requestedSkills(rawSkills)) {
     const resolution = resolveSkillReference(pluginName, token, known, skillsByFolderName);
-    if (resolution.kind !== "known") {
+    if (resolution.kind === "foreign") {
+      mapping.qualified.push(token);
+    } else if (resolution.kind !== "known") {
       mapping.warnings.push(unresolvedSkillWarning(token, resolution));
     } else if (!seen.has(resolution.generatedName)) {
       seen.add(resolution.generatedName);
@@ -724,6 +801,11 @@ function addKnownSkill(
   if (preload === undefined) {
     mapping.emit.push(generatedName);
   } else if (preload.kind === "inline") {
+    if (typeof mapping.qualified.at(-1) === "string") {
+      // Option expansion can change body lengths. The directory header stays fixed.
+      mapping.qualified.push({ before: preload.text.split("\n", 1).join("") });
+    }
+
     mapping.inline.push(preload.text);
   } else {
     mapping.warnings.push(skippedPreloadWarning(token, preload.reason));
@@ -758,10 +840,6 @@ function unresolvedSkillWarning(
     return `malformed skill reference "${token}" -- dropped`;
   }
 
-  if (resolution.kind === "foreign") {
-    return `skill reference "${token}" is qualified with a different plugin -- dropped (only this plugin's skills can be preloaded)`;
-  }
-
   return `unknown skill reference "${token}" -- dropped`;
 }
 
@@ -770,8 +848,7 @@ function unresolvedSkillWarning(
  * line, in `skills:` order. Residuals: the texts sit in the system prompt,
  * not in Claude Code's first user message, because pi-subagents has no hook
  * on a child's first message; `$ARGUMENTS` and inline `!` commands stay
- * literal; the cross-plugin fallback and the frontmatter-name alias lookup
- * are not modeled.
+ * literal. The child reads skills of other plugins at launch.
  */
 function bodyWithPreloads(body: string, inline: readonly string[]): string {
   return inline.length === 0 ? body : [body.trimEnd(), ...inline].join("\n\n");
@@ -854,48 +931,31 @@ export interface ConvertAgentInput {
   skillPreloads?: ReadonlyMap<string, SkillPreload> | undefined;
 }
 
+function childSettings(raw: RawAgentFrontmatter): {
+  maxTurns?: number;
+  autoCompactWindow?: number;
+  cacheTtl?: "5m" | "1h";
+} {
+  const maxTurns = Number(raw.maxTurns);
+  const window = Number(raw.autoCompactWindow);
+  const cacheTtl = raw.experimental;
+  return {
+    ...(Number.isSafeInteger(maxTurns) && maxTurns > 0 && { maxTurns }),
+    ...(Number.isSafeInteger(window) && window >= 100_000 && { autoCompactWindow: window }),
+    ...((cacheTtl === "5m" || cacheTtl === "1h") && { cacheTtl }),
+  };
+}
+
 /**
  * AG-7 / PI-10 / D-08 corollary: pure conversion. Performs all field
  * mappings, substitutes ${CLAUDE_PLUGIN_ROOT}/${CLAUDE_PLUGIN_DATA} in the
  * body via shared/vars.ts, and assembles the file content via the
  * frontmatter emitter.
  *
- * AG-11: throws Error when an explicit `tools:` declaration maps to an empty
- * list, because this extension does not install an agent with no tools. An
- * omitted `tools:` is NOT an error -- the generated frontmatter omits the
- * allowlist so pi-subagents grants its default builtins (#179). Error message
- * lists source tools and disallowedTools so the user can correct upstream.
+ * An empty explicit list grants no tools. Only a list of unknown names
+ * prevents the agent from starting.
  */
 export function convertAgent(input: ConvertAgentInput): ConvertedAgent {
-  const conversion = convertAgentOrEmpty(input);
-  if (conversion.kind === "empty-tools") {
-    throw emptyToolListError(input.discovered.raw, input.discovered.sourceName, input.pluginName);
-  }
-
-  return conversion.agent;
-}
-
-/**
- * MGRT-01 / AG-11 per form: the conversion `convertAgent` performs, or
- * `undefined` where `convertAgent` refuses with AG-11 because an explicit
- * `tools:` list maps to nothing in this form. The stage renders the grant
- * form the file does not get through it, so that form's empty list leaves
- * the form out instead of failing the staging.
- */
-export function convertAgentForm(input: ConvertAgentInput): ConvertedAgent | undefined {
-  const conversion = convertAgentOrEmpty(input);
-  return conversion.kind === "converted" ? conversion.agent : undefined;
-}
-
-/**
- * The outcome of one conversion: the converted agent, or the AG-11 case of
- * an explicit `tools:` list that maps to nothing. Each export decides what
- * the empty case means for its caller.
- */
-type AgentConversion =
-  { readonly kind: "converted"; readonly agent: ConvertedAgent } | { readonly kind: "empty-tools" };
-
-function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const {
     pluginName,
     prefix,
@@ -940,10 +1000,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     raw.disallowedTools,
     buildMcpGrants(prefix, mcpServerNames, optionServerNames, mcpImplementation),
     memoryTools(raw.memory),
+    mcpImplementation,
   );
-  if (!hasMappedTools(toolsResult)) {
-    return { kind: "empty-tools" };
-  }
 
   warnings.push(...cancelledDenyWarnings(raw.disallowedTools), ...toolsResult.warnings);
   const backgroundForMcp = runsMcpTools(toolsResult, mcpServerNames);
@@ -1011,8 +1069,12 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
       ...optionalModel(modelResult.emit),
       ...toolsFields(toolsResult),
       ...optionalThinking(thinkingResult.emit),
+      ...childSettings(raw),
       skills: skillsResult.emit,
+      ...(skillsResult.qualified.length > 0 && { qualifiedSkills: skillsResult.qualified }),
+      ...(thinkingResult.numeric && { numericEffort: thinkingResult.numeric }),
       inheritSkills: toolsResult.inheritSkills,
+      omitClaudeMd: raw.omitClaudeMd === "true",
       ...((backgroundForMcp || isTrueBackground(raw.background)) && { async: true }),
       ...(memory !== undefined && { memory }),
     },
@@ -1033,7 +1095,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   }).slice(frontmatter.length);
   const optionBody = stagedOptionBody(template, options);
 
-  const result: ConvertedAgent = {
+  return {
     sourceName,
     generatedName,
     declaredName,
@@ -1047,8 +1109,6 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     warnings,
     ...(modelResult.originalModel !== undefined && { originalModel: modelResult.originalModel }),
   };
-
-  return { kind: "converted", agent: result };
 }
 
 /**
@@ -1121,63 +1181,20 @@ function optionalModel(model: string | undefined): { model?: string } {
   return model === undefined ? {} : { model };
 }
 
-/**
- * AG-11: whether the agent may be installed with this tool mapping -- an
- * omitted `tools:`, or an explicit one that maps to at least one entry.
- * pi-subagents runs an agent with an empty allowlist with no tools, as Claude
- * Code does. Refusing such an agent is this extension's own rule.
- */
-function hasMappedTools(toolsResult: ToolMappingResult): toolsResult is ValidatedToolMapping {
-  return toolsResult.omitted || toolsResult.mapped.length > 0;
-}
-
-/**
- * AG-11: the error for an explicit `tools:` declaration whose mapped list is
- * empty. The message includes source values so the user can correct
- * upstream. AGSK-03 / D-83.1-02 (#86): Skill is silently excluded from
- * classification (it maps to inheritSkills, not a Pi tool), so a
- * `tools: Skill`-only agent would otherwise see one declared tool produce
- * zero mapped tools with no explanation -- the note is appended whenever
- * Skill was among the raw source tokens. The `?? "(omitted)"` label covers a
- * malformed `raw.tools` accessor whose value disappears between reads
- * (pinned by the malformed-accessor test); a genuinely omitted `tools:`
- * never reaches the error (#179).
- */
-function emptyToolListError(
-  raw: RawAgentFrontmatter,
-  sourceName: string,
-  pluginName: string,
-): Error {
-  const skillNote = splitToolList(raw.tools).some(isSkillToken)
-    ? " Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list."
-    : "";
-  return new Error(
-    `Cannot convert agent "${sourceName}" in plugin "${pluginName}": ` +
-      `the mapped tool list is empty, and this extension does not install an agent with no tools. ` +
-      `Source tools: ${raw.tools ?? "(omitted)"}; ` +
-      `disallowedTools: ${raw.disallowedTools ?? "(none)"}.${skillNote}`,
-  );
-}
-
-/**
- * AG-11 / #179: an explicit source `tools:` declaration emits a non-empty
- * allowlist; an omitted one emits no `tools:` at all, so pi-subagents
- * grants its default builtin tools. The validated mapping carries the
- * nonempty explicit list proved by hasMappedTools, so the emitter does not
- * need a second runtime check. Either arm may carry `excludeTools`: beside
- * `tools:` it removes one tool of a granted MCP server (D-PG7-12,
- * PG-AGENT-09), and without it the mapped disallowedTools narrow the
- * default set.
- */
-function toolsFields(result: ValidatedToolMapping): GeneratedToolsFields {
+function toolsFields(result: ToolMappingResult): GeneratedToolsFields {
   if (result.omitted) {
     return {
       ...excludeToolsField(result.excludeTools),
+      ...(result.deniedMcpServers.length > 0 ? { deniedMcpServers: result.deniedMcpServers } : {}),
       ...(result.allowNestedSubagents && { allowNestedSubagents: true }),
     };
   }
 
-  return { tools: result.mapped, ...excludeToolsField(result.excludeTools) };
+  return {
+    tools: result.mapped,
+    ...excludeToolsField(result.excludeTools),
+    ...(result.unknownTools !== undefined ? { unknownTools: result.unknownTools } : {}),
+  };
 }
 
 function excludeToolsField(names: readonly string[]): {
@@ -1202,8 +1219,7 @@ function excludeToolsField(names: readonly string[]): {
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
  * warning of its own, so each gets the same guided warning. It ignores
  * `observeToolResults` there too, and that field stays in the generic line.
- * `maxTurns`, `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
- * `experimental`, which Claude Code applies, also stay in the generic line,
+ * `isolation` and `color`, which Claude Code applies, stay in the generic line,
  * and so does a `memory` value that gives no memory field (D-RG15-01,
  * D-RG15-02).
  */
