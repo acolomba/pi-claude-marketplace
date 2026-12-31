@@ -4,7 +4,7 @@
 
 ## Plugin Browser TUI (2026-12-31)
 
-From December 20 through 31, `features/tui` covered nine phases, 103 plans and
+From December 20 through 31, [PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) covered nine phases, 103 plans and
 299 planned tasks. The [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md)
 verified all 55 requirements. Comparing the browser with an independently pinned
 prototype checked the interactions. Fault controls tested production behavior.

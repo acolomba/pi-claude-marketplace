@@ -6,7 +6,7 @@
   "role_id": null,
   "phase": "6",
   "phase_name": "Marketplace Management",
-  "phase_dir": ".planning/phases/06-marketplace-management",
+  "phase_dir": ".planning/milestones/plugin-browser-tui-phases/06-marketplace-management",
   "plan": 3,
   "task": 0,
   "total_tasks": 3,
@@ -69,9 +69,9 @@
   ],
   "uncommitted_files": [
     "?? .planning/debug/pi-browser-readiness.md",
-    "?? .planning/phases/06-marketplace-management/.continue-here.md",
+    "?? .planning/milestones/plugin-browser-tui-phases/06-marketplace-management/.continue-here.md",
     "?? .planning/sketches/DECISION-SCRATCHPAD.md"
   ],
   "next_action": "Run /gsd-autonomous --from 6 and start the executor of 06-03",
-  "context_notes": "Read .planning/phases/06-marketplace-management/.continue-here.md. Work files are in /var/tmp/pbt/handoff. Skipped so far in phase 6: the full behavioral suite, the builtin profile after 06-01, code review and verification."
+  "context_notes": "Read .planning/milestones/plugin-browser-tui-phases/06-marketplace-management/.continue-here.md. Work files are in /var/tmp/pbt/handoff. Skipped so far in phase 6: the full behavioral suite, the builtin profile after 06-01, code review and verification."
 }

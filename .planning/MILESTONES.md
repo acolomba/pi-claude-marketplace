@@ -2,7 +2,7 @@
 
 ## plugin-browser-tui Plugin Browser TUI (Completed 2026-12-31)
 
-Completed on `features/tui` with 9 phases, 103 plans and 299 planned tasks.
+[PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) covers 9 phases, 103 plans and 299 planned tasks on `features/tui`.
 The [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) verified all
 [55 requirements](milestones/plugin-browser-tui-REQUIREMENTS.md) and 12 workflows.
 See the [roadmap](milestones/plugin-browser-tui-ROADMAP.md) and

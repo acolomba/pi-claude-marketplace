@@ -60,6 +60,8 @@ close.
   project proposes no change to Pi itself.
 ## Previous Milestone: plugin-browser-tui -- Plugin Browser TUI (completed 2026-12-31 on features/tui)
 
+[PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) includes the browser and its [milestone archive](milestones/plugin-browser-tui-ROADMAP.md).
+
 **Goal:** Let Pi users discover, install and manage Claude plugins across
 marketplaces in one persistent terminal browser backed by real command results.
 

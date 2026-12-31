@@ -6,7 +6,7 @@
 
 ### Completed milestones
 
-- ✅ **plugin-browser-tui** Plugin Browser TUI — completed 2026-12-31 on `features/tui`. All 9 phases and 55 requirements passed. [Roadmap](milestones/plugin-browser-tui-ROADMAP.md), [requirements](milestones/plugin-browser-tui-REQUIREMENTS.md), [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md).
+- ✅ **plugin-browser-tui** Plugin Browser TUI — completed 2026-12-31 on `features/tui` ([PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413)). All 9 phases and 55 requirements passed. [Roadmap](milestones/plugin-browser-tui-ROADMAP.md), [requirements](milestones/plugin-browser-tui-REQUIREMENTS.md), [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md).
 
 - ✅ **foreground-child-hooks** Foreground Child Hooks — completed 2026-12-25 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`); 1 phase, 9 plans, 10/10 requirements. [Archive](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
 - ✅ **runtime-gaps** Claude Code Run-time Parity Gaps — completed 2026-12-24 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`); 17 phases, 166 plans, 45/45 requirements closed (25 in full, 15 with a named limit, 5 not shipped). [Archive](milestones/runtime-gaps-ROADMAP.md), [requirements](milestones/runtime-gaps-REQUIREMENTS.md), [audit](milestones/runtime-gaps-MILESTONE-AUDIT.md).
