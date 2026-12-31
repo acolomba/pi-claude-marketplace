@@ -44,10 +44,11 @@ Wait+Screen@10s /Enter details/
 Sleep 1s
 Enter
 Wait+Screen@15s /Components:/
-Sleep 2600ms
+Sleep 3200ms
 Enter
 Wait+Screen@15s /Install only plugins/
-Sleep 4s
+Wait+Screen@15s /❯ Install/
+Sleep 3600ms
 Enter
 Wait+Screen@180s /Installed feature-dev/
 Sleep 2800ms
