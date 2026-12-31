@@ -1531,10 +1531,10 @@ Feature: Skill fork
     Given the scripted model plays these steps:
       | reply                |
       | Planned two notes.   |
-    When the user prompts "/skill:demo-fork"
+    When the user prompts "/skill:demo-plan"
     Then the model receives these calls:
       | call | role | text                                                                                                                     |
-      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nPlan the notes. |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-plan\n\nPlan the notes. |
     Then the agent's model call 1 is offered these of the tools an agent can name:
       | tool  |
       | read  |
