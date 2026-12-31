@@ -4,7 +4,7 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 08
 current_phase_name: Import, Reset and Command Help
-status: executing
+status: verifying
 stopped_at: Phase 8 wave 9 passed, 15 of 15 plans complete
 last_updated: "2026-12-31T08:18:32.462629+00:00"
 last_activity: 2026-12-31
@@ -33,7 +33,7 @@ component as a working Pi artifact.
 
 Phase: 08 — Import, Reset and Command Help
 Plan: 15 of 15 complete
-Status: In progress
+Status: Verifying
 Last activity: 2026-12-31 — Phase 8 wave 9 passed, 15 of 15 plans complete
 
 Progress: [█████████░] 89% of the milestone (8 of 9 phases complete)
@@ -106,7 +106,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Continue Phase 7 with Pending, Apply and Autoapply.
+Verify Phase 8 and review any remaining user decisions before milestone audit.
 
 After this milestone:
 
@@ -163,6 +163,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-30T12:46:08.634Z
-Stopped at: Phase 8 planned, ready for 08-01
+Last session: 2026-12-31T08:18:50.533643+00:00
+Stopped at: Phase 8 ready for verification
 Resume file: .planning/ROADMAP.md
