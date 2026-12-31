@@ -98,6 +98,17 @@ describe("commandHelp", () => {
     assert.deepStrictEqual(pages, expected);
   });
 
+  test("distinguishes named and unnamed marketplace updates without a scope", () => {
+    // act
+    const scope = commandHelp("marketplace update").at(-1);
+
+    // assert
+    assert.equal(
+      scope,
+      "Without --scope, refresh all marketplaces in both scopes when no name is given. When a name is given, use the Project record if present, otherwise User.",
+    );
+  });
+
   for (const verb of ["update", "reinstall"] as const) {
     test(`distinguishes the bare ${verb} from a named marketplace`, () => {
       // arrange

@@ -176,8 +176,8 @@ const reference: Record<CatalogVerb, readonly [syntax: string, route: string, sc
   "marketplace list": ["", "Marketplaces lists configured sources. Alias: marketplace ls.", both],
   "marketplace update": [
     " [<name>]",
-    "Marketplaces → marketplace → Update marketplace. Omit the name to refresh all marketplaces in both scopes.",
-    single,
+    "Marketplaces → marketplace → Update marketplace.",
+    "Without --scope, refresh all marketplaces in both scopes when no name is given. When a name is given, use the Project record if present, otherwise User.",
   ],
   "marketplace autoupdate": [
     " [<name>]",

@@ -147,6 +147,7 @@ Feature: Plugin TUI help
     Then the plugin browser marks the row "marketplace update"
     When the user clicks "marketplace update" in the plugin browser
     Then the plugin browser describes "/claude:plugin marketplace update [<name>]" with flags "--scope user|project"
+    Then the browser reports "refresh all marketplaces in both scopes when no name is given" and "use the Project record if present" without reload
     When the user types "?" in the plugin browser, which changes nothing
     When the user resizes pi's terminal to 59 columns and 20 rows
     Then the browser shows the resize message for 59 columns and 20 rows
