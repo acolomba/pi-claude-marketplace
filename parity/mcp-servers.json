@@ -466,8 +466,8 @@
     {
       "id": "mcp.field.bareElicitationCapability",
       "capability": "Announces to a server that the user can answer questions without naming the kinds of dialog, for older servers that stop at the longer form.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
       "note": "With pi-mcp-adapter, such a server is left out today. With Pi's built-in MCP it runs, and nothing about dialogs is announced to it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#elicitation-modes-claude-code-declares"
@@ -715,8 +715,8 @@
     {
       "id": "mcp.field.type.ws",
       "capability": "Connects a remote server over a WebSocket, which stays open so that the server can also send by itself.",
-      "state": "open",
-      "requirement": "PMCP-02",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
       "note": "Such a server is left out today, and the plugin is partially available.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#option-4-add-a-remote-websocket-server"

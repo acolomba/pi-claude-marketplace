@@ -41,32 +41,36 @@
     {
       "id": "hook.notification.elicitation_complete",
       "capability": "Runs the hook when an MCP server reports that the user has finished the step in the browser that it asked for.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
     {
       "id": "hook.notification.elicitation_dialog",
       "capability": "Runs the hook when the form of an MCP server waits for the user, who has typed nothing for about six seconds.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
     {
       "id": "hook.notification.elicitation_response",
       "capability": "Runs the hook when the answer to the question of an MCP server goes back to the server.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
     {
       "id": "hook.notification.elicitation_url_dialog",
       "capability": "Runs the hook when an MCP server asks the user to open an address in the browser and the user has typed nothing for about six seconds.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },

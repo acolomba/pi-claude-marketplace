@@ -6,7 +6,7 @@ Each row is one field that a hook can answer with, for one event or for every ev
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (47)
+## Open (41)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -18,12 +18,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.output.*.hookSpecificOutput.hookEventName` | Must name the event for which the hook runs. With another name, the hook counts as failed, and Claude Code uses nothing of the answer but a top-level `decision` of `block`. The extension compares the name in two places only: for `suppressOriginalPrompt`, and for an `mcp_tool` hook whose `onFailure` is `block`. Elsewhere it uses the answer whatever the name is. | PHIO-07 | [2.1.358](https://code.claude.com/docs/en/hooks#json-output) |
 | `hook.output.*.terminalSequence` | Sets the title of the window or of the icon through an escape sequence that Claude Code writes to the terminal for the hook. The extension does not read the field. | PHIO-06 | [2.1.358](https://code.claude.com/docs/en/hooks#emit-terminal-notifications) |
 | `hook.output.*.terminalSequence.notifications` | Sends a notification of the desktop, a progress display, or the bell to the terminal, in the forms that iTerm2, Kitty, Ghostty, and others read. The extension does not read the field. | PHIO-06 | [2.1.358](https://code.claude.com/docs/en/hooks#emit-terminal-notifications) |
-| `hook.output.Elicitation.action` | Answers the question of an MCP server for the user: `accept`, `decline`, or `cancel`. No dialog opens then. The event does not run yet. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-output) |
-| `hook.output.Elicitation.content` | Holds the values of the form that the MCP server gets with `accept`. The event does not run yet. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-output) |
-| `hook.output.Elicitation.hookEventName` | Names `Elicitation` as the event that the answer is for, beside its `action`. The event does not run yet. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-output) |
-| `hook.output.ElicitationResult.action` | Changes what the MCP server gets after the user has answered: `accept` with other values, `decline`, or `cancel`. The event does not run yet. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
-| `hook.output.ElicitationResult.content` | Holds the values that the MCP server gets in place of the ones that the user gave. The event does not run yet. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
-| `hook.output.ElicitationResult.hookEventName` | Names `ElicitationResult` as the event that the answer is for, beside its `action`. The event does not run yet. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
 | `hook.output.FileChanged.hookEventName` | Names `FileChanged` as the event that the answer is for, beside its `watchPaths`. The event does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
 | `hook.output.FileChanged.watchPaths` | Replaces the list of files to watch, for example with files that the changed file names. The event does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
 | `hook.output.MessageDisplay.displayContent` | Shows the user another text in place of the part of the message that the hook got. The event does not run yet. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
@@ -92,7 +86,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.output.UserPromptSubmit.hookEventName` | Names `UserPromptSubmit` as the event that the answer is for, beside its `additionalContext`. | An answer with another name, or with none, is used too. In Claude Code the hook then counts as failed. Only `suppressOriginalPrompt` needs the right name. Reason: PHIO-07<br>[A prompt hook's additional context reaches the model beside the prompt](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control) |
 | `hook.output.UserPromptSubmit.suppressOriginalPrompt` | Leaves the prompt out of the message that tells the user about a block. | The field counts only beside a `decision` of `block`. When the hook blocks with exit code 2, the message still shows the text. Reason: PLDG-07<br>[A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice](../../features/hook/messages.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control) |
 
-## Deferred (4)
+## Deferred (10)
 
 The maintainer put this off. It does not count as closed.
 
@@ -100,6 +94,12 @@ The maintainer put this off. It does not count as closed.
 | --- | --- | --- | --- |
 | `hook.output.CwdChanged.hookEventName` | Names `CwdChanged` as the event that the answer is for, beside its `watchPaths`. The event does not run yet. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-output) |
 | `hook.output.CwdChanged.watchPaths` | Replaces the list of files that the `FileChanged` hooks watch, after the working folder has changed. The event does not run: the working folder of a Pi session does not change. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-output) |
+| `hook.output.Elicitation.action` | Answers the question of an MCP server for the user: `accept`, `decline`, or `cancel`. No dialog opens then. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-output) |
+| `hook.output.Elicitation.content` | Holds the values of the form that the MCP server gets with `accept`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-output) |
+| `hook.output.Elicitation.hookEventName` | Names `Elicitation` as the event that the answer is for, beside its `action`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-output) |
+| `hook.output.ElicitationResult.action` | Changes what the MCP server gets after the user has answered: `accept` with other values, `decline`, or `cancel`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
+| `hook.output.ElicitationResult.content` | Holds the values that the MCP server gets in place of the ones that the user gave. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
+| `hook.output.ElicitationResult.hookEventName` | Names `ElicitationResult` as the event that the answer is for, beside its `action`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
 | `hook.output.PermissionRequest.decision.updatedPermissions` | Changes the permission rules or the permission mode with an `allow`, so that Claude Code does not ask again. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#permission-update-entries) |
 | `hook.output.PostToolUse.classifierContext` | Gives the model that judges tool calls in auto mode a note about the result of this call. Claude does not read it. The note does nothing without auto mode, which Pi does not have. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier) |
 

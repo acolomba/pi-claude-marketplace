@@ -6,7 +6,7 @@ Each row is a rule by which a matcher or an `if` condition selects a hook.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (14)
+## Open (12)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -16,8 +16,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.if.PermissionRequest` | Reads the `if` rule of a hook on `PermissionRequest`, the event of a question for permission to use a tool. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.if.PreSkillShellCommand` | Reads the `if` rule of a hook on `PreSkillShellCommand`, the event of a shell command that a skill or command runs while it loads. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.matcher.ConfigChange` | Selects by the source of the change: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
-| `hook.matcher.Elicitation` | Selects by the name of the MCP server that asks the user for input. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
-| `hook.matcher.ElicitationResult` | Selects by the name of the MCP server that gets the answer of the user. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.FileChanged` | Selects by the name of the file, and the names in the matcher are also the files that Claude Code watches, such as `.envrc\|.env`. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged) |
 | `hook.matcher.InstructionsLoaded` | Selects by the reason of the load: `session_start`, `nested_traversal`, `path_glob_match`, `include`, or `compact`. PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` are deferred (D-CPL-06). | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.Interrupt` | Selects by the source of the interrupt: `user`, `session`, or `system`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
@@ -49,7 +47,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.matcher.StopFailure` | Selects by the type of the error that ended the turn, such as `rate_limit` or `server_error`. | The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the extension does not look for them in the error text of Pi. Such an error has another type, often `unknown`. Reason: PHIO-02<br>An HTTP 529 answer gives `overloaded` and not `server_error`, so a hook whose matcher is `server_error` does not run for it. Reason: PHIO-02<br>[An error turn of type \<error type> runs only the StopFailure hook whose matcher names it](../../features/hook/stop-failure.feature)<br>[A StopFailure matcher that lists error types runs its hook on a listed type](../../features/hook/stop-failure.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.UserPromptExpansion` | Selects by the name of the skill or the command that the user typed, such as `my-plugin:deploy`. | A command whose file name starts with the name of the plugin has a shorter name here, so a matcher `demo:demo-lint` does not select `demo-lint.md` of the plugin `demo`, and `demo:lint` does. Reason: D-PG6-19<br>[An expansion hook with the matcher demo:deploy blocks the typed command](../../features/hook/prompt-expansion.feature)<br>[An expansion hook whose matcher names a skill runs for the typed skill, and one for another skill does not](../../features/hook/prompt-expansion.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
-## Deferred (5)
+## Deferred (7)
 
 The maintainer put this off. It does not count as closed.
 
@@ -60,6 +58,8 @@ The maintainer put this off. It does not count as closed.
 | `hook.if.NotebookEdit` | Runs a hook on the `NotebookEdit` calls for a notebook whose path fits the pattern. Pi has no such tool. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) |
 | `hook.if.WebFetch` | Runs a hook on each `WebFetch` call when its `if` rule is `WebFetch`, and on none when the rule names a host, such as `WebFetch(domain:example.com)`. Pi has no such tool. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field) |
 | `hook.matcher.DirectoryAdded` | Selects by the way the folder was added: `slash_command` or `register_repo_root`. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
+| `hook.matcher.Elicitation` | Selects by the name of the MCP server that asks the user for input. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
+| `hook.matcher.ElicitationResult` | Selects by the name of the MCP server that gets the answer of the user. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
 ## Declined (1)
 
