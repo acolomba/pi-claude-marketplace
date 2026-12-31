@@ -1991,7 +1991,7 @@ export class PluginBrowser {
       if (record.mayRetry && record.selection.action === "reset") {
         void this.retryReset(record.id, record.selection, false);
       } else if (record.mayRetry && record.selection.action === "import") {
-        void this.reviewImport(record.id, record.selection.remaining, false);
+        void this.reviewImport(record, record.selection.remaining, false);
       } else if (record.mayRetry && record.selection.action === "apply") {
         void this.reviewApply(record.id, false);
       } else if (record.mayRetry && record.selection.action === "autoapply") {
@@ -2941,7 +2941,12 @@ export class PluginBrowser {
     }
 
     if (message.selection.action === "import") {
-      return this.reviewImport(message.id, this.retryScopes, true);
+      const { remaining } = message.selection;
+      return this.reviewImport(
+        message,
+        this.retryScopes.filter((scope) => remaining.includes(scope)),
+        true,
+      );
     }
 
     if (message.selection.action === "apply") {
@@ -3574,10 +3579,12 @@ export class PluginBrowser {
     }
   }
   private async reviewImport(
-    id: number,
+    message: Message,
     remaining: readonly Scope[],
     retry: boolean,
   ): Promise<void> {
+    const { session } = this.options;
+    const before = session.messages;
     const epoch = ++this.epoch;
     this.reading = true;
     this.retryScopes = [];
@@ -3588,10 +3595,17 @@ export class PluginBrowser {
     }
 
     this.reading = false;
-    if (!scopes) {
+    if (
+      session.view !== this ||
+      this.work ||
+      session.messages !== before ||
+      !before.includes(message)
+    ) {
+      this.say("Import changed. Open the message again.", true);
+    } else if (!scopes) {
       this.say("Cannot check Import. Close the browser and try again.", true);
     } else if (!scopes.length) {
-      this.options.session.retireRetry(id);
+      session.retireRetry(message.id);
       if (retry) {
         this.say("Nothing left to retry.", false);
       }

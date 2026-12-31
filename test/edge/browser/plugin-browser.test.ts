@@ -1479,6 +1479,91 @@ test("Reading another message while Import runs keeps that message selected", as
   assert.equal(view.session.reloadDue, true);
 });
 
+for (const interruption of [
+  "new result",
+  "cleared message",
+  "another browser",
+  "earlier dismissal",
+]) {
+  test("Import drops a pending Retry after " + interruption, async () => {
+    // arrange
+    const review = delayedCommand<readonly Scope[]>();
+    const calls: string[] = [];
+    let reads = 0;
+    const view = setup([], {
+      reviewImport: (scopes) => (++reads === 1 ? Promise.resolve(scopes) : review.promise),
+      importSettings: (scope) => {
+        calls.push(scope);
+        return Promise.resolve({ lines: ["Imported."], isError: false, reload: false });
+      },
+    });
+    const message = kept("Import failed.", {
+      isError: true,
+      mayRetry: true,
+      scopes: ["project"],
+      selection: { action: "import", scope: "project", remaining: ["project"] },
+      commands: ["/claude:plugin import --scope project"],
+    });
+    view.session.add(message);
+    await view.press(left, left, enter);
+
+    // act
+    if (interruption === "earlier dismissal") {
+      view.session.clear();
+    }
+
+    view.key(enter);
+    if (interruption === "new result") {
+      view.session.add({ ...message, isError: false, mayRetry: false, lines: ["Imported."] });
+    } else if (interruption === "cleared message") {
+      view.session.clear();
+    } else if (interruption === "another browser") {
+      setup([], { session: view.session });
+    }
+
+    review.resolve(["project"]);
+    await setImmediate();
+
+    // assert
+    assert.deepEqual(calls, []);
+    assert.doesNotMatch(view.screen(), /❯ Retry/u);
+  });
+}
+
+test("Import checks only scopes still unfinished when Retry is pressed", async () => {
+  // arrange
+  const calls: string[] = [];
+  const view = setup([], {
+    reviewImport: (scopes) => Promise.resolve(scopes),
+    importSettings: (scope) => {
+      calls.push(scope);
+      return Promise.resolve({ lines: ["Imported."], isError: false, reload: false });
+    },
+  });
+  view.session.add(
+    kept("Failed.", {
+      isError: true,
+      mayRetry: true,
+      scopes: ["project", "user"],
+      selection: { action: "import", scope: undefined, remaining: ["project", "user"] },
+      commands: ["/claude:plugin import"],
+    }),
+  );
+  await view.press(left, left, enter);
+
+  // act
+  view.session.add(
+    kept("Completed Project.", {
+      selection: { action: "import", scope: "project", remaining: [] },
+      commands: ["/claude:plugin import --scope project"],
+    }),
+  );
+  await view.press(enter);
+
+  // assert
+  assert.deepEqual(calls, ["user"]);
+});
+
 test("Closing during the retry check leaves the Import unstarted", async () => {
   // arrange
   const review = delayedCommand<readonly Scope[]>();
