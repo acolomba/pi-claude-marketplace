@@ -6,10 +6,10 @@ current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
 stopped_at: Phase 7 verified on features/gaps7. Phase 6 remains ready for planning.
-last_updated: "2026-12-31T09:28:55.049Z"
+last_updated: "2026-12-31T14:06:42.091Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 7 passed all five checks on features/gaps7.
-state_head: 47f7f73be84c4aa6c5a90a2bb51ec9e13a296934
+state_head: f7b9c47921a69c6153ff1005d97b4ed4bf98d2ec
 progress:
   total_phases: 24
   completed_phases: 6
@@ -103,6 +103,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
 | 81 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
+| 82 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
 
 ## Operator Next Steps
 
