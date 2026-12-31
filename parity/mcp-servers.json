@@ -520,38 +520,53 @@
     {
       "id": "mcp.field.headersHelper",
       "capability": "Runs a command of the author at each connection to a remote server and adds the headers that it prints, such as a token that changes.",
-      "state": "open",
-      "requirement": "PMCP-01",
-      "note": "Such a server is left out today, and the plugin is partially available.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication",
+      "scenarios": [
+        "features/mcp-server/headers.feature :: The adapter sends the plugin helper's headers on the first connection",
+        "features/mcp-server/headers.feature :: Built-in MCP sends the plugin helper's headers on the first connection"
+      ],
+      "limits": [
+        {
+          "text": "Both clients use the headers from session registration until reload. This can run the command before first use and reuse a stale credential on reconnect.",
+          "decision": "D-CPL21-05"
+        }
+      ]
     },
     {
       "id": "mcp.field.headersHelper.CLAUDE_CODE_MCP_SERVER_NAME",
       "capability": "Tells the command of `headersHelper` the name of the server, so that one script can serve several servers.",
-      "state": "open",
-      "requirement": "PMCP-01",
-      "note": "PMCP-01 asks only that such a server connects. The command must also get this variable.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication",
+      "scenarios": [
+        "features/mcp-server/headers.feature :: The adapter sends the plugin helper's headers on the first connection",
+        "features/mcp-server/headers.feature :: Built-in MCP sends the plugin helper's headers on the first connection"
+      ]
     },
     {
       "id": "mcp.field.headersHelper.CLAUDE_CODE_MCP_SERVER_URL",
       "capability": "Tells the command of `headersHelper` the address of the server, so that one script can serve several servers.",
-      "state": "open",
-      "requirement": "PMCP-01",
-      "note": "PMCP-01 asks only that such a server connects. The command must also get this variable. When the address holds the value of a credential variable of the user, Claude Code writes `REDACTED` in its place.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication",
+      "scenarios": [
+        "features/mcp-server/headers.feature :: The adapter sends the plugin helper's headers on the first connection",
+        "features/mcp-server/headers.feature :: Built-in MCP sends the plugin helper's headers on the first connection"
+      ],
+      "note": "The command sees REDACTED in place of matching credential values."
     },
     {
       "id": "mcp.field.headersHelper.CLAUDE_PLUGIN_ROOT",
       "capability": "Tells the command of `headersHelper` the folder of the plugin, so that the author can keep the script in the plugin.",
-      "state": "open",
-      "requirement": "PMCP-01",
-      "note": "PMCP-01 asks only that such a server connects. The command must also get this variable.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication",
+      "scenarios": [
+        "features/mcp-server/headers.feature :: The adapter sends the plugin helper's headers on the first connection",
+        "features/mcp-server/headers.feature :: Built-in MCP sends the plugin helper's headers on the first connection"
+      ]
     },
     {
       "id": "mcp.field.oauth.authServerMetadataUrl",

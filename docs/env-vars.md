@@ -187,6 +187,10 @@ Substitution follows Claude Code's rule. It covers five fields only: the `comman
 
 pi-mcp-adapter knows more syntax than Claude Code, so the install escapes that syntax in literal text. See [Syntax that only pi-mcp-adapter knows](mcp-compatibility.md#syntax-that-only-pi-mcp-adapter-knows).
 
+### Remote MCP header commands
+
+At session registration the [header helper](mcp-compatibility.md#dynamic-headers) gets `CLAUDE_PLUGIN_ROOT`, `CLAUDE_CODE_MCP_SERVER_NAME` (such as `plugin:demo:web`) and `CLAUDE_CODE_MCP_SERVER_URL`. Credential variables are removed and matching values in the address are replaced with `REDACTED`. The headers stay in memory until reload.
+
 ### MCP spawn env
 
 Env injection targets stdio-shaped entries (those with a string `command`) only; url/http/sse entries never gain a synthesized env. Injected defaults come first and the declared env spreads over them, so plugin-declared keys win. The session vars are not written into config -- they are inherited from Pi's live `process.env` at spawn.
@@ -815,7 +819,6 @@ Claude Code uses the folder for its sessions and its plugins too. Here nothing b
 The following Claude Code variables are recognized but not delivered by the extension. They are listed here so a reader finds the reason rather than silence; they are deliberately kept out of the overview matrix, which reflects delivered behavior.
 
 - **`CLAUDE_CODE_ENTRYPOINT`** -- entrypoint semantics of a different host; Pi is not Claude Code and sets no host-identity var.
-- **`CLAUDE_CODE_MCP_SERVER_NAME`, `CLAUDE_CODE_MCP_SERVER_URL`** (headersHelper vars) -- Claude Code sets them for the command that `headersHelper` of a remote MCP server names. Here a server with `headersHelper` is left out, and the plugin is partially available. Not built yet (`mcp.field.headersHelper`).
 - **`CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, `CLAUDE_EFFORT`** (the environment variables) -- hook commands get all three (see "Hooks"). Bash tool commands get none of them. Not built yet (`hook.behavior.bash-tool-gets-the-session-variables`). See "Hook variables that Bash tool commands do not get". MCP servers get none of them either. Claude Code also gives stdio MCP servers no `CLAUDE_CODE_CHILD_SESSION`. The `${CLAUDE_EFFORT}` token in skill and command content is filled in when the user invokes the skill or command (see "Skills content" and "Commands content").
 - **`ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_FABLE_MODEL`, `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`** -- in Claude Code, they change which model a name selects. Here a word selects the newest model of its family that the session's provider offers, and else that of another provider with a key. An id of Opus 4.0 or 4.1 selects another Opus only when the provider does not offer its own version. Not decided yet (`env.var.ANTHROPIC_DEFAULT_OPUS_MODEL` and its neighbors, `env.var.CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`).
 
