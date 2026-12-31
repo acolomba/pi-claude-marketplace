@@ -45,15 +45,12 @@ Given("a local tool produces a plugin with a skill", async function (this: Scena
   assert.ok(existsSync(script));
 });
 
-async function answer(world: ScenarioWorld, key: string): Promise<void> {
+async function answer(world: ScenarioWorld, key: string, result: string): Promise<void> {
   const tui = world.requireTuiSession();
   const mark = tui.markOutput();
   tui.typeText(key);
-  await tui.waitForScreen(
-    () => /failed|installed|updated|up to date/iu.test(tui.textAfter(mark)),
-    WAIT_MS,
-    "the plugin command result",
-  );
+  // Closing the prompt can redraw an earlier failure while the install is still running.
+  await tui.waitForTextAfter(result, mark, WAIT_MS);
   await tui.waitForQuiet(250, WAIT_MS);
 }
 
@@ -72,11 +69,15 @@ When(
 );
 
 When("the user accepts the plugin command", async function (this: ScenarioWorld) {
-  await answer(this, "\r");
+  await answer(this, "\r", "(installed)");
+});
+
+When("the user accepts the slow plugin command", async function (this: ScenarioWorld) {
+  await answer(this, "\r", "(failed)");
 });
 
 When("the user declines the plugin command", async function (this: ScenarioWorld) {
-  await answer(this, "\u001b");
+  await answer(this, "\u001b", "(failed)");
 });
 
 Then(

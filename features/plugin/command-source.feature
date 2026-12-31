@@ -41,7 +41,7 @@ Feature: Plugin command source
   Scenario: A producer that times out leaves no copy
     When the user runs "/claude:plugin install slow@fixtures --scope project" in pi's terminal
     Then pi asks to run "node $PRODUCER slow" for "slow@fixtures"
-    When the user accepts the plugin command
+    When the user accepts the slow plugin command
     Then the plugin producer ran once for "slow"
     Then the project scope has no installed plugins
 
