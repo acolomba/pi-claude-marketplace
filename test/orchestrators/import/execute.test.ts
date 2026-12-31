@@ -4322,11 +4322,13 @@ test("keeps failed, unmappable and malformed entries private and separate", asyn
               "app@tools": true,
               "off@tools": false,
               "app@remote/path": true,
+              ["app@ghp_" + "Z".repeat(20)]: true,
               malformed: true,
             },
             extraKnownMarketplaces: {
               tools: { source: { source: "git", url: source } },
               "remote/path": { file: source },
+              ["ghp_" + "Z".repeat(20)]: { file: source },
             },
           }),
         ),
@@ -4340,7 +4342,7 @@ test("keeps failed, unmappable and malformed entries private and separate", asyn
   // assert
   assert.deepStrictEqual(
     imported.warnings.map(({ reason }) => reason),
-    ["marketplace-failed", "unmappable-marketplace-source"],
+    ["marketplace-failed", "unmappable-marketplace-source", "unmappable-marketplace-source"],
   );
   assert.deepStrictEqual(observations, [
     {
@@ -4349,8 +4351,10 @@ test("keeps failed, unmappable and malformed entries private and separate", asyn
       entries: [
         { kind: "marketplace", name: "tools" },
         { kind: "marketplace", name: "(invalid name)" },
+        { kind: "marketplace", name: "***" },
         { kind: "plugin", name: "app@tools" },
         { kind: "plugin", name: "(invalid name)" },
+        { kind: "plugin", name: "app@***" },
       ],
     },
     {
@@ -4364,6 +4368,12 @@ test("keeps failed, unmappable and malformed entries private and separate", asyn
           status: "skipped",
           reason: "unmappable-marketplace-source",
         },
+        {
+          kind: "marketplace",
+          name: "***",
+          status: "skipped",
+          reason: "unmappable-marketplace-source",
+        },
         { kind: "plugin", name: "app@tools", status: "skipped", reason: "marketplace-failed" },
         {
           kind: "plugin",
@@ -4371,9 +4381,19 @@ test("keeps failed, unmappable and malformed entries private and separate", asyn
           status: "skipped",
           reason: "unmappable-marketplace-source",
         },
+        {
+          kind: "plugin",
+          name: "app@***",
+          status: "skipped",
+          reason: "unmappable-marketplace-source",
+        },
       ],
       needsReload: false,
-      diagnostics: ["malformed-plugin-ref", "unmappable-marketplace-source"],
+      diagnostics: [
+        "malformed-plugin-ref",
+        "unmappable-marketplace-source",
+        "unmappable-marketplace-source",
+      ],
     },
   ]);
   verifyBoundary();

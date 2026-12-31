@@ -468,6 +468,7 @@ Feature: Plugin TUI import
       { "enabledPlugins": { "PRIVATE8\u001b[31m": true },
         "extraKnownMarketplaces": {
           "bad\u001b[31m": { "directory": "{home}/PRIVATE8" },
+          "ghp_PRIVATE8ZZZZZZZZZZZZ": { "file": "unmapped" },
           "remote": { "source": { "source": "file", "url": "https://alice:HIDDEN71@example.test/catalog?token=DEMO42" } }
         } }
       """
@@ -490,11 +491,13 @@ Feature: Plugin TUI import
       """
       ‹ Message
       Import failed. See Messages.
-      Project: 2 discovered, 0 added, 1 skipped, 1 failed.
+      Project: 3 discovered, 0 added, 2 skipped, 1 failed.
       Failed marketplace (invalid name) [project] (add failed)
+      Skipped marketplace *** [project] (unmappable marketplace source)
       Skipped marketplace remote [project] (unmappable marketplace source)
       User: 0 discovered, 0 added, 0 skipped, 0 failed.
       Diagnostic [project]: malformed plugin ref
+      Diagnostic [project]: unmappable marketplace source
       Diagnostic [project]: unmappable marketplace source
       Diagnostic [user]: malformed json
       Scope: [project] [user]

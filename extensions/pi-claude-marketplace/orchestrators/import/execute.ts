@@ -78,6 +78,7 @@ import {
   redactOnwardChain,
   splitDependencyPartials,
 } from "../../shared/redact-absolute-paths.ts";
+import { redactCredentials } from "../../shared/redact-credentials.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
 
 import { IMPORT_CONTEXT, type ImportMsg } from "./execute.messaging.ts";
@@ -2603,7 +2604,7 @@ function surfaceImportDiagnostics(
 }
 
 function safeIdentity(name: string): string {
-  return /^[\p{L}\p{N}_.@-]+$/u.test(name) ? name : "(invalid name)";
+  return /^[\p{L}\p{N}_.@-]+$/u.test(name) ? redactCredentials(name) : "(invalid name)";
 }
 
 function plannedEntries(plan: ScopedImportPlan): ImportEntry[] {
