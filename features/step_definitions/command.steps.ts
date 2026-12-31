@@ -203,7 +203,14 @@ When(
   "the user runs {string} in pi's terminal",
   async function (this: ScenarioWorld, command: string) {
     const tui = await this.startTuiSession();
+    const mark = tui.markOutput();
     tui.sendLine(expandTokens(command, this.tokens));
+    // A startup warning can match the first line of the reload result.
+    // Wait for Pi to finish the requested reload before reading that notice.
+    if (command === "/claude:plugin reload") {
+      await tui.waitForTextAfter("Reloaded keybindings", mark, TERMINAL_COMMAND_MS);
+    }
+
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
   },
 );
@@ -212,6 +219,7 @@ When(
 const TERMINAL_KEYS: ReadonlyMap<string, string> = new Map([
   ["Enter", "\r"],
   ["Tab", "\t"],
+  ["Right", "\u001b[C"],
   ["Escape", "\u001b"],
 ]);
 

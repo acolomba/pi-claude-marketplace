@@ -110,7 +110,7 @@ import {
   type AgentHookFlags,
   needsPiSubagents,
 } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
   recordedVersionSatisfies,
@@ -1440,6 +1440,20 @@ function takenWorkflowHolderOf(
   });
 }
 
+function installedHookFields(installCtx: InstallLedgerContext) {
+  return {
+    // D-100-01 / ENBL-10: describe the hooks the install materialized, so
+    // a later `info` need not read the config back off disk. Empty when
+    // the plugin declares no hooks config (GEN-05).
+    hookEntries: [...installCtx.hookEntries],
+    ...(installCtx.resolved.hooksValue !== undefined && {
+      commandHook: hasCommandHook(installCtx.resolved.hooksValue),
+    }),
+    ...installCtx.agentHookFlags,
+    ...installCtx.mcpToolHookFlags,
+  };
+}
+
 /**
  * The ledger body proper, under the contract documented on `runInstallLedger`.
  * Hands back the working `InstallLedgerContext` to this module's public-result
@@ -1980,12 +1994,7 @@ async function runInstallLedgerBody(
         ...(installCtx.resolved.manifestName !== undefined && {
           manifestName: installCtx.resolved.manifestName,
         }),
-        // D-100-01 / ENBL-10: describe the hooks the install materialized, so
-        // a later `info` need not read the config back off disk. Empty when
-        // the plugin declares no hooks config (GEN-05).
-        hookEntries: [...installCtx.hookEntries],
-        ...installCtx.agentHookFlags,
-        ...installCtx.mcpToolHookFlags,
+        ...installedHookFields(installCtx),
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).
         ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its

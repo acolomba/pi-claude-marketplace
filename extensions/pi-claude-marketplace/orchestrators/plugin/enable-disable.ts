@@ -317,6 +317,8 @@ export interface EnableDisablePluginOptions {
    * (undefined) === `{ mode: "standalone" }` -- matches standalone behavior.
    */
   readonly notifications?: EnableDisablePluginNotifications;
+  /** Offers options after a standalone enable reports its result and releases its lock. */
+  readonly onEnabled?: (scope: Scope) => Promise<void>;
   /**
    * D-SG-19: the run's GitHub transport context, which `apply` and `import`
    * pass so one run probes once. Omitted, the enable makes one for the
@@ -2893,6 +2895,10 @@ async function reportTypedOutcome(args: {
     ...sink.mcpConfigNotices,
     ...(optional?.mcpConfigNotices ?? []),
   ]);
+
+  if (enable && (outcome.kind === "fresh" || outcome.kind === "idempotent")) {
+    await opts.onEnabled?.(scope);
+  }
 }
 
 /** Bind enable/disable orchestration to one required semantic transaction owner. */

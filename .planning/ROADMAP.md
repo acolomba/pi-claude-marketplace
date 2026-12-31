@@ -188,7 +188,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
-- [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
+- [x] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight (completed 2026-12-30)
 - [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
 - [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
 - [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
@@ -623,13 +623,20 @@ Plans:
 **Requirements**: POPT-01, POPT-02
 **Decision first**: POPT-02: where a secret is kept. Pi has no keychain call. Claude Code itself can fall back to a file with mode 0600.
 **Trial first**: No.
-**Notes**: Our config files can hold the values beside the declarations, so an update and a `reset` keep them. Dialogs exist in the terminal and in RPC mode only, so the other modes take values as arguments. Phase 21 uses the values for the options of a bundle, and Phase 23 for those of a channel.
+**Notes**: Our config files can hold the values beside the declarations, so an update and a `reset` keep them. The custom form runs in the terminal. Other modes accept values as arguments. D-CPL19-01 follows the measured Claude Code prompts. As in Claude Code, only install takes `--config` (see 19-RESEARCH.md). Phase 21 uses the values for the options of a bundle, and Phase 23 for those of a channel.
 **Success Criteria** (what must be TRUE):
-  1. An install or an enable asks for each option that has no value, and with no dialog the user passes `--config KEY=VALUE` (POPT-01).
+  1. In the terminal, install opens the form when a required option lacks a value and a default. Enable opens it for any unset option. Both ask for all unset options. Without a dialog, the user passes `install --config KEY=VALUE` or runs `configure <plugin>@<marketplace> KEY=VALUE` after enable (POPT-01).
   2. `configure <plugin>` changes a value, the plugin's components use it after `/reload`, and it is still there after an update (POPT-01).
   3. A sensitive option is masked while the user types, no output shows it, and the shared config file does not hold it (POPT-02).
   4. A dialog that the user cancels saves no value (POPT-01).
-**Plans**: TBD
+**Plans**: 7/7 plans complete
+- [x] 19-01-PLAN.md
+- [x] 19-02-PLAN.md
+- [x] 19-03-PLAN.md
+- [x] 19-04-PLAN.md
+- [x] 19-05-PLAN.md
+- [x] 19-06-PLAN.md
+- [x] 19-07-PLAN.md
 
 #### Phase 20: Plugin Commands
 
@@ -881,7 +888,7 @@ Plans:
 | 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
-| 19. Plugin Options | 0/TBD | Not started | - |
+| 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
 | 20. Plugin Commands | 0/TBD | Not started | - |
 | 21. MCP Servers | 0/TBD | Not started | - |
 | 22. Workflows | 0/TBD | Not started | - |

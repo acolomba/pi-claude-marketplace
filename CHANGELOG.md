@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- You can now edit plugin options in the terminal with `configure`, its alias `config`, or **Configure options** in the browser. The form masks sensitive values. (#412)
+
 - Plugin hooks now match session events by regular expression and recognize more Pi tools. (#411)
 
   - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.

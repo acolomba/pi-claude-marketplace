@@ -287,7 +287,7 @@ Each row is one requirement, and the four tables hold 85 rows. A requirement tha
 | SKILL-10 / CMD-07  | Skills        | Honor `context: fork`                                                                                                        | M      | 11, 28   | --    |
 | CMD-08             | Commands      | Refuse a typed call of a `user-invocable: false` command; the refusal is built by D-RG8-01, and the hide half stays a Pi gap | S to M | 12       | --    |
 | CORE-02            | Container     | Namespace components under the manifest `name`                                                                               | M      | 18       | --    |
-| CORE-03 steps 2, 3 | Container     | Set `userConfig` values without a dialog (closed in plugin-options by D-PO1-07 and D-PO3-03). A dialog is open as OPTFORM-01 | S + M  | 30       | --    |
+| CORE-03 steps 2, 3 | Container     | Set `userConfig` values without a dialog (closed in plugin-options by D-PO1-07 and D-PO3-03). The dialog follows D-CPL19-01  | S + M  | 30       | --    |
 | CORE-04            | Container     | An inert `settings.json` does not block an install                                                                           | S      | --       | --    |
 | CORE-08            | Container     | An installed path-source plugin does not change on `marketplace update`                                                      | S to L | 19       | S11   |
 | CORE-09            | Container     | Read `strict` from the marketplace entry                                                                                     | S      | --       | --    |
@@ -809,7 +809,7 @@ Priority P0. Size S. Confidence High.
 
 #### CORE-03 -- `userConfig` is treated as an unsupported kind
 
-Closed in plugin-options by D-PO-01 to D-PO-08, except the dialog of step 3, which is BACKLOG OPTFORM-01. The question on the session history has two answers (D-PO4-03): Pi writes a command line to no file, and a line whose command name is mistyped goes to the model and into the session file.
+Closed in plugin-options by D-PO-01 to D-PO-08, with the dialog of step 3 added under D-CPL19-01. The question on the session history has two answers (D-PO4-03): Pi writes a command line to no file, and a line whose command name is mistyped goes to the model and into the session file.
 
 Priority P1 for step 1, P2 for steps 2 and 3. Size S, S, M. Confidence High for step 1.
 

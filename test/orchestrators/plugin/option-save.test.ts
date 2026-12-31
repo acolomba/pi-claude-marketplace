@@ -12,6 +12,7 @@ import { test } from "node:test";
 import lockfile from "proper-lockfile";
 
 import {
+  installedPlugins,
   savePluginOptions,
   type OptionSaveAnswer,
   type OptionSaveRequest,
@@ -1975,5 +1976,69 @@ for (const { label, pairs, kind, sentence, secrets } of [
     assert.strictEqual(sync.mock.callCount(), 0);
     assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
     assert.deepStrictEqual(await storedJson(tree.user.secretsJsonPath), savedSecrets(secrets));
+  });
+}
+
+for (const { label, source, userConfig } of [
+  { label: "the marketplace source", source: "/sources/new", userConfig: OPTIONS },
+  { label: "the sensitive mark", source: "/sources/catalog", userConfig: { token: OPTIONS.mode } },
+]) {
+  test(`refuses the draft when ${label} changes before the save`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "changed");
+    await seedDemo(tree.project, OPTIONS);
+    const request = requestFor(tree, [{ key: "token", text: MARKED }]);
+    const expected = await installedPlugins(request, ["project"]);
+    await seedDemo(tree.project, userConfig, { source });
+
+    // act
+    const answer = await savePluginOptions({ ...request, expected });
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope: "project",
+      reason: "source mismatch",
+      sentences: ["The plugin source or its options changed. Open the form again."],
+    });
+    assert.deepStrictEqual(await storedValues(tree), { config: undefined, secrets: undefined });
+  });
+}
+
+for (const [label, option, kind] of [
+  ["optional text", OPTIONS.mode, "saved"],
+  ["required text", { ...OPTIONS.mode, required: true }, "refused"],
+  ["secret", OPTIONS.token, "refused"],
+  ["number", OPTIONS.count, "refused"],
+  ["switch", BOOLEAN, "refused"],
+  ["choice", { ...OPTIONS.mode, options: ["fast", "slow"], default: "fast" }, "refused"],
+] as const) {
+  test(`an empty field for a saved ${label} in the form is ${kind}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear");
+    await seedDemo(tree.project, { mode: option });
+    const request = requestFor(tree, [{ key: "mode", text: "" }]);
+    const expected = await installedPlugins(request, ["project"]);
+    const config = {
+      ...DECLARED,
+      pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
+    };
+    await writeUserConfig(tree, config);
+
+    // act
+    const answer = await savePluginOptions({ ...request, expected });
+
+    // assert
+    assert.strictEqual(answer.kind, kind);
+    assert.deepStrictEqual(await storedValues(tree), {
+      config:
+        kind === "refused"
+          ? config
+          : {
+              ...DECLARED,
+              pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "" } } },
+            },
+      secrets: undefined,
+    });
   });
 }

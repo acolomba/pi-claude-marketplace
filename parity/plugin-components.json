@@ -50,16 +50,11 @@
     {
       "id": "manifest.userConfig.description",
       "capability": "Explains an option below its field in the dialog; a plugin whose option has none does not load.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -103,17 +98,12 @@
     {
       "id": "manifest.userConfig.options",
       "capability": "Limits an option of the type `string` to a fixed list of values, from which the user picks one.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#limit-a-field-to-fixed-options"
@@ -121,50 +111,41 @@
     {
       "id": "manifest.userConfig.required",
       "capability": "Says that the plugin needs a value for the option, so the user cannot leave it empty.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A plugin with an unset required option and a theme is partial for the theme alone (D-PO3-01)",
-        "features/plugin/options.feature :: A plugin with a required option that has no value installs without --partial (D-PO3-01)"
-      ],
-      "limits": [
-        {
-          "text": "A plugin can install with an unset required option. Only the components that need it wait for a value.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/options.feature :: A plugin with a required option that has no value installs without --partial (D-PO3-01)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
+      "note": "Canceling leaves the plugin installed. Parts that need an unset required value wait until the user supplies it."
     },
     {
       "id": "manifest.userConfig.sensitive",
       "capability": "Marks an option as secret: its input is masked, and its value goes to the credential store and not to `settings.json`.",
       "state": "shipped-with-limit",
-      "note": "A part works today: the text of a skill, command, or agent shows a placeholder in place of the value.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
       "scenarios": [
-        "features/plugin/secrets.feature :: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)"
+        "features/plugin/secrets.feature :: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "limits": [
         {
-          "text": "The user types the value on the command line. Pi saves it in a separate user file with mode 0600.",
-          "requirement": "POPT-01"
+          "text": "Pi keeps secrets in the user's claude-plugins.secrets.json with mode 0600. It uses no system keychain.",
+          "decision": "D-PO-01"
         }
       ]
     },
     {
       "id": "manifest.userConfig.title",
       "capability": "Names an option in the dialog that asks the user for its value; a plugin whose option has none does not load.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A plugin whose option has no title is unavailable (PG-CORE-03, D-PG10-20)",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -172,17 +153,12 @@
     {
       "id": "manifest.userConfig.type",
       "capability": "Says what kind of value an option holds: `string`, `number`, `boolean`, `directory`, or `file`. A plugin with another type does not load.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -190,16 +166,11 @@
     {
       "id": "manifest.userConfig.type.boolean",
       "capability": "Asks the user for a yes or a no.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -207,16 +178,11 @@
     {
       "id": "manifest.userConfig.type.directory",
       "capability": "Asks the user for the path of a folder.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -224,16 +190,11 @@
     {
       "id": "manifest.userConfig.type.file",
       "capability": "Asks the user for the path of a file.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -241,16 +202,11 @@
     {
       "id": "manifest.userConfig.type.number",
       "capability": "Asks the user for a number.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -258,16 +214,11 @@
     {
       "id": "manifest.userConfig.type.string",
       "capability": "Asks the user for a text.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
-        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)"
-      ],
-      "limits": [
-        {
-          "text": "The user sets values with configure or install --config. Pi opens no dialog.",
-          "requirement": "POPT-01"
-        }
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -423,25 +374,28 @@
     {
       "id": "plugin.behavior.option-dialog",
       "capability": "Asks for the options of a plugin in a dialog: at the install, when a required one has no value and no default, and when the user enables a plugin with an option that is not set.",
-      "state": "open",
-      "requirement": "POPT-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#when-the-configuration-dialog-appears"
+      "source": "https://code.claude.com/docs/en/plugins/components#when-the-configuration-dialog-appears",
+      "scenarios": [
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/option-form.feature :: Canceling the optional region keeps the plugin enabled and its token intact"
+      ]
     },
     {
       "id": "plugin.behavior.option-values-are-kept",
       "capability": "Keeps the values that the user gives for the options of a plugin in the user's `settings.json`, under `pluginConfigs`, and a sensitive one in the credential store.",
       "state": "shipped-with-limit",
-      "note": "The credential store of a sensitive value belongs to POPT-02.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored",
       "scenarios": [
-        "features/plugin/secrets.feature :: A plugin keeps its saved options and its secrets after the user has run <command> twice (D-PO4-07)"
+        "features/plugin/secrets.feature :: A plugin keeps its saved options and its secrets after the user has run <command> twice (D-PO4-07)",
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
       ],
       "limits": [
         {
-          "text": "Pi stores values in claude-plugins.json and secrets in a separate user file with mode 0600.",
-          "requirement": "POPT-01"
+          "text": "Pi keeps secrets in the user's claude-plugins.secrets.json with mode 0600. It uses no system keychain.",
+          "decision": "D-PO-01"
         }
       ]
     },

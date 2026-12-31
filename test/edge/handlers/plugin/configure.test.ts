@@ -2,7 +2,7 @@
 //
 // The handler reads the line, refuses what it cannot read before it reads the
 // context's `cwd` and Pi's trust answer, and hands the pairs to the save, or a
-// line with no pair to the list. The save itself is proved in
+// line with no pair to the form or the list. The save itself is proved in
 // test/orchestrators/plugin/configure.test.ts, and the list in
 // test/orchestrators/plugin/option-list.test.ts.
 
@@ -93,7 +93,7 @@ test("ends each key at its first = and keeps the text of a quoted value or pair"
 
 for (const { label, args, view, message } of [
   {
-    label: "both scopes without a read view",
+    label: "both scopes for two different sources",
     args: "demo@catalog",
     view: undefined,
     message:
@@ -137,15 +137,20 @@ for (const { label, args, view, message } of [
         userConfig: { key: { type: "string", title: "Key", description: "The key." } },
       },
     ] as const) {
-      const demo = { ...pluginRecord("/sources/catalog/demo", true), userConfig };
+      const source = `/sources/${scope}`;
+      const demo = { ...pluginRecord(`${source}/demo`, true), userConfig };
       const { extensionRoot } = locationsFor(scope, cwd);
-      await seedState(extensionRoot, stateFor(scope, "/sources/catalog", { demo }));
+      await seedState(extensionRoot, stateFor(scope, source, { demo }));
     }
 
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
-      value: cwd,
-      reads: 1,
-    });
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+      1,
+      {
+        value: cwd,
+        reads: 1,
+      },
+      view === undefined && args !== "" ? 2 : 1,
+    );
 
     // act
     await makeConfigureHandler()(args, ctx, runWithNothingLoaded(), view);

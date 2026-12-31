@@ -55,6 +55,7 @@ const marketplaces: readonly MarketplaceEntry[] = [
     scope: "user",
     pluginCount: 5,
     installedCount: 0,
+    configurablePlugins: new Set<string>(),
     source: "github:anthropics/claude-plugins-official",
   },
   {
@@ -62,6 +63,7 @@ const marketplaces: readonly MarketplaceEntry[] = [
     scope: "project",
     pluginCount: 0,
     installedCount: 0,
+    configurablePlugins: new Set<string>(),
     source: "github:your-org/team-plugins",
   },
 ];
@@ -138,7 +140,15 @@ for (const { counts, description } of MARKETPLACE_ROW_CASES) {
     const browser = new PluginBrowser({
       tui: noopTui(),
       theme: identityTheme(),
-      marketplaces: [{ name: "mp", scope: "user", source: "github:a/b", ...counts }],
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "user",
+          source: "github:a/b",
+          configurablePlugins: new Set<string>(),
+          ...counts,
+        },
+      ],
       detailsLoader: () => Promise.resolve({}),
       pluginLoader: () => Promise.resolve([]),
       onSelect: () => undefined,
@@ -166,6 +176,7 @@ const official: MarketplaceEntry = {
   scope: "user",
   pluginCount: 1,
   installedCount: 0,
+  configurablePlugins: new Set<string>(),
   source: "github:anthropics/claude-plugins-official",
 };
 
@@ -416,6 +427,7 @@ test("PluginBrowser :: shows a scroll position once the marketplaces outrun one 
     scope: "user",
     pluginCount: 0,
     installedCount: 0,
+    configurablePlugins: new Set<string>(),
     source: "github:acme/plugins",
   }));
   const browser = new PluginBrowser({
@@ -697,6 +709,44 @@ test("PluginBrowser :: disabled plugin offers Enable; committing fires onSelect 
   });
 });
 
+test("Configure options opens the disabled plugin in its marketplace scope", async () => {
+  // arrange
+  const selections: PickerResult[] = [];
+  const browser = browserOverRows(
+    [{ status: "disabled", name: "demo", severity: "info", needsReload: false }],
+    {
+      marketplaces: [
+        {
+          ...official,
+          scope: "project",
+          installedCount: 1,
+          configurablePlugins: new Set(["demo"]),
+        },
+      ],
+      onSelect: (selection) => {
+        selections.push(selection);
+      },
+    },
+  );
+
+  // act
+  await openActions(browser);
+  browser.handleInput(DOWN);
+  const screen = actionFrame(browser);
+  browser.handleInput(ENTER);
+
+  // assert
+  assert.deepStrictEqual(screen, [
+    "Action: demo @ official",
+    "Enable enable demo@official --scope project",
+    "→ Configure options configure demo@official",
+    "Info info demo@official --scope project",
+  ]);
+  assert.deepStrictEqual(selections, [
+    { action: "configure", plugin: "demo", marketplace: "official", scope: "project" },
+  ]);
+});
+
 test("PluginBrowser :: empty marketplace renders the (no plugins) placeholder", async () => {
   // arrange
   const browser = makeBrowser(
@@ -750,6 +800,7 @@ test("PluginBrowser :: same-name marketplaces across scopes open their respectiv
       scope: "user",
       pluginCount: 1,
       installedCount: 0,
+      configurablePlugins: new Set<string>(),
       source: "github:user/community",
     },
     {
@@ -757,6 +808,7 @@ test("PluginBrowser :: same-name marketplaces across scopes open their respectiv
       scope: "project",
       pluginCount: 2,
       installedCount: 0,
+      configurablePlugins: new Set<string>(),
       source: "github:project/community",
     },
   ];

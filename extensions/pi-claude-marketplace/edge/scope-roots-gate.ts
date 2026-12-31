@@ -52,7 +52,7 @@ const WRITING_TOKENS: ReadonlyMap<CommandId, ReadonlySet<string>> = new Map<
   ["plugin autoapply", new Set(["on", "off"])],
 ]);
 
-// With zero or one token, `configure` only lists options.
+// In a shared store, the read view limits `configure` to listing options.
 // Any second token can be a pair to save.
 const CONFIGURE_COMMAND_ID: CommandId = "plugin configure";
 
