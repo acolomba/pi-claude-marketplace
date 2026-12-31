@@ -23,7 +23,7 @@ MJ1 starts with neither scope configured. Its comparison covers Bootstrap, corre
 
 ## Rules of the comparison
 
-`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The entry `marketplace actions` of Phase 4 is split into three. The entries `bootstrap` and `add marketplace` ended when their controls were in Pi.
+`scripts/tui-unshipped.mjs` listed the controls that only the pin had during Phase 6. The entry `marketplace actions` of Phase 4 was split into three. The entries `bootstrap` and `add marketplace` ended when their controls were in Pi.
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
@@ -284,7 +284,7 @@ On 2026-12-28 (06-08) these comparisons ran at 120×40, 60×20, 61×21, 80×24 a
 
 ### Remaining comparison rules
 
-The only entries of `tui-unshipped.mjs` are Pending (tab, including compact position), Autoapply (Settings row and value), Import, Reset and Help (Settings rows and descriptions, plus the Help footer hint). The first two end in Phase 7, the rest in Phase 8. Replay skips the absent tab and rows, including their focus stops. The comparison records the pin's intervening frames. No key, row, gap or empty-state sentence of a marketplace is hidden.
+The Phase 6 replay skipped the missing tab and Settings rows, including their focus stops. It recorded the pin's intervening frames. No rule hid a marketplace key, row, gap or empty-state sentence. Phase 7 retired the Pending and Autoapply entries. Phase 8 retired the Import, Reset and Help rows, their descriptions and the `? help` footer exception. See [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) for the current comparison.
 
 The rules from [05-CASES.md](../05-installed-plugin-management/05-CASES.md#rules-of-the-comparison) and its [reviewed differences](../05-installed-plugin-management/05-CASES.md#reviewed-differences) still apply to plugin operations. In particular:
 

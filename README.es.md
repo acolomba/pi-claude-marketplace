@@ -54,6 +54,8 @@ Instala la extensión de Pi:
 pi install npm:pi-claude-marketplace
 ```
 
+En la terminal de Pi, ejecuta `/claude:plugin` para [abrir el explorador](#plugin-browse). Añade un origen en **Marketplaces**, elige un complemento en **Browse** y selecciona **Install**. También puedes escribir los comandos que siguen.
+
 Inicializa (bootstrap) el mercado oficial de complementos de Claude (`anthropics/claude-plugins-official`):
 
 ```text
@@ -309,7 +311,7 @@ Cada ámbito tiene dos capas. La capa base es `claude-plugins.json`. La capa loc
 
 Pi combina la configuración base y la local en cada ámbito. Para los mercados y complementos, los ajustes locales tienen prioridad sobre los ajustes correspondientes de la configuración base.
 
-De forma predeterminada, los comandos escriben la configuración base del ámbito de usuario. Para escribir en el ámbito del proyecto, agrega `--scope project`. Para escribir en la configuración local, agrega `--local`:
+De forma predeterminada, `marketplace add` e `install` escriben en el archivo base del ámbito de usuario. Para escribir en el ámbito del proyecto, agrega `--scope project`. Para escribir en el archivo local, agrega `--local`.
 
 ```text
 /claude:plugin marketplace add upstash/context7 --local
@@ -317,6 +319,8 @@ De forma predeterminada, los comandos escriben la configuración base del ámbit
 ```
 
 Los comandos `pending` y `apply` actúan sobre los dos ámbitos. Para limitarlos a un ámbito, agrega `--scope user` o `--scope project`.
+
+Para `enable`, `disable`, `uninstall` y `marketplace remove`, Pi usa el registro del proyecto si existe. En caso contrario, usa el del usuario. Para elegir la copia del usuario, agrega `--scope user`. Usa `--local` para cambiar la declaración local.
 
 Pi usa el primer archivo que define `autoapply`. Busca la clave en la capa local del proyecto, la base del proyecto, la local del usuario y la base del usuario, en ese orden. Pi ignora ambos ajustes del proyecto hasta que confíes en él. Aun así puedes guardar un ajuste del proyecto. Si un archivo no es válido, Pi lo identifica y omite los cambios automáticos. Corrige el archivo antes de volver a intentarlo.
 
@@ -361,9 +365,11 @@ Un complemento puede pedir la dirección de un servidor, un token de API u otras
 
 El navegador muestra `{requires config}` si una opción obligatoria no tiene un valor asignado ni predeterminado, incluso si el complemento está desactivado. Si además hay un valor guardado que no es válido, verás `{invalid options, requires config}`. Si Pi no puede leer las opciones, muestra `{unreadable}` en su lugar.
 
-Si instalas un solo complemento con un comando o desde sus detalles, el formulario solo se abre si alguna opción obligatoria carece tanto de valor guardado como de valor predeterminado. Si no hay opciones obligatorias, la instalación termina sin abrir el formulario. Puedes editarlas después con `configure`.
+Al instalar un solo complemento en la terminal, Pi comprueba sus valores guardados y predeterminados. Si aún falta un valor obligatorio, se abre el formulario. Esto se aplica tanto al comando escrito como a **Install** en la página del complemento. Si no hay opciones obligatorias, la instalación termina sin abrir el formulario. Puedes editarlas después con `configure`.
 
-Si ejecutas `enable` o eliges `Enable plugin`, el formulario se abre si queda alguna opción sin asignar, aunque tenga un valor predeterminado. Cuando el formulario se abre automáticamente, solo muestra las opciones sin asignar. Si instalas complementos marcados o pulsas la barra espaciadora en la pestaña `Installed`, el formulario no se abre.
+Si ejecutas `enable` o eliges `Enable plugin`, el formulario se abre si queda alguna opción sin asignar, aunque tenga un valor predeterminado. Cuando el formulario se abre automáticamente, solo muestra las opciones sin asignar.
+
+Pi omite el formulario al instalar complementos marcados o dependencias, al actualizar o reinstalar y al ejecutar `apply`. También lo omite si pulsas la barra espaciadora en **Installed**. En los modos print, JSON y RPC, Pi nunca pide valores de forma interactiva.
 
 Cada opción indica si es obligatoria (`required`) u opcional (`optional`) y si tiene un valor asignado (`set`) o no (`unset`). Si un valor guardado no es válido (`{invalid}`), el formulario explica el motivo. Usa las flechas arriba y abajo para cambiar de campo. Donde veas flechas, usa las teclas izquierda y derecha para elegir un valor. Enter avanza al campo siguiente y guarda los cambios en el último campo o en `Save`. Si `Save` muestra un error, vuelve al campo indicado y corrígelo. Escape descarta los cambios. El complemento sigue instalado o habilitado.
 
@@ -396,6 +402,10 @@ Si el mismo complemento aparece dos veces, elige el ámbito que quieras. Si las 
 ## Referencia de comandos
 
 Esta extensión replica el comando `/plugin` de Claude Code. Usa `/claude:plugin` en Pi para operaciones de mercado y complementos. Después de instalar, desinstalar, actualizar o reinstalar complementos, recarga Pi. Así, Pi detecta los recursos modificados. En la terminal de Pi, ejecuta `/reload`. Por RPC, que no tiene `/reload`, ejecuta `/claude:plugin reload`. Una ejecución de una sola vez, como `pi -p`, no necesita recarga, porque la siguiente ejecución carga el cambio. Si editas una configuración a mano, ejecuta `/claude:plugin apply` antes de recargar.
+
+Para ver un resumen, ejecuta `/claude:plugin help`. Usa `/claude:plugin help search` para consultar las opciones de búsqueda y `/claude:plugin help marketplace` o `/claude:plugin marketplace help` para ver los comandos de los mercados. Puedes abreviar `marketplace` como `market` y `list` como `ls`.
+
+`list`, `info`, `search`, `fetch`, `marketplace list` y `marketplace info` abarcan ambos ámbitos. Para limitarlos a uno, agrega `--scope user` o `--scope project`.
 
 ### Mercado
 
@@ -461,7 +471,7 @@ Muestra detalles de un mercado.
 
 #### marketplace update
 
-Actualiza un mercado. Si omites el nombre, el comando actualiza todos los mercados.
+Actualiza un mercado. Si existe en ambos ámbitos, Pi usa la copia del proyecto salvo que agregues `--scope user`. Omite el nombre para actualizar todos los mercados de ambos ámbitos o agrega `--scope project` o `--scope user` para limitar la actualización.
 
 ```text
 /claude:plugin marketplace update context7-marketplace
@@ -485,7 +495,7 @@ Elimina un mercado y desinstala sus complementos. Una dependencia que otro compl
 - La actualización en segundo plano cambia los mercados del ámbito del proyecto solo cuando Pi confía en el proyecto.
 - Si `autoupdate` está desactivado, `marketplace update` solo actualiza la lista de complementos del mercado.
 
-Activa o desactiva `autoupdate` para un mercado.
+Activa o desactiva `autoupdate` para un mercado. Omite el nombre para cambiar todos los mercados. Usa `--scope user` o `--scope project` para limitar el cambio a un ámbito y `--local` para cambiar el ajuste local.
 
 ```text
 /claude:plugin marketplace autoupdate context7-marketplace
@@ -506,6 +516,10 @@ Abre el explorador en la terminal de Pi con cualquiera de estos comandos.
 ```
 
 Usa las flechas izquierda y derecha para cambiar entre **Browse** (explorar), **Installed** (instalados), **Marketplaces** (mercados), **Pending** (pendientes), **Messages** (mensajes) y **Settings** (ajustes). Desplázate con las flechas arriba y abajo. Pulsa Intro para abrir la fila seleccionada. Si no tienes mercados, **Bootstrap** añade el mercado oficial de Claude Code. Para añadir el tuyo, elige **Add marketplace**.
+
+Para ver los atajos y los estados de los complementos, abre **Settings** y elige **Help**, o pulsa `?` cuando aparezca en el pie de la pantalla. En una búsqueda, en **Source** o en un campo de texto de **Configure options**, `?` se escribe como texto. Selecciona un comando en **Help** y pulsa Intro para consultar sus opciones sin ejecutarlo. Pulsa Esc una vez para volver a la lista de comandos y otra vez para volver a la misma acción en la pantalla anterior.
+
+En **Settings**, elige [**Import**](#import) para importar tu configuración de Claude Code o [**Reset**](#restablecer) para revisar un restablecimiento.
 
 Para buscar en una lista, empieza a escribir. Un complemento debe coincidir con todas las palabras, y las comillas convierten varias palabras en una sola frase. La mejor coincidencia aparece primero. Pulsa `/` para empezar de nuevo con una búsqueda vacía. En una lista con una búsqueda, Esc borra primero la búsqueda.
 
@@ -553,7 +567,7 @@ Para actualizar o reinstalar varios complementos, pulsa Ctrl+A en **Installed** 
 
 Ctrl+A en **Installed** también ofrece **Prune unused dependencies**, que borra las dependencias sin usar y sus datos guardados. Marca **Dry run** para ver primero la lista. El explorador recuerda la lista de ese ámbito hasta que elimines las dependencias con éxito o recargues Pi. Si ahora cumple los requisitos una dependencia que no figura en la lista, Pi no borra nada. Repite **Dry run** e inicia una nueva eliminación. Sin una vista previa o con el comando escrito `prune`, Pi elimina todo lo que cumpla los requisitos en ese momento.
 
-En **Marketplaces**, pulsa Ctrl+N para añadir una carpeta, un repositorio de GitHub (`owner/repo`) o una dirección. Si pegas el origen, el formulario espera a que pulses Intro. Si Pi lo rechaza, puedes corregirlo ahí mismo. Los mensajes ocultan las contraseñas y los tokens del origen. **Retry** puede seguir usando lo que escribiste hasta que recargues Pi.
+En **Marketplaces**, pulsa Ctrl+N para añadir una carpeta, un repositorio de GitHub (`owner/repo`) o una dirección. Si pulsas Intro en **Source**, lo añades con los ajustes que aparecen en pantalla. Para cambiarlos antes, pulsa la flecha abajo y usa las flechas izquierda y derecha en **Scope** y **Configuration**. Selecciona **Add marketplace** y pulsa Intro. Pegar el origen no envía el formulario. Si Pi lo rechaza, puedes corregirlo ahí mismo. Los mensajes ocultan las contraseñas y los tokens del origen. **Retry** puede seguir usando lo que escribiste hasta que recargues Pi.
 
 Abre un mercado para explorar u obtener sus complementos, actualizar su catálogo, activar o desactivar la actualización automática o eliminarlo. Con la actualización automática activa, al actualizar un mercado también se actualizan sus complementos, aunque Pi omita partes de las nuevas versiones. El resultado indica qué partes se omitieron.
 
@@ -656,6 +670,8 @@ Pasa pares `<key>=<value>` para guardar sin abrir el formulario. Las opciones qu
 #### plugin update
 
 Actualiza un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
+
+Con `update` y `reinstall`, el nombre de un complemento o `@<marketplace>` selecciona la copia del proyecto si existe y, en caso contrario, la del usuario. Sin un nombre, ambos comandos abarcan los dos ámbitos. Usa `--scope user` o `--scope project` para elegir uno. Para un solo complemento, `--local` selecciona la declaración local. Para un grupo, limita la operación a los complementos declarados en la capa local y sus dependencias. Ninguno de los comandos modifica las declaraciones.
 
 ```text
 /claude:plugin update context7@context7-marketplace
@@ -785,11 +801,13 @@ El comando `/claude:plugin install` obtiene automáticamente un complemento remo
 
 El comando `import` agrega los mercados y los complementos habilitados de tu configuración de Claude Code.
 
+En **Settings**, abre **Import**. **All** conserva cada elemento en su ámbito original. Elige **Project** o **User** para importar solo ese ámbito. Pulsa Esc para volver sin cambiar nada. Al pulsar Intro sobre un ámbito, la importación empieza de inmediato.
+
 ```text
 /claude:plugin import
 ```
 
-Por defecto, la importación agrega cada mercado y complemento al mismo ámbito que tiene en Claude Code. También puedes limitar la importación a un ámbito específico.
+Omitir `--scope` equivale a elegir **All**. Para importar un ámbito, usa uno de estos comandos.
 
 ```text
 /claude:plugin import --scope user
@@ -798,22 +816,33 @@ Por defecto, la importación agrega cada mercado y complemento al mismo ámbito 
 
 La importación omite los complementos que Pi no puede instalar debido a componentes no compatibles. Muestra una advertencia por cada uno.
 
+Después de importar desde el explorador, abre **Messages** para ver qué encontró y agregó Pi en cada ámbito, qué omitió y qué no pudo importar. Si falló un ámbito, corrige el problema indicado. Cuando esté disponible, **Retry** vuelve a leer toda la configuración actual de Claude Code en el ámbito que falló. El otro ámbito conserva los cambios que se aplicaron correctamente. Pulsa Ctrl+R cuando Pi te pida que recargues.
+
 ### Restablecer
 
-Reset vuelve a crear un ámbito a partir de sus archivos de configuración. Ejecútalo después de una actualización de la extensión que cambia cómo la extensión representa los componentes de los complementos, o cuando los archivos de la extensión están dañados. Reset elimina todo lo que la extensión creó para el ámbito y luego agrega todos los mercados y complementos que declaran los archivos de configuración del ámbito. Reset conserva tus propios agentes, servidores MCP y flujos de trabajo, así como las opciones que guardaste para los complementos.
+Reset elimina los archivos que la extensión generó para los ámbitos elegidos. Después, Pi vuelve a crear los mercados y complementos declarados en sus archivos de configuración. Reset conserva tus propios agentes, servidores MCP y flujos de trabajo. También conserva las opciones guardadas de los complementos y `data/_shared`. De forma predeterminada, elimina los demás datos de los complementos, incluso los de aquellos que ya eliminaste.
+
+Para revisar los cambios antes de decidir, abre **Settings** y elige **Reset**.
+
+1. Para conservar los datos de los complementos, ve a **Keep data** y pulsa la barra espaciadora. La casilla empieza desmarcada.
+2. Elige **All**, **Project** o **User** y pulsa Intro. Si hay ámbitos con registros incompatibles, **All** selecciona solo esos ámbitos. En caso contrario, selecciona ambos.
+3. Revisa los ámbitos, los datos que puedes perder y lo que Pi volverá a crear. **Cancel** aparece seleccionado al principio. Pulsa Intro para volver sin cambiar nada. Para continuar, pulsa la flecha derecha para seleccionar **Reset** y luego pulsa Intro.
+
+Si la vista previa indica que Pi puede recuperar un archivo `claude-plugins.json` ausente a partir de los registros de instalación, solo lo hará cuando confirmes la operación. Si Pi excluye un ámbito porque no puede leer un archivo, aún puede modificar el otro ámbito. Cancela la operación y corrige el archivo indicado, por ejemplo, si `claude-plugins.local.json` no es válido. Si cambian los elementos afectados, vuelve a abrir **Reset** y revisa la nueva lista.
+
+Abre **Messages** para ver qué ámbitos limpió Pi y cuáles volvió a crear. Una vez que corrijas el problema, **Retry** abre una nueva vista previa del trabajo pendiente con **Cancel** seleccionado. Si Pi limpió un ámbito pero no pudo volver a crearlo, corrige la causa y ejecuta el comando `apply` que aparece en el mensaje. Recarga Pi para activar los complementos que volvió a instalar.
+
+Si Pi se niega a abrir el explorador porque un registro de instalación es incompatible, sigue las instrucciones del aviso de inicio. Mueve `state.json` a otra carpeta solo si el mensaje te lo pide. Conserva esa copia.
+
+El comando escrito `/claude:plugin reset` se ejecuta de inmediato sin pedir confirmación. Sin `--scope`, selecciona los mismos ámbitos que **All**. Agrega `--keep-data` para conservar los datos de los complementos. Si el aviso menciona solo el proyecto, ejecuta los comandos siguientes. Para el ámbito de usuario, sustituye `--scope project` por `--scope user`. Si necesitas restablecer ambos ámbitos, omite `--scope project`.
 
 ```text
-/claude:plugin reset
+/claude:plugin reset --scope project --keep-data
 /reload
+/claude:plugin browse
 ```
 
-Después de una actualización que necesita reset, cada carga muestra una advertencia, y los demás comandos `/claude:plugin` se rechazan hasta que lo ejecutes. Sin `--scope`, reset se ejecuta en los ámbitos que muestran la advertencia, o en los dos ámbitos cuando ninguno la muestra. Para restablecer un solo ámbito, agrega `--scope user` o `--scope project`.
-
-Reset también elimina los datos de todos los complementos y no pide confirmación. Para conservar los datos, agrega `--keep-data`:
-
-```text
-/claude:plugin reset --keep-data
-```
+Abre **Installed** para ver los complementos reinstalados y sus ámbitos.
 
 ## Contribuir
 
