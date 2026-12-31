@@ -87,6 +87,7 @@ earlier milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| debug_sessions | pi-startup-latency | investigating | 2026-12-31 | plugin-browser-tui |
 | verification_override | Phase 01 (identical scope roots): `human_needed`; letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 | verification_override | Phase 02 (shared workflow directories): `human_needed`; hard-link refusal on Android or AFS and letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 
@@ -105,7 +106,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-The milestone audit passed. Resolve the open pi-browser-readiness debug record with the maintainer before archival.
+Archive the verified TUI milestone. Track Pi startup latency separately in [the project investigation](debug/pi-startup-latency.md).
 
 After this milestone:
 
