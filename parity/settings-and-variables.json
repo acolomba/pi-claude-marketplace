@@ -784,9 +784,17 @@
     {
       "id": "setting.key.disableAllHooks",
       "capability": "Turns off every hook, those of plugins and those of the user.",
-      "state": "open",
-      "requirement": "PHRN-10",
-      "note": "The setting has no effect here today. The hooks of a plugin stop only when the plugin is disabled.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/disable-all-hooks.feature :: A user setting stops installed and skill hooks while Bash still runs",
+        "features/hook/disable-all-hooks.feature :: Hooks run again after the user <change>"
+      ],
+      "limits": [
+        {
+          "text": "The setting controls plugin hooks, including those from skills. User hooks from Claude Code settings are outside the extension.",
+          "decision": "D-CPL-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disableallhooks"
     },

@@ -204,6 +204,7 @@ import {
   resolveTagPinnedPluginVersion,
   type LedgerDegradationSignals,
 } from "./shared.ts";
+import { prepareSnapshot } from "./source-snapshot.ts";
 
 import type { PreparedAgentsStaging } from "../../bridges/agents/index.ts";
 import type { PreparedCommandsStaging } from "../../bridges/commands/index.ts";
@@ -861,6 +862,7 @@ async function preflightInstallResolve(
       readonly entry: PluginEntry;
       readonly installable: MaterializablePlugin;
       readonly resolvedSha: string | undefined;
+      readonly snapshot: PluginInstallRecord["snapshot"];
       /** The target record's marketplace root, which bounds an in-place manifest read. */
       readonly marketplaceRoot: string;
       /** Whose saved option values the plugin gets, by the target record's source (D-PO-06). */
@@ -912,6 +914,7 @@ async function preflightInstallResolve(
   // The full sha is read AFTER the resolve for the version's sha tier
   // (VER-01) and the full-sha state field (D-77-02).
   let resolvedSha: string | undefined;
+  let snapshot: PluginInstallRecord["snapshot"];
 
   // PI-4: resolveStrict + gate. Per D-04 the strict resolver consumes the
   // array-shape componentPaths (D-07 / COMP-01) and either returns an
@@ -920,6 +923,17 @@ async function preflightInstallResolve(
     marketplaceRoot: targetMp.marketplaceRoot,
     marketplaceName: marketplace,
     marketplaceSource: targetMp.source,
+    resolveSnapshotPluginRoot: async (source) => {
+      const prepared = await prepareSnapshot({
+        locations,
+        marketplace: targetMp,
+        entry,
+        source,
+        installed: ownValue(targetMp.plugins, plugin),
+      });
+      snapshot = prepared.snapshot;
+      return prepared.pluginRoot;
+    },
     resolveGitPluginRoot: async (gitSource) => {
       const clone = await (opts.cloneProbe ?? probeInstallClone)({
         // RESV-03: a pinned dependency materializes the exact commit its
@@ -1011,6 +1025,7 @@ async function preflightInstallResolve(
     entry,
     installable: resolved,
     resolvedSha,
+    snapshot,
     marketplaceRoot: targetMp.marketplaceRoot,
     owner: optionOwnerOf(plugin, targetMp),
   };
@@ -1423,6 +1438,20 @@ function takenWorkflowHolderOf(
     relate: opts.relateWorkflowDirs,
     readClaims: opts.readWorkflowClaims,
   });
+}
+
+function installedHookFields(installCtx: InstallLedgerContext) {
+  return {
+    // D-100-01 / ENBL-10: describe the hooks the install materialized, so
+    // a later `info` need not read the config back off disk. Empty when
+    // the plugin declares no hooks config (GEN-05).
+    hookEntries: [...installCtx.hookEntries],
+    ...(installCtx.resolved.hooksValue !== undefined && {
+      commandHook: hasCommandHook(installCtx.resolved.hooksValue),
+    }),
+    ...installCtx.agentHookFlags,
+    ...installCtx.mcpToolHookFlags,
+  };
 }
 
 /**
@@ -1947,6 +1976,7 @@ async function runInstallLedgerBody(
       setOwn(mpInner.plugins, installCtx.plugin, {
         version: installCtx.version,
         resolvedSource: installCtx.resolved.pluginRoot,
+        ...(preflight.snapshot !== undefined && { snapshot: preflight.snapshot }),
         // D-77-02 / PURL-09: persist the full 40-hex resolved commit sha for
         // git-source installs (reinstall pins its re-clone checkout to this
         // full sha; clone GC presence-checks it to derive live clone keys).
@@ -1964,15 +1994,7 @@ async function runInstallLedgerBody(
         ...(installCtx.resolved.manifestName !== undefined && {
           manifestName: installCtx.resolved.manifestName,
         }),
-        // D-100-01 / ENBL-10: describe the hooks the install materialized, so
-        // a later `info` need not read the config back off disk. Empty when
-        // the plugin declares no hooks config (GEN-05).
-        hookEntries: [...installCtx.hookEntries],
-        ...(installCtx.resolved.hooksValue !== undefined && {
-          commandHook: hasCommandHook(installCtx.resolved.hooksValue),
-        }),
-        ...installCtx.agentHookFlags,
-        ...installCtx.mcpToolHookFlags,
+        ...installedHookFields(installCtx),
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).
         ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its

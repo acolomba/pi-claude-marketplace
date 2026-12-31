@@ -2224,3 +2224,102 @@ Feature: Plugin install dependencies
       | command          | description           |
       | /skill:app-skill | A skill of app 1.0.0. |
       | /skill:lib-skill | A skill of lib 1.0.0. |
+
+  Scenario: A copied manifest supplies a missing dependency declaration
+    Given pi runs with github's requests routed to the git host
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.0.0   |              |
+    Given the marketplace offers a zip whose plugin alone declares a dependency on "lib"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version |
+      | fixtures         | project           | app@fixtures | app          | installed |         | project | 1.0.0   |
+      | fixtures         | project           | lib@fixtures | lib@fixtures | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 1.0.0   | true    |
+      | lib@fixtures | 1.0.0   | true    |
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | prune-empty |
+      | severity     | info        |
+      | needs reload | false       |
+      | scope        | project     |
+    When the user runs "/claude:plugin disable lib@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | lib@fixtures | lib  | failed | dependents remain | project | Disable app@fixtures first, then lib@fixtures. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 1.0.0   | true    |
+      | lib@fixtures | 1.0.0   | true    |
+
+  Scenario: A dependency that needs a shell waits for a separate install
+    Given a local tool produces a plugin with a skill
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace offers "demo" from a command source
+    Given the marketplace adds a local plugin that depends on "demo"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install app@fixtures --scope project" in pi's terminal
+    Then pi refuses the plugin command because "The plugin source command needs your approval."
+    Then the plugin producer has not run
+    Then the project scope has no installed plugins
+    When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
+    Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
+    When the user accepts the plugin command
+    Then the plugin producer ran once for "demo"
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name          | status    | reasons           | scope   | version |
+      | fixtures         | project           | app@fixtures  | app           | installed |                   | project | 1.0.0   |
+      | fixtures         | project           | demo@fixtures | demo@fixtures | skipped   | already installed | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | app@fixtures  | 1.0.0   | true    |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the plugin producer ran once for "demo"
+
+  Scenario: A dependency with a header helper waits for a separate install
+    Given pi runs with github's requests routed to the git host
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace offers a zip with a header helper
+    Given the marketplace adds a local plugin that depends on "demo"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install app@fixtures --scope project" in pi's terminal
+    Then pi refuses the plugin command because "The plugin source command needs your approval."
+    Then neither the helper nor the archive host receives a request
+    Then the project scope has no installed plugins
+    When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
+    Then pi asks to run the helper for the archive
+    When the user accepts the plugin command
+    Then the archive host receives the helper's credential once
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name          | status    | reasons           | scope   | version |
+      | fixtures         | project           | app@fixtures  | app           | installed |                   | project | 1.0.0   |
+      | fixtures         | project           | demo@fixtures | demo@fixtures | skipped   | already installed | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | app@fixtures  | 1.0.0   | true    |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the archive host receives no second credential

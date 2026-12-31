@@ -6,7 +6,13 @@ import type {
 } from "./components/hooks.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { PluginDisplay } from "./plugin-display.ts";
-import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
+import type {
+  GitHubSource,
+  GitSubdirSource,
+  PathSource,
+  SnapshotSource,
+  UrlSource,
+} from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
 import type Type from "typebox";
 
@@ -381,6 +387,7 @@ export interface ResolveContext {
   readonly marketplaceSource: unknown;
   readonly readFileText?: (path: string) => Promise<string>;
   readonly statKind?: StatKindReader;
+  readonly resolveSnapshotPluginRoot?: (source: SnapshotSource) => Promise<string>;
   readonly resolveGitPluginRoot?: (
     source: UrlSource | GitSubdirSource | GitHubSource,
   ) => Promise<GitPluginRootResult>;

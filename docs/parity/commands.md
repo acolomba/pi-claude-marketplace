@@ -6,7 +6,7 @@ Each row is a command, an option, or a view that Claude Code has for plugins and
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (34)
+## Open (32)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -25,7 +25,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `cli.plugin.enable.json` | Prints the result of an enable as one JSON object, which also says when the plugin was on already. | PCMD-02 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result) |
 | `cli.plugin.errors` | Opens the panel on the list of the errors that happened when plugins loaded. | PCMD-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
 | `cli.plugin.init` | Makes the folder of a new plugin with a manifest and, on request, starter files for its components. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-init) |
-| `cli.plugin.install.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can install the plugin with no question. | PSRK-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command) |
 | `cli.plugin.install.json` | Prints the result of an install as one JSON object with the outcome and a message, so that a script can read it. | PCMD-02 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result) |
 | `cli.plugin.install.marketplace` | Adds the marketplace at a given source when it is missing and installs the plugin from it, in one command. | PCMD-01 | [2.1.358](https://code.claude.com/docs/en/plugins/install#add-a-marketplace-and-install-in-one-command) |
 | `cli.plugin.list.data-size` | Adds the size of each installed plugin's data folder to the JSON list. In Claude Code, the option works only with `--json`, which waits for PCMD-02. | PCMD-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-list) |
@@ -40,7 +39,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `cli.plugin.stats` | Opens the panel on a report of how much each skill is used. | PCMD-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
 | `cli.plugin.tag` | Makes the git tag `<name>--v<version>` for a release of a plugin, after a check that the manifest and the marketplace name the same version. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-tag) |
 | `cli.plugin.uninstall.json` | Prints the result of an uninstall as one JSON object, which also says whether the plugin's data was kept. | PCMD-02 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result) |
-| `cli.plugin.update.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question. | PSRK-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 | `cli.plugin.update.json` | Prints the result of a plugin update as one JSON object with the outcome and a message, so that a script can read it. | PCMD-02 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result) |
 | `cli.plugin.validate` | Checks the manifest of a plugin or a marketplace, or the skills, agents, and commands of a folder, and lists the errors and warnings. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate) |
 | `cli.plugin.validate.json` | Prints the report of a check as one JSON object, so that a build job can read it. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report) |
@@ -71,23 +69,27 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `cli.plugin.uninstall.prune` | Uninstalls also the dependencies that were installed with the plugin and that no other installed plugin needs. | The command removes the dependencies at once. Claude Code first asks the user to confirm. Reason: PLDG-09<br>[Uninstalling with --prune also uninstalls the dependency that nothing else needs](../../features/plugin/uninstall.feature)<br>[Uninstalling with --prune keeps the dependency that another installed plugin still needs](../../features/plugin/uninstall.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) |
 | `cli.plugin.update` | Updates one installed plugin to the newest version that its marketplace offers, and says so when the plugin has that version already. Here the command also updates every plugin of a marketplace, named `@marketplace`, and every installed plugin when it gets no name. | A plugin must be named `name@marketplace`. The command refuses a bare plugin name. Reason: PLDG-07<br>[Updating a plugin reports the move from the installed version to the offered one](../../features/plugin/update.feature)<br>[Updating a plugin that is up to date skips it as up to date](../../features/plugin/update.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
-## Not possible today (1)
+## Not possible today (3)
 
 No public API of Pi or of a companion extension lets the extension carry this or build it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `cli.plugin.configure.values-stdin` | Reads option values as a JSON object from the standard input and saves them, so that a script can set the options of a plugin. | @earendil-works/pi-coding-agent 1.11.0 lacks this: A slash command has no input stream of its own. Use configure with KEY=VALUE pairs. Never pipe secrets into a Pi prompt. (read: In a trial, dist/cli/initial-message.js put piped JSON before the slash command. The command never starts. In RPC mode, dist/modes/rpc/rpc-mode.js reads the stream as protocol messages.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure) |
+| `cli.plugin.install.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can install the plugin with no question. | @earendil-works/pi-coding-agent 1.11.0 lacks this: Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command. (read: The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command) |
+| `cli.plugin.update.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question. | @earendil-works/pi-coding-agent 1.11.0 lacks this: Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command. (read: The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
-## Declined (1)
+## Declined (3)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `cli.behavior.managed-scope` | Updates a plugin that an administrator installed for the whole organization, with `update --scope managed`. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#which-scope-the-command-updates) |
+| `cli.plugin.install.yes` | Accepts the install command that a marketplace declares, with no question before it runs. A blanket yes cannot approve an exact marketplace command. | D-CPL17-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |
+| `cli.plugin.update.yes` | Accepts an install command that changed since the plugin was installed, with no question before it runs. A blanket yes cannot approve an exact marketplace command. | D-CPL17-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
-## Not applicable (9)
+## Not applicable (7)
 
 This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 
@@ -96,12 +98,10 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `cli.behavior.reload-plugins-force` | Reloads the plugins also when the reload changes the MCP tools and the next message then costs more, because the prompt cache no longer fits. | The reload here never stops for the prompt cache, so there is nothing to force.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#reloads-that-change-mcp-tools) |
 | `cli.plugin.eval` | Runs the test cases of a plugin's author several times with Claude, scores the answers, and reports the scores. | The scores say how Claude Code behaves with the plugin, and not how Pi behaves with it.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-eval) |
 | `cli.plugin.eval.init` | Makes a first set of test cases for `claude plugin eval`, with an interview or from an empty template. | The test cases are for `claude plugin eval`, which measures Claude Code.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-eval-init) |
-| `cli.plugin.install.yes` | Accepts the install command that a marketplace declares, with no question before it runs. | An install here asks nothing. The option gets a meaning when an install asks the user something, for example before it runs a command for PSRK-03.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |
 | `cli.plugin.prune.yes` | Removes the dependencies that nothing needs with no question before. | `prune` here asks nothing, so there is no question to skip. The limit of the row `cli.plugin.prune` waits for the same answer.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune) |
 | `cli.plugin.restore-set-aside` | Puts back, or deletes, the options and secrets of a plugin that Claude Code set aside when an organization replaced its marketplace with one of the same name. | It repairs a state that only Claude Code makes. This extension has no marketplace that an organization replaces, and it sets nothing aside.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-restore-set-aside) |
 | `cli.plugin.test` | Runs the test files of a mod, a plugin whose code changes Claude Code itself. | The command tests mods only, and a mod is written for the inside of Claude Code.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-test) |
 | `cli.plugin.uninstall.yes` | Removes, with `--prune`, the dependencies that nothing needs any more with no question before. | `uninstall --prune` here asks nothing, so there is no question to skip. The row `cli.plugin.prune.yes` waits for the same answer.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall) |
-| `cli.plugin.update.yes` | Accepts an install command that changed since the plugin was installed, with no question before it runs. | An update here asks nothing. The option gets a meaning when an update asks the user something, for example before it runs a command for PSRK-03.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
 ## Works (14)
 

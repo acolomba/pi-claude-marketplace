@@ -1050,3 +1050,45 @@ test("a repeated install asks again for the required value that the user skipped
   verify(first.ui);
   verify(repeat.ui);
 });
+
+test("offers a source prompt for the selected plugin and scope", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "source");
+  await seedBothScopes(workspace);
+  const catalog = path.join(workspace.cwd, "mp-src-project", ".claude-plugin", "marketplace.json");
+  const source = { source: "command", command: "produce" };
+  await writeFile(
+    catalog,
+    JSON.stringify({
+      name: "mp",
+      owner: { name: "seed-owner" },
+      plugins: [{ name: "alpha", source }],
+    }),
+  );
+  const { ctx, verifyBoundary } = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+  const prompts: string[][] = [];
+  const install = makeRuntimeInstallHandler(
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    createCompletionCache(),
+    (title, message) => {
+      prompts.push([title, message]);
+      return Promise.resolve(false);
+    },
+  );
+
+  // act
+  await install("alpha@mp --scope project", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(prompts, [
+    [
+      "Run this command for alpha@mp?",
+      "produce\nIt runs with your permissions and can access files and the network.",
+    ],
+  ]);
+  assert.deepStrictEqual(await readFootprint(workspace), {
+    project: EMPTY_SCOPE,
+    user: EMPTY_SCOPE,
+  });
+  verifyBoundary();
+});

@@ -256,8 +256,24 @@ export function registerClaudePluginCommand(
     // through both gates inside that run, so a refusal is the command's
     // outcome.
     handler: (args, ctx) => {
-      requireNotificationMode(ctx.mode);
-      const route = selectClaudePluginRoute(args, handlers, ctx);
+      const mode = ctx.mode;
+      requireNotificationMode(mode);
+      const selected = selectClaudePluginRoute(args, handlers, ctx);
+      // Pi can present the same UI in RPC. Keep the browser's handler separate.
+      const confirm = (title: string, message: string): Promise<boolean> =>
+        ctx.ui.confirm(title, message);
+      let route = selected;
+      if (mode === "tui" && ctx.hasUI) {
+        if (selected.commandId === "plugin install") {
+          route = {
+            ...selected,
+            handler: makeInstallHandler(hooksRouting, deps.completionCache, confirm),
+          };
+        } else if (selected.commandId === "plugin update") {
+          route = { ...selected, handler: makeUpdateHandler(updatePlugins, confirm) };
+        }
+      }
+
       return runForeground(() =>
         runCommand(
           pi,

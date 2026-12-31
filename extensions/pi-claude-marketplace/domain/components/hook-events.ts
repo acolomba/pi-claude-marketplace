@@ -25,6 +25,8 @@
 // and (b) the closed set of Claude-side matcher values that have a Pi
 // peer-dep analog.
 
+import { Script } from "node:vm";
+
 import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
 
 /**
@@ -281,31 +283,6 @@ const STOP_FAILURE_ERROR_TYPES = [
  */
 export type StopFailureErrorType = (typeof STOP_FAILURE_ERROR_TYPES)[number];
 
-const NARROW_LIST_MATCHER = /^[\w|]+$/;
-const WIDE_LIST_MATCHER = /^[\w|, -]+$/;
-
-/**
- * The values a closed-set matcher lists, read as Claude Code reads it. A
- * StopFailure matcher made only of letters, digits, `_`, and `|` is a `|` list
- * (D-BG-302). A matcher of the other events made only of letters, digits, `_`,
- * `-`, spaces, `,`, and `|` is a list separated by `|` or `,` (CLOSEDLIST-01).
- * Each value is trimmed, and empty values are dropped. Any other matcher takes
- * Claude Code's regular-expression path, which the bridge does not support
- * (MATCH-V2-01), so it lists nothing. The callers handle `""` and `*` as
- * match-all and check each listed value against the event's closed set.
- */
-export function closedSetMatcherValues(event: BucketAEvent, rawMatcher: string): readonly string[] {
-  const shape = event === "StopFailure" ? NARROW_LIST_MATCHER : WIDE_LIST_MATCHER;
-  if (!shape.test(rawMatcher)) {
-    return [];
-  }
-
-  return rawMatcher
-    .split(/[|,]/)
-    .map((value) => value.trim())
-    .filter((value) => value !== "");
-}
-
 /**
  * The SessionStart `source` vocabulary of Claude Code (D-CF5-01, D-CF1-10,
  * D-CF1-11, D-CF1-12). Single source of truth: the matcher closed set below is
@@ -387,8 +364,8 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *   - **StopFailure** (ADMIT-01 / SFAIL-03): the upstream error-type
  *     vocabulary is a closed set. Membership is exact and case-sensitive.
  *     A `|` list matcher is admitted when at least one listed type is in the
- *     set (D-BG-302); any other matcher, and a list with no type in the set,
- *     trips TOOL-02 as `closed-set` (D-58-06, MATCH-V2-01).
+ *     set (D-BG-302). A list or pattern matching no type trips TOOL-02
+ *     as `closed-set` (D-58-06).
  */
 export const NON_TOOL_EVENT_CLOSED_SETS = {
   // D-CF5-01 / D-CF1-10..12: Claude Code's whole SessionStart `source`
@@ -414,3 +391,43 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // (D-BG-302).
   StopFailure: new Set<string>(STOP_FAILURE_ERROR_TYPES),
 } satisfies Readonly<Record<ClosedSetEvent, ReadonlySet<string>>>;
+
+// Only the pattern and values are data. Keep the script fixed and bound the
+// time spent testing a plugin's expression, as for model names.
+const SELECT_VALUES = new Script(
+  "const pattern = new RegExp(source); for (const value of values) { if (pattern.test(value)) matches.push(value); }",
+);
+const NARROW_LIST_MATCHER = /^[\w|]+$/;
+const WIDE_LIST_MATCHER = /^[\w|, -]+$/;
+
+/**
+ * The values a closed-set matcher lists, read as Claude Code reads it. A
+ * StopFailure matcher made only of letters, digits, `_`, and `|` is a `|` list
+ * (D-BG-302). A matcher of the other events made only of letters, digits, `_`,
+ * `-`, spaces, `,`, and `|` is a list separated by `|` or `,` (CLOSEDLIST-01).
+ * Each value is trimmed and empty values are dropped. For a regular
+ * expression, admission and dispatch use the same set of matching values.
+ * Callers handle the empty matcher and `*` as match-all.
+ */
+export function closedSetMatcherValues(event: BucketAEvent, rawMatcher: string): readonly string[] {
+  const shape = event === "StopFailure" ? NARROW_LIST_MATCHER : WIDE_LIST_MATCHER;
+  if (rawMatcher !== "" && !shape.test(rawMatcher)) {
+    const sets: Partial<Record<BucketAEvent, ReadonlySet<string>>> = NON_TOOL_EVENT_CLOSED_SETS;
+    const matches: string[] = [];
+    try {
+      SELECT_VALUES.runInNewContext(
+        { source: rawMatcher, values: sets[event] ?? [], matches },
+        { timeout: 500 },
+      );
+      return matches;
+    } catch {
+      // An invalid or timed-out expression selects no value and drops only this group.
+      return [];
+    }
+  }
+
+  return rawMatcher
+    .split(/[|,]/)
+    .map((value) => value.trim())
+    .filter((value) => value !== "");
+}

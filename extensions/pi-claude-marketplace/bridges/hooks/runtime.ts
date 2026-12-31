@@ -267,6 +267,7 @@ export interface HooksRuntime {
    */
   readonly pluginHookDrops: () => number;
   readonly countPluginHookDrop: () => void;
+  readonly setHooksDisabled: (disabled: boolean) => void;
   readonly getRoutingBucket: (event: BucketAEvent) => readonly RoutingEntry[];
   readonly setRoutingBucket: (event: BucketAEvent, entries: readonly RoutingEntry[]) => void;
   readonly routingTableEntries: () => ReadonlyMap<BucketAEvent, readonly RoutingEntry[]>;
@@ -574,6 +575,7 @@ export function createHooksRuntime({
   let skillHookListener: ((change: SkillHookChange) => void) | undefined;
   let skillHookStarts = 0;
   let pluginHookDrops = 0;
+  let hooksDisabled = false;
   const routingTable = new Map<BucketAEvent, readonly RoutingEntry[]>();
   const children = new Map<string, HooksRuntimeChildEntry>();
   const childOwners = new Map<string, ChildJournalOwner>();
@@ -737,7 +739,15 @@ export function createHooksRuntime({
       pluginHookDrops += 1;
     },
 
+    setHooksDisabled(disabled: boolean): void {
+      hooksDisabled = disabled;
+    },
+
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {
+      if (hooksDisabled) {
+        return [];
+      }
+
       const entries = routingTable.get(event) ?? [];
       if (event === "SessionEnd" && !sessionHadTurn) {
         return entries.filter((entry) => !usesNetwork(entry.handlerDecl.type));

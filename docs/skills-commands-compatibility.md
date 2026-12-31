@@ -441,6 +441,7 @@ The result text follows Claude Code in these cases:
 - A child that ends with no text gives `Command completed`.
 - A failed child gives the first paragraph of its error.
 - A waiting fork whose child's answer from pi-subagents cannot be read gives `pi-subagents sent a response that cannot be read.`
+- A waiting fork that still needs tools on its last allowed turn gives a partial result with the agent's `maxTurns` limit. pi-subagents reports an abort for a detached run.
 - A stopped child gives `[Request interrupted by user]`.
 - A child that you detach with pi-subagents' `/subagents-detach` gives pi-subagents' text about the detached run. The child works on, and pi-subagents' completion notice wakes the model when it ends.
 
@@ -452,7 +453,7 @@ Each fork runs on an agent that the extension registers with pi-subagents for th
 
 - With no `agent`, or `agent: general-purpose`, the child gets the fields of pi-subagents' `delegate` agent and this extension's prompt.
 - `agent: Explore` and `agent: Plan` get the tools `read`, `grep`, `find`, `ls`, and `bash`, and a prompt that tells the child to change no file.
-- `agent: <plugin>:<agent>` gets a copy of the plugin agent's generated file. The copy has the agent's tools and not its `memory`, because pi-subagents takes no memory for such an agent (D-RG15-01).
+- `agent: <plugin>:<agent>` gets a copy of the plugin agent's generated file. The child receives the agent's tools, user or project notes and [context rules](agents-compatibility.md#context-and-turn-limits).
 - Any other value, and a plugin agent without its plugin prefix, runs as `general-purpose`, except in the case of the next item for a `<plugin>:<agent>` value. A debug line says `Forked command <name>: agent '<value>' is not available as a fork base, running on 'general-purpose'`, as in Claude Code.
 - A plugin agent that is installed and cannot be read fails the fork with `The installed agent of this fork cannot be read, so the fork failed.` This covers an agents index or a generated file that cannot be read. The fork also fails for any `<plugin>:<agent>` value when an agents index cannot be read in full and no row matches, because a row that does not read could name the agent (D-RG6-03).
 

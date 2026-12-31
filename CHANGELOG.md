@@ -4,6 +4,23 @@
 
 - You can now edit plugin options in the terminal with `configure`, its alias `config`, or **Configure options** in the browser. The form masks sensitive values.
 
+- Plugin hooks now match session events by regular expression and recognize more Pi tools. (#411)
+
+  - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.
+  - An incomplete `if` rule or an MCP server prefix no longer runs a hook. Use the full MCP tool name in `if`.
+  - A read of an installed skill's staged `SKILL.md` now matches only `Skill`. To cover skill invocations and ordinary reads, use `Skill|Read`.
+  - `SendMessage` hooks now receive the recipient in `to`, and `ToolSearch` hooks receive the result limit in `max_results`.
+  - A `TaskStop` hook can now read and change `task_id` when Pi stops one subagent.
+  - To stop all plugin hooks, set `"disableAllHooks": true` in `claude-plugins.json` and run `/reload`.
+
+- Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
+
+  - `omitClaudeMd` skips both instruction files and keeps Git status.
+  - Forks read the agent's user or project notes and report partial work at the turn limit.
+  - Agents can run without tools and preload skills from other plugins.
+
+- You can now install and update plugins from npm packages, HTTPS ZIP archives and commands you approve. (#409)
+
 - The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)
 
   - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.

@@ -7,10 +7,13 @@
   },
   "dependencies": {
     "acorn": "^8.16.0",
+    "npm-package-arg": "14.0.0",
     "proper-lockfile": "^4.1.2",
     "semver": "^7.8.5",
     "strip-json-comments": "^5.0.3",
-    "write-file-atomic": "^8.0.0"
+    "tar-stream": "3.3.0",
+    "write-file-atomic": "^8.0.0",
+    "yauzl": "3.4.0"
   },
   "description": "Access Claude plugin marketplaces from Pi Coding Agent. Supports Claude commands, skills, agents, hooks, MCP servers, and workflows.",
   "devDependencies": {
@@ -21,9 +24,11 @@
     "@earendil-works/pi-tui": "^1.11.0",
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^6.0.1",
+    "@types/npm-package-arg": "6.1.4",
     "@types/proper-lockfile": "^4.1.4",
     "@types/semver": "^7.8.0",
     "@types/write-file-atomic": "^4.0.3",
+    "@types/yauzl": "3.4.0",
     "@xterm/headless": "^6.0.0",
     "@xterm/xterm": "^6.0.0",
     "esbuild": "^0.28.2",

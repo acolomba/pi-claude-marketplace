@@ -56,6 +56,26 @@ for (const { title, firstFile, secondFile, firstBytes, raw, body } of [
   });
 }
 
+for (const length of [256, 257]) {
+  test(`uses the file name only beyond the limit for a name of ${length} characters`, async (t) => {
+    // arrange
+    const directory = await mkdtemp(path.join(tmpdir(), "agent-name-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const name = "a".repeat(length);
+    const expected = length === 256 ? name : "helper";
+    await writeFile(path.join(directory, "helper.md"), `---\nname: ${name}\n---\nHelp.`);
+
+    // act
+    const discovery = await discoverPluginAgents({ pluginName: "acme", agentsDirs: [directory] });
+
+    // assert
+    assert.deepStrictEqual(
+      discovery.discovered.map((agent) => agent.sourceName),
+      [expected],
+    );
+  });
+}
+
 test("discovers markdown agents in walk order with complete records", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(tmpdir(), "agent-discover-flat-"));

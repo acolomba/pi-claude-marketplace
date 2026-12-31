@@ -12,6 +12,7 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
+import { snapshotKeyOf, SNAPSHOT_KEY } from "../../domain/clone-key.ts";
 import {
   parseDeclaredDependencies,
   parseOptionalDependencies,
@@ -85,7 +86,7 @@ async function isRegularFile(filePath: string): Promise<boolean> {
  * every call that omits `reader` reads this one frozen object instead of
  * allocating a fresh literal per invocation (typescript:S7737).
  */
-const REAL_DEPENDENCY_DECLARATION_READER: DependencyDeclarationReader = Object.freeze({
+export const REAL_DEPENDENCY_DECLARATION_READER: DependencyDeclarationReader = Object.freeze({
   isRegularFile,
   readTextFile: (filePath: string) => readFile(filePath, "utf8"),
   makePresenceProbe,
@@ -206,9 +207,24 @@ export function liesUnder(root: string, target: string): boolean {
  * neither root still fails closed when it is read (D-PL2-12).
  */
 export function installedCopyReadOptions(
-  record: { readonly resolvedSource: string; readonly resolvedSha?: string },
+  record: {
+    readonly resolvedSource: string;
+    readonly resolvedSha?: string;
+    readonly snapshot?: { readonly key: string; readonly revision: string };
+  },
   roots: { readonly marketplaceRoot: string; readonly pluginClonesDir: string },
 ): Pick<InstalledCopyDeclarationReadOptions, "boundary" | "ownerRoot"> {
+  // A snapshot must own this exact child. Start the physical check at the scope
+  // root so neither the extension folder nor plugin-clones can redirect the read.
+  const first = path.relative(roots.pluginClonesDir, record.resolvedSource).split(path.sep)[0];
+  if (record.snapshot !== undefined || SNAPSHOT_KEY.test(String(first))) {
+    const key = snapshotKeyOf(record, roots.pluginClonesDir);
+    return {
+      boundary: copyManifestBoundary(record.resolvedSource),
+      ownerRoot: key === undefined ? undefined : path.dirname(path.dirname(roots.pluginClonesDir)),
+    };
+  }
+
   return record.resolvedSha !== undefined && liesUnder(roots.pluginClonesDir, record.resolvedSource)
     ? { boundary: copyManifestBoundary(record.resolvedSource), ownerRoot: roots.pluginClonesDir }
     : {

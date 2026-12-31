@@ -100,11 +100,7 @@ function canNameTool(matcher: ParsedMatcher, prefix: string): boolean {
 
 // Whether the `if` of a hook lets it run for an MCP tool.
 function canRunForMcpTool({ ifPredicate }: RoutingEntry): boolean {
-  return (
-    ifPredicate.kind === "match-all" ||
-    ifPredicate.kind === "mcp-literal" ||
-    ifPredicate.kind === "mcp-server-prefix"
-  );
+  return ifPredicate.kind === "match-all" || ifPredicate.kind === "mcp-literal";
 }
 
 /** What the notice about an unchecked call depends on. */

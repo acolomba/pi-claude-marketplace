@@ -94,8 +94,13 @@ function installableSkillsPlugin(
  * The D-CF2-02 record line a staged `SKILL.md` carries as its last
  * frontmatter line, with its trailing newline.
  */
-function recordLine(names: readonly string[], pluginRoot: string, pluginData: string): string {
-  return `pi-claude-marketplace: ${JSON.stringify({ names, pluginRoot, pluginData })}\n`;
+function recordLine(
+  names: readonly string[],
+  pluginRoot: string,
+  pluginData: string,
+  preload?: false,
+): string {
+  return `pi-claude-marketplace: ${JSON.stringify({ names, pluginRoot, pluginData, preload })}\n`;
 }
 
 /**
@@ -1620,11 +1625,11 @@ describe("prepareStageSkills", () => {
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
     const expectedEmpty =
       '---\nname: acme-empty\nversion: 1\ndescription: "Plugin skill"\n' +
-      recordLine(["acme:empty", "empty"], pluginRoot, pluginDataDir) +
+      recordLine(["acme:empty", "empty"], pluginRoot, pluginDataDir, false) +
       "---\n";
     const expectedProse =
       '---\nname: acme-prose\nversion: 2\ndescription: "Heading"\n' +
-      recordLine(["acme:prose", "prose"], pluginRoot, pluginDataDir) +
+      recordLine(["acme:prose", "prose"], pluginRoot, pluginDataDir, false) +
       "---\n\n# Heading\n\nFirst prose line.\nSecond prose line.\n\nLater.\n";
     const expectedFoldedDescription = description + " " + "b".repeat(535);
     const expectedFolded =
@@ -1697,7 +1702,7 @@ describe("prepareStageSkills", () => {
       assert.strictEqual(
         stagedBytes,
         expectedFrontmatter +
-          recordLine(["acme:brief", "brief"], pluginRoot, pluginDataDir) +
+          recordLine(["acme:brief", "brief"], pluginRoot, pluginDataDir, false) +
           "---\n" +
           expectedBody,
       );
@@ -2147,7 +2152,7 @@ describe("prepareStageSkills", () => {
     const windowsRoot = "C:\\Users\\case\\plugin";
     const expectedBytes =
       '---\nname: acme-windows\ndescription: "Uses C:\\\\Users\\\\case\\\\plugin."\n' +
-      recordLine(["acme:windows", "windows"], windowsRoot, pluginDataDir) +
+      recordLine(["acme:windows", "windows"], windowsRoot, pluginDataDir, false) +
       "---\nUses C:\\Users\\case\\plugin.\n";
 
     // act

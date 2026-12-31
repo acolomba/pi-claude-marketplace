@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 6
-current_phase_name: Hook Matching and Sources
-status: ready_to_plan
-stopped_at: Phase 19 passed verification in an isolated run. Phase 6 remains ready for planning.
-last_updated: "2026-12-31T03:38:11.884Z"
+current_phase: 7
+current_phase_name: Hook Process, Answers, and Notices
+status: paused
+stopped_at: Phase 19 verified. Phase 7 is in a separate worktree.
+last_updated: "2026-12-30T22:43:15.595Z"
 last_activity: 2026-12-30
-last_activity_desc: "Phase 19 verified all seven plans, including selection tracking under D-CPL19-02. The run stopped at Phase 19."
-state_head: 0618c0a2fd7e016c9c4eecfbc9559615b6a98ab1
+last_activity_desc: Verified all seven Phase 19 plans, including selection tracking under D-CPL19-02.
+state_head: da0ba9ae39bbc0979cae094c486ffb2f5bb5c97d
 progress:
   total_phases: 24
-  completed_phases: 6
-  total_plans: 72
-  completed_plans: 72
-  percent: 25
+  completed_phases: 9
+  total_plans: 91
+  completed_plans: 91
+  percent: 38
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 — Hook Matching and Sources
+**Current focus:** Phase 6 verified. Phase 7 is next.
 
 ## Current Position
 
-Phase: 6 — Hook Matching and Sources
+Phase: 7 — Hook Process, Answers, and Notices
 Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-30 -- Phase 19 verified all seven plans, including selection tracking under D-CPL19-02. The run stopped at Phase 19.
+Status: Paused after Phase 19 verification
+Last activity: 2026-12-30 — Verified all seven Phase 19 plans, including selection tracking under D-CPL19-02.
 
 
 ## Known Snags for the Next Close
@@ -102,6 +102,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
+| 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
+| 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 
 ## Operator Next Steps
 
@@ -147,6 +149,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-31T03:38:11.884Z
-Stopped at: Phase 19 passed verification in an isolated run. Phase 6 remains ready for planning.
-Resume file: None
+Last session: 2026-12-30T13:00:28.488Z
+Stopped at: Phase 19 verified. Phase 7 is in a separate worktree.
+Resume file: .planning/phases/06-hook-matching-and-sources/06-CONTEXT.md

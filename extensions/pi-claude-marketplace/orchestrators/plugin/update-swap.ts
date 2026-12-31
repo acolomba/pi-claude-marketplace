@@ -161,6 +161,7 @@ import {
   savedHookOptions,
   stagedHooksPath,
 } from "./shared.ts";
+import { replaceSnapshot, retireSnapshot } from "./update-preflight.ts";
 
 import type { PreparedAgentsStaging } from "../../bridges/agents/index.ts";
 import type { PreparedCommandsStaging } from "../../bridges/commands/index.ts";
@@ -843,6 +844,7 @@ async function markUpdateInProgress(
       if (
         sRecord.version !== fromVersion ||
         sRecord.resolvedSha !== preflight.record.resolvedSha ||
+        sRecord.snapshot?.key !== preflight.record.snapshot?.key ||
         sRecord.updatedAt !== preflight.record.updatedAt
       ) {
         throw new PluginUpdateConcurrencyError("plugin-updated", plugin, marketplace, {
@@ -1085,6 +1087,7 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   sRecord.mcpBundle = installable.mcpBundle === true;
 
   sRecord.resolvedSource = installable.pluginRoot;
+  replaceSnapshot(sRecord, preflight.snapshot);
   if (installable.manifestName === undefined) {
     delete sRecord.manifestName;
   } else {
@@ -1926,13 +1929,14 @@ export async function swapPluginUpdate(
   // MOVED -- including to nothing, which is when a path-source record's own
   // clone stops being referenced at all and most needs the sweep. Leaks are
   // swallowed (D-19-01): hygienic cleanup never becomes the primary path.
-  if (preflight.resolvedSha !== preflight.record.resolvedSha) {
-    try {
+  try {
+    await retireSnapshot(args.locations, preflight);
+    if (preflight.resolvedSha !== preflight.record.resolvedSha) {
       await args.cleanupClones(args.locations);
-    } catch (err) {
-      // D-19-01: a GC failure never fails the update; the next pass retries.
-      hookDebugLog(`update: clone GC failed for ${plugin}@${marketplace}: ${errorMessage(err)}`);
     }
+  } catch (err) {
+    // D-19-01: a GC failure never fails the update; the next pass retries.
+    hookDebugLog(`update: clone GC failed for ${plugin}@${marketplace}: ${errorMessage(err)}`);
   }
 
   // Success: WR-04 fields populated for cascade-side RH-5 composition.

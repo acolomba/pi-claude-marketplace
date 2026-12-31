@@ -175,7 +175,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks (completed 2026-12-27)
 - [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
 - [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
-- [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
+- [x] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks. (completed 2026-12-30)
 - [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
 - [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
@@ -183,10 +183,10 @@ Only the last slice closes the milestone.
 - [ ] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
 - [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
-- [ ] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it
+- [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
 - [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
-- [ ] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
+- [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
 - [x] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight (completed 2026-12-30)
 - [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
@@ -393,19 +393,24 @@ Plans:
 
 #### Phase 6: Hook Matching and Sources
 
-**Goal**: A hook runs for the calls and events that its matcher and its `if` rule select in Claude Code, and one broken hook source does not take the others down.
+**Goal**: Match Claude Code’s hook selectors where Pi has an equivalent. Preserve the current installation and source rules. Let users turn off all plugin hooks.
 **Depends on**: Phase 3
 **Requirements**: PHRN-01, PHRN-02, PHRN-03, PHRN-04, PHRN-10
-**Decision first**: Ask about PHRN-03, which amends D-CF5-19, and PHRN-04, which changes D-RG2-02 and can stop the hooks of an installed plugin whose file has no `hooks` key (SRC-13).
+**Decisions**: On 2026-12-30 the maintainer kept both existing behaviors (D-CPL6-01, D-CPL6-02).
 **Trial first**: No. TN-21 needs a probe of what `ListAgents` returns upstream.
 **Notes**: This phase changes the tables that each new event uses. The key that turns all plugin hooks off belongs in our config files, beside the two HTTP lists (SRC-17). A setting that an administrator makes is declined (D-CPL-05), and this one belongs to the user.
 **Success Criteria** (what must be TRUE):
   1. A `SessionStart` hook with the matcher `start.*` runs, and `if` rules such as `Grep(<pattern>)`, `Read`, `mcp__*`, `Skill(<name>)`, and `Bash(run_in_background:true)` select only the calls that they name (PHRN-01).
   2. A hook that names a Claude Code tool, such as `ToolSearch`, `Workflow`, `Skill`, `SendMessage`, or `CronCreate`, runs when the Pi or companion tool for the same work is called (PHRN-02).
-  3. A plugin with a hook on a tool that Pi lacks installs without `--partial` for it (PHRN-03).
-  4. A plugin with one malformed hook source keeps its other hooks, with Claude Code's exceptions, and a hooks file with no `hooks` key is refused with a reason that the user sees (PHRN-04).
+  3. A matcher that selects only tools Pi lacks still requires `--partial`. A matcher that also selects a supported tool does not require it for that reason alone (PHRN-03).
+  4. A malformed hook source still makes the plugin unavailable. A valid bare event map still works at the default path and fails with a diagnostic in a separately named file (PHRN-04).
   5. A user sets one key and no plugin hook runs. When the user removes it, they run again (PHRN-10).
-**Plans**: TBD
+**Plans**: 4/4 plans complete in one wave
+
+- [x] 06-01-PLAN.md — Hook conditions
+- [x] 06-02-PLAN.md — Equivalent tool calls
+- [x] 06-03-PLAN.md — Disable plugin hooks
+- [x] 06-04-PLAN.md — Event patterns and installation rules
 
 #### Phase 7: Hook Process, Answers, and Notices
 
@@ -523,16 +528,22 @@ Plans:
 **Goal**: An installed agent runs with the limits, tools, memory, and context that its file gives it in Claude Code.
 **Depends on**: Phase 4
 **Requirements**: PAGT-01, PAGT-02, PAGT-03, PAGT-04, PAGT-05
-**Decision first**: Ask where the notes of `memory: local` live, because NFR-10 must name the folder (AF-21, D-RG15-02), and confirm that every agent loads the user's global context file, which makes each prompt longer (AR-03, PRD decision 22).
+**Decided** — D-CPL14-01 defers local memory to pi-subagents. D-CPL14-02 follows Claude Code for global instructions and Git status.
 **Trial first**: PAGT-01 and PAGT-03. Stop a real child at a turn limit, in the foreground and in the background, and read what pi-subagents reports. Then add notes to the prompt of a child.
-**Notes**: Our code already runs in both kinds of child, in `child-hooks.ts` and in the background load of `index.ts`. A compaction inside a child (AF-26) was not tried either.
+**Notes**: Our code already runs in both kinds of child, in `child-hooks.ts` and in the background load of `index.ts`. The child compaction trial is in [the research](phases/14-agent-fields-and-context/14-RESEARCH.md).
 **Success Criteria** (what must be TRUE):
   1. An agent with `maxTurns` stops at that number in the foreground and in the background, and a fork that reaches the limit is reported as partial (PAGT-01).
-  2. An agent and a fork see the user's global context file and a git status, and an agent with `omitClaudeMd`, `Explore`, and `Plan` see neither (PAGT-02).
-  3. An agent with `memory: local` reads in one run what it wrote in an earlier one, the notes are not in the repository, and a fork to a plugin agent sees the notes of that agent (PAGT-03).
+  2. An agent and a fork see the user's global context file and a git status with the project instructions. `omitClaudeMd` skips both files but keeps git status. Explore and Plan skip all three (D-CPL14-02) (PAGT-02).
+  3. An agent with `memory: local` keeps its warning pending pi-subagents support (D-CPL14-01). A fork sees its plugin agent’s user or project memory (PAGT-03).
   4. An agent whose tool lists leave no tool starts with none, one whose tool names mean nothing is refused at its start while the plugin stays installed, and a denied MCP server is denied with no `tools` list (PAGT-04).
   5. The remaining fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns (PAGT-05).
-**Plans**: TBD
+**Plans**: 5/5 complete. See [the verification](phases/14-agent-fields-and-context/14-VERIFICATION.md).
+
+- [x] 14-01 Real child trials
+- [x] 14-02 Tool grants and refusals
+- [x] 14-03 Agent and fork context
+- [x] 14-04 Agent fields and preloads
+- [x] 14-05 Child runtime and integration
 
 #### Phase 15: Agent Starts, Forks, and Worktrees
 
@@ -578,7 +589,17 @@ Plans:
   2. A plugin with an `archive` source installs over HTTPS. A wrong checksum, or an entry that would leave the plugin's folder, refuses the install and leaves no file (PSRK-02).
   3. For a `command` source the user reads the exact command, nothing runs before the user accepts it, and a changed command asks again (PSRK-03).
   4. `list`, `search`, `info` without `--fetch`, `uninstall`, and a load still use no network for these plugins (NFR-5).
-**Plans**: TBD
+**Plans**: 10 plans
+- [x] 17-01-PLAN.md — Pack npm sources without scripts and check each extracted file
+- [x] 17-02-PLAN.md — Download and verify HTTPS archives and protect entry headers
+- [x] 17-03-PLAN.md — Bind producer and helper approval to the individual install
+- [x] 17-04-PLAN.md — Resolve and install a verified plugin snapshot
+- [x] 17-05-PLAN.md — Validate ownership on reload, dependency reads and collection
+- [x] 17-06-PLAN.md — Reuse one candidate across preview, dependencies and commit
+- [x] 17-07-PLAN.md — Update snapshots with consent and rollback
+- [x] 17-08-PLAN.md — Keep catalog and installed metadata available offline
+- [x] 17-09-PLAN.md — Prove consent and lifecycle behavior through Pi
+- [x] 17-10-PLAN.md — Publish parity evidence and verify Phase 17
 
 #### Phase 18: Marketplace Sources and Plugin Folders
 
@@ -854,7 +875,7 @@ Plans:
 | 3. Release Check | 3/3 | Complete - Waits for the maintainer | 2026-12-27 |
 | 4. Current Models | 10/10 | Complete     | 2026-12-27 |
 | 5. Plugin Names, Manifest, and Catalog | 27/27 | Complete    | 2026-12-29 |
-| 6. Hook Matching and Sources | 0/TBD | Not started | - |
+| 6. Hook Matching and Sources | 4/4 | Complete    | 2026-12-30 |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
 | 8. Hook Input and Session Output | 0/TBD | Not started | - |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
@@ -862,10 +883,10 @@ Plans:
 | 11. Skill and Command Discovery | 0/TBD | Not started | - |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
-| 14. Agent Fields and Context | 0/TBD | Not started | - |
+| 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
 | 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
-| 17. Plugin Sources | 0/TBD | Not started | - |
+| 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
 | 20. Plugin Commands | 0/TBD | Not started | - |

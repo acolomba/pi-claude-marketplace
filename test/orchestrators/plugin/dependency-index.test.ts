@@ -1334,6 +1334,88 @@ test("D-PL2-22: an installed copy that is gone answers its marketplace entry alo
   assert.deepStrictEqual(read, { ok: true, declared: [{ name: "lib", marketplace: "mp" }] });
 });
 
+function snapshotApp() {
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  const resolvedSource = path.join(LOCATIONS.pluginClonesDir, key);
+  const app = {
+    ...pluginRecord({ resolvedSource }),
+    snapshot: { key, identity: "f".repeat(64), revision: "hash-123456789abc" },
+  };
+  const mp = { ...marketplaceRecord("mp", {}), plugins: { app } };
+  const options = {
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    reader: ownManifests({
+      [path.join(resolvedSource, ".claude-plugin/plugin.json")]: JSON.stringify({
+        dependencies: ["kit"],
+      }),
+    }),
+    loadManifest: manifestLoader({
+      [mp.manifestPath]: {
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "app", source: { source: "npm", package: "app" }, dependencies: ["lib"] },
+        ],
+      },
+    }),
+  };
+
+  return { mp, options };
+}
+
+test("reads the dependencies of an installed snapshot offline", async () => {
+  // arrange
+  const { mp, options } = snapshotApp();
+
+  // act
+  const declared = await readInstalledRecordDeclarations(options, mp, "app");
+
+  // assert
+  assert.deepStrictEqual(declared, { ok: true, declared: [{ name: "kit", marketplace: "mp" }] });
+});
+
+test("prune and disable keep the dependency of a listed snapshot", async () => {
+  // arrange
+  const { options } = snapshotApp();
+
+  // act
+  const required = await buildScopeDeclarationIndex(options);
+  const sweep = await buildSweepSnapshot(options);
+
+  // assert
+  assert.deepStrictEqual(indexEntries(required), { "app@mp": ["kit@mp"] });
+  assert.deepStrictEqual(indexEntries(sweep), indexEntries(required));
+});
+
+test("a listed snapshot without an own manifest falls back to its catalog declaration", async () => {
+  // arrange
+  const { options } = snapshotApp();
+
+  // act
+  const required = await buildScopeDeclarationIndex({ ...options, reader: ownManifests() });
+
+  // assert
+  assert.deepStrictEqual(indexEntries(required), { "app@mp": ["lib@mp"] });
+});
+
+test("a listed snapshot claiming a sibling clone stops the required index", async () => {
+  // arrange
+  const { mp, options } = snapshotApp();
+  const app = { ...mp.plugins.app, resolvedSource: APP_CLONE };
+
+  // act
+  const required = await buildScopeDeclarationIndex({
+    ...options,
+    state: stateOf({ ...mp, plugins: { app } }),
+  });
+
+  // assert
+  assert.equal(required.ok, false);
+  assert.equal(required.declarer, "app@mp");
+  assert.equal(required.reason, "unreadable manifest");
+});
+
 test("D-PL2-07: a record with no recorded commit answers exactly what the catalog read answers", async () => {
   // arrange
   const mp = marketplaceRecord("mp", { app: { resolvedSource: APP_CLONE }, lib: {} });
