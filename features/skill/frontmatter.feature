@@ -589,3 +589,6 @@ Feature: Skill frontmatter
       | kind       | severity | needs reload | header                                                              | lines                                                        |
       | cascade    | info     | true         |                                                                     |                                                              |
       | diagnostic | warning  | false        | Plugin "demo" [project] installed; 1 declared component has a note. | Skipped "huge/SKILL.md" because its frontmatter exceeds 64 KB. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
