@@ -48,7 +48,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 - [x] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes. (completed 2026-12-29)
 - [x] **Phase 06.1: Plugin Options in the Terminal** (completed 2026-12-29)
 - [x] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits. (completed 2026-12-30)
-- [ ] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help.
+- [x] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help. (completed 2026-12-31)
 
 ### Acceptance in every phase
 
@@ -497,7 +497,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
   3. Contextual Help and the command reference describe the current keys, flags and return paths. Each actionable entry reaches its working route.
   4. A user following the shipped guide can complete the supported workflows, choose the intended scope and layer, recover from failure and activate the changes. Every route and option has the required comparison and scenario evidence.
 
-**Plans**: 15 plans
+**Plans**: 15/15 plans complete
 **UI hint**: yes
 
 Plans:
@@ -547,7 +547,7 @@ Plans:
 | 6. Marketplace Management | 20/20 | Complete | 2026-12-29 |
 | 6.1. Plugin Options in the Terminal | 5/5 | Complete | 2026-12-29 |
 | 7. Pending and Autoapply | 12/12 | Complete | 2026-12-30 |
-| 8. Import, Reset and Command Help | 0/TBD | Not started | - |
+| 8. Import, Reset and Command Help | 15/15 | Complete    | 2026-12-31 |
 
 ## Earlier Phases
 

@@ -84,7 +84,7 @@ The production extension must work independently of files in `.planning/`.
 - [x] **PBN-06**: Long lists and text support keyboard paging, bounds, visible ranges and the prototype’s mouse controls. A canceled click, drag, key release or resize cannot trigger an unintended action.
 - [x] **PBN-07**: Search and source fields accept the prototype’s caret, paste, cut and restore commands, including Unicode text. Pasted text cannot submit an action. The Source field arrives with its form in Phase 6.
 - [x] **PBN-08**: At 60×20 and above, focus, controls, text and contextual hints fit the viewport. Compact navigation, wrapped choices, the logo, status glyphs and monochrome cues match the reference. Smaller terminals block hidden actions and recover on resize.
-- [ ] **PBN-09**: Help and the command reference are reachable from the appropriate contexts. They describe the available keys, actual flags and ways back. Each actionable command has a working route.
+- [x] **PBN-09**: Help and the command reference are reachable from the appropriate contexts. They describe the available keys, actual flags and ways back. Each actionable command has a working route.
 
 ### Discovery and inspection (PBC)
 
@@ -144,14 +144,14 @@ The production extension must work independently of files in `.planning/`.
 - [x] **PBS-02**: Only a nonempty plan offers Apply, immediately before the list and focused on entry. It applies the complete plan for the selected scopes. Refresh shows remaining differences, failures and activation needs.
 - [x] **PBS-03**: Autoapply shows User and Project rows, Base and Local columns, each cell’s On, Off or Inherit value and the effective value and source under existing precedence, default and trust rules.
 - [x] **PBS-04**: The matrix and `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` share the same write behavior. Inherit removes only the selected key. An absent key is a no-op. No value still reads settings. Update completion, help and all result modes.
-- [ ] **PBS-05**: Import offers direct All, Project and User actions. All preserves source scopes. Report real discoveries, additions, skips and failures. Escape before choosing makes no changes.
-- [ ] **PBS-06**: Reset has one menu with All first, Keep data and a Cancel-first preview. All targets incompatible scopes if any, otherwise both. Show actual targets, data loss and rebuild results. Cancellation or failure cannot silently trigger another reset.
+- [x] **PBS-05**: Import offers direct All, Project and User actions. All preserves source scopes. Report real discoveries, additions, skips and failures. Escape before choosing makes no changes.
+- [x] **PBS-06**: Reset has one menu with All first, Keep data and a Cancel-first preview. All targets incompatible scopes if any, otherwise both. Show actual targets, data loss and rebuild results. Cancellation or failure cannot silently trigger another reset.
 
 ### Production acceptance (PBV)
 
 - [x] **PBV-01**: Each implemented interaction has a reproducible comparison between the pinned prototype and a running Pi browser. Record the matched states and any approved differences. An unexplained mismatch fails verification.
 - [x] **PBV-02**: Every functional branch has a production Cucumber scenario that fails if the behavior breaks. Trace each branch to its feature and scenario or example row. Verify effects and absence of unintended changes through the public surface.
-- [ ] **PBV-03**: Users can follow the shipped browser instructions and help to complete the supported workflows. Keep the command, flag, scope and recovery documentation synchronized with the implementation.
+- [x] **PBV-03**: Users can follow the shipped browser instructions and help to complete the supported workflows. Keep the command, flag, scope and recovery documentation synchronized with the implementation.
 
 ## Verification and delivery
 
@@ -193,7 +193,7 @@ The production extension must work independently of files in `.planning/`.
 | PBN-06 | Phase 2 | Complete |
 | PBN-07 | Phase 6 | Complete |
 | PBN-08 | Phase 2 | Complete |
-| PBN-09 | Phase 8 | Pending |
+| PBN-09 | Phase 8 | Complete |
 | PBC-01 | Phase 1 | Complete |
 | PBC-02 | Phase 2 | Complete |
 | PBC-03 | Phase 2 | Complete |
@@ -235,11 +235,11 @@ The production extension must work independently of files in `.planning/`.
 | PBS-02 | Phase 7 | Complete |
 | PBS-03 | Phase 7 | Complete |
 | PBS-04 | Phase 7 | Complete |
-| PBS-05 | Phase 8 | Pending |
-| PBS-06 | Phase 8 | Pending |
+| PBS-05 | Phase 8 | Complete |
+| PBS-06 | Phase 8 | Complete |
 | PBV-01 | Phase 1 | Complete |
 | PBV-02 | Phase 1 | Complete |
-| PBV-03 | Phase 8 | Pending |
+| PBV-03 | Phase 8 | Complete |
 
 All 55 requirements map to exactly one phase. Phase 1 establishes the
 comparison and Cucumber evidence. Each phase extends both for every
