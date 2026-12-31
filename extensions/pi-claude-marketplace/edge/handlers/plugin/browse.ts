@@ -179,7 +179,10 @@ type ImportObservation = Parameters<NonNullable<ImportClaudeSettingsOptions["onS
 type ImportResult = Exclude<ImportObservation, { stage: "planned" }>;
 
 // The cascade omits some skips. Use its owner's scoped facts, never raw settings or causes.
-function importRows({ scope, outcomes, dependencies }: ImportResult, discovered: number) {
+function importRows(
+  { scope, outcomes, dependencies, declarations }: ImportResult,
+  discovered: number,
+) {
   const suffix = " [" + scope + "]";
   const failed = outcomes.filter((row) => row.status === "failed").length;
   const skipped = outcomes.filter(
@@ -196,7 +199,7 @@ function importRows({ scope, outcomes, dependencies }: ImportResult, discovered:
     `${skipped} skipped`,
     `${failed} failed`,
   ];
-  return [
+  const lines = [
     caption(scope) + ": " + counts.join(", ") + ".",
     ...outcomes.map(({ kind, name, status, reason, reasons }) => {
       const detail = reasons?.join(", ") ?? reason?.replaceAll("-", " ");
@@ -211,6 +214,16 @@ function importRows({ scope, outcomes, dependencies }: ImportResult, discovered:
         suffix,
     ),
   ];
+  if (declarations) {
+    const action = declarations === "failed" ? "Failed to save" : "Repaired";
+    lines.push(action + " declarations in claude-plugins.json" + suffix + ".");
+  }
+
+  return {
+    lines,
+    hasChanges: skipped !== outcomes.length || declarations !== undefined,
+    failed: failed > 0 || declarations === "failed",
+  };
 }
 
 function importReport(
@@ -236,13 +249,12 @@ function importReport(
     const { scope } = event;
     const discovered = counts.get(scope);
     assert.ok(discovered !== undefined);
-    lines.push(...importRows(event, discovered));
+    const rows = importRows(event, discovered);
+    lines.push(...rows.lines);
     counts.delete(scope);
-    hasChanges ||= event.outcomes.some(
-      ({ status }) => status !== "skipped" && status !== "unavailable",
-    );
+    hasChanges ||= rows.hasChanges;
     changed ||= event.needsReload;
-    if (event.stage === "finished" && !event.outcomes.some((row) => row.status === "failed")) {
+    if (event.stage === "finished" && !rows.failed) {
       unfinished.delete(scope);
     }
 

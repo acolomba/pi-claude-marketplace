@@ -6513,6 +6513,7 @@ test("IMP-05: enables a plugin the scope records disabled and declares it enable
     stage: "finished",
     scope: "project",
     needsReload: true,
+    declarations: "repaired",
     outcomes: [
       { kind: "marketplace", name: "mp", status: "skipped", reason: "already-present" },
       { kind: "plugin", name: "alpha@mp", status: "enabled" },
@@ -7772,6 +7773,68 @@ test("D-SG-22: an import names the clone each enable ran on its row, and an enab
   verifyBoundary();
 });
 
+test("Import retries the missing declarations of a failed Base write and reports only the repair", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "retry-repair");
+  const source = path.join(cwd, "plugins");
+  await writeUnder(
+    path.join(cwd, ".claude", "settings.json"),
+    settingsNaming(source, { "sample@fixture-mp": true }),
+  );
+  await createScopeRoots(project);
+  const state = recordedState([
+    recordedMarketplace({
+      name: "fixture-mp",
+      scope: "project",
+      source: pathSource(source),
+      plugins: ["sample"],
+    }),
+  ]);
+  await saveState(project.extensionRoot, state);
+  await writeFile(project.baseConfigJsonPath, "{");
+  const { ctx, verifyBoundary } = createNotificationBoundary(3);
+  const observations: ScopeObservation[] = [];
+  const opts = {
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    selectedScopes: ["project"],
+    onScope: (event: ScopeObservation) => {
+      observations.push(event);
+    },
+  } as const;
+
+  // act
+  await importClaudeSettings(opts);
+  const invalid = await pendingImportScopes(cwd, ["project"]);
+  await writeFile(project.baseConfigJsonPath, "{}");
+  const missing = await pendingImportScopes(cwd, ["project"]);
+  await importClaudeSettings(opts);
+  const resolved = await pendingImportScopes(cwd, ["project"]);
+
+  // assert
+  assert.deepStrictEqual([invalid, missing, resolved], [["project"], ["project"], []]);
+  assert.deepStrictEqual(
+    observations.flatMap((event) =>
+      event.stage === "finished" ? [[event.declarations, event.needsReload]] : [],
+    ),
+    [
+      ["failed", false],
+      ["repaired", false],
+    ],
+  );
+  assert.deepStrictEqual(await loadState(project.extensionRoot), state);
+  assert.deepStrictEqual(
+    await readFile(project.baseConfigJsonPath, "utf8"),
+    configBytes({
+      marketplaces: { "fixture-mp": { source } },
+      plugins: { "sample@fixture-mp": {} },
+    }),
+  );
+  verifyBoundary();
+});
+
 test("Retry reads current settings and records without taking a lock or making a declaration", async (t) => {
   // arrange
   const { cwd, project } = await createHermeticScopes(t, "retry");
@@ -7789,7 +7852,7 @@ test("Retry reads current settings and records without taking a lock or making a
   const missing = await pendingImportScopes(cwd, ["project", "user"]);
   await createScopeRoots(project);
   await saveState(project.extensionRoot, recordedState([record]));
-  const resolved = await pendingImportScopes(cwd, ["project"]);
+  const undeclared = await pendingImportScopes(cwd, ["project"]);
   await writeUnder(settings, settingsNaming(source, { "another@fixture-mp": true }));
   const added = await pendingImportScopes(cwd, ["project"]);
   await writeUnder(settings, settingsNaming(cwd, {}));
@@ -7799,7 +7862,7 @@ test("Retry reads current settings and records without taking a lock or making a
 
   // assert
   assert.deepEqual(missing, ["project"]);
-  assert.deepEqual(resolved, []);
+  assert.deepEqual(undeclared, ["project"]);
   assert.deepEqual(added, ["project"]);
   assert.deepEqual(moved, ["project"]);
   assert.deepEqual(removed, []);

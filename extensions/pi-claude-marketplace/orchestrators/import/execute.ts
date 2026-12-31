@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
 import {
   carriedClone,
@@ -392,6 +394,8 @@ export interface ImportOutcome extends ImportEntry {
     | "reused-source";
 }
 
+type DeclarationChange = Exclude<ScopeObservation, { stage: "planned" }>["declarations"];
+
 /** Facts for one scope before or after its import. */
 export type ScopeObservation =
   | { readonly stage: "planned"; readonly scope: Scope; readonly entries: readonly ImportEntry[] }
@@ -399,6 +403,7 @@ export type ScopeObservation =
       readonly stage: "finished" | "interrupted";
       readonly scope: Scope;
       readonly outcomes: readonly ImportOutcome[];
+      readonly declarations?: "failed" | "repaired";
       readonly needsReload: boolean;
       readonly diagnostics?: readonly ImportDiagnosticCode[];
       readonly dependencies?: ReadonlyArray<{
@@ -1631,7 +1636,7 @@ export async function pendingImportScopes(cwd: string, scopes: readonly Scope[])
       const state = await defaultLoadState(locations.extensionRoot);
       const verdict = await buildScopeSatisfactionVerdict({ state, locations });
       const plan = planReconcile(desiredConfigFor(desired), state, scope, verdict);
-      return (
+      if (
         plan.pluginsToEnable.length > 0 ||
         desired.marketplacesToEnsure.some(
           ({ marketplace }) =>
@@ -1641,6 +1646,33 @@ export async function pendingImportScopes(cwd: string, scopes: readonly Scope[])
           const market = ownValue(state.marketplaces, ref.marketplace);
           return ownValue(market?.plugins, ref.plugin)?.provenance !== "explicit";
         })
+      ) {
+        return true;
+      }
+
+      // With every record present, the post-pass still repairs missing Base declarations.
+      const config = await loadMergedScopeConfig(locations);
+      if (config.base.status === "invalid") {
+        return true;
+      }
+
+      const skipped = emptyResult();
+      for (const marketplace of desired.marketplacesToEnsure) {
+        pushMarketplaceSkip(skipped, marketplace);
+      }
+
+      for (const plugin of desired.pluginsToInstall) {
+        pushAlreadyInstalled(skipped, plugin);
+      }
+
+      const claims = configClaimsByRecorded(config.merged.marketplaces, state.marketplaces);
+      const { ensure, repair } = buildBatchedPatchForScope(skipped, desired, claims);
+      return !isEmptyPatch(
+        mergeEnsureAndRepairs(
+          ensure,
+          repair,
+          config.base.status === "valid" ? config.base.config : {},
+        ),
       );
     }),
   );
@@ -1963,7 +1995,7 @@ async function executeScopedPlan(
   opts: ImportRunOptions,
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
-): Promise<void> {
+): Promise<DeclarationChange> {
   if (scopePlan.marketplacesToEnsure.length === 0) {
     pushSkippedPluginWarnings(result, scopePlan);
     return;
@@ -2021,7 +2053,7 @@ async function executeScopedPlan(
   // marketplace for REMOVAL and its plugins for UNINSTALL. The repair makes
   // a re-run converge CONSTRUCTIVELY (re-declare what import installed)
   // instead of destructively.
-  await writeBatchedConfigForScope(opts, result, scopePlan, read.configClaims);
+  return writeBatchedConfigForScope(opts, result, scopePlan, read.configClaims);
 }
 
 /**
@@ -2068,7 +2100,7 @@ async function writeBatchedConfigForScope(
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
   configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
-): Promise<void> {
+): Promise<DeclarationChange> {
   const scope = scopePlan.scope;
   const { ensure, repair } = buildBatchedPatchForScope(result, scopePlan, configClaims);
   if (isEmptyPatch(ensure) && isEmptyPatch(repair)) {
@@ -2079,7 +2111,7 @@ async function writeBatchedConfigForScope(
   const targetConfigPath = locations.baseConfigJsonPath;
 
   try {
-    await withLockedStateTransaction(locations, async () => {
+    return await withLockedStateTransaction<DeclarationChange>(locations, async () => {
       const cfg = await loadConfig(targetConfigPath);
       if (cfg.status === "invalid") {
         // CFG-03: per-scope abort. Surface as a diagnostic; do not save.
@@ -2089,7 +2121,7 @@ async function writeBatchedConfigForScope(
           "settings-read-error",
           `Cannot write ${scope} scope claude-plugins.json: existing file is invalid.`,
         );
-        return;
+        return "failed";
       }
 
       const current = cfg.status === "valid" ? cfg.config : { schemaVersion: 1 as const };
@@ -2120,6 +2152,7 @@ async function writeBatchedConfigForScope(
       // this batched-save lock acquire converges via the WR-01 repair pass:
       // a re-run of import re-declares any entry the failed write left
       // undeclared (constructive convergence, not a reconcile teardown).
+      return isDeepStrictEqual(batch, baseEnsure) ? undefined : "repaired";
     });
   } catch (err) {
     // Defensive: a write-back failure (disk full, EACCES, lock contention)
@@ -2131,6 +2164,7 @@ async function writeBatchedConfigForScope(
       "settings-write-error",
       `Failed to write ${scope} scope claude-plugins.json batched post-pass: ${redactAbsolutePaths(errorMessage(err))}`,
     );
+    return "failed";
   }
 }
 
@@ -2734,15 +2768,17 @@ async function runScope(
   plan: ScopedImportPlan,
 ): Promise<void> {
   if (!opts.onScope) {
-    return executeScopedPlan(opts, result, plan);
+    await executeScopedPlan(opts, result, plan);
+    return;
   }
 
   const changes = scopeChanges(result);
   const replacements = new Set<string>();
   const diagnostics = result.diagnostics.filter(({ scope }) => scope === plan.scope);
   let finished = false;
+  let declarations: DeclarationChange;
   try {
-    await executeScopedPlan({ ...opts, replacements }, result, plan);
+    declarations = await executeScopedPlan({ ...opts, replacements }, result, plan);
     finished = true;
   } finally {
     const codes = [...diagnostics, ...changes.diagnostics()].map(({ code }) => code);
@@ -2756,6 +2792,7 @@ async function runScope(
       stage: finished ? "finished" : "interrupted",
       scope: plan.scope,
       outcomes: scopedOutcomes(plan, changes, replacements, finished),
+      ...(declarations && { declarations }),
       needsReload:
         changes.installed().some((plugin) => plugin.resourcesChanged) ||
         changes.dependencies().some(({ row }) => row.needsReload),

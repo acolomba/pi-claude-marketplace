@@ -1332,6 +1332,60 @@ test("Import keeps both scopes, dependencies and notices without copying private
   assert.equal(session.reloadDue, true);
 });
 
+for (const declarations of ["failed", "repaired"] as const) {
+  test(
+    "Import reports " + declarations + " declarations separately from skipped entries",
+    async (t) => {
+      // arrange
+      const session = createBrowserSession();
+      const browser = await mount(
+        await seedOffer(t),
+        {
+          autoapply: () => Promise.resolve(),
+          import: makeBrowseImport((_args, _ctx, _run, _view, observe) => {
+            assert.ok(observe);
+            const entry = { kind: "marketplace", name: "tools" } as const;
+            observe({ stage: "planned", scope: "user", entries: [entry] });
+            observe({
+              stage: "finished",
+              scope: "user",
+              outcomes: [{ ...entry, status: "skipped", reason: "already-present" }],
+              declarations,
+              needsReload: false,
+            });
+            return Promise.resolve();
+          }),
+        },
+        undefined,
+        undefined,
+        session,
+      );
+
+      // act
+      browser.press("\x1b[D", down, enter, end);
+      await browser.choose();
+      await browser.close();
+
+      // assert
+      const failed = declarations === "failed";
+      assert.deepStrictEqual(session.messages[0]?.lines, [
+        failed ? "Import failed. See Messages." : "Imported from Claude Code into User scope.",
+        "User: 1 discovered, 0 added, 1 skipped, 0 failed.",
+        "Skipped marketplace tools [user] (already present)",
+        failed
+          ? "Failed to save declarations in claude-plugins.json [user]."
+          : "Repaired declarations in claude-plugins.json [user].",
+      ]);
+      assert.deepStrictEqual(session.messages[0]?.selection, {
+        action: "import",
+        scope: "user",
+        remaining: failed ? ["user"] : [],
+      });
+      assert.equal(session.reloadDue, false);
+    },
+  );
+}
+
 test("Import distinguishes replacements and enables from additions before interruption", async (t) => {
   // arrange
   const session = createBrowserSession();
