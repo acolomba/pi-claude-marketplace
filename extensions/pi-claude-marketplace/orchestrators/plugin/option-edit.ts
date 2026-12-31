@@ -53,7 +53,7 @@ export async function hasEditableOptions(
   plugin: string,
   record: RecordOptions,
 ): Promise<boolean> {
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   if (parsed.kind !== "ok") {
     return false;
   }

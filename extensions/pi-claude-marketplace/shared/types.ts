@@ -17,3 +17,9 @@ export type Scope = "user" | "project";
 
 /** Compile-time tuple of every Scope value -- useful for tab completion. */
 export const SCOPES: readonly Scope[] = ["user", "project"] as const;
+
+/** Server map and raw setting declarations from a prepared MCP bundle. */
+export interface PreparedMcpBundle {
+  readonly servers: Record<string, unknown>;
+  readonly options: unknown;
+}

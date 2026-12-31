@@ -459,7 +459,7 @@
       "limits": [
         {
           "text": "A server whose command or argument would start with `~` because of an option is left out, and the install says so.",
-          "requirement": "PMCP-02"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "An option inside the default of a variable, as in `${NAME:-${user_config.<key>}}`, is not replaced.",
@@ -485,10 +485,19 @@
     {
       "id": "plugin.behavior.options-of-an-mcp-bundle",
       "capability": "Asks for the settings that a bundled MCP server declares in its own `user_config`, and does not start the server while a required one has no value.",
-      "state": "open",
-      "requirement": "PMCP-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: A bundled server receives its saved token from <key>",
+        "features/mcp-server/sources.feature :: An unset bundle requirement prevents startup even when no launch field uses it"
+      ],
+      "limits": [
+        {
+          "text": "Install accepts --config for a downloaded bundle as well as for a local one. Claude Code limits this flag to local bundles.",
+          "decision": "D-CPL21-12"
+        }
+      ]
     },
     {
       "id": "plugin.behavior.options-refused-in-a-shell-hook",

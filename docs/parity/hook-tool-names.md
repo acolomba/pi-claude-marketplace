@@ -6,7 +6,7 @@ Each row is a name of Claude Code that a hook can match: a tool, or the type of 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (7)
+## Open (3)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -14,10 +14,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | --- | --- | --- | --- |
 | `hook.notification.auth_storage_failure` | Runs the hook when a sign-in succeeds but its credentials cannot be saved. Proposed: declined. This is rare, and Pi shows the user the error itself. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.auth_success` | Runs the hook when a sign-in is complete. Proposed: deferred. A plugin gains little from it. PHEV-12 adds it when the maintainer wants it. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
-| `hook.notification.elicitation_complete` | Runs the hook when an MCP server reports that the user has finished the step in the browser that it asked for. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
-| `hook.notification.elicitation_dialog` | Runs the hook when the form of an MCP server waits for the user, who has typed nothing for about six seconds. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
-| `hook.notification.elicitation_response` | Runs the hook when the answer to the question of an MCP server goes back to the server. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
-| `hook.notification.elicitation_url_dialog` | Runs the hook when an MCP server asks the user to open an address in the browser and the user has typed nothing for about six seconds. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.permission_prompt` | Runs the hook when a question for permission to use a tool has waited about six seconds for the user. | PHEV-12 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 
 ## Works, with a limit (6)
@@ -33,7 +29,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.tool.SendMessage` | Selects the calls of the tool that sends a message to a subagent, a teammate, or another session. A `SendMessage` hook receives Pi's `id` as `to` and keeps the `message` field (D-CPL6-06). | Pi can steer or resume subagents. It has no teammate or cross-session messaging tool. Reason: D-CPL-06<br>[SendMessage and TaskStop hooks select messages and stops independently](../../features/hook/equivalent-tools.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference) |
 | `hook.tool.TaskStop` | Selects the calls of the tool that stops a task in the background, also a teammate or an agent. For one subagent the hook can read and change `task_id`. For several it receives Pi's `ids` list (D-CPL6-06). | Pi can stop a background subagent. It has no background shell or teammate tool. Reason: D-CPL-06<br>[SendMessage and TaskStop hooks select messages and stops independently](../../features/hook/equivalent-tools.feature)<br>[A TaskStop hook reads and rewrites a single target in Claude Code form](../../features/hook/equivalent-tools.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference) |
 
-## Deferred (39)
+## Deferred (43)
 
 The maintainer put this off. It does not count as closed.
 
@@ -41,6 +37,10 @@ The maintainer put this off. It does not count as closed.
 | --- | --- | --- | --- |
 | `hook.notification.agent_completed` | Runs the hook when a background session finishes or fails while the agent view is open. Pi has no background sessions with a view of their own. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.agent_needs_input` | Runs the hook when a background session starts to wait for the user while the agent view is open. Pi has no background sessions with a view of their own. Claude Code also sends this type for a question of an agent team and for a notice of auto mode. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
+| `hook.notification.elicitation_complete` | Runs the hook when an MCP server reports that the user has finished the step in the browser that it asked for. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
+| `hook.notification.elicitation_dialog` | Runs the hook when the form of an MCP server waits for the user, who has typed nothing for about six seconds. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
+| `hook.notification.elicitation_response` | Runs the hook when the answer to the question of an MCP server goes back to the server. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
+| `hook.notification.elicitation_url_dialog` | Runs the hook when an MCP server asks the user to open an address in the browser and the user has typed nothing for about six seconds. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.quota_auto_resume_disabled` | Runs the hook when Claude Code stops to wait for the reset of a usage limit and does not go on with the task. Pi has no wait for a usage limit. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.quota_auto_resume_fired` | Runs the hook when Claude Code goes on with a task that a usage limit had paused. Pi has no wait for a usage limit. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.quota_auto_resume_stale` | Runs the hook when a usage limit was reset while the computer slept, and Claude Code waits for the user to go on. Pi has no wait for a usage limit. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |

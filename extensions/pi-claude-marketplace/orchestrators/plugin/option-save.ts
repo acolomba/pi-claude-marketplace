@@ -420,6 +420,17 @@ type JudgedPairs =
   | ({ readonly ok: true } & JudgedValues)
   | { readonly ok: false; readonly scope: Scope; readonly reasons: readonly string[] };
 
+// A plain plugin option wins. A bare name for a bundle must be unambiguous.
+function qualifyBundleKey(pair: TypedOption, known: readonly string[]): TypedOption {
+  if (known.includes(pair.key)) {
+    return pair;
+  }
+
+  const matches = known.filter((key) => key.endsWith("." + pair.key));
+  const [key] = matches;
+  return matches.length === 1 && key !== undefined ? { ...pair, key } : pair;
+}
+
 /**
  * Judges every pair. The sentences are `faults`, then one for the undeclared
  * keys, and then one for each refused value.
@@ -436,7 +447,9 @@ function judgePairs(
   const { protect, explain } = optionProtection(installed, savedFiles, fromForm);
   // A fault names no key, so it refuses in every scope that has the plugin.
   const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
-  for (const pair of pairs) {
+  const known = knownKeys(installed);
+  for (const input of pairs) {
+    const pair = qualifyBundleKey(input, known);
     collectJudgedPair(installed, pair, savedFiles, fromForm, {
       values,
       undeclared,
@@ -448,9 +461,7 @@ function judgePairs(
 
   const sentences = [
     ...faults,
-    ...(undeclared.size === 0
-      ? []
-      : [undeclaredKeysSentence([...undeclared], knownKeys(installed))]),
+    ...(undeclared.size === 0 ? [] : [undeclaredKeysSentence([...undeclared], known)]),
     ...reasons,
   ];
   return sentences.length === 0
@@ -720,7 +731,7 @@ function declarationsForOwner(
   for (const installation of records.filter((entry) => entry.owner.key === owner.key)) {
     const { scope, record } = installation;
     // D-PG10-14: null records a plugin that declares no options.
-    const declared = parseUserConfig(record.userConfig ?? {});
+    const declared = parseUserConfig(record.userConfig ?? {}, "installed");
     if (declared.kind === "malformed") {
       const cause = unreadableOptionsCause(installation.owner.id, scope, declared.detail);
       return refusedIn(scope, "unreadable", [cause.message]);

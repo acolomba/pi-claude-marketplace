@@ -396,7 +396,12 @@ function scannedFields(server: unknown): ScannedFields | undefined {
     ];
     return {
       fieldClass: "plain",
-      values: [...direct, ...recordStrings(server.env, LITERAL_ENV_KEYS)],
+      // A bundle can require settings even when the command never interpolates them.
+      values: [
+        ...direct,
+        ...recordStrings(server.env, LITERAL_ENV_KEYS),
+        ...(Array.isArray(server._bundleRequired) ? stringsOf(server._bundleRequired) : []),
+      ],
       direct,
       homeExpanded: direct,
     };

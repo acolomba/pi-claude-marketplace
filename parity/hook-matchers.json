@@ -499,18 +499,18 @@
     {
       "id": "hook.matcher.Elicitation",
       "capability": "Selects by the name of the MCP server that asks the user for input.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
     {
       "id": "hook.matcher.ElicitationResult",
       "capability": "Selects by the name of the MCP server that gets the answer of the user.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

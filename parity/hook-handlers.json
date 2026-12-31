@@ -48,11 +48,11 @@
     {
       "id": "hook.behavior.mcp-tool-error-text",
       "capability": "Shows the error text of the MCP server when the tool of a hook fails, so the user can see what went wrong.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
       "note": "pi-mcp-adapter does not pass the text on. The user reads a fixed sentence in its place.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#how-the-tools-result-is-read"
+      "source": "https://code.claude.com/docs/en/hooks#how-the-tools-result-is-read",
+      "decision": "D-CPL21-06"
     },
     {
       "id": "hook.behavior.mcp-tool-second-try",
@@ -66,11 +66,11 @@
     {
       "id": "hook.behavior.mcp-tool-stops-at-the-timeout",
       "capability": "Cancels the call at the MCP server when the time of the hook is over, so the tool does not go on working.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
       "note": "The hook ends in time here, and its answer is dropped. The call at the server goes on, because pi-mcp-adapter takes no signal to cancel it.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-fields",
+      "decision": "D-CPL21-06"
     },
     {
       "id": "hook.behavior.no-env-file-for-a-powershell-hook",
@@ -1170,11 +1170,11 @@
     {
       "id": "hook.type.mcp_tool.builtin-mcp",
       "capability": "Calls the tool of an MCP server for a hook also when no MCP companion is installed and Pi's own MCP serves the plugin.",
-      "state": "open",
-      "requirement": "PHEV-14",
+      "state": "deferred",
       "note": "Under Pi's built-in MCP the hook does not run. A plugin with such a hook then installs only with `--partial`, and `info` says that the hook does not run.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
+      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields",
+      "decision": "D-CPL21-06"
     },
     {
       "id": "hook.type.prompt",

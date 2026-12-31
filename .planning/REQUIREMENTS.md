@@ -59,7 +59,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
 - [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
-- [ ] **PHEV-14**: `Elicitation` and `ElicitationResult` hooks run for the servers of a plugin, under pi-mcp-adapter and under Pi's built-in MCP, and the notifications about an elicitation run too. An MCP tool hook also runs under Pi's built-in MCP, gets the error text of its tool, and stops the call at its timeout. **[trial]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
+- [x] **PHEV-14**: D-CPL21-04 defers interception of `Elicitation` and `ElicitationResult` and associated notifications to the MCP clients. D-CPL21-06 defers built-in tool hook invocation, server error text and cancellation at the server. Existing adapter hooks remain available. **[closed by decision]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
 - [ ] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
 
 ### Hook input and output (PHIO)
@@ -159,20 +159,20 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### MCP servers (PMCP)
 
-- [ ] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
-- [ ] **PMCP-02**: Each server form that Claude Code takes installs: `ws`, a leading `~`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. A path without `./` is refused, as in Claude Code. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
-- [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
-- [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
-- [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25, P-18.
-- [ ] **PMCP-06**: The tool permission fields of a server hold for the model's calls (amends ANAME-07). **[decision]** Rows: P-21, P-22, P-49.
-- [ ] **PMCP-07**: A long MCP call moves to the background after the time that Claude Code sets, and a call to a remote server that may be repeated is sent once more after a lost connection. Rows: P-35, P-54, N-24.
-- [ ] **PMCP-08**: A tool of a server whose input schema the model API refuses does not stop the session: a schema with a choice at its top is flattened, and a broken one is left out and named. Rows: P-51, P-52.
-- [ ] **PMCP-09**: A long MCP result goes to a file by the limits of Claude Code, a tool can raise its own limit, and the model sees a picture in a result. Rows: P-46, P-47, P-50, N-21.
-- [ ] **PMCP-10**: `ENABLE_TOOL_SEARCH` and the mark of a tool decide whether the tool loads at the start or on demand. Rows: P-48, N-22.
-- [ ] **PMCP-11**: A server that fails is named to the model with its reason and tried again in the next session, a missing permission is asked for at the next sign-in, and an unset variable in a header stays as text. Rows: P-11, P-58, P-59.
-- [ ] **PMCP-12**: The prompts of a server run under the names of Claude Code, and a job that a server runs as an MCP task returns at once and gives its result later. Rows: P-36, P-40.
-- [ ] **PMCP-13**: A user can turn off one server of a plugin in one project while the plugin stays on, and the choice lasts, under each MCP implementation. Rows: G-30.
-- [ ] **PMCP-14**: The lists `allowedMcpServers` and `deniedMcpServers` of the user decide which MCP servers of a plugin run, as in Claude Code (D-CPL-09). A list of an administrator stays declined (D-CPL-05). Rows: `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`.
+- [x] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
+- [x] **PMCP-02**: Support local and HTTPS bundles, their options and legacy oauth.xaa. Reject bare paths. Defer WebSockets, keep the literal tilde refusal and accept --config for both bundle forms (D-CPL21-04, D-CPL21-11, D-CPL21-12). Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
+- [ ] **PMCP-03**: Keep the first matching launch within a plugin. Cross-source deduplication remains open for plugins and user configurations. Rows: P-30.
+- [x] **PMCP-04**: Use native resource tools. Omit resource mentions and server skills (D-CPL21-10). Rows: P-39, P-41.
+- [x] **PMCP-05**: Keep native timeouts and process environment rules (D-CPL21-11). Rows: N-18, N-19, N-20, N-25, P-18.
+- [x] **PMCP-06**: Keep native tool controls and the warnings for unenforced plugin rules (D-CPL21-08, ANAME-07). **[closed by decision]** Rows: P-21, P-22, P-49.
+- [x] **PMCP-07**: Use native call scheduling and retry rules. (D-CPL21-09) **[closed by decision]** Rows: P-35, P-54, N-24.
+- [x] **PMCP-08**: Leave schema validation and conversion to the client. (D-CPL21-09) **[closed by decision]** Rows: P-51, P-52.
+- [x] **PMCP-09**: Keep native output limits, file handling and image delivery. (D-CPL21-09) **[closed by decision]** Rows: P-46, P-47, P-50, N-21.
+- [x] **PMCP-10**: Keep native tool discovery and server-wide loading settings. (D-CPL21-09) **[closed by decision]** Rows: P-48, N-22.
+- [x] **PMCP-11**: Keep native failure reports, sign-in, retry and header expansion (D-CPL21-11). Rows: P-11, P-58, P-59.
+- [x] **PMCP-12**: Keep native prompts and task negotiation (D-CPL21-10). Rows: P-36, P-40.
+- [x] **PMCP-13**: Use each MCP client's native disable switch. The adapter persists a project choice and built-in MCP keeps it for the session (D-CPL21-07). Rows: G-30.
+- [x] **PMCP-14**: Deliberately ignore Claude Code's user `allowedMcpServers` and `deniedMcpServers` lists (D-CPL21-07, supersedes this part of D-CPL-09). Administrator lists remain declined (D-CPL-05). Rows: `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`.
 
 ### Workflows (PWFL)
 
@@ -238,7 +238,7 @@ The roadmap fills this table.
 | PHEV-11 | Phase 13 | Pending |
 | PHEV-12 | Phase 9 | Pending |
 | PHEV-13 | Phase 13 | Pending |
-| PHEV-14 | Phase 21 | Pending |
+| PHEV-14 | Phase 21 | Deferred by D-CPL21-04 and D-CPL21-06 |
 | PHEV-15 | Phase 9 | Pending |
 | PHIO-01 | Phase 8 | Pending |
 | PHIO-02 | Phase 8 | Pending |
@@ -308,20 +308,20 @@ The roadmap fills this table.
 | PCMD-05 | Phase 20 | Pending |
 | PCMD-06 | Phase 20 | Pending |
 | PCMD-07 | Phase 20 | Pending |
-| PMCP-01 | Phase 21 | Pending |
-| PMCP-02 | Phase 21 | Pending |
-| PMCP-03 | Phase 21 | Pending |
-| PMCP-04 | Phase 21 | Pending |
-| PMCP-05 | Phase 21 | Pending |
-| PMCP-06 | Phase 21 | Pending |
-| PMCP-07 | Phase 21 | Pending |
-| PMCP-08 | Phase 21 | Pending |
-| PMCP-09 | Phase 21 | Pending |
-| PMCP-10 | Phase 21 | Pending |
-| PMCP-11 | Phase 21 | Pending |
-| PMCP-12 | Phase 21 | Pending |
-| PMCP-13 | Phase 21 | Pending |
-| PMCP-14 | Phase 21 | Pending |
+| PMCP-01 | Phase 21 | Implemented with D-CPL21-05 |
+| PMCP-02 | Phase 21 | Implemented with limits |
+| PMCP-03 | Phase 21 | Partial, cross-source work open |
+| PMCP-04 | Phase 21 | Native controls D-CPL21-10 |
+| PMCP-05 | Phase 21 | Native controls D-CPL21-11 |
+| PMCP-06 | Phase 21 | Declined by D-CPL21-08 |
+| PMCP-07 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-08 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-09 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-10 | Phase 21 | Native controls D-CPL21-09 |
+| PMCP-11 | Phase 21 | Native controls D-CPL21-11 |
+| PMCP-12 | Phase 21 | Native controls D-CPL21-10 |
+| PMCP-13 | Phase 21 | Native controls with limits |
+| PMCP-14 | Phase 21 | Declined by D-CPL21-07 |
 | PWFL-01 | Phase 22 | Pending |
 | PWFL-02 | Phase 22 | Pending |
 | PWFL-03 | Phase 22 | Pending |

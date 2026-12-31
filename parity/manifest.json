@@ -375,18 +375,14 @@
     {
       "id": "manifest.plugin.mcpServers",
       "capability": "Declares the MCP servers of a plugin beside its `.mcp.json`, as a map, a JSON file, a bundle, or a list of them; the later declaration of a name wins.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/mcp-server/sources.feature :: A plugin's MCP servers are the union of its .mcp.json and its plugin.json, the later declaration winning a shared name",
         "features/mcp-server/sources.feature :: An array of MCP sources is read in order, a later one replacing an earlier server",
         "features/mcp-server/sources.feature :: Under Pi's built-in MCP a later MCP source of an array replaces an earlier server (BLT-02, D-CF6-01)",
-        "features/mcp-server/sources.feature :: An .mcpb bundle source makes the plugin partially available"
-      ],
-      "limits": [
-        {
-          "text": "A bundle, a `.mcpb` or `.dxt` file in the plugin or at an address, is not read. A plugin that names one installs only with `--partial`.",
-          "requirement": "PMCP-02"
-        }
+        "features/mcp-server/sources.feature :: An invalid .mcpb bundle source makes the plugin partially available",
+        "features/mcp-server/sources.feature :: The adapter calls a server from a local MCP bundle",
+        "features/mcp-server/sources.feature :: Built-in MCP calls a server from a downloaded DXT bundle"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#mcpservers"

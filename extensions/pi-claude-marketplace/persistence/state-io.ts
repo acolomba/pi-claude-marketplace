@@ -379,7 +379,7 @@ export function unreadableUserConfigOf(
     return undefined;
   }
 
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   return parsed.kind === "malformed" ? parsed.detail : undefined;
 }
 
@@ -403,7 +403,7 @@ export function recordedOptionsOf(
     return resolveOptions(undefined, saved);
   }
 
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   if (parsed.kind === "malformed") {
     hookDebugLog(`recorded userConfig ignored: ${parsed.detail}`, "state");
     return { ...resolveOptions({}), unreadable: true };

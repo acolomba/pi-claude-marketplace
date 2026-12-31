@@ -95,7 +95,13 @@ async function writeMember(
   return undefined;
 }
 
-async function extract(file: string, tree: string, limits: typeof LIMITS, signal?: AbortSignal) {
+async function extract(
+  file: string,
+  tree: string,
+  limits: typeof LIMITS,
+  signal?: AbortSignal,
+  bundle = false,
+) {
   const zip = await openPromise(file, {
     lazyEntries: true,
     strictFileNames: true,
@@ -118,13 +124,18 @@ async function extract(file: string, tree: string, limits: typeof LIMITS, signal
     }
   }
 
-  const root = await pluginRoot(tree);
+  const root = bundle ? tree : await pluginRoot(tree);
   if (targets.some((target) => !isPathInside(root, resolve(tree, target)))) {
     throw new ArchiveEntryError(UNSAFE_PATH);
   }
 
   await writer.finish();
   return root;
+}
+
+/** Extracts a bundle at its own root with the same checks as plugin archives. */
+export async function extractMcpBundle(file: string, tree: string): Promise<void> {
+  await extract(file, tree, LIMITS, undefined, true);
 }
 
 /** Download and verify a plugin in private staging before the caller promotes it. */

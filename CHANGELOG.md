@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Plugins can now load MCP servers from local or downloaded bundles and use a helper to set connection headers. (#417)
+
+  - Within each plugin, Pi keeps the first server for each matching URL or local launch.
+
 - The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins. (#413)
 
   - Type to search a list and press Ctrl+A to move to the start of the line.

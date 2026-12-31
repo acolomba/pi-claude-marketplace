@@ -13,8 +13,8 @@ state_head: 912e4df142c19ef860be69e14b0513048c21ddc7
 progress:
   total_phases: 24
   completed_phases: 11
-  total_plans: 93
-  completed_plans: 93
+  total_plans: 98
+  completed_plans: 98
   percent: 46
 ---
 
@@ -72,6 +72,7 @@ Last activity: 2026-12-31 -- Phase 11 passed verification and maintainer review 
 
 | Phase | State | Resume |
 |-------|-------|--------|
+| 21 | verification_deferred_gaps | $gsd-plan-phase 21 --gaps |
 
 ## Known Risk Worth Revisiting
 

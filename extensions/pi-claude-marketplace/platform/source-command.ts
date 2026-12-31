@@ -107,3 +107,25 @@ export async function helperHeaders(
 
   return headers;
 }
+
+/** D-CPL21-05. Failure leaves the static headers in place. Never log command output. */
+export async function mcpHelperHeaders(
+  request: ShellRequest & {
+    readonly pluginRoot: string;
+    readonly name: string;
+    readonly url: string;
+  },
+): Promise<Record<string, string>> {
+  const env = withoutRemovedVariables(request.env, request.launcher.host.platform);
+  delete env.CLAUDE_PLUGIN_DATA;
+  env.CLAUDE_PLUGIN_ROOT = request.pluginRoot;
+  env.CLAUDE_CODE_MCP_SERVER_NAME = request.name;
+  env.CLAUDE_CODE_MCP_SERVER_URL = request.url;
+  try {
+    const output = await runShell({ ...request, env }, request.pluginRoot, 10000);
+    const headers: unknown = JSON.parse(output);
+    return isHeaders(headers) ? Object.fromEntries(new Headers(headers)) : {};
+  } catch {
+    return {};
+  }
+}

@@ -196,18 +196,20 @@
     {
       "id": "env.var.CLAUDE_CODE_MCP_ALLOWLIST_ENV",
       "capability": "Starts an MCP server that is a program with only a few safe variables and its own `env`, and not with all variables of the shell.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.CLAUDE_CODE_MCP_AUTO_BACKGROUND_MS",
       "capability": "Sets after how many milliseconds a call of an MCP tool that still runs goes to the background. `0` turns this off.",
-      "state": "open",
-      "requirement": "PMCP-07",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-09",
+      "note": "The active MCP client controls call scheduling. The extension ignores this variable."
     },
     {
       "id": "env.var.CLAUDE_CODE_MCP_STARTUP_WAIT_MS",
@@ -230,10 +232,11 @@
     {
       "id": "env.var.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT",
       "capability": "Sets after how many milliseconds without an answer or a sign of progress a call of an MCP tool ends with an error.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_CACHE_DIR",
@@ -430,11 +433,11 @@
     {
       "id": "env.var.ENABLE_TOOL_SEARCH",
       "capability": "Chooses when the tools of MCP servers are loaded on demand: always, never, or only when their descriptions fill a set share of the context.",
-      "state": "open",
-      "requirement": "PMCP-10",
+      "state": "declined",
       "note": "Nothing reads the variable today. The tools of a plugin server always load on demand, unless the server sets `alwaysLoad`.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "env.var.FORCE_AUTOUPDATE_PLUGINS",
@@ -449,11 +452,11 @@
     {
       "id": "env.var.MAX_MCP_OUTPUT_TOKENS",
       "capability": "Sets how many tokens the answer of an MCP tool may have. Without it, the limit is 25,000 tokens.",
-      "state": "open",
-      "requirement": "PMCP-09",
+      "state": "declined",
       "note": "Nothing reads the variable today. pi-mcp-adapter has a setting of its own for this, `outputGuard`, and Pi's built-in MCP has a fixed limit.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-09"
     },
     {
       "id": "env.var.MAX_STRUCTURED_OUTPUT_RETRIES",
@@ -575,18 +578,20 @@
     {
       "id": "env.var.MCP_TIMEOUT",
       "capability": "Sets how many milliseconds an MCP server may take to start. Without it, the limit is 30 seconds.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.MCP_TOOL_TIMEOUT",
       "capability": "Sets how many milliseconds a call of an MCP tool may take. Without it, the limit is about 28 hours.",
-      "state": "open",
-      "requirement": "PMCP-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL21-11",
+      "note": "The extension ignores this variable and keeps the active client's launch and timeout rules."
     },
     {
       "id": "env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET",
@@ -681,11 +686,11 @@
     {
       "id": "setting.key.allowedMcpServers",
       "capability": "Lists the MCP servers that may run. All others are blocked, those of plugins too.",
-      "state": "open",
-      "requirement": "PMCP-14",
-      "note": "The setting has no effect here today. As a rule of an administrator it is declined. A user can also set it for themselves, and that part is planned.",
+      "state": "declined",
+      "note": "The extension ignores this list. Use the active MCP client's server controls. A server blocked in Claude Code can still run in Pi.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/settings-reference#allowedmcpservers"
+      "source": "https://code.claude.com/docs/en/settings-reference#allowedmcpservers",
+      "decision": "D-CPL21-07"
     },
     {
       "id": "setting.key.appendPlugins",
@@ -766,11 +771,11 @@
     {
       "id": "setting.key.deniedMcpServers",
       "capability": "Lists the MCP servers that may not run, wherever they come from.",
-      "state": "open",
-      "requirement": "PMCP-14",
-      "note": "The setting has no effect here today. As a rule of an administrator it is declined. A user can also set it for themselves, and that part is planned.",
+      "state": "declined",
+      "note": "The extension ignores this list. Use the active MCP client's server controls. A server blocked in Claude Code can still run in Pi.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/settings-reference#deniedmcpservers"
+      "source": "https://code.claude.com/docs/en/settings-reference#deniedmcpservers",
+      "decision": "D-CPL21-07"
     },
     {
       "id": "setting.key.desktopMcpServersListScope",
@@ -864,11 +869,11 @@
     {
       "id": "setting.key.disabledMcpServers",
       "capability": "Keeps the MCP servers that the user turned off in `/mcp` off in one project, while their plugin stays on.",
-      "state": "open",
-      "requirement": "PMCP-13",
-      "note": "Today `/mcp-adapter disable` of pi-mcp-adapter turns a server off in one project, while its plugin stays on. In Pi's built-in MCP, `/mcp` turns a server off for the current session only.",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/mcp#disable-a-server-without-removing-it"
+      "source": "https://code.claude.com/docs/en/mcp#disable-a-server-without-removing-it",
+      "decision": "D-CPL21-07",
+      "note": "The extension ignores this Claude setting. The adapter saves its own disable switch per project. Pi's built-in MCP keeps the choice for the current session."
     },
     {
       "id": "setting.key.disabledMcpjsonServers",

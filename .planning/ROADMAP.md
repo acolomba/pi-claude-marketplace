@@ -87,8 +87,7 @@ Shared parts come before the phases that use them:
 - Phase 17 builds the archive reader that unpacks foreign files, the download,
   and the header commands. Phases 18 and 21 use them.
 - Phase 19 builds the saved option values. Phases 21 and 23 use them.
-- Phase 21 builds the client of pi-mcp-adapter's protocol event. Phase 23 uses
-  it.
+- Phase 21 leaves server skills to the clients (D-CPL21-10). Phase 23 cannot assume a shared protocol event client.
 
 | Phase | Requirements | Rows | [trial] | [decision] |
 | --- | --- | --- | --- | --- |
@@ -663,18 +662,18 @@ Plans:
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
 **Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13, PMCP-14
-**Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
-**Trial first**: PHEV-14. A proxy or transport of ours stands between the MCP client and the server (`01-GAP-REVIEW.md` sections 7 to 9). The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
-**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
+**Decisions**: D-CPL21-08 keeps native tool controls and the ANAME-07 warnings after the plugin trial (PMCP-06). D-CPL21-01 covers HTTPS bundles (P-29, NFR-5). D-CPL21-09 keeps native call and result behavior (PMCP-07 through PMCP-10).
+**Trial first**: PHEV-14. D-CPL21-04 leaves WebSockets and elicitation interception to the upstream clients after the relay trial. D-CPL21-05 runs header helpers at session registration.
+**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. D-CPL21-10 keeps native resource, prompt and task support. PMCP-03 remains open across sources.
 **Success Criteria** (what must be TRUE):
   1. A server with `headersHelper` connects under pi-mcp-adapter and under Pi's built-in MCP, and `docs/mcp-compatibility.md` names the difference (PMCP-01).
-  2. A plugin with a `ws` server, a command with a leading `~`, a bundle in the plugin or at an address, or a server that still names `oauth.xaa` installs, and its tools answer (PMCP-02).
+  2. Run packaged and HTTPS bundles, accept --config for both and tolerate oauth.xaa. Preserve the leading tilde refusal under D-CPL21-11 and D-CPL21-12 (PMCP-02).
   3. A server that the user and a plugin both declare connects once (PMCP-03).
-  4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
-  5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
-  6. An `Elicitation` hook answers a request of a plugin's server, and an `ElicitationResult` hook sees the user's answer, under both MCP implementations (PHEV-14).
-  7. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
-**Plans**: TBD
+  4. Use native resource tools and document the missing mentions and skills under D-CPL21-10 (PMCP-04).
+  5. Document native timeout, environment and tool controls under D-CPL21-08 and D-CPL21-11 (PMCP-05, PMCP-06).
+  6. Keep the existing adapter hook path and record the client limitations under D-CPL21-04 and D-CPL21-06 (PHEV-14).
+  7. Document the native server controls and the deliberate omission of Claude Code server lists under D-CPL21-07 (PMCP-13, PMCP-14).
+**Plans**: 5
 
 #### Phase 22: Workflows
 
@@ -893,7 +892,7 @@ Plans:
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
 | 20. Plugin Commands | 0/TBD | Not started | - |
-| 21. MCP Servers | 0/TBD | Not started | - |
+| 21. MCP Servers | 5/5 | PMCP-03 open | - |
 | 22. Workflows | 0/TBD | Not started | - |
 | 23. Monitors and Channels | 0/TBD | Not started | - |
 | 24. Close | 0/TBD | Not started | - |

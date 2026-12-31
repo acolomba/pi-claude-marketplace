@@ -1,3 +1,4 @@
+import type { PreparedMcpBundle } from "../shared/types.ts";
 import type {
   DroppedHook,
   HooksConfig,
@@ -155,7 +156,6 @@ type DroppedMcpServerSchema = Type.TObject<{
       Type.TLiteral<"sdk">,
       Type.TLiteral<"claudeai-proxy">,
       Type.TLiteral<"headersHelper">,
-      Type.TLiteral<"oauth.xaa">,
       Type.TLiteral<"command ~">,
       Type.TLiteral<"args ~">,
       Type.TLiteral<"bareElicitationCapability">,
@@ -374,6 +374,9 @@ export type GitPluginRootResult =
 
 /** Injectable collaborators and root required by plugin resolution. */
 export interface ResolveContext {
+  /** Only plugin materialization can unpack or download MCP bundles (D-CPL21-01). */
+  readonly resolveMcpBundle?:
+    ((source: string) => Promise<PreparedMcpBundle | undefined>) | undefined;
   readonly marketplaceRoot: string;
   /**
    * The registered name of the marketplace that lists the plugin: the
