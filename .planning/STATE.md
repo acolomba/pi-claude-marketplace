@@ -6,10 +6,10 @@ current_phase: 6
 current_phase_name: Hook Matching and Sources
 status: ready_to_plan
 stopped_at: Phase 7 verified on features/gaps7. Phase 6 remains ready for planning.
-last_updated: "2026-12-31T07:22:04.777Z"
+last_updated: "2026-12-31T09:28:55.049Z"
 last_activity: 2026-12-31
 last_activity_desc: Phase 7 passed all five checks on features/gaps7.
-state_head: 2b60f63738eb4239b497eb6cf11574de2d43662b
+state_head: 47f7f73be84c4aa6c5a90a2bb51ec9e13a296934
 progress:
   total_phases: 24
   completed_phases: 6
@@ -102,6 +102,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
+| 81 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
 
 ## Operator Next Steps
 
