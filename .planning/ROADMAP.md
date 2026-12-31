@@ -670,7 +670,7 @@ Plans:
   4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
   5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
   6. Keep the existing adapter hook path and record the client limitations under D-CPL21-04 and D-CPL21-06 (PHEV-14).
-  7. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
+  7. Document the native server controls and the deliberate omission of Claude Code server lists under D-CPL21-07 (PMCP-13, PMCP-14).
 **Plans**: 5
 
 #### Phase 22: Workflows

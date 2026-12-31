@@ -16,4 +16,4 @@ Use a materialization callback in ResolveContext so read-only callers have no do
 
 No user-owned server interception or milestone closeout.
 
-D-CPL21-04 leaves WebSocket transport and elicitation interception to the upstream clients. Keep MCP tool hooks in scope. Investigate dynamic headers without a relay.
+D-CPL21-04 leaves WebSocket transport and elicitation interception to the upstream clients. D-CPL21-05 runs header helpers at registration. D-CPL21-06 keeps the existing adapter hook limits. D-CPL21-07 relies on native server controls and deliberately ignores Claude server lists.

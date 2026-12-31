@@ -171,8 +171,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMCP-10**: `ENABLE_TOOL_SEARCH` and the mark of a tool decide whether the tool loads at the start or on demand. Rows: P-48, N-22.
 - [ ] **PMCP-11**: A server that fails is named to the model with its reason and tried again in the next session, a missing permission is asked for at the next sign-in, and an unset variable in a header stays as text. Rows: P-11, P-58, P-59.
 - [ ] **PMCP-12**: The prompts of a server run under the names of Claude Code, and a job that a server runs as an MCP task returns at once and gives its result later. Rows: P-36, P-40.
-- [ ] **PMCP-13**: A user can turn off one server of a plugin in one project while the plugin stays on, and the choice lasts, under each MCP implementation. Rows: G-30.
-- [ ] **PMCP-14**: The lists `allowedMcpServers` and `deniedMcpServers` of the user decide which MCP servers of a plugin run, as in Claude Code (D-CPL-09). A list of an administrator stays declined (D-CPL-05). Rows: `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`.
+- [x] **PMCP-13**: Use each MCP client's native disable switch. The adapter persists a project choice and built-in MCP keeps it for the session (D-CPL21-07). Rows: G-30.
+- [x] **PMCP-14**: Deliberately ignore Claude Code's user `allowedMcpServers` and `deniedMcpServers` lists (D-CPL21-07, supersedes this part of D-CPL-09). Administrator lists remain declined (D-CPL-05). Rows: `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`.
 
 ### Workflows (PWFL)
 
@@ -320,8 +320,8 @@ The roadmap fills this table.
 | PMCP-10 | Phase 21 | Pending |
 | PMCP-11 | Phase 21 | Pending |
 | PMCP-12 | Phase 21 | Pending |
-| PMCP-13 | Phase 21 | Pending |
-| PMCP-14 | Phase 21 | Pending |
+| PMCP-13 | Phase 21 | Native controls with limits |
+| PMCP-14 | Phase 21 | Declined by D-CPL21-07 |
 | PWFL-01 | Phase 22 | Pending |
 | PWFL-02 | Phase 22 | Pending |
 | PWFL-03 | Phase 22 | Pending |

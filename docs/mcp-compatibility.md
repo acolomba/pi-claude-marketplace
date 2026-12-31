@@ -409,6 +409,15 @@ A server config that the schema of Claude Code rejects is malformed. Examples ar
 - An `mcpServers` path that starts with `./` and leaves the plugin root makes the plugin `(unavailable)` with `{malformed mcp}`.
 - An `mcpServers` path that passes through a symbolic link is read at the real target of the link when that target is inside the plugin root, as Claude Code reads it. If the real target is outside the plugin root, the whole plugin is `(unavailable)` with `{malformed mcp}`. Claude Code reads that file through the link. See [Divergences and documented absences](#divergences-and-documented-absences). A link whose target does not exist names a missing file, which is skipped with no message.
 
+## Server access
+
+**A server blocked in Claude Code can still run in Pi.** The extension deliberately ignores `allowedMcpServers`, `deniedMcpServers` and `disabledMcpServers` in both Pi and Claude Code settings (D-CPL21-07).
+
+- With pi-mcp-adapter, run `/mcp-adapter disable <server>` and then `/reload`. The adapter saves the choice in the project's `.pi/mcp-adapter.json`. Use `/mcp-adapter enable <server>` and `/reload` to reverse it.
+- With Pi's built-in MCP, disable the server in `/mcp` for the current session.
+
+The adapter's `includeTools`, `excludeTools` and `approveTools` control individual tools. They do not prevent the server from connecting. Project trust checks still apply.
+
 ## User overrides
 
 You can change a plugin server's entry in `mcp-adapter.json` yourself. Only pi-mcp-adapter reads these values. Pi's built-in MCP does not. This extension keeps your values of these fields: `disabled`, `approveTools`, `includeTools`, `excludeTools`, `lifecycle`, `idleTimeout`, `requestTimeoutMs`, `debug`, `searchKeywords`, `openUi`, `trace`, `appendStructuredContent`, `roots`, `protocolVersion`, `tasks`, `exposeResources`, and `caFile`. `appendStructuredContent: false` shows the model only the `content` of a tool result, and `roots: false` stops the adapter from sending the session folder to the server (D-CF1-14). Your values survive an update, a reinstall, a plugin disable then enable, and an uninstall then reinstall (D-08-01, D-08-02). `caFile` survives only an update and a reinstall, as the next paragraph says.
@@ -994,7 +1003,7 @@ The behaviors below differ from Claude Code. An item with a reason names a recor
 ### User choices
 
 - `disabled` that stood on the entry of a server before the server lost its entry stays in the store of this extension, and `/mcp-adapter enable` does not change it. In Claude Code, `/mcp` turns the server on again. Reason: a pi-mcp-adapter capability gap (D-PO5-03). Its command changes only its own files. See [What you can change on a server without an entry](#what-you-can-change-on-a-server-without-an-entry).
-- Claude Code keeps the `/mcp` choice for a plugin server per project, in `~/.claude.json`, keyed by `plugin:<plugin>:<server>`. This extension keeps your choices for a server per scope file, in the `mcp-adapter.json` of the install scope, keyed by the server key and the plugin name. So a value that you write into a user-scope entry applies in every project. Not built yet (`setting.key.disabledMcpServers`). This extension keeps no choice for each project (D-08-02). The one exception is the `disabled` choice, which `/mcp-adapter disable` writes into the project file. See [User overrides](#user-overrides).
+- The extension uses the [active client's server controls](#server-access) and ignores Claude Code's server lists (D-CPL21-07).
 
 ### Variables
 

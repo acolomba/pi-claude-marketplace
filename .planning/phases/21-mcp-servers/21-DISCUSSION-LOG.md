@@ -5,3 +5,5 @@ The maintainer approved both bundle forms with existing safeguards over declinin
 The maintainer chose `server.key` in the existing plugin records (D-CPL21-03). After the transport trial the maintainer left WebSocket support and elicitation interception to the clients (D-CPL21-04). The approved header helper runs when the extension registers an enabled server in memory, with a refresh on reload (D-CPL21-05). It can run before first use. The adapter's request command would receive the body and run on every request. Both clients can reuse the headers in memory.
 
 D-CPL21-06 keeps the adapter hook path. The maintainer deferred the remaining MCP tool hook limitations to the clients.
+
+The maintainer initially chose Pi user settings.json for the server lists, then reviewed the adapter controls and chose to use only native server controls (D-CPL21-07). The extension ignores the Claude lists. A user who relies on a Claude denial must also disable the server in Pi.
