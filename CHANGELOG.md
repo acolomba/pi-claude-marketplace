@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins.
+- The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins. (#413)
 
   - Type to search a list and press Ctrl+A to move to the start of the line.
   - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.

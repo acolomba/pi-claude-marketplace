@@ -886,6 +886,7 @@ Feature: Plugin TUI retry
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace

@@ -51,6 +51,7 @@ Feature: Plugin TUI install results
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -731,6 +732,7 @@ Feature: Plugin TUI install results
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -913,6 +915,7 @@ Feature: Plugin TUI install results
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1222,6 +1225,7 @@ Feature: Plugin TUI install results
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace

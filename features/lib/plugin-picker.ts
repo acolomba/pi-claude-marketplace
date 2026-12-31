@@ -148,7 +148,6 @@ function targetProblem(text: string, found: number, lines: readonly string[]): s
 type ScrollbarPart = "↑" | "↓" | "thumb" | "start" | "middle" | "end";
 
 /** Finds a cell of the scrollbar, which stands four columns before the right edge. */
-// fallow-ignore-next-line unused-export -- the driver tests and the prototype replay read it.
 export function scrollbarCell(
   lines: readonly string[],
   columns: number,
@@ -327,7 +326,6 @@ function isBrowser(lines: readonly string[]): boolean {
  * Add marketplace, Bootstrap, Clear messages or a search field. A description starts further to the right, so
  * catalog text never does.
  */
-// fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts leave out the same rows.
 export function isControlRow(line: string): boolean {
   return /^ {2}(?:❯ | {2})(?:Scope \^S:|Filters (?:\(\d+\) )?\^F|Add marketplace \^N|Bootstrap \^B|Clear messages \^L|⌕ )/u.test(
     line,
@@ -464,7 +462,6 @@ const freeBox = /^( {2}(?:❯ | {2}))(?:\[ \]| {3}) (?=[○◌⊖⊘●◍◉] )
  * Takes a box without a check out of a plugin row. Only the scenarios about the
  * selection show it. A check stays, because it says what `i` installs.
  */
-// fallow-ignore-next-line unused-export -- currentPickerScreen below applies it, and the reference scripts read the same rows.
 export function withoutFreeBox(line: string): string {
   return line.replace(freeBox, "$1");
 }
@@ -758,6 +755,15 @@ export async function reloadFromPicker(
   }
 
   await tui.waitForReload(mark);
+  // The reload waiter reads raw PTY output; the emulator may still be parsing it.
+  await tui.waitForScreen(
+    (_lines, output) => {
+      const notice = output.indexOf("Reloaded keybindings", mark);
+      return notice >= mark && output.indexOf("\x1b[?2026l", notice) > notice;
+    },
+    deadline,
+    "parsed reload frame",
+  );
   checkPickerClosed(tui);
 }
 

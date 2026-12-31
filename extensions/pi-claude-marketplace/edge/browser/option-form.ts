@@ -125,7 +125,7 @@ function problem(
   preview: OptionSelection["preview"],
   saving: boolean,
 ): string | undefined {
-  const { field, choices } = row;
+  const { field } = row;
   if (row.rejectedPaste) {
     return "Use one line without control characters.";
   }
@@ -139,7 +139,7 @@ function problem(
     return field.reason;
   }
 
-  if (saving && field.required && field.state === "not-set" && !(choices && field.hasDefault)) {
+  if (saving && field.required && field.state === "not-set" && !field.usableDefault) {
     return field.key + " is required.";
   }
 
@@ -425,6 +425,6 @@ export class OptionForm {
       "",
       theme.fg("muted", "  ↑↓ Move · " + select + "Enter " + enter + " · Esc Cancel"),
     ];
-    return lines.concat(Array<string>(Math.max(0, tui.terminal.rows - lines.length)).fill(""));
+    return lines.concat(new Array<string>(Math.max(0, tui.terminal.rows - lines.length)).fill(""));
   }
 }

@@ -80,8 +80,7 @@ export function marketRemovalQuestion(
     );
   }
 
-  lines.push(...otherDeclarations(preview));
-  lines.push(...consequences(preview, marketplace));
+  lines.push(...otherDeclarations(preview), ...consequences(preview, marketplace));
 
   return { lines, canRun: true };
 }

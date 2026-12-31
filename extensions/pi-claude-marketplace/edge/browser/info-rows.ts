@@ -263,11 +263,11 @@ export function shownOffer({ offer }: Pick<InspectedPlugin, "offer">): ShownOffe
 }
 
 /** The statuses of an installation that is there and lacks nothing. A disabled plugin is not there. */
-const wholeStatuses: readonly PluginEntry["status"][] = [
+const wholeStatuses: ReadonlySet<PluginEntry["status"]> = new Set([
   "installed",
   "upgradable",
   "partially-upgradable",
-];
+]);
 
 /**
  * PBL-07: what the marketplace offers in the place of the installed version. Both versions
@@ -295,7 +295,7 @@ function updateRows(detail: InspectedPlugin, lacks: readonly DocumentLine[]): Do
     return [...line, ...options];
   }
 
-  const brings = wholeStatuses.includes(plugin.status) && (isNewer || version === undefined);
+  const brings = wholeStatuses.has(plugin.status) && (isNewer || version === undefined);
   return brings
     ? [
         ...line,

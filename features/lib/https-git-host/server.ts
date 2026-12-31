@@ -394,8 +394,12 @@ export class HttpsGitHost {
   private readonly log: LoggedRequest[] = [];
   private readonly children = new Set<ChildProcess>();
   private readonly arms = new Map<string, GitHostArm>();
-  /** The requests that a `hold` arm keeps, each as what serves it. */
-  private held: { readonly served: string; readonly serve: () => void }[] = [];
+  /** The requests that a `hold` arm keeps, with ways to serve or cancel each one. */
+  private held: {
+    readonly served: string;
+    readonly serve: () => void;
+    readonly cancel: () => void;
+  }[] = [];
   private readonly files = new Map<string, Buffer>();
   private readonly requestWaiters = new Set<() => void>();
   private readonly requestStatusWaiters = new Set<() => void>();
@@ -600,6 +604,10 @@ export class HttpsGitHost {
   async reset(): Promise<void> {
     await this.killChildren();
     this.arms.clear();
+    for (const request of this.held) {
+      request.cancel();
+    }
+
     this.held = [];
     this.files.clear();
     this.log.splice(0);
@@ -683,7 +691,7 @@ export class HttpsGitHost {
         this.serve(logged, req, res, served);
       };
 
-      this.held.push({ served, serve });
+      this.held.push({ served, serve, cancel: () => res.destroy() });
       res.on("close", () => {
         this.held = this.held.filter((request) => request.serve !== serve);
       });

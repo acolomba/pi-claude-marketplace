@@ -204,6 +204,29 @@ function offerPublished(app, published, sharedCatalog, readded) {
   };
 }
 
+function reviewedInventory(app) {
+  // PR #407. The fixture cancels a required prompt. Shared scenarios record missing keys directly.
+  // D-CPL5-05. The inventory keeps catalog spacing. Details use the single-line metadata.
+  const inventoryText = new Map();
+  for (const plugin of app.plugins) {
+    if (plugin.description?.includes("  ")) {
+      inventoryText.set(plugin, plugin.description);
+      plugin.description = plugin.description.replace(/ +/gu, " ");
+    }
+  }
+
+  const pluginItem = app.pluginItem.bind(app);
+  app.pluginItem = (plugin, options) => {
+    const item = pluginItem(plugin, options);
+    item.description = inventoryText.get(plugin) ?? item.description;
+    if (plugin.installed && (plugin.prompt || plugin.optionsUnset?.length)) {
+      item.description = ["{requires config}", item.description].filter(Boolean).join(" ");
+    }
+
+    return item;
+  };
+}
+
 export function seed(app, fixture) {
   app.autoapply = { ...fixture.autoapply };
   app.projectTrusted = fixture.projectTrusted ?? true;
@@ -242,16 +265,7 @@ export function seed(app, fixture) {
     }),
   );
   app.plugins = app.plugins.map((plugin) => currentOffer(plugin, fixture.installations));
-  // PR #407. The fixture cancels a required prompt. Shared scenarios record missing keys directly.
-  const pluginItem = app.pluginItem.bind(app);
-  app.pluginItem = (plugin, options) => {
-    const item = pluginItem(plugin, options);
-    if (plugin.installed && (plugin.prompt || plugin.optionsUnset?.length)) {
-      item.description = ["{requires config}", item.description].filter(Boolean).join(" ");
-    }
-
-    return item;
-  };
+  reviewedInventory(app);
 
   // The pin reads no server. It prints the lines of its record, also after an action.
   // Pi gives a server no state while its plugin is disabled, so the lines of the offer remain.
@@ -1281,6 +1295,7 @@ export function seedFailure(app, failure) {
 
 // Pi loads this entry only in the reference child. Resolve the renderer from
 // that child's private archive, never through the working copy.
+// fallow-ignore-next-line unused-export -- Pi loads this default export through --extension in the reference child.
 export default async function registerReference(pi) {
   const tree = path.resolve("..", "..", pin);
   await verifyTree(tree);

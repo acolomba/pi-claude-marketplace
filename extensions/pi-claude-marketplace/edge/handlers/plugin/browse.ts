@@ -792,6 +792,29 @@ function targetOf(selection: PickerResult): PluginCommandTarget | undefined {
     : { kind: "plugin", plugin, marketplace };
 }
 
+/** Check that the typed command addresses exactly the selected target, scope and flags. */
+function matchesSelection(
+  selection: PickerResult,
+  args: string,
+  ctx: ExtensionCommandContext,
+  run: NotificationRun,
+): boolean {
+  const target = targetOf(selection);
+  if (!target) {
+    return false;
+  }
+
+  const parsed = parseArgs(args);
+  // Without a target the first positional word is already a flag.
+  const count = selection.marketplace === undefined ? 0 : 1;
+  const [token] = parsed.positional.slice(0, count);
+  return (
+    isDeepStrictEqual(parsePluginTarget(token, ctx, run, USAGE), target) &&
+    parsed.scope === selection.scope &&
+    isDeepStrictEqual(parsed.positional.slice(count), selectionFlags(selection))
+  );
+}
+
 /** Runs the same handler behind the same gates as a typed command (ISO-01, GEN-03). */
 async function runSelection(
   handlers: BrowseActionHandlers,
@@ -804,22 +827,7 @@ async function runSelection(
   const handler = selectedHandler(handlers, selection, options);
   const args = commandArgs(selection);
   return captureTuiPresentations(ctx, run, async (derived) => {
-    const target = targetOf(selection);
-    if (!target) {
-      notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
-      return;
-    }
-
-    const parsed = parseArgs(args);
-    // Flags stay among the positional words. Without a target the first word is one of them.
-    const count = selection.marketplace === undefined ? 0 : 1;
-    const [token] = parsed.positional.slice(0, count);
-    const flags = parsed.positional.slice(count);
-    if (
-      !isDeepStrictEqual(parsePluginTarget(token, ctx, derived, USAGE), target) ||
-      parsed.scope !== selection.scope ||
-      !isDeepStrictEqual(flags, selectionFlags(selection))
-    ) {
+    if (!matchesSelection(selection, args, ctx, derived)) {
       notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
       return;
     }
@@ -1131,8 +1139,8 @@ function removalNotes(facts: readonly (CommandRow | string)[], target: CommandRo
     .sort((a, b) => a.name.localeCompare(b.name));
   const { row } = target;
   const [holders] = row.failure?.cause?.causeChain ?? [];
-  const told = ["dependents unsatisfied", "data kept"];
-  const reasons = row.reasons.filter((reason) => !told.includes(reason));
+  const told = new Set(["dependents unsatisfied", "data kept"]);
+  const reasons = row.reasons.filter((reason) => !told.has(reason));
   const rest = facts.filter((fact) => fact !== target && !isPruned(fact));
   return [
     ...(pruned.length ? ["Pruned: " + listOf(pruned) + "."] : []),
@@ -1237,10 +1245,10 @@ function targetRow(
   const own = rows.find(
     (fact) => fact.marketplace === marketplace && fact.scope === scope && fact.row.name === plugin,
   );
-  const names = [marketplace, "(update)"];
+  const names = new Set([marketplace, "(update)"]);
   const isOfCommand = ({ row, marketplace: block }: CommandRow) =>
     (action === "reinstall" && row.name === "(reinstall)") ||
-    (action === "update" && row.name === block && names.includes(row.name));
+    (action === "update" && row.name === block && names.has(row.name));
   return own ?? rows.find((fact) => fact.row.status === "failed" && isOfCommand(fact));
 }
 

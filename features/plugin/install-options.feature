@@ -199,6 +199,53 @@ Feature: Plugin install options
       /reload to pick up changes
       """
 
+  Scenario: Typed install opens Configure when a required default is empty
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "color": { "type": "string", "title": "Color", "description": "The color.", "default": "", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Color (color) · required, unset
+      Save
+      The color.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "blue" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "color": "blue" } } }
+      """
+
+  Scenario: Typed install accepts a required string default without opening Configure
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "color": { "type": "string", "title": "Color", "description": "The color.", "default": "blue", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+      /reload to pick up changes
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
   Scenario: Typed install checks the requested plugin alone when a dependency needs configuration
     Given the marketplace "fixtures" offers these plugins with dependencies:
       | name | version | dependencies |
@@ -212,6 +259,14 @@ Feature: Plugin install options
       """
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install app@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● app v1.0.0 (installed)
+        ● demo@fixtures v1.0.0 (installed)
+
+      /reload to pick up changes
+      """
     Then the installation record of the user scope holds these plugins:
       | id            | version | enabled |
       | app@fixtures  | 1.0.0   | true    |

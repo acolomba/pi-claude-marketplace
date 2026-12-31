@@ -157,23 +157,24 @@ Feature: Plugin TUI install configuration
     When the user presses "Enter Enter <keys> Right Enter Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then the "<original>" file of the <scope> scope declares these plugins:
-      | id          | enabled |
-      | app@tools   | false   |
-      | later@tools |         |
-    Then the "<config>" file of the <scope> scope declares these plugins:
-      | id        |
-      | app@tools |
+      | id          | enabled            |
+      | app@tools   | <original enabled> |
+      | later@tools |                    |
+    Then the "<config>" file of the <scope> scope holds this "plugins" member:
+      """
+      {"app@tools": <config entry>}
+      """
     Then the installation record of the <scope> scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
     Then the browser and typed installations match before and after reload
 
     Examples:
-      | scope | old | keys | original | config |
-      | user | base | Home Down Right End Enter | claude-plugins.json | claude-plugins.local.json |
-      | user | local | Enter | claude-plugins.local.json | claude-plugins.json |
-      | project | base | Home Right End Enter | claude-plugins.json | claude-plugins.local.json |
-      | project | local | Enter | claude-plugins.local.json | claude-plugins.json |
+      | scope | old | keys | original | config | original enabled | config entry |
+      | user | base | Home Down Right End Enter | claude-plugins.json | claude-plugins.local.json | false | {"enabled":true} |
+      | user | local | Enter | claude-plugins.local.json | claude-plugins.json | true | {} |
+      | project | base | Home Right End Enter | claude-plugins.json | claude-plugins.local.json | false | {"enabled":true} |
+      | project | local | Enter | claude-plugins.local.json | claude-plugins.json | true | {} |
 
   Scenario Outline: An unreadable configuration prevents an install
     Given the marketplace "tools" is published as a dir source

@@ -18,7 +18,6 @@ const MODE: OptionField = {
   multiple: false,
   sensitive: false,
   required: false,
-  hasDefault: false,
   state: "not-set",
 };
 
@@ -212,7 +211,14 @@ test("moves through the fields and submits just the change from the last row", (
   const { render, press, submissions } = open([
     { ...MODE, state: "set", current: "quick" },
     { ...MODE, key: "secret", title: "Secret", required: true, sensitive: true, state: "set" },
-    { ...MODE, key: "flag", title: "Flag", type: "boolean", defaultText: "true", hasDefault: true },
+    {
+      ...MODE,
+      key: "flag",
+      title: "Flag",
+      type: "boolean",
+      defaultText: "true",
+      usableDefault: true,
+    },
   ]);
 
   // act
@@ -286,7 +292,7 @@ test("keeps a rejected value private and discards the draft on Escape", () => {
 test("keeps every edit when a paste includes a line end or a control", () => {
   // arrange
   const { render, press, submissions } = open([
-    { ...MODE, type: "number", required: true, hasDefault: true, defaultText: "5" },
+    { ...MODE, type: "number", required: true, defaultText: "5" },
   ]);
 
   // act
@@ -447,7 +453,8 @@ test("an explicit change can replace a saved value but a default needs no edit",
       key: "color",
       required: true,
       choices: ["red", "blue"],
-      hasDefault: true,
+
+      usableDefault: true,
       defaultText: "blue",
     },
   ]);
@@ -457,6 +464,34 @@ test("an explicit change can replace a saved value but a default needs no edit",
 
   // assert
   assert.deepStrictEqual(submissions, [[{ key: "mode", text: "true" }]]);
+});
+
+test("saves another edit while a required option uses its default", () => {
+  // arrange
+  const { press, submissions } = open([
+    { ...MODE, required: true, usableDefault: true, defaultText: "blue" },
+    { ...MODE, key: "other", title: "Other" },
+  ]);
+
+  // act
+  press("\r", "fast", "\r");
+
+  // assert
+  assert.deepStrictEqual(submissions, [[{ key: "other", text: "fast" }]]);
+});
+
+test("requires a replacement when a choice default is unusable", () => {
+  // arrange
+  const { press, render, submissions } = open([
+    { ...MODE, required: true, choices: ["blue"], defaultText: "blue" },
+  ]);
+
+  // act
+  press("\r");
+
+  // assert
+  assert.deepStrictEqual(submissions, []);
+  assert.equal(render().at(-2), "mode is required.");
 });
 
 test("Page keys scroll a wrapped value without changing the selected field", () => {

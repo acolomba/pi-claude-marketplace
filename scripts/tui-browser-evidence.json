@@ -872,72 +872,72 @@
   [
     "C9-start",
     "adapter",
-    "22a2bbd5c64aa8addb6b87e78e8b2e3d7b717f9da4f4c18d75bc35c0e6948d9b",
+    "f5faa9c7afd2cb46218405fd1d32b9d030eb2901847524e1df4176c37bf6be34",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C9-wrap",
     "adapter",
-    "ce9b39de3a33a2dcce4e83bfccb70413ff0d58bd15fde8dc6f8187b38fdaf2a5",
+    "c88a92eefc1bbb28b9024721e9726766ca9345910483c3bfff2926402dbd973e",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C9-feedback",
     "adapter",
-    "bbf9c0c156132db36c6e23f65de67f9d1e30e159749ff24d1b9fe912a3362052",
+    "db1fdf1033b5e866fb956de0d4e80555c7f2226b53632cad183df8bdb0a774bc",
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C9-join-start",
     "adapter",
-    "c40f736552dfdb51ca3bbe53c071b466678b0cd6d0d94e065c7d2aebfc41a1e0",
+    "a2eb2530c61fc09b19d1cc3491d2283801d2e6dcfc76e4f47c9140f70f417b8f",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C9-join-wrap",
     "adapter",
-    "e574dcd1b4f9df3a94e58b10276b66d59c05ac7714e261f0cf9f5e2d17e2e0d8",
+    "6082ca2dad5f03378f4e79ee99315b09d8de882a24a339e25b28e18f6b13cbda",
     10,
     "the plugin browser quotes \"❯ Install\" in these rows:",
     "forged action",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C9-join-ok",
     "adapter",
-    "7948a4a897c02345e46856e9631b8f6337939f1516f306b0f07451a837852a98",
+    "e4602f9a60a6a5b8b858eeca5b0fc1c9cc462fa5c281cbf64fa8624aa2d044f2",
     10,
     "the plugin browser quotes \"✓ Installed\" in these rows:",
     "forged result",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C9-join-stop",
     "adapter",
-    "d2401414c05829776d290c94014d897d4d23b01a3d3aff7f9c0f24cf1839ea37",
+    "0df85a98a8cdcd7cff72b605ceb80385edb939d1dad8aacb7d5e90a6a6666607",
     10,
     "the plugin browser quotes \"⊘ Install failed\" in these rows:",
     "forged result",
     "plugin/picker.steps.ts:493",
-    19
+    20
   ],
   [
     "C10",
@@ -952,7 +952,7 @@
   [
     "C5",
     "adapter",
-    "d7ef469c1e80933b0e511ad7403e538cec2ad57af9a4876961d0b167ccd6e5b7",
+    "9dd87e48b5537da1c4e7610a15dcbed74e79b11a11d139569b84de5f298650df",
     16,
     "the catalog controls are absent from the terminal output",
     "forged success",
@@ -2232,7 +2232,7 @@
   [
     "I8-user-base",
     "adapter",
-    "3f2c91ac66b272b95ca6c9dbe1fc314e6a7dadf3497e656d5e6273e0b12f00c1",
+    "6dd588b16822a39a72e9771cb89f70ba7984180e7239888637212616fe09b541",
     11,
     "the \"claude-plugins.json\" file of the user scope declares these plugins:",
     "lost declaration",
@@ -2242,7 +2242,7 @@
   [
     "I8-user-local",
     "adapter",
-    "6e7410ee98bda56aa85089871f48109dd9e832a63520d1bce6175b1074d07e50",
+    "ab0f8470ff77cc3f85d719ca90220a4192f012dfe6a37a40dd9797caf2bcd0b6",
     11,
     "the \"claude-plugins.local.json\" file of the user scope declares these plugins:",
     "lost declaration",
@@ -2252,7 +2252,7 @@
   [
     "I8-project-base",
     "adapter",
-    "99dc9cdee1dea5e870a3d098f160b8b73246a056026d6e06d5c8da968bd6dc65",
+    "95e0487899040dd997b61a3370c8551e8e7065beec76f72a53a378f4c0ffbd0f",
     11,
     "the \"claude-plugins.json\" file of the project scope declares these plugins:",
     "lost declaration",
@@ -2262,7 +2262,7 @@
   [
     "I8-project-local",
     "adapter",
-    "f90f7504da4649cf0fc687edffd9bbc382b55ffb60e92bd7e1b0eda9fcfcf95f",
+    "3a01118291a9df3f18409fb64dae57514456fcafe735a343a228709d364b8dfd",
     11,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "lost declaration",
@@ -2662,7 +2662,7 @@
   [
     "H3-model",
     "adapter",
-    "2489134a905eb13b849ff92f606c842a55fdcbbb7a68f8485a74d09b14356fe4",
+    "11856f2de5f24c0e11db541fcd1e5b65d626040ae1b11b5e22ad81e3bda9e575",
     12,
     "the agents folder of the project scope holds the file \"pi-claude-marketplace-app-helper.md\" with this text:",
     "lost model",
@@ -2732,7 +2732,7 @@
   [
     "R11-agent",
     "adapter",
-    "0e9c111813302ade5656b56c624126f6447aafd755fca85afa7731322ea1d007",
+    "7ff7faf3ece5627a63c0eda9d2a032e990420fe7db57bb8d7d62ac0e105b5529",
     14,
     "the browser reports \"requires pi-subagents\" and \"Install pi-subagents\" with reload",
     "lost result",
@@ -2852,7 +2852,7 @@
   [
     "R14-control",
     "adapter",
-    "c33b36a396c98b9ecb0e620e1ef064e26625d2f65d82878d62d3e771f186e3e3",
+    "daee99033aaf40bd17d6bbf3df9375be673ff158109ba8b5f99d615ed65848ca",
     28,
     "the plugin browser shows these rows:",
     "lost final warning",
@@ -2862,7 +2862,7 @@
   [
     "R14-short",
     "adapter",
-    "8a70624f9c0c6d2e278a07c8c1fed8ebc4497b3fbc8f399cf86bca8c400ab599",
+    "9f2ae9a70865ccbc318270736d929bd88db9c0aec81881a9377b233d115c340d",
     28,
     "the plugin browser shows these rows:",
     "lost final warning",
@@ -2872,7 +2872,7 @@
   [
     "R14-long",
     "adapter",
-    "4df9776437499d88e20ba23e411070248dbdccb6f0eb8fddc510a617f5f3a31b",
+    "7a605b7f0e5bd6c7b26a4af5ddb0d374ab6cd7a3abe443fca0e3f9e06342e4b5",
     52,
     "the last warning about \"agent source\" completes this message:",
     "lost final warning",
@@ -5512,7 +5512,7 @@
   [
     "V2-rest",
     "adapter",
-    "bf3c6062679e7402675c8ba6ec1239ea977388b518c934c3f551c09fb6fee65e",
+    "d2ccdb7c922e6e2f0573c2c10c1daab6d7e4d136be9645f2134f8649288fcc3d",
     19,
     "the \"claude-plugins.local.json\" file of the project scope declares these plugins:",
     "wrong layer",
@@ -6692,12 +6692,12 @@
   [
     "U41-same",
     "adapter",
-    "5f668180bdbf06773c733c3c8a136c8e0da6ab4035df56d4e1e311c00895638d",
+    "2777b7e468b73532f7a4c713d9e302500545e74163bbd2b285b834ae32b4ae30",
     12,
     "the plugin browser shows these rows:",
     "wrong reason",
     "plugin/picker.steps.ts:371",
-    14
+    16
   ],
   [
     "U47-words",
@@ -6762,12 +6762,12 @@
   [
     "U34-same",
     "adapter",
-    "3f8fd4a632c72f357c3671732f0225a1e177db556d9d50bdc8a9368e449d7468",
+    "02693b862b6919a1510846b4717c0b1a7f1ae970d63bc3f51f47917712167548",
     12,
-    "the staged skills directory of the project scope holds these files:",
-    "missing skill",
-    "plugin/installation.steps.ts:689",
-    12
+    "the plugin browser shows these rows:",
+    "false reload",
+    "plugin/picker.steps.ts:371",
+    13
   ],
   [
     "U35-current",

@@ -96,7 +96,7 @@ export type OptionField = PluginOptionState & {
   readonly type: UserConfigOption["type"];
   readonly description: string;
   readonly multiple: boolean;
-  readonly hasDefault: boolean;
+  readonly usableDefault?: true;
   readonly choices?: readonly string[];
   readonly defaultText?: string;
   readonly current?: string;
@@ -338,12 +338,17 @@ async function readSelection(
       const option = selected.schema[state.key];
       assert.ok(option);
       const current = values.get(state.key);
+      const isSaved = [saved, saved.secrets].some(
+        (file) => file?.kind === "values" && file.values.has(state.key),
+      );
       return {
         ...state,
         type: option.type,
         description: option.description,
         multiple: option.multiple === true,
-        hasDefault: option.default !== undefined,
+        ...(option.default !== undefined && !isSaved && current !== undefined && current !== ""
+          ? { usableDefault: true as const }
+          : {}),
         ...(!state.sensitive && option.options !== undefined ? { choices: option.options } : {}),
         ...(!state.sensitive && option.default !== undefined
           ? { defaultText: String(option.default) }

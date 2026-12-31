@@ -84,7 +84,7 @@ function withNotices(
 }
 
 /** The reasons that stay as long as the source is the same, so another attempt cannot work. */
-const lasting = ["duplicate name", "unsupported source"];
+const lasting = new Set(["duplicate name", "unsupported source"]);
 
 /** A failed row of a marketplace. A row below it can hold its reason and its causes. */
 function failedEnd(
@@ -98,7 +98,7 @@ function failedEnd(
     text: label + " failed" + (why && ": " + why) + ".",
     causes: failures.flatMap(({ causes }) => causes.map(shown)).filter(Boolean),
     isError: true,
-    mayRetry: !lasting.includes(why),
+    mayRetry: !lasting.has(why),
   };
 }
 

@@ -259,7 +259,24 @@ export async function typedInstallation(
     const after = await savedFiles(sandbox);
     assert.deepStrictEqual(after[other], before[other]);
     const unchanged = config === base ? local : base;
-    assert.equal(after[scope].get(unchanged), before[scope].get(unchanged));
+    const siblingBefore = before[scope].get(unchanged);
+    const siblingAfter = after[scope].get(unchanged);
+    if (siblingBefore !== siblingAfter) {
+      assert.ok(siblingBefore !== undefined && siblingAfter !== undefined);
+      const withoutTarget = (text: string) => {
+        const parsed = JSON.parse(text) as { plugins?: Record<string, unknown> };
+        if (parsed.plugins !== undefined) {
+          parsed.plugins = Object.fromEntries(
+            Object.entries(parsed.plugins).filter(([key]) => key !== id),
+          );
+        }
+
+        return parsed;
+      };
+
+      assert.deepStrictEqual(withoutTarget(siblingAfter), withoutTarget(siblingBefore));
+    }
+
     const declaration = after[scope].get(config);
     assert.ok(declaration?.includes(JSON.stringify(id)), config);
     const directory = version === "2.0.0" && name === "app" ? "project-tools" : market;

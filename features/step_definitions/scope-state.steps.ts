@@ -100,8 +100,18 @@ Given(
     const extensionRoot = path.join(this.scopeRoot(scope), "pi-claude-marketplace");
     const lockFile = path.join(extensionRoot, ".state-lock");
     const release = await holdStateLock(extensionRoot, lockFile);
-    this.onRelease(release);
-    this.heldStateLocks.set(scope, release);
+    let released = false;
+    const releaseOnce = async () => {
+      if (released) {
+        return;
+      }
+
+      await release();
+      released = true;
+    };
+
+    this.onRelease(releaseOnce);
+    this.heldStateLocks.set(scope, releaseOnce);
     assert.equal(await isStateLockHeld(extensionRoot, lockFile), true);
   },
 );

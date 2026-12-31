@@ -23,7 +23,9 @@ export function isTypable({
   const isMarketplace =
     marketplace === undefined || (!marketplace.includes("@") && isTypableName(marketplace));
   return (
-    isMarketplace && (plugin === undefined || (!plugin.startsWith("-") && isTypableName(plugin)))
+    isMarketplace &&
+    (plugin === undefined ||
+      (!plugin.startsWith("-") && !plugin.includes("@") && isTypableName(plugin)))
   );
 }
 

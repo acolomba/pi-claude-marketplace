@@ -657,8 +657,8 @@ function resetLines(review: ResetReview): string[] {
     lines.push("Reload after recovery to activate the rebuilt artifacts.");
   }
 
-  lines.push("Keep saved options and shared data (_shared).");
   lines.push(
+    "Keep saved options and shared data (_shared).",
     keepData
       ? "Keep data for unrecorded installations too."
       : "Delete all other data, including entries without an installation.",

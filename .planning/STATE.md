@@ -134,7 +134,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
-- The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) closed on 2026-12-31 with all 55 requirements verified.
+- The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) closed on 2026-12-31 with all 55 requirements verified. [PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) carries the browser and its archive.
 
 - 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
   requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model

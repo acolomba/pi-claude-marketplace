@@ -204,12 +204,12 @@ function unreadReport(
 }
 
 /** The statuses of a row about a target of a reinstall. */
-const reinstallStatuses: readonly string[] = [
+const reinstallStatuses: ReadonlySet<string> = new Set([
   "reinstalled",
   "skipped",
   "failed",
   "manual recovery",
-];
+]);
 
 /**
  * Sorts the rows of a reinstall, which names every target. `isEmpty` is its own word that it
@@ -234,7 +234,7 @@ export function reinstallReport(
     rows.map(({ row, marketplace, scope }) => [scope, marketplace, row.name].join(" ")),
   );
   const isWhole =
-    targets.size === rows.length && rows.every(({ row }) => reinstallStatuses.includes(row.status));
+    targets.size === rows.length && rows.every(({ row }) => reinstallStatuses.has(row.status));
   return isWhole && isEmpty === (rows.length === 0) ? { members, notes } : undefined;
 }
 

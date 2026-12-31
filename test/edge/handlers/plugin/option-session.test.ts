@@ -81,6 +81,13 @@ for (const { title, origin, config, saved, shown } of [
     shown: [],
   },
   {
+    title: "prompts when a required default cannot be resolved",
+    origin: "install",
+    config: { name: { ...REQUIRED, default: "" } },
+    saved: {},
+    shown: ["❯ Name (name) · required, unset"],
+  },
+  {
     title: "offers unset siblings after an install",
     origin: "install",
     config: { name: REQUIRED, second: TEXT, other: TEXT },

@@ -51,6 +51,7 @@ Feature: Plugin model tools
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -74,6 +75,7 @@ Feature: Plugin model tools
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace

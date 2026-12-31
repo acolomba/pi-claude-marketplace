@@ -144,7 +144,7 @@ async function choose(
         last ? "  PgUp/PgDn Options" : range,
         theme.fg("muted", "  ↑↓ Move · Enter Configure · Esc Close"),
       );
-      return lines.concat(Array<string>(rows - lines.length).fill(""));
+      return lines.concat(new Array<string>(rows - lines.length).fill(""));
     },
     handleInput(data) {
       if (closed || isKeyRelease(data)) {
@@ -223,7 +223,7 @@ function launchedFields({ fields }: OptionSelection, origin: OptionSession["orig
   }
 
   const unset = fields.filter((field) => field.state === "not-set");
-  return origin === "enable" || unset.some((field) => field.required && !field.hasDefault)
+  return origin === "enable" || unset.some((field) => field.required && !field.usableDefault)
     ? unset
     : [];
 }

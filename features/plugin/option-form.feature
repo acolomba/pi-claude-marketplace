@@ -144,6 +144,36 @@ Feature: Plugin option form
 
       """
 
+  Scenario: Configure saves another option while a required default remains unchanged
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "color": { "type": "string", "title": "Color", "description": "The color.", "required": true, "default": "blue" },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    When the user presses "Enter" in the plugin options
+    When the user types "fast" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "fast" } } }
+      """
+
   Scenario: Configure saves paths, a number, a switch and a choice
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

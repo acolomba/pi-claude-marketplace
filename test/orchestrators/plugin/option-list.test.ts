@@ -99,6 +99,52 @@ async function browse({ cwd }: Tree, emissions = 0) {
   return { entries, unread, verifyBoundary };
 }
 
+test("identifies usable defaults without revealing a sensitive default", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, {
+    color: {
+      type: "string",
+      title: "Color",
+      description: "Color.",
+      required: true,
+      default: "blue",
+    },
+    token: {
+      type: "string",
+      title: "Token",
+      description: "Token.",
+      sensitive: true,
+      default: "secret",
+    },
+    long: {
+      type: "string",
+      title: "Long",
+      description: "Long.",
+      required: true,
+      default: "x".repeat(140_000),
+    },
+  });
+  const { entries } = await browse(tree);
+  const entry = entries[0];
+  assert.ok(entry);
+
+  // act
+  const selection = await entry.open("project");
+
+  // assert
+  assert.ok(selection);
+  assert.deepStrictEqual(
+    selection.fields.map(({ key, usableDefault }) => [key, usableDefault]),
+    [
+      ["color", true],
+      ["token", true],
+      ["long", undefined],
+    ],
+  );
+  assert.equal(JSON.stringify(selection.fields).includes("secret"), false);
+});
+
 test("reads a project option privately and opens the saved edit afresh", async (t) => {
   // arrange
   const tree = await createTree(t);
@@ -145,7 +191,6 @@ test("reads a project option privately and opens the saved edit afresh", async (
     type: "string",
     description: "The server.",
     multiple: false,
-    hasDefault: false,
   };
   assert.deepStrictEqual(selection.fields, [{ ...field, current: "original" }]);
   assert.strictEqual(selection.preview(pair), undefined);
@@ -198,7 +243,6 @@ test("protects a choice across scopes and a key that only the secrets file marks
       sensitive: true,
       state: "not-usable",
       reason: "url must match a listed choice.",
-      hasDefault: true,
     },
     {
       key: "depth",
@@ -209,7 +253,6 @@ test("protects a choice across scopes and a key that only the secrets file marks
       multiple: false,
       sensitive: true,
       state: "set",
-      hasDefault: true,
     },
   ]);
   assert.strictEqual(
@@ -295,12 +338,12 @@ test("shows defaults separately and checks both scopes of one source", async (t)
   assert.ok(selected);
   assert.deepStrictEqual(selected.unread, unread);
   assert.deepStrictEqual(
-    selected.fields.map(({ key, state, choices, defaultText, hasDefault, current }) => ({
+    selected.fields.map(({ key, state, choices, defaultText, usableDefault, current }) => ({
       key,
       state,
       choices,
       defaultText,
-      hasDefault,
+      usableDefault,
       current,
     })),
     [
@@ -309,7 +352,7 @@ test("shows defaults separately and checks both scopes of one source", async (t)
         state: "not-set",
         choices: ["one", "two"],
         defaultText: "one",
-        hasDefault: true,
+        usableDefault: true,
         current: undefined,
       },
       {
@@ -317,7 +360,7 @@ test("shows defaults separately and checks both scopes of one source", async (t)
         state: "not-set",
         choices: undefined,
         defaultText: "0",
-        hasDefault: true,
+        usableDefault: true,
         current: undefined,
       },
       {
@@ -325,7 +368,7 @@ test("shows defaults separately and checks both scopes of one source", async (t)
         state: "unreadable",
         choices: undefined,
         defaultText: undefined,
-        hasDefault: false,
+        usableDefault: undefined,
         current: undefined,
       },
     ],

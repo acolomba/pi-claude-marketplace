@@ -195,7 +195,7 @@ Feature: Plugin TUI update
       Skills · supported
       """
 
-  Scenario: Info names what an update of the same version leaves out
+  Scenario: Info names omissions while Update keeps the same declared version
     Given the git repository "app" holds these plugins:
       | name | version | path |
       | app  | 1.0.0   |      |
@@ -234,15 +234,15 @@ Feature: Plugin TUI update
       The offered version leaves out:
       ⊖ Hook: ConfigChange · unsupported
       """
+    When the user notes both scopes' declarations and staged files
     When the user presses "Escape End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
-      Status:       ◉ partially installed
+      Status:       ● installed
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed without its unsupported content; see Info.
       Components: Skills
       Disable plugin
       ❯ Update now
@@ -250,9 +250,9 @@ Feature: Plugin TUI update
       Uninstall
       Fetch
       Info
-      ✓ Updated app. Omitted: unsupported hooks.
-      Changes applied. Reload now ^R
+      ✓ app is already up to date.
       """
+    Then both scopes' declarations and staged files are unchanged
 
   @mcp
   Scenario: A description with the words of a lost part hides no lost part in Info
@@ -517,7 +517,7 @@ Feature: Plugin TUI update
       """
     Then both scopes' declarations and staged files are unchanged
 
-  Scenario: An update can bring new content under the same version
+  Scenario: An update keeps the installed content when the declared version stays the same
     Given the git repository "app" holds these plugins:
       | name | version | path |
       | app  | 1.0.0   |      |
@@ -548,6 +548,7 @@ Feature: Plugin TUI update
 
       New content.
       """
+    When the user notes both scopes' declarations and staged files
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
@@ -563,13 +564,9 @@ Feature: Plugin TUI update
       Uninstall
       Fetch
       Info
-      ✓ Updated app.
-      Changes applied. Reload now ^R
+      ✓ app is already up to date.
       """
-    Then the staged skills directory of the project scope holds these files:
-      | file | text |
-      | app-skill/ | |
-      | app-skill/SKILL.md | ---\nname: app-skill\ndescription: The same version says more.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/aac23a0f5f30-{app revision 2}","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/gits/app"}\n---\n\nNew content. |
+    Then both scopes' declarations and staged files are unchanged
 
   Scenario: Update of a plugin that is up to date changes nothing
     Given the marketplace "tools" is published as a dir source

@@ -238,7 +238,7 @@ Feature: Plugin TUI catalog text
       ❯ Install
       Info
       """
-    When the user resizes pi's terminal to 60 columns and 22 rows
+    When the user resizes pi's terminal to 64 columns and 22 rows
     When the user presses "Enter" in the plugin browser
     Then the plugin browser quotes "<marker>" in these rows:
       """
@@ -254,6 +254,7 @@ Feature: Plugin TUI catalog text
       [ ] Partial (omit unsupported components)
       ❯ Install
       """
+    When the user resizes pi's terminal to 66 columns and 22 rows
     When the user presses "Escape End Enter" in the plugin browser
     Then the plugin browser quotes "<marker>" in these rows:
       """
@@ -272,10 +273,10 @@ Feature: Plugin TUI catalog text
     Examples:
       | description | marker | quoted |
       | ❯ Install | ❯ Install | │ ❯ Install |
-      | 123456789012345678901234567890123456789012345678901       ❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ ❯ Install |
+      | 123456789012345678901234567890123456789012345678901234567       ❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901234567\n│ ❯ Install |
       | ✓ Installed | ✓ Installed | │ ✓ Installed |
       | \u034f❯ Install | ❯ Install | │ \u034f❯ Install |
-      | 123456789012345678901234567890123456789012345678901       \u034f❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901\n│ \u034f❯ Install |
+      | 123456789012345678901234567890123456789012345678901234567       \u034f❯ Install | ❯ Install | 123456789012345678901234567890123456789012345678901234567\n│ \u034f❯ Install |
       | \u034f✓ Installed | ✓ Installed | │ \u034f✓ Installed |
       | \u034f⊘ Install failed | ⊘ Install failed | │ \u034f⊘ Install failed |
 
@@ -367,7 +368,7 @@ Feature: Plugin TUI catalog text
       Status:       ○ available
       Marketplace:  tools
       Version:      1.0.0
-      CAT [38;5;123mALOG ]0;c5-title   ❯ Install ✓ Installed    END
+      CATALOG ❯ Install ✓ Installed END
       Components: Skills
       ❯ Install
       Info
@@ -379,7 +380,7 @@ Feature: Plugin TUI catalog text
       ○ app@tools
       Status: available · Version: 1.0.0
       Skills · supported
-      CAT [38;5;123mALOG ]0;c5-title   ❯ Install ✓ Installed    END
+      CATALOG ❯ Install ✓ Installed END
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
       Scope: Project (this repository)

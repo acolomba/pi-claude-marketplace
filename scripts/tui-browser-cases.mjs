@@ -119,7 +119,7 @@ export function catalogSource(long) {
   };
 }
 
-const prefix = "123456789012345678901234567890123456789012345678901       ";
+const prefix = "123456789012345678901234567890123456789012345678901234567       ";
 const wrapped = prefix + "❯ Install";
 const notes =
   "Section 1 東京 é lists the formatter options. Section 2 東京 é lists the formatter options. Section 3 東京 é lists the formatter options. Section 4 東京 é lists the formatter options. Section 5 東京 é lists the formatter options. Section 6 東京 é lists the formatter options. Section 7 東京 é lists the formatter options. End of notes.";
@@ -6174,13 +6174,23 @@ const branches = [
           "Home Down Right End Enter",
           "claude-plugins.json",
           "claude-plugins.local.json",
+          "false",
+          '{"enabled":true}',
         ],
         11,
         "lost declaration",
       ],
       [
         "I8-user-local",
-        ["user", "local", "Enter", "claude-plugins.local.json", "claude-plugins.json"],
+        [
+          "user",
+          "local",
+          "Enter",
+          "claude-plugins.local.json",
+          "claude-plugins.json",
+          "true",
+          "{}",
+        ],
         11,
         "lost declaration",
       ],
@@ -6192,13 +6202,23 @@ const branches = [
           "Home Right End Enter",
           "claude-plugins.json",
           "claude-plugins.local.json",
+          "false",
+          '{"enabled":true}',
         ],
         11,
         "lost declaration",
       ],
       [
         "I8-project-local",
-        ["project", "local", "Enter", "claude-plugins.local.json", "claude-plugins.json"],
+        [
+          "project",
+          "local",
+          "Enter",
+          "claude-plugins.local.json",
+          "claude-plugins.json",
+          "true",
+          "{}",
+        ],
         11,
         "lost declaration",
       ],
@@ -7236,7 +7256,7 @@ const branches = [
   ],
   [
     "update",
-    "Info names what an update of the same version leaves out",
+    "Info names omissions while Update keeps the same declared version",
     [["U41-same", [], 12, "wrong reason"]],
   ],
   [
@@ -7332,8 +7352,8 @@ const branches = [
   ["update", "Info shows what an update brings", [["U33-info", [], 11, "lost omission"]]],
   [
     "update",
-    "An update can bring new content under the same version",
-    [["U34-same", [], 12, "missing skill"]],
+    "An update keeps the installed content when the declared version stays the same",
+    [["U34-same", [], 12, "false reload"]],
   ],
   [
     "update",
