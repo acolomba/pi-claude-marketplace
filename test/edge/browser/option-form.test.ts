@@ -810,3 +810,25 @@ test("navigation reveals wrapped rows and Save while paging leaves the selected 
   assert.match(top.join("\n"), /❯ Field 0/);
   verify(done);
 });
+
+test("keeps the distinguishing part of a wrapped secret label in view", () => {
+  // arrange
+  const done = mock<Done>({ exactParams: true, name: "done" });
+  const fields = ["staging", "production"].map((key) => ({
+    ...token(false),
+    key,
+    option: { ...token(false).option, title: `Access token for ${key}` },
+  }));
+  const form = optionForm("demo", fields, done);
+
+  // act
+  form.handleInput(DOWN);
+  const selected = form.render(40, 4);
+  const tiny = form.render(40, 1);
+
+  // assert
+  assert.match(selected.join("\n"), /❯ \(sensitive\) Access/);
+  assert.match(selected.join("\n"), /production/);
+  assert.match(tiny.join("\n"), /❯ \(sensitive\) Access/);
+  verify(done);
+});

@@ -238,12 +238,15 @@ export function optionForm(
     const save = `${row ? " " : "❯"} Save${reason ? " · " + reason : ""}`;
     const lines = [`Configure ${displayText(plugin)}`, "Plugin options", ""];
     let selected = lines.length;
+    let selectedHeight = 1;
     for (const [index, field] of rows.entries()) {
+      const block = renderRow(field, index === focus, contentWidth, column);
       if (index === focus) {
         selected = lines.length;
+        selectedHeight = block.length;
       }
 
-      lines.push(...renderRow(field, index === focus, contentWidth, column));
+      lines.push(...block);
     }
 
     lines.push("");
@@ -261,7 +264,8 @@ export function optionForm(
     pageSize = Math.max(1, height);
     // D-CPL19-02: manual scrolling lasts until the next navigation or edit.
     if (!paged) {
-      offset = Math.min(selected, Math.max(offset, selected - pageSize + 1));
+      const bottom = selected + selectedHeight;
+      offset = Math.min(selected, Math.max(offset, bottom - pageSize));
     }
 
     offset = Math.min(offset, Math.max(0, lines.length - pageSize));

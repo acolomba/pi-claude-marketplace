@@ -1027,7 +1027,12 @@ test("a repeated install asks again for the required value that the user skipped
     const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "form" });
     when(() => boundary.ctx.ui).thenReturn(ui);
     const form = It.willCapture<Parameters<typeof ui.custom>[0]>();
-    when(() => ui.custom(form)).thenResolve(undefined);
+    when(() =>
+      ui.custom(form, {
+        overlay: true,
+        overlayOptions: { width: "100%", anchor: "bottom-center" },
+      }),
+    ).thenResolve(undefined);
     return { ...boundary, ui };
   }
 

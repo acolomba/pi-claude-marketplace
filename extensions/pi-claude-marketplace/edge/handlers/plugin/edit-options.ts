@@ -31,8 +31,7 @@ export async function editPluginOptions(
     (tui, _theme, _keys, done) => {
       const form = optionForm(target.plugin, editor.fields, done);
       return {
-        // Pi leaves a transcript line above the custom editor and two footer lines below it.
-        render: (width: number) => form.render(width, tui.terminal.rows - 3),
+        render: (width: number) => form.render(width, tui.terminal.rows),
         invalidate: () => {
           form.invalidate();
         },
@@ -42,6 +41,8 @@ export async function editPluginOptions(
         },
       };
     },
+    // Footer widgets can shrink Pi's editor below the selected field.
+    { overlay: true, overlayOptions: { width: "100%", anchor: "bottom-center" } },
   );
   if (pairs !== undefined && pairs.length > 0) {
     await configurePlugin({

@@ -42,7 +42,12 @@ test("the terminal renders the plugin form and Escape leaves the file absent", a
   const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "form" });
   when(() => ctx.ui).thenReturn(ui);
   const captured = It.willCapture<Parameters<typeof ui.custom>[0]>();
-  when(() => ui.custom(captured)).thenResolve(undefined);
+  when(() =>
+    ui.custom(captured, {
+      overlay: true,
+      overlayOptions: { width: "100%", anchor: "bottom-center" },
+    }),
+  ).thenResolve(undefined);
 
   // act
   await editPluginOptions(ctx, runWithNothingLoaded(), DEMO, "configure");
@@ -91,7 +96,12 @@ test("a saved edit of a project plugin goes into the user's options", async (t) 
     .times(2);
   when(() => ctx.isProjectTrusted()).thenReturn(true);
   const captured = It.willCapture<Parameters<typeof ui.custom>[0]>();
-  when(() => ui.custom(captured)).thenResolve([{ key: "url", text: "local" }]);
+  when(() =>
+    ui.custom(captured, {
+      overlay: true,
+      overlayOptions: { width: "100%", anchor: "bottom-center" },
+    }),
+  ).thenResolve([{ key: "url", text: "local" }]);
   when(() => {
     ui.notify("● catalog [project]\n  ● demo v1.0.0 (configured)");
   }).thenReturn(undefined);
