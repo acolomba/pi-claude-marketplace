@@ -132,3 +132,9 @@ At `6f5a395f3` with Node v26.15.1, `npm run check:merge` exited 0. The first att
 Phase 8 review 1 of 3. The maintainer chose A. Use “Import partially completed.” when an error follows a successful change in either scope, including a saved repair or installed dependency. Skips alone leave “Import failed.” Keep the scoped details, Retry and typed outputs unchanged.
 
 At 962761f27 the normal hooks passed, including direct coverage. Both Import features passed 63 adapter and five builtin scenarios. Seven shared cases passed on the pin and in paired runs. The fault controls failed at the expected steps and all 190 clean steps passed. The selected candidate matched the ledger byte for byte. Logs are in `/var/tmp/pbt/browser-selected.5cTsmO`. The earlier full run predates the wording change. Repeat the final checks and refresh the verification fingerprint after review.
+
+## Reset review on 2026-12-31
+
+Phase 8 review 2 of 3. The maintainer chose A. Show “Reset partially completed.” when cleanup or rebuilding made changes before an error. Refusals and failed attempts alone do not count. Keep Cancel selected on the initial review and on Retry. Use scoped Apply when cleanup finished but rebuilding failed.
+
+At 8718a7e02 the normal hooks passed, including direct coverage. The browser and typed Reset features passed 98 adapter and 17 builtin scenarios. All ten affected examples passed the shared and paired checks. Twelve fault controls failed at the expected assertions and all 337 clean steps passed. The regenerated selection matched the saved ledger, which passed the audit. Logs are in `/var/tmp/pbt/browser-selected.AQtZRc`. Repeat the full phase checks after Help review.
