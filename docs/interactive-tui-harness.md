@@ -42,9 +42,9 @@ The first command after setup runs shared Gherkin examples on the archived rende
 
 The first JSON line gives the run directory under `$TMPDIR`. For a sweep, start with `matrix.json`. Use the failed folder name as the argument to `--case` to replay that size and theme. Read its `run.json` for revisions, ordered inputs, matched steps and the first difference. Compare `N-expected.json` with `N-actual.json` at that step. They retain the input, events, screen and raw cells. `hosts.json` records the underlying Pi screens.
 
-After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. `scripts/tui-unshipped.mjs` lists the controls that the pin has and Pi does not have yet, each with its name and its keys or rows. Only the Settings rows for Import, Reset and Help and the `? help` hint remain until Phase 8. The [Pending and Autoapply record](../.planning/phases/07-pending-and-autoapply/07-CASES.md) covers all six tabs, the matrix and the scoped Apply actions. Both terminals now have the same controls above the lists. A change to a control or its spacing expires when its entry goes. The [case record](../.planning/phases/04-compatibility-and-batch-installs/04-CASES.md) says what each entry hides and what ends it, and the [record of marketplace management](../.planning/phases/06-marketplace-management/06-CASES.md) lists the retired entries, longer routes and fixture words for marketplaces. The [record of installed plugins](../.planning/phases/05-installed-plugin-management/05-CASES.md) lists the words that the pin gets because only Pi has them. When a control ships, delete its entry and every rule that names it in `scripts/tui-compare.mjs`, `scripts/tui-scenarios.mjs` and `scripts/tui-reference.mjs`. The self-test fails while an entry has no rule or a rule has no entry. `matrix.json` holds the names that counted in a run. Scope, Filters, the search fields, the checkboxes and the form of an install have no rule, so each of their cells must match. Review the recorded changes alongside the raw frames. To check the diagnostics, run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with code 1 and save both sides.
+After exit, the comparison marks only cells that match that terminal's idle Pi screen at the same size. On the resize screen this rule applies only below the first four rows. It checks glyphs, widths, wrapping, attributes and colors. The monochrome projection drops foreground and background colors and keeps the other attributes. All Settings rows, descriptions and `? help` hints must match. Both terminals receive the same Settings keys. The comparison has no temporary omissions. Keep the [Pending and Autoapply checks](../.planning/phases/07-pending-and-autoapply/07-CASES.md), [marketplace fixtures](../.planning/phases/06-marketplace-management/06-CASES.md) and [installed plugin fixtures](../.planning/phases/05-installed-plugin-management/05-CASES.md) in view when reviewing recorded differences.
 
-The marker of the pin can stand on a row that Pi does not have yet, such as `Import` on Settings. The driver then sends Down to the pin alone until the marker stands on a row that both sides have. It saves each of these frames beside the numbered one, as `N-shown-1.json` and so on, and compares the last one.
+Run `node scripts/tui-compare.mjs --negative focus`, then repeat with `control` and `missing-transition`. Each must exit with status 1 and save both sides. The self-test also checks the adjacent cell of a missing hint. Its `help/lost-help.json` records the stale screen when the idle question mark in N18 fails to open Help.
 
 A plugin with `sourceType: "git"` comes from a bare repository in the home folder of the run, with a `file://` address. So a fetch in the comparison runs the real git and uses no network. The pin receives the contents of the plugin from the fixture. On Messages, the pin names the command `info --fetch` where Pi names `fetch`. The comparison reads both as the same command and records the change in `run.json`.
 
@@ -214,6 +214,23 @@ AA3-pl clicks Project Local from another cell, changes On to Off and clears the 
 
 A paired route can end before an operation that only Pi can perform. The `productionOnly` note on the route names the limit. Check both profiles for PN19-install, where the new skill and MCP tool must work after a real reload. A paired run alone cannot prove storage, lock refusal, a delayed result, Retry or activation.
 
+### Check Import, Reset and Help
+
+Use a fresh home for each example. Run the shared steps first. Compare the paired terminals, then check the effects in Pi.
+
+```sh
+names='^(Import keeps the scope of each Claude Code item|Reset starts with Cancel and keeps both scopes unchanged|Help opens a reference from the current page)$'
+node scripts/tui-scenarios.mjs "$names"
+node scripts/tui-compare.mjs --case IM2,RS1,HP2
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui --name "$names" --parallel 2
+```
+
+IM2 opens Import on All. The pin checks the command. In Pi, the Project and User settings point at different versions of the same plugin. Check both declarations, records, staged skills and the scoped message. RS1 opens Reset on All. The pin checks the common question and Cancel. Pi adds the file inventory and data consequences, then verifies both scope snapshots and zero Project lock attempts during confirmation. HP2 checks an app, opens Help with `?`, opens the Browse reference and goes back twice. Check the command focus and the original checkmark.
+
+The [case index](../.planning/phases/08-import-reset-and-command-help/08-CASES.md) gives all titles, tuples, profiles and fault steps. Test IM12, RS7-adapter, RS7-builtin, RS12-activate and RS16-marked under both MCP profiles. A8-configure starts the typed form directly. Only Pi has that editor, its mask, validation and protected files.
+
+The raw pin has 26 command entries. The paired fixture adds Configure, Help and Marketplace Help after them. This changes the range and scrollbar. It also supplies the plain Browse, Marketplace List and Marketplace Update documents used on the return paths. HP3 compares command selection. The raw replay checks historical syntax and flags separately from the 29 current reference checks in Pi. On shorter screens the replay uses Page Down to reach the first command, three times at 60 and 61 columns, twice at 79 and 80, once at 100. HP5-rewrap uses the wheel, scrollbar and pointer instead.
+
 ### Replay a changed case
 
 Use `--record-selected DIRECTORY ID,ID` while you work on one area. Give the checker a new directory and the exact case IDs, separated by commas without spaces. Run the shared steps on the pin first. Then run the same scenarios in Pi. These examples use the adapter profile. For a case that also runs under the builtin profile, collect both profiles in that directory.
@@ -232,7 +249,7 @@ ids=K9
 names='^Returning before inspection finishes'
 ```
 
-Run the following commands with the values for one area. The negative run must fail at the named outcome in each scenario.
+Run the following commands with the values for one area. For direct entry or Configure cases without paired journeys, leave those IDs out of the comparison command. Keep them in the production selection. The negative run must fail at the named outcome in each scenario.
 
 ```sh
 export TMPDIR=$(realpath "${TMPDIR:-/tmp}")
@@ -256,7 +273,7 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The 577 visual cases generate 9,224 primary folders and 16 restored siblings, for 9,240 folders in total. The 14 admission cases check command behavior outside the matrix. The 591 production cases run under the adapter profile (589 examples), the builtin profile (25 examples) or both. Allow about 30 GB of free disk space. A single run takes about two hours. Start it in the background and keep its output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
+The current inventory has 675 paired journeys, 10,792 primary folders and 16 restored siblings, for 10,808 expected folders. Fourteen entry checks and one direct Configure example run outside the matrix. Of the 690 production examples, 688 run under adapter and 30 under builtin, with 28 in both. These counts describe the expected coverage. Verify the results with the reports below. Reserve space for the recordings and keep the output. To split it, divide the primary folder names among concurrent runs with `--case`. Each `K10-refuse` folder automatically brings its `K10-refuse-restored` sibling. Leave those restored names out of your selections.
 
 Run this from the repository root with all the parts of one comparison. It derives the expected folders from the current journeys and checks that each appears exactly once and passed every planned transition. Omit the file arguments to print just the inventory.
 
@@ -396,7 +413,7 @@ Send one JSON object per line. Each command returns one JSON response with `ok` 
 {"op":"stop"}
 ```
 
-`start` returns the fixture paths. `type` expands `{marketplace}` to the local fixture path. It sends exactly the supplied characters; `\r` presses Enter, `\u0006` presses Ctrl+F and `\u0013` presses Ctrl+S. Any other text on a list starts a search. `key` accepts `up`, `down`, `left`, `right`, `enter`, `escape`, `tab`, `backspace`, and `ctrl-c`. `start` also accepts the `light` theme.
+`start` returns the fixture paths. `type` expands `{marketplace}` to the local fixture path. It sends exactly the supplied characters; `\r` presses Enter, `\u0006` presses Ctrl+F and `\u0013` presses Ctrl+S. On an idle list, `?` opens Help. Other text starts a search. An editor treats `?` as text. `key` accepts `up`, `down`, `left`, `right`, `enter`, `escape`, `tab`, `backspace`, and `ctrl-c`. `start` also accepts the `light` theme.
 
 `screen` returns the current rows, dimensions, and zero-based cursor position. The cursor column can equal the width when a terminal wrap is pending. `wait` looks for a substring on the current screen, with a 20-second deadline. It never matches old scrollback. Wait for a loaded row instead of a title that also appears while loading. Include the focus mark and plugin name when checking the selection.
 

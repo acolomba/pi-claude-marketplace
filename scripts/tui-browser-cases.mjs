@@ -406,6 +406,39 @@ const kitInPart = { ...kit, partial: true, reasons: ["unsupported hooks"] };
 const part = { ...kitInPart, name: "part" };
 const ghpBad = { ...ghpBroken, name: "bad" };
 const old = { ...app, name: "old" };
+const helpCommands = [
+  "bootstrap",
+  "browse",
+  "list",
+  "info",
+  "search",
+  "install",
+  "update",
+  "fetch",
+  "reinstall",
+  "enable",
+  "disable",
+  "uninstall",
+  "prune",
+  "pending",
+  "apply",
+  "reset",
+  "autoapply",
+  "import",
+  "reload",
+  "marketplace add",
+  "marketplace remove",
+  "marketplace info",
+  "marketplace list",
+  "marketplace update",
+  "marketplace autoupdate",
+  "marketplace noautoupdate",
+  "configure",
+  "help",
+  "marketplace help",
+];
+const resetCatalog = { ...catalog(both), sharedCatalog: "tools" };
+const resetInstalled = { ...resetCatalog, installations: [held(project)] };
 const resetStores = catalog(both, [app], [held(project), held(user)]);
 const installedApp = [held(project)];
 const installedRepository = catalog([tools(project)], undefined, installedApp);
@@ -3720,12 +3753,7 @@ cases.push(
     { name: "Wide browser", columns: 120, rows: 40 },
     "Back Back Exit",
   ]),
-  route(
-    "N18",
-    searchable,
-    ["X", ...[..."a? i1"].map(typed), "Back Back Exit"],
-    "A question mark on a list opens Help in the prototype, so only Pi checks that key.",
-  ),
+  route("N18", searchable, ["X", ...[..."a? i1"].map(typed), "Back Back", typed("?"), "Back Exit"]),
   route("P8", longCatalog, [
     "X End",
     typed("lib-40"),
@@ -4035,6 +4063,12 @@ cases.push(
     { name: "Wide strip with logo", columns: 88, rows: 24 },
     ...click("Pending"),
     ...click("Settings"),
+    pointer("press", "Help", true),
+    { name: "Shrink during Help press", columns: 60, rows: 20 },
+    pointer("release", "Help", true),
+    pointer("press", "Reload now", true),
+    { name: "Grow during Reload press", columns: 100, rows: 32 },
+    pointer("release", "Reload now", true),
     ...click("Installed"),
     ...click("Messages"),
     ...click("Marketplaces"),
@@ -4365,22 +4399,308 @@ cases.push(
     "X Left Down Down Enter End Enter Up",
     "Pi adds the actual file and data review.",
   ),
+  route("HP1", repository, "X Left End Enter Back Exit"),
+  route("HP2", repository, ["X Space", typed("?"), "Down Enter Back Back Exit"]),
+  ...helpCommands.map((command, index) =>
+    route(
+      "HP3-" + command.replaceAll(" ", "-"),
+      repository,
+      ["X", typed("?"), ...Array(index).fill("Down"), "Back Exit"],
+      "The raw replay checks historical documents. Pi checks current syntax, flags, return focus and both stores.",
+    ),
+  ),
+  route(
+    "HP4-target",
+    repository,
+    ["X", typed("?"), "Down Down Down Down Down Down"],
+    "Pi describes current Update targets and browser actions.",
+  ),
+  route("HP5-rewrap", repository, [
+    "X",
+    { name: "Narrow help", columns: 60, rows: 20 },
+    typed("?"),
+    "Ignore",
+    { ...typed("?"), unchanged: true },
+    pointer("wheel up", undefined, true),
+    pointer("wheel down"),
+    "PgDn PgUp Home",
+    ...drag("end"),
+    ...click("marketplace update"),
+    pointer("press", "marketplace update", true),
+    pointer("release", "marketplace list", true),
+    pointer("press", "marketplace update", true),
+    { name: "Resize during press", columns: 80, rows: 24 },
+    pointer("release", "marketplace update", true),
+    ...click("marketplace update"),
+    { ...typed("?"), unchanged: true },
+    { name: "Below minimum", columns: 59, rows: 20 },
+    "Ignore",
+    ignored("Up"),
+    { name: "Restore reference", columns: 100, rows: 32 },
+    "Back Up Enter",
+    { name: "Narrow reference", columns: 60, rows: 20 },
+    "Back Back Exit",
+  ]),
+  route("HP6-plugin", repository, ["X Enter", typed("?"), "Down Enter Back Back Interrupt"]),
+  route("HP6-filters", repository, ["X Ctrl+F", typed("?"), "Down Enter Back Back Interrupt"]),
+  route("HP6-markets", repository, ["X Right Right", typed("?"), "Down Enter Back Back Interrupt"]),
+  route("HP6-market", repository, [
+    "X Right Right Enter",
+    typed("?"),
+    "Down Enter Back Back Interrupt",
+  ]),
+  route("HP6-catalog", repository, [
+    "X Right Right Enter Enter",
+    typed("?"),
+    "Down Enter Back Back Interrupt",
+  ]),
+  route("HP6-settings", repository, ["X Left Down", typed("?"), "Down Enter Back Back Interrupt"]),
+  route("HP6-import", repository, [
+    "X Left Down Enter Down",
+    typed("?"),
+    "Down Enter Back Back Interrupt",
+  ]),
+  route("HP6-reset", repository, [
+    "X Left Down Down Enter",
+    typed("?"),
+    "Down Enter Back Back Interrupt",
+  ]),
+  route("HP7-installed", repository, ["X Right", typed("?"), "Back Exit"]),
+  route("HP7-pending", repository, ["X Right Right Right", typed("?"), "Back Exit"]),
+  route("HP7-messages", repository, ["X Left Left", typed("?"), "Back Exit"]),
+  route(
+    "HP8-edit",
+    repository,
+    [
+      "X",
+      typed("a?"),
+      "Left",
+      pasted("b?\r"),
+      "Ctrl+K Back Back Ctrl+F",
+      typed("t?"),
+      pasted("o?\r"),
+      "Ctrl+Y Back Back Back Right Right Ctrl+N",
+      typed("local?"),
+      pasted("path?\r"),
+      "Back",
+      typed("?"),
+      { ...typed("\x04\x04"), unchanged: true },
+      "Interrupt",
+    ],
+    "Pi checks the editor with a typed list command after closing.",
+  ),
+  route(
+    "RS5-current-current",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes record generations and checks the actual target set.",
+  ),
+  route(
+    "RS5-earlier-current",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes record generations and checks the actual target set.",
+  ),
+  route(
+    "RS5-current-earlier",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes record generations and checks the actual target set.",
+  ),
+  route(
+    "RS5-earlier-earlier",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes record generations and checks the actual target set.",
+  ),
+  route(
+    "RS6-earlier-current-project",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes generations before choosing one scope.",
+  ),
+  route(
+    "RS6-current-earlier-user",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes generations before choosing one scope.",
+  ),
+  route(
+    "RS6-earlier-current-user",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes generations before choosing one scope.",
+  ),
+  route(
+    "RS6-current-earlier-project",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi changes generations before choosing one scope.",
+  ),
+  route(
+    "RS7-state",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi damages one file and checks the sibling result.",
+  ),
+  route(
+    "RS7-local",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi damages one file and checks the sibling result.",
+  ),
+  route(
+    "RS7-adapter",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi damages one file and checks the sibling result.",
+  ),
+  route(
+    "RS7-builtin",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi damages one file and checks the sibling result.",
+  ),
+  route(
+    "RS8-repair",
+    resetInstalled,
+    "X Left Down Down",
+    "Pi replaces a target between review and consent.",
+  ),
+  route(
+    "RS8-downgrade",
+    resetInstalled,
+    "X Left Down Down",
+    "Pi replaces a target between review and consent.",
+  ),
+  route(
+    "RS8-replace",
+    resetInstalled,
+    "X Left Down Down",
+    "Pi replaces a target between review and consent.",
+  ),
+  route(
+    "RS8-data",
+    resetInstalled,
+    "X Left Down Down",
+    "Pi replaces a target between review and consent.",
+  ),
+  route(
+    "RS8-config",
+    resetInstalled,
+    "X Left Down Down",
+    "Pi replaces a target between review and consent.",
+  ),
+  route(
+    "RS9-project-kept",
+    resetCatalog,
+    "X Left Down Down Enter End Space Home",
+    "Pi holds a scope lock and checks the retry policy.",
+  ),
+  route(
+    "RS9-user-kept",
+    resetCatalog,
+    "X Left Down Down Enter End Space Home",
+    "Pi holds a scope lock and checks the retry policy.",
+  ),
+  route(
+    "RS9-project-removed",
+    resetCatalog,
+    "X Left Down Down Enter",
+    "Pi holds a scope lock and checks the retry policy.",
+  ),
+  route(
+    "RS9-user-removed",
+    resetCatalog,
+    "X Left Down Down Enter",
+    "Pi holds a scope lock and checks the retry policy.",
+  ),
+  route(
+    "RS10-resolved",
+    resetCatalog,
+    "X Left Down Down",
+    "Pi repairs a record before reopening the message.",
+  ),
+  route(
+    "RS11-close",
+    installedRepository,
+    "X Left Down Down Enter Down",
+    "Pi holds the rebuild across close.",
+  ),
+  route(
+    "RS12-activate",
+    catalog([tools(user)], [app], [held(user)]),
+    "X Left Down Down Enter Down Down",
+    "Pi checks the live skill and server after rebuilding.",
+  ),
+  route(
+    "RS13-base",
+    installedRepository,
+    "X Left Enter Down",
+    "Pi replaces the record and deletes Base before Autoapply.",
+  ),
+  route("RS14-old", resetInstalled, "X Left Down Down", "Pi makes User unreadable before preview."),
+  route(
+    "RS14-invalid",
+    resetInstalled,
+    "X Left Down Down",
+    "Pi makes User unreadable before preview.",
+  ),
+  route("RS14-new", resetInstalled, "X Left Down Down", "Pi makes User unreadable before preview."),
+  route("RS15-alias", personal, "X Left Down Down Enter", "Pi aliases the roots before preview."),
+  route(
+    "RS16-marked",
+    personal,
+    "X Left Down Down Enter Down",
+    "Pi writes the legacy MCP file before preview.",
+  ),
+  route(
+    "RS17-apply",
+    installedRepository,
+    "X Left Down Down Enter Down",
+    "Pi damages a skill after preview.",
+  ),
+  route(
+    "RS18-replaced",
+    resetCatalog,
+    "X Left Down Down Enter",
+    "Pi changes the target after a failed sweep and retry.",
+  ),
   route("IM1", empty, "X Left Down Enter Down Back Enter Back"),
   route("IM2", empty, "X Left Down Enter", "Only Pi can read the two Claude settings files."),
-  route("IM3-project", catalog([{ name: "spare", scope: user }], []), "X Left Down Enter Down"),
+  route(
+    "IM3-project",
+    catalog([{ name: "spare", scope: user }], []),
+    "X Left Down Enter Down",
+    "Pi imports Project and preserves User files.",
+  ),
   route(
     "IM3-user",
     catalog([{ name: "spare", scope: project }], []),
     "X Left Down Enter Down Down",
+    "Pi imports User and preserves Project files.",
   ),
-  route("IM3-up", catalog([{ name: "spare", scope: user }], []), "X Left Down Enter End Up"),
-  route("IM4", empty, [
-    "X Left Down Enter",
-    pointer("press", "Project", true),
-    pointer("drag", "User", true),
-    pointer("release", "User", true),
-    ...click("Project"),
-  ]),
+  route(
+    "IM3-up",
+    catalog([{ name: "spare", scope: user }], []),
+    "X Left Down Enter End Up",
+    "Pi imports Project and preserves User files.",
+  ),
+  route(
+    "IM4",
+    empty,
+    [
+      "X Left Down Enter",
+      pointer("press", "Project", true),
+      pointer("drag", "User", true),
+      pointer("release", "User", true),
+      pointer("press", "User", true),
+      { name: "Resize during User press", columns: 80, rows: 24 },
+      pointer("release", "User", true),
+      ...click("Project"),
+    ],
+    "Pi checks both stores before the second click imports Project.",
+  ),
   route(
     "IM5",
     catalog(
@@ -4537,6 +4857,35 @@ const appearances = [{ theme: "dark" }, { theme: "light" }, { theme: "dark", noC
 // These routes shrink the terminal themselves.
 const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-") || id.startsWith("PN8-");
 
+function viewportEvents(scenario, columns, rows) {
+  const events = shrinks(scenario)
+    ? scenario.events.map((event) =>
+        event.restore !== undefined ? { ...event, columns, rows } : event,
+      )
+    : scenario.events.filter(
+        (event) =>
+          !event.columns ||
+          scenario.id === "PN7-wide" ||
+          scenario.id === "IM4" ||
+          (scenario.id === "HP5-rewrap" && (columns !== 60 || event.name !== "Narrow help")) ||
+          (scenario.id === "PN9-scroll" && (event.columns !== columns || event.rows !== rows)),
+      );
+  if (scenario.id === "IM4" && columns === 80) {
+    const resize = events.findIndex((event) => event.columns);
+    events[resize] = { ...events[resize], columns: 100, rows: 32 };
+  }
+
+  // The command list starts below the fold on short terminals. Page through
+  // the shortcuts to bootstrap before counting Down presses from it.
+  if (/^HP(?:1$|2$|3-|4-|6-|7-)/u.test(scenario.id)) {
+    const start = events.findIndex((step) => step.text === (scenario.id === "HP1" ? "\r" : "?"));
+    const pages = { 60: 3, 61: 3, 79: 2, 80: 2, 100: 1 }[columns];
+    events.splice(start + 1, 0, ...Array(pages).fill(keys.PgDn));
+  }
+
+  return events;
+}
+
 export function* journeys(scenario, all) {
   const size = shrinks(scenario) ? [60, 20] : [120, 40];
   if (!all || size[0] === 120) {
@@ -4549,16 +4898,7 @@ export function* journeys(scenario, all) {
 
   for (const appearance of appearances) {
     for (const [columns, rows] of viewports) {
-      const events = shrinks(scenario)
-        ? scenario.events.map((event) =>
-            event.restore !== undefined ? { ...event, columns, rows } : event,
-          )
-        : scenario.events.filter(
-            (event) =>
-              !event.columns ||
-              scenario.id === "PN7-wide" ||
-              (scenario.id === "PN9-scroll" && (event.columns !== columns || event.rows !== rows)),
-          );
+      const events = viewportEvents(scenario, columns, rows);
       if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
@@ -4580,6 +4920,478 @@ export function* journeys(scenario, all) {
 // Feature, exact title and examples. Each row identifies one production branch,
 // all example values, its one-based outcome step and the isolated fault to inject.
 const branches = [
+  [
+    "configure",
+    "Configure keeps a question mark private",
+    [["A8-configure", [], 16, "exposed secret"]],
+  ],
+  ["help", "Help opens from Settings and returns to Help", [["HP1", [], 10, "lost focus"]]],
+  ["help", "Help opens a reference from the current page", [["HP2", [], 14, "wrong check"]]],
+  [
+    "help",
+    "Help describes every plugin and marketplace command",
+    [
+      ["HP3-bootstrap", ["0", "bootstrap", "bootstrap", "none"], 12, "wrong command"],
+      ["HP3-browse", ["1", "browse", "browse", "none"], 12, "wrong command"],
+      [
+        "HP3-list",
+        [
+          "2",
+          "list",
+          "list [<marketplace>]",
+          "--installed --available --unavailable --partial --remote --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-info",
+        ["3", "info", "info <plugin>@<marketplace>", "--fetch --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-search",
+        [
+          "4",
+          "search",
+          "search <term>...",
+          "--installed --available --unavailable --partial --remote --limit <n> --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-install",
+        [
+          "5",
+          "install",
+          "install <plugin>@<marketplace>",
+          "--map-model --partial --local --config KEY=VALUE --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-update",
+        [
+          "6",
+          "update",
+          "update [<plugin>@<marketplace> | @<marketplace>]",
+          "--map-model --partial --local --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-fetch",
+        ["7", "fetch", "fetch [<plugin>@<marketplace> | @<marketplace>]", "--scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-reinstall",
+        [
+          "8",
+          "reinstall",
+          "reinstall [<plugin>@<marketplace> | @<marketplace>]",
+          "--keep-data --local --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-enable",
+        ["9", "enable", "enable <plugin>@<marketplace>", "--local --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-disable",
+        ["10", "disable", "disable <plugin>@<marketplace>", "--local --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-uninstall",
+        [
+          "11",
+          "uninstall",
+          "uninstall <plugin>@<marketplace>",
+          "--keep-data --prune --local --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-prune",
+        ["12", "prune", "prune", "--dry-run --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      ["HP3-pending", ["13", "pending", "pending", "--scope user|project"], 12, "wrong command"],
+      ["HP3-apply", ["14", "apply", "apply", "--scope user|project"], 12, "wrong command"],
+      [
+        "HP3-reset",
+        ["15", "reset", "reset", "--keep-data --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-autoapply",
+        ["16", "autoapply", "autoapply [on|off|inherit]", "--local --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      ["HP3-import", ["17", "import", "import", "--scope user|project"], 12, "wrong command"],
+      ["HP3-reload", ["18", "reload", "reload", "none"], 12, "wrong command"],
+      [
+        "HP3-marketplace-add",
+        ["19", "marketplace add", "marketplace add <source>", "--local --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-marketplace-remove",
+        ["20", "marketplace remove", "marketplace remove <name>", "--local --scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-marketplace-info",
+        ["21", "marketplace info", "marketplace info <name>", "--scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-marketplace-list",
+        ["22", "marketplace list", "marketplace list", "--scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-marketplace-update",
+        ["23", "marketplace update", "marketplace update [<name>]", "--scope user|project"],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-marketplace-autoupdate",
+        [
+          "24",
+          "marketplace autoupdate",
+          "marketplace autoupdate [<name>]",
+          "--local --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-marketplace-noautoupdate",
+        [
+          "25",
+          "marketplace noautoupdate",
+          "marketplace noautoupdate [<name>]",
+          "--local --scope user|project",
+        ],
+        12,
+        "wrong command",
+      ],
+      [
+        "HP3-configure",
+        ["26", "configure", "configure [<plugin>@<marketplace> [KEY=VALUE ...]]", "none"],
+        12,
+        "wrong command",
+      ],
+      ["HP3-help", ["27", "help", "help [marketplace|search]", "none"], 12, "wrong command"],
+      [
+        "HP3-marketplace-help",
+        ["28", "marketplace help", "marketplace help", "none"],
+        12,
+        "wrong command",
+      ],
+    ],
+  ],
+  [
+    "help",
+    "Help distinguishes flags from browser choices",
+    [["HP4-target", [], 10, "wrong target"]],
+  ],
+  ["help", "Help keeps the same command after rewrap", [["HP5-rewrap", [], 35, "lost focus"]]],
+  [
+    "help",
+    "Help returns to the original action",
+    [
+      ["HP6-plugin", ["Enter", "Install"], 14, "lost focus"],
+      ["HP6-filters", ["Ctrl+F", "[ ] Installed"], 14, "lost focus"],
+      ["HP6-markets", ["Right Right", "tools [project]"], 14, "lost focus"],
+      ["HP6-market", ["Right Right Enter", "Browse plugins (1)"], 14, "lost focus"],
+      [
+        "HP6-catalog",
+        ["Right Right Enter Enter", "○ app (available)  [project]"],
+        14,
+        "lost focus",
+      ],
+      ["HP6-settings", ["Left Down", "Import"], 14, "lost focus"],
+      ["HP6-import", ["Left Down Enter Down", "Project"], 14, "lost focus"],
+      ["HP6-reset", ["Left Down Down Enter", "All"], 14, "lost focus"],
+    ],
+  ],
+  [
+    "help",
+    "Help restores an empty tab",
+    [
+      [
+        "HP7-installed",
+        ["Right", "No plugins installed. Install one from Browse."],
+        10,
+        "lost row",
+      ],
+      [
+        "HP7-pending",
+        ["Right Right Right", "No pending changes. Configuration edits appear here."],
+        10,
+        "lost row",
+      ],
+      [
+        "HP7-messages",
+        ["Left Left", "No messages. Operation results appear here."],
+        10,
+        "lost row",
+      ],
+    ],
+  ],
+  [
+    "help",
+    "Help leaves a typed or pasted question mark in its field",
+    [["HP8-edit", [], 21, "lost question mark"]],
+  ],
+  [
+    "reset",
+    "Reset reviews the incompatible scopes after Browse opens",
+    [
+      [
+        "RS5-current-current",
+        ["current", "current", "Project and User", "scopes", "deleted", "deleted"],
+        17,
+        "lost result",
+      ],
+      [
+        "RS5-earlier-current",
+        ["earlier", "current", "Project", "scope", "deleted", "kept"],
+        17,
+        "lost result",
+      ],
+      [
+        "RS5-current-earlier",
+        ["current", "earlier", "User", "scope", "kept", "deleted"],
+        17,
+        "lost result",
+      ],
+      [
+        "RS5-earlier-earlier",
+        ["earlier", "earlier", "User and Project", "scopes", "deleted", "deleted"],
+        17,
+        "lost result",
+      ],
+    ],
+  ],
+  [
+    "reset",
+    "Reset honors a single choice during recovery",
+    [
+      [
+        "RS6-earlier-current-project",
+        ["earlier", "current", "Project", "Down", "project", "user"],
+        18,
+        "changed project",
+      ],
+      [
+        "RS6-current-earlier-user",
+        ["current", "earlier", "User", "Down Down", "user", "project"],
+        18,
+        "changed project",
+      ],
+      [
+        "RS6-earlier-current-user",
+        ["earlier", "current", "User", "Down Down", "user", "project"],
+        18,
+        "changed project",
+      ],
+      [
+        "RS6-current-earlier-project",
+        ["current", "earlier", "Project", "Down", "project", "user"],
+        18,
+        "changed project",
+      ],
+    ],
+  ],
+  [
+    "reset",
+    "Reset refuses an unsafe recovery without losing the other result",
+    [
+      ["RS7-state", ["state.json"], 18, "lost sweep"],
+      ["RS7-local", ["claude-plugins.local.json"], 18, "lost sweep"],
+      ["RS7-adapter", ["mcp-adapter.json"], 18, "lost sweep"],
+      ["RS7-builtin", ["mcp.json"], 18, "lost sweep"],
+    ],
+  ],
+  [
+    "reset",
+    "Reset refuses a changed preview",
+    [
+      ["RS8-repair", ["earlier", "Project", "repairing the record"], 20, "write on cancel"],
+      ["RS8-downgrade", ["earlier", "Project", "downgrading user"], 20, "write on cancel"],
+      ["RS8-replace", ["current", "Project and User", "replacing a plugin"], 20, "write on cancel"],
+      ["RS8-data", ["current", "Project and User", "adding data"], 20, "write on cancel"],
+      [
+        "RS8-config",
+        ["current", "Project and User", "changing the declarations"],
+        20,
+        "write on cancel",
+      ],
+    ],
+  ],
+  [
+    "reset",
+    "Reset retries only the unfinished scope",
+    [
+      [
+        "RS9-project-kept",
+        [
+          "project",
+          "user",
+          "Project",
+          "User",
+          "Enter End Space Home",
+          "kept",
+          "Keep saved plugin data.",
+          "project --keep-data",
+          "kept",
+        ],
+        26,
+        "wrong retry",
+      ],
+      [
+        "RS9-user-kept",
+        [
+          "user",
+          "project",
+          "User",
+          "Project",
+          "Enter End Space Home",
+          "kept",
+          "Keep saved plugin data.",
+          "user --keep-data",
+          "kept",
+        ],
+        26,
+        "wrong retry",
+      ],
+      [
+        "RS9-project-removed",
+        [
+          "project",
+          "user",
+          "Project",
+          "User",
+          "Enter",
+          "removed",
+          "Delete saved plugin data before rebuilding.",
+          "project",
+          "deleted",
+        ],
+        26,
+        "wrong retry",
+      ],
+      [
+        "RS9-user-removed",
+        [
+          "user",
+          "project",
+          "User",
+          "Project",
+          "Enter",
+          "removed",
+          "Delete saved plugin data before rebuilding.",
+          "user",
+          "deleted",
+        ],
+        26,
+        "wrong retry",
+      ],
+    ],
+  ],
+  [
+    "reset",
+    "Reset retries only unresolved recovery work",
+    [["RS10-resolved", [], 20, "stale retry"]],
+  ],
+  [
+    "reset",
+    "Reset keeps its result after closing during rebuild",
+    [["RS11-close", [], 23, "lost result"]],
+  ],
+  [
+    "reset",
+    "Reset activates the rebuilt skill and server",
+    [["RS12-activate", [], 14, "lost notice"]],
+  ],
+  [
+    "reset",
+    "Reset restores a missing base file after Autoapply refuses an old record",
+    [["RS13-base", [], 21, "newer version"]],
+  ],
+  [
+    "reset",
+    "Reset leaves both scopes intact when an unreadable user record blocks Project",
+    [
+      [
+        "RS14-old",
+        ['as release "0.23.0" wrote it', "with a schema version this release does not read"],
+        17,
+        "write on cancel",
+      ],
+      [
+        "RS14-invalid",
+        [
+          "with a nonnumeric schema version before the reset",
+          "with a schema version this release does not read",
+        ],
+        17,
+        "write on cancel",
+      ],
+      [
+        "RS14-new",
+        [
+          "with a schema version this release does not read",
+          "with a schema version this release does not read",
+        ],
+        17,
+        "write on cancel",
+      ],
+    ],
+  ],
+  [
+    "reset",
+    "Reset refuses aliased roots before showing a destructive action",
+    [["RS15-alias", [], 10, "lost result"]],
+  ],
+  [
+    "reset",
+    "Reset removes marked servers without a project installation folder",
+    [["RS16-marked", [], 14, "lost server owner"]],
+  ],
+  [
+    "reset",
+    "Reset suggests Apply after a successful sweep and failed rebuild",
+    [["RS17-apply", [], 15, "stale retry command"]],
+  ],
+  [
+    "reset",
+    "Reset rejects a changed target after opening a retry",
+    [["RS18-replaced", [], 24, "write on cancel"]],
+  ],
   [
     "update-marketplace",
     "A marketplace update names what happened to its plugins",
@@ -6880,7 +7692,7 @@ const branches = [
   [
     "pointer",
     "Pointer reaches each tab and cancels a stale press on the wide strip",
-    [["PN7-wide", [], 22, "lost row"]],
+    [["PN7-wide", [], 30, "lost row"]],
   ],
   [
     "pointer",
@@ -7656,6 +8468,10 @@ const branches = [
 
 // The scenarios that name an MCP server run under both implementations.
 const builtinToo = new Set([
+  "RS7-adapter",
+  "RS7-builtin",
+  "RS12-activate",
+  "RS16-marked",
   "IM12",
   "PN19-install",
   "R34-long",

@@ -281,6 +281,7 @@ export function seed(app, fixture) {
   };
 
   if (fixture.terminalComparison) {
+    reviewedHelp(app);
     reviewedNotices(app);
     reviewedForms(app);
     nameDisableLayers(app, fixture.edits);
@@ -327,6 +328,63 @@ export function seed(app, fixture) {
   if (fixture.edits) {
     app.declarations = editedDeclarations(app, fixture.edits);
   }
+}
+
+// The scenario replay checks the archived 26 commands and their historical flags.
+// Only paired terminals add the three later entries (which change the scrollbar)
+// and use the pin's plain document view for the references visited on return trips.
+function reviewedHelp(app) {
+  const items = app.items.bind(app);
+  app.items = () => {
+    const rows = items();
+    if (app.page !== "help") {
+      return rows;
+    }
+
+    assert.equal(rows.at(-1).label, "marketplace noautoupdate");
+    return rows.concat(
+      ["configure", "help", "marketplace help"].map((operation) => ({
+        ...app.action(operation, () => app.go("command-help", { operation })),
+        id: "help-action:" + operation,
+      })),
+    );
+  };
+
+  const documents = new Map([
+    [
+      "browse",
+      [
+        "/claude:plugin browse",
+        "Open the plugin browser with /claude:plugin or /claude:plugin browse.",
+        "Takes no scope.",
+      ],
+    ],
+    [
+      "marketplace list",
+      [
+        "/claude:plugin marketplace list",
+        "Marketplaces lists configured sources. Alias: marketplace ls.",
+        "--scope user|project",
+        "Defaults to both scopes.",
+      ],
+    ],
+    [
+      "marketplace update",
+      [
+        "/claude:plugin marketplace update [<name>]",
+        "Marketplaces → marketplace → Update marketplace. Omit the name to refresh all marketplaces in both scopes.",
+        "--scope user|project",
+        "Without --scope, use the Project record if present, otherwise User.",
+      ],
+    ],
+  ]);
+  const go = app.go.bind(app);
+  app.go = (page, detail, ...args) => {
+    const paragraphs = page === "command-help" && documents.get(detail.operation);
+    return paragraphs
+      ? go("document", { title: "Command help", paragraphs }, ...args)
+      : go(page, detail, ...args);
+  };
 }
 
 // D-PBT-11. Only the paired terminals name the file of a pending Disable.

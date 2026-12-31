@@ -52,12 +52,12 @@
   [
     "AD4-text",
     "adapter",
-    "42e31987e604f6d17b18e9e06c08dd985341591db8e263d710839a1a0524492f",
+    "e3c5672a02d7fe4a92297387c59d4b626d215b7dce9df911c7f660991f92452a",
     6,
     "the source field shows \"/?i m|\"",
     "unwanted text",
     "plugin/picker-marketplace.steps.ts:83",
-    13
+    15
   ],
   [
     "AD5",
@@ -282,7 +282,7 @@
   [
     "AA1",
     "adapter",
-    "0bac081cc9936025f92ae57f83f792d0b6315578e79206bba467341e5ea2ecfd",
+    "58c172236f5bf9767857fec7b9b7bf6a3a873342d7b67e752d57fda5fce26c83",
     17,
     "the plugin browser shows these rows:",
     "lost row",
@@ -292,7 +292,7 @@
   [
     "AA2",
     "adapter",
-    "f799e87ccf936ea215ae467338aee0b226d3c270447559b0840164d3af2b33b3",
+    "4fb2e741729961061c72b90277af4d0f522929af4eeb4bb49dd8cc7b8da9224c",
     9,
     "the plugin browser shows these rows:",
     "lost row",
@@ -302,7 +302,7 @@
   [
     "AA3-ub",
     "adapter",
-    "40c7b100562d28db6d15a46c4a36797102337421dfc9c0cb584852dcaab74762",
+    "33ed95b5838e1bb99bacd01fa8436fbf8ac25ea810686cd34ab9305ab91d2d58",
     11,
     "the \"claude-plugins.local.json\" file of the user scope does not exist",
     "wrong Autoapply layer",
@@ -312,7 +312,7 @@
   [
     "AA3-ul",
     "adapter",
-    "edf614b73ec2accbb2c4220de8ea9b862053477e3ee0e7012722a547cc57d1a6",
+    "ca1d6d0145b3dd5f4892a170b1695de5390542c884559bda32af96ecbb414217",
     11,
     "the \"claude-plugins.json\" file of the user scope does not exist",
     "wrong Autoapply layer",
@@ -322,7 +322,7 @@
   [
     "AA3-pb",
     "adapter",
-    "a48ba10a011397ca2237cd1a47c6ea3f118cccc3ea275b0cc4961d3df7bb55a7",
+    "5d4c22b3352d0595fa91e5b7d91a56df32fe6e48a876fa8633440a9e0f5fcece",
     11,
     "the \"claude-plugins.local.json\" file of the project scope does not exist",
     "wrong Autoapply layer",
@@ -332,7 +332,7 @@
   [
     "AA3-pl",
     "adapter",
-    "d1843d62d4a242635b49e5ddd793bdfb724fe6e5954ca3c4357a22891c1fccb6",
+    "126059ed4a8b491972af86ead34e837bbf147cae4a17e228552746b4fac30a72",
     11,
     "the \"claude-plugins.json\" file of the project scope does not exist",
     "wrong Autoapply layer",
@@ -372,12 +372,12 @@
   [
     "AA7",
     "adapter",
-    "7a1c7d0a8eb03ca38472961a9f7d0cdf82139ea36349e7236dfa75bc27934ed9",
+    "6e18b2ab8901f86589ca728b818cd0128cb6bfa442e8d411e28716482b0139d5",
     8,
     "the browser reports \"Effective: On · [project] Local\" and \"✓ Turned Autoapply on in Project scope (Local).\" without reload",
     "lost result",
-    "plugin/picker.steps.ts:700",
-    14
+    "plugin/picker.steps.ts:710",
+    17
   ],
   [
     "AA8-invalid",
@@ -432,7 +432,7 @@
   [
     "AA9",
     "adapter",
-    "edd1e21e05602d8a4e6e884561d1e84eb7a0e7e340aae6994d6d5bee073f6d33",
+    "55c11591d8c18000367259a8c5500768a68473d70c3450b6a6b2adb343ed7953",
     11,
     "the plugin browser shows these rows:",
     "lost row",
@@ -462,7 +462,7 @@
   [
     "BS1",
     "adapter",
-    "34833d8e758e02b9a27f4b014de01849ebd083e96541e980408b1af9f8562296",
+    "9f7d3074d5c39274000f6b8e7cf198fce99b59eb5e3739e2e6f28028b9cd42e2",
     16,
     "the git host receives no request",
     "unexpected request",
@@ -592,7 +592,7 @@
   [
     "E1",
     "adapter",
-    "c0a32e5e9411faa0b9d4688bfcc62d4fd078decd802845a255829a976c0ebc0a",
+    "0b2bbb0f87a89b9593bc8e9ff0f2d3c6c4b58ac01bebad2a21936a0604c1fc84",
     11,
     "the plugin browser shows these rows:",
     "lost row",
@@ -1012,7 +1012,7 @@
   [
     "OC2",
     "adapter",
-    "b00044aa3f4f4aaff187b619bbf29f75e43c07afb49ba34d056854ef439a33d9",
+    "6602b326e5492b267332392dbda538dff80ffe6ace8982bf53ea1950f1c6ee69",
     9,
     "the plugin options show these rows:",
     "missing option",
@@ -1092,12 +1092,12 @@
   [
     "OC10",
     "adapter",
-    "9a9c3961e22a583bbb63200f0b32b26db4c81e2a8bce052a32ca162f3465d3e9",
+    "745c76bcd1771b47826ecf15003c54816305852388e0ae28cb122afefa863d63",
     14,
     "the plugin options show these rows:",
     "missing option",
     "plugin/option-fields.steps.ts:64",
-    23
+    24
   ],
   [
     "OC11",
@@ -1118,6 +1118,16 @@
     "lost result",
     "plugin/picker.steps.ts:700",
     17
+  ],
+  [
+    "A8-configure",
+    "adapter",
+    "95ab32cc9db971c0d6e03a5fa8be0af4c77e5fbe0b679bde0c3a47e0d0a4142a",
+    16,
+    "the plugin options show these rows:",
+    "exposed secret",
+    "plugin/option-fields.steps.ts:64",
+    25
   ],
   [
     "A7-hosted",
@@ -1442,7 +1452,7 @@
   [
     "F21",
     "adapter",
-    "09ddc1c9889fbdf7fa9487f7715319dbc5db5cd89937c0b219140fb00f44c19a",
+    "6604bbb95678774788bb1d470fff0bcf4a37dc8ea4628c3b22df3ce8fae3146e",
     6,
     "the plugin browser shows these rows:",
     "ignored scope",
@@ -1452,7 +1462,7 @@
   [
     "F8",
     "adapter",
-    "449db84e3427e64445152c1df4cee3fcfe131526197ed1691860f8a8be5d1c7a",
+    "1f546c089c039becd6f256ad9d7ec074d01f7993de3126c0a2bd575889ede399",
     12,
     "the plugin browser marks the row \"[ ] Installed\"",
     "lost focus",
@@ -1482,7 +1492,7 @@
   [
     "F15",
     "adapter",
-    "7bb93ad088a15b3846b1e909ed131e34423ea2fd1345e56276c99e35570d3e12",
+    "413e3df8c5e6c7ef45b86a34ae0f9696cac89caaaabf697213ce1a70f709de46",
     19,
     "the plugin browser marks the row \"Select all marketplaces\"",
     "lost focus",
@@ -1492,7 +1502,7 @@
   [
     "F19",
     "adapter",
-    "c113a22408f63e8bd553fc49a77236e9a5cd27630eab5f439cb915e44a8835cc",
+    "4e15a681ae0e85af1fef39e24d4da3c4f280c3b9fe90e7b8d2f9e7d55fe3f3e8",
     22,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -1502,7 +1512,7 @@
   [
     "F20",
     "adapter",
-    "504c9871cfc2fc08700bbc1651722930b0a8ecd9a90f7ed663d31df7e460df93",
+    "941f5836f21be5783a0af7c033ced6bb52227295aed6133eda6facbe3afe542c",
     6,
     "the plugin browser shows these rows:",
     "lost row",
@@ -1528,6 +1538,596 @@
     "lost row",
     "plugin/picker.steps.ts:371",
     20
+  ],
+  [
+    "HP1",
+    "adapter",
+    "37946ab01bc420b5f1025bec73d8adbb01d6d9310eac5a4783f46126b1ea4aff",
+    10,
+    "the plugin browser marks the row \"Help\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    12
+  ],
+  [
+    "HP2",
+    "adapter",
+    "567f040de480832723d0ac70f7cb906274f88313b32c858b2ef5e4c2db5e304c",
+    14,
+    "the plugin browser marks the row \"[x] ○ app (available)  @tools  [project]\"",
+    "wrong check",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP3-bootstrap",
+    "adapter",
+    "43bcfb7ad15c9bcbad3fc0570831b6b675ab7881e3daa1fd7e42bae5f6b5fff5",
+    12,
+    "the plugin browser describes \"/claude:plugin bootstrap\" with flags \"none\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-browse",
+    "adapter",
+    "60f75a31ad25b9efbf5fb276f20b921d11ddcdfb1e6f77a19671c575a36dd327",
+    12,
+    "the plugin browser describes \"/claude:plugin browse\" with flags \"none\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-list",
+    "adapter",
+    "6beb3f41309b442bf9e86ba510f0b0a20e5cb583fb637282f6175f74255fc16b",
+    12,
+    "the plugin browser describes \"/claude:plugin list [<marketplace>]\" with flags \"--installed --available --unavailable --partial --remote --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-info",
+    "adapter",
+    "a66ee03388b8f96681c6d5eab50f92cd9abc74d2a6269f9ac084b992aa2413e7",
+    12,
+    "the plugin browser describes \"/claude:plugin info <plugin>@<marketplace>\" with flags \"--fetch --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-search",
+    "adapter",
+    "36a2d5836a3739f4825b7c640003825f20faf1c9967a467d7fdf1aa51a86b8be",
+    12,
+    "the plugin browser describes \"/claude:plugin search <term>...\" with flags \"--installed --available --unavailable --partial --remote --limit <n> --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-install",
+    "adapter",
+    "d56860c50445b93b74f894c489ba293027939841457d61daaa51462110bfe387",
+    12,
+    "the plugin browser describes \"/claude:plugin install <plugin>@<marketplace>\" with flags \"--map-model --partial --local --config KEY=VALUE --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-update",
+    "adapter",
+    "5ac5f8c6bae6bee582aa6e6cffc3e6e50f6e5f25c454b460d0ead98f6cf2d196",
+    12,
+    "the plugin browser describes \"/claude:plugin update [<plugin>@<marketplace> | @<marketplace>]\" with flags \"--map-model --partial --local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-fetch",
+    "adapter",
+    "e2acb613e5d931e96b9cbb2a87d73617ac0a2562029e0a537bb3ff985d5064f2",
+    12,
+    "the plugin browser describes \"/claude:plugin fetch [<plugin>@<marketplace> | @<marketplace>]\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-reinstall",
+    "adapter",
+    "70548363a0655e810a59bf841c3a90473705da7b212b1f75020946a3e5a98589",
+    12,
+    "the plugin browser describes \"/claude:plugin reinstall [<plugin>@<marketplace> | @<marketplace>]\" with flags \"--keep-data --local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-enable",
+    "adapter",
+    "c806ec739a79facbec4a6235d7e4751e456c3c857d6b03c1c467aaffaf1deb89",
+    12,
+    "the plugin browser describes \"/claude:plugin enable <plugin>@<marketplace>\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-disable",
+    "adapter",
+    "a742c3fe840c03d7646a2db9a1224d25e0ce1f8abdf84ae5cd571b4af5eb969f",
+    12,
+    "the plugin browser describes \"/claude:plugin disable <plugin>@<marketplace>\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-uninstall",
+    "adapter",
+    "2432fb69d25cca9ae2738514caf97cc6678c9c9d407945280e1e3570c509f021",
+    12,
+    "the plugin browser describes \"/claude:plugin uninstall <plugin>@<marketplace>\" with flags \"--keep-data --prune --local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-prune",
+    "adapter",
+    "851cc89fa5c8fe8efe15ebf0e07745eb7c68835151ff0e8174eef4d67141bfa7",
+    12,
+    "the plugin browser describes \"/claude:plugin prune\" with flags \"--dry-run --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-pending",
+    "adapter",
+    "b0deb451b8c6db5338701b45d0af7041c23bd94358a63a4406901128d7d6e146",
+    12,
+    "the plugin browser describes \"/claude:plugin pending\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-apply",
+    "adapter",
+    "03086e0641b5fb69016a22f056d4bcc51214ed854211df62567407f0122de375",
+    12,
+    "the plugin browser describes \"/claude:plugin apply\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-reset",
+    "adapter",
+    "c15196ce3748c5f05bcfd71f946b4a7cfbede5929dc20e804511aec3c78a76c2",
+    12,
+    "the plugin browser describes \"/claude:plugin reset\" with flags \"--keep-data --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-autoapply",
+    "adapter",
+    "e703e76e6468f88907a48695bc5de896a27a7915f2d20b09c71867ce1f347ef1",
+    12,
+    "the plugin browser describes \"/claude:plugin autoapply [on|off|inherit]\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-import",
+    "adapter",
+    "4cd59febb5758f3751def2b8cc261d400b9d4f75754e0f7c033dc80d83d61572",
+    12,
+    "the plugin browser describes \"/claude:plugin import\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-reload",
+    "adapter",
+    "23991ee65c8afaf183856158d973c9fc29292c225143e08223aacaebad4b3b73",
+    12,
+    "the plugin browser describes \"/claude:plugin reload\" with flags \"none\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-add",
+    "adapter",
+    "50d989f50dad4557c1fbe8168d00f7d8121f857365bc29411b80bc1b7612c571",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace add <source>\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-remove",
+    "adapter",
+    "3d988b1cbb122ef1f19ecb81bcee06f1bda0b0e716384d52646c1a0eebfcfdac",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace remove <name>\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-info",
+    "adapter",
+    "507d6ddd1a9508d567a7982a93fed910e3c49e2452c3397d3e7579585d852ee4",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace info <name>\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-list",
+    "adapter",
+    "51ac68c7dd9c37826effe563f9c3f0d2907854223374dd47c0c245f5511032c3",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace list\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-update",
+    "adapter",
+    "2aae2df339127ebe6f4342f63a8f7b4788e103453217bf007366d84f9386e802",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace update [<name>]\" with flags \"--scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-autoupdate",
+    "adapter",
+    "b57de31bfb4fd0d99aad4b60c690940f41e77e6d97a84a060c781fe84ae5fb07",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace autoupdate [<name>]\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-noautoupdate",
+    "adapter",
+    "1821a3ec60a75d7b925adce097b812d14f6352f189ffd3dedc03bcc4d0226239",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace noautoupdate [<name>]\" with flags \"--local --scope user|project\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-configure",
+    "adapter",
+    "29dc340e9cc549cb6f0351d15c09c553770758354aaa27f219d32dae34fc02d5",
+    12,
+    "the plugin browser describes \"/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]\" with flags \"none\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-help",
+    "adapter",
+    "4b907758d243ebf4234891dd364c9ab7c8feba89a6ce58e50c3df6836ba01755",
+    12,
+    "the plugin browser describes \"/claude:plugin help [marketplace|search]\" with flags \"none\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP3-marketplace-help",
+    "adapter",
+    "a57a4fe318bce7100ccae58f148582d1ce15acd2fdbf175c94559aac311ba916",
+    12,
+    "the plugin browser describes \"/claude:plugin marketplace help\" with flags \"none\"",
+    "wrong command",
+    "plugin/picker.steps.ts:381",
+    18
+  ],
+  [
+    "HP4-target",
+    "adapter",
+    "82a2afe49f312382ea1ff44b42c4f2c8389cd10b583a6d3acd063bdf7ee5117c",
+    10,
+    "the plugin browser shows these rows:",
+    "wrong target",
+    "plugin/picker.steps.ts:371",
+    12
+  ],
+  [
+    "HP5-rewrap",
+    "adapter",
+    "e7389a86726741e8c3bd585789bcb857f1a29754715c3983c22ac3a36f77db37",
+    35,
+    "the plugin browser marks the row \"marketplace list\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    39
+  ],
+  [
+    "HP6-plugin",
+    "adapter",
+    "d07e015c66e88b44758555c0ca34897d81ff50de978716de0f1da1a324c4d25d",
+    14,
+    "the plugin browser marks the row \"Install\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-filters",
+    "adapter",
+    "a418547aa4be4829db150887c766c8f06ca890b24f7cfc85866ae2a98f47a721",
+    14,
+    "the plugin browser marks the row \"[ ] Installed\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-markets",
+    "adapter",
+    "84e18e6a355ff7212aae52ec289927cca81a26960e0faf9075ff96727c9d853c",
+    14,
+    "the plugin browser marks the row \"tools [project]\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-market",
+    "adapter",
+    "df6e95f87bfc7e8fe0ce6f8ee2207beffc1d5d3583a7bf02d55cef44a2daf101",
+    14,
+    "the plugin browser marks the row \"Browse plugins (1)\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-catalog",
+    "adapter",
+    "b62a7fae017f97f46a2afa1e9dce9c702b23c7685cc51242f4f542fe33b95e12",
+    14,
+    "the plugin browser marks the row \"○ app (available)  [project]\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-settings",
+    "adapter",
+    "1014c963df90a4fac836da4c6a3bff95af9b3f242dde9135f456d51cb1d7daac",
+    14,
+    "the plugin browser marks the row \"Import\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-import",
+    "adapter",
+    "c0ef9d3a610d00b4dd7f1344ef835ee1ed2ecf15dce08ba7a48f03e3378ee681",
+    14,
+    "the plugin browser marks the row \"Project\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP6-reset",
+    "adapter",
+    "336d55f219b706ca708539f6cdc59ef933689c292c53892a859141042340c296",
+    14,
+    "the plugin browser marks the row \"All\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    16
+  ],
+  [
+    "HP7-installed",
+    "adapter",
+    "bbdba018db5dfb95647af96327356f002c1884e925597fba9d75bc9a35e859a7",
+    10,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    12
+  ],
+  [
+    "HP7-pending",
+    "adapter",
+    "d87935b832cd9ce68d99b70e0706fb1f03734977b5770cbe4c197b5c60b02e02",
+    10,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    12
+  ],
+  [
+    "HP7-messages",
+    "adapter",
+    "3459d4d7a222c3d7f26b81126634b62c0d43c9588721cae5ee77a256f7dac3b0",
+    10,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    12
+  ],
+  [
+    "HP8-edit",
+    "adapter",
+    "6ae52bfb0c761bdacdebb7079d7ad100af2fc3327a6f7856031d96586cf3b8b8",
+    21,
+    "the source field shows \"local?path?|\"",
+    "lost question mark",
+    "plugin/picker-marketplace.steps.ts:83",
+    28
+  ],
+  [
+    "IM1",
+    "adapter",
+    "854464a713c47dbacabd239fa7cbe518034ed016ac842df7bc8779d3293d96e4",
+    19,
+    "the plugin browser shows these rows:",
+    "lost focus",
+    "plugin/picker.steps.ts:371",
+    22
+  ],
+  [
+    "IM2",
+    "adapter",
+    "dd2f06c82f047eaba064971b505ac0bf6a30be9953ed54503da0d698cb7709fd",
+    20,
+    "the installation record of the project scope holds these plugins:",
+    "newer version",
+    "plugin/installation.steps.ts:606",
+    29
+  ],
+  [
+    "IM3-project",
+    "adapter",
+    "79551dc1e0424616d1adfebafb730666d4df7f7c4dcad6aea68d3f4a392ab15e",
+    24,
+    "the installation record of the project scope holds these plugins:",
+    "disabled",
+    "plugin/installation.steps.ts:606",
+    24
+  ],
+  [
+    "IM3-user",
+    "adapter",
+    "e8645c05e315de2b9d083b0fcea1a7c3a1ac080f44ca5e50d910d8368b34c1d3",
+    24,
+    "the installation record of the user scope holds these plugins:",
+    "disabled",
+    "plugin/installation.steps.ts:606",
+    24
+  ],
+  [
+    "IM3-up",
+    "adapter",
+    "488267ba873b353cee454fed5c1748f3d5bc4134149c8de63af49727eb58e403",
+    22,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    24
+  ],
+  [
+    "IM4",
+    "adapter",
+    "fa0d4c31201daae1f7ffe12b9ac9ea83ac5e33301d413902fee828abde0347d5",
+    20,
+    "the plugin browser shows these rows:",
+    "lost focus",
+    "plugin/picker.steps.ts:371",
+    30
+  ],
+  [
+    "IM5",
+    "adapter",
+    "b5a86091ee99a0c57de06bd9ecc72fd3de2b3e492f5d2864f470b76bf63e14eb",
+    19,
+    "the plugin browser shows these rows:",
+    "lost retry",
+    "plugin/picker.steps.ts:371",
+    25
+  ],
+  [
+    "IM6",
+    "adapter",
+    "5fae401072042ae3bb3ff69d39d06a2d43a923cf0423223b620b4bfb4bbe6256",
+    14,
+    "both scopes' declarations and staged files are unchanged",
+    "write on cancel",
+    "plugin/picker.steps.ts:631",
+    16
+  ],
+  [
+    "IM7",
+    "adapter",
+    "8be594fa6413e6ddff80eefb9c13ba0a21d1f2d6e51d99702472535ee9a269d5",
+    15,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    23
+  ],
+  [
+    "IM8",
+    "adapter",
+    "a57345f2bc6bc9d66d513d9fba8e3e4e151f7094f34f86387fad3379d0c225ef",
+    19,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    20
+  ],
+  [
+    "IM9",
+    "adapter",
+    "7aef91c8e550a40383ef450af73a59b78a5155a0dfe5cb3be0e07e4ed94bd53a",
+    19,
+    "the plugin browser shows these rows:",
+    "lost retry",
+    "plugin/picker.steps.ts:371",
+    26
+  ],
+  [
+    "IM10",
+    "adapter",
+    "5730bf72cc94cbdcf4dcedf41f824aa4a364a3f780c402f5c38705fcdc9a6618",
+    23,
+    "the browser reports \"Failed marketplace tools [project] (lock held)\" and \"❯ Dismiss message\" with reload",
+    "stale retry",
+    "plugin/picker.steps.ts:711",
+    24
+  ],
+  [
+    "IM11",
+    "adapter",
+    "18a9d25abf884124f87d80ce565f07396ad0f06ca5daac7b73b5f29a445e85bd",
+    30,
+    "the tab strip names \"Messages (1)\"",
+    "duplicate result",
+    "plugin/messages.steps.ts:47",
+    35
+  ],
+  [
+    "IM12",
+    "adapter",
+    "58642d8056f4bb78fe8f0140964af5c5944a406b1632c54789beb57c24a8ad92",
+    19,
+    "the plugin browser shows these rows:",
+    "lost notice",
+    "plugin/picker.steps.ts:371",
+    23
   ],
   [
     "I2-user-base",
@@ -1722,7 +2322,7 @@
   [
     "U5-uncheck",
     "adapter",
-    "16eb5dd429944b4ccf9be7e42fc1c87e61a5044cdc021219ad2b80b1376be15d",
+    "cc63a78795edeb377afa7a3ef083f367e47a5f01ba6d06a57933160c75bb7e8c",
     13,
     "the plugin browser shows these rows:",
     "wrong selection",
@@ -1732,7 +2332,7 @@
   [
     "U1-two",
     "adapter",
-    "5801752412786e911fd026a399971b0250f923cbdd079dc6f82ed8d7914bda95",
+    "6fb9dfe17f48e07446948aacdfc37530bc771854cda01e0ff27a27b9d042663c",
     17,
     "the staged skills directory of the user scope holds these files:",
     "missing skill",
@@ -1742,7 +2342,7 @@
   [
     "U2-one",
     "adapter",
-    "5febfc30a9b3fe0ca5e6faecd7fb03e483018b5853db50ad7a43ee265b2fedf7",
+    "8efb4a9082dc1f0d516cf354a98a6ca795f85fabeb6a73971ab727b3b96bc17d",
     6,
     "the plugin browser shows these rows:",
     "wrong selection count",
@@ -1792,7 +2392,7 @@
   [
     "U5-list",
     "adapter",
-    "8f2c4709213feec2af61c4363d0e12e236f8c425869c4657e5a36d12a9c4068a",
+    "91d261f41f08cb9f2b6ae9499f6606d46a35a40cf423f2995b97f734e30a1a95",
     6,
     "the plugin browser shows these rows:",
     "lost member",
@@ -1822,7 +2422,7 @@
   [
     "U7-mixed",
     "adapter",
-    "0775b3ddd15dfb7ccfd4759db3fc78dbc9d28f214645315ea6c6e0d916e94bcb",
+    "0af4d78152af6e83cabc9d911799922055c10c8fa76c7389d6591b4d02b76c06",
     12,
     "the plugin browser shows these rows:",
     "lost names",
@@ -1872,7 +2472,7 @@
   [
     "U4-fail",
     "adapter",
-    "3d78713772cb0a8250c5f708232526c9ed156f67a1861ef3e6495acb081acaaf",
+    "a45b86cd3ddba3da4639c84009e4b1d8ef245dd3ea8d1cf4ffcf0129240664af",
     16,
     "the plugin browser shows these hints:",
     "wrong selection count",
@@ -1882,11 +2482,11 @@
   [
     "U18-one",
     "adapter",
-    "ea74a0ecb8aa87ce2452d99b762589cf8a50e60135178862d2048bfd224a092d",
+    "aeb0a93ff31660802dab656b538babfd15e346ff1554d59c337d1ab7c0b8c723",
     11,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     25
   ],
   [
@@ -1932,7 +2532,7 @@
   [
     "U16-cancel",
     "adapter",
-    "9ac850df7b94522e2043c65f8d2e2b4d33f3e826d8c9e0b2a16f146cc816c2bd",
+    "f186a9d9d178290e2734dfc04a62bf69bb0e4ad4ebd32e0599b737368dc83256",
     20,
     "the installation record of the project scope holds these plugins:",
     "started member",
@@ -2892,7 +3492,7 @@
   [
     "G1-empty",
     "adapter",
-    "12316eb047ec14cb9c14298f1500c952354875c0c6a5e5ad468b6069d93aefb3",
+    "4f26be60e03adf8afa2237d09dd8ddfeda083db228e731b6c5f0862a779c88cd",
     8,
     "the plugin browser shows these rows:",
     "lost row",
@@ -2902,7 +3502,7 @@
   [
     "G2-list",
     "adapter",
-    "9ed17e210e90087a811bab6228174384d95660452c7dc0ae165aa11f47ce83b6",
+    "42075ebcdbc6f698d96d2933c08cc42f75c3b04c69db37784addf4e40b7b0277",
     15,
     "the tab strip names \"Messages (2)\"",
     "wrong total",
@@ -2922,7 +3522,7 @@
   [
     "G4-page",
     "adapter",
-    "451991eedcc6b34ba26e4d3fffb226e6eb2d15cef565b59c6c36d45d6a892f49",
+    "4bf62f0cb730ac3cef041535fa1d7e5c786ba714e4558512f9e632ec035273be",
     16,
     "the plugin browser shows these rows:",
     "lost row",
@@ -3042,7 +3642,7 @@
   [
     "PN5",
     "adapter",
-    "ca7d887d8e97a8483059b2004544d96e4d829354e5d96359649cfda338fb683c",
+    "ff407df3253e59fe90b41095ee5cf8d68da34d1df4c578b2a610d2ad6fae3110",
     16,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -3052,10 +3652,10 @@
   [
     "PN6",
     "adapter",
-    "efb94d0643d32fc28929df5c200e8616ddd220c3513d4b23aa780846ba979cb9",
-    20,
+    "d1e6c74ee64885dacc218546c309f870f9e7bd4c058638fc40086e75e7f29ed9",
+    16,
     "the plugin browser shows these rows:",
-    "lost row",
+    "lost focus",
     "plugin/picker.steps.ts:371",
     28
   ],
@@ -3182,12 +3782,12 @@
   [
     "W2-busy",
     "adapter",
-    "7caabe45b2b02c636c10e04029025cb0d5a93f39f2f6120059b5627013a0118f",
+    "9f7e26e95ff7717d2447a51e00c9d423c9fb92be60b4a252f62c83184d5676ab",
     18,
     "the browser says \"Still installing app. Wait for it to finish.\" above its hints",
     "lost progress",
-    "plugin/operations.steps.ts:104",
-    39
+    "plugin/operations.steps.ts:126",
+    43
   ],
   [
     "W3-late",
@@ -3262,12 +3862,12 @@
   [
     "W9-reopen",
     "adapter",
-    "004706bd275535c2dbdd9ac011658d56c7816c25d72c35b107341cadccbae12b",
-    20,
+    "ac5d45a8c47d469bf1c0af0551fdd0a05fb36af4fbe021a538251eb7fae71ece",
+    24,
     "the plugin browser shows these rows:",
     "lost result",
     "plugin/picker.steps.ts:371",
-    25
+    29
   ],
   [
     "W10-below",
@@ -3362,7 +3962,7 @@
   [
     "PN9-scroll",
     "adapter",
-    "7b9fd25c7dd02f5456a9e1edbf44c0cfdba7f5892fc25b33036eef12f5614b61",
+    "c96ffdd5ed7b772e3b66cc01031a2fd232b56e65bc49c401e9084f0dcd14e934",
     10,
     "the list shows the range \"1\\u201312 of 26\"",
     "wrong range",
@@ -3732,17 +4332,17 @@
   [
     "PN7-wide",
     "adapter",
-    "410ac09ea4f5771d0582ff7a83ea465f4f7f380531eff3cd29c71add7057e7cd",
-    22,
+    "2cb708603f5a44cfc32c02980520ef7ad620f84b18a46faffa20c670b3abe430",
+    30,
     "the plugin browser shows these rows:",
     "lost row",
     "plugin/picker.steps.ts:371",
-    24
+    32
   ],
   [
     "PN7-compact",
     "adapter",
-    "0dc8f55bfa760057705b68b0d65d77d3c17ccdc4cf812bbffd9bd37bb082777d",
+    "4d6db4d690829d3e1b40c210a1abc1e9c66f15cbf0512e0ae0a4c88c9c47d7d0",
     19,
     "the plugin browser shows these rows:",
     "lost focus",
@@ -3752,7 +4352,7 @@
   [
     "P15",
     "adapter",
-    "254f4b6b765ab2cfd2c86d2547c2d0635fa0afb16c5cf2e134e816dc42ca8618",
+    "c3971bd8edbe3f060e2b92bed04cb1f258f726829c9b977bef56377da6e9597d",
     12,
     "the list shows the range \"27\\u201340 of 40\"",
     "wrong range",
@@ -4062,12 +4662,12 @@
   [
     "Z3-settings",
     "adapter",
-    "f784841baa8fbb61755e62e5807b3c43c8aaece4d7627556d92252a0c6810ca3",
-    10,
-    "the plugin browser shows these rows:",
-    "lost row",
-    "plugin/picker.steps.ts:371",
-    22
+    "93caef109dc0fbf62fd37d4facd67ef9aceefcf3ecc6615e4da85ed8c773647f",
+    22,
+    "the plugin browser marks the row \"Reset\"",
+    "lost focus",
+    "plugin/picker-input.steps.ts:170",
+    28
   ],
   [
     "Z4-busy",
@@ -4092,7 +4692,7 @@
   [
     "V5-journey",
     "adapter",
-    "f09ed8dc1d8fcb7f2195479412f2f7a17a430f41c2be1e96786d195e598abb65",
+    "dd7d0eac1cefe9477bf1cacce42ade2c27085ab8c4bf9a799978aab82a3bdfc5",
     15,
     "the plugin browser shows these hints:",
     "lost hidden count",
@@ -4132,7 +4732,7 @@
   [
     "RM5-refused",
     "adapter",
-    "f05a0eecd3be9e392dae7f1515d03875e7102f1188f701691190322ca672bfed",
+    "975dadc84782d6f8a8b491e6828111f01784f9eb9784acf60e023133e24ddeac",
     14,
     "the plugin browser shows these rows:",
     "missing refusal",
@@ -4182,7 +4782,7 @@
   [
     "RM4",
     "adapter",
-    "7fb1a58b360aa31b49dc39eb7c07ecca339abaea7d8c393d1c4bd17be773fa7d",
+    "6f3ffe3354932caf7c696ba89bdd0cbd9f1b6c15f7373a4be06a962c385edda7",
     13,
     "the plugin browser shows these rows:",
     "missing retention reason",
@@ -4222,7 +4822,7 @@
   [
     "RM8",
     "adapter",
-    "0754d5198e288cdaa9f4cf249f2c74d01075069f129e38a8e1025023941f8973",
+    "7a95598d4a95269857e0a4479e845dbb9845dbdb894ca01cc278bccc4ede4c85",
     18,
     "the plugin browser shows these boxes:",
     "lost focus",
@@ -4232,7 +4832,7 @@
   [
     "RM8-twin",
     "adapter",
-    "fd12b3b5cc68d37f9244bc18a7600798831233bd601e20bf8e037a075201ed26",
+    "a4605c799a73a8382403cb24f2cacafa253d7198395294ef39a0024cb1de2858",
     17,
     "the plugin browser shows these boxes:",
     "lost focus",
@@ -4328,6 +4928,396 @@
     "lost result",
     "plugin/picker.steps.ts:700",
     23
+  ],
+  [
+    "RS1",
+    "adapter",
+    "44f1652ea9ba73a10ef381bf39dd2e21d0f7651a1b491af9b69ffdc76f37c219",
+    14,
+    "the plugin browser shows these rows:",
+    "lost focus",
+    "plugin/picker.steps.ts:371",
+    40
+  ],
+  [
+    "RS2-project-discard",
+    "adapter",
+    "26d8a7324ea92ee83b25daa549429c3277edc2796b70cc34e97505003c4b2abe",
+    26,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    26
+  ],
+  [
+    "RS2-user-discard",
+    "adapter",
+    "54c0de4012be3c1ac98e41972a1ee60f857a6ab8b7d1f61fa672ac7e0abe6937",
+    26,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    26
+  ],
+  [
+    "RS2-project-keep",
+    "adapter",
+    "90734df4c9e47ca4b2fc7795d65313ff46bd07c9d9de688b75974000df24afa3",
+    26,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    26
+  ],
+  [
+    "RS2-user-keep",
+    "adapter",
+    "87614ae83004dadc07e2195758c16a9480a6417bd23a269dff3037677c920236",
+    26,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    26
+  ],
+  [
+    "RS3-data",
+    "adapter",
+    "d8530457ceac6171f17f5af20301ec6d8a5cba989ad7dfdbc45ddf86617c0c49",
+    17,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    17
+  ],
+  [
+    "RS4-owners",
+    "adapter",
+    "01d782541019edb602b8c1f5c6c553de5431f10ab3a34d1089db8b4b17434b78",
+    30,
+    "the plugin browser shows these rows:",
+    "lost row",
+    "plugin/picker.steps.ts:371",
+    31
+  ],
+  [
+    "RS5-current-current",
+    "adapter",
+    "e89a3aa129802bc8e92452906538908e15673f002859f0cbdc2d9c6cdbba96d7",
+    17,
+    "the browser reports \"Reset Project and User scopes.\" and \"❯ Reset\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:710",
+    19
+  ],
+  [
+    "RS5-earlier-current",
+    "adapter",
+    "ce1bd0f8b1ae9376a603383c8544931966ee8cff0fa7edb242253d82961b9a7c",
+    17,
+    "the browser reports \"Reset Project scope.\" and \"❯ Reset\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:710",
+    19
+  ],
+  [
+    "RS5-current-earlier",
+    "adapter",
+    "e0a81f950fc916bdb4556dbda830e8153ee6254bff581253be6cacc05a210c3c",
+    17,
+    "the browser reports \"Reset User scope.\" and \"❯ Reset\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:710",
+    19
+  ],
+  [
+    "RS5-earlier-earlier",
+    "adapter",
+    "4e9c39857b9127a996eca1085df6e565e755a4c3563f97ec9abd3d697a64b347",
+    17,
+    "the browser reports \"Reset User and Project scopes.\" and \"❯ Reset\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:710",
+    19
+  ],
+  [
+    "RS6-earlier-current-project",
+    "adapter",
+    "bb11b6ced72fe951fccd5ca69d61224b85b51d9a0a1e52db2d9b9d8d6269ff6b",
+    18,
+    "the files of the user scope are unchanged",
+    "changed project",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS6-current-earlier-user",
+    "adapter",
+    "76dc8028c01db883dfcff984f3e5fd4ce87f8743bb2667ba86fdd9f58a5948f6",
+    18,
+    "the files of the project scope are unchanged",
+    "changed project",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS6-earlier-current-user",
+    "adapter",
+    "8cc9a942acfe2178ecd7f235745b304c9fcf826e32c2508f0de67975fe31004e",
+    18,
+    "the files of the project scope are unchanged",
+    "changed project",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS6-current-earlier-project",
+    "adapter",
+    "05b1ef346fe0574555237b66bacfd61031406e932da5e42584696686dfb0e723",
+    18,
+    "the files of the user scope are unchanged",
+    "changed project",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS7-state",
+    "adapter",
+    "2450cf109bea2ff5173ce865d7abbc42599bd668172440bad887e68df13d4a57",
+    18,
+    "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
+    "lost sweep",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS7-local",
+    "adapter",
+    "018b76cad5caf1edd90125efbd943fe735d95988f74728ce5e95ea8e14d327ad",
+    18,
+    "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
+    "lost sweep",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS7-adapter",
+    "adapter",
+    "ec0d6668a4f039bced177b7ebc475c6bc0afa0a3d9f48982d4dca92a219eba54",
+    18,
+    "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
+    "lost sweep",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS7-builtin",
+    "adapter",
+    "3371be3ae12cea3892681102da2d2b35d67492c88c975b615a89cf5bd2332f8e",
+    18,
+    "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
+    "lost sweep",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS8-repair",
+    "adapter",
+    "66c818ce62a8b0286ef79b469867e379e206f68128f848f55fe7a9fef2c50af6",
+    20,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    21
+  ],
+  [
+    "RS8-downgrade",
+    "adapter",
+    "91679ddec345f457e769c99e808572019a1ae683ee88ad5acc4aedf6a687e17b",
+    20,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    21
+  ],
+  [
+    "RS8-replace",
+    "adapter",
+    "9202c5ccb729e1ade27eac20ad1300490bb2af06b5020271315228105def4e20",
+    20,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    21
+  ],
+  [
+    "RS8-data",
+    "adapter",
+    "9b98789d66153d7b0e4c5a4f007b0adaeea9c226e4a16419623836d4d8974340",
+    20,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    21
+  ],
+  [
+    "RS8-config",
+    "adapter",
+    "c870297f27a61d9515344d7fa56a93e580d26ed9074474eb8d60417110d7e94a",
+    20,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    21
+  ],
+  [
+    "RS9-project-kept",
+    "adapter",
+    "3b38e2f95ccd4eab6e6d62b2c9f6f6e404f9011e379bb7a4e8fc54ceacb642f6",
+    26,
+    "the browser reports \"Reset Project scope.\" and \"/claude:plugin reset --scope project --keep-data\" without reload",
+    "wrong retry",
+    "plugin/picker.steps.ts:711",
+    30
+  ],
+  [
+    "RS9-user-kept",
+    "adapter",
+    "880c98cf96a14cf849eea0f4ba522098a4f2836136237d2acc0a485816517f97",
+    26,
+    "the browser reports \"Reset User scope.\" and \"/claude:plugin reset --scope user --keep-data\" without reload",
+    "wrong retry",
+    "plugin/picker.steps.ts:711",
+    30
+  ],
+  [
+    "RS9-project-removed",
+    "adapter",
+    "a5461c7c199345fcd0b2a84280bad052ec3d0aecbe7806cd260a181dd6e8434d",
+    26,
+    "the browser reports \"Reset Project scope.\" and \"/claude:plugin reset --scope project\" without reload",
+    "wrong retry",
+    "plugin/picker.steps.ts:711",
+    30
+  ],
+  [
+    "RS9-user-removed",
+    "adapter",
+    "bd58096b004b58915f34ee62472dda5bd628b5c951cdd7030e2a834bf0ea6cbc",
+    26,
+    "the browser reports \"Reset User scope.\" and \"/claude:plugin reset --scope user\" without reload",
+    "wrong retry",
+    "plugin/picker.steps.ts:711",
+    30
+  ],
+  [
+    "RS10-resolved",
+    "adapter",
+    "1710dfa2d04bbe0cfdc51bb6bf4a321af8374672852ac9fb7c744a6ecae13f68",
+    20,
+    "the browser reports \"Project: sweep incomplete.\" and \"❯ Dismiss message\" without reload",
+    "stale retry",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS11-close",
+    "adapter",
+    "f429d0a8a6038e1fd491d2b218f04941df0ab75a0a4cd528cb7948be6cf895d2",
+    23,
+    "the browser reports \"Reset Project scope.\" and \"Reload to activate.\" with reload",
+    "lost result",
+    "plugin/picker.steps.ts:710",
+    26
+  ],
+  [
+    "RS12-activate",
+    "adapter",
+    "739f57daeeeb8bd6b7400853eb85d9e6c805d974559688d433039201263d85a4",
+    14,
+    "the browser reports \"Reset User scope.\" and \"❯ Reset\" with reload",
+    "lost notice",
+    "plugin/picker.steps.ts:712",
+    18
+  ],
+  [
+    "RS13-base",
+    "adapter",
+    "34caac03850134171269da23dc96941c0be49e7c768d40eec2335e03ccd5bc08",
+    21,
+    "the installation record of the project scope holds these plugins:",
+    "newer version",
+    "plugin/installation.steps.ts:606",
+    21
+  ],
+  [
+    "RS14-old",
+    "adapter",
+    "329440e5546d3d1c2e8e41915787c9f85417a23cc2fbb361671cefe4941eb3ad",
+    17,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS14-invalid",
+    "adapter",
+    "9481346f27fa247ccbdc08dc3968e228910a615311987233bf457bfde4a74b8e",
+    17,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS14-new",
+    "adapter",
+    "a548474a08aafe59703764564fb65096d72411a58552f825c12ae88d99303d40",
+    17,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    18
+  ],
+  [
+    "RS15-alias",
+    "adapter",
+    "d006b2bfc3d105ad78ca71350a812a6b8e810cab9cd612977e7c6ec28efd9689",
+    10,
+    "the browser reports \"PI_CODING_AGENT_DIR\" and \"both scopes share one store\" without reload",
+    "lost result",
+    "plugin/picker.steps.ts:710",
+    11
+  ],
+  [
+    "RS16-marked",
+    "adapter",
+    "914ca454a8ebe3b93998183336ff4ad2f0174cddf40963399da9bdf3c5c1a828",
+    14,
+    "the mcp configuration file \"mcp.json\" of the project scope holds this text:",
+    "lost server owner",
+    "mcp-configuration.steps.ts:266",
+    14
+  ],
+  [
+    "RS17-apply",
+    "adapter",
+    "d0bf5dc7cd121f41dee9f4ea9521cefc5885d39a3262ea1ed03310597c7f426a",
+    15,
+    "the browser reports \"/claude:plugin apply --scope project\" and \"Failed app@tools (permission denied)\" without reload",
+    "stale retry command",
+    "plugin/picker.steps.ts:710",
+    18
+  ],
+  [
+    "RS18-replaced",
+    "adapter",
+    "de0a7176ceefdaa8cdb0327e0174cd16a294edf326a657b1118390508798e08f",
+    24,
+    "the files of the project scope are unchanged",
+    "write on cancel",
+    "scope-state.steps.ts:357",
+    25
   ],
   [
     "AU8",
@@ -4452,7 +5442,7 @@
   [
     "V1-again",
     "adapter",
-    "867d7ebd5c4d63396323aaeff0de92a4aad47cdea807fff8ee2a233e8052294c",
+    "41a75aec9a0dc75165ac8164a12d8ef5f3c2742d25a8bd680bda8fb0e83bdaea",
     9,
     "the plugin browser shows these boxes:",
     "wrong check",
@@ -4782,7 +5772,7 @@
   [
     "S9",
     "adapter",
-    "40ed4bb6e20643dccf52efb65c12c4fe739421f57091b9954c8e0f3b1e06e36b",
+    "c40712c01472f9965cb74c60956f92bbea21afaf39ea9c72ef6ae61f8f09bfc5",
     20,
     "the search field shows \"|Search plugins…\"",
     "wrong caret",
@@ -4802,7 +5792,7 @@
   [
     "S20",
     "adapter",
-    "5d6900d7d80530f9e4082ad47e820f9f1f50f66df423ca69f69dc1f68f01a32d",
+    "fc502f0bde074f39ff565a14587390f8da9c527920ca28f7dea89f8341585124",
     7,
     "the plugin browser shows these rows:",
     "ignored query",
@@ -4832,12 +5822,12 @@
   [
     "N3",
     "adapter",
-    "6e26a6daf863780d6015a0d4b33d59dae551005c6d9124db66b00ff4df349a64",
-    9,
+    "9b54eba1bff41123eac4a7bb5ca36b9b9ee3257361d2449e43002d7346521b4d",
+    10,
     "the plugin browser marks the row \"● app (installed)  @tools  [project]\"",
     "lost focus",
     "plugin/picker-input.steps.ts:170",
-    43
+    45
   ],
   [
     "N9",
@@ -4862,12 +5852,12 @@
   [
     "N18",
     "adapter",
-    "64bf8c3fd4cfc1a514398a942eba7dcf171bf81321c9b03660cdd2603fcc9582",
+    "7eebe885d49868f98804ebbb2b2f788d829367d6c9d4712cbfd68c73a72fdf64",
     6,
     "the search field shows \"a? i1|\"",
     "wrong caret",
     "plugin/picker-input.steps.ts:175",
-    12
+    15
   ],
   [
     "P8",
@@ -4882,7 +5872,7 @@
   [
     "U5-empty",
     "adapter",
-    "0288f8fd5c918f1811d5d27ed07f0b9d105fe82cd6cd6fc8a5fed5a5ad55fb01",
+    "3bae8784aa8675039fbfc350794d6877e52dd354e90bdf601ef6b2332df7639e",
     15,
     "the plugin browser shows these rows:",
     "wrong selection",
@@ -4892,7 +5882,7 @@
   [
     "Q1-box",
     "adapter",
-    "ca39e6f9cbc9c4cb2e42791369f87d6a23f22fcb60452951d373a5c3bb630b10",
+    "8023e8beb2ef2d9d88bd9e68d20b270eebee850fc8108e85810066821755a3f0",
     10,
     "the plugin browser shows these boxes:",
     "wrong check",
@@ -4912,7 +5902,7 @@
   [
     "Q3-keep",
     "adapter",
-    "c47d47598c46d4338c6d21e3d1dae38cc077256014b338ecda87f9072180d3b6",
+    "e66476f290103ef2a931368d9ff2976de36b92a19bd91ae0d0d3d717c89ca4d2",
     10,
     "the plugin browser shows these hints:",
     "lost hidden count",
@@ -4922,7 +5912,7 @@
   [
     "Q4-none",
     "adapter",
-    "468fbd2bbbe2e4cb7b6812da2633dd9874fe5c407e6cee83a803598feae4d070",
+    "5a268bd3d58dad1e44c33d924b077d0629341258d5cf4d46c6dd972e9d164d32",
     12,
     "the plugin browser shows these hints:",
     "lost hidden count",
@@ -4932,7 +5922,7 @@
   [
     "Q5-market",
     "adapter",
-    "3cfe44d796ebe53d64db1071dc7f4c200443c202253c1dd27daf7a74781453bb",
+    "625fbbbf8dc18656384581d4264b4d7ab6be62d68628663d632ea98cec992678",
     12,
     "the plugin browser shows these hints:",
     "wrong selection count",
@@ -4942,7 +5932,7 @@
   [
     "Q6-ends",
     "adapter",
-    "382b46dd1687d120e16976b3e6e242d8ca769933b35c85e24c0346940d7838b6",
+    "5099d421b45d7be8b06b0064578b22f5954459e9a8bd6c4a6bb3e55447266306",
     15,
     "the plugin browser shows these hints:",
     "wrong selection count",
@@ -4952,7 +5942,7 @@
   [
     "Q7-removed",
     "adapter",
-    "a2467d9527dfe290b229db23cbcb4d9cfc58771511fb103fe5fcde057b620622",
+    "07223333dee111383e2c024866a311ab4a61fbdc6b85edb014244bf8eecf0985",
     21,
     "the plugin browser shows these hints:",
     "wrong selection count",
@@ -4962,7 +5952,7 @@
   [
     "Q8-scope",
     "adapter",
-    "96010fb1fa2032de34d95774341e666e4fa6b7e5193fcdf50b363fcd9205b712",
+    "0882c5e23302dc59ba337904d0c795754e0f4d8f3e02ab894ba874539def98c2",
     14,
     "the plugin browser shows these boxes:",
     "wrong check",
@@ -4982,10 +5972,10 @@
   [
     "PN8-autoapply",
     "adapter",
-    "15ecf9d3d28f15fb132f516b249f05a337917e3e4f15b4345f34d130cba0da22",
-    8,
+    "167c1e4747a0717df10308fbe84bb511097041660784f4bc41ca15d2d4e16197",
+    12,
     "the plugin browser shows these rows:",
-    "lost row",
+    "lost focus",
     "plugin/picker.steps.ts:371",
     14
   ],
@@ -5402,7 +6392,7 @@
   [
     "N38-one",
     "adapter",
-    "e341646bd213c30603c26bae8c82f24b842de170f58b6b46c2a9701d672c69e8",
+    "e55bec3eb79f8a9d2d219eb469162b57725a598836009e7fb57749358b13421f",
     7,
     "the plugin browser shows these hints:",
     "needless hint",
@@ -5462,7 +6452,7 @@
   [
     "MU2",
     "adapter",
-    "9d29433884b714bb072fa7da970802e1eb8c7ba4dc5b517e68204fad1e5f93d0",
+    "ace7d40ec5a20eb0bb82957dfa56309e6a1de4052d5d47b5431964ec23c701cd",
     9,
     "the plugin browser shows these rows:",
     "lost row",
@@ -5532,7 +6522,7 @@
   [
     "MU3-all",
     "adapter",
-    "1510b94fb52a1051a625eaea127847ad36897680c800f8fb9c4ebcbcb67e2a0b",
+    "c1f556c24980fb38d4d26f6bbf52c98974ff822f78f736e33a34e4b4289644fd",
     16,
     "the plugin browser shows these rows:",
     "lost result",
@@ -5542,7 +6532,7 @@
   [
     "MU3-user",
     "adapter",
-    "1066a518223c148a0d031748d0087e115eaa683c74064981bb124d1ca5c4df66",
+    "55c9a763956a28270ecddd137d2128ed5c52eebb403bf8595e5b83dc8b555e47",
     16,
     "the plugin browser shows these rows:",
     "lost result",
@@ -5890,9 +6880,19 @@
     8
   ],
   [
+    "IM12",
+    "builtin",
+    "58642d8056f4bb78fe8f0140964af5c5944a406b1632c54789beb57c24a8ad92",
+    19,
+    "the plugin browser shows these rows:",
+    "lost notice",
+    "plugin/picker.steps.ts:371",
+    23
+  ],
+  [
     "U7-mixed",
     "builtin",
-    "0775b3ddd15dfb7ccfd4759db3fc78dbc9d28f214645315ea6c6e0d916e94bcb",
+    "0af4d78152af6e83cabc9d911799922055c10c8fa76c7389d6591b4d02b76c06",
     12,
     "the plugin browser shows these rows:",
     "lost names",
@@ -5912,7 +6912,7 @@
   [
     "U4-fail",
     "builtin",
-    "3d78713772cb0a8250c5f708232526c9ed156f67a1861ef3e6495acb081acaaf",
+    "a45b86cd3ddba3da4639c84009e4b1d8ef245dd3ea8d1cf4ffcf0129240664af",
     16,
     "the plugin browser shows these hints:",
     "wrong selection count",
@@ -5922,11 +6922,11 @@
   [
     "U18-one",
     "builtin",
-    "ea74a0ecb8aa87ce2452d99b762589cf8a50e60135178862d2048bfd224a092d",
+    "aeb0a93ff31660802dab656b538babfd15e346ff1554d59c337d1ab7c0b8c723",
     11,
     "the browser says \"Fetching ghp…   Cancel ^X\" above its hints",
     "lost cancel",
-    "plugin/operations.steps.ts:104",
+    "plugin/operations.steps.ts:126",
     25
   ],
   [
@@ -6100,9 +7100,49 @@
     17
   ],
   [
+    "RS7-adapter",
+    "builtin",
+    "ec0d6668a4f039bced177b7ebc475c6bc0afa0a3d9f48982d4dca92a219eba54",
+    18,
+    "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
+    "lost sweep",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS7-builtin",
+    "builtin",
+    "3371be3ae12cea3892681102da2d2b35d67492c88c975b615a89cf5bd2332f8e",
+    18,
+    "the browser reports \"Project: sweep incomplete.\" and \"User: sweep complete. Data removed.\" without reload",
+    "lost sweep",
+    "plugin/picker.steps.ts:711",
+    21
+  ],
+  [
+    "RS12-activate",
+    "builtin",
+    "739f57daeeeb8bd6b7400853eb85d9e6c805d974559688d433039201263d85a4",
+    14,
+    "the browser reports \"Reset User scope.\" and \"❯ Reset\" with reload",
+    "lost notice",
+    "plugin/picker.steps.ts:712",
+    18
+  ],
+  [
+    "RS16-marked",
+    "builtin",
+    "914ca454a8ebe3b93998183336ff4ad2f0174cddf40963399da9bdf3c5c1a828",
+    14,
+    "the mcp configuration file \"mcp.json\" of the project scope holds this text:",
+    "lost server owner",
+    "mcp-configuration.steps.ts:266",
+    14
+  ],
+  [
     "Q6-ends",
     "builtin",
-    "382b46dd1687d120e16976b3e6e242d8ca769933b35c85e24c0346940d7838b6",
+    "5099d421b45d7be8b06b0064578b22f5954459e9a8bd6c4a6bb3e55447266306",
     15,
     "the plugin browser shows these hints:",
     "wrong selection count",

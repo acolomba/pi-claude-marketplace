@@ -209,6 +209,15 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "wrong command": (lines) =>
+    lines.map((line) => line.replace(/\/claude:plugin .+$/u, "/claude:plugin reset --keep-data")),
+  "wrong target": (lines) =>
+    lines.map((line) => line.replace("For one plugin or @<marketplace>", "For one plugin only")),
+  "lost sweep": (lines) => lines.filter((line) => !line.includes("User: sweep complete.")),
+  "wrong retry": (lines) =>
+    lines.map((line) => line.replace(/reset --scope (user|project)/u, "reset")),
+  "stale retry command": (lines) =>
+    lines.map((line) => line.replace("apply --scope project", "reset --scope project")),
   "missing reinstall question": (lines) =>
     lines.filter((line) => !line.includes("Without it, the plugin")),
   "missing prune refusal": (lines) =>
@@ -677,6 +686,7 @@ function appendOutput(frame, text) {
 
 // Each fault draws the field again from the text on both sides of its caret.
 const fieldFaults = {
+  "lost question mark": (before, after) => ({ before: before.replace("?", ""), after }),
   "wrong caret": (before, after) => {
     const [next = " "] = Array.from(characters.segment(after), ({ segment }) => segment);
     return { before: before + next, after: after.slice(next.length) };
@@ -917,6 +927,14 @@ async function inject(world, fault, text) {
       const skills = path.join(root, "pi-claude-marketplace", "resources", "skills");
       const [name] = await readdir(skills);
       return rename(path.join(skills, name), path.join(root, "missing-skill"));
+    }
+
+    case "lost server owner": {
+      const file = path.join(root, "mcp.json");
+      const config = await json(file);
+      assert.ok(config.mcpServers.mine);
+      delete config.mcpServers.mine;
+      return replace(file, config);
     }
 
     case "absent server":
