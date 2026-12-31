@@ -690,9 +690,9 @@ const VERDICT_ROWS: readonly VerdictRow[] = [
     verdict: { kind: "blocked", feature: "headersHelper" },
   },
   {
-    title: "ANAME-07: a truthy oauth.xaa blocks a remote server",
+    title: "ANAME-07: a legacy oauth.xaa does not block a remote server",
     server: { type: "sse", url: "x", oauth: { xaa: true } },
-    verdict: { kind: "blocked", feature: "oauth.xaa" },
+    verdict: SUPPORTED,
   },
   {
     title: "ANAME-07: a remote server with a per-tool permission_policy is supported",
@@ -1065,14 +1065,14 @@ interface RemoteFieldRow {
 
 const REMOTE_FIELD_ROWS: readonly RemoteFieldRow[] = [
   {
-    title: "ANAME-07: reports headersHelper before a truthy oauth.xaa",
+    title: "ANAME-07: reports headersHelper alongside an ignored oauth.xaa",
     server: { headersHelper: "./h.sh", oauth: { xaa: true } },
     feature: "headersHelper",
   },
   {
-    title: "ANAME-07: reports a truthy oauth.xaa",
+    title: "ANAME-07: ignores a truthy oauth.xaa",
     server: { oauth: { xaa: { idp: "x" } } },
-    feature: "oauth.xaa",
+    feature: undefined,
   },
   {
     title: "ANAME-07: reports nothing for a falsy oauth.xaa and no headersHelper",

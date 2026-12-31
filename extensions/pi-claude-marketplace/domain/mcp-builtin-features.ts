@@ -16,7 +16,7 @@ import type {
 /**
  * The first feature Pi's built-in MCP cannot honor in a server the shape check
  * accepted. The transport comes first: `ws`, then `sse`, which Pi rejects.
- * Then the remote field features (`headersHelper`, a truthy `oauth.xaa`), or
+ * Then the remote field features (`headersHelper`), or
  * for stdio the leading home features (`command ~`, `args ~`). Pi announces no
  * elicitation capability, so `bareElicitationCapability` never blocks.
  */
@@ -39,7 +39,7 @@ function builtinFeature(
  * Classifies one declared server for Pi's built-in MCP (MSEL-01). A server the
  * shared Claude-shape check rejects is `malformed` with the same detail the
  * pi-mcp-adapter verdict gives. A host-only type, `ws`, `sse`,
- * `headersHelper`, a truthy `oauth.xaa`, and a leading `~` in a stdio
+ * `headersHelper`, and a leading `~` in a stdio
  * server's `command` or `args` block it with the same tokens.
  */
 export function classifyBuiltinMcpServer(server: unknown): McpServerVerdict {

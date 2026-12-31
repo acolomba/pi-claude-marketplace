@@ -532,14 +532,14 @@ Feature: MCP server sources
       | 3    | tool result | mcp__plugin_demo_stub__echo returned: bundled:echo:ping                               |
 
   @mcp
-  Scenario: A bundled server receives its saved token under its own name
+  Scenario Outline: A bundled server receives its saved token from <key>
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
     Given demo bundles a stub server whose tag requires a sensitive token
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --config stub.token=core-7", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config <key>=core-7", which did not fail
     Given pi runs with the scripted model and the mcp implementation
     Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
     Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
@@ -568,3 +568,25 @@ Feature: MCP server sources
 
       """
     Then the bundled server's token "core-7" stays out of the user adapter file
+
+    Examples:
+      | key        |
+      | stub.token |
+      | token      |
+
+  @mcp
+  Scenario: An unset bundle requirement prevents startup even when no launch field uses it
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given demo bundles a stub server that requires a token absent from its launch fields
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                            | notices                                                                                                                                                               |
+      | cascade            | info     | true         | 1                   | 1                      | 1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                       |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                                       | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"stub","marketplace":"fixtures","names":["stub.token"],"reason":"unset"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |

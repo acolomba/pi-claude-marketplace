@@ -344,6 +344,17 @@ type JudgedPairs =
   | ({ readonly ok: true } & JudgedValues)
   | { readonly ok: false; readonly scope: Scope; readonly reasons: readonly string[] };
 
+// A plain plugin option wins. A bare name for a bundle must be unambiguous.
+function qualifyBundleKey(pair: TypedOption, known: readonly string[]): TypedOption {
+  if (known.includes(pair.key)) {
+    return pair;
+  }
+
+  const matches = known.filter((key) => key.endsWith("." + pair.key));
+  const [key] = matches;
+  return matches.length === 1 && key !== undefined ? { ...pair, key } : pair;
+}
+
 /**
  * Judges every pair. The sentences are `faults`, then one for the undeclared
  * keys, and then one for each refused value.
@@ -358,7 +369,9 @@ function judgePairs(
   const reasons = new Set<string>();
   // A fault names no key, so it refuses in every scope that has the plugin.
   const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
-  for (const pair of pairs) {
+  const known = knownKeys(installed);
+  for (const input of pairs) {
+    const pair = qualifyBundleKey(input, known);
     const judged = judgePair(installed, pair, savedFiles, expected !== undefined);
     const [first] = judged;
     if (first === undefined) {
@@ -381,9 +394,7 @@ function judgePairs(
 
   const sentences = [
     ...faults,
-    ...(undeclared.size === 0
-      ? []
-      : [undeclaredKeysSentence([...undeclared], knownKeys(installed))]),
+    ...(undeclared.size === 0 ? [] : [undeclaredKeysSentence([...undeclared], known)]),
     ...reasons,
   ];
   return sentences.length === 0

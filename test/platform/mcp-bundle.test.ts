@@ -93,6 +93,9 @@ test("a required or sensitive setting cannot fall back to the author's default",
   const result = await read(source);
 
   // assert
+  assert.deepStrictEqual(result?.servers, {
+    db: { command: "node", _bundleRequired: ["${user_config.db.color}"] },
+  });
   assert.deepStrictEqual(result?.options, {
     "db.color": { required: true },
     "db.key": { sensitive: true },

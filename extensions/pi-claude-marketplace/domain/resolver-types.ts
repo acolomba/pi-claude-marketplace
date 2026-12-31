@@ -155,7 +155,6 @@ type DroppedMcpServerSchema = Type.TObject<{
       Type.TLiteral<"sdk">,
       Type.TLiteral<"claudeai-proxy">,
       Type.TLiteral<"headersHelper">,
-      Type.TLiteral<"oauth.xaa">,
       Type.TLiteral<"command ~">,
       Type.TLiteral<"args ~">,
       Type.TLiteral<"bareElicitationCapability">,

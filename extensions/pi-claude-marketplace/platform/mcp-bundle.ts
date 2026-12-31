@@ -47,10 +47,15 @@ async function bundleConfig(tree: string, root: string) {
     return undefined;
   }
 
+  const required: string[] = [];
   const options = Object.fromEntries(
     Object.entries(manifest.user_config ?? {}).map(([key, option]) => {
       // A required bundle setting needs a saved value even if the author gives a default.
       const field = { ...option };
+      if (field.required === true) {
+        required.push("${user_config." + manifest.name + "." + key + "}");
+      }
+
       if (field.required === true || field.sensitive === true) {
         delete field.default;
       }
@@ -70,6 +75,7 @@ async function bundleConfig(tree: string, root: string) {
     servers: {
       [manifest.name]: {
         ...config,
+        ...(required.length > 0 && { _bundleRequired: required }),
         command: fill(config.command),
         ...(config.args && { args: config.args.map(fill) }),
         ...(config.env && {

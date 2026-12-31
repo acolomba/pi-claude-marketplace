@@ -498,7 +498,7 @@ Feature: MCP server options
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers": {"web": {"type": "http", "url": "${user_config.url}", "headers": {"X-Team": "${user_config.team}"}}}}
+      {"mcpServers": {"web": {"type": "http", "oauth": {"xaa": true}, "url": "${user_config.url}", "headers": {"X-Team": "${user_config.team}"}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
@@ -585,7 +585,7 @@ Feature: MCP server options
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers": {"web": {"type": "http", "url": "${user_config.url}", "headers": {"X-Team": "${user_config.team}"}}}}
+      {"mcpServers": {"web": {"type": "http", "oauth": {"xaa": true}, "url": "${user_config.url}", "headers": {"X-Team": "${user_config.team}"}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail

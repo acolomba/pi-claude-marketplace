@@ -63,7 +63,7 @@ Given(
 Given(
   "demo bundles a stub server whose tag requires a sensitive token",
   async function (this: ScenarioWorld) {
-    const zip = await publishMcpBundle(this.requirePublished("fixtures"), "./server.mcpb", true);
+    const zip = await publishMcpBundle(this.requirePublished("fixtures"), "./server.mcpb", "tag");
     assert.ok(zip.length > 0);
   },
 );
@@ -74,5 +74,17 @@ Then(
     const file = await readFile(join(this.scopeRoot("user"), "mcp-adapter.json"), "utf8");
     assert.ok(file.includes("plugin_demo_stub_"));
     assert.strictEqual(file.includes(token), false);
+  },
+);
+
+Given(
+  "demo bundles a stub server that requires a token absent from its launch fields",
+  async function (this: ScenarioWorld) {
+    const zip = await publishMcpBundle(
+      this.requirePublished("fixtures"),
+      "./server.mcpb",
+      "unused",
+    );
+    assert.ok(zip.length > 0);
   },
 );

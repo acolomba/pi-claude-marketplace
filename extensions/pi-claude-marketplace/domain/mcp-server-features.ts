@@ -38,7 +38,6 @@ export type McpUnsupportedFeature =
   | "sdk"
   | "claudeai-proxy"
   | "headersHelper"
-  | "oauth.xaa"
   | "command ~"
   | "args ~"
   | "bareElicitationCapability";
@@ -401,7 +400,7 @@ function elicitationFeature(server: {
 
 /**
  * The remote field features both implementations block, in table order:
- * `headersHelper`, then a truthy `oauth.xaa`. Tool permission rules do not
+ * `headersHelper`. Tool permission rules do not
  * block (`unenforcedToolRules`).
  */
 export function remoteFieldFeature(server: {
@@ -410,10 +409,6 @@ export function remoteFieldFeature(server: {
 }): McpUnsupportedFeature | undefined {
   if (server.headersHelper !== undefined) {
     return "headersHelper";
-  }
-
-  if (server.oauth?.xaa) {
-    return "oauth.xaa";
   }
 
   return undefined;
@@ -548,7 +543,7 @@ export function checkClaudeShape(server: unknown): McpServerShape {
  * shared Claude-shape check finds malformed is `malformed`; a host-only type
  * is `blocked` by its type. A valid server that uses a feature pi-mcp-adapter
  * cannot honor is `blocked` with the first such feature in table order: `ws`,
- * `headersHelper`, `oauth.xaa`, then for stdio `command ~` and `args ~`
+ * `headersHelper`, then for stdio `command ~` and `args ~`
  * (AVAR-03), then `bareElicitationCapability`. `role`, `discoveryCache` and
  * the tool permission rules never block (`unenforcedToolRules`, ANAME-07), and
  * neither does a `~` in a remote server's `url` or `headers`, which the

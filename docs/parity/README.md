@@ -31,9 +31,9 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 30 | 6 | 0 | 6 | 3 | 1 | 30 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 7 | 6 | 0 | 39 | 2 | 20 | 13 |
-| [The plugin manifest](manifest.md) | 12 | 4 | 0 | 0 | 3 | 12 | 29 |
+| [The plugin manifest](manifest.md) | 12 | 3 | 0 | 0 | 3 | 12 | 30 |
 | [Marketplaces](marketplaces.md) | 11 | 17 | 0 | 0 | 2 | 13 | 51 |
-| [MCP servers](mcp-servers.md) | 30 | 14 | 0 | 1 | 1 | 1 | 16 |
+| [MCP servers](mcp-servers.md) | 29 | 12 | 0 | 1 | 1 | 1 | 19 |
 | [Components and options of a plugin](plugin-components.md) | 10 | 6 | 0 | 0 | 6 | 0 | 27 |
 | [Settings and environment variables](settings-and-variables.md) | 59 | 8 | 0 | 1 | 16 | 26 | 8 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |

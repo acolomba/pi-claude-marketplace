@@ -311,7 +311,7 @@ async function readAdapterConfig(file: string): Promise<Readonly<Record<string, 
 export async function publishMcpBundle(
   published: PublishedMarketplace,
   reference: string,
-  needsToken = false,
+  token?: "tag" | "unused",
 ): Promise<Buffer<ArrayBuffer>> {
   const entry = stubServerEntry("demo", "stub");
   const manifest = {
@@ -319,7 +319,7 @@ export async function publishMcpBundle(
     name: "stub",
     version: "1.0.0",
     description: "Bundled echo",
-    ...(needsToken && {
+    ...(token !== undefined && {
       user_config: {
         token: {
           type: "string",
@@ -336,7 +336,7 @@ export async function publishMcpBundle(
       entry_point: "start.mjs",
       mcp_config: {
         ...entry,
-        ...(needsToken && { env: { STUB_TAG: "${user_config.token}" } }),
+        ...(token === "tag" && { env: { STUB_TAG: "${user_config.token}" } }),
         args: ["--import", "${__dirname}/start.mjs", ...entry.args],
       },
     },

@@ -34,33 +34,21 @@
     {
       "id": "mcp.behavior.bundle-at-an-address",
       "capability": "Downloads a packaged server, an `.mcpb` or `.dxt` file at an `https` address that `mcpServers` names, and starts the server in it.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
       "scenarios": [
         "features/mcp-server/sources.feature :: Built-in MCP calls a server from a downloaded DXT bundle"
-      ],
-      "limits": [
-        {
-          "text": "Use server.key to configure bundle fields. A bare key for a single server is not resolved.",
-          "requirement": "PMCP-02"
-        }
       ]
     },
     {
       "id": "mcp.behavior.bundle-in-the-plugin",
       "capability": "Unpacks a packaged server, an `.mcpb` or `.dxt` file in the plugin that `mcpServers` names, and starts the server in it.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
       "scenarios": [
         "features/mcp-server/sources.feature :: The adapter calls a server from a local MCP bundle"
-      ],
-      "limits": [
-        {
-          "text": "Use server.key to configure bundle fields. A bare key for a single server is not resolved.",
-          "requirement": "PMCP-02"
-        }
       ]
     },
     {
@@ -616,11 +604,13 @@
     {
       "id": "mcp.field.oauth.xaa",
       "capability": "Ignores the old field `oauth.xaa`, so a server that still has it signs the user in the normal way.",
-      "state": "open",
-      "requirement": "PMCP-02",
-      "note": "Such a server is left out today, and the plugin is partially available.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/changelog#2-1-352"
+      "source": "https://code.claude.com/docs/en/changelog#2-1-352",
+      "scenarios": [
+        "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server (PG-CORE-03)",
+        "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)"
+      ]
     },
     {
       "id": "mcp.field.request_timeout_ms",

@@ -2042,3 +2042,35 @@ for (const [label, option, kind] of [
     });
   });
 }
+
+test("a bare option key identifies the only bundle that declares it", async (t) => {
+  // arrange
+  const tree = await createTree(t, "one-bundle");
+  await seedDemo(tree.user, { "db.mode": OPTIONS.mode });
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  const answer = await save(tree, [{ key: "mode", text: "slow" }]);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+  // assert
+  assert.strictEqual(answer.kind, "saved");
+  assert.deepStrictEqual(written, {
+    ...DECLARED,
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { "db.mode": "slow" } } },
+  });
+});
+
+test("an ambiguous bare option does not configure either bundle", async (t) => {
+  // arrange
+  const tree = await createTree(t, "two-bundles");
+  await seedDemo(tree.user, { "db.mode": OPTIONS.mode, "api.mode": OPTIONS.mode });
+  const before = await writeUserConfig(tree, DECLARED);
+
+  // act
+  const answer = await save(tree, [{ key: "mode", text: "slow" }]);
+
+  // assert
+  assert.strictEqual(answer.kind, "refused");
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});
