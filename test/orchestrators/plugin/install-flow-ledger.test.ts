@@ -8464,7 +8464,7 @@ async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
 async function installHonoringDeclaration(
   installPlugin: InstallTestOwner["installPlugin"],
   layers: { readonly base?: string; readonly local?: string },
-  options: { readonly local?: boolean },
+  options: { readonly local?: boolean; readonly reviewedDisabled?: boolean },
 ): Promise<DeclaredLanding> {
   const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
   try {
@@ -8512,6 +8512,22 @@ async function installHonoringDeclaration(
 
 const DISABLED_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{"enabled":false}}}\n';
 const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
+
+test("a reviewed disabled install cannot be enabled by a later declaration", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {
+      reviewedDisabled: true,
+    });
+
+    // assert
+    assert.equal(landing.recordedEnabled, false);
+    assert.equal(landing.base, BARE_DECLARATION);
+  });
+});
 
 test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
   await withHermeticHome(async ({ installPlugin }) => {

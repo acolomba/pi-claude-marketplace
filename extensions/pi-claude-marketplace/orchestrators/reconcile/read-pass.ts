@@ -447,9 +447,14 @@ export async function readPlainPlanForScope(
   reader: ReconcileStateReader,
   scope: Scope,
   cwd: string,
+  rebuild?: RebuildReview,
 ): Promise<ScopeReadResult> {
-  return readScopeLocked(reader, scope, cwd, ({ state, verdict, plan }) =>
-    Promise.resolve({ plan, invalidOutcomes: [], state, verdict }),
+  return readScopeLocked(
+    reader,
+    scope,
+    cwd,
+    ({ state, verdict, plan }) => Promise.resolve({ plan, invalidOutcomes: [], state, verdict }),
+    rebuild,
   );
 }
 
@@ -500,9 +505,8 @@ async function readScopeLocked(
       const outcome = await loadMergedScopeConfig(loc);
       if (
         rebuild &&
-        (!isDeepStrictEqual(state, DEFAULT_STATE) ||
-          !isDeepStrictEqual(outcome.base, rebuild.base) ||
-          !isDeepStrictEqual(outcome.local, rebuild.local))
+        ((!rebuild.refresh && !isDeepStrictEqual(state, DEFAULT_STATE)) ||
+          !sameRebuildDeclarations(rebuild, outcome))
       ) {
         return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
       }
@@ -752,9 +756,16 @@ export interface ScopePassAccumulators {
 
 /** A reviewed Reset expects an empty store and exactly these two declarations after its sweep. */
 export interface RebuildReview {
+  /** A later read expects records that this rebuild has already saved. */
+  readonly refresh?: true;
   readonly base: ConfigLoadResult;
   readonly local: ConfigLoadResult;
   readonly onReviewNeeded: () => void;
+}
+
+/** Reset authorizes the same two layers throughout installation and convergence. */
+export function sameRebuildDeclarations(review: RebuildReview, read: ScopeLoadOutcome): boolean {
+  return isDeepStrictEqual(read.base, review.base) && isDeepStrictEqual(read.local, review.local);
 }
 
 /** One scope's pass inputs; `mcpLoadStep` is optional. */

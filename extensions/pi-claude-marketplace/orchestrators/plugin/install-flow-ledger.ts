@@ -235,6 +235,8 @@ export interface InstallPluginOptions {
    * Only the reset rebuild sets it; absent or false keeps today's behavior.
    */
   readonly honorDeclaredDisabled?: boolean;
+  /** Browser Reset fixes the landing decision at review, even if an edit races the lock. */
+  readonly reviewedDisabled?: boolean;
   /**
    * Test-only clone-cache seam override (see InstallLedgerOptions.cloneCacheSeam).
    * Production callers leave this undefined.
@@ -635,13 +637,17 @@ function installRun(afterPlan: InstallAfterPlan | undefined): {
  * disable cascade and the row, and writes nothing (RST-07).
  */
 function landingVerdict(
-  opts: Pick<InstallPluginOptions, "applyDefaultEnabled" | "honorDeclaredDisabled">,
+  opts: Pick<
+    InstallPluginOptions,
+    "applyDefaultEnabled" | "honorDeclaredDisabled" | "reviewedDisabled"
+  >,
   declaredEnabled: boolean | undefined,
   defaultEnabled: boolean,
 ): { readonly stampDisabled: boolean; readonly landedDisabled: boolean } {
   const stampDisabled =
     opts.applyDefaultEnabled === true && declaredEnabled === undefined && !defaultEnabled;
-  const declaredDisabled = opts.honorDeclaredDisabled === true && declaredEnabled === false;
+  const declaredDisabled =
+    opts.reviewedDisabled ?? (opts.honorDeclaredDisabled === true && declaredEnabled === false);
   return { stampDisabled, landedDisabled: stampDisabled || declaredDisabled };
 }
 

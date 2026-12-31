@@ -12731,6 +12731,7 @@ async function rebuildOneScope(
   cwd: string,
   scope: Scope,
   rebuild?: Parameters<ReturnType<typeof createRebuildScopePass>>[0]["rebuild"],
+  completionCache = createCompletionCache(),
 ): Promise<ScopePassAccumulators> {
   const accumulators = rebuildAccumulators();
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
@@ -12741,7 +12742,7 @@ async function rebuildOneScope(
       run: runWithNothingLoaded(),
       cwd,
       gitOps: createOfflineGitOps().gitOps,
-      completionCache: createCompletionCache(),
+      completionCache,
       hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
       transportContext: countingTransportContext({ count: 0 }, () =>
         Promise.reject(new Error(PROBE_REFUSED)),
@@ -12763,6 +12764,65 @@ const RESET_LABELLED_CONTEXT = {
 };
 
 describe("createRebuildScopePass", () => {
+  for (const change of [
+    "another marketplace",
+    "new disabled",
+    "disable before install",
+    "enable after install",
+    "unchanged",
+  ]) {
+    test("a reviewed rebuild checks declarations after each commit: " + change, async (t) => {
+      // arrange
+      const { cwd, project } = await createHermeticScopes(t, "rebuild-drift");
+      const { marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+        app: { skill: "clean" },
+      });
+      const marketplaces = {
+        mp: { source: marketplaceRoot },
+        ...(change === "another marketplace" && { second: { source: path.join(cwd, "absent") } }),
+      };
+      const before: Record<string, { enabled: boolean }> =
+        change === "new disabled" || change === "another marketplace"
+          ? {}
+          : { "app@mp": { enabled: change === "disable before install" } };
+      await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces, plugins: before }));
+      let reviews = 0;
+      let commits = 0;
+      const completionCache = {
+        ...createCompletionCache(),
+        dropMarketplaceCache: async () => {
+          commits += 1;
+          const enable = change === "enable after install";
+          if (change !== "unchanged" && commits === (enable ? 2 : 1)) {
+            await writeUnder(
+              enable ? project.localConfigJsonPath : project.baseConfigJsonPath,
+              configBytes({ marketplaces, plugins: { "app@mp": { enabled: enable } } }),
+            );
+          }
+        },
+      };
+      const rebuild = {
+        base: await loadConfig(project.baseConfigJsonPath),
+        local: await loadConfig(project.localConfigJsonPath),
+        onReviewNeeded: () => {
+          reviews += 1;
+        },
+      };
+
+      // act
+      const result = await rebuildOneScope(cwd, "project", rebuild, completionCache);
+
+      // assert
+      const landed = change === "enable after install" || change === "unchanged";
+      assert.deepStrictEqual(
+        result.outcomes.map(({ kind }) => kind),
+        landed ? ["mp-added", "plugin-disabled"] : ["mp-added"],
+      );
+      assert.equal(reviews, change === "unchanged" ? 0 : 1);
+      assert.equal((await recordFor(project, "mp", "app"))?.enabled, landed ? false : undefined);
+    });
+  }
+
   test("requests another review when a declaration appears after the sweep", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "rebuild-changed");

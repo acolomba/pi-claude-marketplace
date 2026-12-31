@@ -170,6 +170,7 @@ import {
   readPlainPlanForScope,
   reviewScope,
   runScopeIsolated,
+  sameRebuildDeclarations,
 } from "./read-pass.ts";
 import { RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
 import { emptyReconcilePlan } from "./types.ts";
@@ -416,6 +417,11 @@ async function applyMarketplaceAdds(
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
   for (const op of plan.marketplacesToAdd) {
+    // eslint-disable-next-line no-await-in-loop -- check each add after the preceding commit
+    if (await rebuildChanged(opts, plan.scope)) {
+      return;
+    }
+
     const replacesRecorded = plan.sourceMismatches.some(
       (mismatch) => mismatch.cause === "source-mismatch" && mismatch.marketplace === op.marketplace,
     );
@@ -646,10 +652,16 @@ async function applyPluginInstalls(
   opts: ApplyRunOptions,
   installs: readonly PlannedPluginInstall[],
   outcomes: PerEntryOutcome[],
+  disabled = false,
 ): Promise<boolean> {
   const installPlugin = createInstallOperation(opts.hooksRouting, opts.completionCache);
   let installed = false;
   for (const op of installs) {
+    // eslint-disable-next-line no-await-in-loop -- check each root after the preceding commit
+    if (await rebuildChanged(opts, op.scope)) {
+      break;
+    }
+
     const transportContext = withOwnCloneNotes(opts.transportContext);
     // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
     const result = await installPlugin({
@@ -674,6 +686,7 @@ async function applyPluginInstalls(
       // D-NBC-04 / RST-03: the rebuild lands an entry declared `enabled:
       // false` disabled, and writes nothing, since the entry already says so.
       ...(opts.installAsDeclared === true && { honorDeclaredDisabled: true }),
+      ...(opts.rebuild && { reviewedDisabled: disabled }),
       // DFEN-05 / D-102-04: address the physical file the declaration lives
       // in, from the merge provenance the planner recorded. Both the
       // precedence read and the stamp follow this selection; a base-file read
@@ -794,6 +807,38 @@ function pushInstallOutcomes(
   return true;
 }
 
+function refreshReview(opts: ApplyRunOptions): RebuildReview | undefined {
+  return opts.rebuild && { ...opts.rebuild, refresh: true };
+}
+
+function requiresReview(
+  opts: ApplyRunOptions,
+  scope: Scope,
+  read: ScopeReadResult,
+  reviewed: boolean,
+): boolean {
+  if (reviewed && !read.plan) {
+    opts.reviewNeeded = scope;
+    return true;
+  }
+
+  return false;
+}
+
+async function rebuildChanged(opts: ApplyRunOptions, scope: Scope): Promise<boolean> {
+  if (
+    opts.rebuild &&
+    !sameRebuildDeclarations(
+      opts.rebuild,
+      await loadMergedScopeConfig(locationsFor(scope, opts.cwd)),
+    )
+  ) {
+    opts.reviewNeeded = scope;
+  }
+
+  return opts.reviewNeeded !== undefined;
+}
+
 /**
  * D-NBC-04 / RST-03: the reset rebuild's install of every plugin the config
  * declares `enabled: false` and the scope does not record, so it comes back
@@ -819,9 +864,9 @@ async function applyDeclaredDisabledInstalls(
 
   let installs: readonly PlannedPluginInstall[] = [];
   await runScopeIsolated(scope, outcomes, async () => {
-    installs = await declaredDisabledInstalls(reader, scope, opts.cwd);
+    installs = await declaredDisabledInstalls(reader, scope, opts);
   });
-  return applyPluginInstalls(opts, installs, outcomes);
+  return applyPluginInstalls(opts, installs, outcomes, true);
 }
 
 /**
@@ -834,10 +879,16 @@ async function applyDeclaredDisabledInstalls(
 async function declaredDisabledInstalls(
   reader: ReconcileStateReader,
   scope: Scope,
-  cwd: string,
+  opts: ApplyRunOptions,
 ): Promise<readonly PlannedPluginInstall[]> {
-  const locations = locationsFor(scope, cwd);
-  const { merged } = await loadMergedScopeConfig(locations);
+  const locations = locationsFor(scope, opts.cwd);
+  const read = await loadMergedScopeConfig(locations);
+  if (opts.rebuild && !sameRebuildDeclarations(opts.rebuild, read)) {
+    opts.reviewNeeded = scope;
+    return [];
+  }
+
+  const { merged } = read;
   const state = await reader.loadState(locations.extensionRoot);
   const plugins = Object.fromEntries(
     Object.entries(merged.plugins)
@@ -986,12 +1037,12 @@ async function refreshTogglePlan(
       opts.cwd,
       opts.run.softDeps.mcpImplementation,
       opts.review?.scopes,
+      refreshReview(opts),
     );
   });
 
   outcomes.push(...fresh.invalidOutcomes);
-  if (opts.review && !fresh.plan) {
-    opts.reviewNeeded = plan.scope;
+  if (requiresReview(opts, plan.scope, fresh, Boolean(opts.review ?? opts.rebuild))) {
     return undefined;
   }
 
@@ -1424,6 +1475,10 @@ async function applyPlan(
   await applyMarketplaceAdds(opts, plan, outcomes);
   const installed = await applyPluginInstalls(opts, plan.pluginsToInstall, outcomes);
   const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
+  if (await rebuildChanged(opts, plan.scope)) {
+    return round1;
+  }
+
   const toggles =
     installed || installedDisabled
       ? await refreshTogglePlan(reader, opts, round1, outcomes)
@@ -1673,9 +1728,10 @@ async function readPlainPlan(
 ): Promise<ScopeReadResult> {
   let fresh: ScopeReadResult = { plan: undefined, invalidOutcomes: [] };
   await runScopeIsolated(scope, rows, async () => {
-    fresh = await readPlainPlanForScope(reader, scope, opts.cwd);
+    fresh = await readPlainPlanForScope(reader, scope, opts.cwd, refreshReview(opts));
   });
   rows.push(...fresh.invalidOutcomes);
+  requiresReview(opts, scope, fresh, Boolean(opts.rebuild));
   return fresh;
 }
 
@@ -2560,6 +2616,7 @@ async function applyScopes(
     }
 
     if (opts.reviewNeeded) {
+      opts.rebuild?.onReviewNeeded();
       return;
     }
   }

@@ -724,6 +724,27 @@ describe("readPassForScope", () => {
 });
 
 describe("readPlainPlanForScope", () => {
+  test("a later Reset read accepts rebuilt records but rejects a new Local declaration", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "refresh-rebuild");
+    await seedRecordedState(scope);
+    const review = {
+      base: { status: "absent" },
+      local: { status: "absent" },
+      refresh: true,
+      onReviewNeeded: () => assert.fail(),
+    } as const;
+
+    // act
+    const before = await readPlainPlanForScope(reader, "project", scope.cwd, review);
+    await writeUnder(scope.project.localConfigJsonPath, "{}");
+    const after = await readPlainPlanForScope(reader, "project", scope.cwd, review);
+
+    // assert
+    assert.equal(before.reviewNeeded, undefined);
+    assert.deepStrictEqual(after, { plan: undefined, invalidOutcomes: [], reviewNeeded: true });
+  });
+
   test("WR-05: a scope with neither a state file nor a config returns no plan and creates nothing", async (t) => {
     // arrange
     const { cwd, project } = await createProjectScope(t, "plain-pristine");
