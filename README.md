@@ -18,7 +18,7 @@ Access Claude plugin marketplaces from [Pi Coding Agent](https://pi.dev). Suppor
 <!-- markdownlint-disable MD033 -->
 
 <p align="center">
-  <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/demos/bootstrap.gif" alt="Bootstrap demo" width="720">
+  <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/demos/bootstrap-tui.gif" alt="Install feature-dev in the TUI" width="720">
 </p>
 <!-- markdownlint-enable MD033 -->
 

@@ -1,5 +1,12 @@
 # Comandos
 
+<!-- markdownlint-disable MD033 -->
+
+<p align="center">
+  <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/demos/bootstrap.gif" alt="Instalación de feature-dev con comandos" width="720">
+</p>
+<!-- markdownlint-enable MD033 -->
+
 ## Primeros pasos
 
 Inicializa (bootstrap) el mercado oficial de complementos de Claude (`anthropics/claude-plugins-official`):

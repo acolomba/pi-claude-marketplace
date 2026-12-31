@@ -18,7 +18,7 @@ Accede a los mercados de complementos de Claude desde [Pi Coding Agent](https://
 <!-- markdownlint-disable MD033 -->
 
 <p align="center">
-  <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/demos/bootstrap.gif" alt="Bootstrap demo" width="720">
+  <img src="https://media.githubusercontent.com/media/acolomba/pi-claude-marketplace/refs/heads/main/demos/bootstrap-tui.gif" alt="Instalación de feature-dev en la TUI" width="720">
 </p>
 <!-- markdownlint-enable MD033 -->
 
