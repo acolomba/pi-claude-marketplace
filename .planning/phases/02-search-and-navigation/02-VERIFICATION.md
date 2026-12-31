@@ -1,6 +1,6 @@
 ---
 phase: 02-search-and-navigation
-verified: 2026-12-24T20:03:00Z
+verified: 2026-12-31T14:31:46Z
 status: passed
 score: 13/13 must-haves verified
 covered_files:
@@ -23,27 +23,38 @@ covered_files:
   - ".planning/phases/02-search-and-navigation/02-09-PLAN.md"
   - ".planning/phases/02-search-and-navigation/02-09-SUMMARY.md"
   - ".planning/phases/02-search-and-navigation/02-CASES.md"
+  - ".planning/phases/02-search-and-navigation/02-UAT.md"
   - "CHANGELOG.md"
   - "README.es.md"
   - "README.md"
   - "docs/interactive-tui-harness.md"
+  - "extensions/pi-claude-marketplace/domain/search-match.ts"
   - "extensions/pi-claude-marketplace/edge/browser/browser-list.ts"
   - "extensions/pi-claude-marketplace/edge/browser/browser-text.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/footer-hints.ts"
   - "extensions/pi-claude-marketplace/edge/browser/info-rows.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/market-forms.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/open-pages.ts"
   - "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts"
   - "extensions/pi-claude-marketplace/edge/browser/pointer.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/selection.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/tab-strip.ts"
   - "extensions/pi-claude-marketplace/edge/browser/text-editor.ts"
   - "extensions/pi-claude-marketplace/edge/browser/viewport.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts"
   - "features/lib/path-marketplace.ts"
   - "features/lib/plugin-picker.ts"
+  - "features/plugin/tui/add-marketplace.feature"
   - "features/plugin/tui/browse.feature"
+  - "features/plugin/tui/configure.feature"
   - "features/plugin/tui/filters.feature"
   - "features/plugin/tui/install-results.feature"
   - "features/plugin/tui/install-scope.feature"
+  - "features/plugin/tui/pending.feature"
   - "features/plugin/tui/plugin-info.feature"
   - "features/plugin/tui/pointer.feature"
   - "features/plugin/tui/search.feature"
+  - "features/plugin/tui/selection.feature"
   - "features/plugin/tui/terminal.feature"
   - "features/plugin/tui/text-editing.feature"
   - "features/plugin/tui/view-state.feature"
@@ -51,6 +62,7 @@ covered_files:
   - "features/step_definitions/marketplace/publishing.steps.ts"
   - "features/step_definitions/plugin/picker-input.steps.ts"
   - "features/step_definitions/plugin/picker.steps.ts"
+  - "features/support/world.ts"
   - "scripts/tui-browser-cases.mjs"
   - "scripts/tui-browser-evidence.json"
   - "scripts/tui-case-proof.mjs"
@@ -61,6 +73,7 @@ covered_files:
   - "test/architecture/plugin-picker.test.ts"
   - "test/edge/browser/browser-list.test.ts"
   - "test/edge/browser/browser-text.test.ts"
+  - "test/edge/browser/footer-hints.test.ts"
   - "test/edge/browser/info-rows.test.ts"
   - "test/edge/browser/plugin-browser.test.ts"
   - "test/edge/browser/pointer.test.ts"
@@ -68,19 +81,21 @@ covered_files:
   - "test/edge/browser/viewport.test.ts"
   - "test/edge/handlers/plugin/browse.test.ts"
   - "test/edge/register.test.ts"
-covered_digest: "v4:sha256:3960b3cb359a5d42e8c57a6b99285fc92c90f47629d8184416464be614195425"
+covered_digest: "v5:sha256:e5ceaaafa6d3984d97c02b95523233bd8f198cd958596db6abd07d546da431c0"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: human_needed
+  previous_status: passed
   previous_score: 13/13
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+prior_gap_closure:
   gaps_closed:
     - "SF-01: Info is read again after an action from Browse or Installed (3260de90..c687cd2b, review of the server facts)"
     - "SF-02: the server of a plugin with a colon in its name has the right name"
     - "SF-03: the scenario runner gives each installed server its own state"
-  gaps_remaining: []
-  regressions: []
-deferred:
+resolved_deferrals:
   - truth: "Messages, Settings and Pending are reachable by keyboard and pointer (rest of PBN-03)"
     addressed_in: "Phase 3 and Phase 7"
     evidence: "Phase 3 criteria 3 and 5: Messages and Settings join the tab strip. Phase 7 criterion 1: Pending completes the tab strip."
@@ -93,7 +108,7 @@ deferred:
   - truth: "A footer that is too wide drops its hints in the order of TUI-S87"
     addressed_in: "Phase 4"
     evidence: "Phase 4 criterion 5: TUI-S87 has its scenario."
-human_verification:
+accepted_human_verification:
   - test: "PBN-04. Review case N13 and the unit tests titled PBN-04."
     expected: "No action or focus follows from the name alone."
     why_human: "Judgment-tier prohibition. The LLM verdict is not authoritative."
@@ -147,9 +162,21 @@ human_verification:
 # Phase 2: Search and Navigation Verification Report
 
 **Phase Goal:** Users can find and inspect any matching plugin offline, even in a large catalog or a small terminal.
-**Verified:** 2026-12-24T20:03:00Z
+**Verified:** 2026-12-31T14:31:46Z
 **Status:** passed
-**Re-verification:** Yes, after the fixes for the server facts
+**Re-verification:** Combined milestone tree at `a67548cec`
+
+## Combined milestone verification
+
+The named test `TUI-S23: Escape clears the text, leaves the field, clears the search and then closes` passed. `browser-list.ts` uses `rankMatch` and `compareSearchHits` across the matching records. `PluginBrowser.renew` rebuilds lists from the latest catalog, reconciles checked items and filters, and passes scoped lookups to `renewPages`. These callbacks account for literal key-link misses. `info-rows.ts` filters the supplied reasons in order, including `invalid options`, `requires config` and the standalone `unreadable` case. Ctrl+A goes to line editing while a search is active (D-PBT-15).
+
+All four earlier deferrals are closed. The six live tabs in `tab-strip.ts` share keyboard order and pointer targets. The Source cases in `add-marketplace.feature` exercise shared cuts, Unicode and paste without submission. `selection.feature` covers hidden choices and `footer-hints.test.ts` checks TUI-S87. The former three-tab limit applied only during staging.
+
+I checked the five roadmap criteria, plan requirements and previous fixes on `a67548cec` with Node v26.15.1. The focused checks used `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-isolation=none --test-name-pattern '<title>' test/edge/browser/plugin-browser.test.ts`. Each named run reported one pass and zero failures. No new debt marker, orphan requirement or open review item surfaced. The 16 accepted checks remain in [the UAT record](02-UAT.md) and under `accepted_human_verification` below the fingerprint.
+
+The diff from `039c81c76` outside planning Markdown was empty and no untracked build input appeared. I reused the [final validation](../08-import-reset-and-command-help/08-VALIDATION.md) and [case index](../08-import-reset-and-command-help/08-CASES.md). The recorded `npm run check:merge` and `npm run test:cucumber` exited 0 with 5,070 adapter and 384 builtin scenarios. Both terminal themes passed. I counted 128,076 matched transitions across 10,904 unique folders in the eight matrix logs and compared the 724-case evidence ledger byte for byte. The earlier results below describe the phase at acceptance. The combined check supersedes their revisions, line references and staging limits.
+
+## Earlier phase acceptance
 
 No gap and no warning is left. The 16 prohibitions of the plans are judgment-tier. The maintainer accepted all 16 findings on 2026-12-24. [02-UAT.md](02-UAT.md) records them.
 
@@ -201,11 +228,11 @@ A temporary script drove `PluginBrowser` through each path below. It was deleted
 | 10 | 02-05: status filters, one box for a duplicate name, empty sentences, dim bulk rows | VERIFIED | Unit tests; source unchanged |
 | 11 | 02-06: press and release on one target; drag, wheel, key, resize cancel | VERIFIED | Unit tests, P2 |
 | 12 | 02-07: unknown version and description, remote unknowns, companion sentence, no network for Info | VERIFIED | Unit tests, D11. The read after an action sends no `--fetch` |
-| 13 | 02-08: docs in both languages; strip of three tabs; logo from 88 columns | VERIFIED | Files unchanged since the previous check |
+| 13 | 02-08: docs in both languages; three original tabs and later additions, logo from 88 columns | VERIFIED | Six tabs in `tab-strip.ts` and paired terminal comparisons |
 
 **Score:** 13/13 truths verified (0 present, behavior-unverified). The four truths of plan 02-09 are part of truths 3 and 5.
 
-### Deferred Items
+### Deferrals resolved in later phases
 
 | # | Item | Addressed In | Evidence |
 | --- | --- | --- | --- |
@@ -265,12 +292,12 @@ SKIPPED. No plan declares a `probe-*.sh` script.
 
 | Requirement | Plans | Status | Evidence |
 | --- | --- | --- | --- |
-| PBN-03 | 02, 03, 05, 06, 08 | SATISFIED for this phase | Truth 1. Three more tabs are deferred. |
+| PBN-03 | 02, 03, 05, 06, 08 | SATISFIED | Truth 1 and the completed six-tab strip. |
 | PBN-04 | 01, 02, 03, 05, 06, 08 | SATISFIED | Truths 1 and 6 |
 | PBN-05 | 05, 06, 08 | SATISFIED | Truths 2 and 10 |
 | PBN-06 | 01, 02, 06, 08 | SATISFIED | Truths 4 and 11 |
-| PBN-07 | 02, 04, 06, 08 | SATISFIED for the search fields | Truths 2 and 9. Source field deferred. |
-| PBN-08 | 02, 03, 05, 08, 09 | SATISFIED | Truth 5. TUI-S87 deferred. |
+| PBN-07 | 02, 04, 06, 08 | SATISFIED | Truths 2 and 9 plus Source editing in Phase 6. |
+| PBN-08 | 02, 03, 05, 08, 09 | SATISFIED | Truth 5. TUI-S87 covered in Phase 4. |
 | PBC-02 | 02, 03, 08 | SATISFIED | Truths 3 and 7 |
 | PBC-03 | 02, 03, 05, 08 | SATISFIED | Truth 10 |
 | PBC-04 | 07, 08, 09 | SATISFIED | Truths 3 and 12 |
@@ -280,7 +307,7 @@ All ten IDs of the phase are in plan frontmatter. REQUIREMENTS.md maps no other 
 
 ### Judgment Prohibitions
 
-These verdicts come from an LLM reading code and tests. They are not authoritative. Flag: `unverified-prohibition`, human review recommended.
+The maintainer accepted the judgments below in [02-UAT.md](02-UAT.md).
 
 | Rule | Verdict | Basis |
 | --- | --- | --- |
@@ -314,11 +341,11 @@ No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` marker is in a file changed since the
 - The first faulted adapter run on `1e685d35` failed case I1 for the wrong reason (Pi was not ready within 15 seconds). 02-CASES.md records it and the full repeat.
 - Info names the kinds of components and not each skill, command, agent or workflow, which the typed command lists. CONTEXT asks for "components with their support", and the pin does the same.
 - The state of an installed server has its scenarios under the built-in MCP only. With pi-mcp-adapter the unit tests cover the rows.
-- `deferred-items.md` records a Cucumber harness timeout that can fail any run, also in CI. The code is on `main`.
+- `deferred-items.md` records the cold-cache timeout as resolved in `cc806850`. `prepareTemporaryDirectory` in `features/support/world.ts` links the warmed jiti cache.
 
-### Human Verification Required
+### Accepted human verification
 
-The 16 items in the frontmatter, one for each prohibition. Item 4 now also names the comparison rule for a disabled plugin (case D9-disable). 02-UAT.md still has the old text of that item. No other human test is open.
+All 16 items passed. Item 4 in `02-UAT.md` includes D9-disable.
 
 ### Gaps Summary
 
@@ -326,5 +353,5 @@ No gap. Info now shows fresh facts after an action from any page, and a server k
 
 ---
 
-_Verified: 2026-12-24T20:03:00Z_
+_Verified: 2026-12-31T14:31:46Z_
 _Verifier: Claude (gsd-verifier)_

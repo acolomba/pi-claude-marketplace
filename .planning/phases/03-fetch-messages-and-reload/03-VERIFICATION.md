@@ -1,6 +1,6 @@
 ---
 phase: 03-fetch-messages-and-reload
-verified: 2026-12-25T18:28:10Z
+verified: 2026-12-31T14:31:46Z
 status: passed
 score: 13/13 must-haves verified
 covered_files:
@@ -21,12 +21,16 @@ covered_files:
   - ".planning/phases/03-fetch-messages-and-reload/03-08-PLAN.md"
   - ".planning/phases/03-fetch-messages-and-reload/03-08-SUMMARY.md"
   - ".planning/phases/03-fetch-messages-and-reload/03-CASES.md"
+  - ".planning/phases/03-fetch-messages-and-reload/03-UAT.md"
   - "CHANGELOG.md"
   - "README.es.md"
   - "README.md"
   - "docs/interactive-tui-harness.md"
   - "extensions/pi-claude-marketplace/edge/browser/browser-list.ts"
   - "extensions/pi-claude-marketplace/edge/browser/browser-session.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/change-outcome.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/market-command.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts"
   - "extensions/pi-claude-marketplace/edge/browser/message-rows.ts"
   - "extensions/pi-claude-marketplace/edge/browser/notice-rows.ts"
   - "extensions/pi-claude-marketplace/edge/browser/open-pages.ts"
@@ -58,8 +62,11 @@ covered_files:
   - "features/plugin/tui/messages.feature"
   - "features/plugin/tui/navigation.feature"
   - "features/plugin/tui/operations.feature"
+  - "features/plugin/tui/pending.feature"
   - "features/plugin/tui/plugin-info.feature"
   - "features/plugin/tui/pointer.feature"
+  - "features/plugin/tui/prune.feature"
+  - "features/plugin/tui/reinstall.feature"
   - "features/plugin/tui/reload-now.feature"
   - "features/plugin/tui/retry.feature"
   - "features/plugin/tui/search.feature"
@@ -98,17 +105,19 @@ covered_files:
   - "test/edge/register.test.ts"
   - "test/orchestrators/plugin/fetch.test.ts"
   - "test/orchestrators/plugin/list-flow.test.ts"
-covered_digest: "v4:sha256:4ed300a279333713af68ffc21222fa8040d7e58ebb01e2b29e4f124508c4fd79"
+covered_digest: "v5:sha256:42764446cd7271fe7b0bc507256e403a9a7380b23e26268729b52399d544fbe9"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
-  previous_status: gaps_found
-  previous_score: 12/13
-  gaps_closed:
-    - "SC1 and D-03: after a fetch, the plugin's page and Info show what the fetched plugin contains"
+  previous_status: passed
+  previous_score: 13/13
+  gaps_closed: []
   gaps_remaining: []
   regressions: []
-human_verification:
+prior_gap_closure:
+  gaps_closed:
+    - "SC1 and D-03: after a fetch, the plugin's page and Info show what the fetched plugin contains"
+accepted_human_verification:
   - test: "If Pi refuses or fails a reload, is it enough that the browser keeps the line 'Changes applied. Reload now ^R', with Pi's own error and /reload as the way out?"
     expected: "The line stays, nothing claims that a reload happened, and the user can recover."
     why_human: "Tested: a busy Pi that refuses, in a real Pi; a reload that rejects or does nothing, in unit tests. Unknown: what a reload that fails halfway leaves behind, because Pi offers no way to force one."
@@ -159,9 +168,21 @@ human_verification:
 # Phase 3: Fetch, Messages and Reload Verification Report
 
 **Phase Goal:** Users can inspect remote plugins, monitor work and recover without restarting Pi.
-**Verified:** 2026-12-25T18:28:10Z
+**Verified:** 2026-12-31T14:31:46Z
 **Status:** passed
-**Re-verification:** Yes, after gap closure (`277a987a`, `d9d86f5a`, documents `9fd5ff25`)
+**Re-verification:** Combined milestone tree at `a67548cec`
+
+## Combined milestone verification
+
+The named tests `PBC-05: Info that opened during the fetch shows what the fetch got` and `PBO-03: closing the upper one stops the fetch that it started` each passed. `PluginBrowser.begin` refuses conflicting work. `track` clears only the matching session work, and `dispose` aborts only owned cancellable work. `renew` updates scoped pages and `showResult` respects a moved cursor. The production paths in `fetch.feature` also cover refresh, previous data on failure, a moved marker and the lower browser’s fetch.
+
+The callback links run from the Pi component through the handler’s `perform` into production commands. Reload is dispatched after the custom component returns. Pending now coexists with the activation notice. The Retry rules include renewed destructive consent and omission of successes (D-PBT-09, D-PBT-12 and D-PBT-13). The two missing literal artifact patterns are obsolete. `tui-compare.mjs` no longer needs `hideTabs` and `publishRepository` in `tui-reference.mjs` constructs the local bare repository URL with `pathToFileURL(bare).href`.
+
+I checked the five roadmap criteria, plan requirements and previous fixes on `a67548cec` with Node v26.15.1. The focused checks used `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-isolation=none --test-name-pattern '<title>' test/edge/browser/plugin-browser.test.ts`. Each named run reported one pass and zero failures. No new debt marker, orphan requirement or open review item surfaced. The 15 accepted checks remain in [the UAT record](03-UAT.md) and under `accepted_human_verification` below the fingerprint.
+
+The diff from `039c81c76` outside planning Markdown was empty and no untracked build input appeared. I reused the [final validation](../08-import-reset-and-command-help/08-VALIDATION.md) and [case index](../08-import-reset-and-command-help/08-CASES.md). The recorded `npm run check:merge` and `npm run test:cucumber` exited 0 with 5,070 adapter and 384 builtin scenarios. Both terminal themes passed. I counted 128,076 matched transitions across 10,904 unique folders in the eight matrix logs and compared the 724-case evidence ledger byte for byte. The earlier results below describe the phase at acceptance. The combined check supersedes their revisions, line references and staging limits.
+
+## Earlier phase acceptance
 
 The gap is closed. Info and the plugin page show what the fetch got, also when they were opened during it. No regression was found. The 13 truths hold. The maintainer accepted the 15 points that need a person on 2026-12-25. [03-UAT.md](03-UAT.md) records them. The check ran on `9fd5ff25`.
 
@@ -180,7 +201,7 @@ Done on `6ad386ed`, after the caller added the final evidence to `03-CASES.md`. 
 | Probe, shared scenarios, self-tests, `test:tui`, audit, ledger | The logs match the counts. The ledger has 240 rows and equals the candidate. `test:modules` passed on `d9d86f5a`, and only documents changed up to `8730b050` |
 | Project check | The logs show no failure in any part, and 430 coverage records, all at 100%. They record no revision and no exit status; their times fall while HEAD was `8730b050` |
 | Paths, credentials and tokens in the reports | No home path outside the checkout and no token shape. The password URL and the token values are invented fixtures or masked |
-| `03-UAT.md` | The 15 questions and expected answers equal `human_verification` word for word, all `pass` |
+| `03-UAT.md` | The 15 questions and expected answers equal `accepted_human_verification` word for word, all `pass` |
 
 One sentence in `03-UAT.md` says more than this report did. It says that the verifier answered every point as expected, except the paths. This report did not answer the 15 points. It left each to a person, with what was tested and what stays unknown. The acceptance is the maintainer's, as that file records it.
 
@@ -308,18 +329,18 @@ SKIPPED. The phase declares no `probe-*.sh` script.
 
 | Requirement | Status | Evidence |
 | --- | --- | --- |
-| PBC-05 | SATISFIED, with human points | Truths 1 and 10 |
-| PBO-02 | SATISFIED, with a human point | Truths 2 and 9 |
-| PBO-03 | SATISFIED, with human points | Truths 2 and 11 |
-| PBO-04 | SATISFIED, with human points | Truths 3, 7 and 8 |
-| PBO-05 | SATISFIED, with human points | Truths 4 and 12 |
-| PBO-06 | SATISFIED, with a human point | Truths 5 and 6 |
+| PBC-05 | SATISFIED | Truths 1 and 10 |
+| PBO-02 | SATISFIED | Truths 2 and 9 |
+| PBO-03 | SATISFIED | Truths 2 and 11 |
+| PBO-04 | SATISFIED | Truths 3, 7 and 8 |
+| PBO-05 | SATISFIED | Truths 4 and 12 |
+| PBO-06 | SATISFIED | Truths 5 and 6 |
 
 All six IDs are in plan frontmatter. REQUIREMENTS.md maps no other ID to Phase 3.
 
 ### Judgment Prohibitions
 
-These verdicts come from an LLM reading code and tests. They are not authoritative. Flag: `unverified-prohibition`, human review recommended.
+The maintainer accepted the judgments below in [03-UAT.md](03-UAT.md).
 
 | Rule | Verdict |
 | --- | --- |
@@ -348,9 +369,9 @@ No `TBD`, `FIXME`, `XXX`, `TODO` or `HACK` marker is in a file that the two fixe
 - `Actions ^A` needs an installed plugin, as in the prototype. With none installed, a fetch of a whole scope is reachable only by the typed command. README says so.
 - 03-REVIEW-FIX.md marks its fixes "requires human verification". The unit tests and scenarios run here exercise them.
 
-### Human Verification Required
+### Accepted human verification
 
-Fifteen questions, each with what was tested and what stays unknown, are in `human_verification` in the frontmatter. `03-UAT.md` records that the maintainer accepted all of them:
+Fifteen questions, each with what was tested and what stays unknown, are in `accepted_human_verification` in the frontmatter. `03-UAT.md` records that the maintainer accepted all of them:
 
 1. Is a kept notice enough when a reload is refused or fails?
 2. Can anything lead a user to restart Pi?
@@ -374,5 +395,5 @@ The browser now reads the plugin of an open page again after an operation, and I
 
 ---
 
-_Verified: 2026-12-25T18:28:10Z_
+_Verified: 2026-12-31T14:31:46Z_
 _Verifier: Claude (gsd-verifier)_

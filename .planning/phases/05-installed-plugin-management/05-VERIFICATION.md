@@ -1,6 +1,6 @@
 ---
 phase: 05-installed-plugin-management
-verified: 2026-12-27T20:55:28Z
+verified: 2026-12-31T14:31:18Z
 status: passed
 score: 61/61 must-haves verified
 covered_files:
@@ -22,6 +22,7 @@ covered_files:
   - ".planning/phases/05-installed-plugin-management/05-08-SUMMARY.md"
   - ".planning/phases/05-installed-plugin-management/05-09-PLAN.md"
   - ".planning/phases/05-installed-plugin-management/05-09-SUMMARY.md"
+  - ".planning/phases/05-installed-plugin-management/05-UAT.md"
   - "CHANGELOG.md"
   - "README.es.md"
   - "README.md"
@@ -35,12 +36,14 @@ covered_files:
   - "extensions/pi-claude-marketplace/edge/browser/install-outcome.ts"
   - "extensions/pi-claude-marketplace/edge/browser/open-pages.ts"
   - "extensions/pi-claude-marketplace/edge/browser/operation.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/option-form.ts"
   - "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts"
   - "extensions/pi-claude-marketplace/edge/browser/removal-text.ts"
   - "extensions/pi-claude-marketplace/edge/browser/retry.ts"
   - "extensions/pi-claude-marketplace/edge/browser/shown-command.ts"
   - "extensions/pi-claude-marketplace/edge/browser/update-form.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts"
+  - "extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/update.ts"
   - "extensions/pi-claude-marketplace/edge/register.ts"
   - "extensions/pi-claude-marketplace/orchestrators/plugin/dependency-index.ts"
@@ -86,7 +89,6 @@ covered_files:
   - "scripts/tui-compare.mjs"
   - "scripts/tui-reference.mjs"
   - "scripts/tui-scenarios.mjs"
-  - "scripts/tui-unshipped.mjs"
   - "scripts/tui-verify.mjs"
   - "test/architecture/plugin-picker.test.ts"
   - "test/edge/browser/batch.test.ts"
@@ -96,12 +98,14 @@ covered_files:
   - "test/edge/browser/info-rows.test.ts"
   - "test/edge/browser/open-pages.test.ts"
   - "test/edge/browser/operation.test.ts"
+  - "test/edge/browser/option-form.test.ts"
   - "test/edge/browser/plugin-browser.test.ts"
   - "test/edge/browser/removal-text.test.ts"
   - "test/edge/browser/retry.test.ts"
   - "test/edge/browser/shown-command.test.ts"
   - "test/edge/browser/update-form.test.ts"
   - "test/edge/handlers/plugin/browse.test.ts"
+  - "test/edge/handlers/plugin/option-session.test.ts"
   - "test/edge/handlers/plugin/uninstall.test.ts"
   - "test/edge/handlers/plugin/update.test.ts"
   - "test/orchestrators/plugin/dependency-index.test.ts"
@@ -111,7 +115,7 @@ covered_files:
   - "test/orchestrators/plugin/uninstall.test.ts"
   - "test/orchestrators/plugin/update-flow.test.ts"
   - "test/orchestrators/plugin/update-preflight.test.ts"
-covered_digest: "v5:sha256:d4a152de2cbf1f8790fa5e4ef7b2d27c5711509cd4e47be866f06ac93c1af083"
+covered_digest: "v5:sha256:d6a424ed670f7265e41f0e780789f9cadd6be8395e47868d4ab4c2b8f6f30a05"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -119,8 +123,8 @@ decision_coverage:
   total: 24
   not_honored: []
 re_verification:
-  previous_status: human_needed
-  previous_score: 58/61
+  previous_status: passed
+  previous_score: 61/61
   gaps_closed:
     - "05-01/6: accepted by the maintainer (05-UAT.md tests 1 and 3)"
     - "05-02/7: accepted by the maintainer (05-UAT.md test 6)"
@@ -130,6 +134,29 @@ re_verification:
 ---
 
 # Phase 5: Installed Plugin Management Verification Report
+
+## Combined tree verification at a67548cec
+
+**61/61 verified.** PBL-06 through PBL-09 remain satisfied. [05-UAT.md](05-UAT.md) records 25 accepted items including three evidence limits. D-PBT-09 through D-PBT-13 supersede the earlier Retry, omission, model, cleanup and dependent rules where they differ.
+
+- `browse.ts` derives `changeOutcome`, `updateOutcome` and `reinstallOutcome` from typed rows. `info-rows.ts` retains option reasons. Explicit Enable can prompt for unset options. Space, Update and Reinstall bypass the dialog under D-PBT-17.
+- `plugin-browser.ts` reopens the Reinstall form for destructive Retry and compares the offer. `retry.ts` filters remaining work by scope and eligibility. R34-offer and D09-R/B exercise consent and cleanup results.
+- Uninstall uses `removalQuestion` and a fresh preview (DC1). P34-changed exercises Prune membership at write time. The plan's title check for `bulk.feature` still differs from the actual title, “Plugin TUI bulk”. The scenarios run in the combined suite. Q1-box now has the full 20 transitions in `tui-compare.mjs`.
+
+Both named checks passed in `test/edge/browser/plugin-browser.test.ts`.
+
+- Retry checks the first reinstall offer and waits for approval of any new loss
+- PBL-09: a failed prune keeps its own preview on Retry
+
+I ran each test separately with Node v26.15.1 using `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-name-pattern '<title>' <file>`. Each exited 0. No shell probe was declared.
+
+[08-VALIDATION.md](../08-import-reset-and-command-help/08-VALIDATION.md) and [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) record the final checks at `039c81c76`. The diff outside planning Markdown is empty and there are no untracked build inputs. I checked the revision and logs in `/var/tmp/pbt/pbt-08-full-tIPhMJ`. The combined gate and behavioral suite exited 0 with 5,070 adapter and 384 builtin scenarios. The recorded comparison matched 128,076 transitions in 10,904 folders. I reused those runs.
+
+The artifact and link checks still need relative imports and handler callbacks traced by hand. Commit `912413654` retired `scripts/tui-unshipped.mjs` and removed the temporary exclusions from both comparison drivers. This is the only previous fingerprint path removed. No unresolved debt markers, orphaned requirements, regressions or outstanding human checks surfaced.
+
+## Phase record
+
+The following evidence, line numbers and run sizes refer to the original phase revisions.
 
 **Phase Goal:** Users can maintain installed plugins without changing unrelated records or losing
 required dependencies.
@@ -305,7 +332,7 @@ with `nyquist_compliant: true`.
   update compares again.
 - The stop of a Retry after a reload relies on Pi refusing a stale command context. The unit test
   imitates that refusal.
-- Q1-box stays a short comparison route until Phase 6 (its success criterion 6).
+- Phase 6 completed the short Q1-box route under its sixth success criterion.
 
 ## Gaps
 

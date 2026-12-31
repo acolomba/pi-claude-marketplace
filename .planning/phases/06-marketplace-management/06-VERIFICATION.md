@@ -1,8 +1,8 @@
 ---
 phase: 06-marketplace-management
-verified: 2026-12-29T17:24:37Z
+verified: 2026-12-31T14:31:18Z
 status: passed
-score: 106/109 must-haves verified
+score: 109/109 must-haves verified
 covered_files:
   - ".planning/phases/06-marketplace-management/06-01-PLAN.md"
   - ".planning/phases/06-marketplace-management/06-01-SUMMARY.md"
@@ -44,6 +44,7 @@ covered_files:
   - ".planning/phases/06-marketplace-management/06-19-SUMMARY.md"
   - ".planning/phases/06-marketplace-management/06-20-PLAN.md"
   - ".planning/phases/06-marketplace-management/06-20-SUMMARY.md"
+  - ".planning/phases/06-marketplace-management/06-UAT.md"
   - "CHANGELOG.md"
   - "README.es.md"
   - "README.md"
@@ -65,6 +66,7 @@ covered_files:
   - "extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts"
   - "extensions/pi-claude-marketplace/edge/browser/open-pages.ts"
   - "extensions/pi-claude-marketplace/edge/browser/operation.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/option-form.ts"
   - "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts"
   - "extensions/pi-claude-marketplace/edge/browser/retry.ts"
   - "extensions/pi-claude-marketplace/edge/browser/selection.ts"
@@ -77,6 +79,7 @@ covered_files:
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/bootstrap.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse-market.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts"
+  - "extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/prune.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/reinstall.ts"
   - "extensions/pi-claude-marketplace/edge/marketplace-counts.ts"
@@ -146,7 +149,6 @@ covered_files:
   - "scripts/tui-compare.mjs"
   - "scripts/tui-reference.mjs"
   - "scripts/tui-scenarios.mjs"
-  - "scripts/tui-unshipped.mjs"
   - "scripts/tui-verify.mjs"
   - "test/architecture/no-credential-leak.test.ts"
   - "test/architecture/plugin-picker.test.ts"
@@ -164,6 +166,7 @@ covered_files:
   - "test/edge/browser/marketplace-source.test.ts"
   - "test/edge/browser/open-pages.test.ts"
   - "test/edge/browser/operation.test.ts"
+  - "test/edge/browser/option-form.test.ts"
   - "test/edge/browser/plugin-browser.test.ts"
   - "test/edge/browser/retry.test.ts"
   - "test/edge/browser/selection.test.ts"
@@ -175,6 +178,7 @@ covered_files:
   - "test/edge/handlers/plugin/bootstrap.test.ts"
   - "test/edge/handlers/plugin/browse-market.test.ts"
   - "test/edge/handlers/plugin/browse.test.ts"
+  - "test/edge/handlers/plugin/option-session.test.ts"
   - "test/edge/handlers/plugin/prune.test.ts"
   - "test/edge/handlers/plugin/reinstall.test.ts"
   - "test/edge/marketplace-counts.test.ts"
@@ -195,7 +199,7 @@ covered_files:
   - "test/orchestrators/plugin/update-swap.test.ts"
   - "test/persistence/state-io.test.ts"
   - "test/shared/redact-credentials.test.ts"
-covered_digest: "v5:sha256:1d34925748169783cbd11a06ed153c39cee711844a97994a247b1f04a5c43db6"
+covered_digest: "v5:sha256:e919480f2f624e857d41fb1925253b3d00d3af04dfed4dbb47be100f4da3cae5"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -203,8 +207,8 @@ decision_coverage:
   total: 30
   not_honored: []
 re_verification:
-  previous_status: human_needed
-  previous_score: 75/79
+  previous_status: passed
+  previous_score: 106/109
   gaps_closed:
     - "G-06-1. Destructive Retry renews consent, Prune refuses additional orphans, and cleanup failures report remaining data."
     - "G-06-2. Reinstall rechecks omissions, and successful automatic updates disclose omitted components."
@@ -218,11 +222,14 @@ re_verification:
 backstop_items:
   - truth: "PBM-02 delegates a source on another drive, a named pipe or a device entirely to the typed source reader."
     reason: insufficient_spec
+    resolution: "Accepted in 06-UAT.md test 2 on 2026-12-29"
   - truth: "PBM-01 reports every unreadable fact as unknown or gives its reason."
     reason: insufficient_spec
+    resolution: "Accepted in 06-UAT.md test 2 on 2026-12-29"
   - truth: "PBM-05 reflects the saved result when another Pi changes an autoupdate value between the displayed count and the first confirmation."
     reason: insufficient_spec
-unverified_prohibitions: 21
+    resolution: "Accepted in 06-UAT.md test 2 on 2026-12-29"
+unverified_prohibitions: 0
 human_verification: []
 reviewed_items:
   - test: "Judge the 21 prohibitions in the report, grouped by marketplace action."
@@ -241,9 +248,32 @@ reviewed_items:
 
 # Phase 6 Marketplace Management verification
 
+## Combined tree verification at a67548cec
+
+**109/109 resolved.** 106 have direct evidence. The maintainer accepted the remaining three evidence limits in [06-UAT.md](06-UAT.md), test 2. Test 1 settles all 21 judgments. The 12 recorded passes include the seven amended behaviors under D-PBT-09 through D-PBT-15. No new terminal walkthrough was performed.
+
+- PBM-01 through PBM-06 and PBN-07 remain satisfied. `browse-market.ts` passes Add one source value and Bootstrap `onlyIfAbsent`. In `add.ts`, `bootstrapRecorded` checks the current records under the User lock before configuration changes. The independent Project writer boundary still applies.
+- The same adapter guards named Autoupdate by source and declaration identity. `retry.ts` checks remaining scopes against live declarations. The adapter returns typed outcomes and reads holders after removal. The page keeps that explanation after notice expiry (RT1 and RT2).
+- `tui-browser-cases.mjs` and `tui-compare.mjs` retain Q1-box through its final action and return, with 20 transitions.
+
+Both named checks passed.
+
+- `test/edge/handlers/plugin/browse-market.test.ts` — PBM-03: Retry skips Bootstrap when Project arrives under the User lock
+- `test/edge/browser/retry.test.ts` — PBM-05: Retry skips a scope that another Pi settled before a second attempt
+
+I ran each test separately with Node v26.15.1 using `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-name-pattern '<title>' <file>`. Each exited 0. No shell probe was declared.
+
+[08-VALIDATION.md](../08-import-reset-and-command-help/08-VALIDATION.md) and [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) record the final checks at `039c81c76`. The diff outside planning Markdown is empty and there are no untracked build inputs. I checked the revision and logs in `/var/tmp/pbt/pbt-08-full-tIPhMJ`. The combined gate and behavioral suite exited 0 with 5,070 adapter and 384 builtin scenarios. The recorded comparison matched 128,076 transitions in 10,904 folders. I reused those runs.
+
+The artifact and link checks still need relative imports and handler callbacks traced by hand. Commit `912413654` retired `scripts/tui-unshipped.mjs` and removed the temporary exclusions from both comparison drivers. This is the only previous fingerprint path removed. No unresolved debt markers, orphaned requirements, regressions or outstanding human checks surfaced.
+
+## Phase record
+
+The following evidence, line numbers and run sizes refer to the original phase revisions.
+
 **Goal** — Users can populate an empty browser and manage each marketplace independently across scopes.
 
-**Status** — `human_needed`, 106 of 109 truths verified. The seven historical UAT software gaps have automated closure evidence at `bfd38c46e`. Three backstop assumptions and 21 judgment-tier prohibitions still need review. The two earlier gaps were verified at `5de9ca9d3`, with phase records at `3e0f16909`. The report carries forward their findings. No overrides or new human approvals were applied.
+**Status** — passed after human acceptance. The seven software gaps had automated closure evidence at `bfd38c46e`.
 
 ## Closed findings
 
@@ -285,7 +315,7 @@ No regression was identified. The validation record retains `nyquist_compliant: 
 
 ### Plan truths
 
-Each row follows its plan's `must_haves.truths`. The removal membership backstop has direct evidence. Three backstop assumptions still need review.
+Each row follows its plan's `must_haves.truths`. The removal membership backstop has direct evidence. The maintainer accepted three backstop limits.
 
 | Plan and row | Observable truth | Status | Evidence |
 | --- | --- | --- | --- |
@@ -307,7 +337,7 @@ Each row follows its plan's `must_haves.truths`. The removal membership backstop
 | 06-02 · 8 | Add refusal returns to editable Source with its reason and caret. | VERIFIED | AD6 and the passing named refusal test, which asserts the exact space-preserving field and caret. |
 | 06-02 · 9 | Successful Add marks the record, clears only a hiding query or scope, and checks only new names. | VERIFIED | `markMarket`, `renew`, AD7-scope, AD7-search and AD10. |
 | 06-02 · 10 | Retry uses the submitted source and its choices from memory. Displayed work and outcomes mask credentials. | VERIFIED | `startAgain`, `BrowserSession`, `shownSource`, AD6-retry and AD11. The plan explicitly trims the source carried by Retry. |
-| 06-02 · 11 | Another drive, a named pipe or a device goes through the typed source reader. | UNCERTAIN | `insufficient_spec`. The adapter delegates a raw value. The ordinary path fixtures do not exercise a special file or another drive. |
+| 06-02 · 11 | Another drive, a named pipe or a device goes through the typed source reader. | VERIFIED (human acceptance, UAT 2) | Automated evidence limit. The adapter delegates a raw value. The ordinary path fixtures do not exercise a special file or another drive. |
 | 06-03 · 1 | Add distinguishes an existing source, another declaration and a name collision. | VERIFIED | `AddFact`, `savedText`, `addEnd`, AD8-same/local and AD9. |
 | 06-03 · 2 | Typed Add and Bootstrap emit the saved fact while retaining typed notifications. | VERIFIED | `orchestrators/marketplace/add.ts:1799`, the typed adapter callback and the command tests. The final typed-feature diff was empty. |
 | 06-03 · 3 | The form passes spaces, quotes and leading dashes as source data. Messages shows a replayable command where the typed parser can represent the source and directs the user to the form for flag-shaped input. | VERIFIED | AD12-blank/quote/home replay their commands. AD12-dash and AD12-message cover native form submission and the typed parser boundary. Plan 06-10 authorizes the guidance for option-like sources. |
@@ -332,8 +362,8 @@ Each row follows its plan's `must_haves.truths`. The removal membership backstop
 | 06-05 · 6 | An unreadable catalog has its own reason and retains Update and Autoupdate. | VERIFIED | `offeredPlugins`, `marketItems`, MV3. |
 | 06-05 · 7 | Info and the page share the source, count and autoupdate facts. An undeclared record has a distinct state and cannot be switched. | VERIFIED | `marketWarnings`, `marketRows`, `marketItems`, MV1-none, MV3 and C8-long. |
 | 06-05 · 8 | A late switch leaves another page alone and survives closing. | VERIFIED | AU1-left exercises the same noncancelable session work used in BS2-closed and MU5-closed. `begin` assigns a cancellation controller only to Fetch. |
-| 06-05 · 9 | Unreadable facts report unknown or their reason. | UNCERTAIN | `insufficient_spec`. MV3 proves the catalog error, RT2 the holder read failure, and the failed-refresh scenario the unknown Local override. These cover defined read boundaries. |
-| 06-05 · 10 | Another Pi changing a value between count and Enter leaves the command's new decision and accurate reported result. | UNCERTAIN | `insufficient_spec`. AU7 and AU8 change a scope before Retry. The Local-only disappearance scenario changes target eligibility before Enter. The first bulk submission after a competing value flip still lacks direct evidence. |
+| 06-05 · 9 | Unreadable facts report unknown or their reason. | VERIFIED (human acceptance, UAT 2) | Automated evidence limit. MV3 proves the catalog error, RT2 the holder read failure, and the failed-refresh scenario the unknown Local override. These cover defined read boundaries. |
+| 06-05 · 10 | Another Pi changing a value between count and Enter leaves the command's new decision and accurate reported result. | VERIFIED (human acceptance, UAT 2) | Automated evidence limit. AU7 and AU8 change a scope before Retry. The Local-only disappearance scenario changes target eligibility before Enter. The first bulk submission after a competing value flip still lacks direct evidence. |
 | 06-06 · 1 | Remove offers a configuration choice when needed and focuses Cancel. | VERIFIED | `marketItems`, `askMarket`, `confirmation`, RM1/RM2/RM9. |
 | 06-06 · 2 | The preview names removals, dependencies, data deletion, survivors and holders before general warnings. | VERIFIED | `marketRemovalQuestion`, `planMarketplaceRemoval`, RM1, RM3, RM4 and RM5-warns. |
 | 06-06 · 3 | A widened removal is refused under lock and re-previewed. A smaller removal proceeds. | VERIFIED | `checkMarketplaceRemoval` compares identity and subset. `runRemoveLockBody` runs it before uninstall. RM6 and the subset test exercise both directions. External config edits during the cascade get a second check before configuration deletion. |
@@ -542,11 +572,11 @@ The table covers every ID declared in plans 06-01 through 06-20. Cross-phase IDs
 
 | Requirement | Source plans | Status | Evidence |
 | --- | --- | --- | --- |
-| PBM-01 | 06-01, 06-04, 06-05, 06-08, 06-19, 06-20 | SATISFIED | MV1, MV3 and Q1-box cover the scoped page and catalog. RT1 and RT2 cover the current retained reason. The general unreadable-fact assumption remains open. |
+| PBM-01 | 06-01, 06-04, 06-05, 06-08, 06-19, 06-20 | SATISFIED | MV1, MV3 and Q1-box cover the scoped page and catalog. RT1 and RT2 cover the current retained reason. The general unreadable-fact assumption was accepted. |
 | PBM-02 | 06-02, 06-03, 06-08, 06-10, 06-14, 06-20 | SATISFIED | The form passes supported sources as one argument. AD6, AD7, AD10 and AD12-message cover refusal, filter preservation and copied command syntax. Special files remain a backstop assumption. |
 | PBM-03 | 06-01, 06-03, 06-08, 06-09, 06-18, 06-20 | SATISFIED | BS4 and the named lock-order check cover Base, Local and Project. D-PBT-13 accepts the single Project snapshot. |
 | PBM-04 | 06-04, 06-08, 06-15, 06-16, 06-20 | SATISFIED | MU1–MU7 cover named/scoped refresh, plugin outcomes and Retry. MU6-auto-omissions checks omitted components in a successful automatic operation. |
-| PBM-05 | 06-05, 06-08, 06-16, 06-20 | SATISFIED | AU1–AU8 cover layer and scope, effective settings, completed and unstarted Retry scopes and the result. The first-submission race and AU5 byte evidence remain review items. |
+| PBM-05 | 06-05, 06-08, 06-16, 06-20 | SATISFIED | AU1–AU8 cover layer and scope, effective settings, completed and unstarted Retry scopes and the result. The first-submission race and AU5 byte evidence are accepted evidence limits. |
 | PBM-06 | 06-06, 06-07, 06-08, 06-13, 06-18, 06-19, 06-20 | SATISFIED | RM1–RM10, DC3 and RT1/RT2 cover scoped consent, cleanup, stale results and retention. The independent planner check exercises changed order and version. |
 | PBN-07 | 06-02, 06-08, 06-14, 06-20 | SATISFIED | AD2–AD5, editor tests and E-ctrl-a cover shared keys and cuts, Unicode width, paste and active-field Ctrl+A. |
 | PBN-04 | 06-14 | SATISFIED | U5-uncheck and U5-empty check predictable focus, selection and empty-state navigation. |
@@ -581,9 +611,11 @@ The scoped implementation and evidence files have no unresolved debt markers and
 
 ## Human verification and maintainer decisions
 
-### Unverified prohibitions — human review recommended
+<a id="unverified-prohibitions--human-review-recommended"></a>
 
-All 21 plan prohibitions use judgment-tier verification. The observations below are non-authoritative. Review the cited cases and code before accepting each item.
+### Prohibitions accepted in UAT test 1
+
+All 21 plan prohibitions use judgment-tier verification. The observations below are non-authoritative. The maintainer accepted all 21 on 2026-12-29.
 
 | Plan | Prohibition to judge | Automated observation |
 | --- | --- | --- |
@@ -611,7 +643,7 @@ All 21 plan prohibitions use judgment-tier verification. The observations below 
 
 ### Open assumptions and choices
 
-For the [UAT checklist](06-UAT.md), test 2 now has three remaining evidence requests. Test 4 has the single AU5 decision. Test 5 already passed through D-PBT-13. The seven historical UAT software issues have the closure evidence above, and the maintainer can retest them during the terminal walkthrough.
+The [UAT checklist](06-UAT.md) records acceptance of the following decisions and evidence limits.
 
 | Item | Live check or decision | Current evidence |
 | --- | --- | --- |
@@ -624,7 +656,7 @@ For the [UAT checklist](06-UAT.md), test 2 now has three remaining evidence requ
 | Unreadable removal preview | Decide whether the reason and Cancel give enough guidance when required facts are unavailable. | RM7-refused and RM7-goes distinguish a required read from an unreadable target catalog that can still be removed. |
 | Terminal review | At 60×20, inspect the scoped page and the long removal question, resize with an action marked, and review retention, Retry scope, Reinstall omissions, close guidance and skipped Bootstrap Messages. | The terminal matrix checks captured cells and focus. RT1 also waits for notice expiry. Readability, timing and clarity in a live walkthrough remain human judgments. |
 
-The security audit tracks T-06-23 as open. Its separate finding T-06-36 is closed by RT1 and RT2. [Security audit](06-SECURITY.md), [case index](06-CASES.md)
+The maintainer accepted the AU5 evidence limit for T-06-23. Its separate finding T-06-36 is closed by RT1 and RT2. [Security audit](06-SECURITY.md), [case index](06-CASES.md)
 
 ---
 
@@ -632,4 +664,4 @@ _Initial gap closure verified on 2026-12-28. Maintainer amendments reverified on
 
 ## Human acceptance on 2026-12-29
 
-The maintainer accepted the 60×20 layout from the displayed terminal excerpts and authorized Phase 7. The first bulk Autoupdate submission uses current eligible declarations. The count is a preview. The maintainer accepted AU5 coverage as written. Special paths, unreadable facts and concurrent edits remain evidence limits. The seven reported issues have verified fixes. The automated score above records the verification before acceptance.
+The maintainer accepted the 60×20 layout from the displayed terminal excerpts and authorized Phase 7. The first bulk Autoupdate submission uses current eligible declarations. The count is a preview. The maintainer accepted AU5 coverage as written. Special paths, unreadable facts and concurrent edits remain evidence limits. The seven reported issues have verified fixes. The pre-acceptance automated score was 106/109.

@@ -1,6 +1,6 @@
 ---
 phase: 01-persistent-browser-and-first-install
-verified: 2026-12-23T05:23:27Z
+verified: 2026-12-31T14:31:46Z
 status: passed
 score: 33/33 must-haves verified
 "covered_files": [
@@ -40,15 +40,23 @@ score: 33/33 must-haves verified
     ".planning/phases/01-persistent-browser-and-first-install/01-16-SUMMARY.md",
     ".planning/phases/01-persistent-browser-and-first-install/01-17-PLAN.md",
     ".planning/phases/01-persistent-browser-and-first-install/01-17-SUMMARY.md",
+    ".planning/phases/01-persistent-browser-and-first-install/01-UAT.md",
     "README.es.md",
     "README.md",
     "docs/interactive-tui-harness.md",
     "extensions/pi-claude-marketplace/domain/source.ts",
+    "extensions/pi-claude-marketplace/edge/browser/browser-list.ts",
+    "extensions/pi-claude-marketplace/edge/browser/browser-session.ts",
+    "extensions/pi-claude-marketplace/edge/browser/market-command.ts",
     "extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts",
+    "extensions/pi-claude-marketplace/edge/browser/operation.ts",
+    "extensions/pi-claude-marketplace/edge/browser/option-form.ts",
     "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts",
+    "extensions/pi-claude-marketplace/edge/browser/tab-strip.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/info.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/install.ts",
+    "extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/shared.ts",
     "extensions/pi-claude-marketplace/edge/handlers/plugin/uninstall.ts",
     "extensions/pi-claude-marketplace/edge/register.ts",
@@ -80,12 +88,14 @@ score: 33/33 must-haves verified
     "features/plugin/shared-scope-roots.feature",
     "features/plugin/tui/browse.feature",
     "features/plugin/tui/catalog-text.feature",
+    "features/plugin/tui/configure.feature",
     "features/plugin/tui/entry.feature",
     "features/plugin/tui/install-configuration.feature",
     "features/plugin/tui/install-results.feature",
     "features/plugin/tui/install-scope.feature",
     "features/plugin/tui/install.feature",
     "features/plugin/tui/installed.feature",
+    "features/plugin/tui/messages.feature",
     "features/plugin/tui/navigation.feature",
     "features/plugin/tui/terminal.feature",
     "features/plugin/tui/uninstall.feature",
@@ -120,7 +130,7 @@ score: 33/33 must-haves verified
     "test/shared/compare-name-scope.test.ts",
     "test/shared/notification-dispatch.test.ts"
   ]
-"covered_digest": "v4:sha256:24fb79335d1cce3df4fb53d4dbb113386979dc113d608fd2d7a67b30b3d5aeb5"
+"covered_digest": "v5:sha256:b45b01b6e31917181d9c30a8d1e28d4d13068b36046400c423691552109830e1"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage:
@@ -128,14 +138,16 @@ decision_coverage:
   total: 0
   not_honored: []
 re_verification:
-  previous_status: gaps_found
-  previous_score: 31/33
+  previous_status: passed
+  previous_score: 33/33
+  gaps_closed: []
+  gaps_remaining: []
+  regressions: []
+prior_gap_closure:
   gaps_closed:
     - "CR-20: D-PBT-07 establishes alphabetical order. The existing initial summary was correct and now has a fresh-browser production regression and paired replay."
     - "CR-19: D-PBT-07 supersedes insertion-order retention. The refresh and reentry paths now use the same order as fresh admission."
-  gaps_remaining: []
-  regressions: []
-human_verification:
+accepted_human_verification:
   - test: "01-01 · result accuracy. Review R1 and R11–R14 and compare the committed outcome with the activation reminder."
     expected: "Warnings, skipped declarations, and dismissal never assert a completed and active install."
     why_human: "Captured rows and saved effects establish the tested outcomes. Review the wording across the planned cases."
@@ -193,7 +205,19 @@ Users can install a plugin from a local marketplace in a running Pi session and 
 
 All 33 observable must-haves were verified, and all nine Phase 1 requirements have implementation and behavior evidence. There are no actionable implementation gaps. The maintainer accepted all 15 findings on 2026-12-23.
 
-**Scope**
+**Verified** 2026-12-31T14:31:46Z
+
+## Combined milestone verification
+
+I traced both entry points through the Browse handler into Pi’s custom component. The handler reads scoped marketplaces, gives the browser a display-safe `marketplaceSource` and a separate `sourceKey`, then checks source identity again before acting. These replace the old `redactCredentials` and `sourceIdentities` markers. The old single feature file is split across `features/plugin/tui/`. The literal link checks miss callback dispatch between `PluginBrowser.begin`, `perform` and `runSelection`. The scoped install and both real terminal journeys exercise it.
+
+The named test `installs into the selected scope and layer and reloads both lists` passed. The current flow also calls `configureAfter` for the new copy when appropriate. `launchedFields` in `option-session.ts` requires an unset required field without a default for automatic install prompts. The first four cases of `configure.feature` cover missing, optional-only, defaulted and saved requirements (D-PBT-17). Long outcomes now go to Messages, replacing D-PBT-05. Prune has its own choice and the comparison no longer hides later tabs or controls. D-PBT-07 ordering remains in force.
+
+I checked the five roadmap criteria, plan requirements and previous fixes on `a67548cec` with Node v26.15.1. The focused checks used `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-isolation=none --test-name-pattern '<title>' test/edge/browser/plugin-browser.test.ts`. Each named run reported one pass and zero failures. No new debt marker, orphan requirement or open review item surfaced. The 15 accepted checks remain in [the UAT record](01-UAT.md) and under `accepted_human_verification` below the fingerprint.
+
+The diff from `039c81c76` outside planning Markdown was empty and no untracked build input appeared. I reused the [final validation](../08-import-reset-and-command-help/08-VALIDATION.md) and [case index](../08-import-reset-and-command-help/08-CASES.md). The recorded `npm run check:merge` and `npm run test:cucumber` exited 0 with 5,070 adapter and 384 builtin scenarios. Both terminal themes passed. I counted 128,076 matched transitions across 10,904 unique folders in the eight matrix logs and compared the 724-case evidence ledger byte for byte. The earlier results below describe the phase at acceptance. The combined check supersedes their revisions, line references and staging limits.
+
+## Earlier phase verification
 
 Re-verification at `27a99514c`. The combined check and full terminal comparison ran on `3e580eccc`, which includes the merge of main `f7506716e` in `1f97216f1`. The diff from `3e580eccc` to the verified head contains only planning documents. The score retains the prior report's 33-truth baseline. The 12 closure plans are checked separately below.
 

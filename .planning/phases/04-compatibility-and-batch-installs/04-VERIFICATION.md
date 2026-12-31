@@ -1,6 +1,6 @@
 ---
 phase: 04-compatibility-and-batch-installs
-verified: 2026-12-26T18:40:00Z
+verified: 2026-12-31T14:31:18Z
 status: passed
 score: 61/61 must-haves verified
 covered_files:
@@ -38,11 +38,13 @@ covered_files:
   - "extensions/pi-claude-marketplace/edge/browser/message-rows.ts"
   - "extensions/pi-claude-marketplace/edge/browser/open-pages.ts"
   - "extensions/pi-claude-marketplace/edge/browser/operation.ts"
+  - "extensions/pi-claude-marketplace/edge/browser/option-form.ts"
   - "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts"
   - "extensions/pi-claude-marketplace/edge/browser/retry.ts"
   - "extensions/pi-claude-marketplace/edge/browser/selection.ts"
   - "extensions/pi-claude-marketplace/edge/browser/shown-command.ts"
   - "extensions/pi-claude-marketplace/edge/handlers/plugin/browse.ts"
+  - "extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts"
   - "extensions/pi-claude-marketplace/orchestrators/plugin/info.ts"
   - "features/lib/https-git-host/server.ts"
   - "features/lib/plugin-picker.ts"
@@ -75,7 +77,6 @@ covered_files:
   - "scripts/tui-compare.mjs"
   - "scripts/tui-reference.mjs"
   - "scripts/tui-scenarios.mjs"
-  - "scripts/tui-unshipped.mjs"
   - "scripts/tui-verify.mjs"
   - "test/architecture/https-git-host-server.test.ts"
   - "test/architecture/plugin-picker.test.ts"
@@ -88,19 +89,21 @@ covered_files:
   - "test/edge/browser/message-rows.test.ts"
   - "test/edge/browser/open-pages.test.ts"
   - "test/edge/browser/operation.test.ts"
+  - "test/edge/browser/option-form.test.ts"
   - "test/edge/browser/plugin-browser.test.ts"
   - "test/edge/browser/retry.test.ts"
   - "test/edge/browser/selection.test.ts"
   - "test/edge/browser/shown-command.test.ts"
   - "test/edge/handlers/plugin/browse.test.ts"
+  - "test/edge/handlers/plugin/option-session.test.ts"
   - "test/edge/register.test.ts"
   - "test/orchestrators/plugin/info.test.ts"
   - "test/orchestrators/plugin/install-flow-ledger.test.ts"
-covered_digest: "v4:sha256:4751b3dbfe012c315bdf73627b6cdae67a118f36c3fb0d5dd0b23d3fb0c83312"
+covered_digest: "v5:sha256:5f253dcfeac0b1ff2805cb39b57d296ad5a7b9b0f74469c12700243ce239303c"
 overrides_applied: 0
 behavior_unverified: 0
 re_verification:
-  previous_status: human_needed
+  previous_status: passed
   previous_score: 61/61
   gaps_closed: []
   gaps_remaining: []
@@ -108,6 +111,33 @@ re_verification:
 ---
 
 # Phase 4: Compatibility and Batch Installs Verification Report
+
+## Combined tree verification at a67548cec
+
+**61/61 verified.** PBL-01 and PBL-03 through PBL-05 remain satisfied. The 19 decisions in [04-UAT.md](04-UAT.md) stand where later rulings did not amend them.
+
+- `plugin-browser.ts` uses `installInfo` above fixed controls and `refuseInstall` before dispatch. `install-form.ts` defaults Partial to false. D-PBT-11 replaces manual model selection with the declared model (H3-model).
+- `hiddenCount` counts the members used for installation. D-PBT-15 permits Space to deselect in Selected plugins (U5-uncheck and U5-empty). Typed status and reasons feed `installOutcome`. After refreshing lists, `uncheckedBy` and `unfinishedBy` separate completed work from the targets of `remainingInstalls`.
+- Under D-PBT-17, selected batches bypass the options dialog. After a detail install, `configureAfter` checks scope, source and navigation. `option-session.ts` checks for an unset required option without a default.
+
+Both named checks passed in `test/edge/browser/plugin-browser.test.ts`.
+
+- PBL-05: a checked one that needs Partial after its download asks in its form
+- PBL-03: Retry keeps the consent of a batch that Cancel stopped while it read
+
+I ran each test separately with Node v26.15.1 using `node --import "$PWD/scripts/isolated-pi-home.mjs" --test --test-name-pattern '<title>' <file>`. Each exited 0. No shell probe was declared.
+
+[08-VALIDATION.md](../08-import-reset-and-command-help/08-VALIDATION.md) and [08-CASES.md](../08-import-reset-and-command-help/08-CASES.md) record the final checks at `039c81c76`. The diff outside planning Markdown is empty and there are no untracked build inputs. I checked the revision and logs in `/var/tmp/pbt/pbt-08-full-tIPhMJ`. The combined gate and behavioral suite exited 0 with 5,070 adapter and 384 builtin scenarios. The recorded comparison matched 128,076 transitions in 10,904 folders. I reused those runs.
+
+The artifact and link checks still need relative imports and handler callbacks traced by hand. Commit `912413654` retired `scripts/tui-unshipped.mjs` and removed the temporary exclusions from both comparison drivers. This is the only previous fingerprint path removed. No unresolved debt markers, orphaned requirements, regressions or outstanding human checks surfaced.
+
+### Advisory (New Scope, Unevidenced)
+
+None.
+
+## Phase record
+
+The following evidence, line numbers and run sizes refer to the original phase revisions.
 
 **Phase Goal:** Users can decide what to install from the compatibility details and retry only unfinished selections.
 **Verified:** 2026-12-26, code at `ce78b1570`, HEAD `46e3bbe43`, phase base `306ba4b0a`
@@ -146,7 +176,7 @@ Paths are below `extensions/pi-claude-marketplace/edge/browser/` unless a longer
 | # | Criterion | Status | Evidence |
 | - | --------- | ------ | -------- |
 | 1 | A single install, also of one checked plugin, shows version and compatibility for the scope. Scrolling keeps the warning and controls. A blocked inspection explains itself | VERIFIED | `plugin-browser.ts:3109` (`form`) draws Info in the room above the trust warning and the choices, and `:3100` (`installInfo`) scrolls only Info. `:1521` opens the form of one checked plugin and reads its offer. `:1368` (`showSupport`) puts Info in the place of the form |
-| 2 | Partial names the omissions and needs consent. Map model uses the mapping. Three kinds of trouble end differently | VERIFIED | `plugin-browser.ts:2037` (`refuseInstall`) runs no command without consent. `:2072` (`installRemote`) never passes `--partial` after a download. `install-outcome.ts:24` reads status and reasons, never text. `install-form.ts` starts both boxes off. The form does not name what a needed plugin loses; the maintainer accepted this (point 1) |
+| 2 | Partial names the omissions and needs consent. Agents use their declared model automatically under D-PBT-11. Three kinds of trouble end differently | VERIFIED | `plugin-browser.ts:2037` (`refuseInstall`) runs no command without consent. `:2072` (`installRemote`) never passes `--partial` after a download. `install-outcome.ts:24` reads status and reasons, never text. `install-form.ts` starts Partial off. The form does not name what a needed plugin loses; the maintainer accepted this (point 1) |
 | 3 | The selection survives paging, filters and tabs. `i` counts hidden selections. Inspecting a batch keeps its options | VERIFIED | `selection.ts:36` (`membersOf`) and `:54` (`hiddenCount`). `plugin-browser.ts:3660` (`boxHint`) takes count and install from the same members. `features/plugin/tui/selection.feature:158` is the scenario of TUI-S87 |
 | 4 | The result accounts for every selection. Installed and unavailable ones leave it. Retry does not reinstall successes | VERIFIED | `batch.ts:368` (`runBatch`) gives each member an end, `:477` (`uncheckedBy`), `:491` (`unfinishedBy`), `:539` (`batchText`). `retry.ts:185` (`remainingInstalls`). `handlers/plugin/browse.ts:654` (`checkTarget`) refuses an installed record unless it came in as a dependency |
 | 5 | TUI-S87 has its scenario, and the allowances for `Install` and the companion rows are gone | VERIFIED | `omitOffer` and `revealCompanion` are no longer in `scripts/tui-compare.mjs`. `scripts/tui-unshipped.mjs` names no control of this phase. The rule `nameCompanion` (PBC-04) stays; it is a lasting decided difference |
