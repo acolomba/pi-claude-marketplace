@@ -2,13 +2,12 @@
 gsd_state_version: "1.0"
 milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
-current_phase: 08
 status: completed
-stopped_at: Phase 08 complete — all phases complete
-last_updated: "2026-12-31T14:25:42.101Z"
+stopped_at: Plugin Browser TUI archived on features/tui
+last_updated: "2026-12-31T15:07:36.861726Z"
 last_activity: 2026-12-31
-last_activity_desc: Phase 08 complete
-state_head: 5f6c3ba368c6397b0eabf7c8b2cb682fb940f6a7
+last_activity_desc: Milestone plugin-browser-tui completed and archived
+state_head: 45d5077c8bcfa27de72514bcfd098c06e727e455
 progress:
   total_phases: 9
   completed_phases: 9
@@ -21,21 +20,19 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-23 for plugin-browser-tui)
+See: .planning/PROJECT.md (updated 2026-12-31 for plugin-browser-tui)
 
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Plugin Browser TUI milestone audit
+**Current focus:** Awaiting the next milestone. Pi startup latency remains under investigation.
 
 ## Current Position
 
-Phase: 08
-Plan: 15 of 15 complete
-Status: All phases complete
-Last activity: 2026-12-31 — Phase 08 complete
-
-Progress: [██████████] 100% of the milestone (9 of 9 phases complete)
+Phase: Milestone plugin-browser-tui complete
+Plan: —
+Status: Awaiting next milestone
+Last activity: 2026-12-31 — Milestone plugin-browser-tui completed and archived
 
 ## Known Snags for the Next Close
 
@@ -106,14 +103,12 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Operator Next Steps
 
-Archive the verified TUI milestone. Track Pi startup latency separately in [the project investigation](debug/pi-startup-latency.md).
-
-After this milestone:
-
+- Continue the [Pi startup investigation](debug/pi-startup-latency.md) on the next affected host.
 - Review the decision rows of runtime-gaps and foreground-child-hooks that
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
+- Start the next milestone with `$gsd-new-milestone`.
 
 ## Performance Metrics
 
@@ -133,13 +128,16 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Current Verification Checkpoint
 
-The combined checks passed on `bfd38c46e`. [Marketplace Management](phases/06-marketplace-management/06-VERIFICATION.md) verified 106 of 109 checks. [Plugin Options](phases/06.1-plugin-options-in-the-terminal/06.1-VERIFICATION.md) verified 21 of 21. The maintainer accepted both phases on 2026-12-29. See [the grouped review](phases/06-marketplace-management/06-UAT.md#review-after-the-fixes) and the [Configure walkthrough](phases/06.1-plugin-options-in-the-terminal/06.1-UAT.md).
+The [milestone audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) verified
+55 requirements and 12 end-to-end flows across nine phases. On Node v26.15.1,
+`039c81c76` passed 5,454 scenarios, 10,904 terminal comparisons and 724 fault
+controls. See the [verification evidence](milestones/plugin-browser-tui-phases/08-import-reset-and-command-help/08-VALIDATION.md).
 
 ### Earlier checkpoint
 
-The maintainer [accepted 24 of 25 points](phases/05-installed-plugin-management/05-UAT.md)
+The maintainer [accepted 24 of 25 points](milestones/plugin-browser-tui-phases/05-installed-plugin-management/05-UAT.md)
 on 2026-12-27 and changed one, the label of the components (D-PBT-08).
-[Phase 5](phases/05-installed-plugin-management/05-VERIFICATION.md) passed all
+[Phase 5](milestones/plugin-browser-tui-phases/05-installed-plugin-management/05-VERIFICATION.md) passed all
 61 checks. Every part of `npm run check` passed at `5308406d4` on Node v26.15.1.
 At that checkpoint the comparison matched 77,133 steps
 in 6,090 cells. Both browser profiles passed all 413 scenarios.
@@ -150,7 +148,7 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 - The plugin-browser-tui milestone began on 2026-12-20 with eight phases.
 - The scope-isolation milestone merged in PR #380. Its two scope checks apply to the browser.
-- Phase 06.1 inserted after Phase 6: Plugin options in the terminal after PR 399 (OPTFORM-01, D-PO7-01). (URGENT)
+- Phase 06.1 delivered the plugin options form and status labels from PRs #399 and #407 (OPTFORM-01, D-PO7-01).
 
 ### Blockers/Concerns
 
@@ -163,6 +161,6 @@ in 6,090 cells. Both browser profiles passed all 413 scenarios.
 
 ## Session Continuity
 
-Last session: 2026-12-31T08:18:50.533643+00:00
-Stopped at: Phase 08 complete — all phases complete
-Resume file: .planning/ROADMAP.md
+Last session: 2026-12-31T15:07:36.861726Z
+Stopped at: Plugin Browser TUI archived on features/tui
+Resume file: .planning/MILESTONES.md
