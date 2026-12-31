@@ -139,8 +139,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PSRK-01**: A plugin with an `npm` source installs, updates, and uninstalls, with install scripts off (D-CPL-04). Rows: S-05.
 - [x] **PSRK-02**: A plugin with an `archive` source installs from a zip file over HTTPS. The checksum is checked when the source gives one, and no entry of the file can leave the plugin's folder (D-CPL-04). Rows: S-06, E-12, E-13.
 - [x] **PSRK-03**: A plugin with a `command` source installs after the user accepts the exact command, and a changed command asks again (D-CPL-04). Rows: S-07, X-06.
-- [ ] **PSRK-04**: A marketplace can name another catalog path, request headers, a sparse checkout, and a catalog written in the config, and `import` takes a marketplace whose source is one catalog file. Rows: S-12, S-13, S-16, S-17, S-18, S-20, G-02.
-- [ ] **PSRK-05**: The plugin cache and seed folder variables, and the plugin folder variables and options, work as in Claude Code. **[decision]** Rows: N-04, N-05, N-06, N-07, X-50, X-51.
+- [x] **PSRK-04**: A marketplace can name another catalog path, request headers, a sparse checkout, and a catalog written in the config, and `import` takes a marketplace whose source is one catalog file. Rows: S-12, S-13, S-16, S-17, S-18, S-20, G-02.
+- [x] **PSRK-05**: D-CPL18-01 declines the plugin cache, seed and session folder controls. Rows: N-04, N-05, N-06, N-07, X-50, X-51.
 
 ### Plugin options (POPT)
 
@@ -297,8 +297,8 @@ The roadmap fills this table.
 | PSRK-01 | Phase 17 | Complete |
 | PSRK-02 | Phase 17 | Complete |
 | PSRK-03 | Phase 17 | Complete |
-| PSRK-04 | Phase 18 | Pending |
-| PSRK-05 | Phase 18 | Pending |
+| PSRK-04 | Phase 18 | Complete |
+| PSRK-05 | Phase 18 | Complete |
 | POPT-01 | Phase 19 | Pending |
 | POPT-02 | Phase 19 | Pending |
 | PCMD-01 | Phase 20 | Pending |

@@ -187,7 +187,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
 - [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
-- [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
+- [x] **Phase 18: Marketplace Sources and Plugin Folders** - Marketplace source fields work. D-CPL18-01 retains the existing plugin folders. (completed 2026-12-30)
 - [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
 - [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
 - [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
@@ -603,7 +603,9 @@ Plans:
   2. No output shows a request header that holds a secret (PSRK-04).
   3. With the seed folder set, a plugin installs from it without the network, and with the cache folder set, plugins live there, or PSRK-05 has a decision ID for the variable (PSRK-05).
   4. A plugin folder that the user names at the start works for that session and leaves no record, or PSRK-05 has a decision ID for the option (PSRK-05).
-**Plans**: TBD
+**Plans**: 1 plan
+
+- [x] 18-01-PLAN.md — Import and refresh configured catalogs, protect headers and record folder decisions.
 
 #### Phase 19: Plugin Options
 
@@ -869,7 +871,7 @@ Plans:
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
 | 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
-| 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
+| 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |
 | 19. Plugin Options | 0/TBD | Not started | - |
 | 20. Plugin Commands | 0/TBD | Not started | - |
 | 21. MCP Servers | 0/TBD | Not started | - |
