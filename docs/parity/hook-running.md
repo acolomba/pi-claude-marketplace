@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (20)
+## Open (19)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -30,7 +30,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.exit.PostToolBatch` | Stops the run before the next model call when a `PostToolBatch` hook exits with code 2. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreModelSwitch` | Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreSkillShellCommand` | Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeCreate` | Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Works, with a limit (6)
@@ -61,7 +60,7 @@ The maintainer put this off. It does not count as closed.
 | `hook.exit.TeammateIdle` | Keeps the teammate working when a `TeammateIdle` hook exits with code 2. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeRemove` | Fails the removal of the worktree when a `WorktreeRemove` hook exits with any code other than 0 and the folder still exists. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
-## Declined (3)
+## Declined (4)
 
 The maintainer decided against this.
 
@@ -70,6 +69,7 @@ The maintainer decided against this.
 | `hook.behavior.hooks-module` | Loads the `modules` of a hooks file as hooks in program code, which makes the plugin a mod. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/create) |
 | `hook.behavior.one-bad-hook` | Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load. An entry that fails validation makes the plugin unavailable on every event. See the invalid HTTP URL cases in features/hook/handler-types.feature. | D-CPL6-02 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
 | `hook.behavior.one-bad-source` | Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed. An invalid source makes the plugin unavailable even beside a valid default file. See the named file schema failure in features/hook/sources.feature. | D-CPL6-02 | [2.1.358](https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load) |
+| `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Not applicable (1)
 

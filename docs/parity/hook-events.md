@@ -6,7 +6,7 @@ Each row is one hook event of Claude Code. Its state says whether a plugin's hoo
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (13)
+## Open (12)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -22,7 +22,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.event.PostToolBatch` | Runs a hook once after every tool call of a batch has ended and before the next model call, and the hook can add context or stop the run. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch) |
 | `hook.event.PreModelSwitch` | Runs a hook before a model switch that the user or a client asked for, and the hook can refuse the switch or ask the user to confirm it. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch) |
 | `hook.event.PreSkillShellCommand` | Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
-| `hook.event.Setup` | Runs a hook when Claude Code starts with `--init-only`, or with `--init` or `--maintenance` in print mode, for setup or cleanup work in CI and scripts. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup) |
 | `hook.event.WorktreeCreate` | Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns. This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06). | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate) |
 | `hook.event.WorktreeCreate.workflow` | Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate) |
 
@@ -67,3 +66,11 @@ The maintainer put this off. It does not count as closed.
 | `hook.event.TaskCreated` | Runs a hook when the model creates a task with the TaskCreate tool, and the hook can refuse the task. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcreated) |
 | `hook.event.TeammateIdle` | Runs a hook when a teammate of an agent team is about to go idle, and the hook can send it back to work with feedback. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle) |
 | `hook.event.WorktreeRemove` | Runs a hook when Claude Code removes a worktree that a `WorktreeCreate` hook made, and the hook deletes the folder. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove) |
+
+## Declined (1)
+
+The maintainer decided against this.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.event.Setup` | Runs a hook when Claude Code starts with `--init-only`, or with `--init` or `--maintenance` in print mode, for setup or cleanup work in CI and scripts. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup) |

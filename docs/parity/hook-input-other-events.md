@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (57)
+## Open (55)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -65,8 +65,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PreSkillShellCommand.tool_input` | Holds the shell command in its field `command`, as it would run, with the arguments filled in. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.PreSkillShellCommand.tool_name` | Names the shell tool that is about to run the command: `Bash` or `PowerShell`. A matcher selects by this name. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.PreSkillShellCommand.tool_use_id` | Identifies this command. The id belongs to no tool call in the transcript. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
-| `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 
@@ -116,3 +114,12 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.TeammateIdle.teammate_name` | Names the teammate that is about to go idle. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
 | `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 | `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
+
+## Declined (2)
+
+The maintainer decided against this.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
+| `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |

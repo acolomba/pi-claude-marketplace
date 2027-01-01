@@ -663,8 +663,9 @@
     {
       "id": "hook.matcher.Setup",
       "capability": "Selects by the option that started the setup: `init` or `maintenance`.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

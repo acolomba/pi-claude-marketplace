@@ -858,9 +858,9 @@
     {
       "id": "hook.output.Setup.hookEventName",
       "capability": "Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away.",
-      "state": "open",
-      "requirement": "PHEV-10",
-      "note": "The event does not run yet.",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup-decision-control"
     },

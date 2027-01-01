@@ -6,7 +6,7 @@ Each row is a rule by which a matcher or an `if` condition selects a hook.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (12)
+## Open (11)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -23,7 +23,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.matcher.PermissionRequest` | Selects by the name of the tool that needs a permission. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreModelSwitch` | Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreSkillShellCommand` | Selects by the tool that runs the command: `Bash` or `PowerShell`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
-| `hook.matcher.Setup` | Selects by the option that started the setup: `init` or `maintenance`. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
 ## Works, with a limit (14)
 
@@ -60,13 +59,14 @@ The maintainer put this off. It does not count as closed.
 | `hook.matcher.Elicitation` | Selects by the name of the MCP server that asks the user for input. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.ElicitationResult` | Selects by the name of the MCP server that gets the answer of the user. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
-## Declined (1)
+## Declined (2)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `hook.behavior.matcher-for-a-tool-that-pi-lacks` | Installs a plugin with a hook on a tool that does not exist in the session, and the hook never runs. A matcher with only missing tools requires `--partial` to install the other components. A mixed matcher keeps its supported tools. See the missing-tool scenarios in features/hook/matchers.feature. | D-CPL6-01 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
+| `hook.matcher.Setup` | Selects by the option that started the setup: `init` or `maintenance`. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
 ## Works (27)
 

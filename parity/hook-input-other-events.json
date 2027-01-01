@@ -635,16 +635,18 @@
     {
       "id": "hook.input.Setup.hook_event_name",
       "capability": "Names the event, `Setup`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup-input"
     },
     {
       "id": "hook.input.Setup.trigger",
       "capability": "Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup-input"
     },

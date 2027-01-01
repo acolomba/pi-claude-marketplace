@@ -6,7 +6,7 @@ Each row is one field that a hook can answer with, for one event or for every ev
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (29)
+## Open (28)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -38,7 +38,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.output.PreToolUse.permissionDecision.allow-mcp-approval` | Skips the question whether a tool of an MCP server may run, when the hook answers `allow`. pi-mcp-adapter has such a question of its own, and it still asks the user after an `allow`. | PHIO-08 | [2.1.358](https://code.claude.com/docs/en/hooks#pretooluse-decision-control) |
 | `hook.output.PreToolUse.permissionDecision.defer` | Puts a tool call off in a run with `-p`: the run ends at the call, and a resumed session asks the hook again. The extension ignores the value and writes a line to the debug log, so the call runs. | PHRN-11 | [2.1.358](https://code.claude.com/docs/en/hooks#defer-a-tool-call-for-later) |
 | `hook.output.SessionStart.watchPaths` | Names the files that the `FileChanged` hooks watch in this session. The extension does not read the field, and the event `FileChanged` does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) |
-| `hook.output.Setup.hookEventName` | Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away. The event does not run yet. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
 | `hook.output.WorktreeCreate.hookEventName` | Names `WorktreeCreate` as the event that the answer is for, beside its `worktreePath`. The event does not run yet. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
 | `hook.output.WorktreeCreate.worktreePath` | Names the folder of the worktree that the hook has made. A command hook prints the path in place of this field. The event does not run yet. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
 
@@ -81,6 +80,14 @@ The maintainer put this off. It does not count as closed.
 | `hook.output.ElicitationResult.hookEventName` | Names `ElicitationResult` as the event that the answer is for, beside its `action`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
 | `hook.output.PermissionRequest.decision.updatedPermissions` | Changes the permission rules or the permission mode with an `allow`, so that Claude Code does not ask again. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#permission-update-entries) |
 | `hook.output.PostToolUse.classifierContext` | Gives the model that judges tool calls in auto mode a note about the result of this call. Claude does not read it. The note does nothing without auto mode, which Pi does not have. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier) |
+
+## Declined (1)
+
+The maintainer decided against this.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.output.Setup.hookEventName` | Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
 
 ## Not applicable (3)
 

@@ -39,11 +39,18 @@
     {
       "id": "hook.behavior.bash-tool-gets-the-session-variables",
       "capability": "Sets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION` also for the commands of the Bash tool, so a script that Claude runs can read them.",
-      "state": "open",
-      "requirement": "PENF-02",
+      "state": "gap",
       "note": "Only the commands of hooks get them here.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars#variables"
+      "source": "https://code.claude.com/docs/en/env-vars#variables",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi has no per-call environment hook for an already registered shell tool. A replacement competes with other tools and a prefix changes the command that permission handlers see.",
+          "read": "dist/core/tools/bash.js and powershell.js take spawnHook at tool creation. The D-CPL10-02 trial confirmed registration conflicts and changed permission input."
+        }
+      ]
     },
     {
       "id": "hook.behavior.mcp-tool-error-text",
@@ -394,8 +401,13 @@
       ],
       "limits": [
         {
-          "text": "No later command reads the file, so a variable that a hook writes there has no effect.",
-          "requirement": "PENF-01"
+          "text": "Native Bash and PowerShell calls do not import variables from this file.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "Pi has no per-call environment hook for an already registered shell tool. A replacement competes with other tools and a prefix changes the command that permission handlers see.",
+            "read": "dist/core/tools/bash.js and powershell.js take spawnHook at tool creation. The D-CPL10-02 trial confirmed registration conflicts and changed permission input."
+          }
         }
       ],
       "claudeCode": "2.1.358",
@@ -404,10 +416,17 @@
     {
       "id": "hook.env.CLAUDE_ENV_FILE.Bash",
       "capability": "Runs the lines of the file before each Bash command of the session, so a hook can set a variable or the `PATH` for all of them.",
-      "state": "open",
-      "requirement": "PENF-01",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#persist-environment-variables"
+      "source": "https://code.claude.com/docs/en/hooks#persist-environment-variables",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi has no per-call environment hook for an already registered shell tool. A replacement competes with other tools and a prefix changes the command that permission handlers see.",
+          "read": "dist/core/tools/bash.js and powershell.js take spawnHook at tool creation. The D-CPL10-02 trial confirmed registration conflicts and changed permission input."
+        }
+      ]
     },
     {
       "id": "hook.env.CLAUDE_ENV_FILE.CwdChanged",
@@ -430,17 +449,24 @@
     {
       "id": "hook.env.CLAUDE_ENV_FILE.PowerShell",
       "capability": "Gives the PowerShell commands of the session the variables of the file, when each line only sets a plain value.",
-      "state": "open",
-      "requirement": "PENF-01",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#persisted-variables-in-powershell-commands"
+      "source": "https://code.claude.com/docs/en/hooks#persisted-variables-in-powershell-commands",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "Pi has no per-call environment hook for an already registered shell tool. A replacement competes with other tools and a prefix changes the command that permission handlers see.",
+          "read": "dist/core/tools/bash.js and powershell.js take spawnHook at tool creation. The D-CPL10-02 trial confirmed registration conflicts and changed permission input."
+        }
+      ]
     },
     {
       "id": "hook.env.CLAUDE_ENV_FILE.Setup",
       "capability": "Gives the file also to a `Setup` hook, so a prepared tool is found by the later commands.",
-      "state": "open",
-      "requirement": "PENF-01",
-      "note": "The event itself has its own row, in the area of the hook events.",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup"
     },

@@ -4,6 +4,8 @@ Research on Marbles, 2027-01-01. The base is 9deb887c with Pi 1.11.0 and Node v2
 
 ## Setup and the Pi command line
 
+The maintainer declined all three flags and Setup dispatch on 2027-01-01 (D-CPL10-01). The trials below explain the rejected option.
+
 [Claude Code’s Setup reference](https://code.claude.com/docs/en/hooks#setup) and the [2.1.358 event ledger](../../../docs/parity/hook-events.md) agree on the launch cases. Confidence is high for individual flags. The reference does not specify precedence for conflicting flags.
 
 - In print mode, `--init` selects `init` and `--maintenance` selects `maintenance`. The flags alone do not trigger Setup during ordinary interactive use.
@@ -22,7 +24,7 @@ for (const args of [["-p","--init","hello"],["--init","-p","hello"],["-p","hello
 JS
 ```
 
-The run exited 0. The first case consumed hello as the value of init and left no message. Both middle cases kept hello as the prompt and set the flag to true. The last had no message and set init-only to true. Pi's dist/core/agent-session-services.js applies a registered boolean as true and drops the captured string. Document the working order if approved.
+The run exited 0. The first case consumed hello as the value of init and left no message. Both middle cases kept hello as the prompt and set the flag to true. The last had no message and set init-only to true. Pi's dist/core/agent-session-services.js applies a registered boolean as true and drops the captured string.
 
 Pi's dist/main.js selects the mode before handlers run. In dist/modes/print-mode.js, print and JSON bind extensions and then process any supplied messages. They dispose naturally without a prompt. Neither installs a shutdown handler. dist/core/agent-session.js dispatches slash commands before the input callback, so consuming that callback cannot guarantee silence for every invocation. Do not promise standalone parity based on a print run with no prompt.
 
@@ -43,7 +45,7 @@ Observe the parent directory and compare file state after notifications. Watchin
 
 ## Registration dependency
 
-The current bridge in extensions/pi-claude-marketplace/bridges/hooks/event-router.ts hydrates project hooks at session_start, records late starts, and runs a separate compact start before PostCompact. Its shutdown and generation guards must cover queued callbacks and stale results. Reconcile with Phase 9 before editing any shared registration. Check that Setup precedes the initial SessionStart, that late starts do not repeat Setup, and that a watch result from an old session cannot change the current list.
+The current bridge in extensions/pi-claude-marketplace/bridges/hooks/event-router.ts hydrates project hooks at session_start, records late starts, and runs a separate compact start before PostCompact. Its shutdown and generation guards must cover queued callbacks and stale results. Reconcile with Phase 9 before editing any shared registration. Check that a watch result from an old session cannot change the current list.
 
 ## Shell trial for PENF-01 and PENF-02
 
@@ -67,7 +69,7 @@ Exit 0. The fixture wrote an export expanding CLAUDE_EFFORT, then printed that v
 | Extra Bash entry in a copy of the child loader's registration list | The native command-control stub rejected execution. The live child retained its native tool. |
 | createPowerShellToolDefinition with mock operations | The original command and a preselected plain value reached the mock. No real PowerShell, Windows, sandbox, or parser test ran. |
 
-High confidence for the tested routes. See Pi dist/core/extensions/runner.js lines 417–428 and 972–986, pi-ai dist/utils/validation.js lines 49–56, and pi-subagents src/runs/shared/child-session.js lines 104–127. A prefix may expose a local path to a remote backend. A replacement can displace a user backend. A native per-call environment API would avoid both. The maintainer has not selected a route.
+High confidence for the tested routes. See Pi dist/core/extensions/runner.js lines 417–428 and 972–986, pi-ai dist/utils/validation.js lines 49–56, and pi-subagents src/runs/shared/child-session.js lines 104–127. A prefix may expose a local path to a remote backend. A replacement can displace a user backend. A native per-call environment API would avoid both. The maintainer chose to preserve native tools and record the per-call environment gap (D-CPL10-02, 2027-01-01).
 
 ## Instruction and settings events
 
