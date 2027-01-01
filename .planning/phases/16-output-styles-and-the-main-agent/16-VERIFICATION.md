@@ -1,10 +1,10 @@
 ---
 phase: 16-output-styles-and-the-main-agent
-verified: 2027-01-01T06:49:02Z
+verified: 2027-01-01T12:19:01Z
 status: passed
 score: 2/2 must-haves verified
-covered_files: [".planning/phases/16-output-styles-and-the-main-agent/16-01-PLAN.md",".planning/phases/16-output-styles-and-the-main-agent/16-01-SUMMARY.md",".planning/phases/16-output-styles-and-the-main-agent/16-02-PLAN.md",".planning/phases/16-output-styles-and-the-main-agent/16-02-SUMMARY.md",".planning/phases/16-output-styles-and-the-main-agent/16-03-PLAN.md",".planning/phases/16-output-styles-and-the-main-agent/16-03-SUMMARY.md","CHANGELOG.md","README.es.md","README.md","docs/parity/README.md","docs/parity/agents.md","docs/parity/commands.md","docs/parity/hook-input.md","docs/parity/manifest.md","docs/parity/plugin-components.md","docs/parity/settings-and-variables.md","docs/parity/skills.md","docs/skills-commands-compatibility.md","extensions/pi-claude-marketplace/bridges/agents/stage.ts","extensions/pi-claude-marketplace/bridges/skills/frontmatter-degrade.ts","extensions/pi-claude-marketplace/bridges/skills/stage.ts","extensions/pi-claude-marketplace/domain/mcp-implementation.ts","extensions/pi-claude-marketplace/domain/plugin-resolver.ts","extensions/pi-claude-marketplace/domain/unsupported-components.ts","extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts","extensions/pi-claude-marketplace/persistence/agents-index-schema.ts","features/agent/main-session.feature","features/hook/agent-tool.feature","features/lib/upstream/subagents.ts","features/plugin/partial-install.feature","features/skill/listing.feature","features/step_definitions/hook/async.steps.ts","parity/agents.json","parity/commands.json","parity/hook-input.json","parity/manifest.json","parity/plugin-components.json","parity/settings-and-variables.json","parity/skills.json","scripts/check-parity-ledger.mjs","test/bridges/agents/stage.test.ts","test/bridges/skills/stage.test.ts","test/domain/plugin-resolver.test.ts","test/orchestrators/plugin/install-outcome.test.ts","test/orchestrators/plugin/update-swap.test.ts","test/orchestrators/run-settings/mcp-limits.test.ts"]
-covered_digest: "v5:sha256:479ffbf919e241dc6d7ce6fba58730b32dfb6d73e25cca182217e96bf8a7d222"
+covered_files: [".planning/phases/16-output-styles-and-the-main-agent/16-01-PLAN.md",".planning/phases/16-output-styles-and-the-main-agent/16-01-SUMMARY.md",".planning/phases/16-output-styles-and-the-main-agent/16-02-PLAN.md",".planning/phases/16-output-styles-and-the-main-agent/16-02-SUMMARY.md",".planning/phases/16-output-styles-and-the-main-agent/16-03-PLAN.md",".planning/phases/16-output-styles-and-the-main-agent/16-03-SUMMARY.md","CHANGELOG.md","README.es.md","README.md","docs/parity/README.md","docs/parity/agents.md","docs/parity/commands.md","docs/parity/hook-input.md","docs/parity/manifest.md","docs/parity/plugin-components.md","docs/parity/settings-and-variables.md","docs/parity/skills.md","docs/skills-commands-compatibility.md","extensions/pi-claude-marketplace/bridges/skills/frontmatter-degrade.ts","extensions/pi-claude-marketplace/bridges/skills/stage.ts","extensions/pi-claude-marketplace/domain/mcp-implementation.ts","extensions/pi-claude-marketplace/domain/plugin-resolver.ts","extensions/pi-claude-marketplace/domain/unsupported-components.ts","extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts","features/agent/main-session.feature","features/hook/agent-tool.feature","features/lib/upstream/subagents.ts","features/plugin/partial-install.feature","features/skill/listing.feature","features/step_definitions/hook/async.steps.ts","parity/agents.json","parity/commands.json","parity/hook-input.json","parity/manifest.json","parity/plugin-components.json","parity/settings-and-variables.json","parity/skills.json","scripts/check-parity-ledger.mjs","test/bridges/skills/stage.test.ts","test/domain/plugin-resolver.test.ts","test/orchestrators/plugin/install-outcome.test.ts","test/orchestrators/plugin/update-swap.test.ts","test/orchestrators/run-settings/mcp-limits.test.ts"]
+covered_digest: "v5:sha256:ff9af3db2c7f739b11d5becec0e066abe2812ff9d0fa899cab78e7d22c5d1020"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
@@ -30,17 +30,17 @@ Both retained requirements passed. The maintainer deferred PKND-01 and PKND-02 t
 
 ## Verification evidence
 
-The clean tree at `97e9e5bc54f78ba8032660078b84256c1a59bb15` passed serialized `TEST_CONCURRENCY=8 npm run check` on Node v26.15.1 (exit 0, `tmp/notice-full.log`). Static checks, parity, unit and integration tests passed. Direct coverage produced 586 records. The adapter profile passed 4,564 scenarios and 62,343 steps (seed 39781). The built-in MCP profile passed 362 scenarios and 5,183 steps (seed 514140).
+The clean tree at `6784651f8b5a2d8cd5af16edbb7ede26ca3d84d4` passed serialized `TEST_CONCURRENCY=8 npm run check` on Node v26.15.1 (exit 0, `tmp/meta-full.log`). Static checks, parity, unit and integration tests passed. Direct coverage produced 586 records. The adapter profile passed 4,564 scenarios and 62,343 steps (seed 116625). The built-in MCP profile passed 362 scenarios and 5,183 steps (seed 874655).
 
 The one-character budget scenario failed before removal (`tmp/native-red.log`). Both descriptions reached Pi afterward. All 194 focused unit tests and 50 listing and frontmatter scenarios passed. Adapter seed 630869 exposed separate background notices in the workflow test. Its script now arms a fourth reply only when the notices arrive separately. The focused scenario and full suite passed with both notice checks and strict script accounting.
 
 ## Decision coverage
 
-The GSD parser did not recognize the local decision format. Manual review matched D-CPL16-01 and D-CPL16-02 to the maintainer's decisions. The maintainer selected native Pi skill listings under D-CPL16-03. Group 5 and integration remain pending.
+The GSD parser did not recognize the local decision format. Manual review matched D-CPL16-01 and D-CPL16-02 to the maintainer's decisions. The maintainer selected native Pi skill listings under D-CPL16-03. Only decision 5.2 and integration remain pending.
 
-### Retained agent index metadata
+### Final review
 
-Automatic approval review rejected removal of the optional `agentTypes` and `mcpDenials` fields. Staging still writes these values in `bridges/agents/stage.ts:152–155,278–279` and `persistence/agents-index-schema.ts:107–108` accepts them. No session code reads these fields to select an agent or impose its tools. Comments describing the former main-agent policy are historical.
+The maintainer approved removing the unused agent index fields and keeping the workflow test fix. Agent staging and the index schema match the pre-phase implementation. The agent staging, index schema and MCP limit tests passed (205 tests). All 117 focused adapter scenarios passed (seed 990717). The [MCP compatibility findings](16-CONTEXT.md) distinguish exact-name denials from wildcard and bare server behavior. Decision 5.2 remains open.
 
 ### Advisory (New Scope, Unevidenced)
 
