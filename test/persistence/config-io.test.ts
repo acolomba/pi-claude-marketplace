@@ -116,7 +116,7 @@ describe("loadConfig", () => {
     const config = {
       schemaVersion: 1,
       marketplaces: { tools: { source: "acme/tools", autoupdate: true } },
-      plugins: { "reviewer@tools": { enabled: true } },
+      plugins: { "reviewer@tools": { enabled: true, allowChannels: true } },
     } as const;
 
     const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-complete-"));
@@ -134,7 +134,7 @@ describe("loadConfig", () => {
       config: {
         schemaVersion: 1,
         marketplaces: { tools: { source: "acme/tools", autoupdate: true } },
-        plugins: { "reviewer@tools": { enabled: true } },
+        plugins: { "reviewer@tools": { enabled: true, allowChannels: true } },
       },
     });
   });

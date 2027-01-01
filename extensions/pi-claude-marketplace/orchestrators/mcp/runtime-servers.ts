@@ -86,6 +86,8 @@ export interface RuntimeServerInput {
 
 /** The servers of one load of the extension. */
 export interface RuntimeServers {
+  /** The user plugin whose live registration owns this adapter key. */
+  readonly userOwnerOf: (key: string) => string | undefined;
   /** Registers each server that the records want and that is not registered. */
   readonly atSessionStart: (input: RuntimeServerInput) => Promise<void>;
   /**
@@ -621,6 +623,10 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
   };
 
   return {
+    userOwnerOf: (key) => {
+      const server = live.get(key);
+      return server?.scope === "user" ? pluginId(server) : undefined;
+    },
     atSessionStart: async ({ pi, ctx, snapshot }) => {
       const pass = ++newest;
       withoutEntry = new Map();

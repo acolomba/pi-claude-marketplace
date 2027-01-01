@@ -7192,7 +7192,7 @@ test("WR-08 / NFR-3: the lock-free skip survives multi-element compatibility lis
         marketplaceName: "mp",
         manifestPlugins: { hello: { version: "1.0.0", hasSkill: true, hasCommand: true } },
       });
-      // Declares `themes` AND `monitors` -- two unsupported kinds, each with its
+      // Declares `themes` AND `outputStyles` -- two unsupported kinds, each with its
       // own `contains <kind>` note.
       await makeCandidateUnsupported(seeded.marketplaceRoot, "hello", "1.0.0");
 
@@ -8798,13 +8798,13 @@ test("LIFE-01 (update): version A (no hooks) -> version B (with hooks) writes th
 //
 // D-65-04: `update --partial` is gated on the RESOLVED CANDIDATE (the synced
 // clone's current entry), not the installed version. An `experimental
-// themes/monitors` declaration on the candidate plugin.json resolves the
+// themes/outputStyles` declaration on the candidate plugin.json resolves the
 // `partially-available` arm (no structural defect) while the supported
 // `skills/` component still materializes.
 
 /**
  * Overwrite the candidate plugin.json so the resolver resolves the
- * `partially-available` arm: an `experimental` themes/monitors
+ * `partially-available` arm: an `experimental` themes/outputStyles
  * declaration is an unsupported component kind with no structural defect.
  * The supported `skills/` dir is left intact so the degraded update still
  * materializes the skill.
@@ -8820,7 +8820,7 @@ async function makeCandidateUnsupported(
     JSON.stringify({
       name: plugin,
       version,
-      experimental: { themes: "./themes", monitors: "./monitors.json" },
+      experimental: { themes: "./themes", outputStyles: "./styles" },
     }),
   );
 }
@@ -8919,9 +8919,9 @@ test("D-18-06: an update --partial of a clean record records the degraded plugin
       ];
       assert.deepStrictEqual(record?.compatibility, {
         installable: false,
-        notes: ["contains monitors", "contains themes"],
+        notes: ["contains themes", "contains outputStyles"],
         supported: ["skills"],
-        unsupported: ["monitors", "themes"],
+        unsupported: ["themes", "outputStyles"],
       });
     } finally {
       await rm(cwd, { recursive: true, force: true });

@@ -124,7 +124,7 @@ test("collectUnsupportedKinds reads direct and experimental declarations in tupl
   const entry = {
     lspServers: {},
     experimental: { monitors: {}, themes: {}, syntaxHighlighting: {} },
-    channels: null,
+    channels: [{ server: "chat" }],
     userConfig: false,
   };
   const manifest = { outputStyles: [], binaries: { tool: { sha256: "ab" } } };
@@ -145,10 +145,8 @@ test("collectUnsupportedKinds reads direct and experimental declarations in tupl
   // assert
   assert.deepStrictEqual(kinds, [
     "lspServers",
-    "monitors",
     "themes",
     "outputStyles",
-    "channels",
     "settings",
     "syntaxHighlighting",
     "mod",
@@ -183,7 +181,7 @@ test("collectUnsupportedKinds detects every filesystem convention", async () => 
   );
 
   // assert
-  assert.deepStrictEqual(kinds, ["lspServers", "monitors", "themes", "outputStyles"]);
+  assert.deepStrictEqual(kinds, ["lspServers", "themes", "outputStyles"]);
 });
 
 const ignoredExperimentalCases = [
@@ -212,7 +210,7 @@ for (const { description, entry } of ignoredExperimentalCases) {
     );
 
     // assert
-    assert.deepStrictEqual(kinds, ["lspServers", "monitors"]);
+    assert.deepStrictEqual(kinds, ["lspServers"]);
   });
 }
 

@@ -735,7 +735,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
    * D-64-06: declare unsupported component kinds in the plugin's own
    * plugin.json so `resolveStrict` returns `state: "partially-available"` with NO
    * structural defect. E.g.
-   * `{ themes: "./themes", monitors: "./monitors.json" }`. The referenced paths
+   * `{ themes: "./themes", outputStyles: "./styles" }`. The referenced paths
    * need not exist -- the declaration alone drives the `partially-available` arm.
    */
   experimental?: object;
@@ -2219,7 +2219,7 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
         // will produce -- unlike the soft-dep markers, whose runtime concern is
         // suspended while the plugin is disabled.
         skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\n" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -12801,7 +12801,7 @@ test("FORCE-01: force on an unsupported plugin installs the supported components
         // Supported component (a skill) alongside experimental unsupported
         // kinds -> the resolver returns the `partially-available` arm.
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -12840,8 +12840,8 @@ test("FORCE-01: force on an unsupported plugin installs the supported components
         `unsupported should include themes: ${record.compatibility.unsupported.join(" / ")}`,
       );
       assert.ok(
-        record.compatibility.unsupported.includes("monitors"),
-        `unsupported should include monitors: ${record.compatibility.unsupported.join(" / ")}`,
+        record.compatibility.unsupported.includes("outputStyles"),
+        `unsupported should include outputStyles: ${record.compatibility.unsupported.join(" / ")}`,
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -12912,7 +12912,7 @@ test("FSTAT-07 / D-66-04: a partial install of a partially-available plugin emit
         // D-64-06: experimental unsupported kinds drive the
         // `partially-available` arm; the success row reports (partially-installed) with the
         // dropped-component detail rather than (installed).
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -12960,7 +12960,7 @@ test("WR-03: the installed outcome of a partial install carries the dropped kind
         pluginVersion: "1.0.0",
         pluginJsonVersion: "1.0.0",
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
       await seedPathMarketplaceWithPlugin({
         cwd: cleanCwd,
@@ -13031,7 +13031,7 @@ test("WR-03: a (partially-installed) success row renders soft-dep markers when a
         agents: [{ sourceName: "bot" }],
         // D-64-06: experimental unsupported kinds drive the `partially-available`
         // arm -> the row is (partially-installed) {unsupported component}.
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       // Default run: pi-subagents is NOT loaded,
@@ -13127,7 +13127,7 @@ test("FORCE-03: without force an unsupported plugin still blocks and writes no s
         marketplaceName: "mp",
         pluginName: "p1",
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -13168,7 +13168,7 @@ test("FORCE-04: the partial-degrade path emits no warning-severity notification 
         marketplaceName: "mp",
         pluginName: "p1",
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();

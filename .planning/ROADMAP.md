@@ -704,15 +704,15 @@ Plans:
 **Goal**: A plugin can feed the session from outside, and nothing from outside starts a turn unless the user allowed it.
 **Depends on**: Phase 19, Phase 21
 **Requirements**: PKND-03, PKND-04
-**Decision first**: Ask how the user turns a channel on, with a start option, a saved setting, or both (C-09). D-CPL-02 already says that a channel is off until then.
-**Trial first**: No. The research read the protocol event of pi-mcp-adapter and did not run it (C-07), so the first plan of channels tries it.
+**Decision**: The user opts in per plugin through allowChannels (D-CPL23-02).
+**Trial**: See 23-RESEARCH.md for the adapter and built-in results.
 **Notes**: A monitor is a process that runs as long as the session, so its end on `/reload`, disable, uninstall, and session end belongs to the first plan. The text of a channel comes from a remote sender, so the threat model covers it. Claude Code starts no monitor in print mode.
 **Success Criteria** (what must be TRUE):
   1. A plugin's monitor starts with the session, or at the first run of the skill that it names, and each line of its output reaches the model (PKND-03).
   2. When the session ends, or the plugin is disabled or uninstalled, no monitor process is left (PKND-03).
   3. A message on a channel that the user did not turn on starts no turn. After the user turned it on, the same message does (PKND-04).
-  4. The channel works under pi-mcp-adapter and under Pi's built-in MCP (PKND-04).
-**Plans**: TBD
+  4. Both implementations support channel options and tools. Only pi-mcp-adapter receives channel messages (PKND-04, D-CPL23-02).
+**Plans**: 23-01 monitors, 23-02 channels
 
 #### Phase 24: Close
 

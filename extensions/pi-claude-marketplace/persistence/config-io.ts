@@ -55,6 +55,7 @@ const MARKETPLACE_CONFIG_ENTRY_SCHEMA = Type.Object({
  * machine fact owned by `state.json`.
  */
 const PLUGIN_CONFIG_ENTRY_SCHEMA = Type.Object({
+  allowChannels: Type.Optional(Type.Boolean()),
   enabled: Type.Optional(Type.Boolean()),
 });
 

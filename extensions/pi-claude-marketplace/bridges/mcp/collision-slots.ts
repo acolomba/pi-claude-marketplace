@@ -183,3 +183,23 @@ export async function walkMcpSources(cwd: string): Promise<McpSourceWalk> {
     declarations,
   };
 }
+
+/** Project overlays can replace individual fields of an otherwise user-owned channel. */
+export async function projectServerKeys(cwd: string): Promise<ReadonlySet<string>> {
+  const globals = await Promise.all(globalSources().map((source) => readSource(source)));
+  const sources = [...(await ancestorSources(cwd, globals)), ...projectSources(cwd)];
+  const entries = await Promise.all(
+    sources.map(async (source) => {
+      const doc = await readMcpConfigDoc(
+        source.sourcePath,
+        source.isAdapterFormat ? ADAPTER_SERVER_KEYS : PI_MCP_SERVER_KEYS,
+      );
+      if (source.isAdapterFormat && Array.isArray(doc.doc.imports) && doc.doc.imports.length > 0) {
+        throw new Error("Project MCP imports make channel ownership uncertain.");
+      }
+
+      return Object.keys(doc.serverMaps.get(doc.serverKey) ?? {});
+    }),
+  );
+  return new Set(entries.flat());
+}

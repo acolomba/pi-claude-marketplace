@@ -201,6 +201,72 @@ function windowsSpawnOptions(env: NodeJS.ProcessEnv): ProcessSpawnOptions {
 const TASKKILL_ARGS = ["/PID", "42", "/T", "/F"];
 
 describe("runProcess", () => {
+  test("reaps a session shell's POSIX group when the shell exits before cancellation", async () => {
+    // arrange
+    const control = createProcessFake(42);
+    const signals: GroupSignal[] = [];
+    const controller = new AbortController();
+
+    // act
+    const pending = runProcess(launcherFor(control, linuxHost(signals)), {
+      ...request,
+      timeoutMs: null,
+      signal: controller.signal,
+    });
+    control.close(0);
+    const result = await pending;
+    controller.abort();
+
+    // assert
+    assert.deepStrictEqual(result, { code: 0, stdout: "", stderr: "", timedOut: false });
+    assert.deepStrictEqual(signals, [[42, "SIGKILL"]]);
+  });
+
+  test("a session process streams decoded output past the capture limit until cancellation", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const controller = new AbortController();
+    const control = createProcessFake(42);
+    const signals: GroupSignal[] = [];
+    let output = "";
+
+    // act
+    const pending = runProcess(launcherFor(control, linuxHost(signals)), {
+      ...request,
+      timeoutMs: null,
+      signal: controller.signal,
+      stdout: {
+        keep: "head",
+        limit: 1,
+        onText: (text) => {
+          output += text;
+        },
+      },
+    });
+    t.mock.timers.tick(86_400_000);
+    control.writeStdout(Buffer.from("a🦊").subarray(0, 2));
+    control.writeStdout(Buffer.from("🦊").subarray(1));
+    const beforeStop = { output, signals: [...signals] };
+    controller.abort();
+    control.close(null);
+    t.mock.timers.tick(KILL_GRACE_MS);
+    t.mock.timers.tick(KILL_GRACE_MS);
+
+    // assert
+    assert.deepStrictEqual(beforeStop, { output: "a🦊", signals: [] });
+    assert.deepStrictEqual(await pending, {
+      code: null,
+      stdout: "a",
+      stderr: "",
+      timedOut: false,
+      truncated: ["stdout"],
+    });
+    assert.deepStrictEqual(signals, [
+      [42, "SIGTERM"],
+      [42, "SIGKILL"],
+    ]);
+  });
+
   test("SG-PRC-01: spawns the command with its arguments verbatim, no shell, no stdin, the request directory, and the request environment", async () => {
     // arrange
     const control = createProcessFake();

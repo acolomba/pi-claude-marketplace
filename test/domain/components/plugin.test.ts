@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   entryFault,
   manifestFault,
+  parseChannels,
   PLUGIN_ENTRY_SCHEMA,
   PLUGIN_ENTRY_VALIDATOR,
   type PluginEntry,
@@ -375,7 +376,17 @@ const FIELD_CASES: readonly FieldCase[] = [
   {
     fields: ["channels"],
     passes: [[], [{ server: "chat" }]],
-    refused: ["text", {}, [5], [{}], [{ server: 5 }], null],
+    refused: [
+      "text",
+      {},
+      [5],
+      [{}],
+      [{ server: 5 }],
+      null,
+      [{ server: "chat", extra: true }],
+      [{ server: "chat", displayName: 5 }],
+      [{ server: "chat", userConfig: null }],
+    ],
     rule: "Invalid input",
   },
 ];
@@ -707,5 +718,24 @@ describe("manifestFault", () => {
 
     // assert
     assert.strictEqual(fault, "dependencies.1: Invalid input");
+  });
+});
+
+describe("parseChannels", () => {
+  test("a channel uses the server name as its default label and keeps the option schema", () => {
+    // arrange
+    const option = { type: "string", title: "Token", description: "Bot token", sensitive: true };
+
+    // act
+    const channels = parseChannels([
+      { server: "chat", userConfig: { secret: option } },
+      { server: "build", displayName: "Build alerts" },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(channels, [
+      { server: "chat", displayName: "chat", options: { secret: option } },
+      { server: "build", displayName: "Build alerts", options: {} },
+    ]);
   });
 });
