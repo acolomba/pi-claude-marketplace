@@ -38,3 +38,7 @@ The final serialized npm run check exited 0 on clean e471ce8f221082adce8946c0870
 ## Author command decision
 
 The maintainer declined init, validate and tag under D-CPL20-04. The commit and parity hooks passed. At clean c3199926e7d1efd514fa8e38e8206f507e7565f1, Node v26.15.1, the serialized npm run check exited 0 with 636 coverage records. Adapter passed 5,464 scenarios and skipped five Windows cases (641156). Builtin passed 399 (159967). See tmp/full5.log.
+
+## Reload and skill usage decisions
+
+The maintainer chose explicit reload under D-CPL20-05 and declined stats and all usage counters under D-CPL20-03. The commit and parity checks passed on 4fe78d386 and 03311f508. On clean 03311f5083f752ef4594fe3dd6446cf27f58fea0 with Node v26.15.1, the serialized npm run check exited 0. Direct coverage produced 636 records. Adapter passed 5,464 scenarios and skipped five Windows cases (393470). Builtin passed all 399 (525276). See tmp/full6.log.
