@@ -739,7 +739,7 @@ Feature: Plugin TUI add marketplace
       """
       Error: Missing required argument.
 
-      Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local]
+      Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local] [--sparse <paths...>]
       """
     Then the config bytes of the user scope are unchanged
     Then the "claude-plugins.local.json" file of the user scope does not exist

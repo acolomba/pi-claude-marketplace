@@ -8,7 +8,7 @@ import { caption } from "./browser-text.ts";
 import { marketMembers, omissionWarning } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
-import { flipLabel, flipPlace } from "./market-autoupdate.ts";
+import { autoupdateOf, flipLabel, flipPlace } from "./market-autoupdate.ts";
 import { retentionReason } from "./market-removal-text.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
@@ -441,7 +441,7 @@ function namedFlip(
   let override = "";
   if (record?.layer === "both") {
     where = command.local ? " in Local" : " in Base";
-    if (fresh && !command.local && record.autoupdateIn?.local === !enable) {
+    if (fresh && !command.local && autoupdateOf(record) !== enable) {
       override = enable ? " Local keeps it off." : " Local keeps it on.";
     }
   }

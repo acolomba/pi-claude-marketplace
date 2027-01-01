@@ -73,8 +73,8 @@ test("the scope choices name one scope or both", () => {
 });
 
 for (const [layer, autoupdateIn, local] of [
-  ["both", {}, false],
-  ["both", { base: true }, false],
+  ["both", {}, true],
+  ["both", { base: true }, true],
   ["both", { base: true, local: false }, true],
   ["local", {}, true],
   ["base", {}, false],
@@ -110,10 +110,7 @@ for (const [layer, autoupdateIn, local] of [
         local,
       });
       assert.deepStrictEqual(command, {
-        action:
-          layer === "both" && !local && "base" in autoupdateIn
-            ? "marketplace noautoupdate"
-            : "marketplace autoupdate",
+        action: "marketplace autoupdate",
         marketplace: "tools",
         scope: "project",
         local: !local,

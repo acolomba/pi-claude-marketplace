@@ -1192,16 +1192,14 @@ describe("PBM-05: changing one marketplace", () => {
       const unchanged = flipEnd(same, selection, [pair]);
       const applied = flipEnd(items, { ...selection, local: true }, [pair]);
       const stale = flipEnd(items, selection, [pair], false);
-      const inherited = flipEnd(items, selection, [{ ...pair, autoupdateIn: { base: local } }]);
-      const effective = flipEnd(items, selection, [{ ...pair, autoupdateIn: { base: !local } }]);
+      const defaulted = flipEnd(items, selection, [{ ...pair, autoupdateIn: { base: !local } }]);
 
       // assert
       assert.equal(changed.text, result + " in Base." + override);
       assert.equal(unchanged.text, already + " in Base." + override);
       assert.equal(applied.text, result + " in Local.");
-      assert.equal(effective.text, result + " in Base.");
+      assert.equal(defaulted.text, result + " in Base." + (local ? "" : override));
       assert.equal(stale.text, result + " in Base.");
-      assert.equal(inherited.text, result + " in Base.");
     });
 
     test("reports the scope of a twin for " + action, async () => {
