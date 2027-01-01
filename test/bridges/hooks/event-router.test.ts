@@ -11161,3 +11161,29 @@ test("an accepted follow-up takes its hook prompt ID only at its user message", 
   assert.strictEqual(after.promptId, submitted.promptId);
   await runtime.hookSession.close();
 });
+
+test("captures configured server metadata under the current project trust without changing plugin lookup", async (t) => {
+  // arrange
+  const { cwd, root } = await createHermeticEnvironment(t, "hooks-router-origin-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  const origin = { name: "plugin_demo_stub", source: "user" } as const;
+  const reader: HooksHydrationDeps = {
+    ...EMPTY_STATE_READER,
+    readHookMcpOrigins(folder, trusted) {
+      assert.strictEqual(folder, cwd);
+      assert.strictEqual(trusted, false);
+      return Promise.resolve(() => origin);
+    },
+  };
+  await createHooksHydration(runtime, reader).registerHooksBridge(pi, { cwd });
+  const start = registeredHandler(registrations, "session_start");
+  const tool = { piName: "mcp__plugin_demo_stub__echo", builtinServer: "plugin_demo_stub" };
+
+  // act
+  await start({ type: "session_start", reason: "startup" }, makeContext(cwd, root, false));
+
+  // assert
+  assert.deepStrictEqual(runtime.configuredMcpServer?.(tool), origin);
+  assert.strictEqual(runtime.mcpServerFor(tool), undefined);
+});

@@ -605,23 +605,53 @@ test("a prompt hook names the session without terminal controls", async (t) => {
   );
 });
 
-for (const [mode, terminalSequence, expected] of [
-  ["tui", "\u001b]0;Build\u0007", ["Build"]],
-  ["tui", "\u001b]2;Review\u001b\\", ["Review"]],
-  ["tui", "\u001b]2;Initial\u0007\u001b]52;c;bad\u0007", []],
-  ["tui", "\u001b]0;bad\u009b1m\u0007", []],
-  ["tui", "\u001b]0;unfinished", []],
-  ["tui", "\u001b]52;c;private\u0007", []],
-  ["rpc", "\u001b]0;Build\u0007", []],
+for (const [mode, terminalSequence, allowed] of [
+  ["tui", "\u001b]0;Build\u0007", true],
+  ["tui", "\u001b]2;Review\u001b\\", true],
+  ["tui", "\u0007\u001b]1;Icon\u0007\u001b]9;Done\u0007", true],
+  ["tui", "\u001b]99;;Kitty\u0007\u001b]777;notify;Done\u0007", true],
+  ["tui", "\u001b]9;4;1;50\u0007", true],
+  ["tui", "\u001b]9;4;0;\u0007", true],
+  ["tui", "\u001b]9;4;3\u0007", true],
+  ["tui", "\u001b]9;6;bad\u0007", false],
+  ["tui", "\u001b]9;4;1;50;bad\u0007", false],
+  ["tui", "\u001b]2;Initial\u0007\u001b]52;c;bad\u0007", false],
+  ["tui", "\u001b]0;bad\u009b1m\u0007", false],
+  ["tui", "\u001b]0;unfinished", false],
+  ["tui", "\u001b]52;c;private\u0007", false],
+  ["tui", "\u0007\u001b[2J", false],
+  ["rpc", "\u001b]0;Build\u0007", false],
+  ["tui", "\u0007", "failure"],
 ] as const) {
   test(
-    "terminal titles in " + mode + " validate the whole field " + JSON.stringify(terminalSequence),
+    "terminal operations in " +
+      mode +
+      " validate the whole field " +
+      JSON.stringify(terminalSequence),
     async () => {
       // arrange
       const ctx = makeCtx("/project").ctx;
-      const titles: string[] = [];
-      ctx.ui.setTitle = (title) => {
-        titles.push(title);
+      const writes: string[] = [];
+      const active = new Set<string>();
+      ctx.ui.setWidget = (key, content) => {
+        if (typeof content === "function") {
+          active.add(key);
+          const write = (value: string) => {
+            writes.push(value);
+            if (allowed === "failure") {
+              throw new Error("terminal closed");
+            }
+          };
+
+          const widget = content(
+            { terminal: { write } } as unknown as Parameters<typeof content>[0],
+            ctx.ui.theme,
+          );
+          widget.invalidate();
+          widget.render(80);
+        } else {
+          active.delete(key);
+        }
       };
 
       const entry = routingEntry("report", { type: "command", command: "report" });
@@ -638,7 +668,8 @@ for (const [mode, terminalSequence, expected] of [
       );
 
       // assert
-      assert.deepStrictEqual(titles, expected);
+      assert.deepStrictEqual(writes, allowed ? [terminalSequence] : []);
+      assert.strictEqual(active.size, 0);
     },
   );
 }

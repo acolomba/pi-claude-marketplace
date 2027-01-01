@@ -2233,11 +2233,10 @@ function takeToolFacts(
   return hookDurationMs === undefined ? {} : { hookDurationMs };
 }
 
-// D-PG6-07: the plugin MCP server of the event's tool, as a fact of the event
-// the hooks read; none when the runtime knows no server of the tool.
+// Keep input metadata separate from plugin naming and authorization.
 function mcpServerFacts(runtime: HooksRuntime, tool: McpToolIdentity): HookToolFacts {
-  const hookMcpServer = runtime.mcpServerFor(tool);
-  return hookMcpServer === undefined ? {} : { hookMcpServer };
+  const hookMcpServer = runtime.configuredMcpServer?.(tool) ?? runtime.mcpServerFor(tool);
+  return hookMcpServer === undefined || hookMcpServer === "omit" ? {} : { hookMcpServer };
 }
 
 // Each hook receives a pair input and the same native result carriers. Pair

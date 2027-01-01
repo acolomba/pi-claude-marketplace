@@ -7,18 +7,18 @@ import type { ToolResultEvent } from "../../../platform/pi-api.ts";
 
 /**
  * The MCP server of a tool, as Claude Code names it: its config key and where
- * it came from. The bridge names only a plugin's server (D-PG6-07).
+ * it came from. This metadata only describes the call.
  */
 export interface HookMcpServer {
   readonly name: string;
-  readonly source: "plugin";
+  readonly source: "plugin" | "user" | "project";
 }
 
 /** The facts of one tool call that Pi's event does not carry. */
 export interface HookToolFacts {
   /** The whole milliseconds the call ran, without its PreToolUse hooks (D-PG6-06). */
   readonly hookDurationMs?: number;
-  /** The plugin MCP server of the call's tool (D-PG6-07). */
+  /** The verified MCP server of the call's tool. */
   readonly hookMcpServer?: HookMcpServer;
   /**
    * D-RG4-02: set when the call of pi-subagents' own tool starts one child,

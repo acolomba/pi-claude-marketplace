@@ -3,7 +3,7 @@ Feature: Hook session display
   Hooks can name the session and show the user what they are waiting for.
   Recording scripts and a scripted model stand in for the plugin and model.
 
-  Scenario: The terminal shows a hook's status only while the hook runs
+  Scenario: The terminal shows status during a hook and sends its notifications once
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -11,7 +11,7 @@ Feature: Hook session display
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name  | event            | matcher | form   | waits | status message  | output                                         |
-      | check | UserPromptSubmit |         | script | true  | Checking styles | {"terminalSequence":"\u001b]0;Checks\u0007"} |
+      | check | UserPromptSubmit |         | script | true  | Checking styles | {"terminalSequence":"\u001b]0;Checks\u0007\u001b]9;Ready\u0007\u0007"} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the scripted model plays these steps:
@@ -19,7 +19,7 @@ Feature: Hook session display
       | Done. |
     Given the user has started pi in the terminal with the scripted model
     When the user types "hello" in pi's terminal and releases the hook "check" when "Checking styles" appears
-    Then the hook sets the terminal title to "Checks" once
+    Then the hook sets the terminal title to "Checks", sends "Ready" and rings the bell once
     Then pi's terminal shows none of these texts:
       | text            |
       | Checking styles |

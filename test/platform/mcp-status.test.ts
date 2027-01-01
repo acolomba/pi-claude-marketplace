@@ -416,3 +416,24 @@ for (const { projectTrusted, cwd } of [
     });
   });
 }
+
+test("lists the keys of only the latest adapter snapshot for hook namespace checks", () => {
+  // arrange
+  const { events, publish } = capturingSource();
+  const tracker = createMcpStatusTracker(events);
+
+  // act
+  publish({
+    version: 1,
+    servers: [
+      { name: "my-server", status: "connected" },
+      { name: "my_server", status: "cached" },
+    ],
+  });
+  const names = tracker.serverNames();
+  publish({ version: 1, servers: [] });
+
+  // assert
+  assert.deepStrictEqual(names, ["my-server", "my_server"]);
+  assert.deepStrictEqual(tracker.serverNames(), []);
+});

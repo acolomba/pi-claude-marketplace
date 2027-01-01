@@ -60,6 +60,7 @@ import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
 } from "./orchestrators/mcp/builtin-registration-step.ts";
+import { readHookMcpOrigins } from "./orchestrators/mcp/hook-origins.ts";
 import { recordedMcpServerNames } from "./orchestrators/mcp/recorded-servers.ts";
 import { createRuntimeServers } from "./orchestrators/mcp/runtime-servers.ts";
 import { createMcpSessionMaterializer } from "./orchestrators/mcp/session-materialize.ts";
@@ -135,6 +136,7 @@ const HOOKS_HYDRATION = {
   stagedSkillName,
   loadState,
   readHooksJson,
+  readHookMcpOrigins,
   readMcpServerNames: recordedMcpServerNames,
   readSavedOptions,
 };
@@ -578,6 +580,7 @@ export default async function claudeMarketplaceExtension(
     isBackgroundRun: subagentBus.isBackgroundRun,
     ownModelSwitches,
     memoryServers,
+    adapterServerNames: mcpStatus.adapter.serverNames,
     ...(child
       ? {}
       : {

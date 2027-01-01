@@ -39,8 +39,13 @@ Then(
 );
 
 Then(
-  "the hook sets the terminal title to {string} once",
-  function (this: ScenarioWorld, title: string) {
-    assert.strictEqual(this.requireTuiSession().sequenceCount("\u001b]0;" + title + "\u0007"), 1);
+  "the hook sets the terminal title to {string}, sends {string} and rings the bell once",
+  function (this: ScenarioWorld, title: string, message: string) {
+    assert.strictEqual(
+      this.requireTuiSession().sequenceCount(
+        "\u001b]0;" + title + "\u0007\u001b]9;" + message + "\u0007\u0007",
+      ),
+      1,
+    );
   },
 );

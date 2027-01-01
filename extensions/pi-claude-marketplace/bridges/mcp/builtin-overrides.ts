@@ -46,7 +46,8 @@ function traceUnread(error: unknown): void {
   hookDebugLog(redactAbsolutePaths(`mcp.json servers not read: ${reason}`), "mcp");
 }
 
-function readServerNames(file: string): readonly string[] {
+/** Full definitions from Pi's file. An exposure override keeps its base server's origin. */
+export function readMcpJsonDefinitions(file: string): readonly [string, unknown][] {
   try {
     const text = readFileSync(file, "utf8");
     const parsed: unknown = JSON.parse(text.codePointAt(0) === 0xfeff ? text.slice(1) : text);
@@ -56,9 +57,7 @@ function readServerNames(file: string): readonly string[] {
       return [];
     }
 
-    return Object.entries(servers)
-      .filter(([, entry]) => definesServer(entry))
-      .map(([name]) => name);
+    return Object.entries(servers).filter(([, entry]) => definesServer(entry));
   } catch (error: unknown) {
     traceUnread(error);
     return [];
@@ -77,5 +76,5 @@ function definesServer(entry: unknown): boolean {
  * malformed file adds nothing.
  */
 export function readMcpJsonServerNamespaces(files: readonly string[]): ReadonlySet<string> {
-  return new Set(files.flatMap(readServerNames).map(foldedMcpServerKey));
+  return new Set(files.flatMap(readMcpJsonDefinitions).map(([name]) => foldedMcpServerKey(name)));
 }

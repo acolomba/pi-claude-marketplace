@@ -106,15 +106,56 @@ const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
   },
 };
 
-function showTitle(ctx: ExtensionContext, sequence: string): void {
-  const end = sequence.endsWith("\u0007") ? 1 : 2;
-  const title = sequence.slice(4, -end);
-  if (
-    (sequence.startsWith("\u001b]0;") || sequence.startsWith("\u001b]2;")) &&
-    (end === 1 || sequence.endsWith("\u001b\\")) &&
-    !/\p{Cc}/u.test(title)
-  ) {
-    ctx.ui.setTitle(title);
+// Validate the entire field before emitting even the first bell. Digit-led OSC 9
+// commands can control the terminal. Only taskbar progress is allowed there.
+function allowedSequence(sequence: string): boolean {
+  const operation = /(?:0|1|2|9|99|777);[^\p{Cc}]*/uy;
+  let offset = 0;
+  while (offset < sequence.length) {
+    if (sequence[offset] === "\u0007") {
+      offset++;
+      continue;
+    }
+
+    operation.lastIndex = offset + 2;
+    const match = operation.exec(sequence);
+    if (!sequence.startsWith("\u001b]", offset) || !match) {
+      return false;
+    }
+
+    if (/^9;\d/u.test(match[0]) && !/^9;4;[0-4](?:;\d{0,3})?$/u.test(match[0])) {
+      return false;
+    }
+
+    offset = operation.lastIndex;
+    if (sequence.startsWith("\u001b\\", offset)) {
+      offset += 2;
+    } else if (sequence[offset] === "\u0007") {
+      offset++;
+    } else {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function showSequence(ctx: ExtensionContext, sequence: string): void {
+  if (!allowedSequence(sequence)) {
+    return;
+  }
+
+  // Pi hands the active terminal to the widget factory. Redraws must never replay the sequence.
+  const key = `hook-terminal-${randomUUID()}`;
+  try {
+    ctx.ui.setWidget(key, (tui) => {
+      tui.terminal.write(sequence);
+      return { render: () => [], invalidate: () => undefined };
+    });
+  } catch {
+    hookDebugLog("Could not display the hook terminal sequence.");
+  } finally {
+    ctx.ui.setWidget(key, undefined);
   }
 }
 
@@ -179,7 +220,7 @@ export async function routeHookHandler(
   try {
     const result = await executeHook(execute, entry, event, ctx, pi, runtime);
     if (result.terminalSequence && ctx.mode === "tui") {
-      showTitle(ctx, result.terminalSequence);
+      showSequence(ctx, result.terminalSequence);
     }
 
     if (result.initialUserMessage !== undefined) {

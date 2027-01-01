@@ -581,7 +581,7 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields",
       "scenarios": [
-        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
       ],
       "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
@@ -747,7 +747,7 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields",
       "scenarios": [
-        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
       ],
       "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
@@ -841,7 +841,7 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields",
       "scenarios": [
-        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
       ],
       "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
@@ -943,7 +943,7 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields",
       "scenarios": [
-        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
       ],
       "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
@@ -1070,7 +1070,7 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields",
       "scenarios": [
-        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
       ],
       "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },

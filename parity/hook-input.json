@@ -402,12 +402,8 @@
       ],
       "limits": [
         {
-          "text": "A tool of a server that no plugin brought gives no `mcp_server`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The field is missing for a name that two servers share, because the extension cannot tell the server.",
-          "decision": "D-PG6-07"
+          "text": "Pi omits imported or ambiguous origins and ignores untrusted project settings.",
+          "decision": "D-CPL8-05"
         }
       ],
       "claudeCode": "2.1.358",
@@ -656,12 +652,8 @@
       ],
       "limits": [
         {
-          "text": "A tool of a server that no plugin brought gives no `mcp_server`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The field is absent when the hook cannot identify the server unambiguously.",
-          "decision": "D-PG6-07"
+          "text": "Pi omits imported or ambiguous origins and ignores untrusted project settings.",
+          "decision": "D-CPL8-05"
         }
       ],
       "claudeCode": "2.1.358",
@@ -792,10 +784,19 @@
     {
       "id": "hook.input.PreToolUse.mcp_server.user-server",
       "capability": "Says for a tool of a server that no plugin brought where its definition comes from, such as `user` or `project`.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input",
+      "scenarios": [
+        "features/hook/mcp-entry-tools.feature :: PreToolUse and PostToolUse each report the user server once when its name contains a dash (D-PO5-04, D-CF5-12)",
+        "features/hook/mcp-entry-tools.feature :: A hook receives the configured MCP server's name and scope (D-CPL8-05)"
+      ],
+      "limits": [
+        {
+          "text": "Pi omits imported or ambiguous origins and ignores untrusted project settings.",
+          "decision": "D-CPL8-05"
+        }
+      ]
     },
     {
       "id": "hook.input.PreToolUse.tool_input",

@@ -224,27 +224,22 @@
     {
       "id": "hook.output.*.terminalSequence",
       "capability": "Sets the title of the window or of the icon through an escape sequence that Claude Code writes to the terminal for the hook.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications",
-      "limits": [
-        {
-          "text": "Only a single OSC 0 or 2 title is supported. Icon titles and sequences with more than one operation await review.",
-          "requirement": "PHIO-06"
-        }
-      ],
       "scenarios": [
-        "features/hook/session-display.feature :: The terminal shows a hook's status only while the hook runs"
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
       ]
     },
     {
       "id": "hook.output.*.terminalSequence.notifications",
       "capability": "Sends a notification of the desktop, a progress display, or the bell to the terminal, in the forms that iTerm2, Kitty, Ghostty, and others read.",
-      "state": "open",
-      "requirement": "PHIO-06",
-      "note": "The extension does not read the field.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications"
+      "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications",
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
+      ]
     },
     {
       "id": "hook.output.CwdChanged.hookEventName",

@@ -1074,6 +1074,12 @@ export interface HooksHydrationDeps extends HooksFileReader {
   readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
   /** D-PG6-07: the names of a record's MCP servers, from the one reader of them (MREC-01/02). */
   readonly readMcpServerNames: McpServerNamesReader;
+  /** Reads only the server origins the session may disclose in hook inputs. */
+  readonly readHookMcpOrigins?: (
+    cwd: string,
+    trusted: boolean,
+    servers: Pick<RegisterHooksBridgeOptions, "memoryServers" | "adapterServerNames">,
+  ) => Promise<HooksRuntime["configuredMcpServer"]>;
   /** D-PO1-03: the option values that the user saved, read once for each hydration. */
   readonly readSavedOptions: (user: ScopedLocations) => Promise<SavedOptions>;
 }
@@ -1137,6 +1143,8 @@ export interface RegisterHooksBridgeOptions {
    * passes none.
    */
   readonly memoryServers?: ReadonlySet<string>;
+  /** Includes imported server keys in namespace ambiguity checks. */
+  readonly adapterServerNames?: () => readonly string[];
   /**
    * D-RG9-01: the idle clock's delay, timer, and background runs. The
    * extension factory passes them, so a run that ends in the terminal runs the
@@ -2205,6 +2213,7 @@ async function registerHooksBridgeWith(
           requireNotificationMode(ctx.mode);
           lastContext = ctx;
           let hooksDisabled = false;
+          let configuredMcpServer: HooksRuntime["configuredMcpServer"];
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
@@ -2213,6 +2222,7 @@ async function registerHooksBridgeWith(
             const projectFolder = runtime.projectFolder(ctx.cwd);
             const { kind: roots } = await relate(projectFolder);
             const trusted = ctx.isProjectTrusted() && roots === "distinct";
+            configuredMcpServer = await reader.readHookMcpOrigins?.(projectFolder, trusted, opts);
             hooksDisabled = await loadDisableAllHooks(
               locationsFor("user", projectFolder),
               trusted ? locationsFor("project", projectFolder) : undefined,
@@ -2239,6 +2249,7 @@ async function registerHooksBridgeWith(
             return;
           }
 
+          runtime.configuredMcpServer = configuredMcpServer;
           runtime.setHooksDisabled(hooksDisabled);
           rebuildRoutingTablesWith(routingState);
           if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {

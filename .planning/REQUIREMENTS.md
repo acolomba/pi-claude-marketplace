@@ -69,7 +69,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PHIO-03**: A `statusMessage` shows while its hook runs. Rows: HF-04.
 - [ ] **PHIO-04**: A `SessionStart` or `UserPromptSubmit` hook can name the session, and a `SessionStart` hook can give the first user message and reload the skills. **[trial]** Rows: OH-02, OH-03, OH-05, OH-08.
 - [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
-- [ ] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
+- [x] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
 - [x] **PHIO-10**: The text that a `PreCompact` hook prints becomes instructions of that compaction. **[trial]** Row of STACK.md: F-14. Rows: OH-49.
 - [x] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
 - [ ] **PHIO-08**: A `PreToolUse` hook that allows an MCP call skips the approval dialog of pi-mcp-adapter. Rows: OH-13.
@@ -245,7 +245,7 @@ The roadmap fills this table.
 | PHIO-03 | Phase 8 | Complete |
 | PHIO-04 | Phase 8 | Pending |
 | PHIO-05 | Phase 9 | Pending |
-| PHIO-06 | Phase 8 | Pending |
+| PHIO-06 | Phase 8 | Complete |
 | PHIO-10 | Phase 8 | Complete |
 | PHIO-07 | Phase 7 | Complete |
 | PHIO-08 | Phase 9 | Pending |

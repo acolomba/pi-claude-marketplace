@@ -314,6 +314,8 @@ export interface HooksRuntime {
    * scopes, or `undefined` when none or two different servers claim it.
    */
   readonly mcpServerFor: (tool: McpToolIdentity) => HookMcpServer | undefined;
+  /** The session's configured servers, for hook input only. */
+  configuredMcpServer?: ((tool: McpToolIdentity) => HookMcpServer | "omit" | undefined) | undefined;
   /**
    * D-RG14-05: the name that pi-mcp-adapter knows `server` under, looked up
    * among the servers of both scopes. A hook whose name gives nothing is not

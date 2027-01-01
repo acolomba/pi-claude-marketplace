@@ -13074,6 +13074,48 @@ describe("calls that reach a tool of a server with an entry (D-PO5-04)", () => {
     });
   }
 
+  for (const { title, source, expected } of [
+    { title: "omits an imported or ambiguous server", source: "omit", expected: undefined },
+    {
+      title: "uses the configured origin",
+      source: { name: PLUGIN_KEY, source: "project" },
+      expected: { name: PLUGIN_KEY, source: "project" },
+    },
+  ] as const) {
+    test(`the hook input ${title} even if a plugin claims the same key`, async () => {
+      // arrange
+      const session = createReachedSession(["*"]);
+      session.runtime.setMcpServers("user", [
+        {
+          builtinServer: "plugin_demo_entry",
+          adapterKey: PLUGIN_KEY,
+          server: { name: "plugin:demo:entry", source: "plugin" },
+        },
+      ]);
+      session.runtime.configuredMcpServer = () => source;
+      const call = createToolCallEvent("mcp", { tool: "get_it", server: PLUGIN_KEY, args: PING });
+      await session.judge(call);
+
+      // act
+      await session.checkFor(reachedCall("get_it", { server: PLUGIN_KEY, origin: "proxy" }))?.();
+      await session.finish(
+        resultOf(call, {
+          isError: false,
+          details: { mode: "call", server: PLUGIN_KEY, tool: "get_it" },
+        }),
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        session.received.map(
+          ({ event }) => (event as { readonly hookMcpServer?: unknown }).hookMcpServer,
+        ),
+        [expected, expected],
+      );
+      assert.strictEqual(session.runtime.mcpServerKeyFor("plugin:demo:entry"), PLUGIN_KEY);
+    });
+  }
+
   test("the hooks after a direct call of a user's server with the name of a plugin's server read no plugin server", async () => {
     // arrange
     const facts: unknown[] = [];
