@@ -14100,3 +14100,33 @@ test("a synchronous load shares its deadline with the hosted marketplace downloa
   ]);
   verifyBoundary();
 });
+
+test("timing out during the download reports the same deadline as a pending add", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "during-download");
+  const url = "https://catalog.example/marketplace.json";
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({ marketplaces: { tools: { source: url } } }),
+  );
+  const deadline = new AbortController();
+  t.mock.method(globalThis, "fetch", () => {
+    deadline.abort();
+    return Promise.reject(new Error("cancelled transfer"));
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    marketplaceSignal: deadline.signal,
+  });
+
+  // assert
+  assert.deepStrictEqual((await loadState(project.extensionRoot)).marketplaces, {});
+  assert.match(notifications[0]?.message ?? "", /Marketplace installation timed out/u);
+  verifyBoundary();
+});

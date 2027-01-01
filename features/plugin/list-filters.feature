@@ -210,4 +210,5 @@ Feature: Plugin list filters
     When the user runs "/claude:plugin list --disabled"
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id          | name  | status              | reasons               | scope   | version |
+      | extras           | user              |             |       |                     |                       |         |         |
       | tools            | project           | eps@tools   | eps   | disabled            |                       | project | 1.0.0   |

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { Then, When } from "@cucumber/cucumber";
 
-import { expandTokens } from "../../lib/run-tokens.ts";
+import { expandFolders, expandTokens } from "../../lib/run-tokens.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -25,5 +25,5 @@ When(
 );
 
 Then("the command returns this json:", function (this: ScenarioWorld, expected: string) {
-  assert.deepStrictEqual(this.commandJson, JSON.parse(expandTokens(expected, this.tokens)));
+  assert.deepStrictEqual(this.commandJson, JSON.parse(expandFolders(expected, this.tokens)));
 });
