@@ -110,7 +110,7 @@ Shared parts come before the phases that use them:
 | 17 | PSRK-01..03 | 6 | - | - |
 | 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
 | 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
-| 20 | PCMD-01..07 | 19 | - | PCMD-05 |
+| 20 | PCMD-01..07 | 19 | - | - |
 | 21 | PMCP-01..06, PHEV-14 | 40 | PHEV-14 | PMCP-06 |
 | 22 | PWFL-01..04 | 8 | - | PWFL-03 |
 | 23 | PKND-03, PKND-04 | 6 | - | - |
@@ -647,8 +647,8 @@ Plans:
 **Goal**: A user who knows the `claude plugin` commands can use the same forms and flags here.
 **Depends on**: Phase 18, Phase 19
 **Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06, PCMD-07
-**Decision**: D-CPL20-04 declines the author commands (PCMD-04).
-**Decision first**: PCMD-05 (a change with no `/reload`, which amends NFR-2). Ask too whether a local count of skill starts for `stats` fits IL-4 (X-45).
+**Decisions**: D-CPL20-04 declines the author commands (PCMD-04). D-CPL20-05 keeps explicit `/reload` and `Reload now` (PCMD-05).
+**Decision first**: Ask whether a local count of skill starts for `stats` fits IL-4 (X-45).
 **Trial first**: No.
 **Notes**: `install --marketplace` takes every marketplace form of Phase 18, so it comes after that phase. Check first whether `DISABLE_UPDATES` has an effect on plugins upstream (N-15).
 **Success Criteria** (what must be TRUE):

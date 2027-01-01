@@ -1,6 +1,6 @@
 ---
 phase: 20-plugin-commands
-verified: 2027-01-01T11:28:55Z
+verified: 2027-01-01T11:47:16Z
 status: gaps_found
 score: 6/8 must-haves verified
 covered_files:
@@ -121,7 +121,7 @@ covered_files:
   - test/platform/hosted-manifest-fetch.test.ts
   - test/shared/notification-dispatch.test.ts
   - test/shared/notification-grammar.test.ts
-covered_digest: "v5:sha256:57814aca9cb99a3208dc318d8cf2f40aa2572dfb1b45ae4974a6800cff379247"
+covered_digest: "v5:sha256:4614dee9ea0f90e1a9fc02d5361daf9d595bf15c37881234de25abf63c071f2d"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: { honored: 0, total: 0, not_honored: [] }
@@ -153,7 +153,7 @@ The roadmap goal is for users familiar with `claude plugin` to use the same form
 
 ## Goal achievement
 
-**Gaps found.** Both JSON refusal defects are closed. The stats command remains open. D-CPL20-04 closes the author command decision. Six decisions still require review.
+**Gaps found.** Both JSON refusal defects are closed. The stats command remains open. D-CPL20-04 and D-CPL20-05 settle author commands and explicit reload. Five decisions still require review.
 
 ### Observable truths
 
@@ -163,7 +163,7 @@ The roadmap goal is for users familiar with `claude plugin` to use the same form
 | 2 | Every supported explicit JSON request yields one result, including refusals. | VERIFIED | All 11 verbs have result paths. Both new refusal scenarios check the single entry and exact payload. Invalid marketplace arguments leave no user marketplace record. |
 | 3 | Bulk disable, enabled, disabled, data size, errors, manage and stats all work. | FAILED · BLOCKER | The first six are exercised below. The router and ledger lack an implemented stats view. |
 | 4 | An author can start, check and tag a plugin or the maintainer has decided PCMD-04. | VERIFIED | The maintainer declined init, validate and tag under D-CPL20-04 on 2027-01-01. |
-| 5 | Install activates without a separate reload or PCMD-05 has a decision. The variables bound the wait and suppress updates. | UNCERTAIN · WARNING | Installation still reports a reload requirement. D-CPL20-05 and D-CPL20-06 are pending. The deadline bounds marketplace transfers during autoapply. Background suppression and explicit updates have separate scenarios. |
+| 5 | Install activates without a separate reload or PCMD-05 has a decision. The variables bound the wait and suppress updates. | UNCERTAIN · WARNING | D-CPL20-05 keeps explicit `/reload` and `Reload now`. D-CPL20-06 still awaits review. The deadline bounds marketplace transfers during autoapply. Background suppression and explicit updates have separate scenarios. |
 | 6 | A project can hide a user plugin, then restore it without copying it or changing the user record. | VERIFIED | `disable.feature` checks unchanged user bytes, apply, reload and a second project. `enable.feature` verifies restoration without adding a marketplace. This covers resources the extension loads. Independent consumers of shared files remain outside the filter. |
 | 7 | List filters and saved sizes reflect the requested plugins (20-02). | VERIFIED | `list-filters.feature` compares complete rows. `json.feature` checks sizes. `list-json.test.ts` supplies known byte counts and links. |
 | 8 | Manage starts on Installed, errors repeats the latest load, bulk disable visits holders first and late sources remain pending (20-04). | VERIFIED | Terminal rows, load diagnostics, an app and library in a local marketplace, and timeout followed by explicit apply are checked in the four named scenarios below. |
@@ -222,7 +222,7 @@ No documented or conventional shell probes were present. No new tests, services 
 | PCMD-02 | 02 | SATISFIED for Pi output | Both refusals yield one JSON result. D-CPL20-02 covers Pi transports and metadata limits. |
 | PCMD-03 | 02, 04 | BLOCKED | Stats absent. Other filters, sizes, errors, manage and bulk disable have behavior evidence. |
 | PCMD-04 | 04 | SATISFIED by decision | D-CPL20-04 excludes init, validate and tag. |
-| PCMD-05 | 04 | NEEDS HUMAN | Decide D-CPL20-05 for explicit reload. |
+| PCMD-05 | 04 | SATISFIED by decision | D-CPL20-05 declines automatic reload on panel close. |
 | PCMD-06 | 04 | NEEDS HUMAN | D-CPL20-06 retains autoapply consent. The deadline covers marketplace acquisition only. |
 | PCMD-07 | 03 | SATISFIED for extension-managed resources | D-CPL-09 requires the project override. Review D-CPL20-07 for independently loaded resources. |
 
@@ -232,7 +232,7 @@ All seven phase requirements have a plan. No orphans.
 
 No trackable decisions in CONTEXT.md.
 
-The automated decision check found no structured decisions. The maintainer approved D-CPL20-04. Six pending rows in PROJECT.md require separate review.
+The automated decision check found no structured decisions. The maintainer approved D-CPL20-04 and D-CPL20-05. Five pending rows in PROJECT.md require separate review.
 
 ### Test quality audit and anti-patterns
 
@@ -248,11 +248,10 @@ The two additional JSON scenarios now cover both previously missing argument ord
 
 1. Review D-CPL20-01 and D-CPL20-02 against the catalog requirement, scope selection and Pi output modes. Confirm that the delivered fields and transport suffice for scripts. Print mode does not expose notifications on stdout.
 2. Review D-CPL20-03 in the terminal. Check Installed and the readability of the latest load error. Decide whether to defer usage counts under IL-4 or approve a specific counting design.
-3. Decide whether to keep explicit reload under D-CPL20-05.
-4. Review D-CPL20-06 and D-CPL20-07 against the timeout scope and independently loaded shared files. Test a slow marketplace and a user plugin with a shared agent from two trusted projects. A timed-out transfer should remain retryable and project masking should leave other projects intact.
+3. Review D-CPL20-06 and D-CPL20-07 against the timeout scope and independently loaded shared files. Test a slow marketplace and a user plugin with a shared agent from two trusted projects. A timed-out transfer should remain retryable and project masking should leave other projects intact.
 
 ### Gaps summary
 
-Both JSON defects are closed and the corrected tree passed the full gate. Stats remains blocked pending a decision on usage counts. Six compatibility decisions await review. No override has been applied.
+Both JSON defects are closed and the corrected tree passed the full gate. Stats remains blocked pending a decision on usage counts. Five compatibility decisions await review. No override has been applied.
 
 _Verified 2027-01-01T08:53:43Z by gsd-verifier._

@@ -5,8 +5,9 @@
     {
       "id": "cli.behavior.change-applies-with-no-reload",
       "capability": "Loads the changes that the user made in the plugin panel when the panel closes, so that the user types no reload command.",
-      "state": "open",
-      "requirement": "PCMD-05",
+      "state": "declined",
+      "decision": "D-CPL20-05",
+      "note": "Closing the panel does not reload Pi. Choose `Reload now` in the panel or run `/reload` to load changes.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/install#manage-installed-plugins"
     },
