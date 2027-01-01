@@ -95,7 +95,12 @@ function responseObject(body: string): object | undefined {
 
 function observeOnly(entry: RoutingEntry): boolean {
   const event = entry.claudeEvent;
-  return event === "Notification" || event === "StopFailure" || event === "SessionEnd";
+  return (
+    event === "Notification" ||
+    event === "InstructionsLoaded" ||
+    event === "StopFailure" ||
+    event === "SessionEnd"
+  );
 }
 
 const FAILURE_LIMIT = 200;

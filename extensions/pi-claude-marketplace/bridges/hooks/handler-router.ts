@@ -219,6 +219,10 @@ export async function routeHookHandler(
 
   try {
     const result = await executeHook(execute, entry, event, ctx, pi, runtime);
+    if (entry.claudeEvent === "InstructionsLoaded") {
+      return result;
+    }
+
     if (result.terminalSequence && ctx.mode === "tui") {
       showSequence(ctx, result.terminalSequence);
     }

@@ -82,9 +82,10 @@
     {
       "id": "hook.behavior.no-env-file-for-a-powershell-hook",
       "capability": "Gives a hook that runs in PowerShell no `CLAUDE_ENV_FILE`, because the lines of that file are read as shell code.",
-      "state": "open",
-      "requirement": "PENF-01",
-      "note": "Here such a hook gets the variable like every `SessionStart` hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/shells.feature :: A PowerShell SessionStart hook receives no CLAUDE_ENV_FILE"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#persisted-variables-in-powershell-commands"
     },
@@ -439,8 +440,10 @@
     {
       "id": "hook.env.CLAUDE_ENV_FILE.FileChanged",
       "capability": "Gives the file also to a `FileChanged` hook, so the variables follow a changed file, such as `.envrc`.",
-      "state": "open",
-      "requirement": "PENF-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file"
+      ],
       "note": "The event itself has its own row, in the area of the hook events.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged"

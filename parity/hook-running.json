@@ -492,16 +492,21 @@
     {
       "id": "hook.exit.FileChanged",
       "capability": "Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Only the user sees a file hook's exit 2 error"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.InstructionsLoaded",
       "capability": "Ignores the exit code of an `InstructionsLoaded` hook.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },

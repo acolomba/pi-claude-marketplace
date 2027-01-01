@@ -105,8 +105,7 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
     case "none":
       return null;
     case "name":
-      // D-PG6-19: a command name has no closed set; only an invalid pattern drops.
-      return parseNameMatcher(rawMatcher).kind === "invalid-pattern" ? "regex" : null;
+      return parseNameMatcher(rawMatcher, event).kind === "invalid-pattern" ? "regex" : null;
     case "model-name":
       // D-RG3-02: Claude Code stages every model-name matcher, an invalid
       // pattern included, and runs it for a model it has no name for.

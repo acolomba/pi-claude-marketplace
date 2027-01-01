@@ -605,7 +605,8 @@ test("a prompt hook names the session without terminal controls", async (t) => {
   );
 });
 
-for (const [mode, terminalSequence, allowed] of [
+for (const [mode, terminalSequence, allowed, event] of [
+  ["tui", "\u001b]0;Ignored\u0007", false, "InstructionsLoaded"],
   ["tui", "\u001b]0;Build\u0007", true],
   ["tui", "\u001b]2;Review\u001b\\", true],
   ["tui", "\u0007\u001b]1;Icon\u0007\u001b]9;Done\u0007", true],
@@ -659,7 +660,7 @@ for (const [mode, terminalSequence, allowed] of [
 
       // act
       await routeHookHandler(
-        entry,
+        event ? { ...entry, claudeEvent: event } : entry,
         toolCallEvent(),
         { ...ctx, mode },
         undefined,

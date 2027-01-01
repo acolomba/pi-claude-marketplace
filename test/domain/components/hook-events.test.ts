@@ -60,6 +60,8 @@ describe("BUCKET_A_EVENTS", () => {
       "Interrupt",
       "PermissionRequest",
       "Notification",
+      "FileChanged",
+      "InstructionsLoaded",
     ] as const;
 
     // act
@@ -140,6 +142,8 @@ describe("MATCHER_RULES", () => {
       Interrupt: "name",
       PermissionRequest: "tool",
       Notification: "notification-type",
+      FileChanged: "name",
+      InstructionsLoaded: "closed-set",
     } as const;
 
     // act
@@ -158,6 +162,7 @@ describe("NON_TOOL_EVENT_CLOSED_SETS", () => {
       SessionEnd: new Set(["clear", "resume", "logout", "prompt_input_exit", "other"]),
       PreCompact: new Set(["manual", "auto"]),
       PostCompact: new Set(["manual", "auto"]),
+      InstructionsLoaded: new Set(["session_start", "compact"]),
       StopFailure: new Set([
         "rate_limit",
         "overloaded",
@@ -184,6 +189,17 @@ describe("NON_TOOL_EVENT_CLOSED_SETS", () => {
 });
 
 describe("closedSetMatcherValues", () => {
+  test("an instruction matcher for compaction excludes session startup", () => {
+    // arrange
+    const matcher = "^compact$";
+
+    // act
+    const reasons = closedSetMatcherValues("InstructionsLoaded", matcher);
+
+    // assert
+    assert.deepStrictEqual(reasons, ["compact"]);
+  });
+
   for (const { event, matcher, expectedValues } of [
     { event: "StopFailure", matcher: "rate_limit", expectedValues: ["rate_limit"] },
     {

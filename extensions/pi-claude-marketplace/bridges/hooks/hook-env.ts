@@ -9,6 +9,7 @@
 // structural rather than resting on a comment asking two copies to be kept
 // in sync by hand.
 
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -16,7 +17,7 @@ import {
   hookOptionVariableName,
   hookVariableRefusals,
 } from "../../domain/user-config.ts";
-import { assertPathInside } from "../../shared/path-safety.ts";
+import { assertPathInside, PathContainmentError } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
 
 import { inheritedHookEnv } from "./hook-credentials.ts";
@@ -25,6 +26,7 @@ import type { ClaudeEffort } from "../../domain/argument-substitution.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ClaudePluginVars } from "../../shared/vars.ts";
 import type { RoutingEntry } from "./routing-state.ts";
+import type { SpawnPlan } from "./spawn-helpers.ts";
 
 /** The dispatch facts the env contract reads. */
 export interface HookEnvContext {
@@ -81,10 +83,8 @@ export function hookPathVars(
  * telemetry variables that Claude Code keeps from a hook. The filter reads
  * only `process.env`, so a value that the extension itself adds stays.
  *
- * D-60-06: a `SessionStart` dispatch also gets `CLAUDE_ENV_FILE` under
- * `_shared/`, which is likewise containment-checked. Its name holds the own
- * session id, so two children of one launching session get two files
- * (D-PG6-03).
+ * SessionStart and FileChanged share a file under `_shared/` unless the hook
+ * runs in PowerShell. Each child session uses its own ID for the file (D-PG6-03).
  *
  * HOOK-05: `CLAUDE_CODE_REMOTE` is intentionally NOT set. Pi runs locally, and
  * the documented absence is the upstream-parity contract.
@@ -124,13 +124,21 @@ export async function prepareHookEnv(
   entry: RoutingEntry,
   transCtx: HookEnvContext,
   loc: ScopedLocations,
-  extra?: NodeJS.ProcessEnv,
+  {
+    plan,
+    extra,
+    platform = process.platform,
+  }: {
+    readonly plan: Pick<SpawnPlan, "powerShell">;
+    readonly extra?: NodeJS.ProcessEnv | undefined;
+    readonly platform?: NodeJS.Platform | undefined;
+  } = { plan: {} },
 ): Promise<NodeJS.ProcessEnv> {
   const vars = hookPathVars(entry, transCtx, loc);
   const pluginData = await pluginDataOf(entry, vars, loc);
 
   const env: NodeJS.ProcessEnv = {
-    ...inheritedHookEnv(process.env),
+    ...inheritedHookEnv(process.env, platform),
     CLAUDE_PROJECT_DIR: vars.projectDir,
     CLAUDE_PLUGIN_ROOT: vars.pluginRoot,
     CLAUDE_PLUGIN_DATA: pluginData,
@@ -157,13 +165,41 @@ export async function prepareHookEnv(
     env.CLAUDE_EFFORT = transCtx.effort.level;
   }
 
-  if (entry.claudeEvent === "SessionStart") {
-    const envFile = path.join(loc.dataRoot, "_shared", `claude-env-${transCtx.ownSessionId}.env`);
-    await assertPathInside(loc.dataRoot, envFile, "CLAUDE_ENV_FILE");
-    env.CLAUDE_ENV_FILE = envFile;
+  // On Windows, a different spelling of the same name can win at spawn.
+  for (const name of Object.keys(env)) {
+    if ((platform === "win32" ? name.toUpperCase() : name) === "CLAUDE_ENV_FILE") {
+      Reflect.deleteProperty(env, name);
+    }
+  }
+
+  if (
+    !plan.powerShell &&
+    (entry.claudeEvent === "SessionStart" || entry.claudeEvent === "FileChanged")
+  ) {
+    env.CLAUDE_ENV_FILE = await sessionFile(loc, transCtx.ownSessionId, entry.claudeEvent);
   }
 
   return env;
+}
+
+async function sessionFile(
+  loc: ScopedLocations,
+  sessionId: string,
+  event: "SessionStart" | "FileChanged",
+): Promise<string> {
+  const directory = path.join(loc.dataRoot, "_shared");
+  const file = path.join(directory, `claude-env-${sessionId}.env`);
+  if (/[/\\]/.test(sessionId)) {
+    throw new PathContainmentError(directory, file, "CLAUDE_ENV_FILE");
+  }
+
+  await assertPathInside(loc.scopeRoot, file, "CLAUDE_ENV_FILE");
+  // A hook installed after session start can be the first one in this scope.
+  if (event === "FileChanged") {
+    await mkdir(directory, { recursive: true });
+  }
+
+  return file;
 }
 
 // A variable of the user's shell must not stand in for an option without a

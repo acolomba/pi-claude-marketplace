@@ -35,6 +35,8 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   Interrupt: "source",
   PermissionRequest: "tool_name",
   Notification: "notification_type",
+  FileChanged: undefined,
+  InstructionsLoaded: "load_reason",
 };
 
 /**

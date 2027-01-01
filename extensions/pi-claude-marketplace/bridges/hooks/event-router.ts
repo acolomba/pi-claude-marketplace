@@ -105,6 +105,7 @@ import {
   sendDueFollowUpContext,
   userMessageText,
 } from "./event-adapters.ts";
+import { createFileEvents } from "./file-events.ts";
 import { FILE_SYSTEM_SWEEP_OPS, sweepHookOutput } from "./hook-output-files.ts";
 import { registerIdleNotification } from "./idle-notification.ts";
 import { compileIfPredicate, MATCH_ALL_IF } from "./if-field/index.ts";
@@ -259,6 +260,8 @@ const CHILD_EVENT_POLICY = {
   PermissionRequest: "dispatch",
   // D-RG9-01: Claude Code raises idle_prompt in the main terminal session only.
   Notification: "suppress",
+  FileChanged: "suppress",
+  InstructionsLoaded: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
 
 const CHILD_IDENTITY_DIAGNOSTIC =
@@ -480,6 +483,8 @@ function createBeforeAgentStartHandler(
 ) => Promise<BeforeAgentStartEventResult | undefined> {
   return async (event, ctx) => {
     const sessionId = ctx.sessionManager.getSessionId();
+    runtime.fileEvents?.instructions(event.systemPromptOptions.contextFiles);
+
     runtime.captureChildIdentity(event, sessionId);
     const identity = runtime.childIdentityFor(sessionId);
     if (identity.kind === "unavailable") {
@@ -752,6 +757,11 @@ export interface HooksRouting {
  */
 export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReader): HooksRouting {
   const routingState = createRoutingStateOperations(runtime);
+  function rebuildRoutingTables(): void {
+    rebuildRoutingTablesWith(routingState);
+    void runtime.fileEvents?.refresh();
+  }
+
   return {
     hookNameClaims: () => Array.from(routingState.parsedConfigEntries().values(), hookClaim),
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
@@ -766,17 +776,15 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
       routingState.deleteParsedConfig(cacheKey(scope, marketplace, pluginId));
       dropPluginSkillHooks(runtime, scope, marketplace, pluginId);
     },
-    rebuildRoutingTables(): void {
-      rebuildRoutingTablesWith(routingState);
-    },
+    rebuildRoutingTables,
     startSkillHooks(input: SkillHooksInput): SkillHooksStartOutcome {
       const outcome = storeSkillHooks(routingState, input);
-      rebuildRoutingTablesWith(routingState);
+      rebuildRoutingTables();
       return outcome;
     },
     endSkillHooks(scope: Scope, skill: string): void {
       endSkillHookShares(routingState, scope, skill);
-      rebuildRoutingTablesWith(routingState);
+      rebuildRoutingTables();
     },
     pluginHookDrops: runtime.pluginHookDrops,
   };
@@ -831,7 +839,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
     case "name":
     case "model-name":
     case "notification-type":
-      return parseNameMatcher(rawMatcher);
+      return parseNameMatcher(rawMatcher, claudeEvent);
   }
 }
 
@@ -1891,6 +1899,7 @@ function lateSessionStartRun(
   return async (reason, ctx) => {
     try {
       const bucket = runtime.getRoutingBucket("SessionStart");
+      await runtime.fileEvents?.refresh();
       const owed = takeOwedRuns(ledger, bucket, reason, ctx);
       if (owed.length === 0) {
         return;
@@ -1930,6 +1939,7 @@ function sessionShutdownCallback(
 ): (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<undefined> {
   return async (event, ctx) => {
     stopFollowing();
+    runtime.fileEvents?.close();
     runtime.sessionOutput.close();
     runtime.cancelAgentChecks();
     try {
@@ -2042,8 +2052,29 @@ function sessionCompactCallback(
       return undefined;
     }
 
+    runtime.fileEvents?.compact();
     return handlers.postCompact(event, ctx);
   };
+}
+
+async function startFileEvents(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  executor: HookExecutor | undefined,
+): Promise<void> {
+  if (!dispatchesInCurrentSession(runtime, "FileChanged")) {
+    return;
+  }
+
+  runtime.fileEvents = createFileEvents({
+    runtime,
+    ctx,
+    pi,
+    executor,
+    agentDir: locationsFor("user", ctx.cwd).scopeRoot,
+  });
+  await runtime.fileEvents.refresh();
 }
 
 /**
@@ -2108,6 +2139,7 @@ async function registerHooksBridgeWith(
   opts: RegisterHooksBridgeOptions,
 ): Promise<HooksBridge> {
   const routingState = createRoutingStateOperations(runtime);
+  runtime.fileEvents?.close();
   const capturedGeneration = runtime.advanceGeneration();
   const generationIsCurrent = (): boolean => runtime.currentGeneration() === capturedGeneration;
   // What this generation's SessionStart dispatch saw, for the load after it
@@ -2219,6 +2251,7 @@ async function registerHooksBridgeWith(
       const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
       return async (event, ctx) => {
         try {
+          runtime.fileEvents?.close();
           runtime.startSession(ctx.sessionManager, event.reason);
 
           requireNotificationMode(ctx.mode);
@@ -2266,6 +2299,8 @@ async function registerHooksBridgeWith(
           if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
             return;
           }
+
+          await startFileEvents(runtime, ctx, pi, opts.executor);
 
           // D-CF5-03: Pi `/reload` keeps the session, as upstream
           // `/reload-plugins`, so it runs no SessionStart; the hydrate, the

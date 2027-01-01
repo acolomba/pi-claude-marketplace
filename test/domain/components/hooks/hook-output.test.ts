@@ -9,6 +9,10 @@ import {
 describe("hookOutputStatus", () => {
   for (const { output, expected } of [
     { output: {}, expected: "usable" },
+    {
+      output: { hookSpecificOutput: { hookEventName: "FileChanged", watchPaths: ["one", 42] } },
+      expected: "invalid",
+    },
     { output: { reason: "alone" }, expected: "none" },
     { output: { info: 1 }, expected: "none" },
     { output: { continue: true }, expected: "usable" },

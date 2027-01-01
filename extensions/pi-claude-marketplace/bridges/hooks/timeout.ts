@@ -90,6 +90,8 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   Interrupt: 30,
   PermissionRequest: undefined,
   Notification: undefined,
+  FileChanged: undefined,
+  InstructionsLoaded: undefined,
 };
 
 function timeoutLabel(handlerType: ClaudeHandlerType, raw: unknown): string {

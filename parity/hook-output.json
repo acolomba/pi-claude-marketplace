@@ -316,18 +316,20 @@
     {
       "id": "hook.output.FileChanged.hookEventName",
       "capability": "Names `FileChanged` as the event that the answer is for, beside its `watchPaths`.",
-      "state": "open",
-      "requirement": "PHEV-04",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-output"
     },
     {
       "id": "hook.output.FileChanged.watchPaths",
       "capability": "Replaces the list of files to watch, for example with files that the changed file names.",
-      "state": "open",
-      "requirement": "PHEV-04",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-output"
     },
@@ -879,9 +881,10 @@
     {
       "id": "hook.output.SessionStart.watchPaths",
       "capability": "Names the files that the `FileChanged` hooks watch in this session.",
-      "state": "open",
-      "requirement": "PHEV-04",
-      "note": "The extension does not read the field, and the event `FileChanged` does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
     },

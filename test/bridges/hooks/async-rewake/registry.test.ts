@@ -29,6 +29,7 @@ import { buildTranslationContext } from "../../../../extensions/pi-claude-market
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { NODE_PROMPT_SHELL_HOST } from "../../../../extensions/pi-claude-marketplace/platform/prompt-shell.ts";
 import { createJsonCapture } from "../../../edge/json-capture.ts";
 import { captureDebugLog } from "../../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
@@ -60,6 +61,81 @@ import type { SpawnOptions } from "node:child_process";
 const PLAIN_ANSWER =
   '{"systemMessage":"remember","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"context"}}';
 const SESSION_START_ANSWER = PLAIN_ANSWER.replace("UserPromptSubmit", "SessionStart");
+
+for (const { claudeEvent, event } of [
+  { claudeEvent: "SessionStart", event: { type: "session_start", reason: "startup" } },
+  { claudeEvent: "FileChanged", event: { file_path: "/project/.env", event: "change" } },
+] as const) {
+  for (const { name, handler, platform, expectedFile } of [
+    {
+      name: "PowerShell",
+      handler: { shell: "powershell" },
+      platform: "linux",
+      expectedFile: () => undefined,
+    },
+    { name: "Windows fallback", handler: {}, platform: "win32", expectedFile: () => undefined },
+    { name: "Bash", handler: { shell: "bash" }, platform: "linux", expectedFile: sessionFile },
+    {
+      name: "direct",
+      handler: { args: [], shell: "powershell" },
+      platform: "win32",
+      expectedFile: sessionFile,
+    },
+  ] as const) {
+    test(`sets the environment for a background ${name} ${claudeEvent} hook`, async (t) => {
+      // arrange
+      const root = await mkdtemp(path.join(tmpdir(), "async-hook-env-"));
+      const runtime = createHooksRuntime();
+      const child = createChild(31_092);
+      t.after(async () => {
+        shutdownInMemoryChildren(runtime);
+        destroyChild(child);
+        await rm(root, { recursive: true, force: true });
+      });
+      useAllowlistedProcessEnvironment(t, ["HOME", "PI_CODING_AGENT_DIR"], {
+        CLAUDE_ENV_FILE: "inherited.env",
+      });
+      const calls: SpawnCall[] = [];
+      const entry = createEntry(root, {
+        claudeEvent,
+        handlerDecl: { type: "command", command: "check", async: true, ...handler },
+      });
+      const locations = locationsFor("project", root);
+
+      // act
+      const started = await spawnAndRegister(
+        runtime,
+        entry,
+        event,
+        createContext(root, "child", true).context,
+        createPi().pi,
+        locations,
+        {
+          spawnImpl: createSpawn(child.child, calls),
+          dispatchId: () => "background",
+          shellHost: { ...NODE_PROMPT_SHELL_HOST, platform, env: {}, isFile: () => false },
+        },
+      );
+
+      // assert
+      assert.strictEqual(started, true);
+      assert.deepStrictEqual(
+        calls.map(({ options }) => ({
+          file: options.env?.CLAUDE_ENV_FILE,
+          marker: options.env?.PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH,
+          pid: options.env?.CLAUDE_PID,
+          child: options.env?.CLAUDE_CODE_CHILD_SESSION,
+        })),
+        [{ file: expectedFile(root), marker: "background", pid: String(process.pid), child: "1" }],
+      );
+      assert.strictEqual(process.env.CLAUDE_ENV_FILE, "inherited.env");
+    });
+  }
+}
+
+function sessionFile(root: string): string {
+  return path.join(root, ".pi", "pi-claude-marketplace", "data", "_shared", "claude-env-child.env");
+}
 
 for (const eventName of ["PostToolUse", "PostToolUseFailure"] as const) {
   test(`serializes translated Read input for ${eventName} rewake`, async (t) => {
@@ -551,6 +627,53 @@ test("contains a send failure of a plain async hook's answer", async () => {
     await rm(root, { recursive: true, force: true, maxRetries: 3 });
   }
 });
+
+for (const mode of ["async", "asyncRewake"] as const) {
+  test(`ignores the answer and exit 2 of an ${mode} InstructionsLoaded hook`, async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(tmpdir(), "async-instructions-"));
+    const runtime = createHooksRuntime();
+    const child = createChild(24_705);
+    t.after(async () => {
+      shutdownInMemoryChildren(runtime);
+      destroyChild(child);
+      await rm(root, { recursive: true, force: true });
+    });
+    const locations = locationsFor("project", root);
+    const context = createContext(root, "instructions", true);
+    const pi = createPi();
+    const entry = createEntry(root, {
+      claudeEvent: "InstructionsLoaded",
+      handlerDecl: { type: "command", command: "check", [mode]: true },
+    });
+    const started = await spawnAndRegister(
+      runtime,
+      entry,
+      {
+        file_path: path.join(root, "AGENTS.md"),
+        memory_type: "Project",
+        load_reason: "session_start",
+      },
+      context.context,
+      pi.pi,
+      locations,
+      { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-instructions" },
+    );
+    child.stdout.end('{"systemMessage":"ignore"}');
+    await once(child.stdout, "end");
+    child.stderr.write("ignored failure");
+
+    // act
+    child.emitExit(2);
+    child.emitClose(2);
+    await waitForPidTable(locations, []);
+
+    // assert
+    assert.strictEqual(started, true);
+    assert.deepStrictEqual(pi.messages, []);
+    assert.deepStrictEqual(context.notifications, []);
+  });
+}
 
 const IDLE_NOTICE = {
   message: "Claude is waiting for your input",

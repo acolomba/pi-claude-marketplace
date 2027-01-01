@@ -7,6 +7,69 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("keeps instruction hooks for startup and compaction and drops an unknown reason", () => {
+    // arrange
+    const hooks = [{ type: "command", command: "record" }];
+    const config = {
+      InstructionsLoaded: [
+        { matcher: "compact", hooks },
+        { matcher: "session_start", hooks },
+        { matcher: "manual", hooks },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        InstructionsLoaded: [
+          { matcher: "compact", hooks },
+          { matcher: "session_start", hooks },
+        ],
+      },
+      dropped: [
+        { kind: "group", event: "InstructionsLoaded", matcher: "manual", cond: "closed-set" },
+      ],
+      mismatched: [],
+    });
+  });
+
+  test("drops an invalid FileChanged pattern and keeps both ways to match every file", () => {
+    // arrange
+    const hooks = [{ type: "command", command: "refresh" }];
+    const config = { FileChanged: [{ hooks }, { matcher: "[", hooks }, { matcher: "*", hooks }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { FileChanged: [{ hooks }, { matcher: "*", hooks }] },
+      dropped: [{ kind: "group", event: "FileChanged", matcher: "[", cond: "regex" }],
+      mismatched: [],
+    });
+  });
+
+  test("keeps the file names and command of a FileChanged hook and rejects a prompt", () => {
+    // arrange
+    const matcher = ".envrc|.env";
+    const command = { type: "command", command: "refresh" };
+    const prompt = { type: "prompt", prompt: "Check the file." };
+    const config = { FileChanged: [{ matcher, hooks: [command, prompt] }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { FileChanged: [{ matcher, hooks: [command] }] },
+      dropped: [],
+      mismatched: [{ event: "FileChanged", matcher, handlerType: "prompt" }],
+    });
+  });
+
   test("retains duplicate agents and a matching prompt in declaration order", () => {
     // arrange
     const agent = { type: "agent", prompt: "Check the call." };

@@ -194,32 +194,47 @@
     {
       "id": "hook.input.FileChanged.event",
       "capability": "Says what happened to the file: `change` for a changed file, `add` for a new one, or `unlink` for a deleted one.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-input"
     },
     {
       "id": "hook.input.FileChanged.file_path",
       "capability": "Gives the absolute path of the watched file that changed.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-input"
     },
     {
       "id": "hook.input.FileChanged.hook_event_name",
       "capability": "Names the event, `FileChanged`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-input"
     },
     {
       "id": "hook.input.InstructionsLoaded.file_path",
       "capability": "Gives the absolute path of the instruction file that went into the context.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
@@ -234,16 +249,22 @@
     {
       "id": "hook.input.InstructionsLoaded.hook_event_name",
       "capability": "Names the event, `InstructionsLoaded`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
     {
       "id": "hook.input.InstructionsLoaded.load_reason",
       "capability": "Says why the file was loaded: `session_start`, `compact`, `nested_traversal`, `path_glob_match`, or `include`. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "note": "PHEV-03 covers `session_start` and `compact`. The other three values have their own rows, such as `hook.event.InstructionsLoaded.include`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
@@ -251,8 +272,11 @@
     {
       "id": "hook.input.InstructionsLoaded.memory_type",
       "capability": "Says to whom the instruction file belongs: `User`, `Project`, `Local`, or `Managed`.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },

@@ -526,16 +526,23 @@
     {
       "id": "hook.matcher.FileChanged",
       "capability": "Selects by the name of the file, and the names in the matcher are also the files that Claude Code watches, such as `.envrc|.env`.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged"
     },
     {
       "id": "hook.matcher.InstructionsLoaded",
       "capability": "Selects by the reason of the load: `session_start`, `nested_traversal`, `path_glob_match`, `include`, or `compact`.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "note": "PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` are deferred (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"

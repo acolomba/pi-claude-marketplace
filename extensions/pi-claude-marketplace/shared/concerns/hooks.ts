@@ -73,7 +73,9 @@ export type ClaudeHookEvent =
   | "PostToolBatch"
   | "Interrupt"
   | "PermissionRequest"
-  | "Notification";
+  | "Notification"
+  | "FileChanged"
+  | "InstructionsLoaded";
 
 /**
  * The tool-event subset of `ClaudeHookEvent` -- the events that statically

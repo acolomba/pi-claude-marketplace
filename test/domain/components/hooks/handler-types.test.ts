@@ -52,6 +52,8 @@ describe("classifyHandler", () => {
       Interrupt: noModel,
       PermissionRequest: { ...noModel, prompt: "runs" },
       Notification: noModel,
+      FileChanged: noModel,
+      InstructionsLoaded: noModel,
     };
 
     // act
