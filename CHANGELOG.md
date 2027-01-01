@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- You can now choose a marketplace catalog path, supply request headers and select directories with `--sparse`. (#418)
+
+  - Sparse checkouts skip submodules.
+  - A local marketplace entry replaces the entire base entry of the same name, including its autoupdate setting.
+  - Pi sends marketplace headers to the catalog and plugin archives on the same origin.
+
 - Plugins can now load MCP servers from local or downloaded bundles and use a helper to set connection headers. (#417)
 
   - Within each plugin, Pi keeps the first server for each matching URL or local launch.
