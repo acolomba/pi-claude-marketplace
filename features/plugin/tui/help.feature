@@ -82,7 +82,7 @@ Feature: Plugin TUI help
       | 7     | fetch                     | fetch [<plugin>@<marketplace> \| @<marketplace>]         | --scope user\|project                                                                  |
       | 8     | reinstall                 | reinstall [<plugin>@<marketplace> \| @<marketplace>]     | --keep-data --local --scope user\|project                                              |
       | 9     | enable                    | enable <plugin>@<marketplace>                            | --local --scope user\|project                                                          |
-      | 10    | disable                   | disable <plugin>@<marketplace>                           | --local --scope user\|project                                                          |
+      | 10    | disable                   | disable <plugin>@<marketplace> \| --all                   | --local --all --scope user\|project                                                          |
       | 11    | uninstall                 | uninstall <plugin>@<marketplace>                         | --keep-data --prune --local --scope user\|project                                      |
       | 12    | prune                     | prune                                                    | --dry-run --scope user\|project                                                        |
       | 13    | pending                   | pending                                                  | --scope user\|project                                                                  |
@@ -98,9 +98,11 @@ Feature: Plugin TUI help
       | 23    | marketplace update        | marketplace update [<name>]                              | --scope user\|project                                                                  |
       | 24    | marketplace autoupdate    | marketplace autoupdate [<name>]                          | --local --scope user\|project                                                          |
       | 25    | marketplace noautoupdate  | marketplace noautoupdate [<name>]                        | --local --scope user\|project                                                          |
-      | 26    | configure                 | configure [<plugin>@<marketplace> [KEY=VALUE ...]]       | none                                                                                   |
-      | 27    | help                      | help [marketplace\|search]                               | none                                                                                   |
-      | 28    | marketplace help          | marketplace help                                         | none                                                                                   |
+      | 26    | manage                    | manage                                                   | none                                                                                   |
+      | 27    | errors                    | errors                                                   | none                                                                                   |
+      | 28    | configure                 | configure [<plugin>@<marketplace> [KEY=VALUE ...]]       | none                                                                                   |
+      | 29    | help                      | help [marketplace\|search]                               | none                                                                                   |
+      | 30    | marketplace help          | marketplace help                                         | none                                                                                   |
 
   Scenario: Help distinguishes flags from browser choices
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 240 columns wide

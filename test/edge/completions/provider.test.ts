@@ -641,6 +641,23 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
 });
 
 for (const prefix of [
+  "install fresh@hub --market",
+  "install owner/repo --market",
+  "disable held@hub --all",
+]) {
+  test(`omits a flag that cannot follow the target in ${prefix}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+for (const prefix of [
   "install --config ",
   "install --config -",
   "install fresh@hub --config ",

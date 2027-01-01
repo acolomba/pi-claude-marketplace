@@ -45,6 +45,7 @@
 // register.ts from persistence/ + domain/ surfaces and threaded through
 // this dispatcher. Tests inject a hermetic mock resolver.
 
+import { isBarePlugin } from "../../orchestrators/plugin/install-catalog.ts";
 import { SCOPES } from "../../shared/types.ts";
 import { tokenizeArgs } from "../args.ts";
 import {
@@ -140,8 +141,14 @@ function flagCompletions(
     flags.push(...completionFlagEntries(verb));
   }
 
+  const target = positionals[1];
   return flags
     .filter((f) => f.name.startsWith(current))
+    .filter(
+      ({ name }) =>
+        target === undefined ||
+        (name !== "--all" && (name !== "--marketplace" || isBarePlugin(target))),
+    )
     .map((f) => ({
       label: f.name,
       value: `${headPrefix}${f.name} `,
