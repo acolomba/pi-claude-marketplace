@@ -87,7 +87,11 @@ function stateWith(cwd: string, plugins: Record<string, PluginInstallRecord>): E
         manifestPath: path.join(cwd, "mp", ".claude-plugin", "marketplace.json"),
         marketplaceRoot: path.join(cwd, "mp"),
         plugins,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
       },
     },
   };

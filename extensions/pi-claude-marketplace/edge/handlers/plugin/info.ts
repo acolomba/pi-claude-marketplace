@@ -31,7 +31,17 @@ const ACCEPTED_FLAGS = parseFlagNames("info");
  * the `pluginInfo` key. Under the router's read view, info reads the user
  * scope only and no project record (ISO-01).
  */
-export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHandler {
+export function makePluginInfoHandler(
+  mcpStatus: McpStatusReaders,
+): (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void> {
+  return (args, ctx, run, view, offerOnly) =>
+    infoHandler(mcpStatus, offerOnly)(args, ctx, run, view);
+}
+
+function infoHandler(
+  mcpStatus: McpStatusReaders,
+  offerOnly: boolean | undefined,
+): SubcommandHandler {
   return withParsedArgs(parseArgs, USAGE, async (parsed, ctx, run, view): Promise<void> => {
     // FTCH-03: `info` accepts the single boolean `--fetch` flag (the catalog-owned
     // accepted set); every other long flag is rejected inline.
@@ -76,6 +86,7 @@ export function makePluginInfoHandler(mcpStatus: McpStatusReaders): SubcommandHa
       run,
       mcpStatus,
       projectTrusted: ctx.isProjectTrusted(),
+      offerOnly,
       marketplace: ref.marketplace,
       plugin: ref.plugin,
       cwd: ctx.cwd,

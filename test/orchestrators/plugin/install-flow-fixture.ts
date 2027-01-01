@@ -270,6 +270,7 @@ export async function publishCatalog(
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: Object.keys(plugins).map((name) => ({ name, source: `./plugins/${name}` })),
     }),
   );

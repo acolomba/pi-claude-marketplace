@@ -1342,7 +1342,7 @@ test("D-RG5-07: the late judge refuses an inherited Agent(<type>) with the main 
 test("D-RG5-07: the late judge refuses an inherited Skill(<name>) with the main text", async () => {
   // arrange
   const ctx = readContext(1);
-  const names = namesOf({});
+  const names = namesOf({}, { "demo:deploy": { name: "team:demo:deploy", prefix: "team:demo" } });
   const judge = createToolLimitJudge(quietPi(), names, inheritedRules("Skill(deploy)"));
 
   // act

@@ -416,7 +416,11 @@ interface SeedPathMarketplaceOpts {
   readonly scopeRoot: string;
   readonly cwd: string;
   readonly mpName: string;
-  readonly manifest: { name: string; plugins: readonly Record<string, unknown>[] };
+  readonly manifest: {
+    name: string;
+    renames?: Record<string, string | null>;
+    plugins: readonly Record<string, unknown>[];
+  };
   /** The record's stored source; defaults to a path source. */
   readonly source?: ParsedSource;
   /**
@@ -438,6 +442,7 @@ interface SeedPathMarketplaceOpts {
        * partially-installed signal the deriver reads (with `installable: false`).
        */
       unsupported?: readonly string[];
+      manifestName?: string;
       /** Override the persisted source used by state-only info. */
       resolvedSource?: string;
       /** Override persisted resource inventories independently by kind. */
@@ -483,7 +488,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const manifestText = JSON.stringify(manifest);
+  const manifestText = JSON.stringify({ owner: { name: "fixtures" }, ...manifest });
   await writeFile(manifestPath, manifestText, "utf8");
 
   await materializeMarketplaceTree(mpRoot, opts);
@@ -500,6 +505,7 @@ async function seedPathMarketplace(opts: SeedPathMarketplaceOpts): Promise<strin
         skills: [...(override?.skills ?? [`${name}-skill`])],
         workflows: [...(override?.workflows ?? [])],
       }),
+      manifestName: info.manifestName,
       ...(info.userConfig !== undefined && { userConfig: info.userConfig }),
       ...(info.forkCount !== undefined && { forkCount: info.forkCount }),
     };
@@ -666,9 +672,8 @@ function fooInstalledEntry(over: Record<string, unknown> = {}): Record<string, u
     source: "./foo",
     version: "1.2.3",
     description: "Foo plugin",
-    skills: "skills",
-    commands: "commands",
-    agents: "agents",
+    skills: "./skills",
+    commands: "./commands",
     ...over,
   };
 }
@@ -716,6 +721,33 @@ test("INFO-02: single-scope installed (path source) renders header + plugin row 
   });
 });
 
+test("inspects the offered version independently of an existing installation", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedFooInstalled(home, cwd, { version: "2.0.0" });
+    const { ctx, run, notifications } = makeCtx();
+    // act
+    await getPluginInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      cwd,
+      offerOnly: true,
+    });
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: EXPECTED_FOO_INSTALLED_INFO.replace(
+          "● foo v1.2.3 (installed)",
+          "○ foo v2.0.0 (available)",
+        ),
+      },
+    ]);
+  });
+});
+
 test("DFEN-01: an entry declaring defaultEnabled renders the same info message as one that does not", async () => {
   // `info` reads named fields off the parsed entry, so a declared
   // `defaultEnabled` is invisible to it: same single notification, same
@@ -756,7 +788,7 @@ test("INFO-02: single-scope available (path source) renders `○ ... (available)
             source: "./bar",
             version: "0.5.0",
             description: "Bar plugin; not installed.",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -792,7 +824,16 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "bar", source: "./bar", version: "0.5.0", skills: "skills" }],
+        plugins: [
+          {
+            name: "bar",
+            source: "./bar",
+            version: "0.5.0",
+            description: "",
+            keywords: [],
+            skills: "./skills",
+          },
+        ],
       },
       installablePluginDirs: ["bar"],
       componentDirs: { bar: ["skills/s1"] },
@@ -800,7 +841,7 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
     await mkdir(path.join(mpRoot, "bar", ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(mpRoot, "bar", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "bar", version: "0.6.0" }),
+      JSON.stringify({ name: "kit", version: "0.6.0", description: "Tools", keywords: ["lint"] }),
     );
 
     const { ctx, run, notifications } = makeCtx();
@@ -809,7 +850,14 @@ test("VER-02: an available path plugin shows the version its plugin.json declare
     // assert
     assert.equal(
       notifications[0]!.message,
-      ["● mp [user] <no autoupdate>", "  ○ bar v0.6.0 (available)", "    skills: s1"].join("\n"),
+      [
+        "● mp [user] <no autoupdate>",
+        "  ○ bar v0.6.0 (available)",
+        "    Tools",
+        "    keywords: lint",
+        "    component prefix: kit",
+        "    skills: s1",
+      ].join("\n"),
     );
   });
 });
@@ -832,13 +880,14 @@ test("VER-02: a partially available path plugin shows the version its plugin.jso
     await mkdir(path.join(mpRoot, "bar", ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(mpRoot, "bar", ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "bar", version: "0.6.0" }),
+      JSON.stringify({ name: "kit", version: "0.6.0" }),
     );
 
     const { ctx, run, notifications } = makeCtx();
     // act
     await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "bar", scope: "user", cwd });
     // assert
+    assert.match(notifications[0]!.message, /component prefix: kit/);
     assert.match(
       notifications[0]!.message,
       /^ {2}\S+ bar v0\.6\.0 \(partially-available\) \{lsp\}$/m,
@@ -985,7 +1034,7 @@ test("INFO-02: single-scope unavailable (malformed hooks/hooks.json) renders `�
 // ---------------------------------------------------------------------------
 // (c2) D-64-05: the `unavailable` arm re-derives the component search paths
 // from the RAW manifest entry via `deriveLenientComponentPaths`. An
-// ARRAY-form component field (`skills: ["skills", "extra", "extra"]`)
+// ARRAY-form component field (`skills: ["./skills", "./extra", "./extra"]`)
 // exercises the array-normalize branch (`asDeclaredList` returns the array
 // as-is) AND both sides of the `!out[kind].includes(d)` dedup guard: the
 // default "skills" search path is skipped, "extra" is pushed once, and the
@@ -1013,7 +1062,7 @@ test("D-64-05: unavailable arm derives lenient component paths from an array-for
             // ("skills") AND a duplicated declared path ("extra"). This is
             // the only shape that drives both the array branch of
             // `asDeclaredList` and the push/skip arms of the dedup guard.
-            skills: ["skills", "extra", "extra"],
+            skills: ["./skills", "./extra", "./extra"],
           },
         ],
       },
@@ -1149,7 +1198,7 @@ test("INFO-03: both-scopes fan-out emits ONE notify call; project block FIRST, u
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "./skills" }],
       },
       installed: { foo: { version: "1.0.0", resources: { skills: ["s1"] } } },
       installablePluginDirs: ["foo"],
@@ -1163,7 +1212,7 @@ test("INFO-03: both-scopes fan-out emits ONE notify call; project block FIRST, u
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "2.0.0", agents: "agents" }],
+        plugins: [{ name: "foo", source: "./foo", version: "2.0.0" }],
       },
       installed: { foo: { version: "2.0.0", resources: { agents: ["a1"], skills: [] } } },
       installablePluginDirs: ["foo"],
@@ -1255,6 +1304,43 @@ test("D-03: absent from BOTH scopes with no --scope renders `(failed) {marketpla
 });
 
 // ---------------------------------------------------------------------------
+for (const installed of [true, false]) {
+  test(`shows only the rename on a missing plugin with installation: ${installed}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const scopeRoot = path.join(home, ".pi", "agent");
+      const resolvedSource = path.join(scopeRoot, "marketplaces", "mp", "alpha");
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [{ name: "new", source: "./new" }],
+          renames: { alpha: "new" },
+        },
+        ...(installed && { installed: { alpha: { version: "1.0.0", resolvedSource } } }),
+      });
+      await mkdir(resolvedSource, { recursive: true });
+      await writeFile(
+        path.join(resolvedSource, "plugin.json"),
+        JSON.stringify({ name: "alpha", version: "1.0.0", engines: { "claude-code": ">99" } }),
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      const text = notifications[0]?.message ?? "";
+      const notes = text.split("\n").filter((line) => line.includes("note:"));
+      assert.equal(notes[0]?.trim(), 'note: Renamed to "new" in the "mp" marketplace', text);
+      assert.equal(notes.length, 1, text);
+    });
+  });
+}
+
 // (h) missing plugin in known marketplace -> `{not in manifest}` row.
 // ---------------------------------------------------------------------------
 
@@ -1518,7 +1604,7 @@ test("RMV-04: an installed plugin whose hooks file is now malformed keeps its re
   });
 });
 
-test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refused hooks source shows Claude Code's reason first, redacted", async () => {
+test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names an absolute hooks path shows the field and not the path", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -1552,7 +1638,7 @@ test("HSRC-02 / D-RG2-02: an installed plugin whose plugin.json now names a refu
         message: [
           "● mp [user] <no autoupdate>",
           "  ● legacy v0.1.0 (installed)",
-          "    note: Path escapes plugin directory: hooks.json (hooks)",
+          '    note: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
@@ -1814,7 +1900,11 @@ test("WR-03: marketplace.json missing on disk surfaces `{source missing}` failur
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {},
         },
       },
@@ -1864,7 +1954,11 @@ test("BOUND-01: a manifest READ FAILURE with an installed record present still r
           addedFromCwd: cwd,
           manifestPath,
           marketplaceRoot: mpRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             alpha: {
               version: "1.0.0",
@@ -1941,7 +2035,7 @@ test("RMV-04: readFile EACCES on an installed plugin's hooks file surfaces `{per
             source: "./p",
             version: "1.0.0",
             description: "Installed unreadable plugin.",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -1987,7 +2081,7 @@ test("RMV-04: a read fault on a partially installed plugin adds its reason to th
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "./skills" }],
       },
       installed: { p: { version: "1.0.0", unsupported: ["lspServers"] } },
       installablePluginDirs: ["p"],
@@ -2030,7 +2124,7 @@ test("readdir EACCES on available plugin's skills dir surfaces `{permission deni
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "./skills" }],
       },
       // Not installed -> goes through buildNotInstalledRow ->
       // buildAvailableRow (resolvable: true) -> composeResolvedComponents.
@@ -2066,7 +2160,7 @@ test("OPIC-F27: required reader preserves an available-row directory failure and
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "p", source: "./p", version: "1.0.0", skills: "./skills" }],
       },
       installablePluginDirs: ["p"],
       componentDirs: { p: ["skills/s1"] },
@@ -2139,7 +2233,7 @@ test("object-shaped dependencies reject an installed marketplace entry", async (
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
             // A declaration must be an array.
             dependencies: { foo: "1.0.0", bar: "2.0.0" },
           },
@@ -2156,7 +2250,8 @@ test("object-shaped dependencies reject an installed marketplace entry", async (
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: "● mp [user] <no autoupdate>\n  ● p v1.0.0 (installed) {unsupported source}",
+        message:
+          "● mp [user] <no autoupdate>\n  ● p v1.0.0 (installed) {invalid manifest}\n    note: malformed marketplace entry: dependencies: expected an array",
       },
     ]);
   });
@@ -2178,7 +2273,7 @@ test("normalizeDependencies: empty `dependencies: []` array omits the line", asy
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
             dependencies: [],
           },
         ],
@@ -2217,7 +2312,7 @@ test("PR-5: orchestrator pre-sorts per-kind component arrays alphabetically befo
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -2292,13 +2387,13 @@ test("D-PG4-01: info lists a listed skill folder that holds SKILL.md as one skil
   });
 });
 
-test("D-PG4-01: info notes each listed path of a root-source entry that does not load, with absolute paths reduced", async () => {
+test("D-PG4-01: info notes each listed path of a root-source entry that does not load", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/a", "../outside", path.join(home, "outside", "skills"), "./skills/missing"],
+      ["./skills/a", "./../outside", "./skills/missing"],
       ["skills/a/SKILL.md"],
     );
     const { ctx, run, notifications } = makeCtx();
@@ -2313,8 +2408,7 @@ test("D-PG4-01: info notes each listed path of a root-source entry that does not
           "● mp [user] <no autoupdate>",
           "  ○ root v1.0.0 (available)",
           "    skills: a",
-          "    note: skills path escapes plugin directory: ../outside",
-          "    note: skills path escapes plugin directory: skills",
+          "    note: skills path escapes plugin directory: ./../outside",
           "    note: skills path not found: skills/missing",
         ].join("\n"),
       },
@@ -2366,11 +2460,16 @@ function stringOption(title: string, extra: Record<string, unknown>): Record<str
 test("D-PO3-06: info shows the options of a plugin that is not installed in declaration order", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    await seedOptionsPlugin(home, cwd, {
+    const userConfig = {
       token: stringOption("Token", { required: true }),
       mode: stringOption("Mode", { default: "fast" }),
       region: stringOption("Region", { required: true }),
-    });
+    };
+    await seedOptionsPlugin(home, cwd, userConfig);
+    await writeFile(
+      path.join(home, ".pi", "agent", "marketplaces", "mp", "p", "plugin.json"),
+      JSON.stringify({ name: "p", logo: true, userConfig }),
+    );
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -2384,6 +2483,7 @@ test("D-PO3-06: info shows the options of a plugin that is not installed in decl
           "  ○ p v1.0.0 (available)",
           "    skills: a",
           "    options: token (required, not set), mode (optional, not set), region (required, not set)",
+          "    note: plugin.json has a field that has no effect here: logo",
         ].join("\n"),
       },
     ]);
@@ -2413,7 +2513,7 @@ test("D-PO3-06: info shows each option of an installed plugin that is not set, a
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● p v1.0.0 (installed)",
+          "  ● p v1.0.0 (installed) {requires config}",
           "    skills: a",
           "    options: token (required, sensitive, not set), mode (optional, not set), region (required, not set)",
         ].join("\n"),
@@ -2768,13 +2868,13 @@ for (const { title, saved, disabled, lines } of [
     ],
   },
   {
-    title: "keeps the reason, the options, and the note of a disabled plugin",
-    saved: { options: { count: 987654, token: "dummy-token" } },
+    title: "keeps both option reasons, the options, and the note of a disabled plugin",
+    saved: { options: { count: 987654 } },
     disabled: true,
     lines: [
-      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
+      "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options, requires config}",
       "    skills: a",
-      "    options: count (optional, not usable), mode (optional, not set), token (required, set)",
+      "    options: count (optional, not usable), mode (optional, not set), token (required, not set)",
       "    note: count: It takes a number between 1 and 5.",
     ],
   },
@@ -2788,6 +2888,16 @@ for (const { title, saved, disabled, lines } of [
       "    skills: a",
       '    options: count (optional, "pluginConfigs" in claude-plugins.json is not an object), mode (optional, "pluginConfigs" in claude-plugins.json is not an object), token (required, "pluginConfigs" in claude-plugins.json is not an object)',
       '    note: The saved values of count, mode, token cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.',
+    ],
+  },
+  {
+    title: "keeps the missing required option reason on a disabled plugin",
+    saved: { options: { count: 3 } },
+    disabled: true,
+    lines: [
+      "  ◍ p v1.0.0 (disabled) {not in manifest, requires config}",
+      "    skills: a",
+      "    options: count (optional, set), mode (optional, not set), token (required, not set)",
     ],
   },
   {
@@ -2941,7 +3051,7 @@ test("D-PG4-01: a SKILL.md directory does not make its folder one skill in info"
   });
 });
 
-test("D-PG4-01: a SKILL.md link does not make its folder one skill in info", async () => {
+test("info lists a folder with a contained SKILL.md link as one skill", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedRootSourceEntry(
@@ -2957,24 +3067,20 @@ test("D-PG4-01: a SKILL.md link does not make its folder one skill in info", asy
     await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
 
     // assert
-    assert.deepStrictEqual(notifications, rootSourceInfo("references"));
+    assert.deepStrictEqual(notifications, rootSourceInfo("a"));
   });
 });
 
 /**
  * D-PG4-01 / T-04-03: runs `info root@mp` through a reader that records each
- * directory it lists, beside a skill folder outside the plugin root and one
- * under the absolute path `outsideAbs` names, so a read of either shows.
+ * directory it lists, so a read outside the plugin root shows.
  */
 async function lenientRootSourceInfo(
-  home: string,
   cwd: string,
   mpRoot: string,
 ): Promise<{ readonly calls: readonly string[]; readonly messages: readonly string[] }> {
   await mkdir(path.join(path.dirname(mpRoot), "outside", "x"), { recursive: true });
   await writeFile(path.join(path.dirname(mpRoot), "outside", "x", "SKILL.md"), "", "utf8");
-  await mkdir(path.join(home, "outside-abs", "y"), { recursive: true });
-  await writeFile(path.join(home, "outside-abs", "y", "SKILL.md"), "", "utf8");
   const calls: string[] = [];
   const reader: PluginInfoReader = {
     ...NODE_READER,
@@ -3026,17 +3132,17 @@ async function breakRootHooks(mpRoot: string): Promise<void> {
 test("D-PG4-01: the lenient listing of a root-source entry reads the listed paths inside the plugin only, in listed order and once each", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const outsideAbs = path.join(home, "outside-abs");
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/c", outsideAbs, "../outside", "skills/c/", "./skills/a"],
+      ["./skills/c", "./../outside", "./escape", "./skills/c/", "./skills/a"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
+    await symlink("../outside", path.join(mpRoot, "escape"));
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -3057,13 +3163,13 @@ test("D-PG4-01: the lenient listing of a root-source entry adds the skills folde
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      [".", "./skills/c", "../outside"],
+      [".", "./skills/c", "./../outside"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -3088,13 +3194,13 @@ test("D-PG4-01: the lenient listing of a root-source entry reads a listed skills
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/", ".", "../outside"],
+      ["./skills/", ".", "./../outside"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["skills", ".", "agents", "commands", "skills", "."]);
@@ -3105,19 +3211,14 @@ test("D-PG4-01: the lenient listing of a root-source entry reads a listed skills
   });
 });
 
-test("D-PG4-01: the lenient listing of a root-source entry lists no skill when every listed path is absolute or escapes", async () => {
+test("D-PG4-01: the lenient listing of a root-source entry lists no skill when every listed path escapes", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedRootSourceEntry(
-      home,
-      cwd,
-      ["../outside", path.join(home, "outside-abs")],
-      ROOT_SKILL_FILES,
-    );
+    const mpRoot = await seedRootSourceEntry(home, cwd, ["./../outside"], ROOT_SKILL_FILES);
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands"]);
@@ -3131,13 +3232,13 @@ test("D-PG4-01: the lenient listing refuses a listed path that climbs back throu
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/a", `../${path.basename(process.cwd())}/skills/b`],
+      ["./skills/a", `./../${path.basename(process.cwd())}/skills/b`],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["skills/a", "agents", "commands", "skills/a"]);
@@ -3151,7 +3252,7 @@ test("D-PG4-01: the lenient listing refuses an escaping listed path when the wor
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/a", "../skills/b", "skills/../../skills/c"],
+      ["./skills/a", "./../skills/b", "./skills/../../skills/c"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
@@ -3161,7 +3262,7 @@ test("D-PG4-01: the lenient listing refuses an escaping listed path when the wor
     // act
     let listing: Awaited<ReturnType<typeof lenientRootSourceInfo>>;
     try {
-      listing = await lenientRootSourceInfo(home, cwd, mpRoot);
+      listing = await lenientRootSourceInfo(cwd, mpRoot);
     } finally {
       process.chdir(previous);
     }
@@ -3184,7 +3285,7 @@ test("D-PG4-01: the lenient listing of a root-source entry whose listed folders 
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, [
@@ -3206,13 +3307,13 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when n
     const mpRoot = await seedRootSourceEntry(
       home,
       cwd,
-      ["./skills/missing", "../outside"],
+      ["./skills/missing", "./../outside"],
       ROOT_SKILL_FILES,
     );
     await breakRootHooks(mpRoot);
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["skills/missing", "agents", "commands"]);
@@ -3223,17 +3324,20 @@ test("D-PG4-01: the lenient listing of a root-source entry lists no skill when n
 test("D-PG4-01: the lenient listing of a root-source entry that lists no string starts from the skills folder", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
-    const mpRoot = await seedRootSourceEntry(home, cwd, [42], ROOT_SKILL_FILES);
+    const mpRoot = await seedRootSourceEntry(
+      home,
+      cwd,
+      [],
+      [...ROOT_SKILL_FILES, "hooks/hooks.json"],
+    );
+    await writeFile(path.join(mpRoot, "hooks", "hooks.json"), "{ not valid json", "utf8");
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
-    assert.deepStrictEqual(
-      messages,
-      unavailableRootInfo("unsupported source", ["    skills: a, b, c"]),
-    );
+    assert.deepStrictEqual(messages, brokenHooksRootInfo(["    skills: a, b, c"]));
   });
 });
 
@@ -3247,7 +3351,7 @@ test("D-PG4-01: the lenient listing of a root-source entry that lists no skills 
     await writeFile(path.join(mpRoot, "hooks", "hooks.json"), "{ not valid json", "utf8");
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
     assert.deepStrictEqual(calls, ["agents", "commands", "skills"]);
@@ -3255,7 +3359,7 @@ test("D-PG4-01: the lenient listing of a root-source entry that lists no skills 
   });
 });
 
-test("D-PG4-01: the lenient listing of an entry whose source is not the marketplace root starts from the skills folder", async () => {
+test("D-PG4-01: the lenient listing starts from the skills folder and never reads a path above the plugin", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange: the same plugin name, under a source below the marketplace root
     const mpRoot = await seedPathMarketplace({
@@ -3266,23 +3370,17 @@ test("D-PG4-01: the lenient listing of an entry whose source is not the marketpl
       manifest: {
         name: "mp",
         plugins: [
-          { name: "root", source: "./sub", version: "1.0.0", skills: ["./skills/a", "../x"] },
+          { name: "root", source: "./sub", version: "1.0.0", skills: ["./skills/a", "./../x"] },
         ],
       },
       componentFiles: { sub: ROOT_SKILL_FILES },
     });
 
     // act
-    const { calls, messages } = await lenientRootSourceInfo(home, cwd, mpRoot);
+    const { calls, messages } = await lenientRootSourceInfo(cwd, mpRoot);
 
     // assert
-    assert.deepStrictEqual(calls, [
-      "sub/agents",
-      "sub/commands",
-      "sub/skills",
-      "sub/skills/a",
-      "x",
-    ]);
+    assert.deepStrictEqual(calls, ["sub/agents", "sub/commands", "sub/skills", "sub/skills/a"]);
     assert.deepStrictEqual(
       messages,
       unavailableRootInfo("unsupported source", ["    skills: a, b, c"]),
@@ -3310,7 +3408,7 @@ test("INFO-02: manifest entry's `dependencies: string[]` field surfaces as `    
             name: "p",
             source: "./p",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
             dependencies: ["helper@utils-mp", "another@aux"],
           },
         ],
@@ -3357,12 +3455,13 @@ test("NFR-5 end-to-end: github-source marketplace record resolves plugin info fr
     const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
     const manifestText = JSON.stringify({
       name: "gh-mp",
+      owner: { name: "fixtures" },
       plugins: [
         {
           name: "local-plug",
           source: "./local-plug",
           version: "1.0.0",
-          skills: "skills",
+          skills: "./skills",
         },
       ],
     });
@@ -3460,7 +3559,7 @@ test("D-100-08 / ENBL-17: info on a recorded-but-disabled plugin reports its des
             source: "./foo",
             version: "1.2.3",
             description: "Foo plugin",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -3567,37 +3666,44 @@ test("plugin info manifest absent: INFO-10: a manifest-absent record with persis
 // `agents, commands, mcp, skills`; within a kind the orchestrator sorts.
 // ---------------------------------------------------------------------------
 
-test("ANAME-01: the installation-record arm shows plugin MCP servers by their Claude names", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: path.join(home, ".pi", "agent"),
-      cwd,
-      mpName: "mp",
-      manifest: { name: "mp", plugins: [] },
-      installed: {
-        alpha: { version: "1.0.0", resources: { skills: [], mcpServers: ["my.api", "db"] } },
-      },
+for (const manifestName of ["alpha", "tools"]) {
+  test(`ANAME-01: the installation-record arm shows plugin MCP servers by their Claude names with ${manifestName} in plugin.json`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [] },
+        installed: {
+          alpha: {
+            manifestName,
+            version: "1.0.0",
+            resources: { skills: [], mcpServers: ["my.api", "db"] },
+          },
+        },
+      });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      assert.deepEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ● alpha v1.0.0 (installed) {not in manifest}",
+            ...(manifestName === "alpha" ? [] : ["    component prefix: tools"]),
+            `    mcp: plugin:${manifestName}:db (status unknown), plugin:${manifestName}:my.api (status unknown)`,
+            "    requires: pi-mcp-adapter (missing)",
+          ].join("\n"),
+        },
+      ]);
     });
-    const { ctx, run, notifications } = makeCtx();
-
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
-
-    // assert
-    assert.deepEqual(notifications, [
-      {
-        message: [
-          "● mp [user] <no autoupdate>",
-          "  ● alpha v1.0.0 (installed) {not in manifest}",
-          "    mcp: plugin:alpha:db (status unknown), plugin:alpha:my.api (status unknown)",
-          "    requires: pi-mcp-adapter (missing)",
-        ].join("\n"),
-      },
-    ]);
   });
-});
+}
 
 test("plugin info manifest absent: INFO-11: the four name-list kinds render from `resources.*`, sorted, with generated names verbatim", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -3866,10 +3972,11 @@ test("plugin info manifest absent: D-96-03: a record with no recorded hooks omit
   });
 });
 
-test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", async () => {
+test("OPIC-F27 / RMV-04: a record-only row reads the installed plugin.json and no other file", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
+    const root = path.join(userRoot, "marketplaces", "mp", "alpha");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
       scopeRoot: userRoot,
@@ -3878,6 +3985,7 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
       manifest: { name: "mp", plugins: [] },
       installed: {
         alpha: {
+          resolvedSource: root,
           version: "1.0.0",
           resources: { hooks: ["alpha"] },
           hookEntries: [{ event: "Stop" }],
@@ -3892,6 +4000,9 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
         PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "echo b" }] }],
       }),
     );
+    await mkdir(root, { recursive: true });
+    const file = path.join(root, "plugin.json");
+    await writeFile(file, JSON.stringify({ description: "Recorded." }));
     const reads: string[] = [];
     const lists: string[] = [];
     const reader: PluginInfoReader = {
@@ -3919,7 +4030,7 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
     });
 
     // assert
-    assert.deepEqual(reads, []);
+    assert.deepEqual(reads, [file]);
     assert.deepEqual(lists, []);
     assert.deepEqual(await readdir(mpRoot, { recursive: true }), before);
     assert.deepStrictEqual(notifications, [
@@ -3927,6 +4038,7 @@ test("OPIC-F27 / RMV-04: the info reader opens no file for a record-only row", a
         message: [
           "● mp [user] <no autoupdate>",
           "  ● alpha v1.0.0 (installed) {not in manifest}",
+          "    Recorded.",
           "    hooks:",
           "      Stop",
           "    skills: alpha-skill",
@@ -3955,7 +4067,7 @@ test("plugin info manifest absent: INFO-09 boundary: a DECLARED plugin keeps the
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0" } },
       installablePluginDirs: ["alpha"],
@@ -4174,7 +4286,7 @@ test("D-PG10-25: a declared disabled record whose stored options do not parse re
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0", disabled: true, userConfig: "token=secret" } },
       installablePluginDirs: ["alpha"],
@@ -4209,7 +4321,7 @@ test("plugin info manifest absent: ENBL-16 / ENBL-17: a DECLARED disabled record
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0", disabled: true } },
       installablePluginDirs: ["alpha"],
@@ -4931,7 +5043,7 @@ test("plugin info manifest absent: D-96-04: `info --fetch` on a manifest-DECLARE
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", skills: "./skills" }],
       },
       installed: { alpha: { version: "1.0.0" } },
       installablePluginDirs: ["alpha"],
@@ -5073,7 +5185,7 @@ test("D-100-08 / ENBL-17: bare info (no --scope) with a disabled record in one s
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "skills" }],
+        plugins: [{ name: "foo", source: "./foo", version: "1.0.0", skills: "./skills" }],
       },
       installed: { foo: { version: "1.0.0" } },
       installablePluginDirs: ["foo"],
@@ -5087,7 +5199,7 @@ test("D-100-08 / ENBL-17: bare info (no --scope) with a disabled record in one s
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "foo", source: "./foo", version: "1.2.3", skills: "skills" }],
+        plugins: [{ name: "foo", source: "./foo", version: "1.2.3", skills: "./skills" }],
       },
       installed: { foo: { version: "1.2.3", disabled: true } },
       installablePluginDirs: ["foo"],
@@ -5140,7 +5252,7 @@ test("SURF-01 / D-63-04: installed plugin with hooks/hooks.json renders multi-li
             name: "h",
             source: "./h",
             version: "1.0.0",
-            commands: "commands",
+            commands: "./commands",
           },
         ],
       },
@@ -5274,7 +5386,7 @@ test("SURF-01 / D-63-04: installable plugin with NO hooks/hooks.json renders NO 
             name: "no-hooks",
             source: "./no-hooks",
             version: "1.0.0",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -5424,6 +5536,13 @@ for (const { label, files, lines } of [
     label: "a skill that forks names",
     files: { "skills/scan/SKILL.md": "---\nname: scan\ncontext: fork\n---\nScan.\n" },
     lines: ["    skills: scan", "    requires: pi-subagents (missing)"],
+  },
+  {
+    label: "an oversized fork header names no",
+    files: {
+      "commands/large.md": `---\ncontext: fork\ndescription: ${"x".repeat(65536)}\n---\nRun.\n`,
+    },
+    lines: ["    commands: large"],
   },
   {
     label: "a command that forks names",
@@ -6135,8 +6254,8 @@ test("INFO-05: (unavailable) {unsupported hooks} path-source plugin enumerates o
             source: "./legacy",
             version: "0.1.0",
             description: "Plugin with unsupported hooks and on-disk components.",
-            skills: "skills",
-            commands: "commands",
+            skills: "./skills",
+            commands: "./commands",
           },
         ],
       },
@@ -6190,8 +6309,8 @@ test("INFO-05 / RMV-04: an installed path-source plugin with a now-malformed hoo
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            skills: "skills",
-            commands: "commands",
+            skills: "./skills",
+            commands: "./commands",
           },
         ],
       },
@@ -6254,7 +6373,7 @@ test("INFO-05: not-installed npm-source plugin still emits `components: not reso
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ remote v1.0.0 (unavailable) {unsupported source}",
+          "  ◌ remote v1.0.0 (remote)",
           "    Remote plugin sourced from an external npm package.",
           "    components: not resolved",
         ].join("\n"),
@@ -6279,7 +6398,7 @@ test("INFO-05: composeResolvedComponents throw on the unavailable arm falls back
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            skills: "skills",
+            skills: "./skills",
           },
         ],
       },
@@ -6336,7 +6455,7 @@ test("RMV-04: a file advisory read that throws on an installed unavailable row m
             name: "legacy",
             source: "./legacy",
             version: "0.1.0",
-            workflows: "../../escape",
+            workflows: "./../../escape",
           },
         ],
       },
@@ -6474,6 +6593,7 @@ test("info lists the skill host and keeps only dropped skill hooks in the breakd
     // arrange
     const file = "skills/guard/SKILL.md";
     const root = await seedRootSourceEntry(home, cwd, ["./skills/guard"], [file]);
+    await writeFile(path.join(root, "plugin.json"), JSON.stringify({ name: "root", logo: true }));
     await writeFile(
       path.join(root, file),
       [
@@ -6502,6 +6622,7 @@ test("info lists the skill host and keeps only dropped skill hooks in the breakd
           "      PreSkillShellCommand (unsupported)",
           "    skills: guard",
           "    note: HTTP hook hosts: localhost:8081",
+          "    note: plugin.json has a field that has no effect here: logo",
         ].join("\n"),
       },
     ]);
@@ -6983,10 +7104,11 @@ test("INFO-05: info reads hooks/hooks.json leniently for a plugin that a malform
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ broken v1.0.0 (unavailable) {unsupported source}",
+          "  ⊘ broken v1.0.0 (unavailable) {unparseable}",
           "    hooks:",
           "      PreToolUse",
           "      PermissionRequest (unsupported)",
+          "    note: plugin.json is not valid JSON",
         ].join("\n"),
       },
     ]);
@@ -7147,7 +7269,7 @@ test("D-RG2-02: info shows a manifest hooks path that holds a line break on one 
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
-          String.raw`    note: Path not found: ./a\u{a}    note: fake.json (hooks)`,
+          String.raw`    note: Path not found: ./a\u{a} note: fake.json (hooks)`,
         ].join("\n"),
       },
     ]);
@@ -7203,7 +7325,7 @@ test("HSRC-02: info names the refused inline hooks object of the marketplace ent
   });
 });
 
-test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source redacted", async () => {
+test("HSRC-02 / T-02-13: info names the hooks field and omits the absolute path", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedRefusedHooksSource(home, cwd, path.join(home, "secret", "hooks.json"));
@@ -7217,8 +7339,8 @@ test("HSRC-02 / T-02-13: info shows an absolute path of a refused hooks source r
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ hook-kit v1.0.0 (unavailable) {unsupported hooks}",
-          "    note: Path escapes plugin directory: hooks.json (hooks)",
+          "  ⊘ hook-kit v1.0.0 (unavailable) {invalid manifest}",
+          '    note: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
@@ -7466,7 +7588,7 @@ test("RSTA-04: uninstalled git source with a WARM clone declaring an unsupported
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "badplug", lspServers: { foo: {} } },
+      pluginJson: { name: "badplug", logo: true, lspServers: { foo: {} } },
     });
 
     const { ctx, run, notifications } = makeCtx();
@@ -7478,6 +7600,7 @@ test("RSTA-04: uninstalled git source with a WARM clone declaring an unsupported
     // Non-installable warm resolution routes through the SAME reason-brace arm a
     // path source uses -- NOT `(remote)` and NOT a bare `components: not resolved`.
     assert.match(msg, /\((unavailable|partially-available)\) \{/, msg);
+    assert.match(msg, /note: plugin.json has a field that has no effect here: logo$/);
     assert.doesNotMatch(msg, /\(remote\)/, msg);
   });
 });
@@ -7836,7 +7959,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     await mkdir(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
     await writeFile(
       path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "gplug" }),
+      JSON.stringify({ name: "gplug", license: "MIT", logo: true, dependencies: ["new@mp"] }),
     );
     await mkdir(path.join(fixtureRepoDir, "skills", "fetched-skill"), { recursive: true });
     await writeFile(
@@ -7865,6 +7988,7 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
               ref: "main",
             },
             version: "1.0.0",
+            dependencies: ["old@mp"],
           },
         ],
       },
@@ -7890,6 +8014,9 @@ test("FTCH-03: info --fetch on a COLD pinned git plugin materializes the clone t
     assert.ok(gitState.cloneCalls.length >= 1, "the fetch hook cloned the cold mirror");
     assert.equal(notifications.length, 1);
     const msg = notifications[0]!.message;
+    assert.match(msg, /license: MIT/);
+    assert.match(msg, /note: plugin.json has a field that has no effect here: logo$/);
+    assert.match(msg, /dependencies: old@mp/);
     assert.match(msg, /○ gplug v1\.0\.0 \(available\)/, msg);
     assert.match(msg, /skills: fetched-skill/, msg);
     assert.doesNotMatch(msg, /components: not resolved/, msg);
@@ -8654,7 +8781,7 @@ test("OUT-03: an entry declaring `defaultEnabled: false` puts `{installs disable
             source: "./dis",
             version: "1.0.0",
             description: "Candidate plugin.",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: false,
           },
           {
@@ -8662,7 +8789,7 @@ test("OUT-03: an entry declaring `defaultEnabled: false` puts `{installs disable
             source: "./ena",
             version: "1.0.0",
             description: "Candidate plugin.",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: true,
           },
         ],
@@ -8746,9 +8873,9 @@ test("DFEN-04 / DFEN-05: a config `enabled` declaration SUPPRESSES `{installs di
       manifest: {
         name: "mp",
         plugins: [
-          { name: "yes", source: "./yes", version: "1.0.0", skills: "skills" },
-          { name: "no", source: "./no", version: "1.0.0", skills: "skills" },
-          { name: "mute", source: "./mute", version: "1.0.0", skills: "skills" },
+          { name: "yes", source: "./yes", version: "1.0.0", skills: "./skills" },
+          { name: "no", source: "./no", version: "1.0.0", skills: "./skills" },
+          { name: "mute", source: "./mute", version: "1.0.0", skills: "./skills" },
         ].map((p) => ({ ...p, defaultEnabled: false })),
       },
       installablePluginDirs: ["yes", "no", "mute"],
@@ -9038,9 +9165,9 @@ test("OUT-03: an `(unavailable)` row never acquires `installs disabled`, however
         plugins: [
           {
             name: "remote",
-            source: { source: "npm", package: "@scope/remote-plugin", version: "1.0.0" },
+            source: { source: "unknown" },
             version: "1.0.0",
-            description: "Remote plugin sourced from an external npm package.",
+            description: "Unknown plugin source.",
             defaultEnabled: false,
           },
         ],
@@ -9063,7 +9190,7 @@ test("OUT-03: an `(unavailable)` row never acquires `installs disabled`, however
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ remote v1.0.0 (unavailable) {unsupported source}",
-          "    Remote plugin sourced from an external npm package.",
+          "    Unknown plugin source.",
           "    components: not resolved",
         ].join("\n"),
       },
@@ -9088,7 +9215,7 @@ test("OUT-03: an `(installed)` row never acquires `installs disabled`, however t
             source: "./foo",
             version: "1.2.3",
             description: "Foo plugin",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: false,
           },
         ],
@@ -9187,7 +9314,7 @@ test("OUT-03: a `(disabled)` row never acquires `installs disabled`, however the
             source: "./foo",
             version: "1.2.3",
             description: "Foo plugin",
-            skills: "skills",
+            skills: "./skills",
             defaultEnabled: false,
           },
         ],
@@ -9900,7 +10027,7 @@ test("RMV-04 / D-PO3-06: an installed row shows the options its record declares,
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● p v1.0.0 (installed)",
+          "  ● p v1.0.0 (installed) {requires config}",
           "    skills: a",
           "    options: token (required, not set)",
         ].join("\n"),
@@ -9951,7 +10078,7 @@ test("AVAR-04 / D-PO3-06: a record-only row lists its stored servers' unset vari
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ● analytics v1.0.0 (installed) {not in manifest}",
+          "  ● analytics v1.0.0 (installed) {not in manifest, requires config}",
           "    mcp: plugin:analytics:api (status unknown; unset PI_CM_X)",
           "    requires: mcp (missing)",
           "    options: token (required, not set)",
@@ -10032,6 +10159,13 @@ for (const { relation, note } of [
           workflows: ["p:hello"],
           declared,
         });
+        if (declared) {
+          await writeFile(
+            path.join(cwd, ".pi", "marketplaces", "mp", "p", "plugin.json"),
+            JSON.stringify({ name: "p", logo: true }),
+          );
+        }
+
         const relate = mock<RelateWorkflowDirs>({ exactParams: true, name: "relate" });
         when(() => relate(cwd)).thenResolve(relation);
         const { ctx, run, notifications } = makeCtx();
@@ -10056,6 +10190,9 @@ for (const { relation, note } of [
               "    workflows: p:hello",
               "    requires: pi-dynamic-workflows (missing)",
               `    note: ${note}`,
+              ...(declared
+                ? ["    note: plugin.json has a field that has no effect here: logo"]
+                : []),
             ].join("\n"),
           },
         ]);
@@ -10985,7 +11122,7 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
             name: "remote",
             source: { source: "npm", package: "@scope/remote-plugin", version: "1.0.0" },
             version: "1.0.0",
-            agents: "agents",
+            agents: "./agents/a1.md",
             mcpServers: { srv: { command: "srv" } },
           },
         ],
@@ -11000,7 +11137,7 @@ test("ADET-01: a components-not-resolved row gets no requires line although its 
     assert.deepStrictEqual(notifications, [
       {
         message:
-          "● mp [user] <no autoupdate>\n  ⊘ remote v1.0.0 (unavailable) {unsupported source}\n    components: not resolved",
+          "● mp [user] <no autoupdate>\n  ◌ remote v1.0.0 (remote)\n    components: not resolved",
       },
     ]);
   });
@@ -11096,7 +11233,7 @@ test("state-only fetch safely constructs default ports without invoking them", a
   });
 });
 
-test("component discovery ignores wrong entry kinds and accepts an absolute in-root directory", async () => {
+test("component discovery ignores wrong entry kinds and reads every declared skills folder", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedPathMarketplace({
@@ -11108,8 +11245,8 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       installablePluginDirs: ["alpha"],
     });
     const pluginRoot = path.join(mpRoot, "alpha");
-    const absoluteSkills = path.join(pluginRoot, "absolute-skills");
-    await mkdir(path.join(absoluteSkills, "bravo"), { recursive: true });
+    const moreSkills = path.join(pluginRoot, "more-skills");
+    await mkdir(path.join(moreSkills, "bravo"), { recursive: true });
     await mkdir(path.join(pluginRoot, "skills"), { recursive: true });
     await writeFile(path.join(pluginRoot, "skills", "not-a-skill.md"), "", "utf8");
     await mkdir(path.join(pluginRoot, "commands", "not-a-command"), { recursive: true });
@@ -11120,14 +11257,14 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       path.join(mpRoot, ".claude-plugin", "marketplace.json"),
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "alpha",
             source: "./alpha",
             version: "1.0.0",
-            skills: ["skills", absoluteSkills],
-            commands: "commands",
-            agents: "agents",
+            skills: ["./skills", "./more-skills"],
+            commands: "./commands",
           },
         ],
       }),
@@ -11143,7 +11280,7 @@ test("component discovery ignores wrong entry kinds and accepts an absolute in-r
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+          "  ○ alpha v1.0.0 (available)",
           "    skills: bravo",
         ].join("\n"),
       },
@@ -11448,7 +11585,7 @@ test("a warm partially available git plugin folds a component read failure exact
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "alpha", lspServers: { server: {} }, skills: ["skills"] },
+      pluginJson: { name: "alpha", lspServers: { server: {} }, skills: ["./skills"] },
       componentDirs: ["skills/bravo"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -11501,7 +11638,7 @@ test("a warm installable git plugin folds a component read failure to remote exa
       scope: "user",
       cwd,
       cloneUrl,
-      pluginJson: { name: "alpha", skills: ["skills"] },
+      pluginJson: { name: "alpha", skills: ["./skills"] },
       componentDirs: ["skills/bravo"],
     });
     const mirrorDir = await locationsFor("user", cwd).pluginCloneDir(pluginMirrorKey(cloneUrl));
@@ -11677,7 +11814,7 @@ for (const { shape, hooksFile } of [
       assert.deepStrictEqual(notifications, [
         {
           message:
-            "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unsupported source}",
+            "● mp [user] <no autoupdate>\n  ⊘ alpha v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
         },
       ]);
     });
@@ -11746,7 +11883,7 @@ test("INFO-05: a lenient hooks read of a directory folds the read failure exactl
       {
         message:
           "● mp [user] <no autoupdate>\n" +
-          "  ⊘ alpha v1.0.0 (unavailable) {unsupported source, unreadable}\n" +
+          "  ⊘ alpha v1.0.0 (unavailable) {unparseable, unreadable}\n" +
           "    components: not resolved",
       },
     ]);
@@ -12002,7 +12139,7 @@ test("invalid marketplace dependencies make the plugin unavailable", async () =>
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● mp [user] <no autoupdate>\n  ⊘ host (unavailable) {unsupported source}\n    components: not resolved",
+        "● mp [user] <no autoupdate>\n  ⊘ host (unavailable) {invalid manifest}\n    components: not resolved\n    note: malformed marketplace entry: dependencies.0: Invalid input",
     },
   ]);
 });
@@ -12011,8 +12148,8 @@ test("invalid own dependencies are reported without the entry or bare fallback",
   // arrange
   const manifests = {
     entryDependencies: ["entry"],
-    wrapped: '{"dependencies":["foo@~1.0.0"]}',
-    bare: '{"dependencies":["fallback"]}',
+    wrapped: '{"name":"host","dependencies":["foo@~1.0.0"]}',
+    bare: '{"name":"host","dependencies":["fallback"]}',
   };
 
   // act
@@ -12022,7 +12159,7 @@ test("invalid own dependencies are reported without the entry or bare fallback",
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved",
+        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
     },
   ]);
 });
@@ -12035,7 +12172,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     description: "Host plugin.",
     dependencies: undefined,
     expected:
-      "  ● host v2.0.0 (installed) {invalid manifest}\n    Host plugin.\n    skills: host-skill",
+      "  ● host v2.0.0 (installed) {invalid manifest}\n    Host plugin.\n    skills: host-skill\n    note: malformed plugin.json: dependencies.0: Invalid input",
   },
   {
     label: "an unversioned plugin with an invalid own manifest",
@@ -12044,7 +12181,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     description: "Host plugin.",
     dependencies: undefined,
     expected:
-      "  ⊘ host (unavailable) {invalid manifest}\n    Host plugin.\n    components: not resolved",
+      "  ⊘ host (unavailable) {invalid manifest}\n    Host plugin.\n    components: not resolved\n    note: malformed plugin.json: dependencies.0: Invalid input",
   },
   {
     label: "an installed plugin with invalid marketplace dependencies",
@@ -12052,7 +12189,8 @@ for (const { label, installed, entryVersion, description, dependencies, expected
     entryVersion: "1.0.0",
     description: undefined,
     dependencies: ["foo@~1.0.0"],
-    expected: "  ● host v2.0.0 (installed) {unsupported source}\n    skills: host-skill",
+    expected:
+      "  ● host v2.0.0 (installed) {invalid manifest}\n    skills: host-skill\n    note: malformed marketplace entry: dependencies.0: Invalid input",
   },
 ]) {
   test(`reports ${label} without changing the installation record`, async () => {
@@ -12079,7 +12217,7 @@ for (const { label, installed, entryVersion, description, dependencies, expected
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(marketplaceRoot, "host"), {
-        bare: '{"dependencies":["foo@~1.0.0"]}',
+        bare: '{"name":"host","dependencies":["foo@~1.0.0"]}',
       });
       const statePath = path.join(locationsFor("user", cwd).extensionRoot, "state.json");
       const stateBefore = await readFile(statePath, "utf8");
@@ -12136,6 +12274,7 @@ async function renderOwnManifestCase(opts: {
   readonly entryDependencies?: unknown;
   readonly wrapped?: string;
   readonly bare?: string;
+  readonly componentDirs?: readonly string[];
 }): Promise<NotifyRecord[]> {
   return withHermeticHome(async ({ home, cwd }) => {
     const mpRoot = await seedPathMarketplace({
@@ -12155,6 +12294,7 @@ async function renderOwnManifestCase(opts: {
         ],
       },
       installablePluginDirs: ["host"],
+      componentDirs: { host: opts.componentDirs ?? [] },
     });
     await plantOwnManifest(path.join(mpRoot, "host"), opts);
     const { ctx, run, notifications } = makeCtx();
@@ -12209,6 +12349,32 @@ test("D-01-32: a readable manifest declaring nothing omits the line; the entry d
   assert.deepStrictEqual(notifications, [{ message: DEPENDENCY_BLOCK_HEAD.trimEnd() }]);
 });
 
+for (const [title, manifest, row] of [
+  [
+    "that installs only in part names its dependencies",
+    { outputStyles: "./styles" },
+    "  ⊖ host v1.0.0 (partially-available) {unsupported component}\n" +
+      "    skills: s1\n    dependencies: fresh@mp",
+  ],
+  [
+    "that nobody can install names no dependencies",
+    { skills: "/skills" },
+    "  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    skills: s1\n" +
+      '    note: malformed plugin.json: skills: must start with "./"',
+  ],
+] as const) {
+  test("PBL-03: a path source " + title, async () => {
+    // arrange
+    const wrapped = JSON.stringify({ name: "host", dependencies: ["fresh@mp"], ...manifest });
+
+    // act
+    const notifications = await renderOwnManifestCase({ wrapped, componentDirs: ["skills/s1"] });
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message: "● mp [user] <no autoupdate>\n" + row }]);
+  });
+}
+
 test("D-01-32: a plugin with no manifest at either candidate falls back to the entry", async () => {
   // arrange
   const manifests = { entryDependencies: ["from-entry@mp"] };
@@ -12235,20 +12401,26 @@ test("D-01-07: an unparseable first candidate ends the walk; the bare sibling ne
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {unsupported source}" },
+    {
+      message:
+        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
+    },
   ]);
 });
 
 test("a non-object own manifest stops before the bare sibling", async () => {
   // arrange
-  const manifests = { wrapped: "[]", bare: '{"dependencies":[42]}' };
+  const manifests = { wrapped: "[]", bare: '{"name":"host","dependencies":[42]}' };
 
   // act
   const notifications = await renderOwnManifestCase(manifests);
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {unsupported source}" },
+    {
+      message:
+        "● mp [user] <no autoupdate>\n  ⊘ host v1.0.0 (unavailable) {invalid manifest}\n    note: malformed plugin.json: must be object",
+    },
   ]);
 });
 
@@ -12275,8 +12447,8 @@ for (const { label, error, reason } of [
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(root, "host"), {
-        wrapped: '{"dependencies":["original"]}',
-        bare: '{"dependencies":["fallback"]}',
+        wrapped: '{"name":"host","dependencies":["original"]}',
+        bare: '{"name":"host","dependencies":["fallback"]}',
       });
       const manifestPath = path.join(root, "host", ".claude-plugin", "plugin.json");
       const { ctx, run, notifications } = makeCtx();
@@ -12323,8 +12495,8 @@ for (const error of [
         installablePluginDirs: ["host"],
       });
       await plantOwnManifest(path.join(root, "host"), {
-        wrapped: '{"dependencies":["original"]}',
-        bare: '{"dependencies":[42]}',
+        wrapped: '{"name":"host","dependencies":["original"]}',
+        bare: '{"name":"host","dependencies":[42]}',
       });
       const manifestPath = path.join(root, "host", ".claude-plugin", "plugin.json");
       const { ctx, run, notifications } = makeCtx();
@@ -12388,7 +12560,7 @@ for (const { label, createObstacle, expected } of [
       });
       const pluginRoot = path.join(root, "host");
       await createObstacle(pluginRoot);
-      await plantOwnManifest(pluginRoot, { bare: '{"dependencies":["bare-dep"]}' });
+      await plantOwnManifest(pluginRoot, { bare: '{"name":"host","dependencies":["bare-dep"]}' });
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -12511,51 +12683,63 @@ test("D-01-32: a path source whose root fails containment falls back to the entr
   });
 });
 
-test("D-01-32: a WARM git clone's plugin.json supplies the dependency list, not the entry", async () => {
-  await withHermeticHome(async ({ home, cwd }) => {
-    // arrange
-    const cloneUrl = "https://example.com/repo";
-    await seedPathMarketplace({
-      scope: "user",
-      scopeRoot: path.join(home, ".pi", "agent"),
-      cwd,
-      mpName: "mp",
-      manifest: {
-        name: "mp",
-        plugins: [
-          {
-            name: "gplug",
-            source: { source: "url", url: cloneUrl },
-            version: "1.0.0",
-            dependencies: ["stale@mp"],
-          },
-        ],
-      },
-    });
-    await seedWarmMirror({
-      scope: "user",
-      cwd,
-      cloneUrl,
-      pluginJson: { name: "gplug", dependencies: ["fresh@mp"] },
-      componentDirs: ["skills/warm-skill"],
-    });
-    const { ctx, run, notifications } = makeCtx();
+for (const [title, manifest, row] of [
+  [
+    "a WARM git clone's plugin.json supplies the dependency list, not the entry",
+    {},
+    "  ○ gplug v1.0.0 (available)\n    skills: warm-skill\n    dependencies: fresh@mp",
+  ],
+  [
+    "a WARM git clone that installs only in part names its dependencies",
+    { outputStyles: "./styles" },
+    "  ⊖ gplug v1.0.0 (partially-available) {unsupported component}\n" +
+      "    skills: warm-skill\n    dependencies: fresh@mp",
+  ],
+  [
+    "a WARM git clone that nobody can install names no dependencies",
+    { skills: "/skills" },
+    "  ⊘ gplug v1.0.0 (unavailable) {invalid manifest}\n    skills: warm-skill\n" +
+      '    note: malformed plugin.json: skills: must start with "./"',
+  ],
+] as const) {
+  test("D-01-32: " + title, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const cloneUrl = "https://example.com/repo";
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [
+            {
+              name: "gplug",
+              source: { source: "url", url: cloneUrl },
+              version: "1.0.0",
+              dependencies: ["stale@mp"],
+            },
+          ],
+        },
+      });
+      await seedWarmMirror({
+        scope: "user",
+        cwd,
+        cloneUrl,
+        pluginJson: { name: "gplug", dependencies: ["fresh@mp"], ...manifest },
+        componentDirs: ["skills/warm-skill"],
+      });
+      const { ctx, run, notifications } = makeCtx();
 
-    // act
-    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "gplug", scope: "user", cwd });
 
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "● mp [user] <no autoupdate>\n" +
-          "  ○ gplug v1.0.0 (available)\n" +
-          "    skills: warm-skill\n" +
-          "    dependencies: fresh@mp",
-      },
-    ]);
+      // assert
+      assert.deepStrictEqual(notifications, [{ message: "● mp [user] <no autoupdate>\n" + row }]);
+    });
   });
-});
+}
 
 test("D-77-01: a WARM git clone whose entry declares no version shows the clone's commit", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -12668,6 +12852,47 @@ async function seedWorkflowScripts(
   }
 }
 
+for (const installed of [false, true]) {
+  test(
+    "shows the " +
+      (installed ? "recorded" : "manifest") +
+      " workflow name when the marketplace entry differs",
+    async () => {
+      await withHermeticHome(async ({ home, cwd }) => {
+        // arrange
+        const mpRoot = installed
+          ? await seedFooInstalled(home, cwd, {}, { workflows: ["previous:zeta"] })
+          : await seedPathMarketplace({
+              scope: "user",
+              scopeRoot: path.join(home, ".pi", "agent"),
+              cwd,
+              mpName: "mp",
+              manifest: { name: "mp", plugins: [fooInstalledEntry()] },
+              installablePluginDirs: ["foo"],
+            });
+        await mkdir(path.join(mpRoot, "foo", ".claude-plugin"), { recursive: true });
+        await writeFile(
+          path.join(mpRoot, "foo", ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "tools" }),
+        );
+        await seedWorkflowScripts(mpRoot, "foo", { "zeta.js": WORKFLOW_NAMED_ZETA });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "foo", scope: "user", cwd });
+
+        // assert
+        assert.deepStrictEqual(
+          notifications.flatMap(({ message }) =>
+            message.split("\n").filter((line) => line.startsWith("    workflows:")),
+          ),
+          [installed ? "    workflows: previous:zeta" : "    workflows: tools:zeta"],
+        );
+      });
+    },
+  );
+}
+
 test("WFLW-04 / RMV-04: an installed plugin lists its recorded workflows, sorted, after its skills, and reports a nameless script as a skip", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- the record holds the two names out of order. `quiet.js`
@@ -12747,7 +12972,7 @@ test("NFR-10: a declared workflows path escaping the plugin root folds to the no
             name: "alpha",
             source: "./alpha",
             version: "1.0.0",
-            workflows: "../../escape",
+            workflows: "./../../escape",
           },
         ],
       },
@@ -12849,7 +13074,9 @@ test("WFLW-04 / D-CF1-06: the lenient component map lists only a declared workfl
       mpName: "mp",
       manifest: {
         name: "mp",
-        plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0", workflows: "extra-flows" }],
+        plugins: [
+          { name: "alpha", source: "./alpha", version: "1.0.0", workflows: "./extra-flows" },
+        ],
       },
       installablePluginDirs: ["alpha"],
     });
@@ -12887,8 +13114,8 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- a malformed hooks file makes the plugin structurally
     // unavailable. The entry's `commands` adds to `commands/`, while its
-    // `agents` still replaces `agents/`, so the row lists both command
-    // folders and the declared agents folder alone.
+    // `agents` replaces `agents/`. AGTINFO-01: info lists folders only,
+    // so the declared agent file does not appear.
     const userRoot = path.join(home, ".pi", "agent");
     const mpRoot = await seedPathMarketplace({
       scope: "user",
@@ -12903,7 +13130,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
             source: "./alpha",
             version: "1.0.0",
             commands: "./more",
-            agents: "./crew",
+            agents: "./crew/new.md",
           },
         ],
       },
@@ -12933,9 +13160,7 @@ test("D-CF3-04: the lenient component map lists the commands folder beside an en
         message: [
           "● mp [user] <no autoupdate>",
           "  ⊘ alpha v1.0.0 (unavailable) {unsupported hooks}",
-          "    agents: new",
           "    commands: a, b",
-          "    requires: pi-subagents (missing)",
           invalidHooksJsonNote(),
         ].join("\n"),
       },
@@ -13157,10 +13382,16 @@ test("PG-SEC-01: an installed plugin whose workflow runs a tool-restricted agent
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:scan"] });
+    await seedPluginFile(
+      mpRoot,
+      "foo",
+      ".claude-plugin/plugin.json",
+      JSON.stringify({ name: "tools", version: "1.2.3" }),
+    );
     await seedPluginFile(mpRoot, "foo", "agents/a1.md", RESTRICTED_A1_AGENT);
     await seedWorkflowScripts(mpRoot, "foo", {
       "helper.js": WORKFLOW_NO_META,
-      "scan.js": WORKFLOW_RUNS_FOO_A1,
+      "scan.js": WORKFLOW_RUNS_FOO_A1.replace("foo:a1", "tools:a1"),
     });
     const { ctx, run, notifications } = makeCtx();
 
@@ -13176,6 +13407,43 @@ test("PG-SEC-01: an installed plugin whose workflow runs a tool-restricted agent
           FOO_WORKFLOWS_REQUIRES_LINE,
           '    note: workflow script "helper.js" in "workflows" will not be installed: ' +
             "helper.js declares no `meta`, so there is nothing to install",
+          FOO_A1_RESTRICTION_NOTE.replace("foo:a1", "tools:a1"),
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("info matches a workflow to the declared name of a linked agent", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const mpRoot = await seedFooInstalled(
+      home,
+      cwd,
+      { agents: ["./linked/a1.md"] },
+      { workflows: ["foo:scan"] },
+    );
+    const target = await seedPluginFile(
+      mpRoot,
+      "shared",
+      "check.md",
+      "---\ntools: Read\n---\nCheck.",
+    );
+    await mkdir(path.join(mpRoot, "foo", "linked"), { recursive: true });
+    await symlink(target, path.join(mpRoot, "foo", "linked", "a1.md"));
+    await seedWorkflowScripts(mpRoot, "foo", { "scan.js": WORKFLOW_RUNS_FOO_A1 });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "foo", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          EXPECTED_FOO_COMPONENT_LINES,
+          "    workflows: foo:scan",
+          FOO_WORKFLOWS_REQUIRES_LINE,
           FOO_A1_RESTRICTION_NOTE,
         ].join("\n"),
       },
@@ -13237,29 +13505,24 @@ test("D-PG4-11: an agent read that throws leaves the row resolved and without a 
   });
 });
 
-test("NFR-10 / PG-SEC-01: an agents path that is absolute or escapes the plugin root is not read for notes", async (t) => {
+test("NFR-10 / PG-SEC-01: an agents path that escapes the plugin root is not read for notes", async (t) => {
   await withHermeticHome(async ({ home, cwd }) => {
-    // arrange -- both declared agents paths hold a restricted agent that the
-    // script names. The refused plugin's lenient listing carries both raw
-    // strings, and containment drops them before any agent file is read.
-    const absoluteAgents = path.join(home, "absolute-agents");
+    // arrange -- the declared agents path names a restricted agent that the
+    // script runs. Containment drops the path before any agent file is read.
     const mpRoot = await seedFooInstalled(
       home,
       cwd,
-      { agents: ["../outside", absoluteAgents] },
+      { agents: ["./../outside/spy.md"] },
       { agents: ["spy"], workflows: ["foo:scan"] },
     );
     const restricted = "---\nname: spy\ndescription: Spies.\ntools: Read\n---\n\nSpy.\n";
     const escapingFile = await seedPluginFile(mpRoot, "outside", "spy.md", restricted);
-    const absoluteFile = path.join(absoluteAgents, "spy.md");
-    await mkdir(absoluteAgents, { recursive: true });
-    await writeFile(absoluteFile, restricted, "utf8");
     await seedWorkflowScripts(mpRoot, "foo", {
       "scan.js":
         'export const meta = { name: "scan", description: "scans" };\n' +
         'return await agent("Spy.", { agentType: "foo:spy" });\n',
     });
-    const outsideReads = countReadsOf(t, [escapingFile, absoluteFile]);
+    const outsideReads = countReadsOf(t, [escapingFile]);
     const { ctx, run, notifications } = makeCtx();
 
     // act
@@ -13954,6 +14217,84 @@ const UNKNOWN_TYPE_PRE_TOOL_USE_GROUP = {
   hooks: [{ type: "future_type" }],
 };
 const HOOKS_GIT_URL = "https://example.com/hooks-plugin";
+
+for (const { title, owner, disabled, projectTrusted, readsProjectScope, expected } of [
+  {
+    title: "the second plugin in one scope names the holder",
+    owner: "project",
+    expected: "alpha@mp [project]",
+  },
+  { title: "the project copy names the user copy", owner: "user", expected: "demo@mp [user]" },
+  { title: "an untrusted project has no claims", owner: "project", projectTrusted: false },
+  {
+    title: "a shared store contributes no project claims",
+    owner: "project",
+    readsProjectScope: false,
+  },
+  { title: "a disabled plugin has no claim", owner: "project", disabled: true },
+  { title: "an unreadable user state leaves project info available", owner: "unreadable" },
+]) {
+  test(title, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const guard = { version: "1.0.0", resources: { hooks: ["demo"] } };
+      await seedPathMarketplace({
+        scope: "project",
+        scopeRoot: path.join(cwd, ".pi"),
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [] },
+        installed: {
+          demo: { ...guard, disabled: disabled ?? false },
+          ...(owner === "project" && { alpha: { ...guard, manifestName: "demo" } }),
+        },
+      });
+      if (owner === "user") {
+        await seedPathMarketplace({
+          scope: "user",
+          scopeRoot: path.join(home, ".pi", "agent"),
+          cwd,
+          mpName: "mp",
+          manifest: { name: "mp", plugins: [] },
+          installed: { demo: guard },
+        });
+      }
+
+      if (owner === "unreadable") {
+        const dir = locationsFor("user", cwd).extensionRoot;
+        await mkdir(dir, { recursive: true });
+        await writeFile(path.join(dir, "state.json"), "{");
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "demo",
+        cwd,
+        projectTrusted: projectTrusted ?? true,
+        ...(readsProjectScope === false && { readsProjectScope }),
+        ...(owner !== "user" && { scope: "project" as const }),
+      });
+
+      // assert
+      assert.strictEqual(notifications.length, 1);
+      const message = notifications[0]?.message;
+      assert.ok(message?.includes("● mp [project]"));
+      assert.deepStrictEqual(
+        message?.split("\n").filter((line) => line.includes("note:")),
+        expected === undefined
+          ? []
+          : [
+              `    note: the hooks do not run: "demo" is also the name of ${expected}, and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need.`,
+            ],
+      );
+    });
+  });
+}
 
 /**
  * Seeds the installed path plugin `p` of the marketplace `mp`, whose record
@@ -15788,6 +16129,281 @@ test("D-SG-36: info --fetch refreshes the mirror of a github or url source with 
       { cloneUrl: "https://github.com/acme/hub", submodules: true },
       { cloneUrl: "https://example.com/web", submodules: true },
       { cloneUrl: "https://example.com/mono.git", submodules: false },
+    ]);
+  });
+});
+
+test("an available plugin lists its server under the manifest name", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const root = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [{ name: "bar", source: "./bar", version: "1.0.0" }] },
+      installablePluginDirs: ["bar"],
+    });
+    await mkdir(path.join(root, "bar", ".claude-plugin"), { recursive: true });
+    await writeFile(
+      path.join(root, "bar", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", mcpServers: { api: { command: "node" } } }),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "bar", scope: "user", cwd });
+
+    // assert
+    assert.match(notifications[0]!.message, /mcp: plugin:tools:api/);
+  });
+});
+
+for (const { label, plugins, record } of [
+  { label: "dropped disabled", plugins: [], record: { disabled: true } },
+  { label: "dropped partial", plugins: [], record: { unsupported: ["lsp"] } },
+  {
+    label: "refused entry",
+    plugins: [{ name: "alpha", source: "./alpha", description: 7 }],
+    record: {},
+  },
+  {
+    label: "uncached new commit",
+    plugins: [
+      {
+        name: "alpha",
+        source: { source: "github", repo: "org/repo", sha: "a".repeat(40) },
+        category: "tools",
+      },
+    ],
+    record: {},
+  },
+]) {
+  test(`info reads the installed display fields for a ${label} plugin`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const scopeRoot = path.join(home, ".pi", "agent");
+      const resolvedSource = path.join(scopeRoot, "marketplaces", "mp", "alpha");
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins },
+        installed: { alpha: { version: "1.0.0", resolvedSource, ...record } },
+      });
+      await mkdir(resolvedSource, { recursive: true });
+      await writeFile(
+        path.join(resolvedSource, "plugin.json"),
+        JSON.stringify({
+          name: "alpha",
+          license: "MIT",
+          category: "hidden",
+          dependencies: ["hidden@mp"],
+        }),
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+      // assert
+      const text = notifications[0]?.message ?? "";
+      assert.match(text, /license: MIT/);
+      assert.doesNotMatch(text, /hidden/);
+      assert.match(text, /note: plugin.json has a field that has no effect here: category$/);
+      assert.equal(text.includes("category: tools"), label === "uncached new commit");
+    });
+  });
+}
+
+test("a partially available warm clone shows its component prefix", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const cloneUrl = "https://example.com/kit";
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "alpha", source: { source: "url", url: cloneUrl } }],
+      },
+    });
+    await seedWarmMirror({
+      scope: "user",
+      cwd,
+      cloneUrl,
+      pluginJson: { name: "kit", lspServers: { server: {} } },
+      componentDirs: ["skills/bravo"],
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "alpha", scope: "user", cwd });
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      /\(partially-available\) .*\n {4}component prefix: kit\n {4}skills: bravo/,
+    );
+  });
+});
+
+for (const { owner, dependency } of [
+  { owner: "matching", dependency: "local" },
+  { owner: "forged", dependency: "catalog" },
+  { owner: "absent", dependency: "catalog" },
+]) {
+  test(`reads snapshot dependencies offline when the owner is ${owner}`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const locations = locationsFor("user", cwd);
+      const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+      const sibling = "snapshot-" + "b".repeat(20) + "123456789abc";
+      const root = path.join(locations.pluginClonesDir, owner === "forged" ? sibling : key);
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [
+            {
+              name: "p",
+              source: { source: "archive", url: "https://plugins.example/plugin.zip?token=secret" },
+              dependencies: ["catalog"],
+            },
+          ],
+        },
+        installed: { p: { version: "1.0.0", resolvedSource: root } },
+      });
+      const statePath = locations.stateJsonPath;
+      const state = JSON.parse(await readFile(statePath, "utf8")) as {
+        marketplaces: { mp: { plugins: { p: Record<string, unknown> } } };
+      };
+      state.marketplaces.mp.plugins.p.snapshot = {
+        key,
+        identity: "a".repeat(64),
+        revision: "hash-123456789abc",
+      };
+      await writeFile(statePath, JSON.stringify(state));
+      if (owner !== "absent") {
+        await mkdir(root, { recursive: true });
+        await writeFile(
+          path.join(root, "plugin.json"),
+          JSON.stringify({ name: "p", dependencies: ["local"] }),
+        );
+      }
+
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({
+        ctx,
+        run,
+        marketplace: "mp",
+        plugin: "p",
+        scope: "user",
+        cwd,
+        fetch: true,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            "  ● p v1.0.0 (installed)",
+            "    skills: p-skill",
+            `    dependencies: ${dependency}@mp`,
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+test("info uses the plugin name for its root skill", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [{ name: "root", source: "./src", version: "1.0.0" }] },
+      componentFiles: { src: ["SKILL.md"] },
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "root", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, rootSourceInfo("root"));
+  });
+});
+
+test("info lists a shared dot command and omits links that leave the marketplace", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const root = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [{ name: "demo", source: "./demo", version: "1.0.0" }] },
+      componentDirs: { demo: ["commands", "skills/unsafe"] },
+    });
+    const outside = path.join(path.dirname(root), "outside.md");
+    await writeFile(outside, "---\ncontext: fork\n---\nOutside.");
+    await writeFile(path.join(root, "shared.md"), "Shared.");
+    await symlink("../../shared.md", path.join(root, "demo", "commands", ".lint.md"));
+    await symlink(outside, path.join(root, "demo", "commands", "escape.md"));
+    await symlink(outside, path.join(root, "demo", "skills", "unsafe", "SKILL.md"));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "demo", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: "● mp [user] <no autoupdate>\n  ○ demo v1.0.0 (available)\n    commands: .lint",
+      },
+    ]);
+  });
+});
+
+test("info on a malformed plugin skips a hooks file outside its marketplace", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const root = await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: { name: "mp", plugins: [{ name: "demo", source: "./demo", version: "1.0.0" }] },
+      componentDirs: { demo: ["hooks", ".claude-plugin"] },
+    });
+    const outside = path.join(path.dirname(root), "outside.json");
+    await writeFile(outside, JSON.stringify({ hooks: { Stop: [{}] } }));
+    await writeFile(path.join(root, "demo", ".claude-plugin", "plugin.json"), "{");
+    await symlink(outside, path.join(root, "demo", "hooks", "hooks.json"));
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "demo", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [user] <no autoupdate>\n  ⊘ demo v1.0.0 (unavailable) {unparseable}\n    note: plugin.json is not valid JSON",
+      },
     ]);
   });
 });

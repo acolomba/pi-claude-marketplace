@@ -106,6 +106,7 @@ async function seedRecordedPlugin(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "hello", source: "./plugins/hello" }],
   });
   await writeFile(manifestPath, catalog);
@@ -244,7 +245,7 @@ test("REI-01: a policy that does not skip the recorded revision restores its del
   assert.strictEqual(
     await readFile(path.join(base.locations.skillsTargetDir, "hello-tool", "SKILL.md"), "utf8"),
     '---\nname: hello-tool\ndescription: "Plugin skill"\n' +
-      `pi-claude-marketplace: {"names":["hello:tool","tool"],"pluginRoot":"${pluginRoot}","pluginData":"${path.join(base.locations.extensionRoot, "data", "mp", "hello")}"}\n` +
+      `pi-claude-marketplace: {"names":["hello:tool","tool"],"pluginRoot":"${pluginRoot}","pluginData":"${path.join(base.locations.extensionRoot, "data", "mp", "hello")}","preload":false}\n` +
       "---\n",
   );
   const state = await loadState(base.locations.extensionRoot);
@@ -1057,6 +1058,7 @@ test("D-SG-19: the runner clones the candidate over the transport context its ca
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: { source: "github", repo: "org/repo", sha } }],
     }),
   );

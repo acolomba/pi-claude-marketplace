@@ -158,20 +158,20 @@ async function decisionOf(
     return failed(hook, "invalid-json", "invalid_json");
   }
 
-  // D-CF5-18: without `onFailure`, a wrong value stays unread.
   if (blocksOnFailure(entry.handlerDecl)) {
     const form = hookOutputForm(stdout, entry.claudeEvent);
-    if (form === "invalid") {
-      return failed(hook, "invalid-json", "invalid_output");
-    }
 
     if (form === "none" && GATES.has(entry.claudeEvent)) {
       return failed(hook, "no-output", "no_output");
     }
   }
 
-  const facts = { startFailed: false, timedOut: false, exitCode: 0, stdout, stderr: "" };
   const parsed = parseHookStdout(0, stdout, "", entry.claudeEvent);
+  if (parsed.kind === "noop" && parsed.failure !== undefined) {
+    return failed(hook, "invalid-json", "invalid_output");
+  }
+
+  const facts = { startFailed: false, timedOut: false, exitCode: 0, stdout, stderr: "" };
   const context = parsed.additionalContext;
   if (context === undefined) {
     return endedResult(entry, facts, parsed, undefined);

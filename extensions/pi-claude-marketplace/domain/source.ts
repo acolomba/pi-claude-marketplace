@@ -333,6 +333,103 @@ function npmObjectSource(obj: Record<string, unknown>): ParsedSource {
   };
 }
 
+export type SnapshotSource =
+  | NpmSource
+  | { readonly kind: "archive"; readonly url: string; readonly sha256?: string }
+  | { readonly kind: "command"; readonly command: string; readonly timeout: number };
+
+function validCommand(value: unknown): value is string {
+  return typeof value === "string" && /^[ -~]{1,500}$/u.test(value) && !value.includes("    ");
+}
+
+export interface InvalidSnapshot {
+  readonly kind: "invalid";
+  readonly reason: string;
+}
+
+function archiveSource(
+  source: Record<string, unknown>,
+  entry: Readonly<Record<string, unknown>>,
+): SnapshotSource | InvalidSnapshot {
+  const { url, sha256 } = source;
+  if (typeof url !== "string" || !URL.canParse(url) || new URL(url).protocol !== "https:") {
+    return { kind: "invalid", reason: "source.url: expected an HTTPS archive URL" };
+  }
+
+  if (sha256 !== undefined && (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/iu.test(sha256))) {
+    return { kind: "invalid", reason: "source.sha256: expected a SHA-256 checksum" };
+  }
+
+  if (
+    entry.headersHelper !== undefined &&
+    (entry.strict !== false || !validCommand(entry.headersHelper))
+  ) {
+    return { kind: "invalid", reason: "headersHelper: requires strict false and a valid command" };
+  }
+
+  return { kind: "archive", url, ...(sha256 !== undefined && { sha256 }) };
+}
+
+function producerSource(source: Record<string, unknown>): SnapshotSource | InvalidSnapshot {
+  const { command, timeout = 60, mode = "copy" } = source;
+  if (!validCommand(command)) {
+    return {
+      kind: "invalid",
+      reason:
+        "source.command: expected 1 to 500 printable ASCII characters without four consecutive spaces",
+    };
+  }
+
+  if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 1 || timeout > 600) {
+    return { kind: "invalid", reason: "source.timeout: expected whole seconds from 1 to 600" };
+  }
+
+  if (mode !== "copy") {
+    return {
+      kind: "invalid",
+      reason: "source.mode: only copy is supported because links can leave the plugin cache",
+    };
+  }
+
+  return { kind: "command", command, timeout };
+}
+
+/** Only plugin entries can name a snapshot. Marketplace sources have a separate grammar. */
+export function parseSnapshotSource(
+  entry: Readonly<Record<string, unknown>>,
+): SnapshotSource | InvalidSnapshot | undefined {
+  if (typeof entry.source !== "object" || entry.source === null || Array.isArray(entry.source)) {
+    return undefined;
+  }
+
+  // JSON object fields stay unknown until each source validates its own fields.
+  const source = entry.source as Record<string, unknown>;
+  switch (typeof source.kind === "string" ? source.kind : source.source) {
+    case "archive":
+      return archiveSource(source, entry);
+    case "command":
+      return producerSource(source);
+    case "npm": {
+      const parsed = npmObjectSource(source);
+      if (
+        parsed.kind !== "npm" ||
+        (source.version !== undefined && parsed.version === undefined) ||
+        (source.registry !== undefined && parsed.registry === undefined)
+      ) {
+        return {
+          kind: "invalid",
+          reason: "source: expected an npm package and optional string version and registry",
+        };
+      }
+
+      return parsed;
+    }
+
+    default:
+      return undefined;
+  }
+}
+
 /**
  * D-PL5-05 / ST-6: a stored hosted source re-parses its `raw` through the
  * string funnel, so a record whose `raw` is not a hosted URL is unknown.
@@ -916,7 +1013,7 @@ export function gitHubRepositoryOf(source: ParsedSource): string | undefined {
 }
 
 /** A source as a GitHub repository and ref, the form the D-SG-23 comparison reads. */
-interface GitHubIdentity {
+export interface GitHubIdentity {
   readonly repository: string;
   readonly ref: string | undefined;
 }
@@ -926,7 +1023,7 @@ interface GitHubIdentity {
  * form: a github source always, with its `owner/repo` exact when it does not
  * fold, and a url source when its url folds.
  */
-function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
+export function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
   const repository = gitHubRepositoryOf(source);
   if (source.kind === "github") {
     return { repository: repository ?? `${source.owner}/${source.repo}`, ref: source.ref };

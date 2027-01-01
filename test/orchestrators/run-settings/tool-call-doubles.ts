@@ -7,7 +7,10 @@ import type { AgentToolProof } from "../../../extensions/pi-claude-marketplace/b
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type { McpToolIdentity } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ToolLimit } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
-import type { PluginNamesCache } from "../../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
+import type {
+  ClaudeFormName,
+  PluginNamesCache,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -178,6 +181,15 @@ export function commandsPi(...commands: PiCommand[]): ExtensionAPI {
   return pi;
 }
 
+function nameTable(entries: Record<string, string | ClaudeFormName>): Map<string, ClaudeFormName> {
+  return new Map(
+    Object.entries(entries).map(([key, value]) => [
+      key,
+      typeof value === "string" ? { name: value, prefix: value.split(":")[0] ?? "" } : value,
+    ]),
+  );
+}
+
 /**
  * A plugin name table that the judge reads once, with the project loaded
  * unless `projectLoads` is false, mapping `skills`, and the Pi names of
@@ -185,8 +197,8 @@ export function commandsPi(...commands: PiCommand[]): ExtensionAPI {
  * could not read a scope or a staged file.
  */
 export function namesOf(
-  skills: Record<string, string>,
-  commands: Record<string, string> = {},
+  skills: Record<string, string | ClaudeFormName>,
+  commands: Record<string, string | ClaudeFormName> = {},
   projectLoads = true,
   incomplete = false,
 ): Pick<PluginNamesCache, "get"> {
@@ -194,9 +206,9 @@ export function namesOf(
   when(() => names.get("/project", projectLoads))
     .thenResolve({
       aliases: new Map(),
-      skills: new Map(Object.entries(skills)),
+      skills: nameTable(skills),
       commands: new Set(Object.keys(commands)),
-      commandClaudeNames: new Map(Object.entries(commands)),
+      commandClaudeNames: nameTable(commands),
       notUserInvocable: new Set(),
       incomplete,
     })

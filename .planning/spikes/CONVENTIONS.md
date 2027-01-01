@@ -248,3 +248,8 @@ apart. Pick a probe whose answer differs between the two worlds
 (`process.env` exists on the host and not on the stub), then confirm
 practical capability (`process.binding('fs')`) rather than stopping at
 reachability.
+
+For a terminal design prototype, use the real PTY bridge and xterm.js viewer
+(spike 029), as requested by the user. Treat xterm.js as a renderer and input
+transport for the running terminal process. Verify native Pi custom-UI integration
+separately. Keep fixture-operation results distinct from production behavior.

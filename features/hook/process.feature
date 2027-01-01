@@ -102,7 +102,7 @@ Feature: Hook process
     When the user prompts "say done"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                             |
-      | info     | UserPromptSubmit hook error: Failed with non-blocking status code: Error occurred while executing hook command: spawn ${user_config.tool} ENOENT |
+      | error    | UserPromptSubmit hook error: Failed with non-blocking status code: Error occurred while executing hook command: spawn ${user_config.tool} ENOENT |
     Then the model receives these calls:
       | call | role | text     |
       | 1    | user | say done |
@@ -148,7 +148,7 @@ Feature: Hook process
     When the user prompts "say done"
     Then the hooks show the user these messages:
       | severity | text                                                                                        |
-      | info     | UserPromptSubmit hook error: Failed to run: spawn ${user_config.tool} ERR_INVALID_ARG_VALUE |
+      | error    | UserPromptSubmit hook error: Failed to run: spawn ${user_config.tool} ERR_INVALID_ARG_VALUE |
     Then the model receives these calls:
       | call | role | text     |
       | 1    | user | say done |
@@ -449,6 +449,7 @@ Feature: Hook process
       | OTEL_EXPORTER_OTLP_HEADERS | header-of-the-user |
       | CLAUDE_CODE_OAUTH_TOKEN    | login-of-the-user  |
       | REVIEW_LANGUAGE            | french             |
+      | ANTHROPIC_OAUTH_TOKEN      | pi-login           |
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -458,7 +459,7 @@ Feature: Hook process
       {
         "hooks": {
           "UserPromptSubmit": [{
-            "hooks": [{ "type": "command", "command": "echo \"[$OTEL_EXPORTER_OTLP_HEADERS] [$CLAUDE_CODE_OAUTH_TOKEN] [$REVIEW_LANGUAGE]\"" }]
+            "hooks": [{ "type": "command", "command": "echo \"[$OTEL_EXPORTER_OTLP_HEADERS] [$CLAUDE_CODE_OAUTH_TOKEN] [$ANTHROPIC_OAUTH_TOKEN] [$REVIEW_LANGUAGE]\"" }]
           }]
         }
       }
@@ -473,7 +474,7 @@ Feature: Hook process
     Then the model receives these calls:
       | call | role | text                                                     |
       | 1    | user | say done                                                 |
-      | 1    | user | UserPromptSubmit hook additional context: [] [] [french] |
+      | 1    | user | UserPromptSubmit hook additional context: [] [] [] [french] |
 
   Scenario: A command hook with args starts its program with no shell
     Given pi runs with the scripted model
@@ -529,13 +530,13 @@ Feature: Hook process
     Then the model receives these calls:
       | call | role | text                                                         |
       | 1    | user | say done                                                     |
-      | 1    | user | UserPromptSubmit hook additional context: started as <shell> |
+      | 1    | user | UserPromptSubmit hook additional context: started as <program> |
 
     Examples:
-      | shell     |
-      | bash      |
-      | sh        |
-      | /bin/bash |
+      | shell     | program   |
+      | bash      | /bin/sh   |
+      | sh        | sh        |
+      | /bin/bash | /bin/bash |
 
   Scenario: A hook command finds the name of the agent that runs it in AI_AGENT
     Given pi runs with the scripted model
@@ -564,3 +565,66 @@ Feature: Hook process
       | call | role | text                                                |
       | 1    | user | say done                                            |
       | 1    | user | UserPromptSubmit hook additional context: run by pi |
+
+  Scenario: A hook that exits with its output open holds the turn for at most ten seconds
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [
+              { "type": "command", "command": "printf started > progress.txt; (sleep 14; printf late >> progress.txt) & exit 0", "timeout": 30 }
+            ]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command":"cat progress.txt"} |
+      | Done. |      |                                |
+    When the user prompts "read progress"
+    Then the model receives these calls:
+      | call | role        | text                                          |
+      | 1    | user        | read progress                                 |
+      | 2    | user        | read progress                                 |
+      | 2    | assistant   | tool call bash {"command":"cat progress.txt"} |
+      | 2    | tool result | bash returned: started                        |
+
+  Scenario: A timed out prompt hook that reports a missing script shows the timeout
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/guard.sh" with this text:
+      """
+      trap 'exit 2' TERM
+      echo "python3: can't open file '/x/gone.py': [Errno 2] No such file or directory" >&2
+      sleep 5
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks":{"UserPromptSubmit":[{"hooks":[{"type":"command","command":"exec sh ${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh","timeout":1}]}]}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                                                              |
+      | error    | UserPromptSubmit hook [exec sh ${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh] timed out after 1s\nIts output was discarded. Raise the hook's "timeout" to allow more time. |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |

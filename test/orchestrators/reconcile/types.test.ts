@@ -68,6 +68,8 @@ const plannedMarketplaceRemove = {
   plugins: ["formatter", "linter"],
 } satisfies PlannedMarketplaceRemove;
 const plannedPluginInstall = {
+  replaces: "prior",
+  disabledKey: "formatter@official",
   scope: "project",
   plugin: "formatter",
   marketplace: "official",
@@ -77,6 +79,9 @@ const plannedPluginUninstall = {
   scope: "user",
   plugin: "legacy",
   marketplace: "retired",
+  keepData: true,
+  reasons: ["removed from marketplace"],
+  cause: new Error("catalog policy"),
 } satisfies PlannedPluginUninstall;
 const plannedPluginEnable = {
   scope: "project",
@@ -195,6 +200,7 @@ void ({
   completionCache,
   hooksRouting,
   mcpLoadStep,
+  review: { scopes: new Map(), onReviewNeeded: () => undefined },
 } satisfies ApplyReconcileOptions);
 void ({
   scope: "project",
@@ -211,7 +217,8 @@ void ({
   invalidOutcomes: [],
 } satisfies ScopeReadResult);
 void ({
-  plan: emptyReconcilePlan("project"),
+  plan: { ...emptyReconcilePlan("project"), keysToChange: [] },
+  catalogChanges: [],
   invalidOutcomes: [
     {
       kind: "invalid-block",

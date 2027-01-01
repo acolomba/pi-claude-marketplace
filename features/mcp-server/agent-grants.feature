@@ -15,6 +15,53 @@ Feature: MCP server agent grants
   a local marketplace stand in.
 
   @adapter-only
+  Scenario: A background agent can use its own server through the gateway when it denies another plugin's server (PAGT-04)
+    When the background agent of "demo" denies "mcp__plugin_other_stub" and calls "other" and "demo" through the mcp gateway
+    Then the agent gets these gateway results and only the "demo" server receives a call:
+      | result                              |
+      | Error: No such tool available: echo |
+      | echo:demo                           |
+
+  Scenario Outline: An agent without a tools list excludes a whole denied server under <implementation>
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description      | background | disallowedTools | body             |
+      | runner.md | runner | Denies one host. | true       | <deny>          | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is shown. |                 |                         |
+    When the user prompts "Show the agent."
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                               |
+      | user        | Show the agent.                                                                                                                                                                                                                                                                                                                                    |
+      | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                  |
+      | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Denies one host.\naliases pi-claude-marketplace-demo-runner\nexcluded tools <excluded>\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\n<marker>Answer the task. |
+
+    @adapter-only
+    Examples:
+      | implementation | deny                     | excluded                                         | marker                                                                  |
+      | pi-mcp-adapter | mcp__plugin_demo_stub    | mcp__plugin_demo_stub__*, mcp__plugin_demo_stub_ | <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-runner -->\n |
+      | pi-mcp-adapter | mcp__plugin_demo_stub__* | mcp__plugin_demo_stub__*, mcp__plugin_demo_stub_ | <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-runner -->\n |
+      | pi-mcp-adapter | mcp__srv                 | mcp__srv_*, mcp__srv, srv_*                      | <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-runner -->\n |
+      | pi-mcp-adapter | mcp__srv, mcp__*         | srv_*, mcp, mcp__*                               |                                                                         |
+      | pi-mcp-adapter | mcp__*, mcp__srv         | mcp, mcp__*, srv_*                               |                                                                         |
+
+    @builtin-only
+    Examples:
+      | implementation    | deny                     | excluded                 | marker                                                                  |
+      | Pi's built-in MCP | mcp__plugin_demo_stub    | mcp__plugin_demo_stub__* | <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-runner -->\n |
+      | Pi's built-in MCP | mcp__plugin_demo_stub__* | mcp__plugin_demo_stub__* | <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-runner -->\n |
+      | Pi's built-in MCP | mcp__srv                 | mcp__srv__*              | <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-runner -->\n |
+
+  @adapter-only
   Scenario: An agent that disallows a plugin tool with a long name excludes it under the name pi-mcp-adapter gives it (PG-MCP-02, D-PG1-10)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -73,6 +120,7 @@ Feature: MCP server agent grants
       excludeTools: mcp__plugin_demo_stub__echo
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       async: true
       provenance:
@@ -123,6 +171,7 @@ Feature: MCP server agent grants
       excludeTools: mcp__plugin_demo_stub__echo
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       async: true
       provenance:
@@ -524,6 +573,7 @@ Feature: MCP server agent grants
       tools: mcp:plugin_demo_stub_/echo
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       async: true
       provenance:
@@ -753,6 +803,7 @@ Feature: MCP server agent grants
       tools: read
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       provenance:
         generatedBy: pi-claude-marketplace
@@ -776,6 +827,7 @@ Feature: MCP server agent grants
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -796,6 +848,66 @@ Feature: MCP server agent grants
       | tool result | subagent_agents returned: agent demo:reader\npath {agent dir}/agents/pi-claude-marketplace-demo-reader.md\ndescription Reads files.\naliases pi-claude-marketplace-demo-reader\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                            |
       | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                     |
       | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Uses every tool but MCP.\naliases pi-claude-marketplace-demo-runner\nexcluded tools mcp, mcp__*\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nCall the tools the task names. |
+
+  @adapter-only
+  Scenario: An agent is granted a tool under the name of the plugin.json, with pi-mcp-adapter's grant
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_tools_stub__echo"
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"tools:runner"} |
+      | The agent is shown. |                 |                         |
+    When the user prompts "show the runner"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"tools:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent tools:runner\npath {agent dir}/agents/pi-claude-marketplace-tools-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-tools-runner\ntools mcp:plugin_tools_stub_/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
+
+  @builtin-only
+  Scenario: An agent is granted a tool under the name of the plugin.json, with Pi's built-in grant
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"stub": {"stub": {"plugin": "tools"}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" granted the mcp tool "mcp__plugin_tools_stub__echo"
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply               | tool            | arguments               |
+      |                     | subagent_agents | {"agent":"tools:runner"} |
+      | The agent is shown. |                 |                         |
+    When the user prompts "show the runner"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                                                                                            |
+      | 1    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | user        | show the runner                                                                                                                                                                                                                                                                                                                                                                 |
+      | 2    | assistant   | tool call subagent_agents {"agent":"tools:runner"}                                                                                                                                                                                                                                                                                                                               |
+      | 2    | tool result | subagent_agents returned: agent tools:runner\npath {agent dir}/agents/pi-claude-marketplace-tools-runner.md\ndescription Calls the tools the task names.\naliases pi-claude-marketplace-tools-runner\ntools mcp:plugin_tools_stub/echo\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nasync true\nsystem prompt:\nCall the tools the task names. |
 
   @adapter-only
   Scenario: An agent that disallows a tool of a server whose arguments name an option excludes the tool under each name that pi-mcp-adapter can give it (D-PO5-04, D-PG7-12)
@@ -844,6 +956,7 @@ Feature: MCP server agent grants
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       async: true
       provenance:
@@ -906,6 +1019,7 @@ Feature: MCP server agent grants
       tools: read
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       async: true
       provenance:
@@ -994,6 +1108,7 @@ Feature: MCP server agent grants
       excludeTools: mcp__plugin_demo_tagged__echo,mcp__plugin_demo_tagged___echo,mcp__plugin_demo_tagged___echo_71cd7e1b,mcp__plugin_demo_tagged_
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       async: true
       provenance:
@@ -1103,6 +1218,7 @@ Feature: MCP server agent grants
       tools: mcp:plugin_demo_tagged/echo
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       async: true
       provenance:

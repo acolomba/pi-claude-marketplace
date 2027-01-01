@@ -1,6 +1,7 @@
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 
+import { rowTextsOf } from "./candidate-facts.ts";
 import { classifyManifestEntry } from "./plugin-state-classifier.ts";
 
 import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
@@ -30,17 +31,20 @@ export interface CandidateRow {
 interface CandidateRowFields {
   readonly name: string;
   readonly version?: string;
+  readonly displayName?: string;
   readonly description?: string;
 }
 
 function candidateRowFields(
   manifestEntry: ManifestPluginEntry,
-  version: string | undefined = manifestEntry.version,
+  fact: PluginFact,
 ): CandidateRowFields {
+  const version =
+    fact.kind === "resolved" ? (fact.version ?? manifestEntry.version) : manifestEntry.version;
   return {
     name: manifestEntry.name,
     ...(version !== undefined && { version }),
-    ...(manifestEntry.description !== undefined && { description: manifestEntry.description }),
+    ...rowTextsOf(manifestEntry, fact),
   };
 }
 
@@ -117,7 +121,7 @@ export function availableRowMessage(
       return {
         message: {
           status: "remote",
-          ...candidateRowFields(manifestEntry),
+          ...candidateRowFields(manifestEntry, fact),
           ...installsDisabledField(claimsInstallDisabled),
         },
         bucket: "remote",
@@ -126,14 +130,14 @@ export function availableRowMessage(
       return {
         message: {
           status: "unavailable",
-          ...candidateRowFields(manifestEntry),
+          ...candidateRowFields(manifestEntry, fact),
           reasons: [fact.reason],
         },
         bucket: "unavailable",
       };
     case "resolved":
       return resolvedCandidateRow(
-        candidateRowFields(manifestEntry, fact.version),
+        candidateRowFields(manifestEntry, fact),
         fact,
         claimsInstallDisabled,
       );

@@ -56,6 +56,8 @@ export interface StageSkillsInput {
  * orchestrator reads to populate state.json.
  */
 export interface StagedSkillRecord {
+  /** Checked target of a linked SKILL.md for agent preloads. */
+  readonly skillFile?: string;
   readonly generatedName: string;
   /** Absolute source dir under the resolved plugin. */
   readonly sourcePath: string;

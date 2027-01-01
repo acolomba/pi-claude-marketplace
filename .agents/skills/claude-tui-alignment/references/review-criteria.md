@@ -31,7 +31,7 @@ Show one inverse action for a known boolean state. Mixed bulk states can offer t
 
 Use round `(x)` / `( )` markers for exclusive choices and square `[x]` / `[ ]` for independent toggles. A potentially long marketplace selection belongs in a searchable multiple-selection list, not an expanding row of radio buttons. The selected row, selected checkboxes, search focus, and viewport are separate. Keep checkbox clicks from unexpectedly opening details. Recheck mouse hit regions after wrapping or resizing.
 
-Preserve the Escape behavior that the installed Claude Code shows. The observation log has the last recorded sequence for search, results, and the root view. Test both matching and empty results, plus details/back. Do not infer this from the Escape help label.
+Follow the Escape behavior that the installed Claude Code shows, with one recorded difference (TUI-S23): with a committed search and the focus on the list, Escape clears the search before it goes back or closes, where Claude Code closes at once. The observation log has the last recorded sequence for search, results, and the root view. Test both matching and empty results, plus details/back. Do not infer this from the Escape help label.
 
 Read-only text has no selection chevron, action hitbox, or Enter-select hint. Arrows visibly scroll long documents immediately. In views with text and actions, make both the text and the actions reachable without invisible cursor stops. Short messages must not require one Down press per line of inert prose.
 
@@ -49,7 +49,7 @@ Use a thin terminal scrollbar. Compare glyph weight, color, position, track and 
 
 Paginate lists generally, including marketplaces, multi-selection filters, and Messages. Derive capacity from terminal height, wrapped rows, controls, and footer; each page fits without terminal scrollback. Preserve the active row and useful viewport on resize and return. Reach every matching result; a result-limit option is unnecessary in the browser when all results are paginated.
 
-Temporary messages occupy a consistent area near the bottom, above pagination and navigation help. Collapse it when empty. Dismiss on the next interaction or after about ten seconds of idle time; interaction does not restart the timer. Keep operation progress until completion, message history, and reload state as separate concepts. The Messages tab count includes retained history, shows a number when nonempty, and uses `100+` only above 100.
+Temporary messages occupy a consistent area near the bottom, above pagination and navigation help. Keep its row reserved when it is empty, so a result never moves the list (TUI-S28). Dismiss a success on the next interaction or after about ten seconds of idle time; interaction does not restart the timer. An error stays until its page changes or a new result replaces it. Keep operation progress until completion, message history, and reload state as separate concepts. The Messages tab count includes retained history, shows a number when nonempty, and uses `100+` only above 100.
 
 ## Review traps
 

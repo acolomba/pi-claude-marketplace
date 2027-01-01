@@ -58,7 +58,10 @@ import {
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { makeEnableDisableHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/enable-disable.ts";
+import { runOptionSession } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/option-session.ts";
+import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidGitHubBaseUrlError } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { marketplaceRecord, pluginRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import {
@@ -332,6 +335,8 @@ async function populateRuntimeRoute(
     logPrefix: "enable-disable-owner-test",
     marketplace: "mp",
     plugin: "alpha",
+    prefix: "alpha",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "user",
     options: resolveOptions(undefined),
@@ -344,8 +349,115 @@ function makeHandlerUnderTest(enable: boolean): ReturnType<typeof makeEnableDisa
   return makeEnableDisableHandler(
     enable,
     createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    undefined,
+    enable ? createCompletionCache() : undefined,
   );
 }
+
+test("passes the resolved project to Configure only after the root is enabled", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "enable-options");
+  await seedBothScopes(workspace, true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    2,
+    { value: workspace.cwd, reads: 2 },
+    3,
+  );
+  const run = runWithNothingLoaded();
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const sessions: string[] = [];
+  const enable = makeEnableDisableHandler(true, routing, (session) => {
+    assert.equal(session.ctx, ctx);
+    assert.equal(session.run, run);
+    assert.deepStrictEqual(session.target, {
+      plugin: "alpha",
+      marketplace: "mp",
+      scope: "project",
+    });
+    assert.equal(notifications.length, 1);
+    sessions.push(session.origin);
+    return Promise.resolve("cancelled");
+  });
+
+  // act
+  await enable("alpha@mp", ctx, run);
+  await enable("unknown@mp", ctx, run);
+
+  // assert
+  assert.deepStrictEqual(await readFootprint(workspace), {
+    projectRecords: ALPHA_ON,
+    userRecords: BOTH_DISABLED,
+    projectBase: ALPHA_DECLARED_ENABLED,
+    projectLocal: undefined,
+    userBase: undefined,
+    userLocal: undefined,
+  });
+  assert.deepStrictEqual(sessions, ["enable"]);
+  verifyBoundary();
+});
+
+test("Enable keeps its success notice and refuses to open a replacement source", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "enable-replacement");
+  await seedBothScopes(workspace, true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    2,
+    { value: workspace.cwd, reads: 2 },
+    3,
+  );
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const enable = makeEnableDisableHandler(true, routing, async (session) => {
+    assert.deepStrictEqual(await readEnabledFlags(workspace.projectRoot), ALPHA_ON);
+    const alpha = {
+      ...pluginRecord("/replacement/alpha", true),
+      userConfig: { name: { type: "string", title: "Name", description: "Your name." } },
+    };
+    await mergeMarketplaceIntoState(
+      path.join(workspace.projectRoot, "pi-claude-marketplace"),
+      "mp",
+      marketplaceRecord("mp", "project", "/replacement", { alpha }),
+    );
+    return runOptionSession({
+      ...session,
+      mount: () => assert.fail("opened the replacement editor"),
+    });
+  });
+
+  // act
+  await enable("alpha@mp", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications[0], {
+    message: "● mp [project]\n  ● alpha v1.0.0 (installed)\n\n/reload to pick up changes",
+  });
+  assert.match(notifications[1]?.message ?? "", /The installation or its options changed/);
+  verifyBoundary();
+});
+
+test("an editor failure leaves the successful Enable report alone", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "failed-editor");
+  await seedBothScopes(workspace, true);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    1,
+    { value: workspace.cwd, reads: 1 },
+    2,
+  );
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const failure = new Error("terminal closed");
+  const enable = makeEnableDisableHandler(true, routing, () => Promise.reject(failure));
+
+  // act
+  const command = enable("alpha@mp --scope user", ctx, runWithNothingLoaded());
+
+  // assert
+  await assert.rejects(command, failure);
+  assert.deepStrictEqual(await readEnabledFlags(workspace.userRoot), ALPHA_ON);
+  assert.deepStrictEqual(notifications, [
+    { message: "● mp [user]\n  ● alpha v1.0.0 (installed)\n\n/reload to pick up changes" },
+  ]);
+  verifyBoundary();
+});
 
 for (const { enable, expectedMessage, subcommand } of [
   {
@@ -875,3 +987,24 @@ for (const mode of ["json", "rpc"] as const) {
     });
   }
 }
+
+test("enable reports the missing optional plugin through the bound installer", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "optional");
+  await seedBothScopes(workspace, true);
+  await writeFile(
+    path.join(workspace.cwd, "mp-src", "alpha", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "alpha", version: "1.0.0", optionalDependencies: ["gone"] }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: workspace.cwd,
+    reads: 1,
+  });
+
+  // act
+  await makeHandlerUnderTest(true)("alpha@mp --scope user", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.match(notifications[0]?.message ?? "", /gone@mp/u);
+  verifyBoundary();
+});

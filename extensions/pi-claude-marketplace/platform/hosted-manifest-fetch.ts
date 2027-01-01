@@ -2,7 +2,7 @@
 //
 // D-PL5-07: downloads a hosted marketplace catalog, one `marketplace.json`
 // served at an https URL, with the limits and the redirect policy Claude Code
-// applies to the same download. This is the only module that calls `fetch`.
+// applies to the same download.
 //
 // It sends no credential and no header of its own, because Claude Code's add
 // sends none. This module cannot import the Node network modules, so the
@@ -14,6 +14,7 @@
 
 import { HostedManifestFetchError, HostedManifestHttpError } from "../shared/errors.ts";
 import { expandIpv6 } from "../shared/ipv6.ts";
+import { redactRequestUrl } from "../shared/redact-credentials.ts";
 
 const DOWNLOAD_TIMEOUT_MS = 10_000;
 const MAX_CATALOG_BYTES = 5 * 1024 * 1024;
@@ -105,7 +106,7 @@ function isLocalIpv6(host: string): boolean {
  * names this machine, a link-local or private address, or a cloud metadata
  * service. A trailing dot is ignored, as DNS ignores it.
  */
-function isDisallowedHost(hostname: string): boolean {
+export function isDisallowedHost(hostname: string): boolean {
   const host = hostname.endsWith(".") ? hostname.slice(0, -1) : hostname;
   if (host.startsWith("[")) {
     return isLocalIpv6(host.slice(1, -1));
@@ -166,14 +167,14 @@ async function sendHop(target: URL, chain: RedirectChain): Promise<Response> {
   if (chain.redirects === MAX_REDIRECTS) {
     throw new HostedManifestFetchError(
       "unreadable",
-      `Too many redirects while downloading marketplace from ${chain.start.href}`,
+      `Too many redirects while downloading marketplace from ${redactRequestUrl(chain.start.href)}`,
     );
   }
 
   if (hasUserinfo(next)) {
     throw new HostedManifestFetchError(
       "unreadable",
-      `Marketplace catalog redirected to a URL with a user name or password and was refused: ${maskedHref(next)}`,
+      `Marketplace catalog redirected to a URL with a user name or password and was refused: ${redactRequestUrl(maskedHref(next))}`,
     );
   }
 
@@ -183,7 +184,7 @@ async function sendHop(target: URL, chain: RedirectChain): Promise<Response> {
   ) {
     throw new HostedManifestFetchError(
       "unreadable",
-      `Marketplace catalog redirected to a disallowed URL and was refused -- a server-chosen cross-origin redirect must use https:// and must not point at a loopback, link-local, or cloud-metadata host (only a hop that stays on the origin you started from is exempt): ${next.href}`,
+      `Marketplace catalog redirected to a disallowed URL and was refused -- a server-chosen cross-origin redirect must use https:// and must not point at a loopback, link-local, or cloud-metadata host (only a hop that stays on the origin you started from is exempt): ${redactRequestUrl(next.href)}`,
     );
   }
 
@@ -193,7 +194,7 @@ async function sendHop(target: URL, chain: RedirectChain): Promise<Response> {
 function catalogTooLarge(url: string): HostedManifestFetchError {
   return new HostedManifestFetchError(
     "unreadable",
-    `Marketplace catalog at ${url} is larger than ${MAX_CATALOG_BYTES} bytes`,
+    `Marketplace catalog at ${redactRequestUrl(url)} is larger than ${MAX_CATALOG_BYTES} bytes`,
   );
 }
 
@@ -230,12 +231,14 @@ function downloadFailure(error: unknown, url: string): Error {
   if (error instanceof Error && error.name === "TimeoutError") {
     return new HostedManifestFetchError(
       "network",
-      `Request timed out while downloading marketplace from ${url}`,
+      `Request timed out while downloading marketplace from ${redactRequestUrl(url)}`,
       { cause: error },
     );
   }
 
-  return new HostedManifestFetchError("network", `Could not connect to ${url}`, { cause: error });
+  return new HostedManifestFetchError("network", `Could not connect to ${redactRequestUrl(url)}`, {
+    cause: error,
+  });
 }
 
 /**
@@ -248,21 +251,24 @@ function downloadFailure(error: unknown, url: string): Error {
  */
 export async function fetchHostedManifest(url: string): Promise<Uint8Array> {
   if (!URL.canParse(url)) {
-    throw new HostedManifestFetchError("unreadable", `Marketplace URL is not a valid URL: ${url}`);
+    throw new HostedManifestFetchError(
+      "unreadable",
+      `Marketplace URL is not a valid URL: ${redactRequestUrl(url)}`,
+    );
   }
 
   const start = new URL(url);
   if (hasUserinfo(start)) {
     throw new HostedManifestFetchError(
       "unreadable",
-      `Marketplace URL must not contain a user name or password: ${maskedHref(start)}`,
+      `Marketplace URL must not contain a user name or password: ${redactRequestUrl(maskedHref(start))}`,
     );
   }
 
   if (start.protocol !== "https:") {
     throw new HostedManifestFetchError(
       "unreadable",
-      `Marketplace URL must use https: ${start.href}`,
+      `Marketplace URL must use https: ${redactRequestUrl(start.href)}`,
     );
   }
 

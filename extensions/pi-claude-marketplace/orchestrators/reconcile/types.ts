@@ -38,6 +38,7 @@
 //                                each variant carries only the fields its
 //                                diagnostic actually renders.
 //
+// D-CPL5-09: keysToChange lists config-only changes beside the nine buckets.
 // Every array field is `readonly` so the planner output is immutable at
 // the type level and downstream consumers (notify projection, apply
 // orchestrator, write-back orchestrator) cannot retroactively mutate a
@@ -52,12 +53,14 @@ import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ContentReason, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { MarketRemovalExpectation } from "../marketplace/removal-plan.ts";
 import type { GitOps } from "../marketplace/shared.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { UninstallPluginOperation } from "../plugin/uninstall.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
+import type { CatalogChange } from "./catalog-changes.ts";
 import type { ScopeSatisfactionVerdict, UnsatisfiedKind } from "./dependency-verdict.ts";
 
 /** Planned addition of a marketplace declared in config but not recorded. */
@@ -93,8 +96,13 @@ export interface PlannedMarketplaceRemove {
   readonly plugins: readonly string[];
 }
 
-/** Planned install of a plugin declared+enabled in config but not recorded. */
+/** Planned install of a plugin declared in config but not recorded. */
 export interface PlannedPluginInstall {
+  readonly replaces?: string;
+  /** The old record is gone, but the new name still inherits its config. */
+  readonly retryReplacement?: true;
+  /** Physical declaration of a replacement that must land disabled. */
+  readonly disabledKey?: string;
   readonly scope: Scope;
   readonly plugin: string;
   readonly marketplace: string;
@@ -103,6 +111,9 @@ export interface PlannedPluginInstall {
 
 /** Planned uninstall of a plugin recorded in state but not declared. */
 export interface PlannedPluginUninstall {
+  readonly keepData?: true;
+  readonly reasons?: readonly ContentReason[];
+  readonly cause?: Error;
   readonly scope: Scope;
   readonly plugin: string;
   readonly marketplace: string;
@@ -282,6 +293,7 @@ export function plannedSourceMismatchSubject(mismatch: PlannedSourceMismatch): s
  * plugin?) tuple level (a single entity is in at most one bucket).
  */
 export interface ReconcilePlan {
+  readonly keysToChange?: readonly CatalogChange[];
   readonly scope: Scope;
   readonly marketplacesToAdd: readonly PlannedMarketplaceAdd[];
   readonly marketplacesToRemove: readonly PlannedMarketplaceRemove[];
@@ -336,12 +348,33 @@ export type DeferredPinRestore = (
   before: ExtensionState,
 ) => Promise<void>;
 
+/** An installed plugin that still names a dependency marked for removal. */
+export interface RemovalImpact {
+  readonly holder: string;
+  readonly dependency: string;
+  readonly enabled: boolean;
+}
+
+/** Pending keeps these identities in memory and sends only the report to Pi. */
+export interface PendingReview {
+  readonly targets: ReadonlySet<string>;
+  readonly affected: readonly RemovalImpact[];
+  readonly layers: ReadonlyMap<string, "base" | "local">;
+  readonly removals: ReadonlyMap<string, MarketRemovalExpectation>;
+}
+
+export interface ApplyReview {
+  readonly scopes: ReadonlyMap<Scope, PendingReview>;
+  readonly onReviewNeeded: (scope: Scope) => void;
+}
+
 /**
  * RECON-01..05 options bundle. When `scope` is omitted, applyReconcile fans
  * out across BOTH scopes project-first (mirrors
  * `pending.ts::pendingReconcile`'s scope fan-out).
  */
 export interface ApplyReconcileOptions {
+  readonly review?: ApplyReview;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the run the `apply` command, or an autoapply load (AAP-02),
@@ -427,6 +460,8 @@ export type McpLoadStep = (input: McpLoadStepInput) => Promise<void>;
  * mass-uninstall).
  */
 export interface ScopeReadResult {
+  readonly reviewNeeded?: true;
+  readonly catalogChanges?: readonly CatalogChange[];
   readonly plan: ReconcilePlan | undefined;
   /** CFG-03 + state-load failure rows surfaced from the read pass. */
   readonly invalidOutcomes: readonly PerEntryOutcome[];

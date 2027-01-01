@@ -132,7 +132,7 @@ Feature: Plugin component directories
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
-      { "name": "demo", "version": "1.0.0", "agents": "./custom-agents" }
+      { "name": "demo", "version": "1.0.0", "agents": "./custom-agents/new.md" }
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the file "custom-agents/new.md" with this text:
       """

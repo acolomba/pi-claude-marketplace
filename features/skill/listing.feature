@@ -122,3 +122,48 @@ Feature: Skill listing
       | command           | description              |
       | /skill:demo-greet | Greets a person by name. |
       | /skill:demo-skill | A skill of demo 1.0.0.   |
+
+  Scenario: Pi names the only skill at the plugin root after the manifest name
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" has the file "plugins/demo/.claude-plugin/plugin.json" at its root with this text:
+      """
+      {"name":"notes","version":"1.0.0"}
+      """
+    Given the marketplace "fixtures" has the file "plugins/demo/SKILL.md" at its root with this text:
+      """
+      ---
+      description: Writes notes.
+      ---
+      Write the notes.
+      """
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"demo","source":"./plugins/demo","version":"1.0.0"}]}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session offers these skills:
+      | command      | description   |
+      | /skill:notes | Writes notes. |
+
+  Scenario: Pi offers a linked skill from the same marketplace
+    Given the marketplace "fixtures" is published as a url source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" has the file "shared/guide/SKILL.md" at its root with this text:
+      """
+      ---
+      description: Lists the rules.
+      ---
+      List the rules.
+      """
+    Given the marketplace "fixtures" has a link at "plugins/demo/skills/rules" to "../../../shared/guide"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-rules | Lists the rules.       |
+      | /skill:demo-skill | A skill of demo 1.0.0. |

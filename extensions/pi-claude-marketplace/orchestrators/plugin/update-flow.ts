@@ -118,7 +118,7 @@ import {
   DEFAULT_GITHUB_SSH_OPS,
   defaultPluginTransportContext,
 } from "../marketplace/shared.ts";
-import { marketplaceInOtherScope } from "../marketplace/shared.ts";
+import { marketplaceInOtherScope, mcpConfigNoticesMember } from "../marketplace/shared.ts";
 
 import { collectPluginClonesLocked } from "./clone-gc.ts";
 import { withCloneNote } from "./install.messaging.ts";
@@ -127,6 +127,7 @@ import {
   recordCandidate,
   reportedStagingWarnings,
 } from "./materialize-latest.ts";
+import { installOptionalDependencies } from "./optional-dependencies.ts";
 import {
   emitMarketplaceNotAddedSignal,
   keepLocalLayerTargets,
@@ -135,13 +136,14 @@ import {
   resolveInstalledMarketplaceTarget,
   resolveInstalledPluginTarget,
 } from "./shared.ts";
+import { withSourceSnapshots } from "./source-snapshot.ts";
 import {
   surfaceCascadeStagingDiagnostics,
   surfaceStagingDiagnostics,
 } from "./staging-diagnostics.ts";
 import { composeUpdateCascade } from "./update-cascade.ts";
 import { UPDATE_MATERIALIZATION } from "./update-preflight.ts";
-import { revisionVersionSlot } from "./update-row.ts";
+import { leftOutNote, optionalNote, revisionVersionSlot, withRowNote } from "./update-row.ts";
 import { UPDATE_CONTEXT } from "./update.messaging.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -166,6 +168,7 @@ import type {
   PluginUpdateOutcome,
 } from "../types.ts";
 import type { CandidateReport } from "./materialize-latest.ts";
+import type { OptionalDependencyArgs } from "./optional-dependencies.ts";
 import type { StagingDiagnostic } from "./staging-diagnostics.ts";
 import type {
   UpdateCascadeOutcome,
@@ -177,6 +180,7 @@ import type {
   MaterializationPolicy,
   UpdatePluginsOptions,
   UpdatePluginsTarget,
+  UpdateTarget,
 } from "./update-preflight.ts";
 import type {
   CascadeThreePhaseArgs,
@@ -433,6 +437,8 @@ function buildDirectThreePhaseArgs(
     // The cascade entrypoint never sets it, so cascade re-installs keep the
     // `requireInstallable` block.
     partial: opts.partial ?? false,
+    // PBL-07: only the browser showed an offer.
+    ...(opts.shownOffer !== undefined && { shownOffer: opts.shownOffer }),
     // D-P3-11: the gate asks against the implementation of the command's run.
     mcpImplementation: opts.run.softDeps.mcpImplementation,
     // LAYER-04: `--local` selects the layer a named update acts on.
@@ -477,6 +483,11 @@ interface DirectRunScoped {
   readonly clones: UpdateCloneNotes;
 }
 
+/** The names of a target for a caller that follows the update. */
+function followed({ scope, marketplace, plugin }: ResolvedTarget): UpdateTarget {
+  return { scope, marketplace, plugin };
+}
+
 /**
  * PUP-1..9 direct entrypoint. Enumerates targets per PUP-1 three forms,
  * runs PUP-2 syncCloneOnce per (scope, marketplace) pair, then drives each
@@ -514,6 +525,8 @@ async function updatePluginsWith(
     return;
   }
 
+  const follow = opts.onProgress ?? (() => undefined);
+  follow({ kind: "started", targets: targets.map(followed) });
   if (targets.length === 0) {
     notifyUpdateNoOpWithContext(ctx, run, UPDATE_CONTEXT, [], cardinality);
     return;
@@ -550,6 +563,8 @@ async function updatePluginsWith(
   // FORM -- a `<plugin>@<mp>` target is single-target (omits the tally), while
   // the `@<marketplace>` and bare forms are bulk (emit the tally).
   for (const t of targets) {
+    const target = followed(t);
+    follow({ kind: "begun", target });
     try {
       // eslint-disable-next-line no-await-in-loop -- syncs each marketplace once; a sync failure aborts the batch
       await syncs.syncOnce(t.scope, t.marketplace, t.locations);
@@ -602,19 +617,22 @@ async function updatePluginsWith(
     const report: CandidateReport = {};
     try {
       // eslint-disable-next-line no-await-in-loop -- each update locks the scope (retries: 0)
-      outcome = await runPluginUpdate(
-        buildDirectThreePhaseArgs(
-          { ...runOpts, transportContext: targetContext },
-          t,
-          cardinality,
-          bindings,
-          targetScoped,
-          report,
+      outcome = await withSourceSnapshots(t.locations, targetPrompt(opts, t.scope), () =>
+        runPluginUpdate(
+          buildDirectThreePhaseArgs(
+            { ...runOpts, transportContext: targetContext },
+            t,
+            cardinality,
+            bindings,
+            targetScoped,
+            report,
+          ),
         ),
       );
     } catch (err) {
       // GHB-03: an invalid GitHub base override fails the whole command.
       rethrowInvalidGitHubBaseUrl(err);
+      follow({ kind: "settled", target, outcome: "failed" });
       // PUP-9 direct path: phase-2-or-earlier throws (including PI-14
       // PathContainmentError, ST-9 stale-version, prep-phase errors) surface
       // via a single notify with a synthetic PluginFailedMessage
@@ -644,6 +662,7 @@ async function updatePluginsWith(
       return;
     }
 
+    follow({ kind: "settled", target, outcome: outcome.partition });
     // CR-01: phase-3a aggregate failures already fire `notifyDirectFailure`
     // inline from `runThreePhaseUpdate` (with `reasonOverride: "rollback
     // partial"` and the structural `rollbackPartial[]` children). We must
@@ -1067,7 +1086,9 @@ async function runCascadeTarget(
 ): Promise<PluginUpdateOutcome> {
   const report: CandidateReport = {};
   try {
-    return await runner({ ...args, ...recordCandidate(report) });
+    return await withSourceSnapshots(args.locations, undefined, () =>
+      runner({ ...args, ...recordCandidate(report) }),
+    );
   } catch (err) {
     // GHB-03: an invalid GitHub base override fails the command that runs
     // the cascade.
@@ -1468,6 +1489,12 @@ function notifyBareFormEnumerateFailure(args: {
 // Helpers
 // ─────────────────────────────────────────────────────────────────────────────
 
+function targetPrompt(options: UpdatePluginsOptions, scope: Scope) {
+  return options.target.kind === "plugin" && options.confirmSource !== undefined
+    ? { ...options.confirmSource, scope }
+    : undefined;
+}
+
 interface ResolvedTarget {
   readonly plugin: string;
   readonly marketplace: string;
@@ -1735,6 +1762,54 @@ async function refuseOtherLayerUpdate(args: ThreePhaseArgs): Promise<void> {
 }
 
 /**
+ * D-CPL5-07: `outcome` with the optional dependencies that the new version
+ * lists and that are missing, of the plugin and of each dependency the update
+ * settled. They are installed after the swap, so none of them can fail the
+ * update. Every other outcome changed no list, and is answered as it is.
+ */
+async function withOptionalDependencies(
+  outcome: UpdateRunOutcome,
+  args: ThreePhaseArgs,
+  install: OptionalDependencyArgs["install"],
+  notification: UpdateNotification,
+): Promise<UpdateRunOutcome> {
+  if (outcome.partition !== "updated") {
+    return outcome;
+  }
+
+  const key = `${args.plugin}@${args.marketplace}`;
+  const settled = outcome.dependencyRows ?? [];
+  const optional = await installOptionalDependencies({
+    parents: [key, ...settled.map((row) => row.name)],
+    install,
+    shared: {
+      ctx: notification.ctx,
+      run: notification.run,
+      scope: args.scope,
+      cwd: args.cwd,
+      ...(args.transportContext !== undefined && { transportContext: args.transportContext }),
+      readWorkflowClaims: args.readWorkflowClaims,
+    },
+  });
+  const rows = [
+    ...settled.map((row) => withRowNote(row, leftOutNote(optional.declined, row.name))),
+    ...optional.rows,
+  ];
+  const diagnostics = [
+    ...(outcome.dependencyStagingDiagnostics ?? []),
+    ...optional.stagingDiagnostics,
+  ];
+  const leftOut = optionalNote(leftOutNote(optional.declined, key), optional.warning);
+  return {
+    ...outcome,
+    ...(rows.length > 0 && { dependencyRows: rows }),
+    ...(diagnostics.length > 0 && { dependencyStagingDiagnostics: diagnostics }),
+    ...mcpConfigNoticesMember([...(outcome.mcpConfigNotices ?? []), ...optional.mcpConfigNotices]),
+    ...(leftOut !== undefined && { leftOut }),
+  };
+}
+
+/**
  * Binds update enumeration, preflight, swap, cascade, and lifecycle routing once.
  * `stateTransaction` replaces the state I/O of every locked save the update
  * makes; production callers omit it.
@@ -1746,6 +1821,9 @@ async function refuseOtherLayerUpdate(args: ThreePhaseArgs): Promise<void> {
  * D-SG-19: `newTransportContext` makes the one GitHub transport context of an
  * update command, an autoupdate run, or a converge call that brings none. It
  * defaults to the user's own ssh and environment.
+ *
+ * D-CPL5-07: `installMissing` installs one missing optional dependency of a
+ * version that an update landed. Absent, an update installs none.
  */
 export function createPluginUpdateOperations(
   hooksRouting: UpdateHooksRouting,
@@ -1754,6 +1832,7 @@ export function createPluginUpdateOperations(
   env: ClaudeEnv = process.env,
   resolveDependencies?: UpdateDependencyResolver,
   newTransportContext: () => PluginTransportContext = () => defaultPluginTransportContext(),
+  installMissing?: OptionalDependencyArgs["install"],
 ): PluginUpdateOperations {
   const bindings: UpdateBindings = { hooksRouting, completionCache, env };
   const withStateTransaction = (runner: UpdatePluginRunner): UpdatePluginRunner =>
@@ -1765,15 +1844,23 @@ export function createPluginUpdateOperations(
   // version they move to, in the notification context of the command that
   // runs them. `apply`'s catalog moves do not: its plan installs, enables and
   // moves the dependencies first, as `pending` previews them.
-  const settling = (notification: UpdateNotification): UpdatePluginRunner =>
-    resolveDependencies === undefined
-      ? run
-      : (args) =>
-          run({
-            ...args,
-            settleDependencies: (moved, prepared) =>
-              resolveDependencies(moved, prepared, notification),
-          });
+  // The optional dependencies follow the swap. Apply runs that step for its own moves.
+  const settling = (notification: UpdateNotification): UpdatePluginRunner => {
+    const runner: UpdatePluginRunner =
+      resolveDependencies === undefined
+        ? run
+        : (args) =>
+            run({
+              ...args,
+              settleDependencies: (moved, prepared) =>
+                resolveDependencies(moved, prepared, notification),
+            });
+    return installMissing === undefined
+      ? runner
+      : async (args) =>
+          withOptionalDependencies(await runner(args), args, installMissing, notification);
+  };
+
   const updatePlugins: UpdatePluginsFn = (options) =>
     updatePluginsWith(
       options,

@@ -81,6 +81,7 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
           Type.Literal("lsp"),
           Type.Literal("malformed mcp"),
           Type.Literal("source missing"),
+          Type.Literal("unparseable"),
           Type.Literal("unreadable manifest"),
           Type.Literal("unsupported component"),
           Type.Literal("unsupported hooks"),
@@ -88,6 +89,8 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
           Type.Literal("unsupported source"),
         ]),
       ),
+      displayName: Type.Optional(Type.String()),
+      description: Type.Optional(Type.String()),
       version: Type.Optional(Type.String()),
     },
     { additionalProperties: false },
@@ -98,12 +101,12 @@ const PLUGIN_FACT_SCHEMA = Type.Union([
  * What the plugin files of one catalog entry say, as a row needs it: not
  * downloaded, failed with its reason, or resolved. The reasons of a resolved
  * plugin say why it is unavailable. No install record and no config goes into a
- * fact, and the version is its one text that a plugin author writes (D-PS-13).
+ * fact, which can hold the version, display name and description (D-CPL5-05).
  */
 export type PluginFact = Type.Static<typeof PLUGIN_FACT_SCHEMA>;
 
 const PLUGIN_FACTS_FILE_SCHEMA = Type.Object({
-  schemaVersion: Type.Literal(10),
+  schemaVersion: Type.Literal(11),
   checkedAt: Type.Number(),
   stamp: Type.String(),
   // The record must be closed: an open one accepts a key that its pattern refuses.
@@ -118,6 +121,8 @@ const PLUGIN_FACTS_TTL_MS = 10 * 60 * 1000;
 
 /** The longest version that is kept, so that the cache grows only with the catalog (D-PS-14). */
 const LONGEST_KEPT_VERSION = 256;
+const LONGEST_KEPT_DISPLAY_NAME = 256;
+const LONGEST_KEPT_DESCRIPTION = 1024;
 
 // ---------------------------------------------------------------------------
 // Plugin facts API.
@@ -140,7 +145,7 @@ export interface PluginFactsRequest {
 export interface PluginFacts {
   /** Returns the fact that was kept for a catalog position under the same check values. */
   get(position: number): Promise<PluginFact | undefined>;
-  /** Collects a fact for `save`, unless its version is too long to keep (D-PS-14). */
+  /** Collects a fact for `save`, unless its version, display name or description is too long (D-CPL5-05). */
   add(position: number, fact: PluginFact): void;
   /** Takes the check values again and answers whether they are those of the open. */
   isCurrent(): Promise<boolean>;
@@ -227,7 +232,7 @@ async function readPluginFactsFile(filePath: string): Promise<PluginFactsEntry |
 async function writePluginFactsFile(filePath: string, entry: PluginFactsEntry): Promise<void> {
   try {
     await writeCacheJson(filePath, {
-      schemaVersion: 10 as const,
+      schemaVersion: 11 as const,
       checkedAt: entry.checkedAt,
       stamp: entry.stamp,
       facts: Object.fromEntries(entry.facts),
@@ -283,7 +288,12 @@ async function openPluginFactsWithMemory(
       return (await loading)?.facts.get(position);
     },
     add(position, fact) {
-      if (fact.kind === "resolved" && (fact.version?.length ?? 0) > LONGEST_KEPT_VERSION) {
+      if (
+        fact.kind === "resolved" &&
+        ((fact.version?.length ?? 0) > LONGEST_KEPT_VERSION ||
+          (fact.displayName?.length ?? 0) > LONGEST_KEPT_DISPLAY_NAME ||
+          (fact.description?.length ?? 0) > LONGEST_KEPT_DESCRIPTION)
+      ) {
         return;
       }
 

@@ -78,6 +78,7 @@ function catalog(plugins: readonly object[]): Readonly<Record<string, object>> {
   return {
     ".claude-plugin/marketplace.json": {
       name: "market",
+      owner: { name: "fixtures" },
       allowCrossMarketplaceDependenciesOn: ["depot"],
       plugins,
     },
@@ -138,6 +139,7 @@ async function createWorld(t: TestContext): Promise<World> {
   await publish("depot", {
     ".claude-plugin/marketplace.json": {
       name: "depot",
+      owner: { name: "fixtures" },
       plugins: [{ name: "helper", source: "./plugins/helper" }],
     },
     [HELPER]: { name: "helper", version: "1.0.0" },
@@ -494,7 +496,11 @@ test("both Pi processes list a hand edit of a catalog at once (SCACHE-04)", asyn
       world.agentDir,
       "pi-claude-marketplace/sources/market/.claude-plugin/marketplace.json",
     ),
-    JSON.stringify({ name: "market", plugins: [{ name: "plain", source: "./plugins/gone" }] }),
+    JSON.stringify({
+      name: "market",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "plain", source: "./plugins/gone" }],
+    }),
   );
 
   // assert
@@ -512,7 +518,11 @@ test("both Pi processes list a change of a plugin in a local folder at once (D-P
   await mkdir(path.dirname(manifest), { recursive: true });
   await writeFile(
     path.join(folder, ".claude-plugin/marketplace.json"),
-    JSON.stringify({ name: "near", plugins: [{ name: "close", source: "./plugins/close" }] }),
+    JSON.stringify({
+      name: "near",
+      owner: { name: "fixtures" },
+      plugins: [{ name: "close", source: "./plugins/close" }],
+    }),
   );
   await writeFile(manifest, JSON.stringify({ name: "close", version: "1.0.0" }));
   await world.pi.run(`marketplace add ${folder}`);

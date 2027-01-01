@@ -1,11 +1,20 @@
+import type { PreparedMcpBundle } from "../shared/types.ts";
 import type {
   DroppedHook,
   HooksConfig,
   MatcherMismatchedHook,
   MismatchedHook,
 } from "./components/hooks.ts";
+import type { ManifestBoundary } from "./manifest-containment.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
-import type { GitHubSource, GitSubdirSource, PathSource, UrlSource } from "./source.ts";
+import type { PluginDisplay } from "./plugin-display.ts";
+import type {
+  GitHubSource,
+  GitSubdirSource,
+  PathSource,
+  SnapshotSource,
+  UrlSource,
+} from "./source.ts";
 import type { UserConfigSchema } from "./user-config.ts";
 import type Type from "typebox";
 
@@ -147,7 +156,6 @@ type DroppedMcpServerSchema = Type.TObject<{
       Type.TLiteral<"sdk">,
       Type.TLiteral<"claudeai-proxy">,
       Type.TLiteral<"headersHelper">,
-      Type.TLiteral<"oauth.xaa">,
       Type.TLiteral<"command ~">,
       Type.TLiteral<"args ~">,
       Type.TLiteral<"bareElicitationCapability">,
@@ -174,7 +182,9 @@ type DroppedMcpServerKeysCheck = AssertTrue<
 interface MaterializableFields {
   installable: Type.TLiteral<true>;
   name: Type.TString;
+  manifestName: Type.TOptional<Type.TString>;
   pluginRoot: Type.TString;
+  boundary: Type.TOptional<Type.TUnsafe<ManifestBoundary>>;
   supported: Type.TArray<Type.TString>;
   unsupported: Type.TArray<Type.TString>;
   notes: Type.TArray<Type.TString>;
@@ -277,6 +287,7 @@ interface MaterializableFields {
   // plugin declares `userConfig`. It holds no value a user typed.
   declaredUserConfig: Type.TOptional<Type.TUnsafe<UserConfigSchema>>;
   defaultEnabled: Type.TBoolean;
+  manifestDisplay: Type.TOptional<Type.TUnsafe<PluginDisplay>>;
   // ANAME-06: written on every MCP server entry of the plugin.
   description: Type.TOptional<Type.TString>;
 }
@@ -296,6 +307,7 @@ type ResolvedPluginPartiallyAvailableSchema = Type.TObject<
 
 type ResolvedPluginUnavailableSchema = Type.TObject<{
   state: Type.TLiteral<"unavailable">;
+  manifestDisplay: Type.TOptional<Type.TUnsafe<PluginDisplay>>;
   installable: Type.TLiteral<false>;
   name: Type.TString;
   notes: Type.TArray<Type.TString>;
@@ -362,6 +374,9 @@ export type GitPluginRootResult =
 
 /** Injectable collaborators and root required by plugin resolution. */
 export interface ResolveContext {
+  /** Only plugin materialization can unpack or download MCP bundles (D-CPL21-01). */
+  readonly resolveMcpBundle?:
+    ((source: string) => Promise<PreparedMcpBundle | undefined>) | undefined;
   readonly marketplaceRoot: string;
   /**
    * The registered name of the marketplace that lists the plugin: the
@@ -377,6 +392,7 @@ export interface ResolveContext {
   readonly marketplaceSource: unknown;
   readonly readFileText?: (path: string) => Promise<string>;
   readonly statKind?: StatKindReader;
+  readonly resolveSnapshotPluginRoot?: (source: SnapshotSource) => Promise<string>;
   readonly resolveGitPluginRoot?: (
     source: UrlSource | GitSubdirSource | GitHubSource,
   ) => Promise<GitPluginRootResult>;

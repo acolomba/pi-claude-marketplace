@@ -89,13 +89,13 @@ If an input passes either limit, this extension refuses it as too complex. It me
 
 ## How a constrained dependency is resolved
 
-If the effective constraint is the wildcard, the dependency installs like any other plugin and nothing extra happens.
+A wildcard alone requires no tag search.
 
 If the effective constraint is anything else, this extension reads a tag list and pins the install to a tag that satisfies the constraint. This read happens even when a usable copy of the dependency is already in the cache, because the constraint can ask for a different tag than the cached one.
 
-A dependency whose marketplace entry names a git-backed source (`url`, a git repository plus a subdirectory, or `owner/repo`) has a source repository of its own, and this extension reads that repository's tag list over the network. This is the one network call that dependency resolution adds (NFR-5, amended by D-03-03).
+A dependency whose marketplace entry names a git-backed source (`url`, a git repository plus a subdirectory, or `owner/repo`) has a source repository of its own, and this extension reads that repository's tag list over the network.
 
-A dependency whose marketplace entry is a relative path has no source repository of its own. Most marketplaces declare their plugins this way, for example `"source": "./plugins/formatter"`, so this is the common case and not a corner case. This extension instead reads the tag list of the marketplace repository itself, from the local clone already on disk, with no network call at all.
+A dependency whose marketplace entry is a relative path has no source repository of its own. Most marketplaces declare their plugins this way, for example `"source": "./plugins/formatter"`, so this is the common case and not a corner case. This extension instead reads the tag list of the marketplace repository itself, from the local clone already on disk.
 
 The tag must be named `<plugin-name>--v<version>`, for example `formatter--v1.2.0`.
 
@@ -139,11 +139,13 @@ Some plugins carry no real semantic version. This extension then records a conte
 
 A dependency installs into the same scope as the plugin that asked for it. `/claude:plugin install formatter --scope project` puts every plugin `formatter` needs into the project scope. It never writes into the user scope.
 
-The base and local configs name only the plugins you asked for by name. This extension does not ADD a dependency to the base config (`claude-plugins.json`) or the local config (`claude-plugins.local.json`); an entry the configuration already holds for it is overwritten as described above. Its install record says that it arrived through another plugin. `/claude:plugin apply` keeps the dependency because its record says so, not because the configuration names it.
+The base and local configs name the plugins you asked for. When Pi installs a dependency, the installation record tells `apply` to keep it. If an install or update needs a plugin you removed, Pi installs it again.
 
 The dependency's marketplace follows a different rule. A dependency can come from a marketplace you added at user scope while the plugin that needs it installs at project scope. The install then adds that marketplace to the project scope, as `marketplace add --scope project` would. The project gets its own record of the marketplace and, for a git source, its own clone. A standalone install also declares the marketplace in the layer it writes, unless that layer already declares it, because each layer declares the marketplace of every plugin it declares (LAYER-06). An install that `/claude:plugin apply` runs adds the marketplace but writes no config. `apply` keeps that marketplace record while a dependency is recorded under it. `apply` still removes any other plugin under it that the configuration does not name, as under any other marketplace.
 
 ## Installing a dependency by name
+
+When you install a plugin by name, Pi writes `enabled: true` in each config file that turns it off. With `--local`, Pi writes only the local file. Its `true` overrides a `false` in the base file.
 
 A plugin you install by name is recorded as one you asked for, even if another plugin also needs it. A later install of a plugin that needs it does not change that record. The move only goes the other way: when you install a dependency by name later, its record changes to say that you asked for it, and the row reads `{already installed, dependency promoted}`. This is a promotion. It changes nothing else about the record, and it writes the plugin's key into the target layer, as a fresh install by name does. If the dependency was disabled, the same command enables it, because a plugin you ask for by name is enabled. `reinstall` and `update` never promote: they replace files and versions and leave the record's origin as it is, and an update's version choice is bounded by what depends on the plugin.
 
@@ -151,7 +153,36 @@ A plugin you install by name is recorded as one you asked for, even if another p
 
 A dependency that was installed partially, with some of its component kinds unsupported, needs `--partial` again. This is the same consent every partial install needs. Without the flag the command refuses with `{already installed}`. With it the record changes only its provenance and keeps its partial shape. On a fully supported dependency `--partial` changes nothing.
 
+## Optional dependencies
+
+A plugin can list other plugins in `optionalDependencies` in its own `plugin.json`. The same field in a marketplace entry has no effect. Pi ignores invalid items and keeps the first listing for each plugin. If both lists name it, it is required.
+
+After the plugin installs, Pi tries each missing optional dependency separately. This also happens during `import`, `apply` and the rebuild after `reset`, including when Pi installs a missing dependency. Pi follows the new plugins' lists too and tries each key once. Each install uses the same marketplace permissions and version checks as a required dependency.
+
+- An installed plugin stays as it is, even if it is off or outside the listed range. It gets no extra row. A plugin the same command installs by name gets its own row.
+- If the config or the Claude Code settings you import turn a plugin off, its parent's row tells you how to get it back. Install it by name. A reset rebuilds plugins that the config turns off and leaves them off.
+- A plugin with `defaultEnabled: false` installs turned off. If one of its required dependencies is already off, Pi skips the optional plugin.
+- If Pi cannot install a plugin, the skipped row tells you why. This includes an unreadable config file and a listing that pins a commit with `sha`. The parent stays installed. If Pi cannot undo part of the failed install, the failed row lists what remains.
+
+An update also installs missing optional plugins, even in the background or when `apply` moves a plugin to another version. Running `/claude:plugin enable` on a plugin that is off does the same. A reinstall, an enable during `apply`, or an enable of a plugin already on installs none.
+
+When you uninstall an optional plugin, Pi remembers your choice privately in that scope. It leaves the plugin out on updates and resets. Disabling a plugin instead keeps it in your config, so a reset reinstalls it turned off. Even a plugin that is off counts if it lists the plugin you removed in the same scope. A later update shows what Pi left out.
+
+```text
+● official [user]
+  ● app v1.0.0 → v2.0.0 (updated)
+    cause: left out: helper@official, uninstalled or turned off earlier; install it by name to get it back
+
+/reload to pick up changes
+```
+
+Run `/claude:plugin install helper@official` to get it back. Pi can remember a removal only if an installed plugin already lists the dependency as optional.
+
+You can disable or remove an optional plugin on its own. Its absence does not turn off the parent or appear in `pending`. A reload installs nothing. The optional range does not restrict later updates.
+
 ## What an update does to the dependencies of the new version
+
+Pi tries the new version's optional dependencies after the update succeeds. A failed optional install leaves the update in place.
 
 An update is an install of a newer version, so the new version gets its dependencies the way an install gets them (UPD-DEP-D1). Before the update replaces the plugin, it reads what the new version declares. A dependency that is not installed is installed. A disabled dependency is turned back on. An installed dependency outside the new version's range moves into it first, as described in [What happens to a dependency you already installed](#what-happens-to-a-dependency-you-already-installed). Each dependency it changes gets its own row beside the plugin's `(updated)` row. This applies to `update <plugin>`, `update <marketplace>`, a bare `update`, and the background `autoupdate` cascade.
 
@@ -165,17 +196,19 @@ A disabled plugin's update changes only its pinned version. Its dependencies are
 
 Claude Code differs here. Its update checks only the ranges that other plugins declare for the plugin being updated. It does not read what the new version needs, and its loader then drops the updated plugin with "Dependency X is not installed".
 
-Network use stays within NFR-5 as amended by D-03-03. A move is an update, so it can clone a git source on a cache miss and read a constrained dependency's tags. An update's plan refreshes the mirror of a git dependency it moves, and the move then reads that mirror without fetching it again. A git-source dependency installed for the first time is cloned as any install clones on a cache miss. A marketplace that only the user scope records is cloned once into the project scope, even when the install first moves a dependency (D-MF-04).
+Network use follows NFR-5 (D-03-03). A move is an update, so it can clone a git source on a cache miss and read a constrained dependency's tags. An update's plan refreshes the mirror of a git dependency it moves, and the move then reads that mirror without fetching it again. A git-source dependency installed for the first time is cloned as any install clones on a cache miss. A marketplace that only the user scope records is cloned once into the project scope, even when the install first moves a dependency (D-MF-04).
 
 `import` reports each dependency an install changed on its own row under the plugin's marketplace, as `install` does: each move, and, when the install moved a dependency, every dependency it added or turned back on, and it keeps a dependency's `enabled: false` config entry when it turns that dependency back on. `apply` leaves out the dependencies a moved dependency's new version needs, because its own later step installs them (MISS-01). The background `autoupdate` cascade degrades the plugin it updates in place when that plugin is now only partly supported, but it never installs or moves a partly supported dependency: that dependency needs `--partial`, as on an install.
 
 ## What happens when an update is constrained by other plugins
 
-An update never moves a plugin outside the range the installed plugins that declare it hold it to. When those ranges leave room, the update takes the highest version inside their intersection. When they leave none, that plugin's update is skipped and its row names who is holding it, and every other plugin in the same run updates as before. This applies to `update <plugin>`, `update <marketplace>`, a bare `update`, and to the background `autoupdate` cascade -- all four reach the same check.
+An update respects the ranges that installed plugins require. If the ranges have no version in common, Pi skips the plugin and names the dependents that hold it back. Other plugins can still update. This rule applies to `update <plugin>`, `update <marketplace>`, a bare `update`, and background updates.
+
+Pi selects the highest version within all those ranges.
 
 Every installed plugin in the same scope constrains, enabled or disabled. A disabled plugin keeps its declarations exactly as it keeps its files, so a plugin briefly turned off still holds the things it needs. Constraints are scope-local: a project-scope update reads project-scope declarations, and a bare `update` across both scopes evaluates each independently.
 
-To choose a version, this extension first searches the plugin's release tags for the highest one inside the combined range -- the source repository's tags for a git-source plugin, the marketplace repository's own `<name>--v<version>` tags for a plugin whose entry is a relative path. When a tag is found, the update takes it, and the record stores the version Claude Code records at that tag and the version the tag names, as an install does. When no tag is found -- including a repository with no release tags at all, and a marketplace whose tag list cannot be read -- the update resolves as it otherwise would, and the version that comes out is then measured against the same range. In range it proceeds; out of range it is skipped.
+To choose a version, this extension first searches the plugin's release tags for the highest one inside the combined range -- the source repository's tags for a git-source plugin, the marketplace repository's own `<name>--v<version>` tags for a plugin whose entry is a relative path. For a compatible tag, Pi records both the version with its commit suffix and the tag version, as it does on install. When no tag is found -- including a repository with no release tags at all, and a marketplace whose tag list cannot be read -- the update resolves as it otherwise would, and the version that comes out is then measured against the same range. In range it proceeds; out of range it is skipped.
 
 An update that finds no tag compares versions as Claude Code does: the recorded version against the one that resolved. A plugin recorded at a tag's commit, `1.2.0-a1b2c3d4e5f6`, therefore moves once to `1.2.0` at the same commit when no range picks that tag any more, and the record drops the tag's version. The next update finds `1.2.0` and changes nothing. `apply` reads no tags (D-23), so it never makes this move.
 
@@ -197,7 +230,15 @@ When the declarations of some other installed plugin in the scope cannot be read
 
 The skipped row is reported as a warning on every surface, including a background autoupdate, because the condition persists until a declaration changes.
 
+## Claude Code version requirements
+
+Pi ignores `engines.claude-code` in the marketplace entry and in `plugin.json`. The version used for compatibility research does not determine which components Pi can run. Pi never searches tags or downloads older releases to meet that field. Version ranges on dependencies still apply.
+
 ## Removing a plugin other plugins need
+
+If a marketplace renames or removes a plugin, `apply` keeps it while an enabled plugin in the same scope still needs the old name. Each load and each `apply` warns you and names that plugin. Once no enabled plugin needs the old name, the next `apply` makes the change. If you reset the scope, the old plugin is gone before the rebuild. A plugin that still requires it then fails with `{dependency failed}`.
+
+Only required dependencies count toward the removal checks below. If an enabled plugin requires the plugin you remove, Pi treats it as required, even if another plugin lists it as optional. The next `apply` installs that required dependency again.
 
 `uninstall` removes a plugin that a layer declares even while another installed plugin in the same scope declares it as a dependency. Only an enabled plugin counts as a dependent here, as in Claude Code: a disabled plugin needs nothing while it is off (UNI-01). The row reads `{dependents unsatisfied}`, and its `cause:` line names each enabled dependent as `name@marketplace`. When only disabled plugins declare it, the row is the plain `(uninstalled)` one; enabling such a plugin later is refused until you install the dependency again. The plugin, its files and its record are gone when the command returns.
 
@@ -225,13 +266,13 @@ This rule has one consequence to know about. Two plugins in one scope that are b
 
 ## Pruning dependencies nothing needs
 
-`uninstall <plugin> --prune` also removes every plugin in the same scope that arrived as another plugin's dependency and that no remaining installed plugin declares. This includes dependencies that a plain `uninstall` or `/claude:plugin apply` orphaned earlier, and it includes the dependencies of the dependencies it removes. The sweep repeats until nothing new qualifies (D-05-01 / D-05-02).
+`uninstall <plugin> --prune` also removes every plugin in the same scope that arrived as another plugin's dependency and that no remaining installed plugin requires or lists as optional. This includes dependencies that a plain `uninstall` or `/claude:plugin apply` orphaned earlier, and it includes the dependencies of the dependencies it removes. The sweep repeats until nothing new qualifies (D-05-01 / D-05-02).
 
 ```text
 /claude:plugin uninstall <plugin>@<marketplace> --prune
 ```
 
-The sweep never removes a plugin you installed by name, whatever declares it. A dependency you later installed by name counts as installed by name (see [Installing a dependency by name](#installing-a-dependency-by-name)). It never removes a plugin that a remaining installed plugin, enabled or disabled, still declares. It never removes a plugin in the other scope. It runs only after the named plugin was removed: a refused or failed uninstall prunes nothing (D-05-03).
+The sweep never removes a plugin you installed by name, whatever declares it. A dependency you later installed by name counts as installed by name (see [Installing a dependency by name](#installing-a-dependency-by-name)). It never removes a plugin that a remaining installed plugin, enabled or disabled, still requires or lists as optional. It never removes a plugin in the other scope. It runs only after the named plugin was removed: a refused or failed uninstall prunes nothing (D-05-03).
 
 Each removed dependency shows its own `(uninstalled) {dependency pruned}` row under its marketplace. `--keep-data` covers every plugin the command removes, and the rows then read `{dependency pruned, data kept}`. When nothing qualifies, the command prints the plain uninstall row and nothing more. If one removed dependency fails to remove, the others stay removed and its row shows the failure (D-05-13). The failed plugin is still installed, so the dependencies only it declares stay too.
 
@@ -248,7 +289,7 @@ Run `prune` to remove orphaned dependency installs without uninstalling a named 
 /claude:plugin prune --scope project
 ```
 
-Only records installed as dependencies qualify. A record stays if any installed plugin in the same scope declares it, even when that plugin is disabled. A plugin installed by name also stays. The sweep repeats until no more records qualify. Each removed dependency has an `(uninstalled) {dependency pruned}` row under its marketplace.
+Only records installed as dependencies qualify. A record stays if any installed plugin in the same scope requires it or lists it as optional, even when that plugin is disabled. A plugin installed by name also stays. The sweep repeats until no more records qualify. Each removed dependency has an `(uninstalled) {dependency pruned}` row under its marketplace.
 
 Like `uninstall`, `prune` and `uninstall --prune` keep the saved options and the secrets of each plugin that they remove (D-PO-05, `features/plugin/prune.feature`). See [Saved options after an uninstall](env-vars.md#saved-options-after-an-uninstall).
 

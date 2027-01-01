@@ -326,9 +326,71 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    "update-optional-dependency-installed": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "updated",
+                name: "app",
+                from: "1.0.0",
+                to: "2.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "installed",
+                name: "helper@official",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        label: "Plugin update",
+        cardinality: "plural",
+      },
+    },
+
+    "update-optional-dependency-left-out": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "updated",
+                name: "app",
+                from: "1.0.0",
+                to: "2.0.0",
+                dependencies: [],
+                cause: new Error(
+                  "left out: helper@official, uninstalled or turned off earlier; install it by name to get it back",
+                ),
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        label: "Plugin update",
+        cardinality: "single",
+      },
+    },
+
     // UPR-02: a same-version move to a new commit names both short commits.
     "update-same-version-new-commit": {
       pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
       message: {
         label: "Plugin update",
         cardinality: "plural",
@@ -340,15 +402,63 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
             plugins: [
               {
                 status: "updated",
-                severity: "info",
+                severity: "warning",
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                ),
                 needsReload: true,
                 name: "git-plugin",
                 from: "1.0.0",
                 to: "1.0.0",
+                componentNames: { from: "git-plugin", to: "tools" },
                 commits: {
                   from: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
                   to: "2222333344445555666677778888999900001111",
                 },
+                dependencies: [],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "update-component-names": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin update",
+        cardinality: "plural",
+        tally: { verb: "updated", count: 2 },
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "updated",
+                severity: "warning",
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                ),
+                needsReload: true,
+                name: "acme-tools",
+                from: "1.0.0",
+                to: "1.0.0",
+                componentNames: { from: "acme-tools", to: "tools" },
+                dependencies: [],
+              },
+              {
+                status: "updated",
+                severity: "warning",
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                ),
+                needsReload: true,
+                name: "demo",
+                from: "1.0.0",
+                to: "2.0.0",
+                componentNames: { from: "demo", to: "kit" },
                 dependencies: [],
               },
             ],
@@ -638,6 +748,86 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
       },
     },
 
+    "update-renamed-plugin": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin update",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "skipped",
+                name: "formatter",
+                version: "1.0.0",
+                severity: "warning",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error('Renamed to "code-formatter" in the "official" marketplace'),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-CPL5-08: the plugin stays installed, and the cause names the field and the rule.
+    "update-refused-marketplace-entry": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin update",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                status: "skipped",
+                severity: "warning",
+                needsReload: false,
+                name: "shared-lib",
+                version: "1.0.0",
+                reasons: ["no longer installable"],
+                cause: new Error("malformed marketplace entry: strict: must be boolean"),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-CPL5-08: the plugin stays installed at the version of its record.
+    "update-unparseable-plugin-json": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        label: "Plugin update",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                status: "skipped",
+                severity: "warning",
+                needsReload: false,
+                name: "shared-lib",
+                version: "1.0.0",
+                reasons: ["unparseable"],
+                cause: new Error("plugin.json is not valid JSON"),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-10-14 / D-10-15: a constrained path source with no satisfying
     // marketplace tag fell back to the marketplace's current copy, and it
     // landed in range. Reuses the install cascade's existing `{dependency
@@ -663,6 +853,39 @@ export const PLUGIN_UPDATE_FIXTURES: FixtureMap = {
                 reasons: ["dependency current copy"],
                 cause: new Error(
                   'constrained to the combined range (^1.0.0) -- required by "alpha@mp"',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "update-takes-hook-name": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "acme",
+            scope: "user",
+            plugins: [
+              {
+                name: "acme-tools",
+                severity: "warning",
+                needsReload: true,
+                dependencies: [],
+                status: "updated",
+                from: "1.0.0",
+                to: "1.1.0",
+                componentNames: { from: "acme-tools", to: "tools" },
+                cause: new Error(
+                  "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+                  {
+                    cause: new Error(
+                      'the hooks of core@other [project] no longer run: "tools" is also the name of this plugin, and one plugin per name runs its hooks',
+                    ),
+                  },
                 ),
               },
             ],

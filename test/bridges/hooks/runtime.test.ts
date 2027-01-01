@@ -38,6 +38,8 @@ function cacheEntry(pluginId: string): CacheEntry {
     scope: "project",
     marketplace: "catalog",
     pluginId,
+    prefix: pluginId,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(`/plugins/${pluginId}`),
     config: {
       PreToolUse: [
@@ -336,6 +338,27 @@ test("preserves replacement order and returns collection snapshots", () => {
   assert.deepStrictEqual(Array.from(tableSnapshot), [["PreToolUse", [firstRoute, secondRoute]]]);
   assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), [secondRoute]);
   assert.deepStrictEqual(runtime.getRoutingBucket("SessionEnd"), []);
+});
+
+test("disableAllHooks hides routes across rebuilds until hooks resume", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const first = routingEntry("first", 0);
+  const second = routingEntry("second", 1);
+  runtime.setRoutingBucket("PreToolUse", [first]);
+
+  // act
+  runtime.setHooksDisabled(true);
+  const disabled = runtime.getRoutingBucket("PreToolUse");
+  runtime.setRoutingBucket("PreToolUse", [second]);
+  const rebuilt = runtime.getRoutingBucket("PreToolUse");
+  runtime.setHooksDisabled(false);
+  const restored = runtime.getRoutingBucket("PreToolUse");
+
+  // assert
+  assert.deepStrictEqual(disabled, []);
+  assert.deepStrictEqual(rebuilt, []);
+  assert.deepStrictEqual(restored, [second]);
 });
 
 test("D-RG14-05: only a real turn enables HTTP and MCP tool SessionEnd hooks in its runtime", () => {
@@ -2025,3 +2048,37 @@ test("D-FCH-04: hooks are removed only when a state that was read does not list 
     },
   );
 });
+
+for (const [setting, allowed] of [
+  ["1", 1],
+  ["0", 12],
+  ["-1", 8],
+  ["bad", 8],
+  [" ", 8],
+] as const) {
+  test(`the Stop cap setting "${setting}" allows ${allowed} consecutive continuations in twelve attempts`, (t) => {
+    // arrange
+    const previous = process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP;
+    t.after(() => {
+      if (previous === undefined) {
+        delete process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP;
+      } else {
+        process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP = previous;
+      }
+    });
+    process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP = setting;
+    const runtime = createHooksRuntime();
+
+    // act
+    const transitions = Array.from({ length: 12 }, () => runtime.recordStopReentry());
+
+    // assert
+    assert.deepStrictEqual(
+      transitions,
+      Array.from({ length: 12 }, (_, index) => ({
+        reenter: index < allowed,
+        notifyCap: index === allowed,
+      })),
+    );
+  });
+}

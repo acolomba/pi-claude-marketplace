@@ -54,6 +54,7 @@ Feature: Marketplace github source
       | source owner            | acme             |
       | source repo             | tools            |
       | source ref              |                  |
+      | owner name              | features         |
       | severity                | info             |
       | needs reload            | false            |
 
@@ -99,6 +100,7 @@ Feature: Marketplace github source
       | source repo             | tools            |
       | source ref              | stable           |
       | description             | Stable tools     |
+      | owner name              | features         |
       | severity                | info             |
       | needs reload            | false            |
 
@@ -148,5 +150,6 @@ Feature: Marketplace github source
       | source repo             | tools            |
       | source ref              | release@2026     |
       | description             | Release tools    |
+      | owner name              | features         |
       | severity                | info             |
       | needs reload            | false            |

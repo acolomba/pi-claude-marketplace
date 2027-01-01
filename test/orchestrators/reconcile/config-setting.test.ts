@@ -22,6 +22,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/config-setting.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  loadState,
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -134,6 +135,136 @@ describe("loadConfigFiles", () => {
 });
 
 describe("writeConfigUnderLock", () => {
+  for (const clearAutoapply of [true, false]) {
+    test(
+      (clearAutoapply ? "Inherit" : "Configure") + " gets the Base edit seen by the guard",
+      async (t) => {
+        // arrange
+        const { cwd, user: loc } = await createTree(t, "base-edit");
+        const filePath = loc.baseConfigJsonPath;
+        await writeUnder(filePath, '{"autoapply":true}');
+        const edited = { autoapply: true, future: "keep", plugins: { "app@tools": {} } };
+
+        // act
+        const outcome = await writeConfigUnderLock(
+          { cwd, loc, filePath, clearAutoapply },
+          (current) => Promise.resolve(current),
+          async (root) => {
+            await writeFile(filePath, JSON.stringify(edited));
+            return loadState(root);
+          },
+        );
+
+        // assert
+        assert.deepStrictEqual(outcome, { kind: "written", written: edited });
+      },
+    );
+  }
+
+  for (const layer of ["base", "local"] as const) {
+    test("rejects a newly invalid " + layer + " file before writing Base", async (t) => {
+      // arrange
+      const { cwd, project: loc } = await createTree(t, "invalid-edit");
+      const filePath = loc.baseConfigJsonPath;
+      await writeUnder(filePath, '{"autoapply":true}');
+
+      // act
+      const outcome = await writeConfigUnderLock(
+        { cwd, loc, filePath, clearAutoapply: true },
+        unexpectedWrite,
+        async (root) => {
+          await writeFile(layer === "base" ? filePath : loc.localConfigJsonPath, "{");
+          return loadState(root);
+        },
+      );
+
+      // assert
+      assert.equal(outcome.kind, "invalid");
+      assert.deepStrictEqual(
+        outcome.files.filter((file) => file.result.status === "invalid").map((file) => file.layer),
+        [layer],
+      );
+    });
+  }
+
+  test("rejects a target outside the locked scope", async (t) => {
+    // arrange
+    const tree = await createTree(t, "wrong-scope");
+
+    // act & assert
+    await assert.rejects(
+      writeConfigUnderLock(
+        { cwd: tree.cwd, loc: tree.project, filePath: tree.user.localConfigJsonPath },
+        unexpectedWrite,
+      ),
+      new Error("The target is not a config file of the locked scope."),
+    );
+  });
+
+  test("allows a clear when the missing base file protects a recorded marketplace", async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear-missing");
+    await seedProjectMarketplace(tree);
+    const filePath = tree.project.baseConfigJsonPath;
+    const stateBytes = await readFile(tree.project.stateJsonPath, "utf8");
+
+    // act
+    const outcome = await writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.project, filePath, clearAutoapply: true },
+      (current) => Promise.resolve(current),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "written", written: {} });
+    await assert.rejects(access(filePath), { code: "ENOENT" });
+    await assert.rejects(access(tree.project.localConfigJsonPath), { code: "ENOENT" });
+    assert.strictEqual(await readFile(tree.project.stateJsonPath, "utf8"), stateBytes);
+  });
+
+  test("refuses a clear of an absent setting when another scope has an invalid file", async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear-invalid");
+    const filePath = tree.project.localConfigJsonPath;
+    await writeUnder(tree.user.baseConfigJsonPath, "{");
+
+    // act
+    const outcome = await writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.project, filePath, clearAutoapply: true },
+      unexpectedWrite,
+    );
+
+    // assert
+    assert.strictEqual(outcome.kind, "invalid");
+    await assert.rejects(access(filePath), { code: "ENOENT" });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), "{");
+  });
+
+  test("a clear sees the setting and other edits made while it waits for the lock", async (t) => {
+    // arrange
+    const tree = await createTree(t, "clear-edited");
+    const filePath = tree.project.baseConfigJsonPath;
+    await writeUnder(filePath, '{"future":"old"}');
+    const edited = '{"autoapply":false,"future":"new"}';
+    const takeLock = lockfile.lock;
+    t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+      await writeFile(filePath, edited);
+      return takeLock(...args);
+    });
+
+    // act
+    const outcome = await writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.project, filePath, clearAutoapply: true },
+      (current) => Promise.resolve(current),
+    );
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "written",
+      written: { autoapply: false, future: "new" },
+    });
+    assert.strictEqual(await readFile(filePath, "utf8"), edited);
+  });
+
   test("gives the write the current content of the target file and returns its answer", async (t) => {
     // arrange
     const tree = await createTree(t, "current");

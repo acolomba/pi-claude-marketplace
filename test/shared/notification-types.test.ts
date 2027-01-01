@@ -203,7 +203,11 @@ const EXPECTED_REASONS = [
   "workflow folder shared",
   "workflow name taken",
   "workflow kept",
+  // D-CPL5-09
+  "removed from marketplace",
+  "renamed",
   "invalid options",
+  "requires config",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -340,6 +344,7 @@ const severity: Severity = "warning";
 void marketplaceStatusIsExhaustive;
 void notificationKindIsExhaustive;
 void ({
+  componentNames: { from: "old", to: "new" },
   status: "updated",
   name: "ghp",
   from: "1.0.0",
@@ -444,6 +449,7 @@ void ({
 } satisfies PluginFailedMessage);
 void ({
   status: "available",
+  displayName: "Label",
   name: "ghp",
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
 } satisfies PluginAvailableMessage);
@@ -451,8 +457,23 @@ void ({
 void ({
   status: "remote",
   name: "ghp",
+  displayName: "Alpha",
+  author: { name: "Ann" },
+  homepage: "https://example.org/",
+  repository: "https://example.org/src",
+  license: "MIT",
+  keywords: ["lint"],
+  category: "tools",
+  tags: ["beta"],
   componentsResolved: false,
   clone: { note: "via-https", url: "https://github.com/acme/ghp.git" },
+} satisfies PluginInfoRow);
+void ({
+  status: "installed",
+  name: "alpha",
+  componentsResolved: true,
+  componentPrefix: "kit",
+  components: {},
 } satisfies PluginInfoRow);
 void ({
   ...skippedMessage,
@@ -637,12 +658,29 @@ void ({
 void ({ kind: "stop-override-cap", pluginId: "official:guard", cap: 8 } satisfies HookSurface);
 // @ts-expect-error D-14: a hook surface is not a load surface
 void ({ kind: "async-rewake-summary", summary: "ready" } satisfies LoadSurface);
-void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies HookNoticeSurface);
-void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies HookSurface);
-// @ts-expect-error D-CF5-14: the bridge composes the notice; the kind carries its text only
-void ({ kind: "hook-notice", text: "hi", label: "UserPromptSubmit" } satisfies HookNoticeSurface);
-// @ts-expect-error D-14: a hook notice is not a load surface
-void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies LoadSurface);
+void ({
+  kind: "hook-notice",
+  severity: "info",
+  text: "UserPromptSubmit says: hi",
+} satisfies HookNoticeSurface);
+void ({
+  kind: "hook-notice",
+  severity: "info",
+  text: "UserPromptSubmit says: hi",
+} satisfies HookSurface);
+void ({
+  kind: "hook-notice",
+  severity: "info",
+  text: "hi",
+  // @ts-expect-error The bridge puts the label in the text.
+  label: "UserPromptSubmit",
+} satisfies HookNoticeSurface);
+void ({
+  // @ts-expect-error D-14: a hook notice is not a load surface
+  kind: "hook-notice",
+  severity: "info",
+  text: "UserPromptSubmit says: hi",
+} satisfies LoadSurface);
 // FMRUN-04: a print-mode fork result carries the typed token and its text.
 void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies ForkResultSurface);
 void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies RawSurface);
@@ -870,6 +908,7 @@ describe("isScopeBearingListRow", () => {
       name: "recognizes a will-update row as not list-scope-bearing",
       row: {
         status: "will update",
+        componentNames: { from: "alpha", to: "tools" },
         name: "alpha",
         from: "1.0.0",
         to: "1.1.0",
@@ -1090,7 +1129,12 @@ describe("pluginVersion", () => {
     },
     {
       title: "returns the recorded version of a will-uninstall row",
-      row: { status: "will uninstall", name: "a", version: "1.2.0" },
+      row: {
+        status: "will uninstall",
+        name: "a",
+        version: "1.2.0",
+        cause: new Error("catalog policy"),
+      },
       expectedVersion: "1.2.0",
     },
     {

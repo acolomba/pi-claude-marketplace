@@ -88,6 +88,66 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
         retainedWorkflows: [{ name: "9f1c4d2a-3b7e", envelopeCount: 2 }],
       },
     },
+    "plugin-pending-removed-from-marketplace": {
+      pi: piWithBothLoaded(),
+      message: {
+        needsApply: true,
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                name: "old-kit",
+                version: "1.0.0",
+                status: "will uninstall",
+                reasons: ["removed from marketplace"],
+              },
+              {
+                name: "old-linter",
+                version: "2.0.0",
+                status: "will uninstall",
+                reasons: ["removed from marketplace"],
+                cause: new Error(
+                  'the marketplace "mp" sets "forceRemoveDeletedPlugins" and no longer lists the plugin',
+                ),
+              },
+              {
+                status: "skipped",
+                name: "old-theme",
+                reasons: ["removed from marketplace"],
+                severity: "info",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "plugin-pending-renamed": {
+      pi: piWithBothLoaded(),
+      message: {
+        needsApply: true,
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              { name: "deploy-tools", status: "will install" },
+              {
+                name: "deploy-kit",
+                version: "1.0.0",
+                status: "will uninstall",
+                reasons: ["renamed"],
+                cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-20: `apply` removes a recorded marketplace no config declares, so its
     // header carries `will remove` above one `(will uninstall)` row per
     // recorded plugin.
@@ -168,6 +228,7 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
                 name: "demo",
                 from: "1.0.0",
                 to: "1.0.0",
+                componentNames: { from: "demo", to: "tools" },
                 commits: {
                   from: "a1b2c3d4e5f6a7b8c9d0a1b2c3d4e5f6a7b8c9d0",
                   to: "2222333344445555666677778888999900001111",
@@ -195,6 +256,36 @@ export const PLUGIN_PENDING_FIXTURES: FixtureMap = {
                 from: "1.0.0",
                 to: "1.0.0",
                 reasons: ["components now supported"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+    "plugin-pending-update-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        needsApply: true,
+        label: "Reconcile pending",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "user",
+            plugins: [
+              {
+                status: "will update",
+                name: "demo",
+                from: "1.0.0",
+                to: "1.0.0",
+                componentNames: { from: "demo", to: "tools" },
+              },
+              {
+                status: "will update",
+                name: "hello",
+                from: "1.0.0",
+                to: "1.1.0",
+                componentNames: { from: "hello", to: "kit" },
               },
             ],
           },

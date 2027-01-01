@@ -15,14 +15,19 @@ import type { SubcommandHandler } from "../../router.ts";
 const USAGE = "Usage: /claude:plugin prune [--scope user|project] [--dry-run]";
 const CONSUMED_FLAGS = { consumeLongFlags: passThroughFlagNames("prune") };
 
+/** A browser can restrict pruning to the keys in its last dry run. */
+export type PruneHandler = (
+  ...params: [...Parameters<SubcommandHandler>, ReadonlySet<string>?]
+) => Promise<void>;
+
 /** Registers the no-target command against the standalone prune operation. */
 export function makePruneHandler(
   hooksRouting: UninstallHooksRouting,
   completionCache: CompletionCache,
-): SubcommandHandler {
+): PruneHandler {
   const prune = createPruneOperation(hooksRouting, completionCache);
   // fallow-ignore-next-line code-duplication -- reviewed: prune and reset share the same --scope and verb-flag argument prologue on purpose, so each handler reads top to bottom
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, _view, expectedOrphans): Promise<void> => {
     const scanned = extractLocalFlag(args, { ctx, run, usage: USAGE }, CONSUMED_FLAGS);
     if (scanned === undefined) {
       return;
@@ -46,6 +51,7 @@ export function makePruneHandler(
         ctx: parsedCtx,
         run: parsedRun,
         cwd: parsedCtx.cwd,
+        ...(expectedOrphans && { expectedOrphans }),
         ...(parsed.scope !== undefined && { scope: parsed.scope }),
         ...(scanned.consumedFlags.has(DRY_RUN_FLAG) && { dryRun: true }),
       });

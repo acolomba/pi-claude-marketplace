@@ -293,11 +293,11 @@ Feature: Skill root-source entries
       | root-a/SKILL.md | ---\nname: root-a\ndescription: Skill a.\npi-claude-marketplace: {"names":["root:a","a"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill a body. |
 
     Examples:
-      | listed path      | warning                                                                                                     |
-      | ../outside       | skills path escapes plugin directory: ../outside                                                            |
-      | ../outside/skills | skills path escapes plugin directory: ../outside/skills                                                    |
-      | ./skills/missing | skills path not found: skills/missing                                                                       |
-      | ./notes.md       | Failed to load skills from notes.md: path is a file; skills entries must be directories containing SKILL.md |
+      | listed path         | warning                                                                                                     |
+      | ./../outside        | skills path escapes plugin directory: ./../outside                                                          |
+      | ./../outside/skills | skills path escapes plugin directory: ./../outside/skills                                                   |
+      | ./skills/missing    | skills path not found: skills/missing                                                                       |
+      | ./notes.md          | Failed to load skills from notes.md: path is a file; skills entries must be directories containing SKILL.md |
 
   Scenario: Updating a root-source entry to a version that lists an escaping path warns about it
     Given the marketplace "fixtures" publishes this manifest:
@@ -308,13 +308,13 @@ Feature: Skill root-source entries
     Given the user has run "/claude:plugin install root@fixtures --scope project"
     Given the marketplace "fixtures" publishes this manifest:
       """
-      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.1.0","skills":["./skills/a","../outside"]}]}
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.1.0","skills":["./skills/a","./../outside"]}]}
       """
     When the user runs "/claude:plugin update root@fixtures --scope project"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                                                            | lines                                            |
-      | cascade    | info     | true         |                                                                   |                                                  |
-      | diagnostic | warning  | false        | Plugin "root" [project] updated; 1 declared component has a note. | skills path escapes plugin directory: ../outside |
+      | kind       | severity | needs reload | header                                                            | lines                                              |
+      | cascade    | info     | true         |                                                                   |                                                    |
+      | diagnostic | warning  | false        | Plugin "root" [project] updated; 1 declared component has a note. | skills path escapes plugin directory: ./../outside |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | root@fixtures | root | updated |         | project | 1.0.0 | 1.1.0 |
@@ -322,47 +322,47 @@ Feature: Skill root-source entries
   Scenario: Info on a root-source entry with an escaping listed path lists only the listed skills and notes the escape
     Given the marketplace "fixtures" publishes this manifest:
       """
-      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a","../outside"]}]}
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a","./../outside"]}]}
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info root@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info                                      |
-      | marketplace details autoupdate | false                                            |
-      | marketplace name               | fixtures                                         |
-      | marketplace scope              | project                                          |
-      | needs reload                   | false                                            |
-      | plugin components resolved     | true                                             |
-      | plugin components skills       | a                                                |
-      | plugin id                      | root@fixtures                                    |
-      | plugin name                    | root                                             |
-      | plugin notes                   | skills path escapes plugin directory: ../outside |
-      | plugin reasons                 |                                                  |
-      | plugin status                  | available                                        |
-      | plugin version                 | 1.0.0                                            |
-      | severity                       | info                                             |
+      | kind                           | plugin-info                                        |
+      | marketplace details autoupdate | false                                              |
+      | marketplace name               | fixtures                                           |
+      | marketplace scope              | project                                            |
+      | needs reload                   | false                                              |
+      | plugin components resolved     | true                                               |
+      | plugin components skills       | a                                                  |
+      | plugin id                      | root@fixtures                                      |
+      | plugin name                    | root                                               |
+      | plugin notes                   | skills path escapes plugin directory: ./../outside |
+      | plugin reasons                 |                                                    |
+      | plugin status                  | available                                          |
+      | plugin version                 | 1.0.0                                              |
+      | severity                       | info                                               |
 
   Scenario: Info on a root-source entry whose only listed path escapes lists no skills and notes the escape
     Given the marketplace "fixtures" publishes this manifest:
       """
-      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["../outside"]}]}
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./../outside"]}]}
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info root@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info                                      |
-      | marketplace details autoupdate | false                                            |
-      | marketplace name               | fixtures                                         |
-      | marketplace scope              | project                                          |
-      | needs reload                   | false                                            |
-      | plugin components resolved     | true                                             |
-      | plugin id                      | root@fixtures                                    |
-      | plugin name                    | root                                             |
-      | plugin notes                   | skills path escapes plugin directory: ../outside |
-      | plugin reasons                 |                                                  |
-      | plugin status                  | available                                        |
-      | plugin version                 | 1.0.0                                            |
-      | severity                       | info                                             |
+      | kind                           | plugin-info                                        |
+      | marketplace details autoupdate | false                                              |
+      | marketplace name               | fixtures                                           |
+      | marketplace scope              | project                                            |
+      | needs reload                   | false                                              |
+      | plugin components resolved     | true                                               |
+      | plugin id                      | root@fixtures                                      |
+      | plugin name                    | root                                               |
+      | plugin notes                   | skills path escapes plugin directory: ./../outside |
+      | plugin reasons                 |                                                    |
+      | plugin status                  | available                                          |
+      | plugin version                 | 1.0.0                                              |
+      | severity                       | info                                               |
 
   Scenario: Info on an unavailable root-source entry does not list a listed path that climbs back through the working directory
     Given the marketplace "fixtures" has the file "hooks/hooks.json" at its root with this text:
@@ -371,7 +371,7 @@ Feature: Skill root-source entries
       """
     Given the marketplace "fixtures" publishes this manifest:
       """
-      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a","../project/skills/b"]}]}
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a","./../project/skills/b"]}]}
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info root@fixtures"

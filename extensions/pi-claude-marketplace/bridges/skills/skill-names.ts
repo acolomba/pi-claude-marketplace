@@ -35,6 +35,7 @@ const RECORD_SCHEMA = Type.Object({
   names: Type.Array(Type.String()),
   pluginRoot: Type.String(),
   pluginData: Type.String(),
+  preload: Type.Optional(Type.Literal(false)),
   hooks: Type.Optional(Type.Unknown()),
 });
 
@@ -50,6 +51,8 @@ export interface StoredSkillRecord {
   readonly names: readonly string[];
   readonly pluginRoot: string;
   readonly pluginData: string;
+  /** False when only the fallback gives the staged skill a description. */
+  readonly preload?: false;
   /**
    * D-RG10-02: the raw `hooks` value of the source frontmatter, before the
    * SK-4 substitution. A record that an earlier release wrote has none.
@@ -163,6 +166,7 @@ function recordJson(record: StoredSkillRecord): string {
     names: record.names,
     pluginRoot: record.pluginRoot,
     pluginData: record.pluginData,
+    preload: record.preload,
   };
   try {
     return JSON.stringify({ ...base, hooks: record.hooks });
@@ -209,6 +213,11 @@ export function readSkillRecord(
     return undefined;
   }
 
-  const record = { names: value.names, pluginRoot: value.pluginRoot, pluginData: value.pluginData };
+  const record = {
+    names: value.names,
+    pluginRoot: value.pluginRoot,
+    pluginData: value.pluginData,
+    ...(value.preload === false && { preload: value.preload }),
+  };
   return Object.hasOwn(value, "hooks") ? { ...record, hooks: value.hooks } : record;
 }

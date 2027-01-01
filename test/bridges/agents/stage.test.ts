@@ -56,12 +56,12 @@ const BOT_QUERY_SOURCE_HASH = createHash("sha256").update(BOT_QUERY_SOURCE).dige
 function botQueryFrontmatter(sourcePath: string, form: "adapter" | "builtin"): string {
   const selector = form === "builtin" ? "mcp:plugin_acme_db/query" : "mcp:plugin_acme_db_/query";
   const asyncWarning = form === "builtin" ? CURRENT_BUILTIN_ASYNC : CURRENT_ADAPTER_ASYNC;
-  return `---\nname: acme:bot\ndescription: Bot\naliases: pi-claude-marketplace-acme-bot\ntools: read,${selector}\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nasync: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - "${asyncWarning}"\n---\n`;
+  return `---\nname: acme:bot\ndescription: Bot\naliases: pi-claude-marketplace-acme-bot\ntools: read,${selector}\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nasync: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - "${asyncWarning}"\n---\n`;
 }
 
 /** The frontmatter block of the acme agent `name` whose only tool is `Read`. */
 function readOnlyFrontmatter(name: string, description: string, sourcePath: string): string {
-  return `---\nname: acme:${name}\ndescription: ${description}\naliases: pi-claude-marketplace-acme-${name}\ntools: read\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: ${name}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  return `---\nname: acme:${name}\ndescription: ${description}\naliases: pi-claude-marketplace-acme-${name}\ntools: read\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: acme\n  sourceAgent: ${name}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
 }
 
 /** An agents-index row of another plugin that records both grant forms (MGRT-01). */
@@ -118,6 +118,62 @@ async function exists(filePath: string): Promise<boolean> {
 }
 
 describe("prepareStagePluginAgents", () => {
+  test("a new prefix replaces only the files and rows of the same entry", async (t) => {
+    // arrange
+    const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
+      t,
+      "agent-prefix-",
+    );
+    await writeFile(
+      path.join(agentsSourceDir, "helper.md"),
+      "---\nname: helper\ndescription: Helps.\n---\nHelp.\n",
+    );
+    const ops = createRemovalOps();
+    const input = {
+      locations,
+      cwd: locations.scopeRoot,
+      options: undefined,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      prefix: "tools",
+      pluginRoot,
+      pluginDataDir,
+      agentsDirs: [agentsSourceDir],
+      mcpGrantForms: {
+        active: "none",
+        declaredMcpServers: {},
+        memoryServers: new Set<string>(),
+      } as const,
+    };
+    await commitPreparedAgents(ops, await prepareStagePluginAgents(ops, input));
+    const previous = await loadAgentsIndex(locations);
+    const oldFile = path.join(locations.agentsDir, "pi-claude-marketplace-tools-helper.md");
+    const oldText = await readFile(oldFile, "utf8");
+
+    // act
+    await commitPreparedAgents(
+      ops,
+      await prepareStagePluginAgents(ops, { ...input, prefix: "new" }),
+    );
+    const current = await loadAgentsIndex(locations);
+
+    // assert
+    assert.match(oldText, /^name: tools:helper$/m);
+    assert.deepStrictEqual(
+      previous.agents.map((row) => [row.plugin, row.generatedName]),
+      [["acme", "pi-claude-marketplace-tools-helper"]],
+    );
+    assert.strictEqual(await exists(oldFile), false);
+    assert.deepStrictEqual(
+      current.agents.map((row) => [row.plugin, row.generatedName]),
+      [["acme", "pi-claude-marketplace-new-helper"]],
+    );
+    await assert.rejects(
+      prepareStagePluginAgents(ops, { ...input, pluginName: "rival", prefix: "new" }),
+      /"pi-claude-marketplace-new-helper" already owned by catalog\/acme/,
+    );
+  });
+
   test("stages the first same-directory exact duplicate with full winner provenance", async (t) => {
     // arrange
     const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
@@ -143,6 +199,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -179,6 +236,7 @@ describe("prepareStagePluginAgents", () => {
           marketplace: "catalog",
           sourceAgent: "reviewer",
           generatedName: "pi-claude-marketplace-acme-reviewer",
+          declaredName: "acme:reviewer",
           sourcePath: winnerPath,
           targetPath,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -209,6 +267,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -245,6 +304,7 @@ describe("prepareStagePluginAgents", () => {
       marketplace: "catalog",
       sourceAgent: "bot",
       generatedName: "pi-claude-marketplace-acme-bot",
+      declaredName: "acme:bot",
       sourcePath,
       targetPath,
       sourceHash: BOT_QUERY_SOURCE_HASH,
@@ -273,6 +333,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -319,6 +380,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -353,6 +415,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -386,6 +449,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
@@ -418,6 +482,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -467,6 +532,7 @@ describe("prepareStagePluginAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir, generatedAgentsDir],
@@ -538,6 +604,7 @@ aliases: pi-claude-marketplace-acme-acme-helper
 tools: read,grep
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -558,6 +625,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -582,6 +650,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -646,6 +715,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -666,6 +736,7 @@ aliases: pi-claude-marketplace-acme-user-agent
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -709,6 +780,7 @@ Read \${CLAUDE_PROJECT_DIR} and ${pluginRoot}.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -736,6 +808,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -784,6 +857,7 @@ Work in /work/app; see /skill:acme-rules.
       options,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: tree.pluginRoot,
       pluginDataDir: tree.pluginDataDir,
       agentsDirs: [tree.agentsSourceDir],
@@ -833,6 +907,7 @@ Work in /work/app; see /skill:acme-rules.
       options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot: tree.pluginRoot,
       pluginDataDir: tree.pluginDataDir,
       agentsDirs: [tree.agentsSourceDir],
@@ -881,6 +956,7 @@ Work in /work/app; see /skill:acme-rules.
         options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: tree.pluginRoot,
         pluginDataDir: tree.pluginDataDir,
         agentsDirs: [tree.agentsSourceDir],
@@ -964,6 +1040,7 @@ Work in /work/app; see /skill:acme-rules.
         options: resolveOptions({}),
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot: tree.pluginRoot,
         pluginDataDir: tree.pluginDataDir,
         agentsDirs: [tree.agentsSourceDir],
@@ -1004,6 +1081,7 @@ Work in /work/app; see /skill:acme-rules.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1029,6 +1107,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1070,6 +1149,7 @@ Bot body.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1098,6 +1178,7 @@ aliases: pi-claude-marketplace-acme-ordinary
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1118,6 +1199,7 @@ aliases: pi-claude-marketplace-acme-worker
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 async: true
 provenance:
@@ -1192,6 +1274,7 @@ Duplicate body.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1256,6 +1339,7 @@ Mixed body.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1337,6 +1421,7 @@ Review files.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1416,6 +1501,7 @@ Review files.
           options: undefined,
           marketplaceName: "catalog",
           pluginName: "acme",
+          prefix: "acme",
           pluginRoot,
           pluginDataDir,
           agentsDirs: [agentsSourceDir],
@@ -1458,7 +1544,7 @@ Review files.
       t,
       "agents-stage-write-error-",
     );
-    const longName = "a".repeat(300);
+    const longName = "a".repeat(256);
     await writeFile(
       path.join(agentsSourceDir, "long.md"),
       `---\nname: ${longName}\ndescription: Long name\ntools: Read\n---\n\nBody.\n`,
@@ -1471,6 +1557,7 @@ Review files.
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -1562,6 +1649,7 @@ describe("commitPreparedAgents", () => {
         options: undefined,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
@@ -1575,6 +1663,7 @@ describe("commitPreparedAgents", () => {
           marketplace: "catalog",
           sourceAgent: "acme-reviewer",
           generatedName: "pi-claude-marketplace-acme-acme-reviewer",
+          declaredName: "acme:acme-reviewer",
           sourcePath,
           targetPath: newTarget,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -1588,6 +1677,7 @@ describe("commitPreparedAgents", () => {
           marketplace: "catalog",
           sourceAgent: extra.name,
           generatedName: extra.generatedName,
+          declaredName: `acme:${extra.name}`,
           sourcePath: extra.sourcePath,
           targetPath: extra.targetPath,
           sourceHash: createHash("sha256").update(extra.bytes).digest("hex"),
@@ -1625,6 +1715,7 @@ describe("commitPreparedAgents", () => {
         options: undefined,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
@@ -1784,6 +1875,7 @@ describe("commitPreparedAgents", () => {
         options: undefined,
         marketplaceName: "catalog",
         pluginName: "acme",
+        prefix: "acme",
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
@@ -1851,6 +1943,7 @@ aliases: pi-claude-marketplace-acme-acme-helper
 tools: read,grep
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1869,6 +1962,7 @@ aliases: pi-claude-marketplace-acme-bot
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1893,6 +1987,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "acme-helper",
           generatedName: "pi-claude-marketplace-acme-acme-helper",
+          declaredName: "acme:acme-helper",
           sourcePath: helperSourcePath,
           targetPath: helperTargetPath,
           sourceHash: "0b95a21a6f2001d5be49907dc52d3d7913aa20e38a73a098a1b8d825fcf8261c",
@@ -1906,6 +2001,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "bot",
           generatedName: "pi-claude-marketplace-acme-bot",
+          declaredName: "acme:bot",
           sourcePath: botSourcePath,
           targetPath: botTargetPath,
           sourceHash: "971e229318e50e5ad01deb1afcb13fcc883a13632668fd385ad8f1624c69287c",
@@ -1924,6 +2020,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2021,6 +2118,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2048,6 +2146,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "current",
           generatedName: "pi-claude-marketplace-acme-current",
+          declaredName: "acme:current",
           sourcePath,
           targetPath: path.join(locations.agentsDir, "pi-claude-marketplace-acme-current.md"),
           sourceHash: "24214fe4c9874b0a54cc773880901f4cac6c6e3c26010846e02c7054b2026249",
@@ -2085,6 +2184,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "bot",
           generatedName: "pi-claude-marketplace-acme-bot",
+          declaredName: "acme:bot",
           sourcePath,
           targetPath: path.join(locations.agentsDir, "pi-claude-marketplace-acme-bot.md"),
           sourceHash: BOT_QUERY_SOURCE_HASH,
@@ -2113,6 +2213,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2166,6 +2267,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2197,6 +2299,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "reviewer",
           generatedName: "pi-claude-marketplace-acme-reviewer",
+          declaredName: "acme:reviewer",
           sourcePath,
           targetPath: path.join(locations.agentsDir, "pi-claude-marketplace-acme-reviewer.md"),
           sourceHash: "ed65c8a92ce122561217d7cdffbedd53f95f22e25f77f4514bf4af266b16c92d",
@@ -2226,6 +2329,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2260,6 +2364,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "bot",
           generatedName: "pi-claude-marketplace-acme-bot",
+          declaredName: "acme:bot",
           sourcePath,
           targetPath,
           sourceHash: BOT_QUERY_SOURCE_HASH,
@@ -2326,6 +2431,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2348,6 +2454,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "reviewer",
           generatedName: "pi-claude-marketplace-acme-reviewer",
+          declaredName: "acme:reviewer",
           sourcePath,
           targetPath: path.join(locations.agentsDir, "pi-claude-marketplace-acme-reviewer.md"),
           sourceHash: "ed65c8a92ce122561217d7cdffbedd53f95f22e25f77f4514bf4af266b16c92d",
@@ -2404,6 +2511,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2458,6 +2566,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2508,6 +2617,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2615,6 +2725,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2640,6 +2751,7 @@ provenance:
           marketplace: "catalog",
           sourceAgent: "current",
           generatedName: "pi-claude-marketplace-acme-current",
+          declaredName: "acme:current",
           sourcePath,
           targetPath: currentTarget,
           sourceHash: "24214fe4c9874b0a54cc773880901f4cac6c6e3c26010846e02c7054b2026249",
@@ -2697,6 +2809,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2764,6 +2877,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2835,6 +2949,7 @@ provenance:
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2879,6 +2994,7 @@ describe("assertAgentCommitTargets", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
@@ -2915,6 +3031,7 @@ describe("assertAgentCommitTargets", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
@@ -2955,6 +3072,7 @@ describe("abortPreparedAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
@@ -2986,6 +3104,7 @@ describe("abortPreparedAgents", () => {
       options: undefined,
       marketplaceName: "catalog",
       pluginName: "acme",
+      prefix: "acme",
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],

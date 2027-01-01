@@ -61,25 +61,24 @@ export function extractEnabledPluginRefs(
   settings: MergedClaudeSettings,
 ): EnabledPluginRefsResult {
   const refs: EnabledPluginRef[] = [];
+  const turnedOff: string[] = [];
   const diagnostics: ImportDiagnostic[] = [];
 
   for (const [rawRef, value] of Object.entries(settings.enabledPlugins)) {
-    if (value === false) {
-      continue;
-    }
-
-    if (value !== true) {
+    if (typeof value !== "boolean") {
       diagnostics.push(nonBooleanDiagnostic(scope, rawRef));
       continue;
     }
 
     const parsed = parseEnabledPluginRef(rawRef);
-    if (parsed.ok) {
+    if (!value) {
+      turnedOff.push(...(parsed.ok ? [`${parsed.ref.plugin}@${parsed.ref.marketplace}`] : []));
+    } else if (parsed.ok) {
       refs.push(parsed.ref);
     } else {
       diagnostics.push(malformedRefDiagnostic(scope, rawRef, parsed.reason));
     }
   }
 
-  return { refs, diagnostics };
+  return { refs, ...(turnedOff.length > 0 && { turnedOff }), diagnostics };
 }

@@ -160,15 +160,25 @@ export async function writePluginOptions(
 }
 
 /**
- * AAP-04: write the top-level `autoapply` value. Every other member, and any
- * unknown forward-compat key, is preserved (D-09).
+ * Sets or removes the top-level `autoapply` key. Inherit leaves the file
+ * untouched if it has no setting.
  */
 export async function writeAutoapplyConfig(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
-  autoapply: boolean,
+  autoapply: boolean | "inherit",
 ): Promise<void> {
+  if (autoapply === "inherit") {
+    if (Object.hasOwn(current, "autoapply")) {
+      const patched = { ...current };
+      delete patched.autoapply;
+      await saveConfig(targetConfigPath, patched, scopeRoot);
+    }
+
+    return;
+  }
+
   await saveConfig(targetConfigPath, { ...current, schemaVersion: 1, autoapply }, scopeRoot);
 }
 
@@ -264,4 +274,48 @@ export async function writeBatchedConfigEntries(
     plugins,
   };
   await saveConfig(targetConfigPath, patched, scopeRoot);
+}
+
+/** D-CPL5-09: a missing destination removes only the old declaration. */
+export interface PluginKeyChange {
+  readonly from: string;
+  readonly to?: string;
+}
+
+/** Preserve order, including the position and value of an existing destination. */
+export function withPluginKeyChanges(
+  config: ScopeConfig,
+  changes: readonly PluginKeyChange[],
+): ScopeConfig {
+  const original = config.plugins ?? {};
+  const bySource = new Map(changes.map((change) => [change.from, change]));
+  const plugins = new Map<string, PluginConfigEntry>();
+  for (const [key, entry] of Object.entries(original)) {
+    const change = bySource.get(key);
+    if (!change) {
+      plugins.set(key, entry);
+    } else if (
+      change.to !== undefined &&
+      !Object.hasOwn(original, change.to) &&
+      !plugins.has(change.to)
+    ) {
+      plugins.set(change.to, entry);
+    }
+  }
+
+  return { ...config, plugins: Object.fromEntries(plugins) };
+}
+
+/** Save every accepted catalog change in this layer together. */
+export async function renamePluginConfigEntries(
+  current: ScopeConfig,
+  targetConfigPath: string,
+  scopeRoot: string,
+  changes: readonly PluginKeyChange[],
+): Promise<void> {
+  await saveConfig(
+    targetConfigPath,
+    { ...withPluginKeyChanges(current, changes), schemaVersion: 1 },
+    scopeRoot,
+  );
 }

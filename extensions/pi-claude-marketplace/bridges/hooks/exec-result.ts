@@ -105,9 +105,11 @@ export type AgentFailureCause =
  * server and tool but never quotes the server's answer (D-RG14-03).
  */
 export type HookFailure =
+  | { readonly kind: "timeout"; readonly seconds: number }
   | { readonly kind: "exit"; readonly stderr: string }
   | { readonly kind: "missing-script"; readonly stderr: string }
   | { readonly kind: "spawn"; readonly error: string }
+  | { readonly kind: "output"; readonly error: string }
   | { readonly kind: "run"; readonly error: string }
   | { readonly kind: "http"; readonly error: string }
   | { readonly kind: "mcp"; readonly error: string }

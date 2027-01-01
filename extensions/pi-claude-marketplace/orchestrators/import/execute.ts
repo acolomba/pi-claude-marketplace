@@ -1,3 +1,6 @@
+import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+
 import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
 import {
   carriedClone,
@@ -26,7 +29,7 @@ import {
   type PluginConfigEntry,
   type ScopeConfig,
 } from "../../persistence/config-io.ts";
-import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
+import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import {
   writeBatchedConfigEntries,
   writePluginConfigEntry,
@@ -78,7 +81,9 @@ import {
   redactOnwardChain,
   splitDependencyPartials,
 } from "../../shared/redact-absolute-paths.ts";
+import { redactCredentials } from "../../shared/redact-credentials.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { noteCause } from "../plugin/update-row.ts";
 
 import { IMPORT_CONTEXT, type ImportMsg } from "./execute.messaging.ts";
 import { buildClaudeImportPlan } from "./marketplaces.ts";
@@ -110,9 +115,10 @@ import type { ExtensionContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
+import type { OptionalStanding } from "../plugin/optional-dependencies.ts";
 import type {
   ClaudeSettingsReadOptions,
   ImportDiagnostic,
@@ -137,6 +143,7 @@ export interface MarketplaceSkipOutcome {
 
 export interface PluginInstalledOutcome extends CloneNoted {
   readonly kind: "plugin-installed";
+  readonly componentNames?: ComponentNames;
   readonly scope: Scope;
   readonly plugin: string;
   readonly marketplace: string;
@@ -163,6 +170,10 @@ export interface PluginInstalledOutcome extends CloneNoted {
    * fresh install.
    */
   readonly promoted?: true;
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
+  /** Declined keys from every optional dependency round, for the config. */
+  readonly leftOutKeys?: readonly string[];
   /**
    * D-04-07: the promoted record was disabled, so the promotion re-materialized
    * it and enabled it, as the enable verb does. The post-pass then declares it
@@ -368,7 +379,65 @@ export interface ImportDeps {
   ) => Promise<EnableDisablePluginOutcome>;
 }
 
+/** A marketplace or enabled plugin discovered in one scope. */
+export interface ImportEntry {
+  readonly kind: "marketplace" | "plugin";
+  readonly name: string;
+}
+
+/** The disposition of a discovery in the browser's import report. */
+export interface ImportOutcome extends ImportEntry {
+  readonly reasons?: readonly ContentReason[];
+  readonly status:
+    "added" | "updated" | "installed" | "enabled" | "skipped" | "unavailable" | "failed";
+  readonly reason?:
+    | ImportWarningOutcome["reason"]
+    | MarketplaceFailureOutcome["reason"]
+    | UnexpectedPluginFailureOutcome["reason"]
+    | "source-mismatch"
+    | "already-present"
+    | "already-installed"
+    | "interrupted"
+    | "settings-read-error"
+    | "reused-source";
+}
+
+type DeclarationChange = Exclude<ScopeObservation, { stage: "planned" }>["declarations"];
+
+/** Facts for one scope before or after its import. */
+export type ScopeObservation =
+  | { readonly stage: "planned"; readonly scope: Scope; readonly entries: readonly ImportEntry[] }
+  | {
+      readonly stage: "finished" | "interrupted";
+      readonly scope: Scope;
+      readonly outcomes: readonly ImportOutcome[];
+      readonly declarations?: "failed" | "repaired";
+      readonly repairedLayers?: readonly ("base" | "local")[];
+      readonly enableCorrections?: readonly { name: string; layer: "base" | "local" }[];
+      readonly needsReload: boolean;
+      readonly diagnostics?: readonly ImportDiagnosticCode[];
+      readonly dependencies?: ReadonlyArray<{
+        name: string;
+        marketplace: string;
+        status: UpdateDependencyRow["status"];
+      }>;
+      readonly notices?: ReadonlyArray<McpConfigNotice["kind"]>;
+    };
+
+/** Failed enable writes live only in the browser handler, outside Messages. */
+export interface EnableRepair {
+  readonly plugin: string;
+  readonly marketplace: string;
+  readonly declared: string;
+  readonly layer: "base" | "local";
+  readonly expected: string;
+}
+
 export interface ImportClaudeSettingsOptions {
+  /** Private to this invocation. Neither the command result nor its messages carry these events. */
+  readonly onScope?: ((event: ScopeObservation) => void) & {
+    readonly enableRepairs?: Map<Scope, EnableRepair[]>;
+  };
   readonly ctx: ExtensionContext;
   /**
    * D-05 / D-07: the command's run. The import cascade, the nested
@@ -390,6 +459,7 @@ export interface ImportClaudeSettingsOptions {
  * one (T-04-48), and every install and enable of the run clones over it.
  */
 type ImportRunOptions = ImportClaudeSettingsOptions & {
+  readonly replacements?: Set<string>;
   readonly transportContext: PluginTransportContext;
 };
 
@@ -755,6 +825,7 @@ function installedRow(
       marketplace: o.marketplace,
       plugin: o.plugin,
       ...carriedClone(o),
+      ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
       ...(o.version !== undefined && { version: o.version }),
       ...o.enableSignals,
       ...(o.declaresAgents && { stagedAgents: true }),
@@ -766,7 +837,9 @@ function installedRow(
   return {
     status: "installed",
     name: o.plugin,
+    ...noteCause(o.leftOut),
     ...carriedClone(o),
+    ...(o.componentNames !== undefined && { componentNames: o.componentNames }),
     ...(o.version !== undefined && { version: o.version }),
     dependencies: declaredDependencies(o),
     // D-04-07: a promotion's brace is the standalone row's -- the record was
@@ -774,6 +847,7 @@ function installedRow(
     ...(o.promoted === true && { reasons: PROMOTED_ROW_REASONS }),
     // D-03/D-06: realized install transition -> info, reloads Pi resources.
     // A promotion (D-04-07) reloads only when it re-materialized the record.
+
     severity: "info",
     needsReload: o.promoted !== true || o.resourcesChanged,
   };
@@ -1188,6 +1262,7 @@ async function installOnePlannedPlugin(
   opts: ImportRunOptions,
   result: MutableImportResult,
   plugin: PlannedPlugin,
+  settings: Pick<ScopedImportPlan, "pluginsToInstall" | "pluginsTurnedOff">,
   promoting?: PluginInstallRecord,
 ): Promise<PlannedPluginBucket> {
   const installPlugin = installPluginFn(opts.deps, opts.hooksRouting, opts.completionCache);
@@ -1207,6 +1282,7 @@ async function installOnePlannedPlugin(
       plugin: plugin.ref.plugin,
       notifications: { mode: "orchestrated" },
       ...(promoting !== undefined && !promoting.compatibility.installable && { partial: true }),
+      optionalStanding: standingIn(settings),
       transportContext,
     });
   } catch (err) {
@@ -1260,6 +1336,7 @@ async function installOnePlannedPlugin(
     case "installed":
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
         marketplace: plugin.ref.marketplace,
@@ -1273,6 +1350,7 @@ async function installOnePlannedPlugin(
         ...(promoting !== undefined && isRecordedButDisabled(promoting) && { reenabled: true }),
         declaresWorkflows: outcome.declaresWorkflows,
         ...clone,
+        ...importOptionalNote(outcome),
       });
       result.changedResources ||= outcome.resourcesChanged;
       for (const w of outcome.postCommitWarnings ?? []) {
@@ -1281,6 +1359,27 @@ async function installOnePlannedPlugin(
 
       return "installed";
   }
+}
+
+/**
+ * D-CPL5-07: what the settings of the scope say about a plugin that an imported
+ * plugin lists as optional. One they turn on is imported by name, and one they
+ * turn off stays out.
+ */
+function standingIn(
+  settings: Pick<ScopedImportPlan, "pluginsToInstall" | "pluginsTurnedOff">,
+): OptionalStanding {
+  const own = new Set(
+    settings.pluginsToInstall.map((entry) => `${entry.ref.plugin}@${entry.ref.marketplace}`),
+  );
+  const off = new Set(settings.pluginsTurnedOff);
+  return (key) => {
+    if (own.has(key)) {
+      return "own";
+    }
+
+    return off.has(key) ? "off" : undefined;
+  };
 }
 
 /**
@@ -1307,6 +1406,17 @@ function pushDependencyChanges(
       row: { ...cloneNoteOf(notes, entry.key), ...entry.row },
     });
     result.changedResources ||= entry.row.status !== "failed";
+  }
+
+  // D-CPL5-07: an optional dependency that stayed out, or that landed off,
+  // changed no resource.
+  for (const row of outcome.status === "installed" ? (outcome.optionalRows ?? []) : []) {
+    result.dependencyChanges.push({
+      scope: plugin.scope,
+      marketplace: plugin.ref.marketplace,
+      row,
+    });
+    result.changedResources ||= row.status === "installed" || row.status === "partially-installed";
   }
 }
 
@@ -1385,6 +1495,7 @@ async function enableOnePlannedPlugin(
       result.mcpConfigNotices.push(...(outcome.mcpConfigNotices ?? []));
       result.installedPlugins.push({
         kind: "plugin-installed",
+        ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
         scope: plugin.scope,
         plugin: plugin.ref.plugin,
         marketplace: plugin.ref.marketplace,
@@ -1463,6 +1574,10 @@ async function addOnePlannedMarketplace(
       ...(replaceRecorded !== undefined && { replaceRecorded }),
     });
     if (outcome?.status === "added") {
+      if (replaceRecorded !== undefined) {
+        opts.replacements?.add(replaceRecorded);
+      }
+
       result.addedMarketplaces.push({
         kind: "marketplace-added",
         scope: marketplace.scope,
@@ -1569,6 +1684,86 @@ function desiredConfigFor(scopePlan: ScopedImportPlan): MergedConfig {
   return { marketplaces, plugins };
 }
 
+function outstandingEnables(
+  merged: MergedConfig,
+  repairs: readonly EnableRepair[],
+): EnableRepair[] {
+  return repairs.filter(({ plugin, declared }) => {
+    const declaredEnabled = ownValue(merged.plugins, plugin + "@" + declared)?.entry.enabled;
+    return declaredEnabled !== true;
+  });
+}
+
+/** Checks the settings without writing or locking. Execution plans again under its own lock. */
+export async function pendingImportScopes(
+  cwd: string,
+  scopes: readonly Scope[],
+  enableRepairs?: ReadonlyMap<Scope, readonly EnableRepair[]>,
+): Promise<Scope[]> {
+  const pending = await Promise.all(
+    scopes.map(async (scope) => {
+      const locations = locationsFor(scope, cwd);
+      const repairs = enableRepairs?.get(scope);
+      const reviewed = repairs && (await loadMergedScopeConfig(locations));
+      if (
+        reviewed &&
+        (hasInvalidConfigLayer(reviewed) || outstandingEnables(reviewed.merged, repairs).length)
+      ) {
+        return true;
+      }
+
+      const { settings } = await defaultLoadSettings(scope, { cwd });
+      const [desired] = buildClaudeImportPlan([{ scope, settings }]).scopes;
+      if (!desired?.marketplacesToEnsure.length) {
+        return false;
+      }
+
+      const state = await defaultLoadState(locations.extensionRoot);
+      const verdict = await buildScopeSatisfactionVerdict({ state, locations });
+      const plan = planReconcile(desiredConfigFor(desired), state, scope, verdict);
+      if (
+        plan.pluginsToEnable.length > 0 ||
+        desired.marketplacesToEnsure.some(
+          ({ marketplace }) =>
+            !ownValue(state.marketplaces, marketplace) || plannedMismatchFor(plan, marketplace),
+        ) ||
+        desired.pluginsToInstall.some(({ ref }) => {
+          const market = ownValue(state.marketplaces, ref.marketplace);
+          return ownValue(market?.plugins, ref.plugin)?.provenance !== "explicit";
+        })
+      ) {
+        return true;
+      }
+
+      // With every record present, the post-pass still repairs missing Base declarations.
+      const config = reviewed ?? (await loadMergedScopeConfig(locations));
+      if (config.base.status === "invalid") {
+        return true;
+      }
+
+      const skipped = emptyResult();
+      for (const marketplace of desired.marketplacesToEnsure) {
+        pushMarketplaceSkip(skipped, marketplace);
+      }
+
+      for (const plugin of desired.pluginsToInstall) {
+        pushAlreadyInstalled(skipped, plugin);
+      }
+
+      const claims = configClaimsByRecorded(config.merged.marketplaces, state.marketplaces);
+      const { ensure, repair } = buildBatchedPatchForScope(skipped, desired, claims);
+      return !isEmptyPatch(
+        mergeEnsureAndRepairs(
+          ensure,
+          repair,
+          config.base.status === "valid" ? config.base.config : {},
+        ),
+      );
+    }),
+  );
+  return scopes.filter((_, index) => pending[index]);
+}
+
 type ImportReadPass =
   | {
       readonly kind: "planned";
@@ -1579,6 +1774,7 @@ type ImportReadPass =
        * the name the config declares it under.
        */
       readonly configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>;
+      readonly merged: MergedConfig;
     }
   | { readonly kind: "lock-held"; readonly error: StateLockHeldError };
 
@@ -1647,6 +1843,7 @@ async function readPassForImport(
           state: tx.state,
           plan: planReconcile(desiredConfigFor(scopePlan), tx.state, scope, verdict),
           configClaims: configClaimsByRecorded(config.merged.marketplaces, tx.state.marketplaces),
+          merged: config.merged,
         };
       },
       { loadState: async () => loadState(scope, opts.cwd) },
@@ -1864,7 +2061,7 @@ async function applyPlannedPlugins(
     );
     if (record === undefined || record.provenance === "dependency") {
       // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
-      await installOnePlannedPlugin(opts, result, plugin, record);
+      await installOnePlannedPlugin(opts, result, plugin, scopePlan, record);
     } else if (enableKeys.has(`${plugin.ref.plugin}@${plugin.ref.marketplace}`)) {
       // eslint-disable-next-line no-await-in-loop -- each enable locks the scope (retries: 0)
       await enableOnePlannedPlugin(opts, result, plugin);
@@ -1885,7 +2082,7 @@ async function executeScopedPlan(
   opts: ImportRunOptions,
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
-): Promise<void> {
+): Promise<DeclarationChange> {
   if (scopePlan.marketplacesToEnsure.length === 0) {
     pushSkippedPluginWarnings(result, scopePlan);
     return;
@@ -1943,7 +2140,127 @@ async function executeScopedPlan(
   // marketplace for REMOVAL and its plugins for UNINSTALL. The repair makes
   // a re-run converge CONSTRUCTIVELY (re-declare what import installed)
   // instead of destructively.
-  await writeBatchedConfigForScope(opts, result, scopePlan, read.configClaims);
+  const change = await writeBatchedConfigForScope(opts, result, scopePlan, read.configClaims);
+  if (change === "failed" && opts.onScope?.enableRepairs) {
+    const repairs = failedEnables(scopePlan, result, read);
+    if (repairs.length) {
+      opts.onScope.enableRepairs.set(scopePlan.scope, repairs);
+    }
+  }
+
+  return change;
+}
+
+// A changed winning declaration or Claude plan needs a new decision. Keep no source text.
+function enableFingerprint(
+  plan: ScopedImportPlan,
+  merged: MergedConfig,
+  declared: string,
+  plugin: string,
+  state: ExtensionState,
+  marketplace: string,
+): string {
+  return createHash("sha256")
+    .update(
+      JSON.stringify(
+        [
+          plan,
+          ownValue(state.marketplaces, marketplace)?.source,
+          ownValue(merged.marketplaces, declared),
+          ownValue(merged.plugins, plugin + "@" + declared),
+        ],
+        (_key, value: unknown) => {
+          if (typeof value !== "object" || value === null || Array.isArray(value)) {
+            return value;
+          }
+
+          return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)));
+        },
+      ),
+    )
+    .digest("hex");
+}
+
+function failedEnables(
+  plan: ScopedImportPlan,
+  result: MutableImportResult,
+  read: Extract<ImportReadPass, { kind: "planned" }>,
+): EnableRepair[] {
+  const repairs: EnableRepair[] = [];
+  for (const { plugin, marketplace } of result.installedPlugins.filter(
+    ({ scope, reenabled }) => scope === plan.scope && reenabled,
+  )) {
+    const declared = declaredNameFor(read.configClaims, marketplace);
+    const entry = ownValue(read.merged.plugins, plugin + "@" + declared);
+    const declaredEnabled = entry?.entry.enabled;
+    if (entry && declaredEnabled === false) {
+      repairs.push({
+        plugin,
+        marketplace,
+        declared,
+        layer: entry.source,
+        expected: enableFingerprint(plan, read.merged, declared, plugin, read.state, marketplace),
+      });
+    }
+  }
+
+  return repairs;
+}
+
+async function retryEnables(
+  opts: ImportRunOptions,
+  plan: ScopedImportPlan,
+  repairs: EnableRepair[],
+): Promise<{ pending: EnableRepair[]; written: EnableRepair[] }> {
+  const locations = locationsFor(plan.scope, opts.cwd);
+  let pending = repairs;
+  const written: EnableRepair[] = [];
+  try {
+    await withLockedStateTransaction(locations, async ({ state }) => {
+      const { settings } = await settingsLoader(opts.deps)(plan.scope, { cwd: opts.cwd });
+      const current = buildClaudeImportPlan([{ scope: plan.scope, settings }]);
+      if (!isDeepStrictEqual(current.scopes, [plan])) {
+        return;
+      }
+
+      const layers = await loadMergedScopeConfig(locations);
+      if (hasInvalidConfigLayer(layers)) {
+        return;
+      }
+
+      pending = outstandingEnables(layers.merged, repairs);
+      for (const { plugin, marketplace, declared, expected } of pending) {
+        const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
+        if (
+          !record ||
+          isRecordedButDisabled(record) ||
+          enableFingerprint(plan, layers.merged, declared, plugin, state, marketplace) !== expected
+        ) {
+          return;
+        }
+      }
+
+      for (const layer of ["base", "local"] as const) {
+        const config = layers[layer];
+        const entries = pending.filter((r) => r.layer === layer);
+        if (config.status === "valid" && entries.length) {
+          // eslint-disable-next-line no-await-in-loop -- both writes share the scope lock
+          await writeBatchedConfigEntries(config.config, config.filePath, locations.scopeRoot, {
+            marketplaces: {},
+            plugins: Object.fromEntries(
+              entries.map((r) => [r.plugin + "@" + r.declared, { enabled: true }]),
+            ),
+          });
+          written.push(...entries);
+          pending = pending.filter((r) => r.layer !== layer);
+        }
+      }
+    });
+  } catch {
+    // A failed layer stays pending, including when another layer already committed.
+  }
+
+  return { pending, written };
 }
 
 /**
@@ -1990,7 +2307,7 @@ async function writeBatchedConfigForScope(
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
   configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
-): Promise<void> {
+): Promise<DeclarationChange> {
   const scope = scopePlan.scope;
   const { ensure, repair } = buildBatchedPatchForScope(result, scopePlan, configClaims);
   if (isEmptyPatch(ensure) && isEmptyPatch(repair)) {
@@ -2001,7 +2318,7 @@ async function writeBatchedConfigForScope(
   const targetConfigPath = locations.baseConfigJsonPath;
 
   try {
-    await withLockedStateTransaction(locations, async () => {
+    return await withLockedStateTransaction<DeclarationChange>(locations, async () => {
       const cfg = await loadConfig(targetConfigPath);
       if (cfg.status === "invalid") {
         // CFG-03: per-scope abort. Surface as a diagnostic; do not save.
@@ -2011,7 +2328,7 @@ async function writeBatchedConfigForScope(
           "settings-read-error",
           `Cannot write ${scope} scope claude-plugins.json: existing file is invalid.`,
         );
-        return;
+        return "failed";
       }
 
       const current = cfg.status === "valid" ? cfg.config : { schemaVersion: 1 as const };
@@ -2042,6 +2359,7 @@ async function writeBatchedConfigForScope(
       // this batched-save lock acquire converges via the WR-01 repair pass:
       // a re-run of import re-declares any entry the failed write left
       // undeclared (constructive convergence, not a reconcile teardown).
+      return isDeepStrictEqual(batch, baseEnsure) ? undefined : "repaired";
     });
   } catch (err) {
     // Defensive: a write-back failure (disk full, EACCES, lock contention)
@@ -2053,6 +2371,7 @@ async function writeBatchedConfigForScope(
       "settings-write-error",
       `Failed to write ${scope} scope claude-plugins.json batched post-pass: ${redactAbsolutePaths(errorMessage(err))}`,
     );
+    return "failed";
   }
 }
 
@@ -2229,7 +2548,7 @@ function buildRepairPatchForScope(
     });
   }
 
-  const plugins: Record<string, Record<string, never>> = {};
+  const plugins = turnedOffOptional(result, scopePlan, configClaims);
   for (const skipped of result.skippedExistingPlugins) {
     if (skipped.scope !== scopePlan.scope) {
       continue;
@@ -2239,6 +2558,41 @@ function buildRepairPatchForScope(
   }
 
   return { marketplaces, plugins };
+}
+
+function importOptionalNote(
+  outcome: Pick<PluginInstalledOutcome, "leftOut" | "leftOutKeys">,
+): Pick<PluginInstalledOutcome, "leftOut" | "leftOutKeys"> {
+  return {
+    ...(outcome.leftOut !== undefined && { leftOut: outcome.leftOut }),
+    ...(outcome.leftOutKeys !== undefined && { leftOutKeys: outcome.leftOutKeys }),
+  };
+}
+
+/**
+ * D-CPL5-07: the optional dependencies that the settings turn off, as the
+ * config remembers them: `enabled: false`, so the next update of the plugin
+ * that lists them leaves them out too. Only the ones that an imported plugin
+ * lists get a key; the import says nothing about any other plugin that the
+ * settings turn off.
+ */
+function turnedOffOptional(
+  result: MutableImportResult,
+  scopePlan: ScopedImportPlan,
+  configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
+): Record<string, Partial<PluginConfigEntry>> {
+  const off = new Set(scopePlan.pluginsTurnedOff);
+  const keys = result.installedPlugins
+    .filter((installed) => installed.scope === scopePlan.scope)
+    .flatMap((installed) => installed.leftOutKeys ?? [])
+    .filter((key) => off.has(key));
+  return Object.fromEntries(
+    keys.map((key) => {
+      const at = key.lastIndexOf("@");
+      const declared = declaredNameFor(configClaims, key.slice(at + 1));
+      return [key.slice(0, at + 1) + declared, { enabled: false }];
+    }),
+  );
 }
 
 interface LoadedConfig {
@@ -2525,6 +2879,211 @@ function surfaceImportDiagnostics(
   notifyDiagnostic(ctx, run, header, lines);
 }
 
+function safeIdentity(name: string): string {
+  return /^[\p{L}\p{N}_.@-]+$/u.test(name) ? redactCredentials(name) : "(invalid name)";
+}
+
+function plannedEntries(plan: ScopedImportPlan): ImportEntry[] {
+  const markets = plan.marketplacesToEnsure.map(({ marketplace }) => marketplace);
+  for (const diagnostic of plan.diagnostics) {
+    if (diagnostic.marketplace !== undefined) {
+      markets.push(diagnostic.marketplace);
+    }
+  }
+
+  const plugins = new Set(
+    [...plan.pluginsToInstall, ...plan.skippedPlugins].map(
+      ({ ref }) => `${ref.plugin}@${ref.marketplace}`,
+    ),
+  );
+  return [
+    ...markets.map((name): ImportEntry => ({ kind: "marketplace", name })),
+    ...[...plugins].map((name): ImportEntry => ({ kind: "plugin", name })),
+  ];
+}
+
+function sinceStart<T>(rows: readonly T[]): () => T[] {
+  const start = rows.length;
+  return () => rows.slice(start);
+}
+
+// The public cascade merges scopes and omits some skips. Capture the private
+// rows at their append positions, including commits made before a late throw.
+function scopeChanges(result: MutableImportResult) {
+  return {
+    added: sinceStart(result.addedMarketplaces),
+    installed: sinceStart(result.installedPlugins),
+    present: sinceStart(result.skippedExistingMarketplaces),
+    skipped: sinceStart(result.skippedExistingPlugins),
+    failures: sinceStart(result.marketplaceFailures),
+    failedPlugins: sinceStart(result.unexpectedPluginFailures),
+    mismatches: sinceStart(result.sourceMismatches),
+    warnings: sinceStart(result.warnings),
+    dependencies: sinceStart(result.dependencyChanges),
+    notices: sinceStart(result.mcpConfigNotices),
+    diagnostics: sinceStart(result.diagnostics),
+  };
+}
+
+type ScopeChanges = ReturnType<typeof scopeChanges>;
+type Disposition = Pick<ImportOutcome, "status" | "reason" | "reasons">;
+
+function marketStatuses(
+  plan: ScopedImportPlan,
+  changes: ScopeChanges,
+  replacements: ReadonlySet<string>,
+) {
+  const markets = new Map<string, Disposition>();
+  for (const { marketplace } of changes.added()) {
+    markets.set(marketplace, { status: replacements.has(marketplace) ? "updated" : "added" });
+  }
+
+  for (const { marketplace, reason } of changes.present()) {
+    markets.set(marketplace, { status: "skipped", reason });
+  }
+
+  for (const { marketplace, reason } of [...changes.failures(), ...changes.mismatches()]) {
+    markets.set(marketplace, { status: "failed", reason });
+  }
+
+  for (const { marketplace } of plan.diagnostics) {
+    if (marketplace !== undefined) {
+      markets.set(marketplace, { status: "skipped", reason: "unmappable-marketplace-source" });
+    }
+  }
+
+  return markets;
+}
+
+function pluginStatuses(changes: ScopeChanges) {
+  const plugins = new Map<string, Disposition>();
+  for (const { plugin, marketplace, reenabled } of changes.installed()) {
+    plugins.set(`${plugin}@${marketplace}`, { status: reenabled ? "enabled" : "installed" });
+  }
+
+  for (const row of [...changes.skipped(), ...changes.warnings()]) {
+    const { plugin, marketplace, reason } = row;
+    const disposition: Disposition =
+      reason === "unavailable" || reason === "uninstallable"
+        ? { status: "unavailable", reason, reasons: importWarningReasons(row) }
+        : { status: "skipped", reason };
+    plugins.set(`${plugin}@${marketplace}`, disposition);
+  }
+
+  for (const { plugin, marketplace, reason } of [
+    ...changes.failedPlugins(),
+    ...changes.mismatches(),
+  ]) {
+    plugins.set(`${plugin}@${marketplace}`, { status: "failed", reason });
+  }
+
+  return plugins;
+}
+
+function scopedOutcomes(
+  plan: ScopedImportPlan,
+  changes: ScopeChanges,
+  replacements: ReadonlySet<string>,
+  finished: boolean,
+): ImportOutcome[] {
+  const statuses = {
+    marketplace: marketStatuses(plan, changes, replacements),
+    plugin: pluginStatuses(changes),
+  };
+  let missing: Disposition = { status: "skipped", reason: "reused-source" };
+  if (!finished) {
+    missing = { status: "failed", reason: "interrupted" };
+  } else if (changes.diagnostics().some(({ code }) => code === "settings-read-error")) {
+    missing = { status: "failed", reason: "settings-read-error" };
+  }
+
+  return plannedEntries(plan).map(({ kind, name }) => ({
+    kind,
+    name: safeIdentity(name),
+    ...(statuses[kind].get(name) ?? missing),
+  }));
+}
+
+function declarationFacts(declarations: DeclarationChange, layers: Set<EnableRepair["layer"]>) {
+  if (!layers.size) {
+    return declarations && { declarations };
+  }
+
+  // A separate repair of missing keys always targets Base.
+  if (declarations === "repaired") {
+    layers.add("base");
+  }
+
+  return { declarations: declarations ?? ("repaired" as const), repairedLayers: [...layers] };
+}
+
+async function runScope(
+  opts: ImportRunOptions,
+  result: MutableImportResult,
+  plan: ScopedImportPlan,
+): Promise<void> {
+  if (!opts.onScope) {
+    await executeScopedPlan(opts, result, plan);
+    return;
+  }
+
+  const changes = scopeChanges(result);
+  const replacements = new Set<string>();
+  const diagnostics = result.diagnostics.filter(({ scope }) => scope === plan.scope);
+  let finished = false;
+  let declarations: DeclarationChange;
+  const repairedLayers = new Set<EnableRepair["layer"]>();
+  const repairs = opts.onScope.enableRepairs;
+  const pending = repairs?.get(plan.scope);
+  try {
+    if (repairs && pending) {
+      const retry = await retryEnables(opts, plan, pending);
+      for (const entry of retry.written) {
+        repairedLayers.add(entry.layer);
+      }
+
+      if (retry.pending.length) {
+        repairs.set(plan.scope, retry.pending);
+        declarations = "failed";
+        finished = true;
+        return;
+      }
+
+      repairs.delete(plan.scope);
+    }
+
+    declarations = await executeScopedPlan({ ...opts, replacements }, result, plan);
+    finished = true;
+  } finally {
+    const codes = [...diagnostics, ...changes.diagnostics()].map(({ code }) => code);
+    const dependencies = changes.dependencies().map(({ row, marketplace }) => ({
+      marketplace: safeIdentity(marketplace),
+      name: safeIdentity(row.name),
+      status: row.status,
+    }));
+    const notices = changes.notices().map(({ kind }) => kind);
+    const corrections = repairs?.get(plan.scope);
+    opts.onScope({
+      ...declarationFacts(declarations, repairedLayers),
+      ...(corrections && {
+        enableCorrections: corrections.map(({ plugin, declared, layer }) => ({
+          name: safeIdentity(plugin + "@" + declared),
+          layer,
+        })),
+      }),
+      stage: finished ? "finished" : "interrupted",
+      scope: plan.scope,
+      outcomes: scopedOutcomes(plan, changes, replacements, finished && !corrections),
+      needsReload:
+        changes.installed().some((plugin) => plugin.resourcesChanged) ||
+        changes.dependencies().some(({ row }) => row.needsReload),
+      ...(codes.length > 0 && { diagnostics: codes }),
+      ...(dependencies.length > 0 && { dependencies }),
+      ...(notices.length > 0 && { notices }),
+    });
+  }
+}
+
 /**
  * Imports enabled plugins and their marketplaces from Claude settings into
  * every selected scope: merges each scope's settings, plans the marketplaces
@@ -2553,6 +3112,16 @@ export async function importClaudeSettings(
     settingsResults.map((entry) => ({ scope: entry.scope, settings: entry.loaded.settings })),
   );
   result.diagnostics.push(...plan.diagnostics);
+  for (const scopePlan of plan.scopes) {
+    opts.onScope?.({
+      stage: "planned",
+      scope: scopePlan.scope,
+      entries: plannedEntries(scopePlan).map(({ kind, name }) => ({
+        kind,
+        name: safeIdentity(name),
+      })),
+    });
+  }
 
   // D-SG-18 / D-SG-19: one transport context for the run, so its installs and
   // enables probe the user's ssh once. Its marketplace adds keep the
@@ -2560,7 +3129,7 @@ export async function importClaudeSettings(
   const runOpts: ImportRunOptions = { ...opts, transportContext: defaultPluginTransportContext() };
   for (const scopePlan of plan.scopes) {
     // eslint-disable-next-line no-await-in-loop -- each scope plan appends to the shared result arrays
-    await executeScopedPlan(runOpts, result, scopePlan);
+    await runScope(runOpts, result, scopePlan);
   }
 
   // D-20-02 / D-19-02: cascade construction

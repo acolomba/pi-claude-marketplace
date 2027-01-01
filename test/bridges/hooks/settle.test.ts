@@ -266,7 +266,7 @@ for (const scenario of [
     const ctx = {
       get mode(): string {
         modeReads += 1;
-        if (scenario.failure === "mode" && modeReads === 10) {
+        if (scenario.failure === "mode" && modeReads === 15) {
           throw new Error("stale emission context");
         }
 
@@ -309,9 +309,11 @@ for (const scenario of [
     assert.deepStrictEqual(host.sent, []);
     assert.strictEqual(runtime.isStopHookActive(), true);
     assert.deepStrictEqual(runtime.recordStopReentry(), { reenter: false, notifyCap: false });
-    assert.deepStrictEqual(
-      capture.entries,
-      scenario.emits
+    assert.deepStrictEqual(capture.entries, [
+      ...Array.from({ length: scenario.failure === "sink" ? 0 : 5 }, () =>
+        hookNoticeEntry("Stop hook reported a problem\ncontinue"),
+      ),
+      ...(scenario.emits
         ? [
             {
               customType: "claude-plugin",
@@ -326,11 +328,11 @@ for (const scenario of [
               },
             },
           ]
-        : [],
-    );
+        : []),
+    ]);
     assert.deepStrictEqual(flags, [false, true, true, true, true, true, true, true, true]);
-    assert.strictEqual(modeReads, 11);
-    assert.strictEqual(sinkReads, scenario.failure === "mode" ? 0 : 1);
+    assert.strictEqual(modeReads, 16);
+    assert.strictEqual(sinkReads, scenario.failure === "mode" ? 5 : 6);
     assert.strictEqual(inventory.mock.callCount(), 27);
     capture.assertValid();
   });
@@ -1170,6 +1172,12 @@ test("counts a continuation that carries several hooks' feedback once toward the
   ]);
   assert.deepStrictEqual(sent, []);
   assert.deepStrictEqual(notified, [
+    ...Array.from({ length: 9 }, () =>
+      ["alpha", "beta"].map((reason) => ({
+        text: `Stop hook reported a problem\n${reason}`,
+        severity: "warning",
+      })),
+    ).flat(),
     {
       text: "Stop hook override cap reached.\n\n`alpha`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
       severity: "warning",
@@ -1235,7 +1243,13 @@ test("hooks that neither block nor add context send nothing and reset the cap (H
     ],
   );
   assert.deepStrictEqual(sent, []);
-  assert.deepStrictEqual(notified, []);
+  assert.deepStrictEqual(
+    notified,
+    Array.from({ length: 18 }, () => ({
+      text: "Stop hook reported a problem\ncontinue",
+      severity: "warning",
+    })),
+  );
 });
 
 test("additional context continues the run through the block lane", async () => {
@@ -1485,6 +1499,10 @@ test("the ninth consecutive block is suppressed and warns only once", async () =
   ]);
   assert.deepStrictEqual(sent, []);
   assert.deepStrictEqual(notified, [
+    ...Array.from({ length: 9 }, () => ({
+      text: "Stop hook reported a problem\ncontinue",
+      severity: "warning",
+    })),
     {
       text: "Stop hook override cap reached.\n\n`alpha`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
       severity: "warning",
@@ -1528,7 +1546,10 @@ test("block and additional-context continuations share one cap", async () => {
     undefined,
   ]);
   assert.deepStrictEqual(sent, []);
-  assert.strictEqual(notified.length, 1);
+  assert.strictEqual(
+    notified.filter(({ text }) => text.startsWith("Stop hook override cap reached.")).length,
+    1,
+  );
 });
 
 test("a noop resets the cap and rearms its notification", async () => {
@@ -1560,7 +1581,10 @@ test("a noop resets the cap and rearms its notification", async () => {
     ],
   );
   assert.deepStrictEqual(sent, []);
-  assert.strictEqual(notified.length, 1);
+  assert.strictEqual(
+    notified.filter(({ text }) => text.startsWith("Stop hook override cap reached.")).length,
+    1,
+  );
 });
 
 test("a stop resets the cap but leaves the next payload active", async () => {
@@ -1599,7 +1623,10 @@ test("a stop resets the cap but leaves the next payload active", async () => {
     ],
   );
   assert.deepStrictEqual(sent, []);
-  assert.strictEqual(notified.length, 1);
+  assert.strictEqual(
+    notified.filter(({ text }) => text.startsWith("Stop hook override cap reached.")).length,
+    1,
+  );
 });
 
 test("a live input clears active state and resets the cap", async () => {
@@ -1629,7 +1656,10 @@ test("a live input clears active state and resets the cap", async () => {
     [...Array.from({ length: 10 }, () => continuation("alpha", "continue")), undefined],
   );
   assert.deepStrictEqual(sent, []);
-  assert.strictEqual(notified.length, 1);
+  assert.strictEqual(
+    notified.filter(({ text }) => text.startsWith("Stop hook override cap reached.")).length,
+    1,
+  );
 });
 
 test("a stale input handler cannot clear live active state", async () => {
@@ -2035,13 +2065,15 @@ function makeNoticeHost(): {
 
 /** The `claude-plugin` entry of one hook notice. */
 function hookNoticeEntry(text: string): Record<string, unknown> {
+  const ordinary = text.includes(" hook reported a problem") ? "warning" : "info";
+
   return {
     customType: "claude-plugin",
     payload: {
       schemaVersion: 1,
       origin: { kind: "hook" },
       kind: "hook-notice",
-      severity: "info",
+      severity: text.includes(" hook error:") ? "error" : ordinary,
       needsReload: false,
       text,
     },
@@ -2074,6 +2106,7 @@ test("shows each Stop hook's system message in routing order and never sends it 
   assert.deepStrictEqual(host.capture.entries, [
     hookNoticeEntry("Stop says: one"),
     hookNoticeEntry("Stop says: two"),
+    hookNoticeEntry("Stop hook reported a problem\nkeep going"),
   ]);
   assert.deepStrictEqual(boundaryResult, continuation("quiet", "keep going"));
   assert.deepStrictEqual(host.sent, []);
@@ -2119,7 +2152,10 @@ test("debug-logs a Stop notice that fails to show and still continues the run", 
   const boundaryResult = await runStop(runtime, pi, ctx, executor);
 
   // assert
-  assert.deepStrictEqual(debugLines(), ["[hooks] settle: Stop notice failed: no ui"]);
+  assert.deepStrictEqual(debugLines(), [
+    "[hooks] settle: Stop notice failed: no ui",
+    "[hooks] settle: Stop notice failed: no ui",
+  ]);
   assert.deepStrictEqual(boundaryResult, continuation("alpha", "continue"));
   assert.deepStrictEqual(sent, []);
 });
@@ -2189,7 +2225,7 @@ for (const { name, results, notices, continued } of [
       gone: { kind: "noop", failure: { kind: "missing-script", stderr: MISSING_SCRIPT_STDERR } },
       guard: { kind: "block", reason: "keep going" },
     },
-    notices: [MISSING_SCRIPT_NOTICE],
+    notices: ["Stop hook reported a problem\nkeep going", MISSING_SCRIPT_NOTICE],
     continued: continuation("guard", "keep going"),
   },
   {
@@ -2622,6 +2658,10 @@ test("HEVT-06: a SubagentStop run after a block is active, and the eighth contin
   ]);
   assert.deepStrictEqual(sent, []);
   assert.deepStrictEqual(notified, [
+    ...Array.from({ length: 9 }, () => ({
+      text: "SubagentStop:demo:runner hook reported a problem\nagain",
+      severity: "warning",
+    })),
     {
       text: "Stop hook override cap reached.\n\n`guard`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
       severity: "warning",
@@ -2741,6 +2781,10 @@ test("D-FCH-02: eight SubagentStop blocks in a row send a foreground child back,
     undefined,
   ]);
   assert.deepStrictEqual(main.notified, [
+    ...Array.from({ length: 9 }, () => ({
+      text: "SubagentStop:demo:runner hook reported a problem\nagain",
+      severity: "warning",
+    })),
     {
       text: "Stop hook override cap reached.\n\n`guard`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
       severity: "warning",
@@ -2825,6 +2869,7 @@ test("D-FCH-02: a foreground child ends as its hooks say when the main session's
   assert.deepStrictEqual([blocked, stopped], [continuation("guard", "again"), undefined]);
   assert.deepStrictEqual(child.notified, []);
   assert.deepStrictEqual(debugLines(), [
+    "[hooks] settle: Stop notice failed: main session replaced",
     "[hooks] settle: Stop notice failed: main session replaced",
     "[hooks] settle: continue:false from guard suppresses Stop continuation; stopReason=done",
     "[hooks] settle: Stop notice failed: main session replaced",
@@ -2947,14 +2992,29 @@ test("D-FCH-04: a foreground child that runs the end events of a child it observ
     pi,
     executor,
   );
-  showStopNotices(runtime, child.ctx, openNotificationRun(pi, { kind: "hook" }), CHILD_LANE, [
-    { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
-  ]);
+  showStopNotices(
+    runtime,
+    child.ctx,
+    openNotificationRun(pi, { kind: "hook" }),
+    CHILD_LANE,
+    [
+      { entry: subagentStopEntry("observer"), result: { kind: "noop", systemMessage: "said" } },
+      {
+        entry: subagentStopEntry("late"),
+        result: { kind: "block", reason: "Check the references." },
+      },
+    ],
+    "observed",
+  );
 
   // assert
   assert.strictEqual(runs.length, 1);
   assert.deepStrictEqual(child.notified, [
     { text: "SubagentStop:demo:runner says: said", severity: "info" },
+    {
+      text: "SubagentStop:demo:runner hook could not block because the subagent had already finished\nCheck the references.",
+      severity: "warning",
+    },
   ]);
   assert.deepStrictEqual(marks, { started: true, ended: false });
 });
@@ -2979,6 +3039,8 @@ function registerPrompt(runtime: HooksRuntime, lane: StopLane): RoutingEntry {
     handlerDecl: { type: "prompt", prompt: "Check the result" },
   };
   runtime.setParsedConfig(entry.pluginId, {
+    prefix: entry.pluginId,
+    installedAt: "2026-01-01T00:00:00.000Z",
     ...entry,
     config: { [lane.event]: [{ hooks: [entry.handlerDecl] }] },
     ifPredicates: new Map(),
@@ -3108,6 +3170,10 @@ for (const { lane, provider, identify } of [
       ]),
     );
     assert.deepStrictEqual(host.notified, [
+      ...Array.from({ length: 9 }, () => ({
+        text: `${lane.event === "Stop" ? "Stop" : "SubagentStop:demo:runner"} hook reported a problem\n[Check the result]: try again`,
+        severity: "warning",
+      })),
       {
         text: "Stop hook override cap reached.\n\n`judge`'s Stop hook blocked 8 times in a row; the turn ended despite its active block.",
         severity: "warning",
@@ -3172,7 +3238,7 @@ test("shows a safe warning for a malformed answer without continuing Stop", asyn
   assert.deepStrictEqual(host.notified, [
     {
       text: "Stop hook error: judge@catalog prompt hook: The answer was not valid JSON. The hook did not check this action.",
-      severity: "info",
+      severity: "error",
     },
   ]);
   assert.doesNotMatch(JSON.stringify(host.notified), /private/);

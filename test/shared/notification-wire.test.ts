@@ -72,6 +72,7 @@ function failedRow(): Record<string, unknown> {
     reasons: ["lock held", "requires pi-subagents"],
     version: "1.0.0",
     scope: "project",
+    displayName: "Alpha",
     description: "Alpha.",
     partial: true,
     hint: "partial-install",
@@ -153,6 +154,37 @@ test("accepts a cascade payload that carries every optional field", () => {
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+for (const fields of [
+  { leftOutEntries: 0 },
+  { owner: { email: "a@example.org" } },
+  { owner: { name: "Team", email: "a@example.org", url: "https://example.org/", extra: true } },
+]) {
+  test("rejects marketplace info with " + JSON.stringify(fields), () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+    const payload = {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "marketplace info", invocationId: "run-a" },
+      kind: "marketplace-info",
+      severity: "info",
+      needsReload: false,
+      name: "tools",
+      scope: "user",
+      details: { autoupdate: false },
+      source: { sourceKind: "path", absPath: "/tools" },
+      owner: { name: "Team" },
+      leftOutEntries: 1,
+    };
+
+    // act
+    const valid = validator.Check({ ...payload, ...fields });
+
+    // assert
+    assert.equal(validator.Check(payload), true);
+    assert.equal(valid, false);
+  });
+}
+
 for (const { title, unsetOptions, errors } of [
   {
     title: "a third member",
@@ -209,6 +241,13 @@ for (const { note, url } of [
 const ROW = "/marketplaces/0/plugins/0";
 
 for (const { title, mutate, expectedErrors } of [
+  {
+    title: "rejects a component move without a destination",
+    mutate: (row: Record<string, unknown>): void => {
+      row.componentNames = { from: "old" };
+    },
+    expectedErrors: [{ keyword: "required", instancePath: `${ROW}/componentNames` }],
+  },
   {
     title: "rejects an unknown plugin status",
     mutate: (row: Record<string, unknown>, _payload: Record<string, unknown>): void => {
@@ -1589,6 +1628,15 @@ for (const { title, status, expectedValid } of [
         id: "p@mp",
         reasons: [],
         componentsResolved: true,
+        displayName: "Alpha",
+        author: { name: "Ann" },
+        homepage: "https://example.org/",
+        repository: "https://example.org/src",
+        license: "MIT",
+        keywords: ["lint"],
+        category: "tools",
+        tags: ["beta"],
+        componentPrefix: "kit",
         components: { mcp: [{ name: "plugin:p:s", status }] },
         requires: [{ companion: "pi-mcp-adapter", missing: false }],
       },

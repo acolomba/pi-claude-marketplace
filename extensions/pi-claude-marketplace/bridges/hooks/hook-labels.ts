@@ -267,7 +267,7 @@ const AGENT_FAILURES: Record<AgentFailureCause, string> = {
 // D-PG5-11: the whole failure text before the cut, as Claude Code
 // builds it for each kind of failure that is cut.
 function failureMessage(
-  failure: Exclude<HookFailure, { kind: "missing-script" }>,
+  failure: Exclude<HookFailure, { kind: "missing-script" | "timeout" }>,
   hook: FailedHook,
 ): string {
   switch (failure.kind) {
@@ -278,6 +278,8 @@ function failureMessage(
 
     case "spawn":
       return `${NON_BLOCKING_PREFIX}Error occurred while executing hook command: ${failure.error}`;
+    case "output":
+      return failure.error;
     case "run":
       return `Failed to run: ${failure.error}`;
     case "http":
@@ -330,6 +332,10 @@ function missingScriptMessage(stderr: string, hook: FailedHook): string {
  * missing script shows its whole text, which names `hook` (D-PG5-08).
  */
 export function hookFailureText(label: string, failure: HookFailure, hook: FailedHook): string {
+  if (failure.kind === "timeout") {
+    return `${label} hook [${hook.command}] timed out after ${failure.seconds}s\nIts output was discarded. Raise the hook's "timeout" to allow more time.`;
+  }
+
   if (failure.kind === "missing-script") {
     return `${label} hook error: ${missingScriptMessage(failure.stderr, hook)}`;
   }

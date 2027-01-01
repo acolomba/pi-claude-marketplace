@@ -11,8 +11,12 @@
 
 import path from "node:path";
 
-import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import {
+  loadMarketplaceManifestDocument,
+  type MarketplaceManifestDocument,
+} from "../../domain/manifest.ts";
 import { assertRecordedMarketplaceName } from "../../domain/name.ts";
+import { displayText } from "../../shared/display-text.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
@@ -43,6 +47,29 @@ export interface GetMarketplaceInfoOptions {
 }
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
+
+/** The first text that still shows something once it is cleaned (D-CPL5-05). */
+function firstShown(...texts: readonly (string | undefined)[]): string | undefined {
+  return texts.find((text) => text !== undefined && displayText(text) !== "");
+}
+
+/** D-CPL5-08: what the catalog says about itself. */
+function catalogFields({
+  manifest,
+  leftOutEntries,
+}: MarketplaceManifestDocument): Partial<MarketplaceInfoMessage> {
+  const description = firstShown(manifest.description, manifest.metadata?.description);
+  const version = firstShown(manifest.version, manifest.metadata?.version);
+  return {
+    ...(description !== undefined && { description }),
+    ...(version !== undefined && { version }),
+    owner: manifest.owner,
+    ...(manifest.allowCrossMarketplaceDependenciesOn !== undefined && {
+      allowedMarketplaces: manifest.allowCrossMarketplaceDependenciesOn,
+    }),
+    ...(leftOutEntries > 0 && { leftOutEntries }),
+  };
+}
 
 /**
  * Project a single persisted marketplace record into a
@@ -113,11 +140,9 @@ async function buildBlock(
     ...(record.lastUpdatedAt !== undefined && { lastUpdatedAt: record.lastUpdatedAt }),
   };
 
-  const parsed = await loadMarketplaceManifest(manifestPath);
+  const document = await loadMarketplaceManifestDocument(manifestPath);
   // D-PL5-28: a marketplace Claude Code refuses fails as an invalid manifest.
-  assertRecordedMarketplaceName(record.name, src, parsed.name);
-  const rawDescription = (parsed as Record<string, unknown>).description;
-  const description = typeof rawDescription === "string" ? rawDescription : undefined;
+  assertRecordedMarketplaceName(record.name, src, document.manifest.name);
 
   return {
     kind: "marketplace-info",
@@ -125,10 +150,7 @@ async function buildBlock(
     scope: record.scope,
     details,
     source,
-    ...(description !== undefined && { description }),
-    ...(parsed.allowCrossMarketplaceDependenciesOn !== undefined && {
-      allowedMarketplaces: parsed.allowCrossMarketplaceDependenciesOn,
-    }),
+    ...catalogFields(document),
   };
 }
 

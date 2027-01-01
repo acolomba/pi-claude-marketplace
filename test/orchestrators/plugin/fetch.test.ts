@@ -55,7 +55,10 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type {
   FetchCloneCacheSeam,
+  FetchedSource,
+  FetchProgress,
   FetchStatus,
+  FetchTarget,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
 import type * as FetchOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -294,7 +297,11 @@ async function marketplaceRecord(options: {
   const marketplaceRoot = path.join(options.cwd, `${options.scope}-${options.name}-source`);
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  const manifestText = JSON.stringify({ name: options.name, plugins: options.entries });
+  const manifestText = JSON.stringify({
+    name: options.name,
+    owner: { name: "fixtures" },
+    plugins: options.entries,
+  });
   await writeFile(manifestPath, manifestText);
   return {
     addedFromCwd: options.cwd,
@@ -1031,7 +1038,7 @@ test("derives partially available and unavailable git rows exactly", async () =>
     const partialPin = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     const subdirPin = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "fixture", "1.0.0");
+    await writePluginTree(fixture, "partial", "1.0.0");
     const marketplace = await marketplaceRecord({
       cwd,
       entries: [
@@ -1099,7 +1106,7 @@ test("flags binaries on a fetched git row of an official marketplace", async () 
     const cloneUrl = "https://example.com/official";
     const pin = "dddddddddddddddddddddddddddddddddddddddd";
     const fixture = path.join(cwd, "fixture");
-    await writePluginTree(fixture, "fixture", "1.0.0");
+    await writePluginTree(fixture, "official", "1.0.0");
     const marketplace = await marketplaceRecord({
       cwd,
       entries: [
@@ -3015,3 +3022,415 @@ test("D-SG-36: a fetch refreshes the mirror of a github or url source with its s
     verifyNotifications(boundary);
   });
 });
+
+/** What a followed fetch of three plugins does. Each hook runs inside the clone of its plugin. */
+interface FollowedSweep {
+  readonly status?: FetchStatus;
+  readonly during?: (plugin: string, stop: () => void) => void;
+  readonly onProgress?: (event: FetchProgress, stop: () => void) => void;
+}
+
+/** One line for each event, with the plugins of the scope and the marketplace that they name. */
+function shownProgress(event: FetchProgress): string {
+  const sources = event.kind === "started" ? event.sources : [event.source];
+  const names = sources.map((s) => [s.scope, s.marketplace, s.plugin].join("/")).join(" ");
+  return event.kind + (event.kind === "settled" ? " " + event.outcome : "") + " " + names;
+}
+
+/** Fetches the pinned plugins one, two and three, which no clone holds yet. */
+async function followThree(cwd: string, sweep: FollowedSweep) {
+  const urls = ["one", "two", "three"].map((name) => "https://example.com/" + name);
+  const fixture = path.join(cwd, "fixture");
+  await writePluginTree(fixture, "fixture", "1.0.0");
+  const entries = urls.map((url, index) => ({
+    name: path.basename(url),
+    source: { source: "url", url, sha: String(index + 1).repeat(40) },
+  }));
+  const marketplace = await marketplaceRecord({ cwd, entries, name: "mp", scope: "project" });
+  const locations = await saveMarketplaces(cwd, "project", [marketplace]);
+  const cache = cacheBoundary(
+    gitBoundary({ allowedRemoteUrls: urls, fixtureSourceDir: fixture }).gitOps,
+  );
+  const stopper = new AbortController();
+  const stop = () => {
+    stopper.abort();
+  };
+
+  const begun: string[] = [];
+  const events: string[] = [];
+  const boundary = notificationBoundary("followed sweep");
+  await createFetchPlugins(sweep.status ?? { makePresenceProbe, resolveListCandidate })({
+    cloneCacheSeam: {
+      ...cache.seam,
+      async materializePluginClone(args) {
+        const plugin = path.basename(args.cloneUrl);
+        begun.push(plugin);
+        const root = await cache.seam.materializePluginClone(args);
+        sweep.during?.(plugin, stop);
+        return root;
+      },
+    },
+    ctx: boundary.ctx,
+    cwd,
+    run: boundary.run,
+    scope: "project",
+    target: { kind: "marketplace", marketplace: "mp" },
+    control: {
+      signal: stopper.signal,
+      onProgress(event) {
+        events.push(shownProgress(event));
+        sweep.onProgress?.(event, stop);
+      },
+    },
+  });
+  verifyNotifications(boundary);
+  const message = boundary.notifications[0]?.message ?? "";
+  return { begun, events, message, staging: await stagingEntries(locations) };
+}
+
+const threeStarted = "started project/mp/one project/mp/two project/mp/three";
+
+test("PBO-03: a stop between two sources begins no further one and keeps what is fetched", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // act
+    const { begun, events, message, staging } = await followThree(cwd, {
+      onProgress(event, stop) {
+        if (event.kind === "settled") {
+          stop();
+        }
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(begun, ["one"]);
+    assert.deepStrictEqual(events, [
+      threeStarted,
+      "begun project/mp/one",
+      "settled fetched project/mp/one",
+    ]);
+    assert.match(message, /○ one/u);
+    assert.doesNotMatch(message, /two|three/u);
+    assert.deepStrictEqual(staging, []);
+  });
+});
+
+for (const { title, failure } of [
+  { title: "a lost connection", failure: { kind: "network", curlCode: 7 } },
+  { title: "a stopped git command", failure: { kind: "aborted" } },
+  { title: "a repository that is not there", failure: { kind: "repository-not-found" } },
+] satisfies { title: string; failure: GitFailure }[]) {
+  test(
+    "PBO-03: a source that fails after the stop is canceled and has no row, with " + title,
+    async () => {
+      await withWorkspace(async ({ cwd }) => {
+        // act
+        const { begun, events, message } = await followThree(cwd, {
+          during(plugin, stop) {
+            if (plugin === "two") {
+              stop();
+              throw cloneFailure(failure);
+            }
+          },
+        });
+
+        // assert
+        assert.deepStrictEqual(begun, ["one", "two"]);
+        assert.deepStrictEqual(events, [
+          threeStarted,
+          "begun project/mp/one",
+          "settled fetched project/mp/one",
+          "begun project/mp/two",
+          "settled canceled project/mp/two",
+        ]);
+        assert.match(message, /○ one/u);
+        assert.doesNotMatch(message, /two|three|failed/u);
+      });
+    },
+  );
+}
+
+test("PBO-03: a source that finishes after the stop is fetched, and the one before it stays failed", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // act
+    const { events, message } = await followThree(cwd, {
+      during(plugin, stop) {
+        if (plugin === "one") {
+          throw cloneFailure({ kind: "aborted" });
+        }
+
+        stop();
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(events, [
+      threeStarted,
+      "begun project/mp/one",
+      "settled failed project/mp/one",
+      "begun project/mp/two",
+      "settled fetched project/mp/two",
+    ]);
+    assert.match(message, /⊘ one \(failed\)[\s\S]*○ two/u);
+  });
+});
+
+test("PBO-03: a stop after the last source changes nothing", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // act
+    const { events, message } = await followThree(cwd, {
+      onProgress(event, stop) {
+        if (event.kind === "settled" && event.source.plugin === "three") {
+          stop();
+        }
+      },
+    });
+
+    // assert
+    assert.equal(events.at(-1), "settled fetched project/mp/three");
+    assert.match(message, /Plugin fetch: 3 successes$/u);
+  });
+});
+
+test("PBO-03: a stop before the first source begins none", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // act
+    const { begun, events } = await followThree(cwd, {
+      onProgress(_event, stop) {
+        stop();
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(begun, []);
+    assert.deepStrictEqual(events, [threeStarted]);
+  });
+});
+
+test("PBO-02: a source that is still not there after its fetch did not succeed", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // act
+    const { events } = await followThree(cwd, {
+      status: {
+        makePresenceProbe,
+        resolveListCandidate: () => Promise.resolve({ kind: "cold" }),
+      },
+    });
+
+    // assert
+    assert.equal(events[2], "settled failed project/mp/one");
+  });
+});
+
+test("PBO-03: a held lock stays a failure when it follows a stop", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const entries = [{ name: "locked", source: { source: "github", repo: "acme/plugin" } }];
+    const marketplace = await marketplaceRecord({ cwd, entries, name: "mp", scope: "project" });
+    const locations = await saveMarketplaces(cwd, "project", [marketplace]);
+    const boundary = notificationBoundary("lock held after a stop");
+    const stopper = new AbortController();
+    const events: string[] = [];
+
+    // act
+    await whileStateLockHeld(locations, () =>
+      fetchPlugins({
+        ctx: boundary.ctx,
+        cwd,
+        run: boundary.run,
+        target: { kind: "all" },
+        control: {
+          signal: stopper.signal,
+          onProgress(event) {
+            events.push(shownProgress(event));
+            if (event.kind === "begun") {
+              stopper.abort();
+            }
+          },
+        },
+      }),
+    );
+
+    // assert
+    assert.equal(events.at(-1), "settled failed project/mp/locked");
+    assert.match(boundary.notifications[0]?.message ?? "", /locked \(failed\) \{lock held\}/u);
+  });
+});
+
+/** A marketplace in each scope: a folder, a pinned copy that is there, and four that need git. */
+async function seedMixedSources(cwd: string) {
+  const urlOf = (name: string) => "https://example.com/" + name;
+  const pinned = (name: string, digit: string) => ({
+    name,
+    source: { source: "url", url: urlOf(name), sha: digit.repeat(40) },
+  });
+  const fixture = path.join(cwd, "fixture");
+  await writePluginTree(fixture, "fixture", "1.0.0");
+  const mine = await marketplaceRecord({
+    cwd,
+    entries: [
+      { name: "folder", source: "./folder" },
+      pinned("warm", "1"),
+      pinned("cold", "2"),
+      { name: "floating", source: { source: "url", url: urlOf("floating") } },
+      pinned("unread", "3"),
+    ],
+    name: "mp",
+    scope: "project",
+  });
+  await writePluginTree(path.join(mine.marketplaceRoot, "folder"), "folder", "1.0.0");
+  const theirs = await marketplaceRecord({
+    cwd,
+    entries: [pinned("other", "4")],
+    name: "mp",
+    scope: "user",
+  });
+  const broken = await marketplaceRecord({ cwd, entries: [], name: "torn", scope: "user" });
+  await writeFile(broken.manifestPath, "{");
+  await saveMarketplaces(cwd, "project", [mine]);
+  await saveMarketplaces(cwd, "user", [theirs, broken]);
+  const git = gitBoundary({
+    allowedRemoteUrls: ["warm", "cold", "floating", "unread", "other"].map(urlOf),
+    fixtureSourceDir: fixture,
+    remoteHead: "5".repeat(40),
+    head: "5".repeat(40),
+    writeHead: true,
+  });
+  const { seam } = cacheBoundary(git.gitOps);
+  const status: FetchStatus = {
+    resolveListCandidate,
+    makePresenceProbe(locations) {
+      const probe = makePresenceProbe(locations);
+      return (source) => {
+        if (sourceIdentity(source) === urlOf("unread")) {
+          throw Object.assign(new Error("not readable"), { code: "EACCES" });
+        }
+
+        return probe(source);
+      };
+    },
+  };
+
+  /** Runs one form, followed or not. Gives what it printed and reported. */
+  async function run(
+    target: FetchTarget,
+    isFollowed: boolean,
+    scope?: Scope,
+    only?: readonly FetchedSource[],
+  ) {
+    const boundary = notificationBoundary("mixed sources");
+    const events: string[] = [];
+    await createFetchPlugins(status)({
+      cloneCacheSeam: seam,
+      ctx: boundary.ctx,
+      cwd,
+      run: boundary.run,
+      target,
+      ...(scope && { scope }),
+      ...(isFollowed && {
+        control: {
+          signal: new AbortController().signal,
+          only,
+          onProgress: (event: FetchProgress) => {
+            events.push(shownProgress(event));
+          },
+        },
+      }),
+    });
+    return { notifications: boundary.notifications, events };
+  }
+
+  await run({ kind: "plugin", marketplace: "mp", plugin: "warm" }, false);
+  return run;
+}
+
+test("PBO-05: a fetch of named sources counts, runs and prints only them", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const run = await seedMixedSources(cwd);
+    const named: FetchedSource[] = [
+      { scope: "user", marketplace: "mp", plugin: "other" },
+      { scope: "project", marketplace: "mp", plugin: "floating" },
+      { scope: "project", marketplace: "mp", plugin: "other" },
+    ];
+
+    // act
+    const { events, notifications } = await run({ kind: "all" }, true, undefined, named);
+
+    // assert
+    assert.deepStrictEqual(events, [
+      "started project/mp/floating user/mp/other",
+      "begun project/mp/floating",
+      "settled fetched project/mp/floating",
+      "begun user/mp/other",
+      "settled fetched user/mp/other",
+    ]);
+    // The catalog of `torn` cannot be read, and nobody asked for it.
+    assert.doesNotMatch(notifications[0]?.message ?? "", /torn|cold|folder|unread/u);
+  });
+});
+
+test("PBO-05: a source outside the target is left out", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const run = await seedMixedSources(cwd);
+    const named: FetchedSource[] = [{ scope: "user", marketplace: "mp", plugin: "other" }];
+
+    // act
+    const { events } = await run(
+      { kind: "marketplace", marketplace: "mp" },
+      true,
+      "project",
+      named,
+    );
+
+    // assert
+    assert.deepStrictEqual(events, ["started "]);
+  });
+});
+
+test("PBO-02: a followed fetch counts the sources that need git, in the order of the fetch", async () => {
+  await withWorkspace(async ({ cwd }) => {
+    // arrange
+    const run = await seedMixedSources(cwd);
+
+    // act
+    const { events } = await run({ kind: "all" }, true);
+
+    // assert
+    assert.deepStrictEqual(events, [
+      "started project/mp/cold project/mp/floating project/mp/unread user/mp/other",
+      "begun project/mp/cold",
+      "settled fetched project/mp/cold",
+      "begun project/mp/floating",
+      "settled fetched project/mp/floating",
+      "begun project/mp/unread",
+      "settled failed project/mp/unread",
+      "begun user/mp/other",
+      "settled fetched user/mp/other",
+    ]);
+  });
+});
+
+for (const { title, target, scope } of [
+  { title: "every plugin", target: { kind: "all" } },
+  { title: "every plugin of one scope", target: { kind: "all" }, scope: "user" },
+  { title: "a marketplace", target: { kind: "marketplace", marketplace: "mp" } },
+  { title: "one plugin", target: { kind: "plugin", marketplace: "mp", plugin: "floating" } },
+] satisfies { title: string; target: FetchTarget; scope?: Scope }[]) {
+  test("PBO-02: following a fetch of " + title + " does not change what it prints", async () => {
+    await withWorkspace(async ({ cwd }) => {
+      // arrange
+      const run = await seedMixedSources(cwd);
+      await run({ kind: "all" }, false);
+
+      // act
+      const typed = await run(target, false, scope);
+      const followed = await run(target, true, scope);
+
+      // assert
+      assert.deepStrictEqual(followed.notifications, typed.notifications);
+      assert.deepStrictEqual(typed.events, []);
+      assert.notDeepStrictEqual(followed.events, []);
+    });
+  });
+}

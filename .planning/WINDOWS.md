@@ -1,10 +1,10 @@
 ---
 schema_version: 1
-open_count: 0
+open_count: 1
 waived_count: 78
 fixed_count: 77
-total_count: 155
-last_updated: 2026-12-25T04:16:39.900Z
+total_count: 156
+last_updated: 2026-12-30T19:14:47.561Z
 ---
 
 # Broken Windows Ledger
@@ -170,6 +170,7 @@ last_updated: 2026-12-25T04:16:39.900Z
 | 153 | 02 | deviation | extensions/pi-claude-marketplace/bridges/workflows/stage.ts |  | [scope-isolation] A workflow target that another file took during a commit is named in the error text only, not in onPlaced as 02-08-PLAN.md truth 4 reads, because the install undo removes by name what onPlaced reports | waived | Naming the target in onPlaced would let the install undo delete another owner's file. The error text names it instead; verified in 02-VERIFICATION.md. | 2026-12-19T08:02:09.026Z | 2026-12-19T20:15:05.261Z |
 | 154 | 02 | deviation | features/step_definitions/workflow/storage.steps.ts |  | [scope-isolation] 02-09 added a step outside the plan's file list that compares a saved workflow file's whole text, because no Given may follow a When | waived | One extra test step in the suite's own step module. No product code is affected. | 2026-12-19T08:40:53.025Z | 2026-12-19T20:15:05.557Z |
 | 155 | 06 | deviation | extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts |  | [runtime-gaps] A background fork child that does not load this extension (loaded only by --extension, or under denyExtensions) never reads its binding and runs the skill body with no tool limits | waived | The --extension case is fixed by d0043ed5: fork-child.ts refuses every tool call of a limited background fork that the extension does not judge. The denyExtensions case stays open. Only a program that uses the pi-subagents API can set that ceiling. The maintainer accepted this risk on 2026-12-24 (AR-06-08). It is documented in docs/skills-commands-compatibility.md and deferred to FORKPLACEHOLDER-01. | 2026-12-18T15:35:45.945Z | 2026-12-25T04:16:39.900Z |
+| 156 | 7 | unrun-verify | features/hook/shells.feature |  | [parity-ledger] Run the Windows shell scenarios with Git Bash present and absent. Confirm PowerShell fallback and the failed PreToolUse guard on a native Windows host. | open |  | 2026-12-30T19:14:47.561Z |  |
 
 ````json
 [
@@ -2130,6 +2131,19 @@ last_updated: 2026-12-25T04:16:39.900Z
     "reason": "The --extension case is fixed by d0043ed5: fork-child.ts refuses every tool call of a limited background fork that the extension does not judge. The denyExtensions case stays open. Only a program that uses the pi-subagents API can set that ceiling. The maintainer accepted this risk on 2026-12-24 (AR-06-08). It is documented in docs/skills-commands-compatibility.md and deferred to FORKPLACEHOLDER-01.",
     "recorded_at": "2026-12-18T15:35:45.945Z",
     "resolved_at": "2026-12-25T04:16:39.900Z",
+    "milestone": null
+  },
+  {
+    "id": 156,
+    "kind": "unrun-verify",
+    "phase": "7",
+    "file": "features/hook/shells.feature",
+    "line": null,
+    "description": "[parity-ledger] Run the Windows shell scenarios with Git Bash present and absent. Confirm PowerShell fallback and the failed PreToolUse guard on a native Windows host.",
+    "status": "open",
+    "reason": "",
+    "recorded_at": "2026-12-30T19:14:47.561Z",
+    "resolved_at": null,
     "milestone": null
   }
 ]

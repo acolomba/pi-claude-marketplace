@@ -20,6 +20,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { agentToolRefusal } from "../../bridges/agents/frontmatter.ts";
 import {
   CLAUDE_EXPLORE,
   CLAUDE_GENERAL_PURPOSE,
@@ -48,6 +49,8 @@ import type { AgentFileModel, AgentPlace } from "../agent-models/installed-agent
 export interface ResolvedForkAgent {
   readonly claudeName: string;
   readonly definition: ForkAgentDefinition;
+  /** The reason a fork cannot run with the requested tools. */
+  readonly refusal?: string;
   /** The model that a plugin gave its agent; absent for a built-in agent. */
   readonly model?: AgentFileModel;
   /**
@@ -111,9 +114,11 @@ async function pluginAgent(
   await assertPathInside(locations.agentsDir, row.targetPath, "agent target path");
   const { frontmatter, body } = parseFrontmatter(await reads.readText(row.targetPath));
   const model = agentFileModel(row);
+  const refusal = agentToolRefusal(agent, frontmatter);
   return {
     definition: pluginAgentCopy(frontmatter, body, path.dirname(row.targetPath)),
     model,
+    ...(refusal === undefined ? {} : { refusal }),
     ...(model.kind === "none" && { takesVariable: true }),
   };
 }

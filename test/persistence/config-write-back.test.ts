@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -12,6 +12,8 @@ import {
   deleteMarketplaceConfigEntryWithCascade,
   deletePluginConfigEntries,
   deletePluginConfigEntry,
+  renamePluginConfigEntries,
+  withPluginKeyChanges,
   writeAutoapplyConfig,
   writeBatchedConfigEntries,
   writeMarketplaceConfigEntry,
@@ -156,6 +158,50 @@ describe("writeMarketplaceConfigEntry", () => {
 });
 
 describe("writeAutoapplyConfig", () => {
+  for (const autoapply of [true, false]) {
+    test(`clears autoapply when it is ${autoapply} and keeps every other member`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-clear-autoapply-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      const current = { autoapply, plugins: { "demo@tools": {} }, future: 1 };
+      await writeFile(filePath, JSON.stringify(current));
+
+      // act
+      await writeAutoapplyConfig(current, filePath, scopeRoot, "inherit");
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        `{
+  "plugins": {
+    "demo@tools": {}
+  },
+  "future": 1
+}
+`,
+      );
+      assert.deepStrictEqual(current, { autoapply, plugins: { "demo@tools": {} }, future: 1 });
+    });
+  }
+
+  test("leaves the same file in place when it has no autoapply key", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-clear-unset-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.local.json");
+    const bytes = '{ "plugins" : {}   }';
+    await writeFile(filePath, bytes);
+    const before = await stat(filePath);
+
+    // act
+    await writeAutoapplyConfig({ plugins: {} }, filePath, scopeRoot, "inherit");
+
+    // assert
+    assert.strictEqual(await readFile(filePath, "utf8"), bytes);
+    assert.strictEqual((await stat(filePath)).ino, before.ino);
+  });
+
   test("AAP-04: sets autoapply and keeps every other member, unknown keys included", async (t) => {
     // arrange
     const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-autoapply-"));
@@ -1077,5 +1123,63 @@ describe("writeBatchedConfigEntries", () => {
     assert.strictEqual(configBytes, expectedBytes);
     assert.deepStrictEqual(Object.keys(stored.marketplaces ?? {}), expectedMarketplaceKeys);
     assert.deepStrictEqual(Object.keys(stored.plugins ?? {}), expectedPluginKeys);
+  });
+});
+
+test("key changes preserve order and the first declaration of an absent destination", () => {
+  // arrange
+  const entry = { enabled: true, extra: 42 };
+  const plugins = { first: entry, a: {}, untouched: {}, middle: entry, b: {}, last: entry };
+  const changes = [
+    { from: "a", to: "one" },
+    { from: "first", to: "one" },
+    { from: "middle", to: "two" },
+    { from: "b", to: "last" },
+    { from: "last", to: "three" },
+  ];
+
+  // act
+  const result = withPluginKeyChanges({ plugins }, changes);
+
+  // assert
+  assert.deepEqual(Object.entries(result.plugins ?? {}), [
+    ["one", entry],
+    ["untouched", {}],
+    ["two", entry],
+    ["three", entry],
+  ]);
+  assert.deepEqual(Object.keys(plugins), ["first", "a", "untouched", "middle", "b", "last"]);
+  assert.deepEqual(withPluginKeyChanges({}, changes), { plugins: {} });
+});
+
+test("a rename refuses a config outside its scope", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(os.tmpdir(), "rename-config-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+
+  // act & assert
+  await assert.rejects(
+    renamePluginConfigEntries({}, path.join(root, "outside"), path.join(root, "inside"), []),
+    { name: "PathContainmentError" },
+  );
+  assert.deepEqual(await readdir(root), []);
+});
+
+test("one save moves a key and drops another", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(os.tmpdir(), "rename-write-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "claude-plugins.json");
+
+  // act
+  await renamePluginConfigEntries({ plugins: { old: { enabled: false }, gone: {} } }, file, root, [
+    { from: "old", to: "next" },
+    { from: "gone" },
+  ]);
+
+  // assert
+  assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+    schemaVersion: 1,
+    plugins: { next: { enabled: false } },
   });
 });

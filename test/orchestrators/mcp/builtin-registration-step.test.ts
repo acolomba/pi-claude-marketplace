@@ -180,6 +180,24 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
+  test("registers the manifest name with the entry's data folder", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    await writeState(fixture, "project", {
+      demo: { ...installRecord(fixture.pluginRoot), manifestName: "tools" },
+    });
+    const ctx = sessionContext(fixture, true);
+    const pi = emptyRegistry();
+    when(() => {
+      pi.registerMcpServer("plugin_tools_stub", stubConfig(fixture, "project", fixture.pluginRoot));
+    }).thenReturn(undefined);
+
+    // act & assert
+    await assert.doesNotReject(builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") }));
+    verify(pi);
+    verify(ctx);
+  });
+
   test("ISO-04: while this project's .pi folder is the Pi agent folder, a trusted project's shared record registers once, owned by the user scope", async (t) => {
     // arrange
     const fixture = await session(t);

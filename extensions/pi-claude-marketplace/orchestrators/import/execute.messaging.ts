@@ -1,10 +1,12 @@
 import {
+  type PluginDisabledMessage,
   type PluginFailedMessage,
   type PluginInstalledMessage,
   type PluginPartiallyInstalledMessage,
   type PluginSkippedMessage,
   type PluginUnavailableMessage,
   type PluginUpdatedMessage,
+  type PluginUpdateSkippedMessage,
 } from "../../shared/notification-types.ts";
 
 import type { CommandContext } from "../../shared/notify-context.ts";
@@ -20,12 +22,20 @@ import type { CommandContext } from "../../shared/notify-context.ts";
  * a dependency an install moved into range first (`updated`, UPD-DEP-D1).
  */
 type ImportStatus =
-  "installed" | "partially-installed" | "skipped" | "failed" | "unavailable" | "updated";
+  | "installed"
+  | "partially-installed"
+  | "disabled"
+  | "skipped"
+  | "failed"
+  | "unavailable"
+  | "updated";
 
 export type ImportMsg =
   | PluginInstalledMessage
   | PluginPartiallyInstalledMessage
+  | PluginDisabledMessage
   | PluginSkippedMessage
+  | PluginUpdateSkippedMessage
   | PluginFailedMessage
   | PluginUnavailableMessage
   | PluginUpdatedMessage;
@@ -41,6 +51,7 @@ export const IMPORT_CONTEXT = {
   rowPolicies: {
     installed: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
     unavailable: { markers: false, contentReasons: true },

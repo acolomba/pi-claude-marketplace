@@ -17,6 +17,7 @@ import {
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
   applyPartialCascadeFold,
+  recordedSourcePin,
   assertNoCrossPluginConflicts,
   collectInstallReachableMarketplaces,
   absentTargetReasons,
@@ -24,6 +25,8 @@ import {
   emitMarketplaceNotAddedSignal,
   degradationFromEnable,
   enableRowDependencies,
+  carriesPrefix,
+  componentNamesMove,
   isRecordedCandidate,
   isSameRevision,
   keepLocalLayerTargets,
@@ -139,7 +142,7 @@ function makeMarketplaceRecord(
     addedFromCwd: "/workspace",
     manifestPath: `/workspace/${name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/workspace/${name}`,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins,
   };
 }
@@ -212,6 +215,7 @@ async function saveToolsScope(args: {
     manifestPath,
     JSON.stringify({
       name: "tools",
+      owner: { name: "fixtures" },
       plugins: Object.entries(args.entries).map(([name, dependencies]) => ({
         name,
         source: `./plugins/${name}`,
@@ -974,6 +978,18 @@ describe("collectInstallReachableMarketplaces", () => {
 });
 
 describe("loadTargetLayers", () => {
+  test("reads the same physical layers for a browser scope as for a typed command", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      const locations = locationsFor("project", cwd);
+      await writeConfig(locations.localConfigJsonPath, {
+        schemaVersion: 1,
+        plugins: { "alpha@mp": { enabled: false } },
+      });
+      const layers = await loadTargetLayers({ cwd, scope: "project", local: false });
+      assert.deepStrictEqual(layers, await loadTargetLayers({ locations, local: false }));
+    });
+  });
+
   test("targets the base layer without --local even when only the local layer declares the plugin", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {
@@ -2540,7 +2556,7 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: "2.0.0" }),
+        JSON.stringify({ name: "fixture", version: "2.0.0" }),
       );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
@@ -2563,7 +2579,7 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: 2 }),
+        JSON.stringify({ name: "fixture", version: 2 }),
       );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
@@ -2586,7 +2602,7 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: "" }),
+        JSON.stringify({ name: "fixture", version: "" }),
       );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
@@ -2715,7 +2731,10 @@ describe("resolvePluginVersion", () => {
     await withTempScopes(async ({ root }) => {
       const pluginRoot = path.join(root, "alpha");
       await mkdir(pluginRoot, { recursive: true });
-      await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ version: "2.0.0" }));
+      await writeFile(
+        path.join(pluginRoot, "plugin.json"),
+        JSON.stringify({ name: "fixture", version: "2.0.0" }),
+      );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
 
@@ -2737,9 +2756,12 @@ describe("resolvePluginVersion", () => {
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(
         path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ version: "2.0.0" }),
+        JSON.stringify({ name: "fixture", version: "2.0.0" }),
       );
-      await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ version: "9.9.9" }));
+      await writeFile(
+        path.join(pluginRoot, "plugin.json"),
+        JSON.stringify({ name: "fixture", version: "9.9.9" }),
+      );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
 
@@ -2762,7 +2784,10 @@ describe("resolvePluginVersion", () => {
       const pluginRoot = path.join(root, "alpha");
       await mkdir(path.join(pluginRoot, ".claude-plugin"), { recursive: true });
       await writeFile(path.join(pluginRoot, ".claude-plugin", "plugin.json"), "{");
-      await writeFile(path.join(pluginRoot, "plugin.json"), JSON.stringify({ version: "9.9.9" }));
+      await writeFile(
+        path.join(pluginRoot, "plugin.json"),
+        JSON.stringify({ name: "fixture", version: "9.9.9" }),
+      );
       const entry = { name: "alpha", source: "./alpha", version: "1.0.0" } satisfies PluginEntry;
       const installable = makeMaterializablePlugin(pluginRoot);
 
@@ -3046,10 +3071,46 @@ describe("isSameRevision", () => {
       expected: false,
     },
     {
-      title: "D-16-09: the same version at a moved commit is a new revision",
+      title: "D-CPL5-12: the same version at another commit is the same revision",
       recordSha: "a".repeat(40),
       toVersion: "1.2.3",
       resolvedSha: "b".repeat(40),
+      expected: true,
+    },
+    ...(
+      [
+        ["one changed letter", "1.0.0-a", "1.0.0-A"],
+        ["a lower version", "2.0.0", "1.0.0"],
+        ["another commit version", "aaaaaaaaaaaa", "bbbbbbbbbbbb"],
+        ["another directory commit", "1.0.0-aaaaaaaaaaaa", "1.0.0-bbbbbbbbbbbb"],
+        ["a newly declared version", "aaaaaaaaaaaa", "1.0.0"],
+        ["a removed version", "1.0.0", "bbbbbbbbbbbb"],
+      ] as const
+    ).map(([change, recordVersion, toVersion]) => ({
+      title: `D-CPL5-12: ${change} gives a new revision`,
+      recordVersion,
+      recordSha: "a".repeat(40),
+      toVersion,
+      resolvedSha: "b".repeat(40),
+      expected: false,
+    })),
+    ...[true, false].map((searched) => ({
+      title: `GV-01: a tagged record at another commit ${searched ? "moves after a tag search" : "stays without a tag search"}`,
+      recordVersion: "1.2.3-aaaaaaaaaaaa",
+      recordSha: "a".repeat(40),
+      recordResolvedVersion: "1.2.3",
+      toVersion: "1.2.3",
+      resolvedSha: "b".repeat(40),
+      searched,
+      expected: !searched,
+    })),
+    {
+      title: "GV-01: the same release tag at another commit moves",
+      recordSha: "a".repeat(40),
+      recordResolvedVersion: "1.2.3",
+      toVersion: "1.2.3",
+      resolvedSha: "b".repeat(40),
+      resolvedVersion: "1.2.3",
       expected: false,
     },
     {
@@ -3174,7 +3235,84 @@ describe("isSameRevision", () => {
   }
 });
 
+for (const [previous, next, expected] of [
+  [undefined, undefined, undefined],
+  [undefined, "tools", { from: "alpha", to: "tools" }],
+  ["tools", undefined, { from: "tools", to: "alpha" }],
+  ["tools", "tools", undefined],
+  ["Tools", "tools", { from: "Tools", to: "tools" }],
+] as const) {
+  test(`compares component prefixes from ${previous ?? "alpha"} to ${next ?? "alpha"}`, () => {
+    // arrange
+    const record = makePluginRecord({});
+    if (previous !== undefined) {
+      record.manifestName = previous;
+    }
+
+    const candidate = { manifestName: next };
+
+    // act
+    const move = componentNamesMove(record, "alpha", candidate);
+    const matches = carriesPrefix(record, "alpha", candidate);
+
+    // assert
+    assert.deepStrictEqual(move, expected);
+    assert.strictEqual(matches, expected === undefined);
+  });
+}
+
 describe("isRecordedCandidate", () => {
+  test("the same snapshot revision at a new path needs no update", () => {
+    // arrange
+    const snapshot = {
+      key: "snapshot-" + "a".repeat(20) + "0123456789ab",
+      revision: "hash-0123456789ab",
+      identity: "b".repeat(64),
+    };
+    const record = { ...makePluginRecord({}), snapshot };
+    const candidate = {
+      toVersion: record.version,
+      resolvedSha: undefined,
+      pluginRoot: "/next",
+      snapshot: { ...snapshot, key: "snapshot-" + "f".repeat(20) + "0123456789ab" },
+    };
+
+    // act
+    const same = isRecordedCandidate(record, candidate);
+    const changed = isRecordedCandidate(record, {
+      ...candidate,
+      snapshot: { ...snapshot, revision: "hash-000000000000" },
+    });
+    const moved = isRecordedCandidate(record, {
+      ...candidate,
+      snapshot: { ...snapshot, identity: "c".repeat(64) },
+    });
+
+    // assert
+    assert.strictEqual(same, true);
+    assert.strictEqual(changed, false);
+    assert.strictEqual(moved, false);
+  });
+  for (const [commit, expected] of [
+    ["a", false],
+    ["b", true],
+  ] as const) {
+    test(`another root ${expected ? "keeps the revision at a different commit" : "moves the plugin at the same commit"}`, () => {
+      // arrange
+      const record = { ...makePluginRecord({}), resolvedSha: "a".repeat(40) };
+
+      // act
+      const recorded = isRecordedCandidate(record, {
+        toVersion: "1.2.3",
+        resolvedSha: commit.repeat(40),
+        pluginRoot: "/source/alpha-copy",
+      });
+
+      // assert
+      assert.equal(recorded, expected);
+    });
+  }
+
   test("D-18-11: the recorded version at the recorded root is the recorded candidate", () => {
     // arrange
     const record = makePluginRecord({});
@@ -4090,6 +4228,27 @@ describe("stagedHooksPath", () => {
       );
     });
   });
+});
+
+test("a recorded source preserves its commit and tag independently", () => {
+  // arrange
+  const records = [
+    {},
+    { resolvedSha: "abc" },
+    { resolvedVersion: "1.0.0" },
+    { resolvedSha: "abc", resolvedVersion: "1.0.0" },
+  ];
+
+  // act
+  const pins = records.map(recordedSourcePin);
+
+  // assert
+  assert.deepStrictEqual(pins, [
+    {},
+    { sourcePinOverride: "abc" },
+    { resolvedVersion: "1.0.0" },
+    { sourcePinOverride: "abc", resolvedVersion: "1.0.0" },
+  ]);
 });
 
 describe("savedHookOptions", () => {

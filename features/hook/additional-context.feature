@@ -170,10 +170,13 @@ Feature: Hook additional context
       | primer | SessionStart |         | script |           |                      | {"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"ss-ctx"}} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the user has started a new pi session
     Given the scripted model plays these steps:
       | reply | tool | arguments |
       | Done. |      |           |
+    When the user starts a new pi session
+    Then the session reports these results:
+      | kind        | severity | needs reload | text                                                                                        |
+      | hook-notice | error    | false        | SessionStart:clear hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: startup check failed |
     When the user prompts "hello there"
     Then the model receives these calls:
       | call | role | text                                         |

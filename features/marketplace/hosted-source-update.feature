@@ -146,6 +146,25 @@ Feature: Marketplace hosted source update
       | source repo             |                                                |
       | source ref              |                                                |
       | description             | Accepted tools                                 |
+      | owner name              | features                                       |
       | severity                | info                                           |
       | needs reload            | false                                          |
     Then the git host receives no request
+
+  Scenario: Updating a hosted marketplace masks the whole token when the host refuses the download
+    Given the marketplace "tools" is published as a hosted source
+    Given the user has run "/claude:plugin marketplace add https://{git host}/acme/tools/marketplace.json?token=demo?private --scope project"
+    Given the git host answers 503 for the marketplace "tools"
+    When the user runs "/claude:plugin marketplace update tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                      |
+      | severity     | error                        |
+      | needs reload | false                        |
+      | summary      | Some operations have failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons       | scope   | leaks | rollback partial | cause chain                                                                                                                                                                                              | cause truncated |
+      | tools            | project           | failed             | tools | tools | failed | network error | project |       |                  | 503 on https://{git host}/acme/tools/marketplace.json?token=***, HTTP 503 error while downloading marketplace from https://{git host}/acme/tools/marketplace.json?token=*** The marketplace file may not exist at this URL. | false           |
+    Then no result of the command contains "private"
+    Then the git host receives these requests:
+      | method | path                                            | status |
+      | GET    | /acme/tools/marketplace.json?token=demo?private | 503    |

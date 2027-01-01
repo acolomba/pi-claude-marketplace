@@ -4708,7 +4708,9 @@ Added 2026-11-01 (component-features Phase 6, D-CF6-01). Claude Code unpacks an 
 
 **Out of date 2026-11-15** (parity-gaps Phase 11, 11-06). Claude Code has no bundle runner either. It unpacks the `.mcpb` or `.dxt` bundle into `mcpb/` under the plugins root and reads a normal server config from it (Claude Code plugins reference, "MCP bundle path", fetched 2026-11-15; `docs/research/parity-gaps/mcp.md` N17). So what blocks bundles is this project's own work: an unpack step and a translation of the bundle manifest, the bundle's `user_config` included. Trigger: a decision to do that work. It does not wait for pi-mcp-adapter. Until then D-CF6-01 stays the decision that this extension never reads a bundle.
 
-## MCPREF-01: an `mcpServers` path without `./`
+## ~~MCPREF-01: an `mcpServers` path without `./`~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL5-08. A bare file name gives `{invalid manifest}`. See "A server reference without ./ makes the plugin unavailable" in `features/mcp-server/sources.feature`. Original report follows.
 
 Added 2026-11-01 (component-features Phase 6, D-CF6-01 residual). A path such as `servers.json` still loads, where Claude Code 2.1.316 refuses the `plugin.json`. It was kept so plugins that install today keep installing. Trigger: a decision to follow upstream, which would make such plugins `(unavailable) {malformed mcp}`.
 
@@ -4988,7 +4990,9 @@ Updated 2026-11-02 (`209a4ba`): the user decided to match Claude Code 2.1.316's 
 
 Updated 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03): an `mcp_tool` hook with `onFailure: "block"` checks the fields of its output (`hookOutputForm` in `domain/components/hooks/mcp-tool-answer.ts`), and this item stays open for command and HTTP hooks.
 
-## HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event
+## ~~HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event~~ -- CLOSED
+
+**CLOSED 2026-12-30** Whitespace selects no call. The configuration feature covers a prompt with and without the condition.
 
 Noted by component-features Phase 5 (D-CF5-23). A whitespace-only `if` on an event with no tool still compiles to match-all, so the hook runs. Claude Code skips only a non-empty `if`, so check what it does with whitespace before changing it.
 
@@ -5108,7 +5112,9 @@ Noted 2026-11-05 (mcp-builtin, P2-DC-46, D-MB-29). When another extension regist
 
 Narrowed 2026-11-06 (quick 261106-m02): a registration Pi refuses now reads `not loaded` in `info`. Two cases stay open. A foreign registration whose config equals the plugin server's makes the sync attempt nothing, so no refusal is noted and `info` reads that server's state. And a changed config that Pi rejects while an older registration of this extension stays listed reads `not loaded` although the older server still runs (T-m02-05). The PR #303 review closed the second case: a refused re-registration now removes the older registration, so `not loaded` matches what runs. The first case stays open.
 
-## HOOKTOOLSEARCH-01: name Pi's `tool_search` as Claude Code's `ToolSearch` in hooks
+## ~~HOOKTOOLSEARCH-01: name Pi's `tool_search` as Claude Code's `ToolSearch` in hooks~~ -- CLOSED
+
+**CLOSED 2026-12-30** ToolSearch now selects Pi’s built-in tool_search. The built-in MCP resource scenario covers it.
 
 Noted 2026-11-05 (mcp-builtin, P5-DC-09, P5-DC-35, 05-CONTEXT deferred ideas). Hooks see Pi's `tool_search` tool under Pi's name, so a matcher written for Claude Code's `ToolSearch` does not fire. The milestone deferred this because Phase 5 covered MCP tool names only. Candidate direction: map the name in hook stdin and matchers, and change the `*` rows on `tool_search` in `features/hook/tool-use.feature`.
 
@@ -5807,7 +5813,9 @@ Questions to settle first:
 
 For each tool that lands: map it in both tool-name tables (the hook table and `TOOL_MAP` in `bridges/agents/convert.ts`), send the Claude-shaped `tool_input`, and add a scenario that fails without it. `pi-code` registers its own versions of these tools, and its `docs/` folder lists how each differs from Claude Code (`docs/competitive-analysis/pi-code.md`).
 
-## HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed
+## ~~HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed~~ -- CLOSED
+
+**CLOSED 2026-12-30** The maintainer chose to retain refusal of malformed sources and entries under D-CPL6-02.
 
 Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 keeps a plugin `partly loaded` when one hook source is malformed: a named file that is missing, is not JSON, or lacks the `hooks` wrapper, or a path that leaves the plugin directory. It runs the hooks of the other sources. In an inline object, it ignores only the bad entry (a bad event value, an unknown event, an unknown hook type, or a matcher that is not a string) with a warning, and the plugin stays `enabled` (`docs/research/claude-hook-sources.md`, section 7). This extension makes such a plugin `unavailable {unsupported hooks}`, because corrupt data refuses the command, and an unknown inline event makes the plugin `partially-available`. A change would revisit D-RG2-02: it needs a way to report a partly loaded plugin that is still installable, which `info` does not show today.
 
@@ -5830,7 +5838,9 @@ Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 follows 
 
 Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01, D-CF5-27). The hooks composer in `domain/hooks-composition.ts` decides that two `plugin.json` hooks paths name one file when their `path.resolve` strings are equal byte for byte, and it takes the D-CF5-27 skip of `hooks/hooks.json` by comparing the path as written. On a case-insensitive filesystem (the default on macOS and Windows), `./Extra.json` and `./extra.json` load one file twice, and `./Hooks/hooks.json` loads the standard file a second time. Its groups are then composed twice and listed twice on the `info` hooks line. The run-time dedupe (D-CF5-10) hides the doubled command handlers only. Claude Code decides "the same file" after it resolves the path (`.planning/milestones/runtime-gaps-phases/02-hook-sources/02-UPSTREAM-PROBE.md`, section 2). The fix compares a file identity, the `(dev, ino)` pair of `stat`, once containment has passed, for the loaded files and for the standard file; the lexical D-CF5-27 skip stays before containment, so a linked `hooks/hooks.json` keeps loading.
 
-## ENTRYSTRICTTYPE-01: refuse a marketplace entry whose `strict` is not a boolean
+## ~~ENTRYSTRICTTYPE-01: refuse a marketplace entry whose `strict` is not a boolean~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-08. `entryFault` in `domain/components/plugin.ts` refuses such an entry with `malformed marketplace entry: strict: must be boolean`, and the other entries work. The outline "An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install" in `features/plugin/list.feature` pins it. Original report follows.
 
 Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-03). Claude Code 2.1.346 adds the marketplace and sets aside an entry whose `strict` is not a boolean, such as `"false"` or `0`. Its install fails with `This plugin's marketplace entry is invalid: strict: Invalid input: expected boolean, received string`, and `claude plugin validate` fails (`docs/research/claude-hook-sources.md`, section 11). This extension ignores such a value: `PLUGIN_ENTRY_SCHEMA` leaves `strict` out, so a bad value cannot make the whole `marketplace.json` invalid, and the resolver reads only the boolean `false`. A change would revisit D-RG2-03 and MM-2: it needs a per-entry refusal that leaves the other entries of the marketplace usable.
 
@@ -5840,7 +5850,7 @@ Noted 2026-12-15 (runtime-gaps, Phase 2, D-RG2-01). The `skipIfMap` option of `p
 
 ## HOOKSTDLINKNOTE-01: `info` can quote the first characters of a file that `hooks/hooks.json` links to
 
-Noted 2026-12-15 (runtime-gaps, Phase 2 security audit, D-RG2-01). The hooks composer in `domain/hooks-composition.ts` reads `hooks/hooks.json` through a symbolic link: its stat and read follow links, and only a `plugin.json` hooks path gets the `assertPathInside` walk at resolve time. The subtree walk that refuses a linked hooks file runs at stage time, which an unavailable plugin never reaches. Since the review fix that gives a malformed `hooks/hooks.json` a `note:` line on `info`, a plugin whose `hooks/hooks.json` links to a file that is not JSON makes `info` show the first characters of that file inside the JSON parser's message (`hooks.json is not valid JSON: Unexpected token 'S', "SECRETVALU"... is not valid JSON`). The install failure cause carried the same text before. Decide whether the resolver refuses a linked standard file before it reads it (Claude Code follows the link, `HOOKSRCSYMLINK-01`), or whether the note leaves out the parser's quote of the file text.
+Noted 2026-12-15 (runtime-gaps, Phase 2 security audit, D-RG2-01). The hooks composer in `domain/hooks-composition.ts` reads `hooks/hooks.json` through a symbolic link: its stat and read follow links, and only a `plugin.json` hooks path gets the `assertPathInside` walk at resolve time. The subtree walk that refuses a linked hooks file runs at stage time, which an unavailable plugin never reaches. Since the review fix that gives a malformed `hooks/hooks.json` a `note:` line on `info`, a plugin whose `hooks/hooks.json` links to a file that is not JSON makes `info` show the first characters of that file inside the JSON parser's message (`hooks.json is not valid JSON: Unexpected token 'S', "SECRETVALU"... is not valid JSON`). The install failure cause carried the same text before. Since D-CPL5-08 the rows of a refused install and of a skipped update show this line too. Decide whether the resolver refuses a linked standard file before it reads it (Claude Code follows the link, `HOOKSRCSYMLINK-01`), or whether the note leaves out the parser's quote of the file text.
 
 ## DISABLECAUSEPATH-01: redact absolute paths in the failed `disable` row and the transaction-failure rows
 
@@ -6123,7 +6133,9 @@ Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-46). The spli
 
 Noted 2026-12-16 (plugin-search, security audit of the status cache). `atomicWriteJson`, `atomicWriteText`, and the two rollback paths write through a temporary file whose name can be computed, and the open follows a link. `.planning/codebase/CONCERNS.md` has the cause, the files, and the fix ("The temporary name of an atomic write can be computed"). The status cache is fixed. The work: a random name opened with `wx` for the other files, with a test that plants links at the old names.
 
-## CATALOGCTRL-01: catalog text reaches the terminal with its control characters
+## ~~CATALOGCTRL-01: catalog text reaches the terminal with its control characters~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-05. The terminal and JSON output show catalog text on one plain line. The scenario "Pi's terminal shows author text with escape sequences and line breaks as one plain line" in `features/plugin/list.feature` keeps a fake installed row inside the description. Original report follows.
 
 Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, `search`, `info`, and the browser print a plugin's name, description, and other catalog text as the catalog gives it. A catalog from a third party can hold terminal escape sequences, and they reach the terminal. The gap is older than `search`. The work: remove or show the C0, C1, and bidi control characters of every catalog string in one place before it is printed, for all commands, with a scenario for an escape sequence in a description.
 
@@ -6131,9 +6143,47 @@ Noted 2026-12-15 (plugin-search, review of the decision log, P2-DC-16). `list`, 
 
 Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `displayName` of a catalog entry, as the filter of Claude Code's `/plugin` panel does, but no row shows that name, so a plugin can match a term that its row does not hold. Claude Code 2.1.322 declares `displayName` in the plugin manifest as the "Human-readable name shown in UI" that "falls back to `name` when omitted", and its title function reads the manifest's `displayName` for a loaded plugin and the entry's own for any other (read from the 2.1.322 binary on 2026-12-15). On 2026-12-15, 15 of the 316 entries of `claude-plugins-official` had one. `search` reads the catalog entry only, so it does not match a display name that only the `plugin.json` of an installed plugin holds. The work: decide where `search`, `list`, `info`, and the browser show the display name, keep the row grammar (`<glyph> <name> [scope] (status) {reason}`) parseable, and decide whether a search also reads an installed plugin's own `displayName`.
 
-## ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog
+## ~~ENTRYSTUB-01: one bad field in a catalog entry fails the whole catalog~~ -- CLOSED
+
+**CLOSED 2026-12-28** by D-CPL5-08. `refuseFaultyEntries` in `domain/manifest.ts` puts a stub in the place of an entry with a field of a wrong type and drops one with no name. An installed plugin whose entry is refused keeps its dependencies: `dependency-index.ts` reads them from the installed copy, and from the entry when the copy has no `plugin.json`. The scenarios "An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install" in `features/plugin/list.feature` and "Pruning keeps the dependency of an installed plugin whose marketplace entry turned invalid" in `features/plugin/prune.feature` pin it. An item that is no object, or one whose `name` is no text, still refuses the catalog. Original report follows.
 
 Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).
+
+## RECONUI-01: fine-grained reconciliation of installed plugins and configuration
+
+Noted 2026-12-20 during the [plugin browser prototype](spikes/029-plugin-browser-terminal/README.md) review.
+
+When a shared project configuration changes, let users review each difference
+and decide whether to adopt it. For example, if a teammate removes a plugin,
+offer to uninstall it or keep it in the project's Local configuration
+(`.pi/claude-plugins.local.json`). Preserve the marketplace declaration if the
+plugin needs it. Leave the shared configuration unchanged.
+
+Distinguish deferring a change from keeping a local preference. A deferred
+change stays pending. A saved local preference must survive the next Apply
+and reload without prompting again. Cover additions, removals and enablement,
+including dependencies and the effect of Autoapply. Decide how to handle
+choices the current configuration format cannot express.
+
+Today `apply` reconciles a whole scope or both scopes. Until the planner
+and the command support these choices, Pending shows a read-only plan.
+
+## ~~AAPINHERIT-01: support `on`, `off` and `inherit` in Autoapply~~ -- CLOSED
+
+Closed 2026-12-31. [Phase 7](milestones/plugin-browser-tui-phases/07-pending-and-autoapply/07-VERIFICATION.md) verified the four Settings cells, the typed command, scoped writes and effective values.
+
+Noted 2026-12-20 during the [Autoapply matrix review](sketches/MANIFEST.md) (TUI-S116).
+
+Extend `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]`
+so the browser can restore inheritance in any of the four configuration files.
+Keep `on` and `off` as explicit boolean values. With `inherit`, remove only
+the `autoapply` key from the selected file. If the key is already absent,
+leave the file alone. With no value, continue to show the settings.
+
+Report the effective value and its source using the existing precedence
+and project trust rules. For example, if User Base is On and Project Local
+is Off, clearing Project Local restores On when the other files inherit.
+If all four files inherit, the default is Off.
 
 ## NESTEDROOT-01: a user root inside the project's extension root
 
@@ -6323,7 +6373,9 @@ Decide how to migrate existing `claude-plugins.secrets.json` entries and when to
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-05). An uninstall keeps a plugin's saved options and secrets, because another project can still use them. So they stay in `claude-plugins.json` and `claude-plugins.secrets.json` of the user scope until the user removes the entry by hand. The user asked for a separate command that deletes both the options and the secrets of a plugin, named `userconfig` or `config`, such as `/claude:plugin userconfig`. The work: settle the name, the form, and how it stands beside `configure`, whether it can delete one option or only all of a plugin, whether it lists the plugins that have saved secrets (names of options only, never a value), and what it says about a plugin that is still installed. It must also work for a plugin that is no longer installed. Claude Code has no such command: there the last uninstall deletes both (`docs/research/claude-plugin-options.md`, section E). The deletion code that D-PO-05 took out of the uninstall is in the git history (`orchestrators/plugin/option-delete.ts`).
 
-## OPTFORM-01: no form in the terminal sets a plugin's options
+## ~~OPTFORM-01: no form in the terminal sets a plugin's options~~ -- CLOSED
+
+Closed 2026-12-29 (plugin-browser-tui, D-PBT-16 to D-PBT-18, OPTDLG-01 through OPTDLG-08). The terminal and the browser share one form. `features/plugin/configure.feature` covers marketplace selection, direct editing, invalid values, masking and unchanged fields. `features/plugin/install-options.feature` and `features/plugin/tui/configure.feature` cover a missing requirement, an optional-only install followed by a manual edit and cancellation. `features/plugin/enable.feature` covers the separate Enable rule. Pi still needs `/reload` to use changes to an enabled plugin. D-CPL19-01 also covers the form in `features/plugin/option-form.feature`. PCMD-05 tracks automatic reload. The proposals below record the original discussion.
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-08). In the terminal, Claude Code opens a form for a plugin's `userConfig` options. This extension has only `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` and `install --config KEY=VALUE`, and `configure` with no value prints a list. The user moved the form out of plugin-options: the session that builds the plugin browser takes it after plugin-options is merged.
 
@@ -6490,3 +6542,29 @@ Today only a call of the tool `subagent` and a fork give a plugin's agent the mo
 The work then: set the model there with the rule of D-CPL-08, take the limit out of `frontmatter.agent.model`, `agent.behavior.model-by-family`, `workflow.agent.model`, and `env.var.CLAUDE_CODE_SUBAGENT_MODEL` in the ledger, raise the floor of the companion, and correct `docs/agents-compatibility.md`, `docs/env-vars.md`, and `docs/workflows-compatibility.md`.
 
 **When to pick up:** when the release notes of either companion name such a way. The skill `analyze-dependency-releases` reads them at each raise of a floor.
+
+## PATHCLIMB-01: a declared path that leaves the plugin
+
+Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
+
+**When to pick up:** when a plugin in use declares such a path.
+
+## ~~ASYNCTIMEOUT-01: When Claude Code stops a hook that goes async on stdout~~ -- CLOSED
+
+**CLOSED 2026-12-31** by maintainer review (D-CPL7-06). Pi accepts `asyncTimeout` without enforcing it, cancels the foreground timer at handoff and delivers late results. A stuck hook can keep running. Print shutdown remains a separate issue under ASYNCPRINTEXIT-01.
+
+Claude Code 2.1.358 on Linux kept eight hooks alive for 185 seconds, past both their registered and command timeouts. Closing print stdin triggered SIGTERM. Two interactive hooks survived `/exit` and finished naturally. All eight hooks finished in a 75-second run spanning 19 turns.
+
+In a separate run, the stub held the first response for 18 seconds. Six of eight registrations expired before the model returned `end_turn` (100 ms, two seconds and the 15-second default). All eight hooks were still alive at the CLI result, completed naturally at 22 seconds and supplied markers to the next model request at 25 seconds. A later independent cutoff remains unproven. See the [phase 7 probes](phases/07-hook-process-answers-and-notices/07-RESEARCH.md#first-line-async-lifetime).
+
+## AGTTURNS-01: report partial results when an agent reaches maxTurns
+
+Noted 2026-12-30 (parity-ledger, Phase 14, PAGT-01). A waiting skill fork explains when its agent still needs tools after the last allowed turn. For direct foreground and background agents and detached forks, pi-subagents 0.91.0 reports a generic abort. Keep the current enforcement while investigating. See the [child trials](phases/14-agent-fields-and-context/14-RESEARCH.md).
+
+Investigate whether pi-subagents can return a distinct turn-limit reason and any partial output to the caller. If its current API cannot do that, consider adding native support in pi-subagents. Check all launch modes with a continuing tool loop, a normal answer on the last turn, a user cancellation and a provider error. Only the continuing loop should report a partial result due to the limit. Revisit the limits in `frontmatter.agent.maxTurns` and `skill.behavior.fork-that-reaches-the-turn-limit` once verified.
+
+## AGTIDENT-01: expose the selected agent's identity to pi-subagents children
+
+Noted 2026-12-30 (parity-ledger, Phase 14, CR-01). A user agent and a project agent can have the same name. The child receives the name and prompt, but the working directory alone cannot tell it which file pi-subagents selected. Keep the generated scope and file comment until the companion can supply that information directly.
+
+Investigate whether pi-subagents can expose the selected scope and file identity to child extensions at launch. Consider contributing that support upstream. Before removing the comment, verify that foreground and background launches and skill forks still use the selected agent's settings in subdirectories, with colliding names, explicit scope selection and a file that shadows an installed agent. Check that previously generated agents still work.

@@ -437,17 +437,17 @@ Feature: Marketplace update
 
     Examples:
       | source kind | published manifest                                                                                   | refreshed manifest                                                                                           |
-      | dir         | {"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | { "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
-      | dir         | {"name":"tools","plugins":[],"allowCrossMarketplaceDependenciesOn":["zebra","alpha"]}                | { "name":"tools", "plugins":[], "allowCrossMarketplaceDependenciesOn":["alpha", "zebra"] }\n                 |
-      | dir         | {"name":"tools","plugins":[],"vendor":{"sequence":["zebra","alpha"]}}                                | { "name":"tools", "plugins":[], "vendor":{"sequence":["alpha", "zebra"]} }\n                                 |
-      | file        | {"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | { "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
-      | file        | {"name":"tools","plugins":[],"allowCrossMarketplaceDependenciesOn":["zebra","alpha"]}                | { "name":"tools", "plugins":[], "allowCrossMarketplaceDependenciesOn":["alpha", "zebra"] }\n                 |
-      | file        | {"name":"tools","plugins":[],"vendor":{"sequence":["zebra","alpha"]}}                                | { "name":"tools", "plugins":[], "vendor":{"sequence":["alpha", "zebra"]} }\n                                 |
+      | dir         | {"owner":{"name":"fixtures"},"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
+      | dir         | {"owner":{"name":"fixtures"},"name":"tools","plugins":[],"allowCrossMarketplaceDependenciesOn":["zebra","alpha"]}                | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[], "allowCrossMarketplaceDependenciesOn":["alpha", "zebra"] }\n                 |
+      | dir         | {"owner":{"name":"fixtures"},"name":"tools","plugins":[],"vendor":{"sequence":["zebra","alpha"]}}                                | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[], "vendor":{"sequence":["alpha", "zebra"]} }\n                                 |
+      | file        | {"owner":{"name":"fixtures"},"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
+      | file        | {"owner":{"name":"fixtures"},"name":"tools","plugins":[],"allowCrossMarketplaceDependenciesOn":["zebra","alpha"]}                | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[], "allowCrossMarketplaceDependenciesOn":["alpha", "zebra"] }\n                 |
+      | file        | {"owner":{"name":"fixtures"},"name":"tools","plugins":[],"vendor":{"sequence":["zebra","alpha"]}}                                | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[], "vendor":{"sequence":["alpha", "zebra"]} }\n                                 |
 
     @url
     Examples:
       | source kind | published manifest                                                                                   | refreshed manifest                                                                                           |
-      | url         | {"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | { "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
+      | url         | {"owner":{"name":"fixtures"},"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
 
   Scenario Outline: Reordering a manifest array changes the github marketplace, whose refresh names its clone transport
     Given the marketplace "tools" is published as a <source kind> source
@@ -476,18 +476,18 @@ Feature: Marketplace update
     @github
     Examples:
       | source kind | published manifest                                                                                   | refreshed manifest                                                                                           |
-      | github      | {"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | { "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
+      | github      | {"owner":{"name":"fixtures"},"name":"tools","plugins":[{"name":"zebra","source":"./zebra"},{"name":"alpha","source":"./alpha"}]} | {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[ {"name":"alpha","source":"./alpha"}, {"name":"zebra","source":"./zebra"} ] }\n |
 
   Scenario Outline: An isolated dependency entry retains its comparison fields
     Given the marketplace "tools" is published as a <source kind> source
     Given the marketplace "tools" publishes this manifest:
       """
-      {"name":"tools","plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":1}}]}
+      {"owner":{"name":"fixtures"},"name":"tools","plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":1}}]}
       """
     Given the marketplace "tools" is added to the project scope
     Given the marketplace "tools" update source contains this manifest:
       """
-      { "name":"tools", "plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":2}}] }
+      {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":2}}] }
       """
     When the user runs "/claude:plugin marketplace update"
     Then the result has these fields:
@@ -516,12 +516,12 @@ Feature: Marketplace update
     Given the marketplace "tools" is published as a <source kind> source
     Given the marketplace "tools" publishes this manifest:
       """
-      {"name":"tools","plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":1}}]}
+      {"owner":{"name":"fixtures"},"name":"tools","plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":1}}]}
       """
     Given the marketplace "tools" is added to the project scope
     Given the marketplace "tools" update source contains this manifest:
       """
-      { "name":"tools", "plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":2}}] }
+      {"owner":{"name":"fixtures"}, "name":"tools", "plugins":[{"name":"broken","source":"./broken","dependencies":["library@~1.0.0"],"vendor":{"revision":2}}] }
       """
     When the user runs "/claude:plugin marketplace update"
     Then the result has these fields:

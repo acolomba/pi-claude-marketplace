@@ -17,8 +17,11 @@
 // emission today; future revisions could promote them to
 // `EntityErrorRow` compact lines per CMC-34.
 
-import { addMarketplace } from "../../../orchestrators/marketplace/add.ts";
+import { type AddFact, addMarketplace } from "../../../orchestrators/marketplace/add.ts";
+import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
+import { parseCommandArgs } from "../../args-schema.ts";
 import { marketplaceUsage } from "../../router.ts";
+import { extractLocalFlag } from "../shared.ts";
 
 import { openMarketplaceCommand } from "./shared.ts";
 
@@ -27,15 +30,44 @@ import type { EdgeDeps } from "../../types.ts";
 
 const USAGE = marketplaceUsage("add");
 
+/**
+ * The handler of `marketplace add`. The browser gives the source as a value beside the
+ * options, because a text can neither hold every source nor one that starts with `--`.
+ */
+export type AddHandler = (
+  ...params: [
+    ...Parameters<SubcommandHandler>,
+    source?: string,
+    onOutcome?: (fact: AddFact) => void,
+  ]
+) => Promise<void>;
+
+/** Reads the options of a command whose source is a value. */
+function openWithSource(
+  source: string,
+  [args, ctx, run]: Parameters<SubcommandHandler>,
+): ReturnType<typeof openMarketplaceCommand<"source">> {
+  const flag = extractLocalFlag(args, { ctx, run, usage: USAGE });
+  const parsed =
+    flag &&
+    parseCommandArgs(flag.residualArgs, { positional: [], usage: USAGE }, (message) => {
+      notifyUsageError(ctx, run, { message, usage: USAGE });
+    });
+  return parsed && { ...parsed, source, local: flag.local };
+}
+
 export function makeAddHandler(
   deps: Pick<EdgeDeps, "completionCache" | "gitOps" | "installMissingDependencies">,
-): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
-    const opened = openMarketplaceCommand(args, ctx, run, {
-      usage: USAGE,
-      positionalName: "source",
-      positionalLabel: "Source",
-    });
+): AddHandler {
+  return async (args, ctx, run, view, source, onOutcome): Promise<void> => {
+    const opened =
+      source === undefined
+        ? openMarketplaceCommand(args, ctx, run, {
+            usage: USAGE,
+            positionalName: "source",
+            positionalLabel: "Source",
+          })
+        : openWithSource(source, [args, ctx, run, view]);
     if (opened === undefined) {
       return;
     }
@@ -43,6 +75,7 @@ export function makeAddHandler(
     await addMarketplace({
       ctx,
       run,
+      ...(onOutcome && { onOutcome }),
       scope: opened.scope ?? "user",
       cwd: ctx.cwd,
       rawSource: opened.source,

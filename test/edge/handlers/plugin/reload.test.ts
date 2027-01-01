@@ -97,30 +97,39 @@ for (const { args, message } of [
   });
 }
 
-test("refuses a busy session with Claude Code's busy words and never reloads (RELOADCMD-D1)", async () => {
-  // arrange
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-  when(() => ctx.hasUI)
-    .thenReturn(true)
-    .times(1);
-  when(() => ctx.isIdle())
-    .thenReturn(false)
-    .times(1);
-  const { requests, requestReload } = recordingPort();
+for (const { title, place, message } of [
+  {
+    title: "refuses a busy session with Claude Code's busy words and never reloads (RELOADCMD-D1)",
+    place: undefined,
+    message: "The session is busy, so plugins were not reloaded. Ask again once it is idle.",
+  },
+  {
+    title: "refuses the browser in a busy session, names its next step and never reloads (PBO-06)",
+    place: "browser",
+    message:
+      "The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.",
+  },
+] as const) {
+  test(title, async () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    when(() => ctx.hasUI)
+      .thenReturn(true)
+      .times(1);
+    when(() => ctx.isIdle())
+      .thenReturn(false)
+      .times(1);
+    const { requests, requestReload } = recordingPort();
 
-  // act
-  await makeReloadHandler(requestReload)("", ctx, runWithNothingLoaded());
+    // act
+    await makeReloadHandler(requestReload, place)("", ctx, runWithNothingLoaded());
 
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message: "The session is busy, so plugins were not reloaded. Ask again once it is idle.",
-      severity: "error",
-    },
-  ]);
-  assert.deepStrictEqual(requests, []);
-  verifyBoundary();
-});
+    // assert
+    assert.deepStrictEqual(notifications, [{ message, severity: "error" }]);
+    assert.deepStrictEqual(requests, []);
+    verifyBoundary();
+  });
+}
 
 test("an idle rpc session appends reload-started, then requests one reload of its context (RELOADCMD-D1)", async () => {
   // arrange

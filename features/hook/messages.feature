@@ -137,7 +137,7 @@ Feature: Hook messages
       | UserPromptSubmit | first   | hello  | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                            |
-      | info     | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no prompts today\n\nOriginal prompt: hello |
+      | warning  | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no prompts today\n\nOriginal prompt: hello |
     Then the prompt the hook blocked reaches the model in no call
 
   Scenario: A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice
@@ -158,7 +158,7 @@ Feature: Hook messages
       | UserPromptSubmit | first   | hello  | {project dir} |                 | quiet     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                 |
-      | info     | UserPromptSubmit operation blocked by hook:\nnot now |
+      | warning  | UserPromptSubmit operation blocked by hook:\nnot now |
     Then the prompt the hook blocked reaches the model in no call
 
   Scenario: A session start hook that exits 2 shows its error to the user
@@ -172,14 +172,13 @@ Feature: Hook messages
       | check | SessionStart | *       | script | 2         | startup check failed |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the user has started a new pi session
     When the user starts a new pi session with the hooks recording
     Then the hooks record these runs:
       | event        | session | source | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | SessionStart | first   | clear  | faux-1 | {project dir} |                 | check     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the session reports these results:
       | kind        | severity | needs reload | text                                                                                        |
-      | hook-notice | info     | false        | SessionStart:clear hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: startup check failed |
+      | hook-notice | error    | false        | SessionStart:clear hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: startup check failed |
 
   Scenario: A stop hook that stops shows its stop reason
     Given pi runs with the scripted model
@@ -362,7 +361,7 @@ Feature: Hook messages
     When the user prompts "Have the notes reviewed."
     Then the hooks show the user these messages:
       | severity | text                                                                                          |
-      | info     | SubagentStart:demo:reviewer hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: start is late |
+      | error    | SubagentStart:demo:reviewer hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: start is late |
     Then the model call 2 receives these messages:
       | role | text                   |
       | user | task Review the notes. |

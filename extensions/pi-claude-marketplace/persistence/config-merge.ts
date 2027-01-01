@@ -99,7 +99,6 @@ export function hasInvalidConfigLayer(outcome: ScopeLoadOutcome): boolean {
  * The outer maps are built through a `Map`, and the base entry is read back
  * from it, so a JSON key such as `__proto__` stays an own entry.
  */
-// fallow-ignore-next-line unused-export -- loadMergedScopeConfig below composes it in production, and the planner and config tests build merged configs with it.
 export function mergeScopeConfigs(base: ScopeConfig, local: ScopeConfig): MergedConfig {
   const baseMps = base.marketplaces ?? {};
   const localMps = local.marketplaces ?? {};
@@ -206,6 +205,27 @@ export async function loadMergedScopeConfig(loc: ScopedLocations): Promise<Scope
   const merged = mergeScopeConfigs(baseConfig, localConfig);
 
   return { merged, base, local };
+}
+
+/** Reads the most specific valid disableAllHooks setting, local before base. */
+export async function loadDisableAllHooks(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<boolean> {
+  const scopes = trustedProject ? [trustedProject, user] : [user];
+  const layers = await Promise.all(
+    scopes.flatMap((scope) => [
+      loadConfig(scope.localConfigJsonPath),
+      loadConfig(scope.baseConfigJsonPath),
+    ]),
+  );
+  for (const layer of layers) {
+    if (layer.status === "valid" && layer.config.disableAllHooks !== undefined) {
+      return layer.config.disableAllHooks;
+    }
+  }
+
+  return false;
 }
 
 /** D-RG11-02: a missing list leaves that setting unrestricted. */

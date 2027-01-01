@@ -110,6 +110,7 @@ export async function runObservedSubagentStop(
     openNotificationRun(host.pi, { kind: "hook" }),
     lane,
     outcomes,
+    "observed",
   );
   const unreached = outcomes.filter(
     ({ result }) =>

@@ -154,6 +154,27 @@ Feature: Hook session end
       | ["\|\|", "true"] |           |                |         | 30    |         |
       | ["\|\|", "true"] |           |                |         | 30    | ignore  |
 
+  Scenario: A SessionEnd hook that exits 1 shows its error and does not keep the next session from starting
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher | form   | exit code | stderr         |
+      | end   | SessionEnd   | *       | script | 1         | cleanup failed |
+      | start | SessionStart | *       |        |           |                |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user starts a new pi session with the hooks recording
+    Then the hooks record these runs:
+      | event        | session | reason | source | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                            | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionEnd   | first   | clear  |        |        | {project dir} |                 | end       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo |                                                                            | first                  | first             | 1          | 1                         | {pi pid}   |
+      | SessionStart | second  |        | clear  | faux-1 | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-second.env | second                 | second            | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                |
+      | error    | SessionEnd:clear hook error: Failed with non-blocking status code: cleanup failed |
+
   Scenario: A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -173,7 +194,7 @@ Feature: Hook session end
       | SessionStart | second  |        | clear  | faux-1 | {project dir} |                 | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-second.env | second                 | second            | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                |
-      | info     | SessionEnd:clear hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/end.sh]: cleanup failed |
+      | error    | SessionEnd:clear hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/end.sh]: cleanup failed |
 
   Scenario Outline: A SessionEnd hook that fails or outlasts its budget does not keep pi from exiting after a command in json mode
     Given pi runs with the scripted model
@@ -234,3 +255,69 @@ Feature: Hook session end
       | 2    | assistant   | tool call bash {"command":"sleep 4"} |
       | 2    | tool result | bash returned: (no output)           |
     Then the project directory holds the file "ended.txt" with the text "quick"
+
+  Scenario: A SessionEnd hook gets the extra time the user sets
+    Given pi runs with the scripted model and the environment variable "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS" set to "4000"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionEnd": [{
+            "hooks": [
+              { "type": "command", "command": "printf started > progress.txt; sleep 2; printf finished >> progress.txt", "timeout": 30 }
+            ]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command":"cat progress.txt"} |
+      | Done. |      |                                |
+    When the user starts a new pi session
+    When the user prompts "read progress"
+    Then the model receives these calls:
+      | call | role        | text                                          |
+      | 1    | user        | read progress                                 |
+      | 2    | user        | read progress                                 |
+      | 2    | assistant   | tool call bash {"command":"cat progress.txt"} |
+      | 2    | tool result | bash returned: startedfinished                |
+
+  Scenario: A SessionEnd hook that ignores SIGTERM cannot delay the next session
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionEnd": [{
+            "hooks": [
+              { "type": "command", "command": "trap '' TERM; printf started > progress.txt; sleep 4; printf late >> progress.txt", "timeout": 30 }
+            ]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command":"cat progress.txt"} |
+      | Done. |      |                                |
+    When the user starts a new pi session
+    When the user prompts "read progress"
+    Then the model receives these calls:
+      | call | role        | text                                          |
+      | 1    | user        | read progress                                 |
+      | 2    | user        | read progress                                 |
+      | 2    | assistant   | tool call bash {"command":"cat progress.txt"} |
+      | 2    | tool result | bash returned: started                        |

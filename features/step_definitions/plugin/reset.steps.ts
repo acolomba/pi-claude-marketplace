@@ -19,16 +19,27 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { lstat, mkdir, readdir, readFile, rm, symlink } from "node:fs/promises";
+import {
+  link as hardLink,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
-import { jsonObject } from "../../lib/earlier-version-state.ts";
+import { jsonObject, rewriteStateAsRelease } from "../../lib/earlier-version-state.ts";
 import {
   formerSavedWorkflowsDirectory,
   plantFormerSavedWorkflows,
 } from "../../lib/former-saved-workflows.ts";
+import { waitForPickerSettlement } from "../../lib/plugin-picker.ts";
+import { projectTokens } from "../../lib/run-tokens.ts";
 import { writeScenarioFile } from "../../lib/scenario-file.ts";
 
 import type { ScenarioWorld, ScopeInventory } from "../../support/world.ts";
@@ -156,10 +167,49 @@ async function scopeInventory(world: ScenarioWorld, scope: string): Promise<Scop
   };
 }
 
+Given(
+  "the local config links to a file outside the project scope before the reset",
+  async function (this: ScenarioWorld) {
+    const root = this.scopeRoot("project");
+    const link = path.join(root, "claude-plugins.local.json");
+    const target = path.join(root, "..", "outside.json");
+    await rename(link, target);
+    await symlink(target, link);
+    this.onRelease(() => rm(link, { force: true }));
+    this.onRelease(() => rm(target, { force: true }));
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true);
+  },
+);
+
+When(
+  "the user moves the local config back into the project scope after the failed reset",
+  async function (this: ScenarioWorld) {
+    const root = this.scopeRoot("project");
+    await rename(
+      path.join(root, "..", "outside.json"),
+      path.join(root, "claude-plugins.local.json"),
+    );
+  },
+);
+
 // The data that every plugin of the scope shares, which a reset always keeps.
 function sharedData(world: ScenarioWorld, scope: string): string {
   return path.join(extensionFolder(world, scope), "data", "_shared");
 }
+
+Given(
+  "the project and user scopes share a hard-linked data file before the reset",
+  async function (this: ScenarioWorld) {
+    const project = path.join(extensionFolder(this, "project"), "data", "one");
+    const user = path.join(extensionFolder(this, "user"), "data", "two");
+    await mkdir(path.dirname(project), { recursive: true });
+    await mkdir(path.dirname(user), { recursive: true });
+    await writeScenarioFile(this, project, "Saved.");
+    await hardLink(project, user);
+    this.onRelease(() => rm(user, { force: true }));
+    assert.strictEqual((await lstat(user)).nlink, 2);
+  },
+);
 
 Given(
   "the shared data of the {word} scope holds the file {string} with the text {string} before the reset",
@@ -221,6 +271,151 @@ Given(
   "what the {word} scope holds is remembered before the reset",
   async function (this: ScenarioWorld, scope: string) {
     this.rememberedScopeInventories.set(scope, await scopeInventory(this, scope));
+  },
+);
+
+Given(
+  "the installation record of the project scope is rewritten with a nonnumeric schema version before the reset",
+  async function (this: ScenarioWorld) {
+    const file = path.join(extensionFolder(this, "project"), "state.json");
+    const state = jsonObject(JSON.parse(await readFile(file, "utf8")), file);
+    const replacement = { ...state, schemaVersion: "unrecognized" };
+    await writeScenarioFile(this, file + ".tmp", JSON.stringify(replacement));
+    await rename(file + ".tmp", file);
+    assert.deepStrictEqual(JSON.parse(await readFile(file, "utf8")), replacement);
+  },
+);
+
+When(
+  "another session prepares these installation records before reset:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const [records] = table.hashes();
+    assert.ok(records);
+    for (const [scope, generation] of Object.entries(records)) {
+      if (generation === "earlier") {
+        const original = await readFile(
+          path.join(extensionFolder(this, scope), "state.json"),
+          "utf8",
+        );
+        await writeScenarioFile(this, path.join(this.tokens.home, scope + ".before"), original);
+        await rewriteStateAsRelease({ scopeRoot: this.scopeRoot(scope), release: "0.23.0" });
+      } else {
+        assert.equal(generation, "current");
+      }
+    }
+  },
+);
+
+When(
+  "another session damages this project file before reset:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const file = table.rows()[0]?.[0];
+    assert.ok(file);
+    const root =
+      file === "state.json" ? extensionFolder(this, "project") : this.scopeRoot("project");
+    await writeScenarioFile(this, path.join(root, file + ".tmp"), '{"PRIVATE8":');
+    await rename(path.join(root, file + ".tmp"), path.join(root, file));
+  },
+);
+
+When(
+  "another session changes the reset target by {string}",
+  async function (this: ScenarioWorld, change: string) {
+    const folder = extensionFolder(this, "project");
+    const state = path.join(folder, "state.json");
+    switch (change) {
+      case "repairing the record":
+        await rename(path.join(this.tokens.home, "project.before"), state);
+        break;
+      case "downgrading user":
+        await rewriteStateAsRelease({ scopeRoot: this.scopeRoot("user"), release: "0.23.0" });
+        break;
+      case "adding data":
+        await writeScenarioFile(this, path.join(folder, "data", "late"), "New data.");
+        break;
+      case "changing the declarations":
+        await rm(path.join(this.scopeRoot("project"), "claude-plugins.json"));
+        break;
+      default: {
+        assert.equal(change, "replacing a plugin");
+        const original = await readFile(state, "utf8");
+        const changed = original.replaceAll('"app"', '"another"');
+        assert.notEqual(changed, original);
+        await writeScenarioFile(this, state + ".tmp", changed);
+        await rename(state + ".tmp", state);
+      }
+    }
+  },
+);
+
+When("the user confirms the reset twice in one burst", async function (this: ScenarioWorld) {
+  const tui = this.requireTuiSession();
+  const mark = tui.markOutput();
+  tui.typeText("\r\r");
+  await tui.waitForScreen(
+    (lines, output) =>
+      output.length > mark && lines.some((line) => line.includes("Resetting User scope")),
+    10000,
+    "Reset in progress",
+  );
+  await waitForPickerSettlement(tui);
+});
+
+When(
+  "the user moves the {word} installation record to the home folder before the reset",
+  async function (this: ScenarioWorld, scope: string) {
+    const backup = path.join(this.tokens.home, "state.json");
+    assert.equal(existsSync(backup), false);
+    await rename(path.join(extensionFolder(this, scope), "state.json"), backup);
+    this.onRelease(() => rm(backup, { force: true }));
+  },
+);
+
+When(
+  "the user reloads pi in the same terminal after the reset",
+  async function (this: ScenarioWorld) {
+    await this.requireTuiSession().reload();
+  },
+);
+
+Then(
+  "pi's terminal shows this startup warning and refusal before the reset:",
+  async function (this: ScenarioWorld, expected: string) {
+    const tui = this.requireTuiSession();
+    await tui.waitForText("scope refused:", 10_000);
+    assert.doesNotMatch(tui.text, /Search plugins…|Plugin browser/u);
+    const lines = tui.screenLines().map((line) => line.trim());
+    const notices = lines
+      .join("\n")
+      .split(/\n{2,}/u)
+      .filter((block) => /scope (?:skipped|refused):/u.test(block))
+      .map((block) => projectTokens("", block.replaceAll("\n", " "), this.tokens));
+    assert.deepStrictEqual(notices, expected.split("\n"));
+  },
+);
+
+Then(
+  "the reset has {word} the notes of {string} in the {word} scope",
+  async function (this: ScenarioWorld, effect: string, id: string, scope: string) {
+    const [plugin, marketplace] = id.split("@");
+    assert.ok(plugin && marketplace);
+    const folder = path.join(extensionFolder(this, scope), "data", marketplace, plugin);
+    assert.ok(effect === "kept" || effect === "deleted");
+    assert.deepEqual(await fileNames(folder), effect === "kept" ? ["notes.txt"] : []);
+    if (effect === "kept") {
+      assert.equal(await readFile(path.join(folder, "notes.txt"), "utf8"), "Saved.");
+    }
+  },
+);
+
+Then(
+  "the reset has left the {word} installation record in the home folder unchanged",
+  async function (this: ScenarioWorld, scope: string) {
+    const files = this.rememberedScopeFiles.get(scope);
+    assert.ok(files);
+    const original = new Map(files).get(path.join("pi-claude-marketplace", "state.json"));
+    assert.ok(original);
+    assert.equal(await readFile(path.join(this.tokens.home, "state.json"), "base64"), original);
   },
 );
 

@@ -11,6 +11,8 @@ import {
   isForkChild,
   markForkBindingJudged,
   markForkLaunchLoaded,
+  recordForkLimit,
+  forkLimit,
   readForkBinding,
   readForkLaunch,
   setForkLaunch,
@@ -602,4 +604,22 @@ describe("canonicalBindingsBytes", () => {
       assert.strictEqual(counted, bytes);
     });
   }
+});
+
+test("a partial result belongs to one launch even if a later fork reuses its name", () => {
+  // arrange
+  const slot = {};
+  setForkLaunch("fork", { rules: [] }, slot);
+  const read = readForkLaunch("fork", slot);
+  assert.strictEqual(read.kind, "launch");
+
+  // act
+  recordForkLimit(read.launch, 2);
+  const reached = forkLimit("fork", slot);
+  deleteForkLaunch("fork", slot);
+  const missing = forkLimit("fork", slot);
+  setForkLaunch("fork", { rules: [] }, slot);
+
+  // assert
+  assert.deepStrictEqual([reached, missing, forkLimit("fork", slot)], [2, undefined, undefined]);
 });

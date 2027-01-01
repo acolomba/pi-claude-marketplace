@@ -113,7 +113,7 @@ async function buildCheckout(
   await mkdir(path.join(root, ".claude-plugin"), { recursive: true });
   await writeFile(
     path.join(root, ".claude-plugin", "marketplace.json"),
-    JSON.stringify({ name: "mp", plugins: options.plugins }),
+    JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: options.plugins }),
   );
   await mkdir(path.join(root, "plugins", "foo", ".claude-plugin"), { recursive: true });
   await writeFile(

@@ -270,7 +270,7 @@ export function registerSkillReadFill(
   const claudeNameOf = async (request: SkillReadRequest, name: string): Promise<string> => {
     try {
       const table = await names.get(request.cwd, request.projectTrusted);
-      return table.skills.get(name) ?? name;
+      return table.skills.get(name)?.name ?? name;
     } catch (err) {
       hookDebugLog(`a skill read name lookup failed: ${errorMessage(err)}`, "fork");
       return name;

@@ -6,22 +6,15 @@
 // `"Read(src/**)"` into "fire on Pi event `read` when the event's
 // `input.path` matches the path glob `src/**`".
 //
-// D-61-03: the closed set has five entries (Bash | PowerShell | Read | Edit |
-// Write). `Agent` and `Task` are read in
-// `bridges/hooks/if-field/index.ts` (D-RG4-01). Any other prefix outside the
-// set does not parse, and the hook then runs on each call that its matcher
-// selects (D-61-02).
+// This table covers shell and path rules. The bridge handles search
+// patterns, literal tool names, and Agent calls separately. An unrecognized
+// condition selects no call.
 //
 // D-CPL4-09: a path rule has two sets of tools, one for each of its users. In
 // a hook's `if`, it selects only calls of the tool that it names, as in Claude
 // Code. As a limit of `disallowed-tools`, it covers more tools, as a deny rule
 // of Claude Code does: `Read` refuses every tool that reads or changes the
 // file, and `Edit` refuses `write` too.
-//
-// The `mcp__` family (literal / server-prefix) is handled separately at the
-// `IfPredicate` discriminated-union layer because the matching semantic
-// (`event.toolName`-based) differs from the path-and-command shape covered
-// here.
 //
 // LOAD-BEARING GATE: the `as const satisfies Record<string, IfPrefixTarget>`
 // clause is the compile-time exhaustiveness gate. Removing any of the five
