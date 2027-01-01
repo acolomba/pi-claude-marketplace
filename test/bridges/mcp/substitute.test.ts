@@ -227,7 +227,7 @@ test("MENV-02: injects the env first and in place, lets declared keys win and ke
     "directTools",
     "toolPrefix",
   ]);
-  assert.deepStrictEqual(Object.keys(entry.env as Record<string, unknown>), [
+  assert.deepStrictEqual(Object.keys(entry.env), [
     "CLAUDE_PLUGIN_ROOT",
     "CLAUDE_PLUGIN_DATA",
     "TOKEN",
