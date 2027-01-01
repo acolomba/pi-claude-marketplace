@@ -148,9 +148,9 @@ type PiRegistrar = Omit<ExtensionAPI, "registerTool"> & {
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|manage|errors|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
-  "  install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project]\n" +
+  "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
   "  prune [--scope user|project] [--dry-run]\n" +
   "  update [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
@@ -167,16 +167,16 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
-  "  browse\n  manage\n  errors\n" +
+  "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
   "  help [marketplace|search]";
 
 // RELOADCMD-D1: the usage of a host that takes no later commands.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|manage|errors|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
-  "  install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project]\n" +
+  "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
   "  prune [--scope user|project] [--dry-run]\n" +
   "  update [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
@@ -193,7 +193,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
-  "  browse\n  manage\n  errors\n" +
+  "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
   "  help [marketplace|search]";
 
@@ -213,7 +213,6 @@ interface CommandUnderTest {
  * one soft-dependency probe (D-05; `expectSoftDepProbes` states its reads).
  */
 interface CommandProbes {
-  readonly loadIssues?: readonly string[];
   readonly runs: number;
   readonly capture?: Pick<ReturnType<typeof createJsonCapture>, "entrySink">;
   readonly createInvocationId?: () => string;
@@ -550,7 +549,6 @@ function registerCommandWithCache(
     probes.updatePlugins ??
       createPluginUpdateOperations(hooksRouting, completionCache).updatePlugins,
     {
-      ...(probes.loadIssues && { loadIssues: probes.loadIssues }),
       createInvocationId: probes.createInvocationId ?? (() => "run-list-1"),
       ...(probes.createRecoveryId === undefined
         ? {}
@@ -1566,12 +1564,6 @@ for (const mode of ["json", "rpc"] as const) {
 
 for (const mode of ["json", "rpc"] as const) {
   for (const { args, commandId, message, usage } of [
-    {
-      args: "errors extra",
-      commandId: "plugin errors",
-      message: "errors takes no arguments.",
-      usage: "Usage: /claude:plugin errors",
-    },
     {
       args: "help marketplace extra",
       commandId: "plugin help",
@@ -4067,8 +4059,6 @@ const SCOPELESS_VERBS = new Set([
   "bootstrap",
   "configure",
   "browse",
-  "manage",
-  "errors",
   "reload",
   "help",
   "marketplace help",
@@ -4077,7 +4067,7 @@ const SCOPELESS_VERBS = new Set([
 // ISO-03, GEN-03: help and reload run with no gate check, so they read no
 // working directory. Every other verb's scope-roots check reads it once before
 // the handler runs, and so does its generation check, which reset skips.
-const UNGATED_VERBS = new Set(["errors", "reload", "help", "marketplace help"]);
+const UNGATED_VERBS = new Set(["reload", "help", "marketplace help"]);
 
 function gateChecksCwd(verb: string, cwd: string): { value: string; reads: number } {
   if (UNGATED_VERBS.has(verb)) {
@@ -4099,7 +4089,7 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "install",
     operand: "alpha@official",
     usage:
-      "install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
+      "install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
   {
     verb: "uninstall",
@@ -4135,7 +4125,7 @@ const COMMAND_ARGUMENT_CASES = [
     aliases: ["ls"],
     operand: "official",
     usage:
-      "list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--json [--data-size [plugin@marketplace]]] [--scope user|project]",
+      "list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--scope user|project]",
   },
   {
     verb: "info",
@@ -4198,18 +4188,6 @@ const COMMAND_ARGUMENT_CASES = [
     operand: "",
     usage: "import [--scope user|project]",
     surplus: "import does not accept positional arguments.",
-  },
-  {
-    verb: "manage",
-    operand: "",
-    usage: "browse",
-    surplus: "browse takes no arguments.",
-  },
-  {
-    verb: "errors",
-    operand: "",
-    usage: "errors",
-    surplus: "errors takes no arguments.",
   },
   {
     verb: "browse",
@@ -4564,43 +4542,3 @@ test("only a named terminal update reuses the producer approval", async (t) => {
   assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
   verifyRegistrar();
 });
-
-for (const loadIssues of [undefined, ["One", "Two"]]) {
-  test("errors shows " + (loadIssues ? "both issues" : "a clean load"), async (t) => {
-    // arrange
-    const { cwd } = await createHermeticScope(t, "load-errors");
-    const capture = createJsonCapture();
-    const { registration, verifyRegistrar } = registerCommandUnderTest({
-      runs: 1,
-      capture,
-      ...(loadIssues && { loadIssues }),
-    });
-    const ctx = {
-      mode: "json",
-      hasUI: false,
-      cwd,
-      get ui() {
-        return capture.ui;
-      },
-    };
-
-    // act
-    await Reflect.apply(registration.handler, undefined, ["errors", ctx]);
-
-    // assert
-    assert.deepStrictEqual(capture.entries, [
-      {
-        customType: "claude-plugin",
-        payload: {
-          schemaVersion: 1,
-          kind: "usage-info",
-          severity: "info",
-          needsReload: false,
-          origin: { kind: "command", commandId: "plugin errors", invocationId: "run-list-1" },
-          usage: loadIssues ? "One\n\nTwo" : "No plugin load errors.",
-        },
-      },
-    ]);
-    verifyRegistrar();
-  });
-}

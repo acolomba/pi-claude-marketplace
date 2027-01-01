@@ -71,8 +71,6 @@ Ejecuta un complemento:
 
 Para ver un resumen, ejecuta `/claude:plugin help` o `/claude:plugin help <command>`.
 
-Para obtener un resultado JSON, añade `--json` a `install`, `update`, `uninstall`, `enable`, `disable`, `list`, `configure` o a los comandos de mercado `add`, `list`, `update` y `remove`. En los modos JSON y RPC, busca la entrada `claude-plugin-result`. La terminal y el modo de impresión usan una notificación.
-
 ### Mercado
 
 #### marketplace add
@@ -181,11 +179,11 @@ Abre el explorador en Pi con cualquiera de estos comandos.
 /claude:plugin
 ```
 
-Usa `manage` para abrir la pestaña de complementos instalados. Ejecuta `errors` para ver los avisos y errores de la última carga. Para desactivar todos los complementos de ambos ámbitos, ejecuta `disable --all` sin indicar un ámbito ni una capa.
+Para desactivar todos los complementos de ambos ámbitos, ejecuta `disable --all` sin indicar un ámbito ni una capa.
 
 #### plugin list
 
-Usa `--enabled` o `--disabled` para filtrar los complementos instalados. Con `--json --data-size`, Pi mide el tamaño de la carpeta de datos de cada complemento. Para medir una sola carpeta, añade `<plugin>@<marketplace>` después de `--data-size`.
+Usa `--enabled` o `--disabled` para filtrar los complementos instalados.
 
 Lista los complementos disponibles para instalar. Omite el nombre del mercado para listar en todos los mercados configurados.
 
@@ -229,8 +227,6 @@ Muestra los detalles de un complemento.
 ```
 
 #### plugin install
-
-Si solo un mercado ofrece el complemento, basta con el nombre. Si hay varias coincidencias, Pi muestra las opciones. Para añadir el mercado e instalar el complemento en un solo paso, usa `install <plugin> --marketplace <source>`. Si un repositorio Git tiene un catálogo con un solo complemento, puedes usar `install <git-address>`.
 
 Instala un complemento con el formato `<plugin>@<marketplace>`.
 

@@ -53,14 +53,12 @@ import { createReinstallOperation } from "../orchestrators/plugin/operations.ts"
 import { createNodeReinstallPlugins } from "../orchestrators/plugin/reinstall-flow.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
-import { notifyUsageInfo } from "../shared/notification-dispatch.ts";
 import {
   openNotificationRun,
   openNotificationSnapshot,
   requireNotificationMode,
 } from "../shared/notification-run.ts";
 
-import { tokenizeArgs } from "./args.ts";
 import { createBrowserSession } from "./browser/browser-session.ts";
 import { runCommand } from "./command-run.ts";
 import {
@@ -94,11 +92,9 @@ import { makeReinstallHandler } from "./handlers/plugin/reinstall.ts";
 import { makeReloadHandler } from "./handlers/plugin/reload.ts";
 import { makeResetHandler } from "./handlers/plugin/reset.ts";
 import { makeSearchHandler } from "./handlers/plugin/search.ts";
-import { rejectArguments } from "./handlers/plugin/shared.ts";
 import { makeUninstallHandler } from "./handlers/plugin/uninstall.ts";
 import { makeUpdateHandler } from "./handlers/plugin/update.ts";
 import { registerListMarketplacesTool, registerListPluginsTool } from "./handlers/tools.ts";
-import { runJsonCommand } from "./json-command.ts";
 import { routeClaudePlugin, selectClaudePluginRoute } from "./router.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "./scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "./state-generation-gate.ts";
@@ -187,7 +183,6 @@ export function registerClaudePluginCommand(
   hooksRouting: InstallHooksRouting & HookNameReader,
   updatePlugins: UpdatePluginsFn,
   options: {
-    readonly loadIssues?: readonly string[];
     readonly createInvocationId?: () => string;
     readonly createRecoveryId?: () => string;
     /** D-PL8-04: runs each command through the background gate. */
@@ -292,24 +287,6 @@ export function registerClaudePluginCommand(
     marketplaceAutoupdate,
     marketplaceNoautoupdate,
     browse,
-    errors(args, ctx, run) {
-      if (
-        !rejectArguments(args, {
-          ctx,
-          run,
-          usage: "Usage: /claude:plugin errors",
-          surplus: "errors takes no arguments.",
-        })
-      ) {
-        notifyUsageInfo(
-          ctx,
-          run,
-          options.loadIssues?.length ? options.loadIssues.join("\n\n") : "No plugin load errors.",
-        );
-      }
-
-      return Promise.resolve();
-    },
     reload,
     help: makeHelpHandler(),
   };
@@ -350,15 +327,7 @@ export function registerClaudePluginCommand(
           pi,
           ctx,
           route.commandId,
-          (run) =>
-            runJsonCommand(
-              route,
-              ctx,
-              run,
-              (selectedRoute, output) => routeThroughGates(selectedRoute, handlers, ctx, output),
-              // The router drops potentially secret text after an unsupported --config.
-              tokenizeArgs(args).some(({ value }) => value === "--json"),
-            ),
+          (run) => routeThroughGates(route, handlers, ctx, run),
           {
             createInvocationId,
             createRecoveryId,

@@ -838,7 +838,7 @@ Feature: Plugin install options
       | severity     | error                                                                                                                                     |
       | needs reload | false                                                                                                                                     |
       | message      | <message>                                                                                                                                 |
-      | usage        | Usage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] \| <git-address> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
+      | usage        | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
     Then no result of the command contains "dummy-value-7"
     Then the config and installation record bytes of the user scope are unchanged
 
@@ -911,7 +911,7 @@ Feature: Plugin install options
       | severity     | error                                                                                                                                     |
       | needs reload | false                                                                                                                                     |
       | message      | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.                         |
-      | usage        | Usage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] \| <git-address> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
+      | usage        | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
     Then no result of the command contains "dummy-value"
 
   Scenario: Canceling the form after invalid install options leaves the warning free of typed values
@@ -954,8 +954,8 @@ Feature: Plugin install options
 
     Examples:
       | arguments                                                              | result                                                                                                                                                                                                                                                                                                                                                                                                                        |
-      | --config token=dummy-value-8 demo@fixtures x                           | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] \| <git-address> [--scope user\|project]\n[--map-model] [--partial] [--local] [--config KEY=VALUE ...]                                                                                                                                                       |
-      | demo@fixtures --config token=two dummy-value-7                         | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] \| <git-address> [--scope user\|project]\n[--map-model] [--partial] [--local] [--config KEY=VALUE ...]                                                                                                                                                       |
+      | --config token=dummy-value-8 demo@fixtures x                           | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
+      | demo@fixtures --config token=two dummy-value-7                         | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
       | other@fixtures --config token=dummy-value-7                            | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ other (failed) {not in manifest}\n    cause: Plugin "other" not found in marketplace "fixtures".                                                                                                                                                                                                                                                              |
 
   Scenario: An install saves a secret in the secrets file and the other value in the user's config (D-PO4-03)

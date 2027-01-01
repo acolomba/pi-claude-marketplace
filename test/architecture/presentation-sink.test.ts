@@ -15,7 +15,7 @@ import type { ScanReport } from "./source-scan.ts";
  *   In the dispatch module named by `PRESENTATION_SINK_TARGETS`, every notify
  *   argument comes from the text strategy's output. A `ui.notify(` call may
  *   pass only `args[0]` or `args[0], args[1]`, and a `deliver` call may pass
- *   only direct `formatEnvelopeArguments(` or `formatCommandJson(` output or the guarded raw formatter
+ *   only direct `formatEnvelopeArguments(` output or the guarded raw formatter
  *   result. The raw result's exact provenance and sole use are pinned below.
  *
  * Literals:
@@ -67,8 +67,7 @@ const SINK_PATTERNS: ReadonlyArray<{ readonly name: string; readonly pattern: Re
   // stops it, so the `deliver` declaration does not match.
   {
     name: "sink handed a value that is not a text-strategy call",
-    pattern:
-      /\bdeliver\(\s*[A-Za-z_$][\w$.]*\s*,(?!\s*(?:formatEnvelopeArguments\(|formatCommandJson\(|args\)))/,
+    pattern: /\bdeliver\(\s*[A-Za-z_$][\w$.]*\s*,(?!\s*(?:formatEnvelopeArguments\(|args\)))/,
   },
 ];
 
@@ -89,9 +88,6 @@ const SINK_MODULE_LITERAL =
 const ALLOWED_SINK_MODULE_LITERALS: ReadonlyArray<string> = [
   '"envelope"',
   '"claude-plugin"',
-  '"claude-plugin-result"',
-  '"load"',
-  '"info"',
   '"(no marketplaces)"',
   '"\\n"',
   '"\\n\\n"',
@@ -157,7 +153,7 @@ async function assertSinkPlacement(): Promise<void> {
   const deliverMentions = [...stripped.matchAll(/\bdeliver\b/g)].length;
   const formatterDeliverCalls = [
     ...stripped.matchAll(
-      /\bdeliver\(\s*[A-Za-z_$][\w$.]*\s*,\s*(?:formatEnvelopeArguments\(|formatCommandJson\(|args\))/g,
+      /\bdeliver\(\s*[A-Za-z_$][\w$.]*\s*,\s*(?:formatEnvelopeArguments\(|args\))/g,
     ),
   ].length;
   assert.strictEqual([...stripped.matchAll(/\bdeliver\(ctx, args\)/g)].length, 1);

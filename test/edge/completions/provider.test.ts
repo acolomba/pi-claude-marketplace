@@ -299,8 +299,6 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "config", value: "config " },
     { label: "import", value: "import " },
     { label: "browse", value: "browse " },
-    { label: "manage", value: "manage " },
-    { label: "errors", value: "errors " },
     { label: "reload", value: "reload " },
     { label: "marketplace", value: "marketplace " },
     { label: "market", value: "market " },
@@ -358,7 +356,6 @@ for (const { prefix, expected } of [
   {
     prefix: "m",
     expected: [
-      { label: "manage", value: "manage " },
       { label: "marketplace", value: "marketplace " },
       { label: "market", value: "market " },
     ],
@@ -628,11 +625,6 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
         "Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json)",
     },
     {
-      label: "--marketplace",
-      value: "install --marketplace ",
-      description: "Add a marketplace source and install from it",
-    },
-    {
       label: "--config",
       value: "install --config ",
       description: "Set an option of the plugin, KEY=VALUE",
@@ -640,22 +632,20 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
   ]);
 });
 
-for (const prefix of [
-  "install fresh@hub --market",
-  "install owner/repo --market",
-  "disable held@hub --all",
-]) {
-  test(`omits a flag that cannot follow the target in ${prefix}`, async (t) => {
-    // arrange
-    const { completionCache, resolver } = seedResolver(t);
+test("omits --all after a named disable target", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
 
-    // act
-    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+  // act
+  const suggestions = await getArgumentCompletions(
+    "disable held@hub --all",
+    resolver,
+    completionCache,
+  );
 
-    // assert
-    assert.deepStrictEqual(suggestions, []);
-  });
-}
+  // assert
+  assert.deepStrictEqual(suggestions, []);
+});
 
 for (const prefix of [
   "install --config ",
@@ -926,8 +916,6 @@ for (const { prefix, labels } of [
       "--remote",
       "--enabled",
       "--disabled",
-      "--json",
-      "--data-size",
     ],
   },
 ]) {
@@ -959,12 +947,6 @@ test("TC-3 resolves the ls alias to the list flag entries", async (t) => {
     ...statusFilterSuggestions("ls"),
     { label: "--enabled", description: "Show enabled plugins", value: "ls --enabled " },
     { label: "--disabled", description: "Show disabled plugins", value: "ls --disabled " },
-    { label: "--json", description: "Return one JSON result", value: "ls --json " },
-    {
-      label: "--data-size",
-      description: "Measure saved data with --json",
-      value: "ls --data-size ",
-    },
   ]);
 });
 
@@ -994,11 +976,6 @@ test("TC-3 narrows the flag entries by the typed long-flag prefix", async (t) =>
       label: "--map-model",
       value: "install --map-model ",
       description: "Accepted, but has no effect: an agent runs on the model of its file",
-    },
-    {
-      label: "--marketplace",
-      value: "install --marketplace ",
-      description: "Add a marketplace source and install from it",
     },
   ]);
 });

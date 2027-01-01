@@ -510,7 +510,6 @@ export interface ModelTurn {
 }
 
 export class ScenarioWorld extends World {
-  commandJson: unknown;
   results: readonly NotificationPayload[] | undefined = undefined;
   // What produced `results`: a command, or a session source, which is a new
   // session or a reload.

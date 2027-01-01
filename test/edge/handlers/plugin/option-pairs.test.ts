@@ -54,20 +54,6 @@ const PAIR_FAULT =
 describe("takeConfigPairs", () => {
   for (const { label, args, residualArgs, pairs, faults } of [
     {
-      label: "a bare name",
-      args: "demo --config a=1",
-      residualArgs: "demo",
-      pairs: [{ key: "a", text: "1" }],
-      faults: [],
-    },
-    {
-      label: "a git address",
-      args: "acme/tools --config a=1",
-      residualArgs: "acme/tools",
-      pairs: [{ key: "a", text: "1" }],
-      faults: [],
-    },
-    {
       label: "pairs on both sides of the reference",
       args: "--config a=1 demo@tools --config b=2 --scope project",
       residualArgs: "demo@tools --scope project",
@@ -204,7 +190,7 @@ describe("takeConfigPairs", () => {
     { label: "a pair that follows no flag", args: "demo@tools a=marked" },
     { label: "a second reference", args: "demo@tools other@tools --config a=marked" },
     { label: "the rest of a value with a blank", args: "demo@tools --config a=two marked" },
-    { label: "an incomplete reference", args: "marked@ --config a=1" },
+    { label: "a reference with no marketplace", args: "marked --config a=1" },
     { label: "the flag in the quotes of the reference", args: "'demo@tools --config marked'" },
     { label: "an empty reference", args: "'' --config a=marked" },
     { label: "an unknown flag", args: "demo@tools --marked --config a=1" },

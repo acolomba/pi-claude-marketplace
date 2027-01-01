@@ -96,7 +96,7 @@ export function makeConfigureHandler(): SubcommandHandler {
     // The runtime context is read only once the arguments are valid.
     const { line } = parsed;
     if (line === undefined || line.pairs.length === 0) {
-      if (ctx.mode === "tui" && !view && !run.jsonResult) {
+      if (ctx.mode === "tui" && !view) {
         const session: OptionSession = {
           ctx,
           run,

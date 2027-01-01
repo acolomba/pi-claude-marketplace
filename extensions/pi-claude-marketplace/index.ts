@@ -594,7 +594,6 @@ export default async function claudeMarketplaceExtension(
     registerSkillHookSession(pi, skillHookSession);
   }
 
-  const loadIssues: string[] = [];
   async function prepareResources(
     event: ResourcesDiscoverEvent,
     ctx: ExtensionContext,
@@ -615,8 +614,7 @@ export default async function claudeMarketplaceExtension(
       hookDebugLog(`project-scope hydrate threw unexpectedly: ${errorMessage(err)}`, "hydrate");
     }
 
-    loadIssues.length = 0;
-    const run = { ...opened, loadIssues, noteRows: watchHookNames(hooksRouting) };
+    const run = { ...opened, noteRows: watchHookNames(hooksRouting) };
     const workflowDirs = await loadWorkflowDirs(event);
     requireNotificationMode(ctx.mode);
     try {
@@ -857,7 +855,6 @@ export default async function claudeMarketplaceExtension(
     hooksRouting,
     pluginUpdateOperations.updatePlugins,
     {
-      loadIssues,
       // D-PG10-11: after every command, whatever its outcome, the option
       // variables are applied again with the last load's working directory and
       // trust answer, so an install is usable before the next `/reload`.

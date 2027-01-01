@@ -8,7 +8,6 @@ import {
   UnsupportedModeError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
-  type TuiPresentation,
   captureTuiPresentations,
   emitContextCascade,
   emitPluginSearchContext,
@@ -16,7 +15,6 @@ import {
   emitUpdateNoOpCascade,
   notify,
   notifyCommandError,
-  notifyCommandJson,
   notifyAsyncRewakeSummary,
   notifyHookNotice,
   notifyForkResult,
@@ -80,21 +78,6 @@ function createContext(t: TestContext): NotificationContext {
     ui: { notify: t.mock.fn((_message: string, _severity?: "info" | "warning" | "error") => {}) },
   };
 }
-
-test("keeps only load warnings and errors for the errors command", (t) => {
-  // arrange
-  const ctx = createContext(t);
-  const loadIssues: string[] = [];
-  const run: NotificationRun = { ...runWithNothingLoaded(), origin: { kind: "load" }, loadIssues };
-
-  // act
-  notifyUsageInfo(ctx, run, "No changes.");
-  notifyDiagnostic(ctx, run, "Skipped", ["one"]);
-  notifyUsageError(ctx, run, { message: "Failed.", usage: "" });
-
-  // assert
-  assert.deepStrictEqual(loadIssues, ["Skipped\n\none", "Failed."]);
-});
 
 describe("captureTuiPresentations", () => {
   test("keeps equal rows and later diagnostics in order and leaves concurrent notices alone", async (t) => {
@@ -9196,68 +9179,4 @@ test("SRCH-06: the JSON payload of an empty search has no tally and empty lists"
     ],
   );
   capture.assertValid();
-});
-
-test("captures notices until the command sends one JSON result", (t) => {
-  // arrange
-  const ctx = createContext(t);
-  const items: TuiPresentation[] = [];
-  const run = { ...runWithNothingLoaded(), jsonResult: { items } };
-  const result = { command: "list", outcome: "failed" };
-
-  // act
-  notifyUsageError(ctx, run, { message: "Missing.", usage: "" });
-  notifyCommandJson(ctx, run, result);
-
-  // assert
-  assert.deepStrictEqual(
-    items.map(({ text }) => text),
-    ["Missing."],
-  );
-  assert.deepStrictEqual(
-    ctx.ui.notify.mock.calls.map((call) => call.arguments),
-    [[JSON.stringify(result)]],
-  );
-});
-
-for (const mode of ["json", "rpc"]) {
-  test(`sends the requested JSON to the ${mode} entry sink`, (t) => {
-    // arrange
-    const ctx = createContext(t);
-    ctx.mode = mode;
-    const entries: unknown[] = [];
-    const seed = runWithNothingLoaded();
-    const entrySink = {
-      appendEntry(customType: string, data: unknown) {
-        entries.push({ customType, data });
-      },
-    };
-    const run =
-      mode === "json"
-        ? { ...seed, entrySink }
-        : { softDeps: seed.softDeps, origin: seed.origin, entrySink };
-
-    // act
-    notifyCommandJson(ctx, run, []);
-
-    // assert
-    assert.deepStrictEqual(entries, [{ customType: "claude-plugin-result", data: [] }]);
-    assert.equal(seed.commandState?.hasOutcome, mode === "json");
-    assert.equal(ctx.ui.notify.mock.callCount(), 0);
-  });
-}
-
-test("print mode sends the JSON list through the text host", (t) => {
-  // arrange
-  const ctx = createContext(t);
-  ctx.mode = "print";
-
-  // act
-  notifyCommandJson(ctx, runWithNothingLoaded(), []);
-
-  // assert
-  assert.deepStrictEqual(
-    ctx.ui.notify.mock.calls.map((call) => call.arguments),
-    [["[]"]],
-  );
 });

@@ -97,7 +97,6 @@ import {
 } from "./candidate-facts.ts";
 import { availableRowMessage, type FilterBucket } from "./list-candidate-row.ts";
 import { composeInstalledListRow } from "./list-installed-row.ts";
-import { pluginInventory } from "./list-json.ts";
 import {
   foldOrphanListRows,
   isOrphanMarketplaceClone,
@@ -235,7 +234,6 @@ export interface ListPluginsOptions extends Omit<
    * markers from `PluginInstalledMessage.dependencies` and the run's snapshot.
    */
   readonly run: NotificationRun;
-  readonly dataSize?: string | true;
 }
 
 /**
@@ -1052,15 +1050,10 @@ export async function listPlugins(opts: ListPluginsOptions): Promise<void> {
     // WR-01: loadPluginListPayload is typed to `MarketplaceRows<ListMsg>`, so the
     // annotation holds without a cast -- every plugin row it emits is a ListMsg
     // member by construction.
-    const marketplaces = await loadPluginListPayload({
+    const marketplaces: Plural<MarketplaceRows<ListMsg>> = await loadPluginListPayload({
       ...opts,
       mcpImplementation: run.softDeps.mcpImplementation,
     });
-    if (run.jsonResult) {
-      run.jsonResult.inventory = await pluginInventory(marketplaces, opts);
-      return;
-    }
-
     // notify call mirrors the recipe at
     // orchestrators/plugin/uninstall.ts; list-flow.ts substitutes the
     // list-surface plugin variants (available / unavailable / upgradable

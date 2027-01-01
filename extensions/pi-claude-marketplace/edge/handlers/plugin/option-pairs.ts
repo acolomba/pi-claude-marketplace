@@ -5,7 +5,6 @@
 // first `=`, so a value can hold more of them. No text here repeats a part of
 // the line, because a mistyped argument can be the rest of a secret (D-PO1-09).
 
-import { isBarePlugin, isInstallAddress } from "../../../orchestrators/plugin/install-catalog.ts";
 import { parseArgs, tokenizeArgs } from "../../args.ts";
 import { CONFIG_FLAG, holdsConfigFlag, isConfigFlag, parseFlagNames } from "../../flag-catalog.ts";
 
@@ -146,7 +145,7 @@ function isPlainInstallLine(residualArgs: string): boolean {
     !ref.startsWith("--") &&
     !ref.includes("=") &&
     !holdsConfigFlag(ref) &&
-    (splitPluginMarketplaceRef(ref) !== undefined || isBarePlugin(ref) || isInstallAddress(ref))
+    splitPluginMarketplaceRef(ref) !== undefined
   );
 }
 

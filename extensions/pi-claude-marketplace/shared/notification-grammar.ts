@@ -1865,8 +1865,3 @@ export function formatRawSurface(
       return undefined;
   }
 }
-
-/** The text host gets one JSON value, with no status prefix or trailer. */
-export function formatCommandJson(result: object): NotifyArguments {
-  return [JSON.stringify(result)];
-}

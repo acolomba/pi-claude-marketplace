@@ -21,7 +21,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Agents](agents.md) | 10 | 16 | 0 | 5 | 0 | 11 | 34 |
-| [Commands](commands.md) | 3 | 30 | 3 | 0 | 13 | 7 | 20 |
+| [Commands](commands.md) | 3 | 17 | 3 | 12 | 18 | 7 | 16 |
 | [Hook events](hook-events.md) | 13 | 15 | 0 | 13 | 0 | 0 | 0 |
 | [Hook handlers](hook-handlers.md) | 17 | 20 | 0 | 4 | 0 | 7 | 57 |
 | [Hook input of the other events](hook-input-other-events.md) | 57 | 0 | 0 | 40 | 0 | 0 | 0 |

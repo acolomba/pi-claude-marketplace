@@ -20866,7 +20866,7 @@ test("Help restores an unavailable offer with its filter still selected", async 
 test("Help ignores the release of a press on a command after a resize", async () => {
   // arrange
   const view = setup();
-  await view.press("?", end, up, up, up, up, up, up);
+  await view.press("?", end, up, up, up, up);
   const cell = cellOf(view, "marketplace autoupdate");
   point(view, "press", cell);
 

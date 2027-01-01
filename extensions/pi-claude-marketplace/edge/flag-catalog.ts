@@ -69,8 +69,6 @@ export type CatalogVerb =
   | "import"
   | "bootstrap"
   | "browse"
-  | "manage"
-  | "errors"
   | "reload"
   | "help"
   | "marketplace help"
@@ -93,8 +91,6 @@ export type CatalogVerb =
 export const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
   "bootstrap",
   "browse",
-  "manage",
-  "errors",
   "reload",
   "help",
   "configure",
@@ -231,12 +227,6 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
     WRITE_TARGET_FLAG_ENTRY,
-    {
-      name: "--marketplace",
-      description: "Add a marketplace source and install from it",
-      parse: true,
-      complete: true,
-    },
     CONFIG_FLAG_ENTRY,
   ],
   update: [
@@ -253,13 +243,6 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
     ...STATUS_FILTER_FLAG_ENTRIES,
     { name: "--enabled", description: "Show enabled plugins", parse: true, complete: true },
     { name: "--disabled", description: "Show disabled plugins", parse: true, complete: true },
-    { name: "--json", description: "Return one JSON result", parse: true, complete: true },
-    {
-      name: "--data-size",
-      description: "Measure saved data with --json",
-      parse: true,
-      complete: true,
-    },
   ],
   info: [
     // FTCH-03: `info --fetch` warms the git-source clone cache, then resolves.
@@ -302,8 +285,6 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   // sees them; `NO_FLAG_VERBS` is what keeps
   // `--scope` off their suggestions.
   browse: [],
-  manage: [],
-  errors: [],
   reload: [],
   help: [],
   "marketplace help": [],
@@ -419,12 +400,6 @@ export function parseFlagNames(verb: CatalogVerb): Set<string> {
  */
 export function passThroughFlagNames(verb: CatalogVerb): readonly string[] {
   return CATALOG[verb]
-    .filter(
-      (f) =>
-        f.parse &&
-        f.name !== SCOPE_TARGET_FLAG &&
-        f.name !== CONFIG_FLAG &&
-        f.name !== "--marketplace",
-    )
+    .filter((f) => f.parse && f.name !== SCOPE_TARGET_FLAG && f.name !== CONFIG_FLAG)
     .map((f) => f.name);
 }

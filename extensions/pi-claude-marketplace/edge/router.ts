@@ -101,7 +101,6 @@ export interface SubcommandHandlers {
   marketplaceNoautoupdate: SubcommandHandler;
   // Interactive SelectList browser; non-TUI modes receive a refusal.
   browse: SubcommandHandler;
-  errors: SubcommandHandler;
   // RELOADCMD-D1: Pi's reload where the host takes later commands.
   reload: SubcommandHandler;
   help: SubcommandHandler;
@@ -133,8 +132,6 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "config",
   "import",
   "browse",
-  "manage",
-  "errors",
   "reload",
   "marketplace",
   "market",
@@ -184,11 +181,11 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|manage|errors";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
-  "  install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project]",
+  "  install <plugin>@<marketplace> [--scope user|project]",
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]",
   "  prune [--scope user|project] [--dry-run]",
   "  update [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]",
@@ -206,8 +203,6 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)",
   "  import [--scope user|project]",
   "  browse",
-  "  manage",
-  "  errors",
 ];
 
 const RELOAD_USAGE_LINE =
@@ -295,8 +290,6 @@ export type CommandId =
   | "plugin configure"
   | "plugin import"
   | "plugin browse"
-  | "plugin manage"
-  | "plugin errors"
   | "plugin reload"
   | "plugin help"
   | "marketplace"
@@ -362,8 +355,6 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["configure", { commandId: "plugin configure", handler: "configure" }],
   ["config", { commandId: "plugin configure", handler: "configure" }],
   ["import", { commandId: "plugin import", handler: "import" }],
-  ["manage", { commandId: "plugin manage", handler: "browse" }],
-  ["errors", { commandId: "plugin errors", handler: "errors" }],
   ["browse", { commandId: "plugin browse", handler: "browse" }],
   ["reload", { commandId: "plugin reload", handler: "reload" }],
 ]);

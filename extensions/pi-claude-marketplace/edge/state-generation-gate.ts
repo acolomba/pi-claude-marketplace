@@ -22,7 +22,6 @@ import type { CommandId, SelectedCommandRoute } from "./router.ts";
 const EXEMPT_COMMAND_IDS: ReadonlySet<CommandId> = new Set<CommandId>([
   "plugin reset",
   "plugin help",
-  "plugin errors",
   "marketplace help",
   "plugin reload",
 ]);

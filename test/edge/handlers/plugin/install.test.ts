@@ -859,7 +859,7 @@ for (const { args, label, brace, lines, saved } of [
 // Rejections: nothing materialises and the workflow is never reached.
 // ---------------------------------------------------------------------------
 
-const MISSING_REFERENCE = "install requires exactly one plugin name or git address.";
+const MISSING_REFERENCE = "install requires exactly one <plugin>@<marketplace> argument.";
 
 for (const { args, label, summary, sentence = MISSING_REFERENCE } of [
   { args: "", label: "arity-zero", summary: "no reference at all" },
@@ -894,7 +894,7 @@ for (const { args, label, summary, sentence = MISSING_REFERENCE } of [
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `${sentence}\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]`,
+        message: `${sentence}\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]`,
         severity: "error",
       },
     ]);
@@ -905,39 +905,46 @@ for (const { args, label, summary, sentence = MISSING_REFERENCE } of [
 
 for (const { args, expectedMessage, label, summary } of [
   {
+    args: "no-at-sign",
+    label: "ref-no-separator",
+    summary: "a reference carrying no separator",
+    expectedMessage:
+      'Invalid <plugin>@<marketplace> ref: "no-at-sign".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+  },
+  {
     args: "@mp",
     label: "ref-leading-separator",
     summary: "a reference opening at the separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "@mp".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+      'Invalid <plugin>@<marketplace> ref: "@mp".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "alpha@",
     label: "ref-trailing-separator",
     summary: "a reference ending at the separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "alpha@".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+      'Invalid <plugin>@<marketplace> ref: "alpha@".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "@",
     label: "ref-lone-separator",
     summary: "a reference holding only the separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "@".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+      'Invalid <plugin>@<marketplace> ref: "@".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: '""',
     label: "ref-empty",
     summary: "an empty reference",
     expectedMessage:
-      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
+      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
   {
     args: "'   '",
     label: "ref-blank",
     summary: "a blank reference",
     expectedMessage:
-      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
+      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
 ]) {
   test(`rejects ${summary} with its usage error and never reaches the install workflow (PI-1, USE-07)`, async (t) => {
@@ -971,7 +978,7 @@ test("names an unrecognised long flag the first scan claims and never reaches th
   assert.deepStrictEqual(notifications, [
     {
       message:
-        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
       severity: "error",
     },
   ]);
@@ -993,7 +1000,7 @@ test("names an unrecognised long flag that survives the first scan and is claime
   assert.deepStrictEqual(notifications, [
     {
       message:
-        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
       severity: "error",
     },
   ]);
@@ -1007,14 +1014,14 @@ for (const { args, expectedMessage, label, summary } of [
     label: "scope-value-ordinary",
     summary: "an ordinary token in the scope-value position",
     expectedMessage:
-      'Invalid --scope value: "bogus". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+      'Invalid --scope value: "bogus". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "alpha@mp --scope --frobnicate",
     label: "scope-value-long-flag",
     summary: "a long flag in the scope-value position",
     expectedMessage:
-      'Invalid --scope value: "--frobnicate". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
+      'Invalid --scope value: "--frobnicate". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
 ]) {
   test(`carries the tokenizer's own sentence for ${summary} and never reaches the install workflow (MSG-NC-2)`, async (t) => {
@@ -1047,7 +1054,7 @@ test("D-PO3-03: refuses a line whose --config has no pair and never reaches the 
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "--config needs a KEY=VALUE pair after it.\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
+        "--config needs a KEY=VALUE pair after it.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
       severity: "error",
     },
   ]);
@@ -1067,11 +1074,11 @@ for (const mode of ["json", "rpc"] as const) {
     },
     {
       args: "",
-      message: "install requires exactly one plugin name or git address.",
+      message: "install requires exactly one <plugin>@<marketplace> argument.",
     },
     {
-      args: "invalid@",
-      message: 'Invalid <plugin>@<marketplace> ref: "invalid@".',
+      args: "invalid",
+      message: 'Invalid <plugin>@<marketplace> ref: "invalid".',
     },
   ]) {
     test(`appends plugin/install rejection for ${args} in ${mode} (enabled)`, async () => {
@@ -1095,7 +1102,7 @@ for (const mode of ["json", "rpc"] as const) {
             needsReload: false,
             message,
             usage:
-              "Usage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
+              "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
           },
         },
       ]);
@@ -1204,89 +1211,3 @@ for (const fromBrowser of [false, true]) {
     verifyBoundary();
   });
 }
-
-for (const [args, notices] of [
-  ["alpha", 1],
-  ["--marketplace ./mp-src-user alpha", 2],
-  ["alpha --marketplace=./mp-src-user", 2],
-] as const) {
-  test(`installs the selected plugin with ${args}`, async (t) => {
-    // arrange
-    const workspace = await createHermeticWorkspace(t, "select");
-    await seedBothScopes(workspace);
-    const { ctx, verifyBoundary } = createNotificationBoundary(notices, {
-      value: workspace.cwd,
-      reads: 2,
-    });
-
-    // act
-    await makeInstallHandler()(args, ctx, runWithNothingLoaded());
-
-    // assert
-    const { user } = await readFootprint(workspace);
-    assert.deepEqual(
-      user.records.map((record) => record.plugin),
-      ["alpha"],
-    );
-    verifyBoundary();
-  });
-}
-
-for (const [args, message, reads] of [
-  [
-    "alpha --config --marketplace=./mp-src-user key=value",
-    "--config needs a KEY=VALUE pair after it.",
-    0,
-  ],
-  [
-    "alpha --config --marketplace ./mp-src-user key=value",
-    "--config needs a KEY=VALUE pair after it.",
-    0,
-  ],
-  ["alpha --marketplace", "--marketplace needs one source.", 0],
-  ["alpha --marketplace --scope user", "--marketplace needs one source.", 0],
-  ["alpha --marketplace=", "--marketplace needs one source.", 0],
-  ["alpha --marketplace a --marketplace b", "--marketplace needs one source.", 0],
-  ["alpha@mp --marketplace ./mp-src-user", "--marketplace needs a bare plugin name.", 0],
-  ["absent", "No plugin matches in the added marketplaces.", 1],
-  ["acme/tools#AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "lower case", 1],
-  ["alpha --marketplace ./missing", "missing", 1],
-] as const) {
-  test(`refuses the install argument ${args}`, async (t) => {
-    // arrange
-    const workspace = await createHermeticWorkspace(t, "invalid-source");
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
-      1,
-      reads ? { value: workspace.cwd, reads } : undefined,
-    );
-
-    // act
-    await makeInstallHandler()(args, ctx, runWithNothingLoaded());
-
-    // assert
-    assert.ok(notifications[0]?.message.includes(message), notifications[0]?.message);
-    assert.deepEqual(await readFootprint(workspace), NOTHING_MATERIALIZED);
-    verifyBoundary();
-  });
-}
-
-test("a terminal install with --json saves its result without opening the option form", async (t) => {
-  // arrange
-  const workspace = await createHermeticWorkspace(t, "json-install");
-  await seedBothScopes(workspace);
-  const { ctx, verifyBoundary } = createNotificationBoundary(
-    0,
-    { value: workspace.cwd, reads: 1 },
-    2,
-  );
-  const run = { ...runWithNothingLoaded(), jsonResult: { items: [] } };
-  const install = makeInstallHandler(() => assert.fail("opened options"));
-
-  // act
-  await install("alpha@mp", ctx, run);
-
-  // assert
-  assert.equal(run.jsonResult.items.length, 1);
-  assert.deepStrictEqual((await readFootprint(workspace)).user.records, [ALPHA_USER_RECORD]);
-  verifyBoundary();
-});

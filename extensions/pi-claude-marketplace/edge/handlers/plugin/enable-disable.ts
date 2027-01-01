@@ -149,7 +149,7 @@ export function makeEnableDisableHandler(
       return;
     }
 
-    if (session && openOptions && ctx.mode === "tui" && !run.jsonResult) {
+    if (session && openOptions && ctx.mode === "tui") {
       await openOptions(session);
     }
   };

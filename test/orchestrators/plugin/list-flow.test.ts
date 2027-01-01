@@ -6726,9 +6726,9 @@ test("a project override changes the combined list while the user list keeps its
 });
 
 for (const enabled of [true, false]) {
-  test(`the JSON list selects only plugins whose enabled state is ${enabled}`, async (t) => {
+  test(`the list selects only plugins whose enabled state is ${enabled}`, async (t) => {
     // arrange
-    const { home, cwd } = await createHermeticEnvironment(t, "json-list-");
+    const { home, cwd } = await createHermeticEnvironment(t, "filtered-list-");
     await seedMarketplace({
       scope: "user",
       scopeRoot: path.join(home, ".pi", "agent"),
@@ -6744,22 +6744,22 @@ for (const enabled of [true, false]) {
       installed: { alpha: { version: "1.0.0", disabled: true }, beta: { version: "1.0.0" } },
       installablePluginDirs: ["alpha", "beta"],
     });
-    const ctx = mock<ExtensionContext>({ exactParams: true, name: "JSON list" });
-    const jsonResult: { items: never[]; inventory?: object } = { items: [] };
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "filtered list" });
 
     // act
-    await listPlugins({
+    const rows = await loadPluginListPayload({
       ctx,
       cwd,
-      run: { ...runWithNothingLoaded(), jsonResult },
+      mcpImplementation: "adapter",
       enabled,
       disabled: !enabled,
     });
 
     // assert
-    assert.deepStrictEqual(jsonResult.inventory, [
-      { id: enabled ? "beta@mp1" : "alpha@mp1", version: "1.0.0", scope: "user", enabled },
-    ]);
+    assert.deepStrictEqual(
+      rows[0]!.plugins.map((row) => row.name),
+      [enabled ? "beta" : "alpha"],
+    );
     verify(ctx);
   });
 }

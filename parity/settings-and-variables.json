@@ -359,7 +359,7 @@
       "limits": [
         {
           "text": "Pi already waits for autoapply. The variables do not enable it. The deadline cancels marketplace transfers and waits for cleanup.",
-          "requirement": "PCMD-06"
+          "decision": "D-CPL20-06"
         }
       ]
     },
@@ -375,7 +375,7 @@
       "limits": [
         {
           "text": "Pi already waits for autoapply. The variables do not enable it. The deadline cancels marketplace transfers and waits for cleanup.",
-          "requirement": "PCMD-06"
+          "decision": "D-CPL20-06"
         }
       ]
     },
@@ -941,7 +941,7 @@
       "limits": [
         {
           "text": "A trusted project can hide a user plugin at reload and restore it by removing the override. Agents, saved workflows and entries that an MCP client reads directly from user files remain available. A project cannot revive an installation that the user turned off.",
-          "requirement": "PCMD-07"
+          "decision": "D-CPL20-07"
         },
         {
           "text": "A project override for a user installation takes effect at reload. For the scope's own installations, a manual edit needs /claude:plugin apply or autoapply.",

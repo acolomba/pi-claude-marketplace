@@ -66,11 +66,7 @@ import {
   writeOrchestratedDeclarations,
   writeTurnedOnConfigEntries,
 } from "./install-flow-results.ts";
-import {
-  installedPluginOutcome,
-  previewInstall,
-  resolveTargetScopeMarketplace,
-} from "./install-outcome.ts";
+import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote, withConfigSaveReason } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import { optionSourceCheck } from "./option-list.ts";
@@ -156,8 +152,6 @@ import type { ConfirmSource } from "./source-consent.ts";
  *   is INTENTIONAL and consistent with D-19-01.
  */
 export interface InstallPluginOptions {
-  /** An explicit install address, checked again under the target lock. */
-  readonly expectedSource?: string;
   readonly confirmSource?: ConfirmSource;
   readonly optionalStanding?: OptionalStanding;
   readonly ctx: NotificationContext;
@@ -755,31 +749,6 @@ function forgetDecline(state: ExtensionState, key: string, orchestrated: boolean
   }
 }
 
-/** Bind an explicit source to the locked record before the first option or plugin write. */
-async function checkInstallSource(
-  opts: InstallPluginOptions,
-  state: ExtensionState,
-  locations: ReturnType<typeof locationsFor>,
-  files: InstallFileCapabilities,
-  adds: InstallAdds,
-): Promise<void> {
-  if (opts.expectedSource !== undefined) {
-    await resolveTargetScopeMarketplace(
-      state,
-      locations,
-      {
-        ...opts,
-        removalOps: files.removalOps,
-        marketplaceAdd: adds.marketplaceAdd,
-        addedMarketplaces: adds.addedMarketplaces,
-      },
-      opts.marketplace,
-      opts.plugin,
-      opts.expectedSource,
-    );
-  }
-}
-
 /** The root record exists before a repeat install and after a fresh install. */
 function captureOptionSource(opts: InstallPluginOptions, state: ExtensionState): void {
   const origin = ownValue(state.marketplaces, opts.marketplace);
@@ -941,7 +910,6 @@ async function installPluginWithTransaction(
           return refusal;
         }
 
-        await checkInstallSource(opts, state, locations, fileCapabilities, adds);
         captureOptionSource(opts, state);
         const declared = await declareInstalledPlugin({
           opts,

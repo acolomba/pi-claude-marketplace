@@ -453,7 +453,6 @@ export interface ScopedResult {
 }
 
 export interface PluginBrowserOptions {
-  readonly initialTab?: "Installed";
   readonly resetHint: () => Promise<string>;
   readonly reviewReset: (args: string) => Promise<ResetReview | string>;
   readonly confirmReset: (args: string, review: ResetReview) => Promise<ScopedResult>;
@@ -1531,7 +1530,6 @@ export class PluginBrowser {
 
   constructor(options: PluginBrowserOptions) {
     this.options = options;
-    this.tab = options.initialTab ?? "Browse";
     this.markets = options.marketplaces;
     this.lists = createBrowserList(this.markets);
     this.below = options.session.view;

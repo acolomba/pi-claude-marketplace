@@ -6568,3 +6568,11 @@ Investigate whether pi-subagents can return a distinct turn-limit reason and any
 Noted 2026-12-30 (parity-ledger, Phase 14, CR-01). A user agent and a project agent can have the same name. The child receives the name and prompt, but the working directory alone cannot tell it which file pi-subagents selected. Keep the generated scope and file comment until the companion can supply that information directly.
 
 Investigate whether pi-subagents can expose the selected scope and file identity to child extensions at launch. Consider contributing that support upstream. Before removing the comment, verify that foreground and background launches and skill forks still use the selected agent's settings in subdirectories, with colliding names, explicit scope selection and a file that shadows an installed agent. Check that previously generated agents still work.
+
+## PLUGINJSON-01: Review command-level JSON output
+
+2027-01-01 · D-CPL20-02. Compare Pi's existing JSON and RPC entries with the structured results a script would need from `--json` on install, update, uninstall, enable, disable, list, configure and marketplace add, list, update and remove. Check whether a separate flag would add information before introducing another output format.
+
+## PLUGINSIZE-01: Show the size of installed plugin data
+
+2027-01-01 · D-CPL20-09. Consider `list --data-size [plugin@marketplace]` for checking disk usage across plugins or for one installation. [Claude Code](https://code.claude.com/docs/en/plugins/cli-reference#plugin-list) uses the flag only with JSON output. Evaluate a terminal display independently of PLUGINJSON-01.

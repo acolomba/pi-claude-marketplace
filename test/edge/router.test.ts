@@ -133,9 +133,9 @@ test("ISO-01: passes no fourth argument to the handler when the command has no v
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|manage|errors|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
-  "  install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project]\n" +
+  "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
   "  prune [--scope user|project] [--dry-run]\n" +
   "  update [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
@@ -152,7 +152,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
-  "  browse\n  manage\n  errors\n" +
+  "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
   "  help [marketplace|search]";
@@ -160,9 +160,9 @@ const EXPECTED_SESSIONFUL_USAGE =
 // RELOADCMD-D1: the usage of a host that takes no later commands, the bytes of
 // the usage before the reload subcommand existed.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|manage|errors|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
-  "  install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project]\n" +
+  "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
   "  prune [--scope user|project] [--dry-run]\n" +
   "  update [<plugin>@<marketplace> | @<marketplace>] [--scope user|project]\n" +
@@ -179,7 +179,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
-  "  browse\n  manage\n  errors\n" +
+  "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
   "  help [marketplace|search]";
 
@@ -346,8 +346,6 @@ const TOP_LEVEL_DISPATCH: readonly DispatchRow[] = [
   { subcommand: "config", handler: "configure", commandId: "plugin configure" },
   { subcommand: "import", handler: "import", commandId: "plugin import" },
   { subcommand: "browse", handler: "browse", commandId: "plugin browse" },
-  { subcommand: "manage", handler: "browse", commandId: "plugin manage" },
-  { subcommand: "errors", handler: "errors", commandId: "plugin errors" },
   { subcommand: "reload", handler: "reload", commandId: "plugin reload" },
   { subcommand: "help", handler: "help", commandId: "plugin help" },
 ];

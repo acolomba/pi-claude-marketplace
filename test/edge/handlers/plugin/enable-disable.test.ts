@@ -1080,25 +1080,3 @@ test("disable all refuses an explicit scope before reading state", async () => {
   ]);
   verifyBoundary();
 });
-
-test("a JSON enable in the terminal leaves the options form closed", async (t) => {
-  // arrange
-  const workspace = await createHermeticWorkspace(t, "enable-json");
-  await seedBothScopes(workspace, true);
-  const { ctx, verifyBoundary } = createNotificationBoundary(
-    0,
-    { value: workspace.cwd, reads: 1 },
-    2,
-  );
-  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
-  const enable = makeEnableDisableHandler(true, routing, () => {
-    assert.fail("The JSON command opened the options form");
-  });
-
-  // act
-  await enable("alpha@mp", ctx, { ...runWithNothingLoaded(), jsonResult: { items: [] } });
-
-  // assert
-  assert.deepStrictEqual(await readEnabledFlags(workspace.projectRoot), ALPHA_ON);
-  verifyBoundary();
-});

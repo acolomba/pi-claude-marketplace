@@ -113,7 +113,7 @@ const reference: Record<CatalogVerb, readonly [syntax: string, route: string, sc
     both,
   ],
   install: [
-    " <plugin>[@<marketplace>] | <git-address>",
+    plugin,
     "Browse → plugin → Install. Reload to activate changes. Configure opens for missing required values after defaults.",
     user,
   ],
@@ -193,8 +193,6 @@ const reference: Record<CatalogVerb, readonly [syntax: string, route: string, sc
     "Marketplaces → Ctrl+A → Autoupdate disables plugin updates during marketplace updates. Omit the name for all marketplaces.",
     both,
   ],
-  manage: ["", "Open Installed.", noScope],
-  errors: ["", "Show the warnings and errors from the last load.", noScope],
   configure: [
     " [<plugin>@<marketplace> [KEY=VALUE ...]]",
     "Installed → plugin → Configure options. Type /claude:plugin configure to browse by marketplace. The form masks secrets and keeps unchanged values. Installed and disabled rows can show {invalid options, requires config}. A missing required value after defaults means requires config. Read failures show {unreadable} alone.",
@@ -218,13 +216,6 @@ export const commands = Object.keys(reference) as readonly CatalogVerb[];
 function flagHelp(verb: CatalogVerb, name: string, description: string): string[] {
   if (name === "--limit") {
     return ["--limit <n>", description + ". The browser provides pagination instead."];
-  }
-
-  if (name === "--marketplace") {
-    return [
-      "--marketplace <source>",
-      "Give a bare plugin name. The source is added to user settings.",
-    ];
   }
 
   if (name === "--config") {
