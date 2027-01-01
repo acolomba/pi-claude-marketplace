@@ -265,10 +265,6 @@ function endsInLimitedTool(tool: string, key: string, limited: string): boolean 
 // server, the adapter reads a tool's own name before any prefix, so only a
 // limit on one tool can let such a call pass.
 function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boolean {
-  if (limitsEveryServer(limit)) {
-    return false;
-  }
-
   const key = `${limit.server}_`;
   if (scopeIsServer(scope, key) === false) {
     return true;
@@ -283,9 +279,52 @@ function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boo
     : !endsInLimitedTool(tool, key, limit.tool);
 }
 
+// D-CPL16-04: Claude matches a trailing __* against the flattened name.
+// A bare server rule can also name a longer server, but cannot span into
+// the tool. Adapter keys already include the first underscore of the join.
+// Return undefined when the rule may still be an exact tool name.
+function proxyPrefixRefusal(rule: string, scope: ProxyScope, tool: string): boolean | undefined {
+  const wildcard = rule.endsWith("__*");
+  if (scope.kind === "unknown") {
+    return wildcard ? true : undefined;
+  }
+
+  const key = scope.kind === "key" ? scope.key : scope.namespace;
+  const server = MCP_TOOL_PREFIX + key + "_";
+  const name = scope.kind === "key" ? rule : canonical(rule);
+  if (!wildcard) {
+    return server.startsWith(name + SEGMENT_SEPARATOR) ? true : undefined;
+  }
+
+  const prefix = name.slice(0, -1);
+  if (server.startsWith(prefix)) {
+    return true;
+  }
+
+  if (!prefix.startsWith(server)) {
+    return false;
+  }
+
+  const own = canonical(prefix.slice(server.length));
+  const spelling = canonical(tool);
+  const legacy = legacyKey(key) + "_";
+  return ["", key + "_", server, legacy, MCP_TOOL_PREFIX + legacy].some((start) =>
+    spelling.startsWith(canonical(start) + own),
+  );
+}
+
 // A disk-backed server has no entry in memoryServers. Its key and a tool
 // can both contain __, so a proxy must pass every possible split of the rule.
 function proxyPassesRule(limit: McpLimit, scope: ProxyScope, tool: string): boolean {
+  if (limitsEveryServer(limit)) {
+    return false;
+  }
+
+  const refusal = proxyPrefixRefusal(limit.rule, scope, tool);
+  if (refusal !== undefined) {
+    return !refusal;
+  }
+
   if (!proxyPassesLimit(limit, scope, tool)) {
     return false;
   }
@@ -297,7 +336,7 @@ function proxyPassesRule(limit: McpLimit, scope: ProxyScope, tool: string): bool
     const candidate = {
       ...limit,
       server: name.slice(0, split),
-      tool: suffix === "*" ? undefined : suffix,
+      tool: suffix,
     };
     if (!proxyPassesLimit(candidate, scope, tool)) {
       return false;
