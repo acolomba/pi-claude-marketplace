@@ -2,7 +2,7 @@
 phase: 16-output-styles-and-the-main-agent
 status: complete
 source: [16-01-SUMMARY.md, 16-02-SUMMARY.md, 16-03-SUMMARY.md]
-updated: 2027-01-01T02:29:41Z
+updated: 2027-01-01T06:49:02Z
 ---
 
 ## Current Test
@@ -17,17 +17,17 @@ result: pass
 source: automated
 evidence: Both examples in features/agent/main-session.feature failed against 1ac51a5b4 because the agent changed the model. After removal the original model, coding role, write tool and subagent tool remained. The invocation scenarios also ran plugin agents as children.
 
-### 2. Budget the plugin skill listing
+### 2. Use native Pi skill listings
 
 result: pass
 source: automated
-evidence: Four examples check the description cap, fractional budget, fixed override and preference for a used skill. Marketplace skills ignore individual skillOverrides under D-CPL16-03. Names and paths survive even when they exceed the budget alone. A typed switch to a smaller model removed descriptions and returning restored them.
+evidence: Pi lists complete descriptions in the menu and actual model request despite Claude Code budgets and overrides in `features/skill/listing.feature`. Staging tests retain more than 1,536 characters including when_to_use. There is no per-turn listing handler.
 
 ## Verification evidence
 
-The clean tree at `326fe9b9d61f85da9a997e6a5387937659f3938b` passed the serialized `TEST_CONCURRENCY=8 npm run check` on Node v26.15.1 (exit 0, `tmp/defer-full.log`). Static checks, parity, unit and integration tests passed. Direct coverage produced 587 records. The adapter profile passed 4,567 scenarios and 62,386 steps (seed 38292). The built-in MCP profile passed 362 scenarios and 5,183 steps (seed 826313).
+The clean tree at `97e9e5bc54f78ba8032660078b84256c1a59bb15` passed serialized `TEST_CONCURRENCY=8 npm run check` on Node v26.15.1 (exit 0, `tmp/notice-full.log`). Static checks, parity, unit and integration tests passed. Direct coverage produced 586 records. The adapter profile passed 4,564 scenarios and 62,343 steps (seed 39781). The built-in MCP profile passed 362 scenarios and 5,183 steps (seed 514140).
 
-Four unsupported-component tests failed before the change. All 496 focused unit tests and all 15 partial-install and help scenarios passed after it. The full run covered the remaining command and lifecycle scenarios. An earlier preflight put temporary files inside the repository, which the sandbox tests reject. The commit hooks and full run passed with the default temporary directory.
+The one-character budget scenario failed before removal (`tmp/native-red.log`). Both descriptions reached Pi afterward. All 194 focused unit tests and 50 listing and frontmatter scenarios passed. Adapter seed 630869 exposed separate background notices in the workflow test. Its script now arms a fourth reply only when the notices arrive separately. The focused scenario and full suite passed with both notice checks and strict script accounting.
 
 ## Summary
 
@@ -39,4 +39,4 @@ skipped: 0
 
 ## Gaps
 
-No manual acceptance claimed. The maintainer reviewed startup defaults. Output styles were deferred to OUTSTYLE-01. Skill listing decisions await review.
+No manual acceptance claimed. The maintainer reviewed startup defaults. Output styles were deferred to OUTSTYLE-01. The maintainer chose native Pi skill listings. Group 5 remains pending.
