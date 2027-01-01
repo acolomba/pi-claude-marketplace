@@ -2,8 +2,6 @@
 
 ## [Unreleased]
 
-- The license files and both READMEs now show the copyright period through 2027.
-
 - Internal tests now wait for Pi to save plugin options before they check the configuration file. (#419)
 
 - You can now choose a marketplace catalog path, supply request headers and select directories with `--sparse`. (#418)
