@@ -4,12 +4,12 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
-status: executing
+status: awaiting_review
 stopped_at: Phase 8 awaits review of terminal output and MCP server provenance.
-last_updated: "2026-12-31T19:37:02Z"
+last_updated: "2027-01-01T04:19:05Z"
 last_activity: 2026-12-31
-last_activity_desc: Phase 8 implementation and focused checks are in progress.
-state_head: f7b9c47921a69c6153ff1005d97b4ed4bf98d2ec
+last_activity_desc: Phase 8 passed the full check. Maintainer review remains open.
+state_head: e3c3b1c3e036c8b8b8fd8ab9b04df1f511876dab
 progress:
   total_phases: 24
   completed_phases: 10
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 8 — Hook Input and Session Output
 Plan: 08-01
-Status: Implementation and review
-Last activity: 2026-12-31 — Phase 8 implementation and focused checks are in progress.
+Status: Awaiting review
+Last activity: 2026-12-31 — Phase 8 passed the full check. Maintainer review remains open.
 
 
 ## Known Snags for the Next Close

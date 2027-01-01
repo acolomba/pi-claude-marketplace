@@ -64,13 +64,13 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Hook input and output (PHIO)
 
-- [ ] **PHIO-01**: Each hook gets the common input fields that Pi can supply: `prompt_id`, `scratchpad_dir`, `model`, and the context window size. Rows: CI-05, CI-06, CI-09, CI-10.
+- [x] **PHIO-01**: Each hook gets the common input fields that Pi can supply: `prompt_id`, `scratchpad_dir`, `model`, and the context window size. Rows: CI-05, CI-06, CI-09, CI-10.
 - [ ] **PHIO-02**: Each event gets its remaining input fields that Pi can supply. Rows: IE-05 to IE-08, IE-12, IE-13, IE-23, IE-25, IE-27, IE-27b, IE-39, IE-40, IE-24, IE-27a, IE-28, IE-41, IE-42, IE-51.
-- [ ] **PHIO-03**: A `statusMessage` shows while its hook runs. Rows: HF-04.
+- [x] **PHIO-03**: A `statusMessage` shows while its hook runs. Rows: HF-04.
 - [ ] **PHIO-04**: A `SessionStart` or `UserPromptSubmit` hook can name the session, and a `SessionStart` hook can give the first user message and reload the skills. **[trial]** Rows: OH-02, OH-03, OH-05, OH-08.
 - [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
 - [ ] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
-- [ ] **PHIO-10**: The text that a `PreCompact` hook prints becomes instructions of that compaction. **[trial]** Row of STACK.md: F-14. Rows: OH-49.
+- [x] **PHIO-10**: The text that a `PreCompact` hook prints becomes instructions of that compaction. **[trial]** Row of STACK.md: F-14. Rows: OH-49.
 - [x] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
 - [ ] **PHIO-08**: A `PreToolUse` hook that allows an MCP call skips the approval dialog of pi-mcp-adapter. Rows: OH-13.
 - [x] **PHIO-09**: The user sees the hook notices that Claude Code shows, each with its severity. Rows: EX-41, EX-48, EX-49, EX-50.
@@ -240,13 +240,13 @@ The roadmap fills this table.
 | PHEV-13 | Phase 13 | Pending |
 | PHEV-14 | Phase 21 | Pending |
 | PHEV-15 | Phase 9 | Pending |
-| PHIO-01 | Phase 8 | Pending |
+| PHIO-01 | Phase 8 | Complete |
 | PHIO-02 | Phase 8 | Pending |
-| PHIO-03 | Phase 8 | Pending |
+| PHIO-03 | Phase 8 | Complete |
 | PHIO-04 | Phase 8 | Pending |
 | PHIO-05 | Phase 9 | Pending |
 | PHIO-06 | Phase 8 | Pending |
-| PHIO-10 | Phase 8 | Pending |
+| PHIO-10 | Phase 8 | Complete |
 | PHIO-07 | Phase 7 | Complete |
 | PHIO-08 | Phase 9 | Pending |
 | PHIO-09 | Phase 7 | Complete |
