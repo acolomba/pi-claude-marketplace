@@ -1,8 +1,8 @@
 ---
 phase: 20-plugin-commands
-verified: 2027-01-01T07:51:40Z
+verified: 2027-01-01T08:53:43Z
 status: gaps_found
-score: 4/8 must-haves verified
+score: 5/8 must-haves verified
 covered_files:
   - .planning/phases/20-plugin-commands/20-01-PLAN.md
   - .planning/phases/20-plugin-commands/20-01-SUMMARY.md
@@ -123,27 +123,16 @@ covered_digest: "v5:sha256:ba0b3e0faf5209b1d651b92a17668b63c64da8a550ba0045cdea2
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: { honored: 0, total: 0, not_honored: [] }
+re_verification:
+  previous_status: gaps_found
+  previous_score: 4/8
+  gaps_closed:
+    - "Each explicit --json request returns one JSON result, including refusals."
+    - "Install validates source arguments before adding a marketplace."
+  gaps_remaining:
+    - "The stats view works alongside manage and errors."
+  regressions: []
 gaps:
-  - truth: "Each explicit --json request returns one JSON result, including refusals."
-    status: failed
-    reason: "The router drops a trailing --json when it suppresses prohibited --config values. A rejected list can return the ordinary usage payload."
-    artifacts:
-      - path: extensions/pi-claude-marketplace/edge/router.ts
-        issue: "upToConfigFlag discards the JSON request before runJsonCommand inspects the route."
-      - path: extensions/pi-claude-marketplace/edge/register.ts
-        issue: "The wrapper receives only the sanitized route."
-    missing:
-      - "Retain the explicit output request independently of the suppressed values. Cover list --config key=secret --json with one failed result and no secret."
-  - truth: "Install validates source arguments before adding a marketplace."
-    status: failed
-    reason: "Removing --json can turn the next positional into the missing --marketplace argument and reach marketplace add."
-    artifacts:
-      - path: extensions/pi-claude-marketplace/edge/json-command.ts
-        issue: "Flag removal preserves a missing --config argument only."
-      - path: extensions/pi-claude-marketplace/edge/handlers/plugin/install.ts
-        issue: "extractMarketplace sees the shifted source and accepts it."
-    missing:
-      - "Reject install demo --marketplace --json acme/tools before any marketplace access. Check that both scopes stay unchanged and that one JSON failure is returned."
   - truth: "The stats view works alongside manage and errors."
     status: failed
     reason: "stats has no command route. D-CPL20-03 proposes deferring it and is pending review."
@@ -158,18 +147,18 @@ gaps:
 
 # Phase 20 Plugin Commands verification
 
-The roadmap goal is for users familiar with `claude plugin` to use the same forms and flags in Pi. This initial verification covers `features/gaps13` at `11129285de9ce0b39f8c8b90bb97d544096e083f`. No earlier report, overrides, prohibitions or deferred human-check blocks were present.
+The roadmap goal is for users familiar with `claude plugin` to use the same forms and flags in Pi. This re-verification covers the two JSON refusal defects on `features/gaps13` at `e471ce8f221082adce8946c08704c39958b65ae3`. The checkout was clean on entry. Subsequent planning notes did not change build inputs. No overrides apply.
 
 ## Goal achievement
 
-**Gaps found.** Two command parsing paths violate the planned refusal behavior. The stats command remains open. D-CPL20-01 through D-CPL20-07 still require review. No proposed decision counts as approval.
+**Gaps found.** Both JSON refusal defects are closed. The stats command remains open. D-CPL20-01 through D-CPL20-07 still require review. No proposed decision counts as approval.
 
 ### Observable truths
 
 | # | Truth | Status | Evidence |
 |---|---|---|---|
 | 1 | A bare name selects a unique match or lists the alternatives. A marketplace or Git address works in one command. | VERIFIED | `install-source.feature` checks a persisted install, two qualified choices with no install, project selection and a single-entry Git catalog. Direct Git requires a catalog. |
-| 2 | Every supported explicit JSON request yields one result, including refusals. | FAILED · BLOCKER | All 11 supported verbs have normal result paths. The router loses a trailing JSON request after prohibited configuration arguments. The same token handling can change the action requested. |
+| 2 | Every supported explicit JSON request yields one result, including refusals. | VERIFIED | All 11 verbs have result paths. Both new refusal scenarios check the single entry and exact payload. Invalid marketplace arguments leave no user marketplace record. |
 | 3 | Bulk disable, enabled, disabled, data size, errors, manage and stats all work. | FAILED · BLOCKER | The first six are exercised below. The router and ledger lack an implemented stats view. |
 | 4 | An author can start, check and tag a plugin or the maintainer has decided PCMD-04. | UNCERTAIN · WARNING | No init, validate or tag route. D-CPL20-04 exists as a proposal. These commands are open in the ledger. |
 | 5 | Install activates without a separate reload or PCMD-05 has a decision. The variables bound the wait and suppress updates. | UNCERTAIN · WARNING | Installation still reports a reload requirement. D-CPL20-05 and D-CPL20-06 are pending. The deadline bounds marketplace transfers during autoapply. Background suppression and explicit updates have separate scenarios. |
@@ -177,15 +166,22 @@ The roadmap goal is for users familiar with `claude plugin` to use the same form
 | 7 | List filters and saved sizes reflect the requested plugins (20-02). | VERIFIED | `list-filters.feature` compares complete rows. `json.feature` checks sizes. `list-json.test.ts` supplies known byte counts and links. |
 | 8 | Manage starts on Installed, errors repeats the latest load, bulk disable visits holders first and late sources remain pending (20-04). | VERIFIED | Terminal rows, load diagnostics, an app and library in a local marketplace, and timeout followed by explicit apply are checked in the four named scenarios below. |
 
-Four of eight truths verified. The first six follow the roadmap, augmented by the overlapping 20-01 and 20-03 truths and the refusal clause of 20-02. The last two cover additional plan details. Both argument defects fall under the JSON refusal and preflight requirements.
+Five of eight truths verified. The first six follow the roadmap, augmented by the overlapping 20-01 and 20-03 truths and the refusal clause of 20-02. The last two cover additional plan details. Both closed gaps support truth 2, so the score increases by one.
 
-### Reproducible blockers
+### Closed JSON gaps
 
-1. `/claude:plugin list --config key=secret --json` reaches `edge/router.ts:388-410`. The secret guard correctly discards the tail and leaves `list --config`. At `edge/register.ts:323-354` only that route reaches `runJsonCommand`. Its no-flag branch at `edge/json-command.ts:102-108` skips JSON capture. The list parser then sends an ordinary usage error. Preserve the output selection while keeping the secret out of the handler and the result.
-2. `/claude:plugin install demo --marketplace --json acme/tools` loses the JSON token at `edge/json-command.ts:110-119`. Only a preceding `--config` is protected. The source parser at `edge/handlers/plugin/install.ts:82-102` now sees `acme/tools` as the source. With a valid bare name the command reaches user-scope `addMarketplace` at line 173. Reject the missing argument before any network or config operation.
-3. `edge/router.ts` registers manage and errors. The stats route is absent and `docs/parity/commands.md:20` still lists it as open. The proposal to defer usage counts depends on IL-4 review.
+1. `features/plugin/json.feature:134` exercises `list --config token=private --json`. In `edge/register.ts:354-360` the original tokens supply a boolean for JSON output. The route stays redacted. `edge/json-command.ts:99-108` honors the boolean even when no JSON token survives. The refusal contains the usage error and omits the secret.
+2. `features/plugin/json.feature:141` puts `--json` immediately after `--marketplace` and before a real fixture directory. `edge/json-command.ts:110-119` preserves a missing value following `--marketplace`, `--config` or `--scope`. In `edge/handlers/plugin/install.ts:82-113` the parser rejects the flag as a source before the add at line 173. The scenario checks the specific missing-source refusal and absence of a user marketplace record.
 
-The orchestrator reproduced both failures against the submitted implementation using a local fixture. Phases 21–24 cover MCP, workflows, monitors and milestone closure. None takes responsibility for these gaps.
+Both scenarios go through Pi. `features/step_definitions/plugin/json.steps.ts:11-29` requires exactly one `claude-plugin-result`, no dialog or extension error, and deep equality with the expected JSON. `test/edge/json-command.test.ts:104-164` covers preserved argument order and the boolean sent after redaction.
+
+### Remaining blocker
+
+`edge/router.ts` registers manage and errors. The stats route is absent and `docs/parity/commands.md:20` still lists it as open. The proposal to defer usage counts depends on IL-4 review. No later phase explicitly covers it.
+
+### Advisory (new scope, unevidenced)
+
+None.
 
 ### Required artifacts, key links and data flow
 
@@ -194,7 +190,7 @@ Each plan declares truths only. `verify.artifacts` and `verify.key-links` return
 | Artifacts | Source and consumer | Status |
 |---|---|---|
 | `edge/handlers/plugin/install.ts`, `orchestrators/plugin/install-catalog.ts` | Reads scoped state and manifests, sorts matches and calls add and install. `install-flow-ledger.ts` rechecks the expected source using `install-outcome.ts` under lock. | WIRED, FLOWING for valid inputs |
-| `edge/register.ts`, `edge/json-command.ts`, `shared/notification-dispatch.ts` | Routes through scope and generation gates. Captured notices or inventory reach one notification or `claude-plugin-result` entry. | PARTIAL at the two boundaries above |
+| `edge/register.ts`, `edge/json-command.ts`, `shared/notification-dispatch.ts` | Routes through scope and generation gates. Captured notices or inventory reach one notification or `claude-plugin-result` entry. | WIRED, FLOWING |
 | `edge/handlers/plugin/list.ts`, `orchestrators/plugin/list-flow.ts`, `list-json.ts` | Filtered scoped records supply IDs, versions and enabled state. Directory entries and lstat supply sizes. `orchestrators/marketplace/list.ts` maps records to source kinds and paths. | WIRED, FLOWING |
 | `orchestrators/plugin/enable-disable.ts:2251-2325`, `persistence/project-disables.ts` | Writes or removes a project declaration, verifies dependencies, filters a cloned state. Discovery, hooks, option data, PATH, qualified skills, MCP and combined list consume the effective view. | WIRED, FLOWING |
 | `edge/handlers/plugin/enable-disable.ts`, `orchestrators/plugin/removal-preview.ts:105-165` | Computes both scopes before writes. Recursion visits dependents first and each mutation is awaited. | WIRED, FLOWING |
@@ -203,15 +199,16 @@ Each plan declares truths only. `verify.artifacts` and `verify.key-links` return
 
 ### Behavioral spot-checks and probe execution
 
-The orchestrator requested reuse of existing evidence only. The clean reference used Node 26.15.1 with a 6144 MiB heap and `npm run check` under the shared lock, exit 0. `tmp/full3.log` records static checks including parity, 636 direct coverage records, adapter seed 154890 (5,462 passed, five skipped) and builtin seed 770085 (399 passed). The skipped count is aggregate. No Phase 20 scenario reviewed here contains a platform skip. Commit logs 5, 7 and 8 record passing hooks. The full gate applies to the submitted reference only.
+The clean reference used Node v26.15.1. The locked `npm run check` exited 0. `tmp/full4.log` records the combined gate including parity, 636 direct coverage records, adapter seed 291860 (5,464 passed, five Windows cases skipped) and builtin seed 579547 (399 passed). `tmp/commit9.log` records a passing `check:commit` for `b50b6cfb3`. The fingerprint was regenerated for the reviewed files and matches the previous digest, which already covered the follow-up edits.
 
 | Evidence from the saved runs | Observation | Result |
 |---|---|---|
-| `features/plugin/install-source.feature` and `json.feature` | One install, two-way ambiguity, installation state and strict JSON payload comparisons | PASS on reference for the original scenarios |
+| `features/plugin/install-source.feature` and `json.feature` | One install, two-way ambiguity, installation state and strict JSON payload comparisons | PASS |
 | `A project hides a user plugin only in that project` and `A project restores a user plugin without adding its marketplace` | Reload changes skill availability. User config and installation bytes remain identical. | PASS |
 | `Manage opens the installed plugins without showing available plugins`, `Errors reports the invalid config from the last load`, `Disable all also turns off a dependency from a local marketplace` | Exact terminal rows, previous diagnostic, both disabled records and correct order | PASS |
 | `A synchronous headless load leaves a late marketplace for the next apply`, `timing out during the download reports the same deadline as a pending add` | No committed record after timeout, correct cause, explicit retry succeeds. Background-update outlines check suppression and manual updates. | PASS |
-| `tmp/json-refusal-red.log`, adapter seed 796686, two new cases against submitted implementation | Ordinary `claude-plugin` instead of `claude-plugin-result`, then `tools [user] (added)` before the missing-plugin failure | FAILED, both cases |
+| `tmp/json-refusal-red.log`, adapter seed 796686, before `b50b6cfb3` | Wrong entry type and a user marketplace added during an invalid install | Both defects reproduced |
+| `tmp/json-refusal-green.log`, adapter seed 616529, after the fix | All 195 JSON and usage-error scenarios passed, including both regressions. `tmp/full4.log` includes both cases on the clean reference. | PASS |
 
 No documented or conventional shell probes were present. No new tests, services or gate runs were started by the verifier.
 
@@ -219,8 +216,8 @@ No documented or conventional shell probes were present. No new tests, services 
 
 | Requirement | Plan | Result | Scope |
 |---|---|---|---|
-| PCMD-01 | 01 | BLOCKED on invalid input | Bare, marketplace and Git catalog installs work. Missing address can mutate user state. D-CPL20-01 awaits review. |
-| PCMD-02 | 02 | BLOCKED | One JSON result for valid requests, with the refusal defect above. D-CPL20-02 covers Pi transports and metadata limits. |
+| PCMD-01 | 01 | SATISFIED for catalog installs | Bare, marketplace and Git catalog installs work. Missing marketplace arguments fail before add. D-CPL20-01 awaits review. |
+| PCMD-02 | 02 | SATISFIED for Pi output | Both refusals yield one JSON result. D-CPL20-02 covers Pi transports and metadata limits. |
 | PCMD-03 | 02, 04 | BLOCKED | Stats absent. Other filters, sizes, errors, manage and bulk disable have behavior evidence. |
 | PCMD-04 | 04 | NEEDS HUMAN | Decide D-CPL20-04 for init, validate and tag. |
 | PCMD-05 | 04 | NEEDS HUMAN | Decide D-CPL20-05 for explicit reload. |
@@ -243,11 +240,7 @@ The automated decision check found no structured decisions. The seven pending ro
 | disable, enable, browse, errors | 03, 07 | Yes | 0 | No | State, byte comparisons, second project and terminal rows |
 | autoapply, background-update, reconcile/apply.test | 06 | Yes | 0 | No | Cancellation, recorded state, retry, update controls |
 
-The original JSON scenarios covered a missing config pair and a broken catalog. Neither exercised the two newly reproduced argument orders. No disabled tests, generated expected values, unresolved debt markers or placeholder implementations were found in the changed implementation and test files. Empty arrays accumulate real results. Remaining roadmap schedule placeholders belong to other phases.
-
-### Follow-up during verification
-
-The phase owner added two regression scenarios after the submitted gate. The working copy now preserves the explicit JSON request separately and guards missing marketplace and scope values. The focused adapter run recorded in `tmp/json-refusal-green.log` passed all 195 JSON and usage-error scenarios (seed 616529). This is evidence for the correction. The initial score and gap records above describe `11129285d`. The fingerprint covers the files at report generation, including the follow-up edits. The earlier full run cannot certify changed inputs.
+The two additional JSON scenarios now cover both previously missing argument orders. No disabled tests, generated expected values, unresolved debt markers or placeholder implementations were found in the changed implementation and test files. Empty arrays accumulate real results. Remaining roadmap schedule placeholders belong to other phases.
 
 ### Human verification required
 
@@ -258,6 +251,6 @@ The phase owner added two regression scenarios after the submitted gate. The wor
 
 ### Gaps summary
 
-Complete the required gates on the corrected tree and record the new verification. Resolve the pending compatibility decisions before closing the phase. No override has been applied.
+Both JSON defects are closed and the corrected tree passed the full gate. Stats remains blocked pending a decision on usage counts. All seven compatibility decisions await review. No override has been applied.
 
-_Verified 2027-01-01T07:51:40Z by gsd-verifier._
+_Verified 2027-01-01T08:53:43Z by gsd-verifier._
