@@ -28,7 +28,6 @@ This Pi extension installs plugins from Claude plugin marketplaces that contain 
 
 - Commands.
 - Skills.
-- Output styles. See [plugin style](#plugin-style).
 - Agents. Requires [pi-subagents](https://pi.dev/packages/pi-subagents). For more information, see [Agent compatibility](docs/agents-compatibility.md).
 - Hooks. Partial support. A plugin's hook can send data to a URL or call a model, which can cost money. For more information, see [Hook compatibility](docs/hooks-compatibility.md).
 - MCP servers. Uses Pi's built-in MCP or, for more MCP features, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). For more information, see [MCP compatibility](docs/mcp-compatibility.md).
@@ -200,7 +199,7 @@ You can also install the same plugin in both the user and project scopes. The us
 
 ### Partially available plugins
 
-Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
+Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an output style, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
 
 A plugin with no supported component is unavailable.
 
@@ -568,10 +567,6 @@ Set or change options by passing `<key>=<value>` pairs to `configure`. Options y
 ```text
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
 ```
-
-#### plugin style
-
-Run `/claude:plugin style` to see the active style and the available names. Choose one with `/claude:plugin style demo:brief`. The command saves `outputStyle` in your user `claude-plugins.json`. Use `/claude:plugin style off` to clear your choice. A style with `force-for-plugin: true` takes priority while its plugin is enabled. A style replaces Pi's coding instructions unless it sets `keep-coding-instructions: true`.
 
 #### Plugin agents and skill list
 

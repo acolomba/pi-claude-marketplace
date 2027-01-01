@@ -1045,21 +1045,17 @@ describe("loadPromptSettings", () => {
     await mkdir(project.scopeRoot);
     await writeFile(
       user.baseConfigJsonPath,
-      '{"outputStyle":"Brief","skillListingMaxDescChars":40,"skillListingBudgetFraction":1}',
+      '{"skillListingMaxDescChars":40,"skillListingBudgetFraction":1}',
     );
     await writeFile(user.localConfigJsonPath, '{"skillListingBudgetFraction":0.3}');
-    await writeFile(
-      project.baseConfigJsonPath,
-      '{"skillListingMaxDescChars":20,"outputStyle":"Long"}',
-    );
-    await writeFile(project.localConfigJsonPath, '{"outputStyle":"Friendly","autoapply":true}');
+    await writeFile(project.baseConfigJsonPath, '{"skillListingMaxDescChars":20}');
+    await writeFile(project.localConfigJsonPath, '{"autoapply":true}');
 
     // act
     const settings = await loadPromptSettings(user, project);
 
     // assert
     assert.deepStrictEqual(settings, {
-      outputStyle: "Friendly",
       skillListingMaxDescChars: 20,
       skillListingBudgetFraction: 0.3,
     });
@@ -1071,9 +1067,12 @@ describe("loadPromptSettings", () => {
     const user = locationsFor("user", cwd);
     const project = locationsFor("project", cwd);
     await mkdir(project.scopeRoot);
-    await writeFile(project.baseConfigJsonPath, '{"outputStyle":"Long"}');
+    await writeFile(project.baseConfigJsonPath, '{"skillListingMaxDescChars":10}');
     await writeFile(user.baseConfigJsonPath, '{"skillListingMaxDescChars":40}');
-    await writeFile(user.localConfigJsonPath, '{"outputStyle":false,"skillListingMaxDescChars":5}');
+    await writeFile(
+      user.localConfigJsonPath,
+      '{"skillListingBudgetFraction":0,"skillListingMaxDescChars":5}',
+    );
 
     // act
     const settings = await loadPromptSettings(user, undefined);

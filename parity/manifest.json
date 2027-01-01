@@ -447,10 +447,8 @@
     {
       "id": "manifest.plugin.outputStyles",
       "capability": "Names the output styles of a plugin, which change how the model writes its answers, in place of its `output-styles/` folder.",
-      "state": "shipped",
-      "scenarios": [
-        "features/plugin/output-styles.feature :: The style list shows the chosen name and description until the user turns it off"
-      ],
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields"
     },

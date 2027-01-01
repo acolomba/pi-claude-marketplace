@@ -699,16 +699,6 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  if (process.env.PI_SUBAGENT_CHILD !== "1") {
-    when(() => {
-      pi.on(
-        "before_agent_start",
-        It.willCapture<EventListener<BeforeAgentStartEvent>>("output style"),
-      );
-    })
-      .thenReturn()
-      .times(1);
-  }
 
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {

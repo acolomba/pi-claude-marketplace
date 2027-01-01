@@ -134,7 +134,7 @@ Feature: Plugin install dependencies
       | name | version | dependencies |
       | app  | 1.0.0   | lib          |
       | lib  | 1.0.0   |              |
-    Given the published plugin "lib" of the marketplace "tools" has a theme
+    Given the published plugin "lib" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     When the user runs "/claude:plugin install app@tools --scope project --partial"
     Then the result has these fields:
@@ -152,7 +152,7 @@ Feature: Plugin install dependencies
       | name | version | dependencies |
       | app  | 1.0.0   | lib          |
       | lib  | 1.0.0   |              |
-    Given the published plugin "lib" of the marketplace "tools" has a theme
+    Given the published plugin "lib" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install lib@tools --scope project --partial"
     When the user runs "/claude:plugin install app@tools --scope project"
@@ -220,7 +220,7 @@ Feature: Plugin install dependencies
       | name | version | dependencies |
       | app  | 1.0.0   | lib          |
       | lib  | 1.0.0   |              |
-    Given the published plugin "lib" of the marketplace "tools" has a theme
+    Given the published plugin "lib" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install lib@tools --scope project --partial"
     Given the user has run "/claude:plugin install app@tools --scope project"
@@ -236,7 +236,7 @@ Feature: Plugin install dependencies
       | name | version | dependencies |
       | app  | 1.0.0   | lib          |
       | lib  | 1.0.0   |              |
-    Given the published plugin "lib" of the marketplace "tools" has a theme
+    Given the published plugin "lib" of the marketplace "tools" has an output style
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install lib@tools --scope project --partial"
     Given the user has run "/claude:plugin install app@tools --scope project"
@@ -1377,7 +1377,7 @@ Feature: Plugin install dependencies
       | name | version | dependencies |
       | app  | 1.0.0   | lib@^2.0.0   |
       | lib  | 2.0.0   |              |
-    Given the published plugin "app" of the marketplace "tools" has a theme
+    Given the published plugin "app" of the marketplace "tools" has an output style
     When the user runs "/claude:plugin install app@tools --scope project"
     Then the result has these fields:
       | kind         | cascade                        |

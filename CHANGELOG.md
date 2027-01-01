@@ -2,11 +2,9 @@
 
 ## [Unreleased]
 
-- Choose a plugin output style with `/claude:plugin style`.
+- Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
 
-  - An enabled plugin can force a style.
-  - Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
-  - The skill list drops descriptions to fit your context budget and keeps every name.
+- The skill list drops descriptions to fit your context budget and keeps every name.
 
 - Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
 

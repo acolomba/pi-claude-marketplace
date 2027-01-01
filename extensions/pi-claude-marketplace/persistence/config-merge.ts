@@ -330,7 +330,7 @@ export function effectiveAutoapply(files: readonly AutoapplyFile[]): EffectiveAu
 /** Settings that control the prompt Pi sends to the model. */
 export type PromptSettings = Pick<
   ScopeConfig,
-  "outputStyle" | "skillListingMaxDescChars" | "skillListingBudgetFraction"
+  "skillListingMaxDescChars" | "skillListingBudgetFraction"
 >;
 
 /** Reads prompt settings in order of increasing priority, one key at a time. */
@@ -346,10 +346,7 @@ export async function loadPromptSettings(
       continue;
     }
 
-    const { outputStyle, skillListingMaxDescChars, skillListingBudgetFraction } = layer.config;
-    if (outputStyle !== undefined) {
-      settings.outputStyle = outputStyle;
-    }
+    const { skillListingMaxDescChars, skillListingBudgetFraction } = layer.config;
 
     if (skillListingMaxDescChars !== undefined) {
       settings.skillListingMaxDescChars = skillListingMaxDescChars;

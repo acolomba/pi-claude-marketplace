@@ -305,7 +305,7 @@ Feature: Plugin import
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     Given the claude code settings file of the user scope holds this text:
       """
       {
@@ -589,7 +589,7 @@ Feature: Plugin import
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user --partial"
     Given the user has run "/claude:plugin disable demo@fixtures --scope user"

@@ -21,7 +21,6 @@ import { registerAgentRuntime } from "./edge/agent-runtime.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
-import { registerOutputStyles } from "./edge/output-styles.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSecretResults } from "./edge/secret-results.ts";
@@ -327,18 +326,6 @@ async function loadWorkflowDirs(event: ResourcesDiscoverEvent): Promise<Director
   }
 }
 
-// Child sessions keep their own role even when a plugin forces a style.
-function registerSessionPrompts(
-  pi: ExtensionAPI,
-  child: boolean,
-  runRecord: ReturnType<typeof createRunRecord>,
-): void {
-  pi.on("before_agent_start", applySkillListing(runRecord.projectedModel));
-  if (!child) {
-    registerOutputStyles(pi);
-  }
-}
-
 /**
  * Registers the extension's Pi hooks, tools, and slash command surface.
  */
@@ -490,7 +477,7 @@ export default async function claudeMarketplaceExtension(
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits, {
     memoryServers,
   });
-  registerSessionPrompts(pi, child, runRecord);
+  pi.on("before_agent_start", applySkillListing(runRecord.projectedModel));
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   // D-PO5-06: Pi runs the handlers of an event in the order of their
   // registration, and a PostToolUse hook must get the result of an MCP tool

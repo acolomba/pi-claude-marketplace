@@ -939,16 +939,29 @@ export async function writePublishedMarketplaceFiles(
   });
 }
 
-/** Gives the plugin a theme so it requires a partial install. */
-export async function publishTheme(
+/**
+ * Gives the published plugin `plugin` an output style and returns the path
+ * of its file. A plugin's `output-styles` directory holds its output styles,
+ * a component Pi does not support, so the plugin becomes partially
+ * available.
+ */
+export async function publishOutputStyle(
   published: PublishedMarketplace,
   plugin: string,
 ): Promise<string> {
   return writePublishedPluginFile(
     published,
     plugin,
-    path.join("themes", "dark.json"),
-    '{"name":"Dark"}\n',
+    path.join("output-styles", `${plugin}-style.md`),
+    [
+      "---",
+      `name: ${plugin}-style`,
+      `description: An output style of ${plugin}.`,
+      "---",
+      "",
+      "Answer in short sentences.",
+      "",
+    ].join("\n"),
   );
 }
 
@@ -1025,17 +1038,20 @@ export async function publishAgent(
 }
 
 /**
- * Deletes the `themes` directory of the published plugin `plugin`,
+ * Deletes the `output-styles` directory of the published plugin `plugin`,
  * which must exist, and returns its path. Re-offering a plugin keeps the files
  * its directory already holds, so this is how a new version stops shipping
- * the theme an earlier one had. A git publication commits and pushes
+ * the output style an earlier one had. A git publication commits and pushes
  * the deletion.
  */
-export async function removePublishedTheme(
+export async function removePublishedOutputStyle(
   published: PublishedMarketplace,
   plugin: string,
 ): Promise<string> {
-  const target = ownedTarget(published, path.join(published.root, "plugins", plugin, "themes"));
+  const target = ownedTarget(
+    published,
+    path.join(published.root, "plugins", plugin, "output-styles"),
+  );
   await changePublication(published, () => rm(target, { recursive: true }));
   return target;
 }

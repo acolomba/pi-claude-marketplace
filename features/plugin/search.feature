@@ -615,7 +615,7 @@ Feature: Plugin search
       | kit-available | 1.0.0   |
       | kit-installed | 1.0.0   |
       | kit-partial   | 1.0.0   |
-    Given the published plugin "kit-partial" of the marketplace "kits" has a theme
+    Given the published plugin "kit-partial" of the marketplace "kits" has an output style
     Given the marketplace "kits" is added to the user scope
     Given the user has run "/claude:plugin install kit-installed@kits --scope user"
     Given the marketplace "kits" publishes this manifest:
@@ -659,7 +659,7 @@ Feature: Plugin search
       | kit-available | 1.0.0   |
       | kit-installed | 1.0.0   |
       | kit-partial   | 1.0.0   |
-    Given the published plugin "kit-partial" of the marketplace "kits" has a theme
+    Given the published plugin "kit-partial" of the marketplace "kits" has an output style
     Given the marketplace "kits" is added to the user scope
     Given the user has run "/claude:plugin install kit-installed@kits --scope user"
     Given the marketplace "kits" publishes this manifest:

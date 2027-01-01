@@ -73,7 +73,6 @@ describe("loadConfig", () => {
       config: { skillListingMaxDescChars: 1.5 },
       detail: "/skillListingMaxDescChars: must be integer",
     },
-    { config: { outputStyle: null }, detail: "/outputStyle: must be string" },
   ]) {
     test(`rejects an invalid prompt setting ${JSON.stringify(config)}`, async (t) => {
       // arrange

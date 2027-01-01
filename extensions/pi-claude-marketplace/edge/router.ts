@@ -91,7 +91,6 @@ export interface SubcommandHandlers {
   disable: SubcommandHandler;
   // List options for all installed plugins or one plugin, or save values for one plugin.
   configure: SubcommandHandler;
-  style: SubcommandHandler;
   import: SubcommandHandler;
   marketplaceAdd: SubcommandHandler;
   marketplaceRemove: SubcommandHandler;
@@ -130,7 +129,6 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "enable",
   "disable",
   "configure",
-  "style",
   "import",
   "browse",
   "reload",
@@ -182,7 +180,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|style|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -202,7 +200,6 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
-  "  style [<name>|off]",
   "  import [--scope user|project]",
   "  browse",
 ];
@@ -290,7 +287,6 @@ export type CommandId =
   | "plugin enable"
   | "plugin disable"
   | "plugin configure"
-  | "plugin style"
   | "plugin import"
   | "plugin browse"
   | "plugin reload"
@@ -356,7 +352,6 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["enable", { commandId: "plugin enable", handler: "enable" }],
   ["disable", { commandId: "plugin disable", handler: "disable" }],
   ["configure", { commandId: "plugin configure", handler: "configure" }],
-  ["style", { commandId: "plugin style", handler: "style" }],
   ["import", { commandId: "plugin import", handler: "import" }],
   ["browse", { commandId: "plugin browse", handler: "browse" }],
   ["reload", { commandId: "plugin reload", handler: "reload" }],

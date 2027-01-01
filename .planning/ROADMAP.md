@@ -105,7 +105,7 @@ Shared parts come before the phases that use them:
 | 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13 | 13 | PHEV-08 | - |
 | 14 | PAGT-01..05 | 20 | PAGT-01, PAGT-03 | - |
 | 15 | PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10 | 15 | - | PAGT-08 |
-| 16 | PKND-01, PKND-02, PAGT-07, PSKL-07 | 11 | - | - |
+| 16 | PAGT-07, PSKL-07 | 5 | - | - |
 | 17 | PSRK-01..03 | 6 | - | - |
 | 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
 | 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
@@ -185,7 +185,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
-- [x] **Phase 16: Output Styles and the Main Agent** - The user picks a plugin output style and keeps control of the main session (completed 2026-12-31)
+- [x] **Phase 16: Plugin Agents and Skill Listings** - The user keeps control of the main session and skill listing budget (completed 2026-12-31)
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
 - [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
@@ -556,22 +556,20 @@ Plans:
   5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, and for the file commands and redirections in Bash that Claude Code reads. A symbolic link is treated as Claude Code treats it (PHRN-09, D-CPL-09).
 **Plans**: TBD
 
-#### Phase 16: Output Styles and the Main Agent
+#### Phase 16: Plugin Agents and Skill Listings
 
-**Goal**: Plugin styles and skill listings shape the session prompt. Plugin agents run only as subagents.
+**Goal**: Skill listings shape the session prompt. Plugin agents run only as subagents.
 **Depends on**: Phase 5, Phase 14
-**Requirements**: PKND-01, PKND-02, PAGT-07, PSKL-07
+**Requirements**: PAGT-07, PSKL-07
 **Decision**: Ignore the plugin's deprecated `agent` default and omit the startup option (D-CPL16-01).
 **Trial first**: No.
-**Notes**: Styles and skill listings use `before_agent_start`. Themes stay declined (D-CPL-02).
+**Notes**: Output styles are deferred to OUTSTYLE-01 (D-CPL16-02). Skill listings use `before_agent_start`. Themes stay declined (D-CPL-02).
 **Success Criteria** (what must be TRUE):
-  1. After an install, the user lists the output styles of a plugin, chooses one, sees which one is on, and turns it off. The style keeps or replaces the coding instructions as its field says (PKND-01).
-  2. A style that its plugin forces is on while the plugin is enabled, the install says so, and it ends when the plugin is disabled (PKND-02).
-  3. Neither a plugin's root settings nor its manifest can select the main agent. Pi keeps its model, instructions and tools (PAGT-07).
-  4. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
+  1. Neither a plugin's root settings nor its manifest can select the main agent. Pi keeps its model, instructions and tools (PAGT-07).
+  2. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
 **Plans**: 3/3 complete. See [the verification](phases/16-output-styles-and-the-main-agent/16-VERIFICATION.md).
 
-- [x] 16-01 Output style selection and forced styles
+- [x] 16-01 Output styles deferred to OUTSTYLE-01 after review
 - [x] 16-02 Keep plugin agents as subagents
 - [x] 16-03 Skill listing budget
 
@@ -877,7 +875,7 @@ Plans:
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
-| 16. Output Styles and the Main Agent | 3/3 | Complete    | 2026-12-31 |
+| 16. Plugin Agents and Skill Listings | 3/3 | Complete    | 2026-12-31 |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
 | 19. Plugin Options | 0/TBD | Not started | - |

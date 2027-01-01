@@ -17,8 +17,8 @@ Feature: Plugin model tools
       | delta | 1.0.0   |
       | eps   | 1.0.0   |
       | gamma | 1.0.0   |
-    Given the published plugin "delta" of the marketplace "tools" has a theme
-    Given the published plugin "gamma" of the marketplace "tools" has a theme
+    Given the published plugin "delta" of the marketplace "tools" has an output style
+    Given the published plugin "gamma" of the marketplace "tools" has an output style
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "extras" offers these plugins:
       | name | version |

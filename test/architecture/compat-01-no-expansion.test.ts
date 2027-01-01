@@ -703,7 +703,6 @@ void (true satisfies IsExact<
   | "mcpBundle"
   | "mcpServerConfigs"
   | "mcpToolHook"
-  | "outputStyles"
   | "provenance"
   | "resolvedSha"
   | "resolvedSource"

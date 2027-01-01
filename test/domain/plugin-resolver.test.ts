@@ -120,6 +120,7 @@ const unsupportedConventionScenarios = [
     stat: { contents: "[]" },
   },
   { kind: "themes", relativePath: "themes", stat: "dir" },
+  { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
   {
     kind: "settings",
     relativePath: "settings.json",
@@ -6515,71 +6516,5 @@ describe("resolveStrict userConfig", () => {
     // assert
     requireInstallable(resolved);
     assert.deepStrictEqual(resolved.declaredUserConfig, { mode: modeOption });
-  });
-});
-
-test("a marketplace entry can install a style alone under the plugin name", async () => {
-  // arrange
-  const root = pathUnderMarketplace("./local");
-  const context = resolveContext(marketplaceRoot, {
-    [root]: "dir",
-    [path.join(root, "brief.md")]: { contents: "Write short answers." },
-  });
-
-  // act
-  const resolved = await resolveStrict(pluginEntry({ outputStyles: "./brief.md" }), context);
-
-  // assert
-  assert.deepStrictEqual(resolved, {
-    ...installableLocal(root),
-    supported: ["outputStyles"],
-    outputStyles: [
-      {
-        name: "p1:brief",
-        description: "",
-        prompt: "Write short answers.",
-        keepCodingInstructions: false,
-        forceForPlugin: false,
-      },
-    ],
-  });
-});
-
-test("a marketplace adds styles after the ones the plugin manifest declares", async () => {
-  // arrange
-  const root = pathUnderMarketplace("./local");
-  const context = resolveContext(marketplaceRoot, {
-    [root]: "dir",
-    [path.join(root, ".claude-plugin", "plugin.json")]: {
-      contents: '{"name":"tools","outputStyles":"./warm.md"}',
-    },
-    [path.join(root, "warm.md")]: { contents: "Be friendly." },
-    [path.join(root, "brief.md")]: { contents: "Be brief." },
-  });
-
-  // act
-  const resolved = await resolveStrict(pluginEntry({ outputStyles: ["./brief.md"] }), context);
-
-  // assert
-  assert.deepStrictEqual(resolved, {
-    ...installableLocal(root),
-    manifestName: "tools",
-    supported: ["outputStyles"],
-    outputStyles: [
-      {
-        name: "tools:warm",
-        description: "",
-        prompt: "Be friendly.",
-        keepCodingInstructions: false,
-        forceForPlugin: false,
-      },
-      {
-        name: "tools:brief",
-        description: "",
-        prompt: "Be brief.",
-        keepCodingInstructions: false,
-        forceForPlugin: false,
-      },
-    ],
   });
 });

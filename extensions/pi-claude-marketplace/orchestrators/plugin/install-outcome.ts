@@ -124,7 +124,6 @@ import {
   foldedMcpServerKey,
   generatedMcpServerKey,
 } from "../../domain/name.ts";
-import { forcedStyleWarnings } from "../../domain/output-styles.ts";
 import {
   requirePartialInstallable,
   requireInstallable,
@@ -175,7 +174,6 @@ import {
 } from "../../transaction/phase-ledger.ts";
 import { formatRollbackError } from "../../transaction/rollback.ts";
 import { authBundleFor } from "../auth-host.ts";
-import { installedPromptFields } from "../installed-plugins.ts";
 import {
   addMarketplaceToState,
   classifyAddError,
@@ -1565,7 +1563,6 @@ async function runInstallLedgerBody(
     // does not load.
     discoveryWarnings: [
       ...shadowedFolderDiscoveryWarnings(installable.shadowedFolders),
-      ...forcedStyleWarnings(installable.outputStyles),
       ...refusedListedSkillPathMessages(installable.refusedListedSkillPaths).map(discoveryWarning),
       ...generatedNames.workflowAgentNotes.map(discoveryWarning),
     ],
@@ -1980,7 +1977,6 @@ async function runInstallLedgerBody(
         }),
         ...(existing?.heldSha !== undefined &&
           existing.resolvedSha === installCtx.resolvedSha && { heldSha: existing.heldSha }),
-        ...installedPromptFields(installCtx.resolved),
         ...(installCtx.resolved.manifestName !== undefined && {
           manifestName: installCtx.resolved.manifestName,
         }),

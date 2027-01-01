@@ -69,7 +69,6 @@ import {
   isReservedRecordKey,
   manifestNameRefusal,
 } from "./name.ts";
-import { discoverOutputStyles } from "./output-styles.ts";
 import { pluginDisplay, type PluginDisplay } from "./plugin-display.ts";
 import { readPluginSettings } from "./plugin-settings.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
@@ -133,7 +132,6 @@ function readFileTextOf(ctx: ResolveContext): (p: string) => Promise<string> {
 // ──────────────────────────────────────────────────────────────────────────
 
 interface PartialResolution extends ComponentPathResolution, McpResolution, HooksResolution {
-  readonly prompt: Pick<ResolvedPluginInstallable, "outputStyles">;
   declaredUserConfig?: UserConfigSchema;
 }
 
@@ -142,7 +140,6 @@ function emptyResolution(): PartialResolution {
   // exactOptionalPropertyTypes; consumers narrow on
   // `partial.hooksValue !== undefined`.
   return {
-    prompt: {},
     supported: [],
     unsupported: [],
     notes: [],
@@ -216,7 +213,6 @@ function materializableFields(
     unsupported: partial.unsupported,
     notes: partial.notes,
     componentPaths: partial.componentPaths,
-    ...partial.prompt,
     // D-CF1-06: component-path collection creates the list only to add a kind.
     ...(partial.shadowedFolders !== undefined && { shadowedFolders: partial.shadowedFolders }),
     ...(partial.refusedListedSkillPaths !== undefined && {
@@ -814,7 +810,6 @@ async function addUnsupportedKindNotes(
 
     return readFileTextOf(ctx)(candidate);
   });
-
   let dirty = false;
   const kinds = await collectUnsupportedKinds(
     {
@@ -883,17 +878,6 @@ export async function resolveStrict(
   const prefix = componentPrefix(entry.name, metadata.ownName);
   const dirty = await runStructuralStages({ prefix, entry, ctx, pluginRoot, manifest, partial });
   const optionsDirty = resolveUserConfig(entry, manifest, partial);
-  const styles = await discoverOutputStyles(
-    [manifest, entry],
-    prefix,
-    pluginRoot,
-    statKindOf(ctx),
-    readFileTextOf(ctx),
-  );
-  if (styles.length > 0) {
-    partial.prompt.outputStyles = styles;
-    partial.supported.push("outputStyles");
-  }
 
   // Step 9 (PR-3 / PR-4): unsupported components declared explicitly or via
   // Claude Code default locations (.lsp.json, monitors/monitors.json, etc.).

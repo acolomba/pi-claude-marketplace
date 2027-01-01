@@ -28,7 +28,6 @@ Esta extensión de Pi instala complementos desde los mercados de complementos de
 
 - Comandos.
 - Habilidades.
-- Estilos de respuesta. Consulta [plugin style](#plugin-style).
 - Agentes. Requiere [pi-subagents](https://pi.dev/packages/pi-subagents). Para más información, consulta [Compatibilidad de agentes](docs/agents-compatibility.md).
 - Hooks (ganchos). Soporte parcial. Un hook de un complemento puede enviar datos a una URL o llamar a un modelo, lo que puede costar dinero. Para más información, consulta [Compatibilidad de hooks](docs/hooks-compatibility.md).
 - Servidores MCP. Usa el MCP integrado de Pi o, para más funciones de MCP, [pi-mcp-adapter](https://pi.dev/packages/pi-mcp-adapter). Para más información, consulta [Compatibilidad de MCP](docs/mcp-compatibility.md).
@@ -200,7 +199,7 @@ También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y
 
 ### Complementos parcialmente disponibles
 
-Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
+Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un estilo de respuesta, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
 
 Un complemento sin ningún componente compatible no está disponible.
 
@@ -568,10 +567,6 @@ Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. La
 ```text
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com grafana_service_account_token=<token>
 ```
-
-#### plugin style
-
-Ejecuta `/claude:plugin style` para ver el estilo activo y los estilos disponibles. Elige uno con `/claude:plugin style demo:brief`. El comando guarda `outputStyle` en tu archivo de usuario `claude-plugins.json`. Usa `/claude:plugin style off` para borrar tu elección. Un estilo con `force-for-plugin: true` tiene prioridad mientras el complemento esté habilitado. El estilo sustituye las instrucciones de programación de Pi salvo que indique `keep-coding-instructions: true`.
 
 #### Agentes de complementos y lista de habilidades
 

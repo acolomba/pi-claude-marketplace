@@ -5232,13 +5232,11 @@ test("a swap records the new snapshot and retires only the previous copy", async
   assert.strictEqual(await pathExists(other), true);
 });
 
-test("an update takes the new style and ignores the agent setting", async (t) => {
+test("an update ignores the agent setting", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "swap-prompt-");
   const args = await seedOptionsUpdate(cwd, {}, undefined);
   const root = path.join(cwd, "mp-src", "plugins", "hello");
-  await mkdir(path.join(root, "output-styles"));
-  await writeFile(path.join(root, "output-styles", "short.md"), "Be brief.");
   await writeFile(path.join(root, "settings.json"), '{"agent":"hello:writer"}');
 
   // act
@@ -5247,13 +5245,4 @@ test("an update takes the new style and ignores the agent setting", async (t) =>
   // assert
   assert.strictEqual(partition, "updated");
   assert.strictEqual(Object.hasOwn(record ?? {}, "mainAgent"), false);
-  assert.deepStrictEqual(record?.outputStyles, [
-    {
-      name: "hello:short",
-      description: "",
-      prompt: "Be brief.",
-      keepCodingInstructions: false,
-      forceForPlugin: false,
-    },
-  ]);
 });

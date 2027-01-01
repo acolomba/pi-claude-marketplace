@@ -31,11 +31,11 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
 | [How hooks run](hook-running.md) | 33 | 5 | 0 | 6 | 1 | 1 | 30 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
-| [The plugin manifest](manifest.md) | 9 | 5 | 0 | 0 | 5 | 12 | 29 |
+| [The plugin manifest](manifest.md) | 9 | 5 | 0 | 0 | 6 | 12 | 28 |
 | [Marketplaces](marketplaces.md) | 11 | 17 | 0 | 0 | 2 | 13 | 51 |
 | [MCP servers](mcp-servers.md) | 32 | 12 | 0 | 1 | 1 | 1 | 16 |
-| [Components and options of a plugin](plugin-components.md) | 8 | 15 | 0 | 0 | 6 | 0 | 20 |
-| [Settings and environment variables](settings-and-variables.md) | 55 | 7 | 0 | 1 | 16 | 26 | 13 |
+| [Components and options of a plugin](plugin-components.md) | 8 | 15 | 0 | 0 | 10 | 0 | 16 |
+| [Settings and environment variables](settings-and-variables.md) | 55 | 7 | 0 | 1 | 17 | 26 | 12 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 12 | 11 | 0 | 0 | 0 | 11 | 32 |
 | [Skills](skills.md) | 20 | 10 | 0 | 2 | 1 | 3 | 26 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

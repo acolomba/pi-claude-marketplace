@@ -76,7 +76,6 @@ const CONFIG_SCHEMA = Type.Object({
   marketplaces: Type.Optional(Type.Record(Type.String(), MARKETPLACE_CONFIG_ENTRY_SCHEMA)),
   plugins: Type.Optional(Type.Record(Type.String(), PLUGIN_CONFIG_ENTRY_SCHEMA)),
   autoapply: Type.Optional(Type.Boolean()),
-  outputStyle: Type.Optional(Type.String()),
   skillListingBudgetFraction: Type.Optional(Type.Number({ exclusiveMinimum: 0, maximum: 1 })),
   skillListingMaxDescChars: Type.Optional(Type.Integer({ minimum: 1 })),
   allowedHttpHookUrls: Type.Optional(Type.Array(Type.String())),

@@ -147,6 +147,7 @@ test("collectUnsupportedKinds reads direct and experimental declarations in tupl
     "lspServers",
     "monitors",
     "themes",
+    "outputStyles",
     "channels",
     "settings",
     "syntaxHighlighting",
@@ -182,7 +183,7 @@ test("collectUnsupportedKinds detects every filesystem convention", async () => 
   );
 
   // assert
-  assert.deepStrictEqual(kinds, ["lspServers", "monitors", "themes"]);
+  assert.deepStrictEqual(kinds, ["lspServers", "monitors", "themes", "outputStyles"]);
 });
 
 const ignoredExperimentalCases = [
@@ -267,16 +268,16 @@ for (const { description, entry, manifest, expectedKinds } of [
     expectedKinds: [],
   },
   {
-    description: "no unsupported kind for an entry with experimental outputStyles",
+    description: "an entry experimental outputStyles",
     entry: { experimental: { outputStyles: "./styles" } },
     manifest: null,
-    expectedKinds: [],
+    expectedKinds: ["outputStyles"],
   },
   {
-    description: "no unsupported kind for a manifest with experimental outputStyles",
+    description: "a manifest experimental outputStyles",
     entry: {},
     manifest: { experimental: { outputStyles: "./styles" } },
-    expectedKinds: [],
+    expectedKinds: ["outputStyles"],
   },
   {
     description: "a top-level syntaxHighlighting",

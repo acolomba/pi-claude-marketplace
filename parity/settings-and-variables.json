@@ -1005,14 +1005,10 @@
     {
       "id": "setting.key.outputStyle",
       "capability": "Chooses the output style, a set of instructions for the role, the tone, and the form of the answers.",
-      "state": "shipped",
-      "scenarios": [
-        "features/plugin/output-styles.feature :: The style list shows the chosen name and description until the user turns it off",
-        "features/plugin/output-styles.feature :: A chosen style keeps the coding instructions when its author asks"
-      ],
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/settings-reference#outputstyle",
-      "note": "Run `/claude:plugin style` to see the active style and available names. Pass a name to choose it or `off` to clear your choice."
+      "source": "https://code.claude.com/docs/en/settings-reference#outputstyle"
     },
     {
       "id": "setting.key.pluginConfigs",

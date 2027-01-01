@@ -133,7 +133,6 @@ const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
   "reload",
   "help",
   "configure",
-  "style",
   "marketplace help",
 ]);
 

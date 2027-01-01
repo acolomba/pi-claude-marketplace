@@ -340,7 +340,7 @@ Feature: Plugin pending
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     When the user runs "/claude:plugin pending --scope project"
     Then the result has these fields:
       | kind           | cascade                             |

@@ -1489,16 +1489,16 @@ test("D-12: a held dependent whose installed copy cannot be read keeps its catal
   });
 });
 
-/** Gives the plugin under `root` a theme, a component Pi cannot load. */
-async function stageTheme(root: string): Promise<void> {
-  await writeUnder(path.join(root, "themes", "dark.json"), '{"name":"Dark"}\n');
+/** Gives the plugin under `root` an output style, a component Pi cannot load. */
+async function stageOutputStyle(root: string): Promise<void> {
+  await writeUnder(path.join(root, "output-styles", "terse.md"), "# Terse\n");
 }
 
 test("D-12 / WCONV-01: a clean record whose candidate would drop components is declined", async (t) => {
   // arrange
   const fixture = await createFixture(t, "declined");
   const state = await stageDemo(fixture, "1.1.0");
-  await stageTheme(path.join(marketplaceRootOf(fixture, "tools"), "demo"));
+  await stageOutputStyle(path.join(marketplaceRootOf(fixture, "tools"), "demo"));
   await mkdir(path.join(marketplaceRootOf(fixture, "tools"), "demo", "skills"));
 
   // act
@@ -1519,7 +1519,7 @@ test("D-12 / WCONV-01: a clean record whose candidate would drop components is d
         marketplace: "tools",
         plugin: "demo",
         version: "1.0.0",
-        unsupported: ["themes"],
+        unsupported: ["outputStyles"],
       },
     ],
   });
@@ -1648,10 +1648,10 @@ test("D-12: a record already installed partial moves to a partial candidate", as
       installable: false,
       notes: [],
       supported: ["skills"],
-      unsupported: ["themes"],
+      unsupported: ["outputStyles"],
     },
   });
-  await stageTheme(path.join(marketplaceRootOf(fixture, "tools"), "demo"));
+  await stageOutputStyle(path.join(marketplaceRootOf(fixture, "tools"), "demo"));
   await mkdir(path.join(marketplaceRootOf(fixture, "tools"), "demo", "skills"));
 
   // act
@@ -1674,7 +1674,7 @@ test("D-12: a partial candidate a dependent's range does not admit is held, not 
   // arrange
   const fixture = await createFixture(t, "held-and-partial");
   const state = await stageTools(fixture, APP_HOLDS_LIB);
-  await stageTheme(path.join(marketplaceRootOf(fixture, "tools"), "lib"));
+  await stageOutputStyle(path.join(marketplaceRootOf(fixture, "tools"), "lib"));
   await mkdir(path.join(marketplaceRootOf(fixture, "tools"), "lib", "skills"));
 
   // act
@@ -1803,11 +1803,11 @@ test("D-12 / D-P3-13: a record partial for a component Pi cannot load moves with
       installable: false,
       notes: [],
       supported: ["skills"],
-      unsupported: ["themes"],
+      unsupported: ["outputStyles"],
     },
     mcpServerConfigs: [],
   });
-  await stageTheme(path.join(marketplaceRootOf(fixture, "tools"), "demo"));
+  await stageOutputStyle(path.join(marketplaceRootOf(fixture, "tools"), "demo"));
   await mkdir(path.join(marketplaceRootOf(fixture, "tools"), "demo", "skills"));
 
   // act
@@ -2427,7 +2427,7 @@ test("D-10 / WCONV-01: a grown set whose candidate would drop components is decl
   const state = await stageDemo(fixture, "1.0.0");
   const root = path.join(marketplaceRootOf(fixture, "tools"), "demo");
   await stageComponents(root, ["skills"]);
-  await stageTheme(root);
+  await stageOutputStyle(root);
 
   // act
   const plan = await plannedMoves({
@@ -2447,7 +2447,7 @@ test("D-10 / WCONV-01: a grown set whose candidate would drop components is decl
         marketplace: "tools",
         plugin: "demo",
         version: "1.0.0",
-        unsupported: ["themes"],
+        unsupported: ["outputStyles"],
       },
     ],
   });

@@ -1256,7 +1256,7 @@ Feature: Plugin apply
       | needs reload | false                   |
 
   Scenario: Apply reports a hand-declared plugin pi supports only in part with the reason install gives
-    Given the published plugin "demo" of the marketplace "fixtures" has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     Given the marketplace "fixtures" is added to the project scope
     Given a config in scope project and layer base, with these plugins:
       | marketplace | plugin | enabled |
@@ -1401,13 +1401,13 @@ Feature: Plugin apply
       | needs reload | false                   |
 
   Scenario: Apply makes a partially installed plugin whole when its new version needs no unsupported component
-    Given the published plugin "demo" of the marketplace "fixtures" has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" no longer has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" no longer has an output style
     When the user runs "/claude:plugin pending --scope project"
     Then the result has these fields:
       | kind                | cascade           |
@@ -1504,7 +1504,7 @@ Feature: Plugin apply
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.1.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has a theme
+    Given the published plugin "demo" of the marketplace "fixtures" has an output style
     When the user runs "/claude:plugin apply --scope project"
     Then the result has these fields:
       | kind           | reconcile-applied-cascade              |

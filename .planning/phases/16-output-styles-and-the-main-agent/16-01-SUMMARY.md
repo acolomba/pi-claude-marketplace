@@ -1,10 +1,13 @@
 ---
 phase: 16-output-styles-and-the-main-agent
 plan: "01"
-requirements-completed: [PKND-01, PKND-02]
+requirements-completed: []
+requirements-deferred: [PKND-01, PKND-02]
 ---
 
 # Output styles
+
+**Superseded by D-CPL16-02.** The maintainer deferred both requirements to OUTSTYLE-01. The implementation described below was removed.
 
 Capture the ordered styles at install and update. The style handler reads enabled plugins and saves the user preference through the existing config lock. Forced styles send an install diagnostic and override the choice until disabled.
 

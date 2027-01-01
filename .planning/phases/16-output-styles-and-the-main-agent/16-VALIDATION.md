@@ -7,12 +7,11 @@ wave_0_complete: true
 
 # Validation
 
-Each plan has one task in wave 1. All three use the paired unit runner and the real Pi harness. No missing test infrastructure or manual-only check remains.
+Each plan has one task in wave 1. The two retained plans use the paired unit runner and the real Pi harness. No missing test infrastructure or manual-only check remains.
 
 | Task | Requirement | Automated evidence | Result |
 | --- | --- | --- | --- |
-| 16-01-01 | PKND-01 | Style discovery, preference and prompt pairs. features/plugin/output-styles.feature checks list, choose, keep and clear | Pass |
-| 16-01-01 | PKND-02 | Forced install notice, replacement and disable in the same feature | Pass |
+| 16-01-01 | PKND-01 and PKND-02 | Unsupported component tests and features/plugin/partial-install.feature | Deferred to OUTSTYLE-01 |
 | 16-02-01 | PAGT-07 | features/agent/main-session.feature checks both ignored settings sources. features/agent/invocation.feature exercises delegated agents. features/mcp-server/agent-grants.feature runs in both profiles | Pass |
 | 16-03-01 | PSKL-07 | Listing pairs and features/skill/listing-budget.feature cover the cap, overrides, context, invocation order and retained paths | Pass |
 
