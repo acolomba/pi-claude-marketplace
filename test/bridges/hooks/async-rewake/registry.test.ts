@@ -2030,8 +2030,8 @@ for (const {
         ...fields,
         ...identity,
       });
-      assert.strictEqual(Object.hasOwn(recorded as object, "agent_type"), role === "child");
-      assert.strictEqual(Object.hasOwn(recorded as object, "agent_id"), role === "child");
+      assert.strictEqual(Object.hasOwn(recorded, "agent_type"), role === "child");
+      assert.strictEqual(Object.hasOwn(recorded, "agent_id"), role === "child");
       assert.deepStrictEqual(exit, [0, null]);
     },
   );
