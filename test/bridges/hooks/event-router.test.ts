@@ -10590,7 +10590,7 @@ for (const { title, claudeAgent, agentType } of [
         block: true,
         reason: `PreToolUse:Bash hook error: [${command}]: not here`,
       });
-      assert.ok(typeof input.scratchpad_dir === "string");
+      assert.strictEqual("scratchpad_dir" in input, false);
       assert.deepStrictEqual(
         {
           session_id: input.session_id,
@@ -10601,7 +10601,7 @@ for (const { title, claudeAgent, agentType } of [
         },
         {
           session_id: "main-session",
-          transcript_path: path.join(path.dirname(input.scratchpad_dir), "session.jsonl"),
+          transcript_path: "",
           cwd: childFolder,
           agent_id: "router-child",
           agent_type: agentType,
