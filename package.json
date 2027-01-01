@@ -6,11 +6,14 @@
     "url": "https://github.com/acolomba/pi-claude-marketplace/issues"
   },
   "dependencies": {
-    "acorn": "^8.16.0",
+    "acorn": "^8.19.2",
+    "npm-package-arg": "14.0.0",
     "proper-lockfile": "^4.1.2",
     "semver": "^7.8.5",
     "strip-json-comments": "^5.0.3",
-    "write-file-atomic": "^8.0.0"
+    "tar-stream": "3.3.0",
+    "write-file-atomic": "^8.0.0",
+    "yauzl": "3.4.0"
   },
   "description": "Access Claude plugin marketplaces from Pi Coding Agent. Supports Claude commands, skills, agents, hooks, MCP servers, and workflows.",
   "devDependencies": {
@@ -21,16 +24,18 @@
     "@earendil-works/pi-tui": "^1.11.0",
     "@eslint/js": "^10.0.1",
     "@stylistic/eslint-plugin": "^6.0.1",
+    "@types/npm-package-arg": "6.1.4",
     "@types/proper-lockfile": "^4.1.4",
     "@types/semver": "^7.8.0",
     "@types/write-file-atomic": "^4.0.3",
+    "@types/yauzl": "3.4.0",
     "@xterm/headless": "^6.0.0",
     "@xterm/xterm": "^6.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^10.11.0",
     "eslint-plugin-import-x": "^4.17.1",
     "eslint-plugin-sonarjs": "^4.2.2",
-    "fallow": "3.58.0",
+    "fallow": "3.59.1",
     "globals": "^17.13.0",
     "playwright": "^1.66.1",
     "prettier": "^3.9.9",
@@ -127,6 +132,10 @@
     "test:modules": "node --import \"$PWD/scripts/isolated-pi-home.mjs\" --test --test-reporter=./scripts/test-reporter.mjs ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \"test/{bridges,domain,edge,orchestrators,persistence,platform,shared,transaction}/**/*.test.ts\" \"test/index.test.ts\"",
     "test:unpaired": "node --import \"$PWD/scripts/isolated-pi-home.mjs\" --test --test-reporter=./scripts/test-reporter.mjs ${TEST_CONCURRENCY:+--test-concurrency=$TEST_CONCURRENCY} \"test/architecture/**/*.test.ts\" \"test/{domain,platform}/**/*-fake.test.ts\"",
     "test:tui": "node scripts/tui-verify.mjs",
+    "tui:compare": "node scripts/tui-compare.mjs",
+    "tui:proof": "cucumber-js --import scripts/tui-case-proof.mjs",
+    "test:tui:reference": "node scripts/tui-reference.mjs --probe",
+    "tui:scenarios": "node scripts/tui-scenarios.mjs",
     "tui:harness": "node scripts/tui-harness.mjs",
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typescript/tsconfig.tsbuildinfo"
   },

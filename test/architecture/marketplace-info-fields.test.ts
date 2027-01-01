@@ -126,3 +126,29 @@ for (const { kind, path, url, owner, repo, ref, field } of [
     });
   });
 }
+
+test("reads catalog fields separately from the source and omits a blank source ref", () => {
+  // arrange
+  const fields = [
+    ["source kind", "path"],
+    ["source abs path", "/tools"],
+    ["version", "1"],
+    ["owner name", "Team"],
+    ["owner email", "a@example.org"],
+    ["owner url", "https://example.org/"],
+    ["left out entries", "2"],
+  ];
+  const table = new DataTable([
+    ...fields,
+    ["source ref", ""],
+    ["source owner", ""],
+    ["source url", ""],
+    ["source repo", ""],
+  ]);
+
+  // act
+  const result = expectedInfoFields(table);
+
+  // assert
+  assert.deepStrictEqual([...result], fields);
+});

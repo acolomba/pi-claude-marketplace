@@ -9,7 +9,7 @@ import { notify, notifyMcpConfigNotices } from "../../shared/notification-dispat
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { redactCauseChain } from "../../shared/redact-absolute-paths.ts";
 
-import { buildScopeDeclarationIndex } from "./dependency-index.ts";
+import { buildSweepSnapshot } from "./dependency-index.ts";
 import { preparePruneRollback } from "./prune-rollback.ts";
 import { UNINSTALL_CONTEXT } from "./uninstall.messaging.ts";
 import { finalizePrunedMembers, sweepOrphans } from "./uninstall.ts";
@@ -33,6 +33,8 @@ export interface PrunePluginOptions {
   readonly cwd: string;
   readonly scope?: Scope;
   readonly dryRun?: boolean;
+  /** Qualified plugin keys reviewed in the browser's last dry run for this scope. */
+  readonly expectedOrphans?: ReadonlySet<string>;
 }
 
 class PruneRollbackError extends Error {
@@ -98,7 +100,12 @@ function notifyUnreadable(
 }
 
 /** Reports a prune operation failure without attributing it to a declaration. */
-function notifyOperationFailure(options: PrunePluginOptions, scope: Scope, error: unknown): void {
+function notifyOperationFailure(
+  options: PrunePluginOptions,
+  scope: Scope,
+  error: unknown,
+  fallback: "unreadable" | "concurrently updated" = "unreadable",
+): void {
   // PRN-03: the held lock's path is the recovery hint, printed as every other
   // command prints it; every other cause keeps its paths redacted.
   const cause =
@@ -114,7 +121,7 @@ function notifyOperationFailure(options: PrunePluginOptions, scope: Scope, error
           cause: redactCauseChain(failure.cause),
         }))
       : undefined;
-  let reason: "rollback partial" | "lock held" | "unreadable" = "unreadable";
+  let reason: "rollback partial" | "lock held" | "unreadable" | "concurrently updated" = fallback;
   if (rollbackPartial !== undefined) {
     reason = "rollback partial";
   } else if (error instanceof StateLockHeldError) {
@@ -238,7 +245,7 @@ export function createPrunePlugin(
     if (options.dryRun === true) {
       try {
         const state = await loadState(locations.extensionRoot);
-        const snapshot = await buildScopeDeclarationIndex({ state, locations });
+        const snapshot = await buildSweepSnapshot({ state, locations });
         if (!snapshot.ok) {
           notifyUnreadable(options, scope, snapshot.declarer, snapshot.cause);
           return;
@@ -280,13 +287,14 @@ export function createPrunePlugin(
     }
 
     let outcome:
+      | { readonly kind: "changed" }
       | { readonly kind: "unreadable"; readonly declarer: string; readonly cause: Error }
       | { readonly kind: "swept"; readonly members: Awaited<ReturnType<typeof sweepOrphans>> };
     let savedMembers: Awaited<ReturnType<typeof sweepOrphans>> | undefined;
     let postCommitFailure: { readonly cause: unknown } | undefined;
     try {
       outcome = await transaction.withLockedStateTransaction(locations, async (tx) => {
-        const snapshot = await buildScopeDeclarationIndex({ state: tx.state, locations });
+        const snapshot = await buildSweepSnapshot({ state: tx.state, locations });
         if (!snapshot.ok) {
           return {
             kind: "unreadable" as const,
@@ -296,6 +304,11 @@ export function createPrunePlugin(
         }
 
         const order = pruneOrphans(snapshot.candidates, snapshot.index, new Set<string>());
+        const { expectedOrphans } = options;
+        if (expectedOrphans && order.some((key) => !expectedOrphans.has(key))) {
+          return { kind: "changed" as const };
+        }
+
         const candidates = snapshot.candidates.filter((candidate) => order.includes(candidate.key));
         const backup =
           candidates.length > 0
@@ -351,9 +364,20 @@ export function createPrunePlugin(
       outcome = { kind: "swept", members: savedMembers };
     }
 
-    if (outcome.kind === "unreadable") {
-      notifyUnreadable(options, scope, outcome.declarer, outcome.cause);
-      return;
+    switch (outcome.kind) {
+      case "changed":
+        notifyOperationFailure(
+          options,
+          scope,
+          new Error("More dependencies are unused. Run Dry run again."),
+          "concurrently updated",
+        );
+        return;
+      case "unreadable":
+        notifyUnreadable(options, scope, outcome.declarer, outcome.cause);
+        return;
+      case "swept":
+        break;
     }
 
     const cleanupFailures = await finalizeCommittedMembers({

@@ -121,6 +121,7 @@ Feature: Marketplace url source
       | source repo             |                               |
       | source ref              | stable                        |
       | description             | Stable tools                  |
+      | owner name              | features                      |
       | severity                | info                          |
       | needs reload            | false                         |
 

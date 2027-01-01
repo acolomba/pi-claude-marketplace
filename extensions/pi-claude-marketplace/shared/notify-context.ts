@@ -44,6 +44,13 @@ export type Plural<Row> = readonly Row[];
  */
 export type MarketplaceRows<Msg> = WithPlugins<MarketplaceNotificationMessage, Msg>;
 
+function noteRows(
+  run: NotificationRun,
+  rows: readonly MarketplaceNotificationMessage[],
+): readonly MarketplaceNotificationMessage[] {
+  return run.noteRows?.(rows) ?? rows;
+}
+
 /** Emits command rows with the selected policy, cardinality, and advisories. */
 export function notifyWithContext<
   Status extends string,
@@ -74,7 +81,7 @@ export function notifyWithContext<
   // of `MarketplaceNotificationMessage[]` -- the widening is a plain assignment
   // with NO cast. A status drift between a producer and the row-policy map is a
   // compile error at the producer, not an `as unknown as` reinterpretation here.
-  const marketplaces: readonly MarketplaceNotificationMessage[] = rows;
+  const marketplaces = noteRows(run, rows);
   // OUT-04 / D-04: thread the command's operation label + the STRUCTURAL
   // single-vs-bulk cardinality onto the cascade envelope. The trailing tally
   // (OUT-03) is eligible IFF `cardinality === "plural"`; an empty default result
@@ -124,7 +131,7 @@ export function notifyUpdateWithContext<
 ): void {
   // Same type-safe widening as `notifyWithContext`: `MarketplaceRows<Msg>` is a
   // genuine subtype of `MarketplaceNotificationMessage[]` (no cast).
-  const marketplaces: readonly MarketplaceNotificationMessage[] = rows;
+  const marketplaces = noteRows(run, rows);
   const message: CascadeNotificationMessage = {
     marketplaces,
     label: context.Messaging.label,
@@ -178,6 +185,7 @@ export function notifyReconcileAppliedWithContext<
   // `emitWithSummary`.
   const labeled: ReconcileAppliedCascadeMessage = {
     ...message,
+    marketplaces: noteRows(run, message.marketplaces),
     label: context.Messaging.label,
     cardinality: "plural",
   };

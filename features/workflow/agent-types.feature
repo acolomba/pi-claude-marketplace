@@ -14,6 +14,36 @@ Feature: Workflow agent types
       | name | version |
       | demo | 1.0.0   |
 
+  Scenario: Installing a plugin whose workflow names agents by the plugin.json name notes only the one that it does not install
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/helper.md" with this text:
+      """
+      ---
+      name: helper
+      description: Answers the task.
+      ---
+
+      Answer the task.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/scan.js" with this text:
+      """
+      export const meta = {name:"scan",description:"Scans with two agents."};
+
+      await agent("Answer the task.", {agentType:"tools:helper"});
+      return await agent("Look for ghosts.", {agentType:"tools:ghost"});
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the workflow install diagnostic reports these lines:
+      | line                                                                                                                                                                                                |
+      | workflow script "scan.js" in "workflows" runs agent type "tools:ghost", which this plugin does not install; the workflow engine runs a default agent in its place, where Claude Code fails the step |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
   Scenario: Installing a plugin whose workflow names agent types the plugin does not install notes each one and still installs
     Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/helper.md" with this text:
       """

@@ -46,7 +46,10 @@ async function pluginTree(
   const pluginRoot = path.join(marketplaceRoot, "plugins", "demo");
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(pluginRoot, { recursive: true });
-  await writeText(manifestPath, JSON.stringify({ name: "mp", plugins: entries }));
+  await writeText(
+    manifestPath,
+    JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: entries }),
+  );
   return {
     root,
     pluginRoot,

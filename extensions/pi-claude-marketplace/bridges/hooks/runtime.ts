@@ -37,7 +37,13 @@ import type { StreamText } from "./stream-text.ts";
  * STOP-07: the number of consecutive Stop continuations allowed. The next
  * blocking outcome is overridden; settle passes this value to the warning.
  */
-export const STOP_OVERRIDE_CAP = 8;
+const STOP_OVERRIDE_CAP = 8;
+
+function stopBlockCap(): number {
+  const raw = process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP?.trim();
+  const value = Number(raw);
+  return raw && Number.isSafeInteger(value) && value >= 0 ? value : STOP_OVERRIDE_CAP;
+}
 
 // Pi reloads the extension modules but keeps the session manager. Weak keys
 // let Pi discard a manager even if the new extension fails to load.
@@ -267,6 +273,7 @@ export interface HooksRuntime {
    */
   readonly pluginHookDrops: () => number;
   readonly countPluginHookDrop: () => void;
+  readonly setHooksDisabled: (disabled: boolean) => void;
   readonly getRoutingBucket: (event: BucketAEvent) => readonly RoutingEntry[];
   readonly setRoutingBucket: (event: BucketAEvent, entries: readonly RoutingEntry[]) => void;
   readonly routingTableEntries: () => ReadonlyMap<BucketAEvent, readonly RoutingEntry[]>;
@@ -368,6 +375,7 @@ export interface HooksRuntime {
    * re-entry (STOP-07), or in a run that an async rewake started (D-BG-210).
    */
   readonly isStopHookActive: () => boolean;
+  readonly stopBlockCap: number;
   readonly recordStopReentry: () => StopReentryTransition;
   /**
    * D-PG5-12: whether this bridge load already showed the notice of a hook
@@ -574,6 +582,7 @@ export function createHooksRuntime({
   let skillHookListener: ((change: SkillHookChange) => void) | undefined;
   let skillHookStarts = 0;
   let pluginHookDrops = 0;
+  let hooksDisabled = false;
   const routingTable = new Map<BucketAEvent, readonly RoutingEntry[]>();
   const children = new Map<string, HooksRuntimeChildEntry>();
   const childOwners = new Map<string, ChildJournalOwner>();
@@ -601,6 +610,7 @@ export function createHooksRuntime({
   let sessionHadTurn = false;
   let stopBoundaryOpen = false;
   let heldStopReason: string | undefined;
+  const cap = stopBlockCap();
   let consecutiveBlockCount = 0;
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
@@ -737,7 +747,15 @@ export function createHooksRuntime({
       pluginHookDrops += 1;
     },
 
+    setHooksDisabled(disabled: boolean): void {
+      hooksDisabled = disabled;
+    },
+
     getRoutingBucket(event: BucketAEvent): readonly RoutingEntry[] {
+      if (hooksDisabled) {
+        return [];
+      }
+
       const entries = routingTable.get(event) ?? [];
       if (event === "SessionEnd" && !sessionHadTurn) {
         return entries.filter((entry) => !usesNetwork(entry.handlerDecl.type));
@@ -872,8 +890,9 @@ export function createHooksRuntime({
       return stopHookActive || runStartedByRewake;
     },
 
+    stopBlockCap: cap,
     recordStopReentry(): StopReentryTransition {
-      if (consecutiveBlockCount === STOP_OVERRIDE_CAP) {
+      if (cap !== 0 && consecutiveBlockCount === cap) {
         const notifyCap = !capNotifiedThisSession;
         capNotifiedThisSession = true;
         return { reenter: false, notifyCap };

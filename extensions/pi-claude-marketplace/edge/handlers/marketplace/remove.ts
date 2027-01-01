@@ -24,11 +24,19 @@ import type { EdgeDeps } from "../../types.ts";
 
 const USAGE = marketplaceUsage("remove");
 
+/** A browser also gets the facts the saved rows omit. */
+export type RemoveHandler = (
+  ...params: [
+    ...Parameters<SubcommandHandler>,
+    Pick<RemoveMarketplaceOptions, "onOutcome" | "expected">?,
+  ]
+) => Promise<void>;
+
 export function makeRemoveHandler(
   deps: Pick<EdgeDeps, "completionCache">,
   hooksRouting: RemoveMarketplaceOptions["hooksRouting"],
-): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+): RemoveHandler {
+  return async (args, ctx, run, _view, requested): Promise<void> => {
     const opened = openMarketplaceCommand(args, ctx, run, {
       usage: USAGE,
       positionalName: "name",
@@ -41,6 +49,7 @@ export function makeRemoveHandler(
     await removeMarketplace({
       ctx,
       run,
+      ...requested,
       name: opened.name,
       completionCache: deps.completionCache,
       hooksRouting,

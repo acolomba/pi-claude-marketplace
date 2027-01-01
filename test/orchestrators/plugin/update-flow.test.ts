@@ -102,6 +102,8 @@ import type {
 import type {
   UpdateCloneCacheSeam,
   UpdatePluginsOptions,
+  UpdateProgress,
+  UpdateTarget,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import type {
   PluginConvergeTarget,
@@ -476,6 +478,7 @@ async function seedGitUpdateMarketplace(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "gp", source: opts.entrySource }],
   });
   await writeFile(manifestPath, catalog);
@@ -650,8 +653,8 @@ export async function seedPathMarketplace(opts: {
       hasSkill?: boolean;
       hasCommand?: boolean;
       hasAgent?: boolean;
-      /** Declared agent directories; the conventional agents/ directory remains additive. */
-      agentDirectories?: readonly string[];
+      /** Agent files in declaration order. */
+      agentPaths?: readonly string[];
       /** Agent files to distribute across declared and conventional directories. */
       agents?: readonly SeededUpdateAgent[];
       hasMcp?: boolean;
@@ -745,10 +748,10 @@ export async function seedPathMarketplace(opts: {
     name,
     source: spec.rawSourceOverride ?? `./plugins/${name}`,
     version: spec.version,
-    ...(spec.agentDirectories !== undefined && { agents: [...spec.agentDirectories] }),
+    ...(spec.agentPaths !== undefined && { agents: [...spec.agentPaths] }),
     ...(spec.entryDefaultEnabled !== undefined && { defaultEnabled: spec.entryDefaultEnabled }),
   }));
-  const manifest = { name: marketplaceName, plugins: entries };
+  const manifest = { name: marketplaceName, owner: { name: "fixtures" }, plugins: entries };
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify(manifest);
   await writeFile(manifestPath, catalog);
@@ -822,7 +825,10 @@ async function rewriteManifest(
     ...(spec.version !== undefined && { version: spec.version }),
     ...(spec.entryDefaultEnabled !== undefined && { defaultEnabled: spec.entryDefaultEnabled }),
   }));
-  await writeFile(manifestPath, JSON.stringify({ name, plugins: entries }));
+  await writeFile(
+    manifestPath,
+    JSON.stringify({ name, owner: { name: "fixtures" }, plugins: entries }),
+  );
 }
 
 // ─── PUP-1: empty target ───────────────────────────────────────────────────────
@@ -848,6 +854,41 @@ test("PUP-1: a bare update against empty state reports its no-op headline", asyn
 });
 
 // ─── PUP-3: unchanged path -- string version equality, no I/O ──────────────────
+
+test("a second update after a prefix change leaves the plugin alone", async () => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-prefix-");
+    const previousDirectory = process.cwd();
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    try {
+      await seedPathMarketplace({
+        cwd,
+        marketplaceRoot,
+        marketplaceName: "mp",
+        manifestPlugins: { hello: { version: "1.0.0", hasSkill: true } },
+        installedVersions: { hello: "1.0.0" },
+      });
+      await writeFile(
+        path.join(marketplaceRoot, "plugins", "hello", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "tools", version: "1.0.0" }),
+      );
+      process.chdir(cwd);
+
+      // act
+      const first = await updateSinglePlugin("hello", "mp", "project");
+      const second = await updateSinglePlugin("hello", "mp", "project");
+
+      // assert
+      assert.strictEqual(first.partition, "updated");
+      assert.deepStrictEqual(first.componentNames, { from: "hello", to: "tools" });
+      assert.strictEqual(second.partition, "unchanged");
+    } finally {
+      process.chdir(previousDirectory);
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
 
 test("PUP-3: version equality -> outcome.partition='unchanged'; no bridge state mutation", async (testContext) => {
   await withHermeticHome(async () => {
@@ -915,7 +956,7 @@ test("PUP-3: version equality -> outcome.partition='unchanged'; no bridge state 
 
 // ─── PUP-4: skipped, no longer installable ─────────────────────────────────────
 
-test("PUP-4: source overridden to unsupported npm -> outcome.partition='skipped' with 'is no longer installable'", async (testContext) => {
+test("PUP-4: source overridden to an unknown kind -> outcome.partition='skipped' with 'is no longer installable'", async (testContext) => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-pup4-");
@@ -924,12 +965,11 @@ test("PUP-4: source overridden to unsupported npm -> outcome.partition='skipped'
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
-        // MM-3 / PR-2: npm-source plugin entry is not installable.
         manifestPlugins: {
           hello: {
             version: "1.1.0",
             hasSkill: true,
-            rawSourceOverride: { source: "npm", package: "some-pkg" },
+            rawSourceOverride: { source: "future" },
           },
         },
         installedVersions: { hello: "1.0.0" },
@@ -1335,7 +1375,7 @@ test("PROV-02/PROV-03: update never promotes a dependency record's provenance", 
   });
 });
 
-test("PDEF-01: update preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: update preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async () => {
     const cwd = await createCaseDir("update-agent-dir-preview-");
     try {
@@ -1349,7 +1389,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
           hello: {
             version: "1.0.1",
             hasSkill: false,
-            agentDirectories: ["declared-agents", "agents"],
+            agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
             agents: [
               { directory: "declared-agents", sourceName: "first" },
               { sourceName: "later" },
@@ -1366,6 +1406,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
       await mkdir(path.join(cwd, "other-mp"), { recursive: true });
       const otherCatalog = JSON.stringify({
         name: "other-mp",
+        owner: { name: "fixtures" },
         plugins: [{ name: "world", source: "./plugins/world", version: "1.0.0" }],
       });
       await writeFile(path.join(cwd, "other-mp", "marketplace.json"), otherCatalog);
@@ -1415,7 +1456,7 @@ test("PDEF-01: update preview detects an agent conflict from a later resolved di
   });
 });
 
-test("PDEF-01: update stages every agent directory and warns on a later duplicate", async (t) => {
+test("PDEF-01: update stages every declared agent file and warns on a later duplicate", async (t) => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-agent-dirs-");
@@ -1433,7 +1474,11 @@ test("PDEF-01: update stages every agent directory and warns on a later duplicat
         hello: {
           version: "1.0.1",
           hasSkill: false,
-          agentDirectories: ["declared-agents", "agents"],
+          agentPaths: [
+            "./declared-agents/shared-first.md",
+            "./agents/later.md",
+            "./agents/shared-later.md",
+          ],
           agents: [
             {
               directory: "declared-agents",
@@ -4019,7 +4064,7 @@ test("SEV-03 / D-69-01: autoupdate cascade (updateSinglePlugin) TAKES the partia
   });
 });
 
-test("SEV-03 / FORCE-05: autoupdate cascade does NOT bypass a hard failure -- an npm-source (`unavailable`) candidate still returns partition='skipped' {no longer installable}", async () => {
+test("SEV-03 / FORCE-05: autoupdate cascade does NOT bypass a hard failure -- an unknown source (`unavailable`) candidate still returns partition='skipped' {no longer installable}", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-sev03-unavail-");
@@ -4028,15 +4073,11 @@ test("SEV-03 / FORCE-05: autoupdate cascade does NOT bypass a hard failure -- an
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
-        // MM-3 / PR-2: an npm-source entry from a path marketplace is
-        // structurally `unavailable` -- `requirePartialInstallable` blocks it even
-        // on the partial path (`--partial` degrades `partially-available`, never
-        // `unavailable`).
         manifestPlugins: {
           hello: {
             version: "1.1.0",
             hasSkill: true,
-            rawSourceOverride: { source: "npm", package: "some-pkg" },
+            rawSourceOverride: { source: "future" },
           },
         },
         installedVersions: { hello: "1.0.0" },
@@ -5029,18 +5070,8 @@ for (const { title, makeFailure } of [
   });
 }
 
-// ─── invalid manifest -> loadMarketplaceManifest throws (covers preflightUpdate
-//     path where manifest load fails; the PLUGIN_ENTRY_VALIDATOR.Check
-//     is structurally unreachable because MARKETPLACE_VALIDATOR embeds the same
-//     PLUGIN_ENTRY_SCHEMA -- the outer check always catches it first) ───────────
-
-test("manifest-load-fail: manifest with invalid entry name type -> notifyError on direct path", async () => {
-  // When loadMarketplaceManifest throws (MARKETPLACE_VALIDATOR rejects an
-  // entry with name=number), the error propagates out of preflightUpdate
-  // and is caught by the direct path's catch -> notifyError.
-  // The PLUGIN_ENTRY_VALIDATOR.Check is structurally
-  // unreachable: MARKETPLACE_VALIDATOR uses the same PLUGIN_ENTRY_SCHEMA, so
-  // any entry that passes MARKETPLACE_VALIDATOR also passes PLUGIN_ENTRY_VALIDATOR.
+test("manifest-load-fail: manifest with invalid owner name type -> notifyError on direct path", async () => {
+  // A numeric owner name makes preflightUpdate reject the whole catalog.
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-manifest-fail-");
@@ -5053,15 +5084,12 @@ test("manifest-load-fail: manifest with invalid entry name type -> notifyError o
         installedVersions: { hello: "1.0.0" },
       });
 
-      // Overwrite the manifest with an entry where `name` is a number.
-      // MARKETPLACE_VALIDATOR.Check fails -> loadMarketplaceManifest throws.
-      // This propagates through preflightUpdate -> runThreePhaseUpdate -> direct
-      // path catch -> notifyError.
       await writeFile(
         seeded.manifestPath,
         JSON.stringify({
           name: "mp",
-          plugins: [{ name: 42, source: "./plugins/hello", version: "1.0.1" }],
+          owner: { name: 42 },
+          plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.1" }],
         }),
       );
 
@@ -5283,6 +5311,7 @@ test("bare-form both-scopes: changed plugins render marketplace groups in presen
       const userManifestPath = path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json");
       const userCatalog = JSON.stringify({
         name: "mp-user",
+        owner: { name: "fixtures" },
         plugins: [{ name: "beta", source: "./plugins/beta", version: "1.0.1" }],
       });
       await writeFile(userManifestPath, userCatalog);
@@ -8409,6 +8438,8 @@ test("WR-03: one update owner refreshes direct and cascade routes without leakin
         scope: "user",
         marketplace: "mp",
         plugin: "hello",
+        prefix: "hello",
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot(pluginRoot),
         hooksJsonPath: path.join(pluginRoot, "hooks", "hooks.json"),
         cwd,
@@ -8945,6 +8976,63 @@ test("XSURF-03 / FORCE-03: without --partial the partially-upgradable candidate 
   });
 });
 
+for (const { title, given, row, severity, version } of [
+  {
+    title: "declines without the --partial hint what the form did not show",
+    given: { shownOffer: {} },
+    row: "  \u2298 hello v1.0.0 (skipped) {unsupported component}",
+    severity: "warning",
+    version: "1.0.0",
+  },
+  {
+    title: "compares nothing for the typed command",
+    given: {},
+    row: "  \u25C9 hello v1.0.0 \u2192 v1.1.0 (partially-installed) {unsupported component}",
+    severity: undefined,
+    version: "1.1.0",
+  },
+] as const) {
+  test(`PBL-07: an update with --partial ${title}`, async () => {
+    await withHermeticHome(async () => {
+      const cwd = await createCaseDir("update-shown-offer-");
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        const seeded = await seedPathMarketplace({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
+          installedVersions: { hello: "1.0.0" },
+        });
+        await makeCandidateUnsupported(seeded.marketplaceRoot, "hello", "1.1.0");
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await updatePlugins({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+          partial: true,
+          ...given,
+        });
+
+        // assert
+        const { message, severity: shown } = notifications[0]!;
+        assert.ok(message.split("\n").includes(row), message);
+        assert.strictEqual(shown, severity);
+        assert.doesNotMatch(message, /Re-run with --partial/u);
+        const after = await loadState(locations.extensionRoot);
+        assert.strictEqual(after.marketplaces["mp"]?.plugins["hello"]?.version, version);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 // SEV-04 / D-69-02 / XSURF-03: a BULK (`@marketplace`) update that skips a
 // partially-upgradable candidate the user did not target is benign -> info
 // (contrast FORCE-03, the TARGETED decline that stays warning). Same
@@ -9061,13 +9149,11 @@ test("FORCE-05: --partial cannot bypass an unavailable (non-path source) candida
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
-        // An npm source resolves `unavailable` (non-path source),
-        // which `requirePartialInstallable` still rejects.
         manifestPlugins: {
           hello: {
             version: "1.1.0",
             hasSkill: true,
-            rawSourceOverride: { source: "npm", package: "some-pkg" },
+            rawSourceOverride: { source: "future" },
           },
         },
         installedVersions: { hello: "1.0.0" },
@@ -9236,9 +9322,8 @@ test("UGRM-02 / FSTAT-07: bulk @mp --partial counts a partially-installed degrad
 // it into plugin-clones/<key>/ and the resolver reads it exactly as a path source.
 //
 // The MARKETPLACE source stays path (so syncCloneOnce is a NFR-5 no-op); only the
-// PLUGIN entry is git-source. The recorded resolvedSha drives the swap-or-not
-// decision: manifest sha (pinned) or re-resolved HEAD (unpinned) != recorded ->
-// swap; equal -> (unchanged). The old clone is GC'd after the swap iff no
+// PLUGIN entry is git-source. The declared version decides whether to swap.
+// The old clone is GC'd after the swap iff no
 // surviving record references it (D-78-01 derive-not-persist).
 // ───────────────────────────────────────────────────────────────────────────
 
@@ -9272,6 +9357,7 @@ async function seedGitPluginMarketplace(opts: {
   cloneUrl: string;
   fixtureRepoDir: string;
   versionTag: string;
+  recordedVersion?: string;
   /** Manifest entry source (pinned carries `sha`; unpinned omits it). */
   entrySource: unknown;
   /** When set, seed an installed record pinned at this sha (git-source). */
@@ -9306,7 +9392,7 @@ async function seedGitPluginMarketplace(opts: {
     entries.push({ name, source: spec.entrySource });
   }
 
-  const catalog = JSON.stringify({ name: "mp", plugins: entries });
+  const catalog = JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: entries });
   await writeFile(manifestPath, catalog);
 
   const scope = opts.scope ?? "project";
@@ -9324,9 +9410,7 @@ async function seedGitPluginMarketplace(opts: {
     // Copy the fixture tree into the clone root directly (warm cache seed).
     await mkdir(path.dirname(cloneRoot), { recursive: true });
     await cp(opts.fixtureRepoDir, cloneRoot, { recursive: true });
-    // VER-01: a record made by an install of the fixture tree, which
-    // declares `versionTag`.
-    const record = makePluginRecord(opts.versionTag);
+    const record = makePluginRecord(opts.recordedVersion ?? opts.versionTag);
     plugins[name] = {
       ...record,
       resolvedSource: cloneRoot,
@@ -9365,7 +9449,7 @@ async function seedGitPluginMarketplace(opts: {
     : { marketplaceRoot, manifestPath, oldCloneRoot };
 }
 
-test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded -> swap; resolvedSha updated at the same declared version, old clone GC'd, new clone present", async () => {
+test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded -> swap; resolvedSha updated with the version, old clone GC'd, new clone present", async () => {
   await withHermeticHome(async () => {
     // arrange
     const cwd = await createCaseDir("update-git-pinned-swap-");
@@ -9382,6 +9466,7 @@ test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded ->
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: rawUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -9405,7 +9490,6 @@ test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded ->
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined, "a state record must survive the swap");
       assert.equal(record.resolvedSha, SHA_NEW, "resolvedSha swaps to the new manifest sha");
-      // D-16-09: the commit moved, so it is an update at the same declared version.
       assert.equal(record.version, "9.9.9", "VER-01: version is the declared version");
 
       const newCloneRoot = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, SHA_NEW));
@@ -9425,6 +9509,51 @@ test("PURL-06 / D-78-05 pinned sha-change: manifest sha differs from recorded ->
         gitState.cloneCalls[0]?.url,
         rawUrl,
         "the wire url preserves the manifest's .git decision (source.raw)",
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("a pinned update at the installed version keeps the old clone and collects the comparison copy", async () => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-git-held-");
+    try {
+      const cloneUrl = "https://example.com/org/repo";
+      const fixtureRepoDir = path.join(cwd, "repo");
+      const seeded = await seedGitPluginMarketplace({
+        cwd,
+        cloneUrl,
+        fixtureRepoDir,
+        versionTag: "9.9.9",
+        entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
+        recordedSha: SHA_OLD,
+      });
+      const { gitOps, state } = createGitOps({ fixtureSourceDir: fixtureRepoDir });
+      const { ctx, run } = makeCtx();
+      const locations = locationsFor("project", cwd);
+
+      // act
+      await updatePlugins({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        target: { kind: "plugin", plugin: "gp", marketplace: "mp" },
+        cloneCacheSeam: seamWith(gitOps),
+      });
+
+      // assert
+      const record = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.gp;
+      assert.equal(record?.resolvedSha, SHA_OLD);
+      assert.equal(record?.resolvedSource, seeded.oldCloneRoot);
+      assert.equal(state.cloneCalls.length, 1);
+      assert.equal(await pathExists(seeded.oldCloneRoot ?? ""), true);
+      assert.equal(
+        await pathExists(await locations.pluginCloneDir(pluginCloneKey(cloneUrl, SHA_NEW))),
+        false,
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -9515,6 +9644,7 @@ test("a post-commit clone cleanup failure preserves the successful update", asyn
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -9630,6 +9760,7 @@ test("ENBL-09 / PURL-09: refreshing a DISABLED git-source record moves resolvedS
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         // Recorded at SHA_OLD; the manifest now pins SHA_NEW.
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
@@ -9672,7 +9803,6 @@ test("ENBL-09 / PURL-09: refreshing a DISABLED git-source record moves resolvedS
       const after = await loadState(locations.extensionRoot);
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined);
-      // D-16-09: the commit moved, so it is an update at the same declared version.
       assert.equal(record.version, "9.9.9", "VER-01: version is the declared version");
       assert.equal(record.resolvedSha, SHA_NEW, "the pin moves with the sha-derived version");
       assert.deepEqual(
@@ -9777,11 +9907,6 @@ async function seedConstrainedGitSiblings(
   cloneUrl: string,
   fixtureRepoDir: string,
 ): Promise<void> {
-  await mkdir(path.join(fixtureRepoDir, ".claude-plugin"), { recursive: true });
-  await writeFile(
-    path.join(fixtureRepoDir, ".claude-plugin", "plugin.json"),
-    JSON.stringify({ name: "placeholder", version: "1.2.0" }),
-  );
   const skillDir = path.join(fixtureRepoDir, "skills", "greet");
   await mkdir(skillDir, { recursive: true });
   await writeFile(path.join(skillDir, "SKILL.md"), "---\nname: greet\n---\n\nHello.\n");
@@ -9808,6 +9933,7 @@ async function seedConstrainedGitSiblings(
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "app", source: "./plugins/app" },
       { name: "gitfoo", source: { source: "url", url: cloneUrl } },
@@ -9922,6 +10048,7 @@ test("D-10-18: one bulk run resolves two path-source siblings from the same mark
       await mkdir(path.dirname(manifestPath), { recursive: true });
       const catalog = JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { name: "app", source: "./plugins/app" },
           { name: "pathfoo", source: "./plugins/pathfoo" },
@@ -10100,6 +10227,7 @@ async function seedConstrainedPathTarget(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "app", source: "./plugins/app" },
       { name: "pathfoo", source: "./plugins/pathfoo" },
@@ -10225,6 +10353,7 @@ test("a disabled pin refresh swallows post-commit clone cleanup failure", async 
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -10279,6 +10408,7 @@ test("GIT-01 unpinned update: refreshes the mirror in place and re-anchors the r
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         // Unpinned entry: no sha, no ref -> the probe routes to the mirror seam.
         entrySource: { source: "url", url: cloneUrl },
         recordedSha: SHA_OLD,
@@ -10419,6 +10549,7 @@ test("PURL-06 / D-78-01 shared clone NOT GC'd: two git plugins share the old url
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
         extraPlugins: {
@@ -10555,6 +10686,7 @@ async function seedGitSubdirMarketplace(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "gp", source: opts.entrySource }],
   });
   await writeFile(manifestPath, catalog);
@@ -10637,7 +10769,6 @@ test("PURL-03 pinned git-subdir update: the new clone's subdir anchors the plugi
       const record = after.marketplaces["mp"]?.plugins["gp"];
       assert.ok(record !== undefined, "a state record survives the swap");
       assert.equal(record.resolvedSha, SHA_NEW, "resolvedSha swaps to the new manifest sha");
-      // D-16-09: the commit moved, so it is an update at the same declared version.
       assert.equal(record.version, "9.9.9", "VER-01: version is the declared version");
 
       const newCloneRoot = await locations.pluginCloneDir(pluginCloneKey(cloneUrl, SHA_NEW));
@@ -11819,6 +11950,7 @@ test("ST-9: a version that advanced under an in-flight update aborts on the inte
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -11848,7 +11980,7 @@ test("ST-9: a version that advanced under an in-flight update aborts on the inte
       const body = notifications.map((n) => n.message).join("\n");
       assert.match(
         body,
-        /⊘ gp v9\.9\.9 \(1111111\) → v9\.9\.9 \(2222222\) \(failed\) \{concurrently updated\}/,
+        /⊘ gp v8\.0\.0 → v9\.9\.9 \(failed\) \{concurrently updated\}/,
         `the version drift must reach the closed-set reason in:\n${body}`,
       );
       assert.match(body, /was concurrently updated; expected version/, `no cause in:\n${body}`);
@@ -11883,6 +12015,7 @@ test("ST-9: a record uninstalled under an in-flight update aborts instead of res
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -11910,7 +12043,7 @@ test("ST-9: a record uninstalled under an in-flight update aborts instead of res
       const body = notifications.map((n) => n.message).join("\n");
       assert.match(
         body,
-        /⊘ gp v9\.9\.9 \(1111111\) → v9\.9\.9 \(2222222\) \(failed\) \{concurrently uninstalled\}/,
+        /⊘ gp v8\.0\.0 → v9\.9\.9 \(failed\) \{concurrently uninstalled\}/,
         `the vanished record must reach the closed-set reason in:\n${body}`,
       );
       assert.match(body, /was concurrently uninstalled/, `no cause in:\n${body}`);
@@ -11941,6 +12074,7 @@ test("a marketplace removed under an in-flight update is not resurrected", async
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -11986,6 +12120,7 @@ test("a disabled update does not recreate a concurrently removed marketplace", a
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -12031,6 +12166,7 @@ test("a disabled update does not recreate a concurrently removed plugin", async 
         cloneUrl,
         fixtureRepoDir: path.join(cwd, "repo-fixture-new"),
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: cloneUrl, sha: SHA_NEW },
         recordedSha: SHA_OLD,
       });
@@ -16166,6 +16302,7 @@ test("D-SG-22: an update that clones a github.com plugin names the transport und
       cloneUrl: "https://github.com/org/repo",
       fixtureRepoDir,
       versionTag: "9.9.9",
+      recordedVersion: "8.0.0",
       entrySource: { source: "url", url: "https://github.com/org/repo.git", sha: SHA_NEW },
       recordedSha: SHA_OLD,
     });
@@ -16188,7 +16325,7 @@ test("D-SG-22: an update that clones a github.com plugin names the transport und
       [
         [
           "● mp [project]",
-          "  ● gp v9.9.9 (1111111) → v9.9.9 (2222222) (updated)",
+          "  ● gp v8.0.0 → v9.9.9 (updated)",
           "    Cloning via HTTPS: https://github.com/org/repo.git",
           "",
           "/reload to pick up changes",
@@ -16255,6 +16392,7 @@ test("D-SG-22: a bare update of a plugin in both scopes names each scope's clone
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: `${cloneUrl}.git`, sha: SHA_NEW },
         recordedSha: SHA_OLD,
         scope,
@@ -16285,11 +16423,11 @@ test("D-SG-22: a bare update of a plugin in both scopes names each scope's clone
       [
         [
           "● mp [project]",
-          "  ● gp v9.9.9 (1111111) → v9.9.9 (2222222) (updated)",
+          "  ● gp v8.0.0 → v9.9.9 (updated)",
           "    Cloning via HTTPS: https://github.com/org/repo.git",
           "",
           "● mp [user]",
-          "  ● gp v9.9.9 (1111111) → v9.9.9 (2222222) (updated)",
+          "  ● gp v8.0.0 → v9.9.9 (updated)",
           "",
           "Plugin update: 2 updated",
           "",
@@ -16495,6 +16633,7 @@ test("D-SG-22: an autoupdate target whose mirror is warm names no clone, after t
         cloneUrl,
         fixtureRepoDir,
         versionTag: "9.9.9",
+        recordedVersion: "8.0.0",
         entrySource: { source: "url", url: `${cloneUrl}.git`, sha: SHA_NEW },
         recordedSha: SHA_OLD,
         scope,
@@ -16592,5 +16731,456 @@ test("D-SG-22: an autoupdate names each dependency row by the clone of its own k
         ],
       },
     );
+  });
+});
+
+const followedTarget = (
+  plugin: string,
+  marketplace = "mp",
+  scope: Scope = "project",
+): UpdateTarget => ({ scope, marketplace, plugin });
+const settledAs = (
+  target: UpdateTarget,
+  outcome: Extract<UpdateProgress, { kind: "settled" }>["outcome"],
+): UpdateProgress[] => [
+  { kind: "begun", target },
+  { kind: "settled", target, outcome },
+];
+const seedMp = (
+  cwd: string,
+  installedVersions: Record<string, string>,
+  scope: Scope = "project",
+): Promise<SeededPathMp> =>
+  seedPathMarketplace({
+    cwd,
+    scope,
+    marketplaceRoot: path.join(cwd, "mp-" + scope),
+    marketplaceName: "mp",
+    manifestPlugins: Object.fromEntries(
+      Object.keys(installedVersions).map((name) => [name, { version: "1.0.1" }]),
+    ),
+    installedVersions,
+  });
+
+interface FollowedCase {
+  readonly title: string;
+  readonly seed: (cwd: string) => Promise<unknown>;
+  readonly target?: UpdatePluginsOptions["target"];
+  readonly syncThrows?: Error;
+  readonly resolveDependencies?: () => Promise<never>;
+  readonly events: readonly UpdateProgress[];
+}
+
+const followedCases: readonly FollowedCase[] = [
+  {
+    title: "nothing installed",
+    seed: () => Promise.resolve(),
+    events: [{ kind: "started", targets: [] }],
+  },
+  {
+    title: "one plugin",
+    seed: (cwd) => seedMp(cwd, { hello: "1.0.0" }),
+    target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+    events: [
+      { kind: "started", targets: [followedTarget("hello")] },
+      ...settledAs(followedTarget("hello"), "updated"),
+    ],
+  },
+  {
+    title: "one plugin in two scopes",
+    seed: async (cwd) => {
+      await seedMp(cwd, { hello: "1.0.1" }, "user");
+      await seedMp(cwd, { hello: "1.0.0" });
+    },
+    events: [
+      {
+        kind: "started",
+        targets: [followedTarget("hello"), followedTarget("hello", "mp", "user")],
+      },
+      ...settledAs(followedTarget("hello"), "updated"),
+      ...settledAs(followedTarget("hello", "mp", "user"), "unchanged"),
+    ],
+  },
+  {
+    title: "a plugin that fails and one that nobody offers, which end nothing",
+    seed: async (cwd) => {
+      const { manifestPath, marketplaceRoot } = await seedMp(cwd, {
+        bad: "1.0.0",
+        gone: "1.0.0",
+        next: "1.0.0",
+      });
+      await rewriteManifest(manifestPath, "mp", {
+        bad: { version: "1.0.1" },
+        next: { version: "1.0.1" },
+      });
+      await rm(path.join(marketplaceRoot, "plugins", "bad"), { recursive: true });
+    },
+    events: [
+      {
+        kind: "started",
+        targets: [followedTarget("bad"), followedTarget("gone"), followedTarget("next")],
+      },
+      ...settledAs(followedTarget("bad"), "failed"),
+      ...settledAs(followedTarget("gone"), "skipped"),
+      ...settledAs(followedTarget("next"), "updated"),
+    ],
+  },
+  {
+    title: "a marketplace that cannot be synced, whose plugins never settle",
+    seed: async (cwd) => {
+      await seedMp(cwd, { hello: "1.0.0" });
+      const locations = locationsFor("project", cwd);
+      const seeded = await loadState(locations.extensionRoot);
+      await seedGithubMarketplaceForSync(cwd);
+      const synced = await loadState(locations.extensionRoot);
+      await saveState(locations.extensionRoot, {
+        ...seeded,
+        marketplaces: { ...seeded.marketplaces, ...synced.marketplaces },
+      });
+    },
+    syncThrows: new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "clone", exitCode: 128 },
+    ),
+    events: [
+      { kind: "started", targets: [followedTarget("hello"), followedTarget("hello", "official")] },
+      ...settledAs(followedTarget("hello"), "updated"),
+      { kind: "begun", target: followedTarget("hello", "official") },
+    ],
+  },
+  {
+    title: "an error of the first plugin, which ends the command",
+    seed: (cwd) => seedMp(cwd, { first: "1.0.0", second: "1.0.0" }),
+    resolveDependencies: () => Promise.reject(new Error("broken resolver")),
+    events: [
+      { kind: "started", targets: [followedTarget("first"), followedTarget("second")] },
+      ...settledAs(followedTarget("first"), "failed"),
+    ],
+  },
+  {
+    title: "a failure while files are replaced, which ends the command",
+    seed: async (cwd) => {
+      await seedMp(cwd, { first: "1.0.0", second: "1.0.0", third: "1.0.0" });
+      const { skillsTargetDir } = locationsFor("project", cwd);
+      await mkdir(skillsTargetDir, { recursive: true });
+      await writeFile(path.join(skillsTargetDir, "second-tool"), "obstacle");
+    },
+    events: [
+      {
+        kind: "started",
+        targets: [followedTarget("first"), followedTarget("second"), followedTarget("third")],
+      },
+      ...settledAs(followedTarget("first"), "updated"),
+      ...settledAs(followedTarget("second"), "failed"),
+    ],
+  },
+  {
+    title: "records that cannot be read",
+    seed: async (cwd) => {
+      const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(stateJsonPath, "{");
+    },
+    events: [],
+  },
+];
+
+/** Runs the update of a case in its own folder and home, and returns what the command said. */
+function runFollowed(
+  { seed, target = { kind: "all" }, syncThrows, resolveDependencies }: FollowedCase,
+  onProgress?: (event: UpdateProgress) => void,
+): Promise<string> {
+  return withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-followed-");
+    try {
+      await seed(cwd);
+      const { ctx, run, notifications } = makeCtx();
+      const { gitOps, state } = createGitOps({ ...(syncThrows && { syncThrows }) });
+      const operations = createPluginUpdateOperations(
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        createCompletionCache(),
+        undefined,
+        process.env,
+        resolveDependencies,
+      );
+      await operations.updatePlugins({
+        ctx,
+        run,
+        cwd,
+        target,
+        gitOps,
+        ...(onProgress && { onProgress }),
+      });
+      const checks = state.resolveRemoteRefCalls.length;
+      return JSON.stringify({ notifications, checks })
+        .replaceAll(cwd, "<cwd>")
+        .replace(/(?<=staging\/)[\da-f-]{36}/gu, "<id>");
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const followed of followedCases) {
+  test("PBL-07: a followed update names " + followed.title, async () => {
+    // arrange
+    const events: UpdateProgress[] = [];
+
+    // act
+    const said = await runFollowed(followed, (event) => events.push(event));
+
+    // assert
+    assert.deepStrictEqual(events, followed.events);
+    assert.equal(said, await runFollowed(followed));
+  });
+}
+
+test("autoupdate checks the new plugin and settled dependencies and preserves the swap on optional failure", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("optional-update-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      manifestPlugins: {
+        app: { version: "2.0.0" },
+        lib: { version: "1.0.0" },
+        dep: { version: "1.0.0" },
+      },
+      installedVersions: { app: "1.0.0", lib: "1.0.0", dep: "1.0.0" },
+    });
+    for (const [name, optionalDependencies] of Object.entries({
+      app: ["off", "gone"],
+      lib: ["off"],
+      dep: ["extra"],
+    })) {
+      await writeFile(
+        path.join(marketplaceRoot, "plugins", name, ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name, version: name === "app" ? "2.0.0" : "1.0.0", optionalDependencies }),
+      );
+    }
+
+    await writeFile(
+      locationsFor("project", cwd).baseConfigJsonPath,
+      JSON.stringify({
+        marketplaces: { mp: { source: marketplaceRoot } },
+        plugins: { "off@mp": { enabled: false } },
+      }),
+    );
+    const calls: string[] = [];
+    const notice = { kind: "comments-dropped", scope: "project", file: "mcp.json" } as const;
+    const warnings = [{ kind: "discovery", message: "extra warning" }] as const;
+    const installed = {
+      status: "installed",
+      name: "dep@mp",
+      dependencies: [],
+      severity: "info",
+      needsReload: true,
+    } as const;
+    const operations = createPluginUpdateOperations(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      process.env,
+      () =>
+        Promise.resolve({
+          kind: "settled",
+          rows: [
+            { ...installed, name: "lib@mp", status: "updated", from: "0.9.0", to: "1.0.0" },
+            installed,
+          ],
+        }),
+      undefined,
+      ({ plugin }) => {
+        calls.push(plugin);
+        if (plugin === "gone") {
+          return Promise.resolve({
+            status: "failed",
+            error: new Error("absent"),
+            cause: "absent",
+            reasons: ["not in manifest"],
+          });
+        }
+
+        return Promise.resolve({
+          status: "installed",
+          members: [
+            {
+              key: "extra@mp",
+              name: plugin,
+              marketplace: "mp",
+              requiredBy: undefined,
+              version: "1.0.0",
+              declaresAgents: false,
+              declaresMcp: false,
+              declaresWorkflows: false,
+              pluginRoot: path.join(marketplaceRoot, plugin),
+              hasStagedHooks: false,
+              userConfig: undefined,
+              fellBackToCurrentCopy: false,
+              reEnabledFromRecord: false,
+            },
+          ],
+          stagingWarnings: warnings,
+          mcpConfigNotices: [notice],
+        });
+      },
+    );
+
+    // act
+    const run = operations.beginPluginUpdateRun(commandNotification());
+    const outcome = await inCwd(t, cwd, () => run("app", "mp", "project"));
+    const unchanged = await run("app", "mp", "project");
+    const absent = await run("missing", "mp", "project");
+
+    // assert
+    assert.equal(outcome.partition, "updated");
+    assert.match(outcome.leftOut ?? "", /off@mp/u);
+    assert.deepEqual(
+      outcome.dependencyRows?.map((row) => row.name),
+      ["lib@mp", "dep@mp", "extra@mp", "gone@mp"],
+    );
+    assert.match(outcome.dependencyRows?.[0]?.cause?.message ?? "", /off@mp/u);
+    assert.deepEqual(outcome.mcpConfigNotices, [notice]);
+    assert.deepEqual(outcome.dependencyStagingDiagnostics, [
+      { key: "extra@mp", plugin: "extra", scope: "project", verb: "installed", warnings },
+    ]);
+    assert.notEqual(unchanged.partition, "updated");
+    assert.notEqual(absent.partition, "updated");
+    assert.deepEqual(calls, ["gone", "extra"]);
+  });
+});
+
+test("an update without dependencies adds no optional rows or notes", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("optional-empty-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot: path.join(cwd, "mp-src"),
+      marketplaceName: "mp",
+      manifestPlugins: { app: { version: "2.0.0" } },
+      installedVersions: { app: "1.0.0" },
+    });
+    const operations = createPluginUpdateOperations(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      process.env,
+      undefined,
+      undefined,
+      () => assert.fail("unexpected install"),
+    );
+
+    // act
+    const outcome = await inCwd(t, cwd, () =>
+      operations.beginPluginUpdateRun(commandNotification())("app", "mp", "project"),
+    );
+
+    // assert
+    assert.equal(outcome.partition, "updated");
+    assert.equal(outcome.dependencyRows, undefined);
+    assert.equal(outcome.leftOut, undefined);
+  });
+});
+
+test("an update reports when an updated dependency's optional declarations cannot be read", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("optional-update-unreadable-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      manifestPlugins: { app: { version: "2.0.0" }, lib: { version: "1.0.0" } },
+      installedVersions: { app: "1.0.0", lib: "1.0.0" },
+    });
+    const operations = createPluginUpdateOperations(
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      createCompletionCache(),
+      undefined,
+      process.env,
+      async () => {
+        await writeFile(
+          path.join(marketplaceRoot, "plugins", "lib", ".claude-plugin", "plugin.json"),
+          "{",
+        );
+        return {
+          kind: "settled",
+          rows: [
+            {
+              status: "updated",
+              name: "lib@mp",
+              from: "0.9.0",
+              to: "1.0.0",
+              severity: "info",
+              dependencies: [],
+              needsReload: true,
+            },
+          ],
+        };
+      },
+      undefined,
+      () => assert.fail("unexpected optional install"),
+    );
+
+    // act
+    const outcome = await inCwd(t, cwd, () =>
+      operations.beginPluginUpdateRun(commandNotification())("app", "mp", "project"),
+    );
+
+    // assert
+    assert.equal(outcome.partition, "updated");
+    assert.equal(
+      outcome.leftOut,
+      "Optional dependencies could not be checked. Install any missing plugins you need by name.",
+    );
+    assert.equal(outcome.dependencyRows?.[0]?.name, "lib@mp");
+  });
+});
+
+test("a named update keeps exactly one live copy after retry", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await createCaseDir("update-producer-");
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const locations = locationsFor("project", cwd);
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    const command = `echo "${marketplaceRoot}/plugins/hello"`;
+    const source = { source: "command", command };
+    await seedPathMarketplace({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      manifestPlugins: { hello: { version: "2.0.0", rawSourceOverride: source } },
+      installedVersions: { hello: "1.0.0" },
+    });
+    const { ctx, run } = makeCtx();
+    const target = { kind: "plugin" as const, plugin: "hello", marketplace: "mp" };
+    const options = {
+      ctx,
+      run,
+      cwd,
+      target,
+      confirmSource: { ...target, confirm: () => Promise.resolve(true) },
+    };
+
+    // act
+    await updatePlugins(options);
+    const first = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+    await updatePlugins(options);
+    const second = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
+
+    // assert
+    assert.strictEqual(first?.version, "2.0.0");
+    assert.ok(first.snapshot);
+    assert.deepStrictEqual(second, first);
+    assert.deepStrictEqual(await readdir(locations.pluginClonesDir), [first.snapshot.key]);
   });
 });

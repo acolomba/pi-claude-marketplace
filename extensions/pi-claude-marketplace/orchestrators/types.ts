@@ -7,7 +7,7 @@
 // D-01's escalation note about a future BridgeOps<Prep, Target>
 // belonging at this same path.
 
-import { type ContentReason } from "../shared/notification-types.ts";
+import { type ComponentNames, type ContentReason } from "../shared/notification-types.ts";
 
 import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ActiveMcpImplementation, NotificationContext } from "../platform/pi-api.ts";
@@ -17,10 +17,12 @@ import type { NotificationRun } from "../shared/notification-run.ts";
 import type {
   CloneTransportNote,
   McpConfigNotice,
+  PluginDisabledMessage,
   PluginFailedMessage,
   PluginInstalledMessage,
   PluginPartiallyInstalledMessage,
   PluginUpdatedMessage,
+  PluginUpdateSkippedMessage,
 } from "../shared/notification-types.ts";
 import type { DegradeKind } from "../shared/notify-reasons.ts";
 import type { DiscoveryWarning, StagingWarning } from "../shared/staging-warnings.ts";
@@ -38,6 +40,7 @@ export interface ReinstallOutcomeBase {
 
 export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
   readonly partition: "reinstalled";
+  readonly componentNames?: ComponentNames;
   readonly version: string;
   /**
    * UPR-03: the version the record held before the reinstall. The row shows
@@ -69,6 +72,8 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
    * Omitted under the deletion default (NREG-01).
    */
   readonly dataKept?: true;
+  /** The new version committed but Pi could not remove its saved data. */
+  readonly dataCleanupFailed?: true;
   /**
    * D-18-06 / D-18-08: the component kinds the reinstall left out because its
    * source now resolves partially-available, carried from the shared runner's
@@ -183,6 +188,8 @@ export interface ReinstallReinstalledOutcome extends ReinstallOutcomeBase {
 }
 
 export interface ReinstallSkippedOutcome extends ReinstallOutcomeBase {
+  /** What the catalog says about this absent plugin. */
+  readonly catalogNote?: string;
   readonly partition: "skipped";
   readonly notes: readonly string[];
   /**
@@ -314,6 +321,7 @@ export interface UpdatePhaseFailure {
  * none, and a switch between source kinds has one on one side only.
  */
 export interface RevisionMove {
+  readonly componentNames?: ComponentNames;
   readonly fromVersion: string;
   readonly toVersion: string;
   readonly fromCommit?: string;
@@ -369,14 +377,22 @@ export interface MovedDependency {
 }
 
 /**
- * UPD-DEP-D1: a row for a dependency an update or install changed for the
- * plugin it named: installed or enabled, moved, or the one that refused it.
+ * D-CPL5-07: a row for an optional dependency of a plugin this run changed:
+ * installed, landed off, or left out. Its step moves no installed plugin.
  */
-export type UpdateDependencyRow =
+export type OptionalDependencyRow =
   | PluginInstalledMessage
   | PluginPartiallyInstalledMessage
-  | PluginUpdatedMessage
+  | PluginDisabledMessage
+  | PluginUpdateSkippedMessage
   | PluginFailedMessage;
+
+/**
+ * UPD-DEP-D1: a row for a dependency an update or install changed for the
+ * plugin it named: installed or enabled, moved, or the one that refused it.
+ * The rows of its optional dependencies join them.
+ */
+export type UpdateDependencyRow = OptionalDependencyRow | PluginUpdatedMessage;
 
 /**
  * `(updated)` partition. `fromVersion` and `toVersion`
@@ -402,6 +418,7 @@ export type UpdateDependencyRow =
  */
 export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegradationSignals {
   readonly partition: "updated";
+  readonly componentNames?: ComponentNames;
   readonly fromVersion: string;
   readonly toVersion: string;
   /**
@@ -445,6 +462,12 @@ export interface PluginUpdateUpdatedOutcome extends PluginUpdateBase, LedgerDegr
    * unchanged (NREG-01).
    */
   readonly staleWorkflowCommand?: boolean;
+  /**
+   * D-CPL5-07: the sentence for the optional dependencies of the new version
+   * that stay out because the user removed or turned them off. The row shows
+   * it behind its other sentences.
+   */
+  readonly leftOut?: string;
   /**
    * WR-01: the four inherited signals this verb spells elsewhere, pinned to
    * `never` so a producer cannot populate a second spelling of a fact the
@@ -584,11 +607,15 @@ export interface PluginUpdateUnchangedOutcome extends PluginUpdateBase {
  * verdict, leaves it unset.
  */
 export interface PluginUpdateSkippedOutcome extends PluginUpdateBase {
+  /** What the catalog says about this absent plugin. */
+  readonly catalogNote?: string;
   readonly partition: "skipped";
   readonly fromVersion?: string;
   readonly notes: readonly string[];
   readonly reasons: readonly ContentReason[];
   readonly partialUpgradable?: boolean;
+  /** D-CPL5-08: why the plugin can no longer be installed. */
+  readonly refusal?: string;
 }
 
 /**
@@ -676,7 +703,8 @@ export type PluginUpdateFn = (
  * the `(failed)` row of a refused install (D-PL2-11), or the `state.json`
  * `(failed)` row of a scope read that threw (D-PL2-20).
  */
-export type ScopeDependencyInstallRow = PluginInstalledMessage | PluginFailedMessage;
+export type ScopeDependencyInstallRow =
+  PluginInstalledMessage | PluginDisabledMessage | PluginUpdateSkippedMessage | PluginFailedMessage;
 
 /** D-PL2-09: one scope's missing-dependency step, as the add that ran it asks for it. */
 export interface ScopeDependencyInstallRequest {
@@ -848,6 +876,7 @@ export type PluginConvergeFn = (target: PluginConvergeTarget) => Promise<PluginU
 export type InstallPluginOutcome =
   | ({
       readonly status: "installed";
+      readonly componentNames?: ComponentNames;
       readonly resourcesChanged: boolean;
       readonly declaresAgents: boolean;
       readonly declaresMcp: McpDependency | false;
@@ -907,6 +936,19 @@ export type InstallPluginOutcome =
        * no plan or landed none (NREG-01).
        */
       readonly dependencyInstalls?: readonly MovedDependency[];
+      /**
+       * D-CPL5-07: the rows of the optional dependencies this install brought or
+       * left out, each named by its full key. Omitted when there are none.
+       */
+      readonly optionalRows?: readonly OptionalDependencyRow[];
+      /**
+       * D-CPL5-07: the sentence for the optional dependencies that the user
+       * removed or turned off, for the plugin's own row. Omitted when there are
+       * none.
+       */
+      readonly leftOut?: string;
+      /** All declined optional dependency keys, including those on nested rows, for import. */
+      readonly leftOutKeys?: readonly string[];
     } & Omit<LedgerDegradationSignals, "stagedAgents" | "stagedMcpServers" | "stagedWorkflows">)
   | {
       /**

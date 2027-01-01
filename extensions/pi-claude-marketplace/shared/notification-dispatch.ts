@@ -54,6 +54,7 @@ import {
   presentUpdateNoOp,
 } from "./notification-present.ts";
 import {
+  RAW_SURFACE_SEVERITY,
   IS_RAW_OUTCOME,
   mcpConfigNoticeSurfaces,
   resolveRawSurface,
@@ -84,6 +85,7 @@ import type {
   BackgroundUpdatePlugin,
   CascadeNotificationMessage,
   HookSurface,
+  Severity,
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
@@ -97,6 +99,72 @@ import type {
 } from "./notification-types.ts";
 import type { ReloadCommand } from "./session-host.ts";
 import type { Scope } from "./types.ts";
+
+/** One browser action emission, with the same wording as the typed command. */
+export interface TuiPresentation {
+  readonly presentation: NotificationPresentation | ResolvedRawSurface | CommandErrorPresentation;
+  readonly isOutcome: boolean;
+  readonly severity: Severity;
+  readonly text: string | undefined;
+}
+
+const CAPTURE = Symbol();
+
+interface ActionRun extends NotificationRun {
+  readonly [CAPTURE]?: (item: TuiPresentation) => void;
+}
+
+/** Collects only the TUI command emissions of this call, including any failure after partial work. */
+export async function captureTuiPresentations(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  action: (run: NotificationRun) => Promise<void>,
+): Promise<readonly TuiPresentation[]> {
+  switch (run.origin.kind) {
+    case "load":
+    case "hook":
+      await action(run);
+      return [];
+    case "command":
+      break;
+  }
+
+  const items: TuiPresentation[] = [];
+  let open = true;
+  const derived: ActionRun = {
+    ...run,
+    [CAPTURE]: (item) => {
+      if (open) {
+        items.push(item);
+      }
+    },
+  };
+  try {
+    await action(derived);
+  } catch (cause: unknown) {
+    switch (requireNotificationMode(ctx.mode)) {
+      case "tui": {
+        const presentation = resolveCommandError(cause, run.commandState?.needsReload ?? false);
+        items.push({
+          presentation,
+          isOutcome: true,
+          text: presentation.summary,
+          severity: presentation.severity,
+        });
+        break;
+      }
+
+      case "print":
+      case "json":
+      case "rpc":
+        throw cause;
+    }
+  } finally {
+    open = false;
+  }
+
+  return items;
+}
 
 function isCommandOutcome(
   presentation: NotificationPresentation | ResolvedRawSurface | CommandErrorPresentation,
@@ -523,7 +591,7 @@ export function notifyStopHookOverrideCap(
  * says: <text>` for a `systemMessage`, and calls this once per notice, in
  * routing order. The seam strips terminal escapes and control characters and
  * bounds the length (`terminalSafeHookNotice`); the text strategy renders the
- * result at `"info"` severity, and the JSON strategy appends it as `text`; it
+ * result at the supplied severity, and the JSON strategy appends it as `text`; it
  * never reaches the model. A text that is empty, or that holds nothing but
  * escapes, emits nothing. The byte form is locked by
  * `test/architecture/hooks-notice-notify.test.ts` against the `hook-notice`
@@ -533,13 +601,14 @@ export function notifyHookNotice(
   ctx: NotificationContext,
   run: NotificationRun,
   text: string,
+  severity: Severity,
 ): void {
   const notice = terminalSafeHookNotice(text);
   if (notice.length === 0) {
     return;
   }
 
-  emitHookSurface(ctx, run, { kind: "hook-notice", text: notice });
+  emitHookSurface(ctx, run, { kind: "hook-notice", text: notice, severity });
 }
 
 /**
@@ -691,12 +760,34 @@ function emitText(
   }
 }
 
+function capturePresentation(
+  presentation: NotificationPresentation | ResolvedRawSurface,
+  reload: ReloadCommand | undefined,
+): TuiPresentation {
+  const isOutcome = isCommandOutcome(presentation);
+  if ("envelope" in presentation) {
+    const [text] = formatEnvelopeArguments(
+      presentation.envelope,
+      formatPresentationBody(presentation),
+      reload,
+    );
+    return { presentation, isOutcome, text, severity: presentation.envelope.severity };
+  }
+
+  return {
+    presentation,
+    isOutcome,
+    text: formatRawSurface(presentation, reload)?.[0],
+    severity: RAW_SURFACE_SEVERITY[presentation.kind],
+  };
+}
+
 /**
  * MODE-01: selects transport from the live context for each presentation.
  */
 function emitPresentation(
   ctx: NotificationContext,
-  run: NotificationRun,
+  run: ActionRun,
   presentation: NotificationPresentation | ResolvedRawSurface,
 ): void {
   const state = commandStateFor(run);
@@ -710,10 +801,22 @@ function emitPresentation(
 
   const mode = requireNotificationMode(ctx.mode);
   switch (mode) {
-    case "tui":
-    case "print":
+    case "tui": {
+      const reload = reloadCommandFor(mode, ctx);
+      if (run[CAPTURE] !== undefined) {
+        run[CAPTURE](capturePresentation(presentation, reload));
+      } else {
+        emitText(ctx, presentation, reload);
+      }
+
+      return;
+    }
+
+    case "print": {
       emitText(ctx, presentation, reloadCommandFor(mode, ctx));
       return;
+    }
+
     case "json":
     case "rpc": {
       const isOutcome = isCommandOutcome(presentation);

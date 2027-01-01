@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   declaredNeedersByLayer,
   findDependents,
+  joinDeclarationIndexes,
   isHeldBy,
   pruneOrphans,
   pruneOrphansReachableFrom,
@@ -391,4 +392,18 @@ test("LAYER-08: the needer walk leaves its index unchanged", () => {
 
   // assert
   assert.deepStrictEqual(index, before);
+});
+
+test("the orphan sweep joins both kinds of holder without changing either index", () => {
+  // arrange
+  const required = declarationIndex({ a: ["x"], b: ["y"] });
+  const optional = declarationIndex({ b: ["y", "z"], c: ["w"] });
+
+  // act
+  const joined = joinDeclarationIndexes(required, optional);
+
+  // assert
+  assert.deepStrictEqual(joined, declarationIndex({ a: ["x"], b: ["y", "z"], c: ["w"] }));
+  assert.deepStrictEqual(required, declarationIndex({ a: ["x"], b: ["y"] }));
+  assert.deepStrictEqual(optional, declarationIndex({ b: ["y", "z"], c: ["w"] }));
 });

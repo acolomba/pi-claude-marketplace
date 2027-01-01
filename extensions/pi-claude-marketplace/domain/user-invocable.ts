@@ -8,7 +8,7 @@
 const TRUE_WORDS: ReadonlySet<string> = new Set(["true", "yes", "on", "1"]);
 
 /** A frontmatter value that spells true: the boolean true, the number 1, or a true word. */
-function spellsTrue(value: unknown): boolean {
+export function spellsTrue(value: unknown): boolean {
   if (typeof value === "boolean") {
     return value;
   }

@@ -105,6 +105,19 @@ function gitHubIdentity(address: string): string | undefined {
  * which only the file system knows.
  */
 export function sourceIdentityOf(source: ParsedSource, place: string): string {
+  const base = baseIdentity(source, place);
+  if ((source.kind === "github" || source.kind === "url") && source.path !== undefined) {
+    return base + "#catalog=" + digestOf(source.path);
+  }
+
+  if (source.kind === "hosted" && source.settings) {
+    return "settings:" + digestOf(JSON.stringify(source.settings));
+  }
+
+  return base;
+}
+
+function baseIdentity(source: ParsedSource, place: string): string {
   switch (source.kind) {
     case "github": {
       const name = `${source.owner}/${source.repo}`;

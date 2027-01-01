@@ -45,7 +45,11 @@ function scopeState(
     addedFromCwd: "/workspace",
     manifestPath: "/catalog/.claude-plugin/marketplace.json",
     marketplaceRoot: "/catalog",
-    lastSuccessfulManifest: JSON.stringify({ name: `${scope}-catalog`, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: `${scope}-catalog`,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins,
   };
 }
@@ -417,4 +421,27 @@ describe("hookMcpServerKey", () => {
     // assert
     assert.strictEqual(found, "plugin_demo_guard_");
   });
+});
+
+test("hooks look up both server keys by the manifest name and read the record by entry", async () => {
+  // arrange
+  const state = [scopeState("user", { demo: { ...storedPlugin([]), manifestName: "tools" } })];
+  const reader = namesReader(["stub"]);
+
+  // act
+  const entries = await mcpServerEntries(state, USER_LOCATIONS, reader.read);
+
+  // assert
+  assert.deepStrictEqual(reader.reads, [
+    { scope: "user", marketplace: "user-catalog", plugin: "demo" },
+  ]);
+  assert.deepStrictEqual(entries, [
+    {
+      builtinServer: "plugin_tools_stub",
+      adapterKey: "plugin_tools_stub_",
+      server: { name: "plugin:tools:stub", source: "plugin" },
+    },
+  ]);
+  assert.strictEqual(hookMcpServerKey(entries, "plugin:tools:stub"), "plugin_tools_stub_");
+  assert.strictEqual(hookMcpServerKey(entries, "plugin:demo:stub"), undefined);
 });

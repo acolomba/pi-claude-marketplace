@@ -49,7 +49,8 @@
 // D-RG5-04: a scope whose state cannot be read is left out, and a loaded staged
 // file that no longer reads or parses gives no name. The table says that it is
 // incomplete, because a `Skill(<name>)` limit cannot tell the names of such
-// items. Such a table is not cached.
+// items. An interrupted update can also leave stored names under a different
+// prefix. Those files count as unread too. An incomplete table is not cached.
 
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -60,10 +61,12 @@ import {
   frontmatterNameAliases,
   readSkillRecord,
 } from "../bridges/skills/skill-names.ts";
+import { componentPrefix } from "../domain/name.ts";
 import { isUserInvocable } from "../domain/user-invocable.ts";
 import { loadState } from "../persistence/state-io.ts";
 import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
+import { displayText } from "../shared/display-text.ts";
 import { errorMessage } from "../shared/errors.ts";
 
 import type { ExtensionAPI } from "../platform/pi-api.ts";
@@ -77,6 +80,7 @@ export interface SkillAliasState {
           Record<
             string,
             {
+              readonly manifestName?: string | undefined;
               readonly resources: {
                 readonly skills: readonly string[];
                 readonly prompts?: readonly string[];
@@ -114,7 +118,7 @@ const DEFAULT_DEPENDENCIES: SkillAliasDependencies = {
 
 /** A skill or command of the state whose staged file Pi has loaded. */
 interface LoadedEntry {
-  readonly pluginName: string;
+  readonly prefix: string;
   /** The generated skill name, or the command's Pi name. */
   readonly name: string;
   readonly file: string;
@@ -132,7 +136,12 @@ interface AliasKind {
   /** The staged file of `name` under the scope root `root`. */
   readonly stagedFile: (root: string, name: string) => string;
   /** The names the entry claims, read from its staged frontmatter. */
-  readonly names: (entry: LoadedEntry, frontmatter: Record<string, unknown>) => readonly string[];
+  readonly storedNames: (frontmatter: Record<string, unknown>) => readonly string[];
+  readonly names: (
+    entry: LoadedEntry,
+    frontmatter: Record<string, unknown>,
+    stored: readonly string[],
+  ) => readonly string[];
 }
 
 /**
@@ -165,10 +174,8 @@ const SKILL_KIND: AliasKind = {
   resources: (record) => record.skills,
   stagedFile: (root, name) => path.join(stagedResourcesDir(root, "skill"), name, "SKILL.md"),
   // RMV-04 / D-CF2-02: a staged file with no stored names claims no name.
-  names: (entry, frontmatter) => {
-    const record = readSkillRecord(frontmatter);
-    return record === undefined ? [] : installedForms(entry.pluginName, record.names);
-  },
+  storedNames: (frontmatter) => readSkillRecord(frontmatter)?.names ?? [],
+  names: (entry, _frontmatter, stored) => installedForms(entry.prefix, stored),
 };
 
 /**
@@ -181,12 +188,12 @@ const SKILL_KIND: AliasKind = {
 function storedClaudeName(
   pluginName: string,
   frontmatter: Record<string, unknown>,
+  name: string | undefined,
 ): readonly string[] {
   if (declaresFrontmatterName(frontmatter.name)) {
     return [];
   }
 
-  const name = readCommandRecord(frontmatter)?.claudeName;
   return name?.startsWith(`${pluginName}:`) === true && !/\s/.test(name) ? [name] : [];
 }
 
@@ -194,9 +201,13 @@ const COMMAND_KIND: AliasKind = {
   source: "prompt",
   resources: (record) => record.prompts ?? [],
   stagedFile: (root, name) => path.join(stagedResourcesDir(root, "prompt"), `${name}.md`),
-  names: (entry, frontmatter) => [
-    ...storedClaudeName(entry.pluginName, frontmatter),
-    ...frontmatterNameAliases(entry.pluginName, frontmatter.name),
+  storedNames: (frontmatter) => {
+    const name = readCommandRecord(frontmatter)?.claudeName;
+    return name === undefined ? [] : [name];
+  },
+  names: (entry, frontmatter, stored) => [
+    ...storedClaudeName(entry.prefix, frontmatter, stored[0]),
+    ...frontmatterNameAliases(entry.prefix, frontmatter.name),
   ],
 };
 
@@ -213,7 +224,8 @@ interface EntryClaim {
 
 /** A frontmatter value as menu text: a string with text, as pi-tui shows one. */
 function menuString(value: unknown): string | undefined {
-  return typeof value === "string" && value !== "" ? value : undefined;
+  const text = typeof value === "string" ? displayText(value) : "";
+  return text === "" ? undefined : text;
 }
 
 /** A frontmatter value that `String()` shows as its own text. */
@@ -264,12 +276,14 @@ async function entryClaim(
     };
   }
 
+  const stored = kind.storedNames(frontmatter);
+  const unread = stored.length > 0 && !stored.some((name) => name.startsWith(`${entry.prefix}:`));
   return {
     entry,
-    names: kind.names(entry, frontmatter),
+    names: unread ? [] : kind.names(entry, frontmatter, stored),
     menu: menuText(frontmatter),
     userInvocable: isUserInvocable(frontmatter),
-    unread: false,
+    unread,
   };
 }
 
@@ -284,7 +298,7 @@ function loadedEntries(
     .flatMap((marketplace) => Object.entries(marketplace.plugins))
     .flatMap(([pluginName, plugin]) =>
       kind.resources(plugin.resources).map((name) => ({
-        pluginName,
+        prefix: componentPrefix(pluginName, plugin),
         name,
         file: path.resolve(kind.stagedFile(root, name)),
       })),
@@ -375,12 +389,12 @@ function claimedAliases(
  * none. It is the entry's own name even when another claimant took it as an
  * alias.
  */
-function claudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string> {
-  const names = new Map<string, string>();
+function claudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, ClaudeFormName> {
+  const names = new Map<string, ClaudeFormName>();
   for (const { entry, names: claimed } of claims) {
-    const own = claimed.find((name) => name.startsWith(`${entry.pluginName}:`));
+    const own = claimed.find((name) => name.startsWith(`${entry.prefix}:`));
     if (own !== undefined) {
-      names.set(entry.name, own);
+      names.set(entry.name, { name: own, prefix: entry.prefix });
     }
   }
 
@@ -390,6 +404,12 @@ function claudeNames(claims: readonly EntryClaim[]): ReadonlyMap<string, string>
 /** D-RG8-03: a claim whose staged frontmatter the user may not type. */
 function refused(claim: EntryClaim): boolean {
   return !claim.userInvocable;
+}
+
+/** A qualified skill or command name and its full plugin prefix, which may contain colons. */
+export interface ClaudeFormName {
+  readonly name: string;
+  readonly prefix: string;
 }
 
 /** The names a user can type for the bridged skills and commands Pi has loaded. */
@@ -404,7 +424,7 @@ export interface PluginNames {
    */
   readonly aliases: ReadonlyMap<string, PluginAliasTarget>;
   /** D-PG6-19: the Claude-form name of each loaded bridged skill, by its generated name. */
-  readonly skills: ReadonlyMap<string, string>;
+  readonly skills: ReadonlyMap<string, ClaudeFormName>;
   /** D-PG6-19: the Pi names of the loaded bridged commands. */
   readonly commands: ReadonlySet<string>;
   /**
@@ -412,12 +432,11 @@ export interface PluginNames {
    * name, which can differ by the D-141-01 elision, by the Windows separator,
    * and by a frontmatter `name`.
    */
-  readonly commandClaudeNames: ReadonlyMap<string, string>;
+  readonly commandClaudeNames: ReadonlyMap<string, ClaudeFormName>;
   /**
-   * D-RG8-03 / D-RG8-04: the Pi names of the loaded bridged skills
-   * (`skill:<generated name>`) and commands (the template name) whose staged
-   * frontmatter is not user-invocable. A staged file that cannot be read is
-   * not listed.
+   * Items the user may not type, keyed by `skill:<generated name>` or
+   * `command:<template name>`. A plugin named `skill` can give a template
+   * the same Pi name as a skill. An unreadable file gives no key.
    */
   readonly notUserInvocable: ReadonlySet<string>;
   /**
@@ -467,7 +486,7 @@ export async function loadPluginNames(
     commandClaudeNames: claudeNames(commandClaims),
     notUserInvocable: new Set([
       ...skillClaims.filter(refused).map(({ entry }) => `skill:${entry.name}`),
-      ...commandClaims.filter(refused).map(({ entry }) => entry.name),
+      ...commandClaims.filter(refused).map(({ entry }) => `command:${entry.name}`),
     ]),
     incomplete: unreadScope || [...skillClaims, ...commandClaims].some(({ unread }) => unread),
   };

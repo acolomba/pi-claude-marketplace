@@ -73,7 +73,11 @@ function stateWith(record: PluginInstallRecord): ExtensionState {
         source: { kind: "path", path: "/market" },
         addedFromCwd: "/workspace",
         manifestPath: "/market/marketplace.json",
-        lastSuccessfulManifest: JSON.stringify({ name: "market", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "market",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         marketplaceRoot: "/market",
         plugins: { plugin: record },
       },
@@ -484,6 +488,7 @@ describe("reinstallOutcomeFromRun", () => {
     // arrange
     const run: UpdateRunOutcome = {
       partition: "updated",
+      componentNames: { from: "hello", to: "tools" },
       resourcesChanged: true,
       name: "hello",
       fromVersion: "1.0.0",
@@ -503,6 +508,7 @@ describe("reinstallOutcomeFromRun", () => {
     // assert
     assert.deepStrictEqual(outcome, {
       partition: "reinstalled",
+      componentNames: { from: "hello", to: "tools" },
       resourcesChanged: true,
       name: "hello",
       marketplace: "mp",
@@ -704,6 +710,28 @@ describe("reinstallOutcomeFromRun", () => {
       scope: "project",
       notes: ["already disabled"],
     });
+  });
+
+  test("keeps a catalog note separate from the skip reasons", () => {
+    // arrange
+    const run: UpdateRunOutcome = {
+      partition: "skipped",
+      name: "hello",
+      notes: ["not in manifest"],
+      reasons: ["not in manifest"],
+      catalogNote: 'Renamed to "new" in the "mp" marketplace',
+      declaresAgents: false,
+      declaresMcp: false,
+      declaresWorkflows: false,
+    };
+
+    // act
+    const outcome = reinstallOutcomeFromRun(RUN_TARGET, run, undefined);
+
+    // assert
+    assert.equal(outcome.partition, "skipped");
+    assert.equal(outcome.catalogNote, run.catalogNote);
+    assert.deepEqual(outcome.notes, run.notes);
   });
 
   test("D-18-07: a skipped run keeps its notes and typed reasons", () => {

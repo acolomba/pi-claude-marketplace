@@ -287,6 +287,31 @@ describe("HttpsGitHost", () => {
     });
   });
 
+  test("answers a held request once its repository is disarmed", async (t) => {
+    // arrange
+    const host = await startHost(t);
+    await host.arm("tools", { kind: "hold" });
+    const window = host.mark();
+    const answer = send(host, INFO_REFS);
+    await host.waitForRequestAfter(window);
+    const held = host.requestsSince(window).requests;
+
+    // act
+    const wasArmed = host.disarm("tools");
+
+    // assert
+    const { status } = await answer;
+    assert.deepStrictEqual(
+      { wasArmed, held, status, requests: host.requestsSince(window).requests },
+      {
+        wasArmed: true,
+        held: [{ method: "GET", path: INFO_REFS, status: "pending" }],
+        status: 200,
+        requests: [{ method: "GET", path: INFO_REFS, status: 200 }],
+      },
+    );
+  });
+
   test("SG-AUTH-01: returns the path and every header of a request since the window", async (t) => {
     // arrange
     const host = await startHost(t);

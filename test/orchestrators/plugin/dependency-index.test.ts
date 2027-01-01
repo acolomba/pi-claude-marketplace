@@ -4,13 +4,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
+import { ENTRY_FAULT } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   buildInstalledScopeDeclarationDetail,
   buildScopeDeclarationDetail,
   buildScopeDeclarationIndex,
+  buildOptionalHolderIndex,
+  buildSweepSnapshot,
   readInstalledRecordDeclarations,
   readRecordDeclarations,
+  declaredNeeders,
+  readRecordOptionalDependencies,
   withoutDisabledHolders,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-index.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -79,7 +84,7 @@ function marketplaceRecord(
     addedFromCwd: SCOPE_ROOT,
     manifestPath: path.join(root, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: root,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     // A path record runs its marketplace tree's files, so its copy sits there.
     plugins: Object.fromEntries(
       Object.entries(plugins).map(([plugin, seed]) => [
@@ -108,6 +113,7 @@ function manifestOf(
 ): MarketplaceManifest {
   return {
     name,
+    owner: { name: "fixtures" },
     plugins: Object.entries(entries).map(([plugin, seed]) => ({
       name: plugin,
       source: `./plugins/${plugin}`,
@@ -675,6 +681,7 @@ test("D-05-06: with no seams injected the index is read from the real manifest c
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "app", source: "./plugins/app", dependencies: ["from-entry"] },
         { name: "helper", source: "./plugins/helper" },
@@ -873,6 +880,66 @@ test("DLS-01: a record its marketplace no longer lists keeps the dependencies of
     "lib@mp": [],
   });
   assert.deepStrictEqual(indexEntries(index), { "app@mp": ["lib@mp"] });
+});
+
+/** The stub that the reader of `marketplace.json` puts in the place of a refused entry. */
+function refusedManifest(plugin: string, dependencies?: unknown): MarketplaceManifest {
+  return {
+    name: "mp",
+    owner: { name: "fixtures" },
+    plugins: [
+      {
+        name: plugin,
+        source: {},
+        ...(dependencies !== undefined && { dependencies }),
+        [ENTRY_FAULT]: "strict: must be boolean",
+      } as MarketplaceManifest["plugins"][number],
+    ],
+  };
+}
+
+test("D-CPL5-08: a record whose marketplace entry is refused keeps the dependencies of its installed copy", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", { app: { resolvedSource: copyRoot("app") } });
+  const loadManifest = manifestLoader({ [mp.manifestPath]: refusedManifest("app") });
+  const reader = ownManifests({
+    [path.join(copyRoot("app"), ".claude-plugin", "plugin.json")]: JSON.stringify({
+      name: "app",
+      dependencies: ["lib@^1.0.0"],
+    }),
+  });
+
+  // act
+  const detail = await buildScopeDeclarationDetail({
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    reader,
+    loadManifest,
+  });
+
+  // assert
+  assert.deepStrictEqual(detailEntries(detail), {
+    "app@mp": [{ name: "lib", version: "^1.0.0", marketplace: "mp" }],
+  });
+});
+
+test("D-CPL5-08: a record with a refused marketplace entry and no manifest of its own keeps the dependencies of the entry", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", { app: { resolvedSource: copyRoot("app") } });
+  const loadManifest = manifestLoader({ [mp.manifestPath]: refusedManifest("app", ["lib"]) });
+
+  // act
+  const detail = await buildScopeDeclarationDetail({
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    reader: ownManifests(),
+    loadManifest,
+  });
+
+  // assert
+  assert.deepStrictEqual(detailEntries(detail), {
+    "app@mp": [{ name: "lib", marketplace: "mp" }],
+  });
 });
 
 test("D-05-07: a delisted record whose installed copy is unusable ends the walk as unreadable manifest", async () => {
@@ -1236,6 +1303,7 @@ test("D-PL2-22: an installed copy that is gone answers its marketplace entry alo
     manifestPath,
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "app", source: "./plugins/app", dependencies: ["lib"] }],
     }),
   );
@@ -1265,6 +1333,88 @@ test("D-PL2-22: an installed copy that is gone answers its marketplace entry alo
 
   // assert
   assert.deepStrictEqual(read, { ok: true, declared: [{ name: "lib", marketplace: "mp" }] });
+});
+
+function snapshotApp() {
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  const resolvedSource = path.join(LOCATIONS.pluginClonesDir, key);
+  const app = {
+    ...pluginRecord({ resolvedSource }),
+    snapshot: { key, identity: "f".repeat(64), revision: "hash-123456789abc" },
+  };
+  const mp = { ...marketplaceRecord("mp", {}), plugins: { app } };
+  const options = {
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    reader: ownManifests({
+      [path.join(resolvedSource, ".claude-plugin/plugin.json")]: JSON.stringify({
+        dependencies: ["kit"],
+      }),
+    }),
+    loadManifest: manifestLoader({
+      [mp.manifestPath]: {
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [
+          { name: "app", source: { source: "npm", package: "app" }, dependencies: ["lib"] },
+        ],
+      },
+    }),
+  };
+
+  return { mp, options };
+}
+
+test("reads the dependencies of an installed snapshot offline", async () => {
+  // arrange
+  const { mp, options } = snapshotApp();
+
+  // act
+  const declared = await readInstalledRecordDeclarations(options, mp, "app");
+
+  // assert
+  assert.deepStrictEqual(declared, { ok: true, declared: [{ name: "kit", marketplace: "mp" }] });
+});
+
+test("prune and disable keep the dependency of a listed snapshot", async () => {
+  // arrange
+  const { options } = snapshotApp();
+
+  // act
+  const required = await buildScopeDeclarationIndex(options);
+  const sweep = await buildSweepSnapshot(options);
+
+  // assert
+  assert.deepStrictEqual(indexEntries(required), { "app@mp": ["kit@mp"] });
+  assert.deepStrictEqual(indexEntries(sweep), indexEntries(required));
+});
+
+test("a listed snapshot without an own manifest falls back to its catalog declaration", async () => {
+  // arrange
+  const { options } = snapshotApp();
+
+  // act
+  const required = await buildScopeDeclarationIndex({ ...options, reader: ownManifests() });
+
+  // assert
+  assert.deepStrictEqual(indexEntries(required), { "app@mp": ["lib@mp"] });
+});
+
+test("a listed snapshot claiming a sibling clone stops the required index", async () => {
+  // arrange
+  const { mp, options } = snapshotApp();
+  const app = { ...mp.plugins.app, resolvedSource: APP_CLONE };
+
+  // act
+  const required = await buildScopeDeclarationIndex({
+    ...options,
+    state: stateOf({ ...mp, plugins: { app } }),
+  });
+
+  // assert
+  assert.equal(required.ok, false);
+  assert.equal(required.declarer, "app@mp");
+  assert.equal(required.reason, "unreadable manifest");
 });
 
 test("D-PL2-07: a record with no recorded commit answers exactly what the catalog read answers", async () => {
@@ -1542,4 +1692,112 @@ test("D-PL2-05 / D-05-07: the installed detail walk ends on the first unreadable
         "cannot read the dependencies of app@mp: its own manifest is present but cannot be read",
     },
   );
+});
+
+for (const { title, target, other, expected } of [
+  {
+    title: "each in the layer that declares it, also through a holder that no layer declares",
+    target: { "top@mp": {} },
+    other: { "far@mp": {} },
+    expected: { target: ["top@mp"], other: ["far@mp"] },
+  },
+  {
+    title: "one that both layers declare in the target layer alone",
+    target: { "top@mp": {} },
+    other: { "top@mp": {}, "far@mp": {} },
+    expected: { target: ["top@mp"], other: ["far@mp"] },
+  },
+  {
+    title: "none for a plugin that the target layer declares",
+    target: { "lib@mp": {}, "top@mp": {} },
+    other: {},
+    expected: { target: [], other: [] },
+  },
+  {
+    title: "none for a plugin that the other layer declares",
+    target: { "top@mp": {} },
+    other: { "lib@mp": {} },
+    expected: { target: [], other: [] },
+  },
+] as const) {
+  test(`LAYER-08: the declared plugins that need a dependency are ${title}`, () => {
+    // arrange
+    const index = new Map([
+      ["top@mp", new Set(["lib@mp"])],
+      ["mid@mp", new Set(["lib@mp"])],
+      ["far@mp", new Set(["mid@mp"])],
+    ]);
+
+    // act
+    const needers = declaredNeeders("lib@mp", index, {
+      target: { plugins: target },
+      other: { plugins: other },
+    });
+
+    // assert
+    assert.deepStrictEqual(needers, expected);
+  });
+}
+
+test("only a usable installed copy supplies optional listings, regardless of the catalog", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", { app: { resolvedSource: copyRoot("app") } });
+  const file = path.join(copyRoot("app"), "plugin.json");
+  const options = {
+    locations: LOCATIONS,
+    reader: ownManifests({ [file]: '{"optionalDependencies":["lib"]}' }),
+  };
+
+  // act
+  const found = await readRecordOptionalDependencies(options, mp, "app");
+  const missing = await readRecordOptionalDependencies(options, mp, "gone");
+  const absent = await readRecordOptionalDependencies({ locations: LOCATIONS }, mp, "app");
+  const broken = await readRecordOptionalDependencies(
+    { ...options, reader: ownManifests({ [file]: "{" }) },
+    mp,
+    "app",
+  );
+
+  // assert
+  assert.deepStrictEqual(found, { ok: true, declared: [{ name: "lib", marketplace: "mp" }] });
+  assert.deepStrictEqual(missing, { ok: true, declared: [] });
+  assert.deepStrictEqual(absent, missing);
+  assert.strictEqual(broken.ok, false);
+});
+
+test("optional holders include disabled plugins and honor the sweep exclusion", async () => {
+  // arrange
+  const mp = marketplaceRecord("mp", {
+    app: { resolvedSource: copyRoot("saved") },
+    off: { enabled: false, resolvedSource: copyRoot("off") },
+    gone: {},
+  });
+  const options = {
+    state: stateOf(mp),
+    locations: LOCATIONS,
+    exclude: "gone@mp",
+    reader: ownManifests({
+      [path.join(copyRoot("saved"), "plugin.json")]: '{"optionalDependencies":["a"]}',
+      [path.join(copyRoot("off"), "plugin.json")]: '{"optionalDependencies":["b"]}',
+    }),
+    loadManifest: manifestLoader({ [mp.manifestPath]: manifestOf("mp", { app: {}, off: {} }) }),
+  };
+
+  // act
+  const index = await buildOptionalHolderIndex(options);
+  const snapshot = await buildSweepSnapshot(options);
+  const broken = await buildSweepSnapshot({
+    ...options,
+    reader: ownManifests({ [path.join(copyRoot("saved"), "plugin.json")]: "{" }),
+  });
+  const missingCatalog = await buildSweepSnapshot({
+    ...options,
+    loadManifest: manifestLoader({ [mp.manifestPath]: new Error("missing catalog") }),
+  });
+
+  // assert
+  assert.deepStrictEqual(indexEntries(index), { "app@mp": ["a@mp"], "off@mp": ["b@mp"] });
+  assert.deepStrictEqual(indexEntries(snapshot), indexEntries(index));
+  assert.strictEqual(broken.ok, false);
+  assert.strictEqual(missingCatalog.ok, false);
 });

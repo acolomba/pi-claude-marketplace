@@ -31,8 +31,10 @@ export interface ImportHandlerDeps {
 export function makeImportHandler(
   deps: ImportHandlerDeps,
   hooksRouting: InstallHooksRouting,
-): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+): (
+  ...params: [...Parameters<SubcommandHandler>, ImportClaudeSettingsOptions["onScope"]?]
+) => Promise<void> {
+  return async (args, ctx, run, _view, onScope): Promise<void> => {
     let parsed: ReturnType<typeof parseArgs>;
     try {
       parsed = parseArgs(args);
@@ -64,6 +66,7 @@ export function makeImportHandler(
       gitOps: deps.gitOps,
       hooksRouting,
       completionCache: deps.completionCache,
+      ...(onScope && { onScope }),
     };
 
     await (deps.importClaudeSettings ?? importClaudeSettings)(options);

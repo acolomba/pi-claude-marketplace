@@ -26,7 +26,11 @@ import type { StatKindReader } from "./resolver-types.ts";
  * UI, like `themes`. It and `outputStyles` also count when nested under
  * `experimental`, as `themes` and `monitors` do.
  *
- * Claude Code downloads the files of a non-empty `binaries` map
+ * D-CPL5-10: only usable `agent` and `subagentStatusLine` settings count.
+ * Pi does not yet run either one for the plugin.
+ *
+ * D-CPL5-11: the files need the user's claude.ai account. This kind only
+ * warns that they will be missing. Claude Code downloads the files of a non-empty `binaries` map
  * into `bin/` only when the marketplace name, in lowercase, is in its
  * official set. So `binaries` counts only for those marketplaces, and the
  * field changes nothing for any other marketplace, as in Claude Code.
@@ -64,7 +68,6 @@ const UNSUPPORTED_COMPONENT_CONVENTIONS: Partial<
   monitors: [{ relativePath: path.join("monitors", "monitors.json"), kind: "file" }],
   themes: [{ relativePath: "themes", kind: "dir" }],
   outputStyles: [{ relativePath: "output-styles", kind: "dir" }],
-  settings: [{ relativePath: "settings.json", kind: "file" }],
 };
 
 // Current Claude Code schemas nest these components under `experimental`,
@@ -114,10 +117,15 @@ function declaresUnsupportedKind(
   input: {
     readonly entry: Record<string, unknown>;
     readonly manifest: Record<string, unknown> | null;
+    readonly declaresHonoredSettings: boolean;
     readonly declaresHookModule: boolean;
     readonly marketplaceName: string;
   },
 ): boolean {
+  if (kind === "settings") {
+    return input.declaresHonoredSettings;
+  }
+
   if (kind === "mod") {
     return input.declaresHookModule;
   }
@@ -165,6 +173,7 @@ export async function collectUnsupportedKinds(
     readonly entry: Record<string, unknown>;
     readonly manifest: Record<string, unknown> | null;
     readonly pluginRoot: string;
+    readonly declaresHonoredSettings: boolean;
     readonly declaresHookModule: boolean;
     readonly marketplaceName: string;
   },

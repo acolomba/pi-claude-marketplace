@@ -144,7 +144,7 @@ export interface LocationsResolverLike {
  * completion never reads one (D-PO1-09, D-PO4-05).
  */
 function optionKeysOf(record: Pick<PluginInstallRecord, "userConfig">): readonly string[] {
-  const declared = parseUserConfig(record.userConfig ?? {});
+  const declared = parseUserConfig(record.userConfig ?? {}, "installed");
   return declared.kind === "malformed" ? [] : Object.keys(declared.schema);
 }
 

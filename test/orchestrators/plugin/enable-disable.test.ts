@@ -9,6 +9,7 @@
 // production runtime-bound factory.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -229,6 +230,8 @@ async function populateRuntimeRoute(
     logPrefix: "enable-disable-owner-test",
     marketplace,
     plugin,
+    prefix: plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope,
     options: resolveOptions(undefined),
@@ -333,6 +336,7 @@ async function writeUserState(
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [
       {
         name: opts.pluginName,
@@ -575,6 +579,7 @@ async function seedRealDisabledMarketplace(
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins:
       opts.omitFromManifest === true
         ? []
@@ -1998,6 +2003,35 @@ test("ENBL-13 / ENBL-18: disable of a hooks-only plugin removes hooks.json but r
 // CR-01 / ENBL-01 / ENBL-03: fresh enable success (end-to-end, real clone)
 // ──────────────────────────────────────────────────────────────────────────
 
+test("offers options for the resolved scope after the enable reports success", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      marketplaceName: "acme-plugins",
+      pluginName: "foo-plugin",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+    const offered: string[] = [];
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "acme-plugins",
+      plugin: "foo-plugin",
+      enable: true,
+      onEnabled: (scope) => {
+        offered.push(`${scope} after ${notifications.length} report`);
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(offered, ["user after 1 report"]);
+  });
+});
+
 test("CR-01: fresh enable succeeds end-to-end against a real on-disk marketplace (single lock, catalog enable-fresh byte form, state re-populated)", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -2209,6 +2243,53 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
   });
 }
 
+test("D-PG10-10: an enable gives its plugin's routing entries the options of the resolution it enabled", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedRealDisabledMarketplace(home, {
+      hooksJson: {
+        PreToolUse: [{ hooks: [{ command: "echo enabled", type: "command" }], matcher: "" }],
+      },
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+    });
+    const userConfig = {
+      mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+    } as const;
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "tools", version: "1.2.3", userConfig }),
+    );
+    const runtime = createHooksRuntime();
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await createEnableOperation(createHooksRouting(runtime, { readHooksJson }))({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      Array.from(runtime.parsedConfigEntries().values(), ({ prefix, installedAt }) => ({
+        prefix,
+        installedAt,
+      })),
+      [{ prefix: "tools", installedAt: "2026-01-01T00:00:00.000Z" }],
+    );
+    assert.deepStrictEqual(
+      runtime.getRoutingBucket("PreToolUse").map((entry) => entry.options),
+      [resolveOptions(userConfig)],
+    );
+  });
+});
+
 test("D-PO2-01: an enable writes the value that is saved at that moment into its plugin's agent", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -2221,7 +2302,7 @@ test("D-PO2-01: an enable writes the value that is saved at that moment into its
     const pluginRoot = path.join(mpRoot, "plugins", "foo");
     await writeFile(
       path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-      JSON.stringify({ name: "foo", version: "1.2.3", userConfig: SAVED_OPTION_SCHEMA }),
+      JSON.stringify({ name: "tools", version: "1.2.3", userConfig: SAVED_OPTION_SCHEMA }),
     );
     await writeFile(
       path.join(pluginRoot, "agents", "helper.md"),
@@ -2249,7 +2330,7 @@ test("D-PO2-01: an enable writes the value that is saved at that moment into its
 
     // assert
     const text = await readFile(
-      path.join(locations.agentsDir, "pi-claude-marketplace-foo-helper.md"),
+      path.join(locations.agentsDir, "pi-claude-marketplace-tools-helper.md"),
       "utf8",
     );
     assert.strictEqual(text.split("---\n").at(-1), "\nMode slow.\n");
@@ -3442,6 +3523,50 @@ test("ENBL-19: an enable/disable/enable round trip succeeds -- the retained inve
 // ENBL-07: enable on a DISABLED PARTIAL record
 // ──────────────────────────────────────────────────────────────────────────
 
+for (const partial of [false, true]) {
+  test(`enable reports a prefix change on a ${partial ? "partial" : "full"} install`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { mpRoot } = await seedRealDisabledMarketplace(home, {
+        marketplaceName: "mp",
+        pluginName: "demo",
+        version: "1.0.0",
+        ...(partial && { unsupportedKind: "lspServers" as const }),
+      });
+      await writeFile(
+        path.join(mpRoot, "plugins", "demo", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: "tools", version: "1.0.0" }),
+      );
+      const { ctx, notifications } = makeCtx(cwd);
+
+      // act
+      await setPluginEnabled({
+        ctx,
+        run: runWithNothingLoaded(),
+        cwd,
+        marketplace: "mp",
+        plugin: "demo",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        notifications.map((notice) => notice.message),
+        [
+          [
+            "● mp [user]",
+            partial ? "  ◉ demo v1.0.0 (partially-installed) {lsp}" : "  ● demo v1.0.0 (installed)",
+            "    component names: demo: → tools:",
+            "",
+            "/reload to pick up changes",
+          ].join("\n"),
+        ],
+      );
+    });
+  });
+}
+
 test("ENBL-07: enable on a disabled PARTIAL re-materializes through the partial gate, restoring the CURRENT manifest's supported set (BFILL-01 / D-18-06 partial-capable stance)", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -4148,7 +4273,7 @@ async function seedDisabledPluginWithAbsoluteHooksPath(home: string): Promise<vo
   );
 }
 
-test("T-55-02-02: an enable whose plugin.json names an absolute hooks path shows only its last segment in the cause", async () => {
+test("T-55-02-02: an enable whose plugin.json names an absolute hooks path names the field and not the path", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedDisabledPluginWithAbsoluteHooksPath(home);
@@ -4174,14 +4299,14 @@ test("T-55-02-02: an enable whose plugin.json names an absolute hooks path shows
           "",
           "● mp [user]",
           "  ⊘ foo-plugin v1.2.3 (failed)",
-          '    cause: Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+          '    cause: Plugin "foo-plugin" is not installable: malformed plugin.json: hooks: must start with "./"',
         ].join("\n"),
       },
     ]);
   });
 });
 
-test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hooks path carries the redacted cause", async () => {
+test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hooks path names the field and not the path", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     await seedDisabledPluginWithAbsoluteHooksPath(home);
@@ -4203,7 +4328,7 @@ test("T-55-02-02: an orchestrated enable whose plugin.json names an absolute hoo
     assert.equal(outcome.status, "failed");
     assert.equal(
       outcome.status === "failed" ? outcome.cause : undefined,
-      'Plugin "foo-plugin" is not installable: malformed hooks.json: Path escapes plugin directory: x.json (hooks)',
+      'Plugin "foo-plugin" is not installable: malformed plugin.json: hooks: must start with "./"',
     );
   });
 });
@@ -5233,7 +5358,7 @@ test("RECON-03 enable-disable standalone-default mode -- omitted notifications o
 // UAT-05: merged-view membership gate for the adopted-marketplace declaration
 // ──────────────────────────────────────────────────────────────────────────
 
-test("LAYER-06: a --local enable flip under a marketplace only the base layer declares also declares it in the local layer; the base autoupdate survives the merge", async () => {
+test("LAYER-06: --local enable declares a marketplace with independent autoupdate defaults", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     const { baseConfigPath, localConfigPath, mpRoot } = await writeUserState(home, {
@@ -5283,7 +5408,7 @@ test("LAYER-06: a --local enable flip under a marketplace only the base layer de
       plugins: { "foo@mp": { enabled: true } },
     });
 
-    // The merged view's autoupdate (from the base layer) survives the flip.
+    // The base value stays on disk. The local declaration uses its default.
     const { mergeScopeConfigs } =
       await import("../../../extensions/pi-claude-marketplace/persistence/config-merge.ts");
     const { loadConfig } =
@@ -5297,7 +5422,8 @@ test("LAYER-06: a --local enable flip under a marketplace only the base layer de
     }
 
     const merged = mergeScopeConfigs(baseLoaded.config, localLoaded.config);
-    assert.equal(merged.marketplaces["mp"]?.entry.autoupdate, true);
+    assert.equal(baseLoaded.config.marketplaces?.["mp"]?.autoupdate, true);
+    assert.equal(merged.marketplaces["mp"]?.entry.autoupdate, undefined);
   });
 });
 
@@ -5613,11 +5739,15 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
   // apply-cascade is the sole projection seam in orchestrated mode.
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
-    await seedRealDisabledMarketplace(home, {
+    const { mpRoot } = await seedRealDisabledMarketplace(home, {
       marketplaceName: "acme-plugins",
       pluginName: "foo-plugin",
       version: "1.2.3",
     });
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo-plugin", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "kit", version: "1.2.3" }),
+    );
     const { ctx, notifications } = makeCtx(cwd);
     // act
     const outcome = await setPluginEnabled({
@@ -5636,6 +5766,7 @@ test("orchestrated mode enable-success returns { status: 'enabled', name, versio
     assert.equal(outcome.status, "enabled");
     if (outcome.status === "enabled") {
       assert.equal(outcome.name, "foo-plugin");
+      assert.deepStrictEqual(outcome.componentNames, { from: "foo-plugin", to: "kit" });
       // ENBL-02: the version pin survives a disable -> enable cycle and
       // surfaces on the typed outcome so apply.ts can compose the
       // `(installed) v1.2.3` row in the reconcile cascade.
@@ -6141,6 +6272,7 @@ test("orchestrated enable failure returns the exact source classification and pe
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [{ name: "foo", source: "./plugins/foo", version: "1.2.3" }],
       }),
     );
@@ -6237,6 +6369,60 @@ test("SCOPE-01: an explicit user request names the project scope the marketplace
         severity: "error",
       },
     ]);
+  });
+});
+
+test("reports fresh and already-enabled project outcomes after releasing the lock", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await writeUserState(home, {
+      cwd,
+      disabled: true,
+      marketplaceName: "mp",
+      pluginName: "foo",
+      scope: "project",
+    });
+    const folder = path.join(mpRoot, "plugins", "foo", ".claude-plugin");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      path.join(folder, "plugin.json"),
+      JSON.stringify({ name: "foo", version: "1.2.3" }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+    const lock = locationsFor("project", cwd).stateLockFile;
+    const completed: string[] = [];
+    const operation: EnableDisablePluginOptions = {
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      onEnabled(scope, ownsOptions) {
+        assert.equal(existsSync(lock), false);
+        assert.equal(ownsOptions("foo", savedKey("foo@mp", mpRoot)), true);
+        completed.push(scope);
+      },
+    };
+
+    // act
+    const enabled = await setPluginEnabled(operation);
+    const repeated = await setPluginEnabled(operation);
+    const disabled = await setPluginEnabled({ ...operation, enable: false });
+    const applied = await setPluginEnabled({
+      ...operation,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual([enabled, repeated, disabled], [undefined, undefined, undefined]);
+    assert.equal(applied.status, "enabled");
+    assert.deepStrictEqual(notifications, [
+      { message: "● mp [project]\n  ● foo v1.2.3 (installed)\n\n/reload to pick up changes" },
+      { message: "● mp [project]\n  ⊘ foo (skipped) {already enabled}" },
+      { message: "● mp [project]\n  ◍ foo v1.2.3 (disabled)\n\n/reload to pick up changes" },
+    ]);
+    assert.deepStrictEqual(completed, ["project", "project"]);
   });
 });
 
@@ -6668,6 +6854,8 @@ test("orchestrated partial disable folds a removed hook after MCP cleanup fails"
       logPrefix: "partial-disable-owner-test",
       marketplace: "mp",
       plugin: "foo",
+      prefix: "foo",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(cwd),
       scope: "user",
       options: resolveOptions(undefined),
@@ -6767,6 +6955,8 @@ test("a partial disable preserves its committed fold when route publication fail
       logPrefix: "partial-disable-routing-failure-test",
       marketplace: "mp",
       plugin: "foo",
+      prefix: "foo",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(cwd),
       scope: "user",
       options: resolveOptions(undefined),
@@ -7061,6 +7251,7 @@ test("DFEN-07 / D-103-10 / D-103-11: an explicit enable of a BASE-declared plugi
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { defaultEnabled: false, name: "foo", source: "./plugins/foo", version: "2.0.0" },
         ],
@@ -7197,6 +7388,7 @@ test("DFEN-07 / D-103-10 / D-103-11: an explicit enable with --local of a plugin
       manifestPath,
       JSON.stringify({
         name: "mp",
+        owner: { name: "fixtures" },
         plugins: [
           { defaultEnabled: false, name: "foo", source: "./plugins/foo", version: "2.0.0" },
         ],
@@ -7400,6 +7592,7 @@ async function seedEnableCascadeFixture(
   await mkdir(path.dirname(officialManifestPath), { recursive: true });
   const officialCatalog = JSON.stringify({
     name: "official",
+    owner: { name: "fixtures" },
     plugins: [{ name: "helper", source: "./plugins/helper", version: "1.0.0" }],
   });
   await writeFile(officialManifestPath, officialCatalog);
@@ -7411,6 +7604,7 @@ async function seedEnableCascadeFixture(
   await mkdir(path.dirname(toolsManifestPath), { recursive: true });
   const toolsCatalog = JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: [{ name: "formatter", source: "./plugins/formatter", version: "2.1.0" }],
   });
   await writeFile(toolsManifestPath, toolsCatalog);
@@ -7664,6 +7858,10 @@ test("EDEP-01 / EDEP-03: enabling a plugin turns on its one disabled dependency 
       declareDependency: true,
       dependencyEnabled: false,
     });
+    await writeEdepPluginRoot(path.join(home, "tools-src", "plugins", "formatter"), {
+      name: "kit",
+      version: "2.1.0",
+    });
     const { ctx, notifications } = makeCtx(cwd);
 
     // act
@@ -7684,6 +7882,7 @@ test("EDEP-01 / EDEP-03: enabling a plugin turns on its one disabled dependency 
       [
         "● official [user]",
         "  ● formatter@tools v2.1.0 (installed) {dependency enabled}",
+        "    component names: formatter: → kit:",
         "  ● helper v1.0.0 (installed)",
         "",
         "/reload to pick up changes",
@@ -8022,7 +8221,11 @@ async function seedEdepGraph(
   }
 
   const manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const catalog = JSON.stringify({ name: "official", plugins: manifestPlugins });
+  const catalog = JSON.stringify({
+    name: "official",
+    owner: { name: "fixtures" },
+    plugins: manifestPlugins,
+  });
   await writeFile(manifestPath, catalog);
 
   const statePath = path.join(extRoot, "state.json");
@@ -9392,6 +9595,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
       createHooksRouting(createHooksRuntime(), { readHooksJson }),
     );
     const { ctx, notifications } = makeCtx(cwd);
+    const completed: string[] = [];
 
     // act
     await setPluginEnabledForOwner({
@@ -9402,6 +9606,9 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
       plugin: "a",
       enable: true,
       scope: "user",
+      onEnabled(scope) {
+        completed.push(scope);
+      },
     });
 
     // assert: "b"'s staged skill is off disk again -- the real, observable
@@ -9426,6 +9633,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
     const state = JSON.parse(await readFile(statePath, "utf8")) as EdepStateShape;
     assert.equal(state.marketplaces.official!.plugins.a!.enabled, false);
     assert.equal(state.marketplaces.official!.plugins.b!.enabled, false);
+    assert.deepStrictEqual(completed, []);
   });
 });
 
@@ -10541,52 +10749,63 @@ test("AFILE-04: an enable cascade undo that unstages from a commented mcp-adapte
   });
 });
 
-test("AVAR-04: an enable cascade undo shows no variable notice for the member server it removed", async () => {
-  await withHermeticHome(async ({ cwd, home }) => {
-    // arrange -- the member's server references a variable the empty staging
-    // environment lacks, and the root's ledger throws after the member staged it.
-    const { mpRoot } = await seedEdepGraph(home, [
-      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
-      { name: "b", version: "1.0.0", enabled: false },
-    ]);
-    await writeFile(
-      path.join(mpRoot, "plugins", "b", ".mcp.json"),
-      JSON.stringify({
-        mcpServers: { "b-server": { command: "node", args: ["${B_SERVER_SITE}"] } },
-      }),
-    );
-    const transaction: EnableDisableTransaction = {
-      ...REAL_ENABLE_DISABLE_TRANSACTION,
-      async runInstallLedger(state, locations, options, capture) {
-        if (options.plugin === "a") {
-          return rejectUnknown(new Error("a's own ledger failed"));
-        }
+for (const manifestName of ["b", "tools"]) {
+  test(`AVAR-04: an enable cascade undo shows no variable notice for the member server it removed with ${manifestName} in plugin.json`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange -- the member's server references a variable the empty staging
+      // environment lacks, and the root's ledger throws after the member staged it.
+      const { mpRoot } = await seedEdepGraph(home, [
+        { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+        { name: "b", version: "1.0.0", enabled: false },
+      ]);
+      await writeFile(
+        path.join(mpRoot, "plugins", "b", ".claude-plugin", "plugin.json"),
+        JSON.stringify({ name: manifestName, version: "1.0.0" }),
+      );
+      await writeFile(
+        path.join(mpRoot, "plugins", "b", ".mcp.json"),
+        JSON.stringify({
+          mcpServers: { "b-server": { command: "node", args: ["${B_SERVER_SITE}"] } },
+        }),
+      );
+      const transaction: EnableDisableTransaction = {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        async runInstallLedger(state, locations, options, capture) {
+          if (options.plugin === "a") {
+            return rejectUnknown(new Error("a's own ledger failed"));
+          }
 
-        return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(state, locations, options, capture);
-      },
-    };
-    const setPluginEnabledForOwner = createSetPluginEnabled(
-      transaction,
-      createHooksRouting(createHooksRuntime(), { readHooksJson }),
-      {},
-    );
-    const { ctx, notifications } = makeCtx(cwd);
+          return REAL_ENABLE_DISABLE_TRANSACTION.runInstallLedger(
+            state,
+            locations,
+            options,
+            capture,
+          );
+        },
+      };
+      const setPluginEnabledForOwner = createSetPluginEnabled(
+        transaction,
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        {},
+      );
+      const { ctx, notifications } = makeCtx(cwd);
 
-    // act
-    await setPluginEnabledForOwner({
-      ctx,
-      run: runWithMcpAdapterLoaded(),
-      cwd,
-      marketplace: "official",
-      plugin: "a",
-      enable: true,
-      scope: "user",
+      // act
+      await setPluginEnabledForOwner({
+        ctx,
+        run: runWithMcpAdapterLoaded(),
+        cwd,
+        marketplace: "official",
+        plugin: "a",
+        enable: true,
+        scope: "user",
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [ROOT_LEDGER_FAILED_ROW]);
     });
-
-    // assert
-    assert.deepStrictEqual(notifications, [ROOT_LEDGER_FAILED_ROW]);
   });
-});
+}
 
 const STAGING_ENABLED_ROW = {
   message: "● mp [user]\n  ● foo v1.2.3 (installed)\n\n/reload to pick up changes",
@@ -11925,5 +12144,132 @@ test("D-SG-22: a disable whose transaction fails keeps its failed row, whatever 
         severity: "error",
       },
     ]);
+  });
+});
+
+test("only a fresh typed enable installs optional plugins and reports their warnings and notices", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot, statePath } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.0.0",
+    });
+    await writeFile(
+      path.join(mpRoot, "plugins", "foo", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "foo", version: "1.0.0", optionalDependencies: ["kit", "gone"] }),
+    );
+    const calls: string[] = [];
+    const enable = createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      undefined,
+      undefined,
+      ({ plugin }) => {
+        calls.push(plugin);
+        if (plugin === "gone") {
+          return Promise.resolve({
+            status: "failed",
+            error: new Error("missing"),
+            cause: "missing",
+            reasons: ["not in manifest"],
+          });
+        }
+
+        return Promise.resolve({
+          status: "installed",
+          members: [
+            {
+              key: "kit@mp",
+              name: "kit",
+              marketplace: "mp",
+              requiredBy: undefined,
+              version: "1.0.0",
+              declaresAgents: false,
+              declaresMcp: false,
+              declaresWorkflows: false,
+              pluginRoot: path.join(mpRoot, "kit"),
+              hasStagedHooks: false,
+              userConfig: undefined,
+              fellBackToCurrentCopy: false,
+              reEnabledFromRecord: false,
+            },
+          ],
+          stagingWarnings: [{ kind: "discovery", message: "kit warning" }],
+          mcpConfigNotices: [{ kind: "comments-dropped", scope: "user", file: "mcp-adapter.json" }],
+        });
+      },
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+    const request = {
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "user",
+      enable: true,
+    } as const;
+
+    // act
+    await enable(request);
+    const committed = JSON.parse(await readFile(statePath, "utf8")) as {
+      marketplaces: { mp: { plugins: { foo: { enabled: boolean } } } };
+    };
+    await enable(request);
+    await enable({ ...request, enable: false });
+    await enable({ ...request, notifications: { mode: "orchestrated" } });
+
+    // assert
+    assert.equal(committed.marketplaces.mp.plugins.foo.enabled, true);
+    assert.deepEqual(calls, ["kit", "gone"]);
+    assert.equal(notifications[0]?.severity, "warning");
+    assert.match(notifications[0]?.message ?? "", /gone@mp.*skipped/u);
+    assert.match(notifications[0]?.message ?? "", /kit@mp.*installed/u);
+    assert.match(notifications[1]?.message ?? "", /kit warning/u);
+    assert.deepEqual(notifications[2], USER_COMMENTS_DROPPED_NOTICE);
+  });
+});
+
+test("a fresh enable checks optional plugins of the dependency it turned on", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEnableCascadeFixture(home, { declareDependency: true, dependencyEnabled: false });
+    await writeFile(
+      path.join(home, "tools-src", "plugins", "formatter", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "formatter", version: "2.1.0", optionalDependencies: ["gone"] }),
+    );
+    const enable = createSetPluginEnabled(
+      REAL_ENABLE_DISABLE_TRANSACTION,
+      createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      undefined,
+      undefined,
+      ({ readWorkflowClaims }) =>
+        Promise.resolve({
+          status: "failed",
+          error: new Error(
+            readWorkflowClaims === claimsGreet ? "missing formatter tool" : "lost claims",
+          ),
+          cause: "missing",
+          reasons: ["not in manifest"],
+        }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await enable({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "official",
+      plugin: "helper",
+      scope: "user",
+      run: runWithNothingLoaded(),
+      readWorkflowClaims: claimsGreet,
+    });
+
+    // assert
+    assert.match(notifications[0]?.message ?? "", /gone@tools.*skipped/u);
+    assert.match(notifications[0]?.message ?? "", /missing formatter tool/u);
   });
 });

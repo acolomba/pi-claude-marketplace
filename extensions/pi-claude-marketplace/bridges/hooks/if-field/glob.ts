@@ -297,6 +297,12 @@ function matchCommandTokens(tokens: readonly GlobToken[], text: string): boolean
   return reachedPositions(tokens, text, stepCommandToken)[text.length] === 1;
 }
 
+/** Matches a search pattern as text, without the shell's word boundaries or colon shorthand. */
+export function compileSearchGlob(raw: string): (pattern: string) => boolean {
+  const tokens = tokenize(raw);
+  return (pattern) => matchCommandTokens(tokens, pattern);
+}
+
 const BASH_COMMAND_NAME_ONLY = /^[A-Za-z0-9_./-]+(\s+\*)?$/;
 
 /**

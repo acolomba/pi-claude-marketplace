@@ -353,10 +353,10 @@ describe("isPlainMarkdownFile", () => {
       expectedPlain: true,
     },
     {
-      title: "rejects a hidden markdown file",
+      title: "accepts a hidden markdown file",
       entryName: ".entry.md",
       materialize: (entryPath: string) => fs.writeFile(entryPath, "content"),
-      expectedPlain: false,
+      expectedPlain: true,
     },
     {
       title: "rejects a markdown directory",

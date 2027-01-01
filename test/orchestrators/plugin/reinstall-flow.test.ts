@@ -248,8 +248,8 @@ async function seedMarketplace(opts: {
   readonly resources?: ResourceSet;
   readonly install?: boolean;
   readonly scope?: "user" | "project";
-  /** Declared agent directories; the conventional agents/ directory remains additive. */
-  readonly agentDirectories?: readonly string[];
+  /** Agent files in declaration order. */
+  readonly agentPaths?: readonly string[];
   /**
    * DFEN-01: stamp `defaultEnabled` on the MARKETPLACE ENTRY -- the side that
    * WINS the precedence rule. A knob on the plugin's own plugin.json would
@@ -278,7 +278,7 @@ async function seedMarketplace(opts: {
     pluginName,
     version,
     opts.entryDefaultEnabled,
-    opts.agentDirectories,
+    opts.agentPaths,
   );
 
   const locations = locationsFor(scope, opts.cwd);
@@ -436,7 +436,7 @@ async function mergeManifestEntry(
   version: string,
   /** DFEN-01: stamped on this plugin's entry; absent leaves the field off. */
   defaultEnabled?: boolean,
-  agentDirectories?: readonly string[],
+  agentPaths?: readonly string[],
 ): Promise<string> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const plugins: Record<string, string> = {};
@@ -460,8 +460,8 @@ async function mergeManifestEntry(
     declarations[pluginName] = defaultEnabled;
   }
 
-  if (agentDirectories !== undefined) {
-    agentsByPlugin[pluginName] = agentDirectories;
+  if (agentPaths !== undefined) {
+    agentsByPlugin[pluginName] = agentPaths;
   }
 
   return writeManifest(marketplaceRoot, marketplaceName, plugins, declarations, agentsByPlugin);
@@ -481,6 +481,7 @@ async function writeManifest(
     manifestPath,
     JSON.stringify({
       name: marketplaceName,
+      owner: { name: "fixtures" },
       plugins: Object.entries(plugins).map(([name, version]) => ({
         name,
         version,
@@ -676,12 +677,13 @@ for (const coexist of [false, true]) {
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
-        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
           sourceAgent: agent.sourceName,
           generatedName: agent.generatedName,
+          declaredName: `hello:${agent.sourceName}`,
           sourcePath,
           targetPath,
           sourceHash: createHash("sha256").update(sourceBytes).digest("hex"),
@@ -991,7 +993,7 @@ async function assertOrdinaryAgentReinstalled(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentReinstall>>,
 ): Promise<void> {
   const { locations, sourcePath, target } = fixture;
-  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
@@ -1001,6 +1003,7 @@ async function assertOrdinaryAgentReinstalled(
         marketplace: "mp",
         sourceAgent: "bot",
         generatedName: "pi-claude-marketplace-hello-bot",
+        declaredName: "hello:bot",
         sourcePath,
         targetPath: target,
         sourceHash: createHash("sha256")
@@ -1123,7 +1126,7 @@ test("D-PG3-03 / NFR-3: a reinstall whose state save fails restores an earlier o
   });
 });
 
-test("PDEF-01: reinstall preview detects an agent conflict from a later resolved directory", async () => {
+test("PDEF-01: reinstall preview detects an agent conflict from a later declared path", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-agent-dir-preview-"));
     try {
@@ -1132,7 +1135,7 @@ test("PDEF-01: reinstall preview detects an agent conflict from a later resolved
       await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: ["./declared-agents/first.md", "./agents/later.md"],
         resources: {
           agents: [
             { directory: "declared-agents", sourceName: "first", body: "First agent.\n" },
@@ -1186,7 +1189,7 @@ test("PDEF-01: reinstall preview detects an agent conflict from a later resolved
   });
 });
 
-test("PDEF-01: reinstall stages every agent directory", async () => {
+test("PDEF-01: reinstall stages every declared agent file", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-agent-dirs-"));
     try {
@@ -1195,7 +1198,11 @@ test("PDEF-01: reinstall stages every agent directory", async () => {
       await seedMarketplace({
         cwd,
         marketplaceRoot: path.join(cwd, "mp-src"),
-        agentDirectories: ["declared-agents", "agents"],
+        agentPaths: [
+          "./declared-agents/shared-first.md",
+          "./agents/later.md",
+          "./agents/shared-later.md",
+        ],
         resources: {
           agents: [
             {
@@ -1287,7 +1294,7 @@ test("PRL-10: a plugin missing from the cached manifest is skipped and leaves st
       const beforeSkill = await readSkill(cwd);
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -1398,18 +1405,7 @@ test("PRL-10 / RINST-01: unconditional overwrite of foreign previous agent conte
   });
 });
 
-test("PRL-12: cache and data cleanup failures are SILENTLY swallowed after successful reinstall (V1 warning surface DROPPED per D-19-01)", async () => {
-  // D-19-01 DROPS the two standalone-mode warning surfaces (bridgeWarnings
-  // + maintenanceWarnings) that would otherwise fire after a successful
-  // reinstall when the post-state-commit cache/data cleanup paths failed:
-  // the underlying try/catch is retained (the side effects --
-  // dropMarketplaceCache + rm -- still attempt to run), but the
-  // user-visible warning surface is gone. The primary success
-  // notification still fires.
-  //
-  // The orchestrated-mode `notes` field accumulation is asserted in the
-  // PRL-13-quiet test below; this test asserts the standalone-mode
-  // user-visible flow.
+test("Reinstall warns about saved data without exposing the filesystem error", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-cleanup-warning-"));
     try {
@@ -1439,15 +1435,13 @@ test("PRL-12: cache and data cleanup failures are SILENTLY swallowed after succe
 
       // assert
       assert.equal(outcome.partition, "reinstalled");
-      // Exactly one notification (the V2 success cascade); zero warnings.
-      assert.equal(notifications.length, 1);
-      assert.equal(errorNotifications(notifications).length, 0);
-      assert.equal(notifications.filter((n) => n.severity === "warning").length, 0);
-      // Defense-in-depth: the dropped warning text MUST NOT leak into the
-      // success notification's message.
-      const body = notifications[0]?.message ?? "";
-      assert.equal(body.includes("cache drop failed"), false);
-      assert.equal(body.includes("data cleanup failed"), false);
+      assert.deepStrictEqual(notifications, [
+        {
+          severity: "warning",
+          message:
+            "A plugin operation needs attention.\n\n● mp [project]\n  ● hello v1.0.0 (reinstalled)\n    cause: Saved data may remain\n\n/reload to pick up changes",
+        },
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }
@@ -1614,7 +1608,6 @@ test("PRL-13 / D-PL1-17: quiet render notes the data cleanup deferral and no cac
         resources: { skill: "old skill" },
         install: true,
       });
-      const dataDir = await locationsFor("project", cwd).pluginDataDir("mp", "hello");
       const { ctx, run, notifications } = makeCtx();
 
       // act
@@ -1636,7 +1629,7 @@ test("PRL-13 / D-PL1-17: quiet render notes the data cleanup deferral and no cac
       assert.equal(outcome.partition, "reinstalled");
       assert.deepEqual(notifications, []);
       assert.deepStrictEqual(outcome.notes, [
-        `warning: Plugin "hello" reinstalled; data cleanup deferred at ${dataDir}: data cleanup failed`,
+        "warning: Saved data may remain for hello@mp [project].",
       ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -2716,7 +2709,7 @@ test("GAP-02: a bulk reinstall of a plugin the manifest no longer declares rende
       });
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -2760,7 +2753,7 @@ test("GAP-03: reinstallPlugin render=none returns a not-in-manifest skip without
       });
       await writeFile(
         path.join(cwd, "mp-src", ".claude-plugin", "marketplace.json"),
-        JSON.stringify({ name: "mp", plugins: [] }),
+        JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] }),
       );
       const { ctx, run, notifications } = makeCtx();
 
@@ -4271,6 +4264,8 @@ test("WR-03: reinstallPlugin round-trips the plugin's routing-table entries with
         scope: "project",
         marketplace: "mp",
         plugin: "hello",
+        prefix: "hello",
+        installedAt: "2026-01-01T00:00:00.000Z",
         resolvedSource: asAbsolutePluginRoot(pluginRoot),
         hooksJsonPath: path.join(pluginRoot, "hooks", "hooks.json"),
         cwd,
@@ -4467,6 +4462,49 @@ async function seedThenDegradeToUnsupported(cwd: string): Promise<string> {
   // `partially-available` with supported=["skills"], unsupported=["lspServers"].
   await writeFile(path.join(seeded.pluginRoot, ".lsp.json"), "{}");
   return seeded.pluginRoot;
+}
+
+for (const [title, reasons, partition] of [
+  ["refuses an omission when the offer was unreadable", undefined, "skipped"],
+  ["accepts the omissions shown on the form", ["lsp"], "reinstalled"],
+  ["accepts fewer omissions than the form showed", ["lsp", "unsupported hooks"], "reinstalled"],
+] as const) {
+  test(title, async (t) => {
+    // arrange
+    const cwd = await mkdtemp(path.join(tmpdir(), "reinstall-offer-"));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    await seedThenDegradeToUnsupported(cwd);
+    const { ctx, run } = makeCtx();
+
+    // act
+    const [outcome] = await reinstallPlugins({
+      ctx,
+      run,
+      cwd,
+      scope: "project",
+      target: { kind: "plugin", marketplace: "mp", plugin: "hello" },
+      shownOffer:
+        reasons === undefined
+          ? {}
+          : {
+              row: {
+                name: "hello",
+                status: "partially-available",
+                componentsResolved: true,
+                components: {},
+                reasons,
+              },
+            },
+    });
+
+    // assert
+    assert.ok(outcome);
+    assert.equal(outcome.partition, partition);
+    if (outcome.partition === "skipped") {
+      assert.deepEqual(outcome.reasons, ["lsp"]);
+      assert.deepEqual(outcome.notes, ["the version leaves out a part that the form did not show"]);
+    }
+  });
 }
 
 test("BFILL-01 / RINST-01: reinstalling a partially-installed plugin succeeds instead of throwing", async () => {
@@ -4837,6 +4875,7 @@ async function seedInstalledGitSourcePlugin(opts: {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: opts.marketplaceName,
+    owner: { name: "fixtures" },
     plugins: [{ name: opts.pluginName, source: opts.source }],
   });
   await writeFile(manifestPath, catalog);
@@ -5450,7 +5489,11 @@ async function seedUnpinnedGitRecord(opts: {
   const marketplaceRoot = path.join(opts.cwd, "mp-src");
   await mkdir(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
-  const catalog = JSON.stringify({ name: "mp", plugins: [{ name: "gp", source: opts.source }] });
+  const catalog = JSON.stringify({
+    name: "mp",
+    owner: { name: "fixtures" },
+    plugins: [{ name: "gp", source: opts.source }],
+  });
   await writeFile(manifestPath, catalog);
 
   const locations = locationsFor("project", opts.cwd);
@@ -6239,6 +6282,7 @@ test("PRL-10: a source that stopped being installable skips the reinstall with t
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", version: "1.0.0", source: { source: "unsupported-kind" } }],
         }),
         "utf8",
@@ -6316,6 +6360,7 @@ test("SRC-01: a source whose directory is missing fails the reinstall as source 
         manifestPath,
         JSON.stringify({
           name: "mp",
+          owner: { name: "fixtures" },
           plugins: [{ name: "hello", version: "1.0.0", source: "./plugins/ghost" }],
         }),
         "utf8",
@@ -7498,7 +7543,11 @@ test(
               source: pathSource("./mp-src"),
               addedFromCwd: cwd,
               manifestPath: path.join(cwd, "marketplace.json"),
-              lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+              lastSuccessfulManifest: JSON.stringify({
+                name: "mp",
+                owner: { name: "fixtures" },
+                plugins: [],
+              }),
               marketplaceRoot: cwd,
               plugins: {},
             },
@@ -9095,7 +9144,6 @@ test("retry proof: reinstall: a plugin-data-dir maintenance failure keeps the di
         install: true,
       });
       await writePluginTree(seeded.pluginRoot, "hello", { skill: "new skill" });
-      const dataDir = await locations.pluginDataDir("mp", "hello");
       const firstSchedule: string[] = [];
       const secondSchedule: string[] = [];
       const activeSchedule = { current: firstSchedule };
@@ -9141,7 +9189,7 @@ test("retry proof: reinstall: a plugin-data-dir maintenance failure keeps the di
       // assert
       assert.equal(first.partition, "reinstalled");
       assert.deepStrictEqual(first.notes, [
-        `warning: Plugin "hello" reinstalled; data cleanup deferred at ${dataDir}: data directory removal refused`,
+        "warning: Saved data may remain for hello@mp [project].",
       ]);
       assert.equal(first.discoveryWarnings, undefined);
       assert.equal(second.partition, "reinstalled");
@@ -10130,7 +10178,7 @@ test("PRL-08 / PRL-11 / REI-04: a reinstall records the version its source now d
       assert.strictEqual(
         await readFile(path.join(locations.skillsTargetDir, "hello-tool", "SKILL.md"), "utf8"),
         '---\nname: hello-tool\ndescription: "new skill"\n' +
-          `pi-claude-marketplace: {"names":["hello:tool","tool"],"pluginRoot":"${seeded.pluginRoot}","pluginData":"${dataDir}"}\n` +
+          `pi-claude-marketplace: {"names":["hello:tool","tool"],"pluginRoot":"${seeded.pluginRoot}","pluginData":"${dataDir}","preload":false}\n` +
           "---\n\nnew skill\n",
       );
       await assert.rejects(() => readFile(path.join(dataDir, "state.txt"), "utf8"), {

@@ -3,6 +3,7 @@ import { softDepStatus } from "../platform/pi-api.ts";
 import { UnsupportedModeError } from "./errors.ts";
 
 import type { ExtensionMode, PiInventory, SoftDepStatus } from "../platform/pi-api.ts";
+import type { MarketplaceNotificationMessage } from "./notification-types.ts";
 
 /** The host entry capability used by the notification dispatcher. */
 export interface NotificationEntrySink {
@@ -40,8 +41,14 @@ export type NotificationOrigin =
   | { readonly kind: "load" }
   | { readonly kind: "hook" };
 
+/** Adds notes that depend on the effects of the whole command. */
+export type RowNotes = (
+  marketplaces: readonly MarketplaceNotificationMessage[],
+) => readonly MarketplaceNotificationMessage[];
+
 /** Carries a root's immutable identity, snapshot, and original host sink. */
 export interface NotificationRun extends NotificationSnapshot {
+  readonly noteRows?: RowNotes;
   readonly origin: NotificationOrigin;
   readonly entrySink: NotificationEntrySink;
   readonly commandState?: CommandRunState;

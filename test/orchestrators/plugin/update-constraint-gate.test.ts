@@ -64,7 +64,7 @@ function stateOf(marketplaces: Record<string, Record<string, PluginStateRecord>>
       addedFromCwd: "/cwd",
       manifestPath: "/cwd/mp/.claude-plugin/marketplace.json",
       marketplaceRoot: "/cwd/mp",
-      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
       plugins,
     };
   }
@@ -920,6 +920,7 @@ describe("evaluateUpdateConstraint", () => {
     await mkdir(path.dirname(manifestPath), { recursive: true });
     const catalog = JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "app", source: "./plugins/app" },
         { name: "kit", source: "./plugins/kit", dependencies: ["target@^2.0.0"] },

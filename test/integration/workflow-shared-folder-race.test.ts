@@ -104,6 +104,7 @@ async function seedMarketplace(home: string, scope: Scope): Promise<void> {
   const workflows = path.join(marketplaceRoot, "plugins", "demo", "workflows");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "demo", source: "./plugins/demo", version: "1.0.0" }],
   });
   await mkdir(path.dirname(manifestPath), { recursive: true });

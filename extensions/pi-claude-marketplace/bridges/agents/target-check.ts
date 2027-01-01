@@ -31,12 +31,17 @@ export async function assertAgentTargetsFree(
   locations: ScopedLocations,
   owner: { readonly marketplace: string; readonly plugin: string },
   generatedNames: readonly string[],
+  replaces?: string,
 ): Promise<void> {
   const loaded = await loadAgentsIndex(locations);
   const { previous, other } = partitionByOwner(loaded.agents, owner.marketplace, owner.plugin);
-  assertAgentNamesUnclaimed(owner, other, generatedNames);
+  const outgoing =
+    replaces === undefined
+      ? { previous: [], other }
+      : partitionByOwner(other, owner.marketplace, replaces);
+  assertAgentNamesUnclaimed(owner, outgoing.other, generatedNames);
   const replacedTargets = new Set<string>();
-  for (const entry of previous) {
+  for (const entry of [...previous, ...outgoing.previous]) {
     // eslint-disable-next-line no-await-in-loop -- bounded by this plugin's prior agents, one ownership read each
     if ((await isOwnedAgentFile(entry.targetPath)).ok) {
       replacedTargets.add(entry.targetPath);

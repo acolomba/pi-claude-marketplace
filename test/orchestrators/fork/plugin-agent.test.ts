@@ -93,6 +93,7 @@ function reviewerCopy(scope: string): ForkAgentDefinition {
     tools: ["read"],
     systemPromptMode: "replace",
     inheritProjectContext: false,
+    inheritGlobalContext: false,
     inheritSkills: false,
   };
 }
@@ -300,6 +301,7 @@ test("D-CF4-01: a nested plugin agent's name runs the copy of its own row", asyn
       systemPrompt: "You review security.",
       systemPromptMode: "replace",
       inheritProjectContext: false,
+      inheritGlobalContext: false,
       inheritSkills: false,
     },
     model: { kind: "none" },
@@ -557,5 +559,27 @@ test("AG-4: an agents index whose row was dropped cannot say that an agent does 
     [
       "[fork] Forked command demo-fork: agent 'demo:reviewer' did not read (the project scope's agents index holds a dropped row), so the fork failed",
     ],
+  );
+});
+
+test("A fork that names only unknown tools reports the agent and the tools", async (t) => {
+  // arrange
+  const environment = await environmentOf(t);
+  const agent = reviewer("user");
+  await installAgents(environment.agentDir, [
+    { ...agent, lines: [...agent.lines, 'unknownTools: "Bad, Worse"'] },
+  ]);
+
+  // act
+  const resolved = await resolveForkAgent("demo-fork", "demo:reviewer", {
+    cwd: environment.cwd,
+    projectTrusted: true,
+  });
+
+  // assert
+  assert.ok(resolved !== "unreadable");
+  assert.strictEqual(
+    resolved.refusal,
+    'Agent "demo:reviewer" cannot start. Unknown tools: Bad, Worse.',
   );
 });

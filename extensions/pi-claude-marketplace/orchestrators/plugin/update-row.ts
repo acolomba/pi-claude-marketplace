@@ -18,6 +18,7 @@
 // gate leaf: the autoupdate cascade must not gain a static edge onto a
 // module that imports the declaration index and the tag probes.
 
+import { renderDependentKeys } from "../../domain/dependencies.ts";
 import { type ContentReason } from "../../shared/notification-types.ts";
 import {
   type PluginPartiallyInstalledMessage,
@@ -116,7 +117,7 @@ export interface UpdatedRowSeverity {
  * orphan rewake, then hook type mismatch, then hook matcher mismatch, then
  * malformed kinds, then dropped kinds (`docs/output-catalog.md`,
  * `enable-orphan-rewake`), then the stale-command token. A clean update composes
- * no reasons and keeps the caller's severity (NREG-01).
+ * no reasons and keeps the caller's severity unless component names change.
  *
  * CMC-13 / MSG-SD-3: `dependencies` carries the declared kinds that drive the
  * `{requires pi-subagents}` / `{requires pi-mcp-adapter}` /
@@ -153,28 +154,39 @@ export function updatedRowFromOutcome(
     ...(outcome.hookMatcherMismatch === true ? (["hook matcher mismatch"] as const) : []),
     ...malformed,
   ];
-  // WLIF-06: the tail token on both row forms, and the second axis that moves
+  // WLIF-06: the tail token on both row forms, and one condition that raises
   // the severity channel. Computed by the producing verb, never here -- the
   // composer holds no pre-update record to take a difference against.
   const stale: readonly ContentReason[] =
     outcome.staleWorkflowCommand === true ? (["stale workflow command"] as const) : [];
-  const raised = malformed.length > 0 || stale.length > 0;
+  const raised = malformed.length > 0 || stale.length > 0 || outcome.componentNames !== undefined;
   const dependencies = outcomeDependencies(
     outcome.declaresAgents,
     outcome.declaresMcp,
     outcome.declaresWorkflows,
   );
-  const cause = constraintCauseFor(outcome);
+  const cause = withRowNote(
+    updateCause(
+      constraintCauseFor(outcome),
+      outcome.componentNames === undefined
+        ? undefined
+        : "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+    ),
+    outcome.leftOut,
+  );
   const dropped = outcome.partialDegrade;
+  const names =
+    outcome.componentNames === undefined ? {} : { componentNames: outcome.componentNames };
   if (dropped !== undefined && dropped.kinds.length > 0) {
     return {
       status: "partially-installed",
+      ...names,
       name: outcome.name,
       scope: rowScope,
       ...revisionVersionSlot(outcome),
       dependencies,
       reasons: [...written, ...narrowUnsupportedKinds(dropped.kinds), ...stale],
-      ...(cause !== undefined && { cause }),
+      ...cause,
       severity: raised ? "warning" : baseSeverity.partiallyInstalled,
       needsReload: true,
     };
@@ -183,6 +195,7 @@ export function updatedRowFromOutcome(
   const cleanFormReasons: readonly ContentReason[] = [...written, ...stale];
   return {
     status: "updated",
+    ...names,
     name: outcome.name,
     scope: rowScope,
     from: outcome.fromVersion,
@@ -192,8 +205,8 @@ export function updatedRowFromOutcome(
     // Optional spread, not a required key: an unaffected row renders the legacy
     // brace-less bytes because the key is ABSENT, not `undefined` (NREG-01).
     ...(cleanFormReasons.length > 0 && { reasons: cleanFormReasons }),
-    ...(cause !== undefined && { cause }),
-    // Two axes move the severity channel, for two different reasons. The
+    ...cause,
+    // A prefix change breaks references to the old component names. The
     // MALFORMED axis names a component the update wrote in degraded form; the
     // STALE-COMMAND axis names a shortfall in what the update achieved -- it was
     // carried out, but the desired state is not reached until the reload. An
@@ -299,10 +312,10 @@ function outcomeDependencies(
 /**
  * UPDT-02 / D-10-11 / D-10-13: the constraint gate's cause line, read off
  * whichever partition carries it. The `skipped` arm carries the held-update
- * cause on `notes`; the `unchanged` and `updated` arms carry the gate's
- * disclosure on `constraint` (D-10-17a). `undefined` for every other outcome,
- * so its row carries no cause line (no other producer sets either field under
- * this reason).
+ * cause for dependents on `notes`; the `unchanged` and `updated` arms carry the gate's
+ * disclosure on `constraint` (D-10-17a). A skipped plugin that can no longer be
+ * installed carries the text that says why on `refusal` (D-CPL5-08).
+ * `undefined` for every other outcome, so its row carries no cause line.
  */
 export function constraintCauseFor(
   outcome: PluginUpdateSkippedOutcome | PluginUpdateUnchangedOutcome | PluginUpdateUpdatedOutcome,
@@ -311,11 +324,28 @@ export function constraintCauseFor(
     return disclosureCause(outcome.constraint);
   }
 
-  if (!outcome.reasons.includes("dependents constrain") || outcome.notes.length === 0) {
+  if (outcome.refusal !== undefined) {
+    return new Error(outcome.refusal);
+  }
+
+  return skippedCause(outcome.reasons, outcome.notes, outcome.catalogNote);
+}
+
+/** Carries a catalog note or dependent constraint on a skipped row. */
+export function skippedCause(
+  reasons: readonly ContentReason[],
+  notes: readonly string[],
+  catalogNote?: string,
+): Error | undefined {
+  if (catalogNote !== undefined) {
+    return new Error(catalogNote);
+  }
+
+  if (!reasons.includes("dependents constrain") || notes.length === 0) {
     return undefined;
   }
 
-  return new Error(outcome.notes.join(" "));
+  return new Error(notes.join(" "));
 }
 
 /**
@@ -327,4 +357,87 @@ export function disclosureCause(
   constraint: UpdateConstraintDisclosure | undefined,
 ): Error | undefined {
   return constraint === undefined ? undefined : new Error(constraint.disclosure);
+}
+
+/** Places a component name warning after any disclosure of a dependent's range. */
+function updateCause(
+  disclosure: Error | undefined,
+  note: string | undefined,
+): { readonly cause?: Error } {
+  if (disclosure === undefined) {
+    return noteCause(note);
+  }
+
+  return { cause: note === undefined ? disclosure : appendCause(disclosure, note) };
+}
+
+/** Appends a note to a successful row, whose causes carry only messages. */
+export function appendCause(cause: Error | undefined, note: string): Error {
+  if (cause === undefined) {
+    return new Error(note);
+  }
+
+  return new Error(cause.message, {
+    cause: appendCause(cause.cause instanceof Error ? cause.cause : undefined, note),
+  });
+}
+
+/** The cause line of a row that succeeded, one link for each sentence, or none. */
+export function noteCause(...notes: readonly (string | undefined)[]): { readonly cause?: Error } {
+  const cause = notes.reduce<Error | undefined>(
+    (chain, note) => (note === undefined ? chain : appendCause(chain, note)),
+    undefined,
+  );
+  return cause === undefined ? {} : { cause };
+}
+
+/** `row` with `note` behind the other sentences of its cause line, if there is a note. */
+export function withRowNote<R extends { readonly cause?: Error }>(
+  row: R,
+  note: string | undefined,
+): R {
+  return note === undefined ? row : { ...row, cause: appendCause(row.cause, note) };
+}
+
+/** One optional dependency that the user turned off, with the plugin that lists it. */
+export interface DeclinedDependency {
+  readonly key: string;
+  readonly declarer: string;
+}
+
+/** Appends one safe warning after any declined dependency note. */
+export function optionalNote(
+  note: string | undefined,
+  warning: string | undefined,
+): string | undefined {
+  if (note === undefined) {
+    return warning;
+  }
+
+  return warning === undefined ? note : `${note}. ${warning}`;
+}
+
+/**
+ * D-CPL5-07: the sentence for the optional dependencies that the user removed or
+ * turned off, or `undefined` when there is none. It stands on the row of the
+ * plugin that lists them, `declarer`; a caller with one row for a whole install
+ * leaves `declarer` out. It is the user's own choice and no warning.
+ */
+export function leftOutNote(
+  declined: readonly DeclinedDependency[],
+  declarer?: string,
+): string | undefined {
+  const keys = [
+    ...new Set(
+      declined
+        .filter((entry) => declarer === undefined || entry.declarer === declarer)
+        .map((entry) => entry.key),
+    ),
+  ];
+  if (keys.length === 0) {
+    return undefined;
+  }
+
+  const it = keys.length === 1 ? "it" : "them";
+  return `left out: ${renderDependentKeys(keys)}, uninstalled or turned off earlier; install ${it} by name to get ${it} back`;
 }

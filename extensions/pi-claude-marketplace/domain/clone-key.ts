@@ -14,18 +14,46 @@
 // parsing the key.
 
 import { createHash } from "node:crypto";
+import path from "node:path";
 
 import { GITHUB_ORIGIN, gitHubAddressOf } from "../shared/github-base-url.ts";
 
 import { ensureGitSuffix, parsePluginSource, stripSlashAndFragment } from "./source.ts";
 
-import type { GitHubSource, GitSubdirSource, UrlSource } from "./source.ts";
+import type {
+  MarketplaceCheckoutOptions,
+  GitHubSource,
+  GitSubdirSource,
+  UrlSource,
+} from "./source.ts";
 
 /**
  * D-77-04: truncation width shared with the PI-7 hash-version convention
  * (`domain/version.ts::HASH_TRUNC`). Both halves of the key are 12 hex chars.
  */
 const KEY_TRUNC = 12;
+
+/** A snapshot has its own directory and never names a Git mirror. */
+export const SNAPSHOT_KEY = /^snapshot-[a-f0-9]{32}$/u;
+
+/** Confirms the marker names this exact scope's direct child before physical path checks. */
+export function snapshotKeyOf(
+  record: {
+    readonly resolvedSource: string;
+    readonly snapshot?: { readonly key: string; readonly revision: string } | undefined;
+    readonly resolvedSha?: string | undefined;
+  },
+  pluginClonesDir: string,
+): string | undefined {
+  const { snapshot } = record;
+  return snapshot !== undefined &&
+    record.resolvedSha === undefined &&
+    SNAPSHOT_KEY.test(snapshot.key) &&
+    snapshot.revision === "hash-" + snapshot.key.slice(-KEY_TRUNC) &&
+    record.resolvedSource === path.join(pluginClonesDir, snapshot.key)
+    ? snapshot.key
+    : undefined;
+}
 
 /**
  * PURL-04 / D-77-04: derive the cache key for a plugin clone.
@@ -71,8 +99,17 @@ export function pluginSubmoduleCopyKey(canonicalUrl: string, fullSha: string): s
  * made before the step ran also holds none, and it keeps the plain key, so
  * it is never read as one that has them.
  */
-export function marketplaceTagCopyKey(canonicalUrl: string, fullSha: string): string {
-  return `${pluginCloneKey(canonicalUrl, fullSha)}-marketplace`;
+export function marketplaceTagCopyKey(
+  canonicalUrl: string,
+  fullSha: string,
+  { path: catalog, sparsePaths }: MarketplaceCheckoutOptions = {},
+): string {
+  // The cone and the catalog's submodule selection can change the tree at one commit.
+  const identity =
+    catalog === undefined && sparsePaths === undefined
+      ? canonicalUrl
+      : JSON.stringify([canonicalUrl, catalog, sparsePaths]);
+  return `${pluginCloneKey(identity, fullSha)}-marketplace`;
 }
 
 /**

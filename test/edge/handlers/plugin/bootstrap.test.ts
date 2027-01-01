@@ -91,9 +91,14 @@ import { mock, verify } from "strong-mock";
 import { makeBootstrapHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/bootstrap.ts";
 import { BOOTSTRAP_MARKETPLACE_NAME } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/bootstrap.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  saveState,
+  STATE_SCHEMA_VERSION,
+} from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { NODE_GIT_PROCESS } from "../../../../extensions/pi-claude-marketplace/platform/git-process.ts";
 import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { InvalidGitHubBaseUrlError } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { marketplaceRecord } from "../../../orchestrators/scope-state-seeds.ts";
 import { createGitOpsFake } from "../../../platform/git-ops-fake.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../../shared/github-base-url-environment.ts";
@@ -279,11 +284,52 @@ test("clones through the injected git port into the user scope at the accepted a
   const git = createGitPort(sourceTree);
   const bootstrapHandler = makeBootstrapHandler(createBootstrapDeps(git.gitOps));
 
+  const outcomes: unknown[] = [];
+
   // act
-  await bootstrapHandler("", ctx, runWithNothingLoaded());
+  await bootstrapHandler("", ctx, runWithNothingLoaded(), undefined, {
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+  });
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: BOOTSTRAP_MARKETPLACE_NAME, kind: "added" }]);
   assert.deepStrictEqual(describeClones(git.clones, userStagingRoot(cwd)), [BOOTSTRAP_CLONE]);
+  assert.strictEqual(gitProcessRuns(), 0);
+  verifyBoundary();
+});
+
+test("PBM-03: browser Bootstrap skips the official name even with a different source", async (t) => {
+  // arrange
+  const { cwd, sourceTree, gitProcessRuns } = await createHermeticScope(t, "recorded");
+  const name = BOOTSTRAP_MARKETPLACE_NAME;
+  await saveState(locationsFor("user", cwd).extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { [name]: marketplaceRecord(name, "user", sourceTree, {}) },
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+  const git = createGitPort(sourceTree);
+  const bootstrapHandler = makeBootstrapHandler(createBootstrapDeps(git.gitOps));
+  const outcomes: unknown[] = [];
+
+  // act
+  await bootstrapHandler("", ctx, runWithNothingLoaded(), undefined, {
+    onlyIfAbsent: true,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "unchanged" }]);
+  assert.deepStrictEqual(notifications, [
+    { message: "● claude-plugins-official [user] (skipped) {already added}" },
+  ]);
+  assert.deepStrictEqual(git.clones, []);
   assert.strictEqual(gitProcessRuns(), 0);
   verifyBoundary();
 });

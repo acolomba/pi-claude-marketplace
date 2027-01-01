@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { Compile } from "typebox/compile";
 
 import {
+  isMcpBundle,
   MCP_SERVER_MAP_VALIDATOR,
   MCP_SERVERS_SCHEMA,
 } from "../../../extensions/pi-claude-marketplace/domain/components/mcp.ts";
@@ -146,4 +147,24 @@ describe("MCP_SERVER_MAP_VALIDATOR", () => {
     // assert
     assert.deepStrictEqual(messages, ["must be object"]);
   });
+});
+
+describe("isMcpBundle", () => {
+  for (const [reference, expected] of [
+    ["./a.mcpb", true],
+    ["./a.dxt", true],
+    [" https://example.com/a.dxt ", true],
+    ["x.MCPB", false],
+    ["x.mcpb.json", false],
+    ["./a\nb.dxt", true],
+    ["./a.dxt ", false],
+  ] as const) {
+    test(`identifies ${JSON.stringify(reference)} as a bundle: ${expected}`, () => {
+      // act
+      const bundle = isMcpBundle(reference);
+
+      // assert
+      assert.strictEqual(bundle, expected);
+    });
+  }
 });

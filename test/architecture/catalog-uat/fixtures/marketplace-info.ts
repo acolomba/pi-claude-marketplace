@@ -20,6 +20,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
           ref: "main",
         },
         description: "Official Claude plugin marketplace.",
+        owner: { name: "Anthropic" },
       },
     },
 
@@ -33,6 +34,34 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
         source: { sourceKind: "path", absPath: "/home/user/marketplaces/policy-mp" },
         description: "Policy marketplace.",
         allowedMarketplaces: ["tools", "team"],
+        owner: { name: "Policy team" },
+      },
+    },
+
+    "marketplace-info-catalog-fields": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "marketplace-info",
+        name: "tools-mp",
+        scope: "user",
+        details: { autoupdate: false },
+        source: { sourceKind: "path", absPath: "/home/user/marketplaces/tools-mp" },
+        description: "Tools for formatting.",
+        version: "1.2.0",
+        owner: { name: "Acme Inc", email: "tools@acme.example", url: "https://acme.example/" },
+      },
+    },
+
+    "marketplace-info-left-out-entries": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "marketplace-info",
+        name: "tools-mp",
+        scope: "user",
+        details: { autoupdate: false },
+        source: { sourceKind: "path", absPath: "/home/user/marketplaces/tools-mp" },
+        owner: { name: "Acme Inc" },
+        leftOutEntries: 2,
       },
     },
 
@@ -44,6 +73,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
         scope: "user",
         details: { autoupdate: false },
         source: { sourceKind: "github", owner: "someuser", repo: "community-mp" },
+        owner: { name: "Some User" },
       },
     },
 
@@ -59,6 +89,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
         details: { autoupdate: true, lastUpdatedAt: "2026-06-03T00:00:00Z" },
         source: { sourceKind: "url", url: "https://gitlab.com/acme/mp", ref: "main" },
         description: "An ACME marketplace hosted on GitLab.",
+        owner: { name: "Acme Inc" },
       },
     },
 
@@ -72,6 +103,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
         scope: "user",
         details: { autoupdate: false },
         source: { sourceKind: "url", url: "https://gitlab.com/acme/mp" },
+        owner: { name: "Acme Inc" },
       },
     },
 
@@ -83,6 +115,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
         scope: "project",
         details: { autoupdate: false },
         source: { sourceKind: "path", absPath: "/home/user/marketplaces/local-mp" },
+        owner: { name: "Local team" },
       },
     },
 
@@ -95,6 +128,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
         details: { autoupdate: true },
         source: { sourceKind: "path", absPath: "/home/user/src/dev-mp" },
         description: "Local development marketplace; experimental plugins.",
+        owner: { name: "Dev team" },
       },
     },
 
@@ -109,6 +143,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
             scope: "project",
             details: { autoupdate: true },
             source: { sourceKind: "path", absPath: "/repo/path/my-mp" },
+            owner: { name: "My team" },
           },
           {
             kind: "marketplace-info",
@@ -116,6 +151,7 @@ export const MARKETPLACE_INFO_FIXTURES: FixtureMap = {
             scope: "user",
             details: { autoupdate: false },
             source: { sourceKind: "github", owner: "someuser", repo: "my-mp" },
+            owner: { name: "My team" },
           },
         ],
       },

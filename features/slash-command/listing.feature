@@ -134,21 +134,44 @@ Feature: Slash command listing
       | command    | description        |
       | /demo:lint | Lints the sources. |
 
-  Scenario: A command file whose name starts with a dot is not offered, as recorded under CM-4
+  Scenario: Pi offers commands whose file or folder starts with a dot
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the slash command ".hidden" with this command file:
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "commands/.release.md" with this text:
       """
-      ---
-      description: Stays hidden.
-      ---
-      Stay hidden.
+      Publish a release.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "commands/.tools/lint.md" with this text:
+      """
+      Check the sources.
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
     When the user lists the slash commands pi offers
-    Then pi offers no slash commands from prompt templates
+    Then pi offers these slash commands from prompt templates:
+      | command           | description        |
+      | /demo:.release    | Publish a release. |
+      | /demo:.tools:lint | Check the sources. |
+
+  Scenario: Pi offers a shared command under the name of its link
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a url source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" has the file "shared/check.md" at its root with this text:
+      """
+      Check the sources.
+      """
+    Given the marketplace "fixtures" has a link at "plugins/demo/commands/lint.md" to "../../../shared/check.md"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user lists the slash commands pi offers
+    Then pi offers these slash commands from prompt templates:
+      | command    | description        |
+      | /demo:lint | Check the sources. |

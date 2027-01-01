@@ -80,6 +80,7 @@ async function publishHello(
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp",
+      owner: { name: "fixtures" },
       plugins: [{ name: "hello", source: "./plugins/hello", version }],
     }),
   );

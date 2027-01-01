@@ -83,6 +83,7 @@ export async function prepareStagePluginAgents(
     locations,
     marketplaceName,
     pluginName,
+    prefix,
     pluginRoot,
     pluginDataDir,
     knownSkills,
@@ -98,8 +99,9 @@ export async function prepareStagePluginAgents(
   // Step 1: discover every directory in resolver order. This is the canonical
   // source representation shared by preview and live staging.
   const discoverResult = await discoverPluginAgents({
-    pluginName,
+    pluginName: prefix,
     agentsDirs: input.agentsDirs,
+    boundary: input.boundary,
   });
   const discovered: readonly DiscoveredAgent[] = discoverResult.discovered;
   const discoverWarnings: readonly string[] = discoverResult.warnings;
@@ -111,7 +113,7 @@ export async function prepareStagePluginAgents(
     discovered,
     knownSkills: knownSkills ?? [],
     skillSources: input.skillSources,
-    pluginName,
+    prefix,
     pluginRoot,
     pluginDataDir,
     projectDir,
@@ -131,6 +133,7 @@ export async function prepareStagePluginAgents(
     convertAgentGrantForms(
       {
         pluginName,
+        prefix,
         pluginRoot,
         pluginDataDir,
         knownSkills: knownSkills ?? [],
@@ -244,6 +247,7 @@ export async function prepareStagePluginAgents(
         marketplace: marketplaceName,
         sourceAgent: c.sourceName,
         generatedName: c.generatedName,
+        declaredName: c.declaredName,
         sourcePath: c.sourcePath,
         targetPath: targetFile,
         sourceHash: c.sourceHash,

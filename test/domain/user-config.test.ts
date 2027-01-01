@@ -1814,3 +1814,18 @@ describe("ownedOptionVariableName", () => {
     });
   }
 });
+
+test("only installed settings admit a server-qualified key", () => {
+  // arrange
+  const fields = {
+    "db-main.color": { type: "string", title: "Color", description: "Label color" },
+  };
+
+  // act
+  const manifest = parseUserConfig(fields);
+  const installed = parseUserConfig(fields, "installed");
+
+  // assert
+  assert.strictEqual(manifest.kind, "malformed");
+  assert.deepStrictEqual(installed, { kind: "ok", schema: fields });
+});

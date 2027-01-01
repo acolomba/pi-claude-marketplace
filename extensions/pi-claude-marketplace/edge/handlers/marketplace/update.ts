@@ -22,6 +22,8 @@
 
 import { defaultPluginTransportContext } from "../../../orchestrators/marketplace/shared.ts";
 import {
+  type UpdateAllMarketplacesOptions,
+  type UpdateMarketplaceOptions,
   updateAllMarketplaces,
   updateMarketplace,
 } from "../../../orchestrators/marketplace/update.ts";
@@ -34,13 +36,21 @@ import type { EdgeDeps } from "../../types.ts";
 
 const USAGE = marketplaceUsage("update");
 
+/** The browser follows an interrupted bulk operation through the typed command. */
+export type MarketplaceUpdateHandler = (
+  ...params: [
+    ...Parameters<SubcommandHandler>,
+    (Pick<UpdateAllMarketplacesOptions, "onStart"> & Pick<UpdateMarketplaceOptions, "accepts">)?,
+  ]
+) => Promise<void>;
+
 export function makeMarketplaceUpdateHandler(
   deps: Pick<
     EdgeDeps,
     "beginPluginUpdateRun" | "completionCache" | "gitOps" | "installMissingDependencies"
   >,
-): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+): MarketplaceUpdateHandler {
+  return async (args, ctx, run, _view, requested): Promise<void> => {
     const parsed = parseCommandArgs(
       args,
       {
@@ -69,6 +79,7 @@ export function makeMarketplaceUpdateHandler(
       deps.installMissingDependencies({ ...request, transportContext });
     if (parsed.name === undefined) {
       await updateAllMarketplaces({
+        ...requested,
         completionCache: deps.completionCache,
         ctx,
         run,
@@ -82,6 +93,7 @@ export function makeMarketplaceUpdateHandler(
     }
 
     await updateMarketplace({
+      ...requested,
       completionCache: deps.completionCache,
       ctx,
       run,

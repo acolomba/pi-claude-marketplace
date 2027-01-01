@@ -49,7 +49,7 @@ import {
   syncWithheldOptionServers,
 } from "../../bridges/mcp/index.ts";
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
-import { generatedMcpServerKey } from "../../domain/name.ts";
+import { componentPrefix, generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, ownedOptions } from "../../domain/user-config.ts";
 import { loadAgentsIndex, saveAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -100,6 +100,7 @@ async function pluginDataOf(
 /** The facts of one plugin, and whose saved values its options got (D-PO-06). */
 interface OwnedServerFacts extends OwnerServerFacts {
   readonly owner: OptionOwner;
+  readonly prefix: string;
 }
 
 /** The facts of each plugin, by marketplace and then plugin. */
@@ -119,6 +120,7 @@ async function serverFactsOf(
       const owner = optionOwnerOf(plugin, mp);
       const facts: OwnedServerFacts = {
         owner,
+        prefix: componentPrefix(plugin, record),
         scope: mp.scope,
         servers: await recordedMcpServers(recordedServersSourceFor(locations, mp, plugin)),
         options: ownedOptions(recordedOptionsOf(record, saved.of(owner)), owner),
@@ -314,7 +316,7 @@ export async function syncPluginOptionServers(
   const blocked = facts.servers.servers.flatMap((declared): McpConfigNotice[] => {
     const server = declared.name;
     const block = mcpOptionBlock(declared.config, options, env);
-    const held = Object.hasOwn(ours, generatedMcpServerKey(plugin, server))
+    const held = Object.hasOwn(ours, generatedMcpServerKey(facts.prefix, server))
       ? ({ file } as const)
       : {};
     return block === undefined
@@ -322,7 +324,7 @@ export async function syncPluginOptionServers(
       : [optionBlockedNotice({ scope, ...held, plugin, marketplace, server }, block, options)];
   });
   const servers = memoryServerKeys({
-    pluginName: plugin,
+    pluginName: facts.prefix,
     servers: facts.servers.servers.map(({ name, config }) => [name, config]),
     options: facts.options,
     env,

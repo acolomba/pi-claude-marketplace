@@ -159,7 +159,6 @@ import {
   installedRootsInside,
   KEEP_MARKETPLACE_ON_FAILURE_VARIABLE,
   keepMarketplaceOnFailure,
-  MARKETPLACE_MANIFEST_MARKER,
   marketplaceRefreshPlans,
   refreshCloneBySwap,
   type CloneSwapResult,
@@ -169,6 +168,7 @@ import {
   DEFAULT_HOSTED_MANIFEST_FETCH,
   refreshHostedCatalog,
   type HostedManifestFetch,
+  type MarketplaceContext,
 } from "./hosted-catalog.ts";
 import {
   DEFAULT_GIT_OPS,
@@ -194,7 +194,6 @@ import {
 import type { GitHubSource, ParsedSource, UrlSource } from "../../domain/source.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -206,8 +205,10 @@ import type {
 } from "../types.ts";
 
 export interface UpdateMarketplaceOptions {
+  /** A named browser command must still refer to the record the user selected. */
+  readonly accepts?: (source: ParsedSource, root: string) => boolean;
   readonly completionCache: CompletionCache;
-  readonly ctx: NotificationContext;
+  readonly ctx: MarketplaceContext;
   /** Single marketplace by name. Required for `updateMarketplace`; rejected by `updateAllMarketplaces` (which derives the list from state). */
   readonly name: string;
   readonly scope?: Scope;
@@ -262,8 +263,10 @@ export interface UpdateMarketplaceOptions {
 }
 
 export interface UpdateAllMarketplacesOptions {
+  /** Identifies the interrupted marketplace if its dependency step throws after the catalog report. */
+  readonly onStart?: (marketplace: string, scope: Scope) => void;
   readonly completionCache: CompletionCache;
-  readonly ctx: NotificationContext;
+  readonly ctx: MarketplaceContext;
   readonly scope?: Scope;
   readonly cwd: string;
   readonly gitOps?: GitOps;
@@ -299,6 +302,7 @@ export async function updateMarketplace(opts: UpdateMarketplaceOptions): Promise
     ctx: opts.ctx,
     run: opts.run,
     cardinality: "single",
+    ...(opts.accepts && { accepts: opts.accepts }),
     name: opts.name,
     scope: resolved.scope,
     cwd: opts.cwd,
@@ -359,6 +363,7 @@ export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions):
   const reportedDependencies = new Set<string>();
   // Process sequentially.
   for (const t of targets) {
+    opts.onStart?.(t.name, t.scope);
     // eslint-disable-next-line no-await-in-loop -- each refresh locks the scope and notifies in order
     await refreshOneMarketplace({
       completionCache: opts.completionCache,
@@ -384,9 +389,9 @@ export async function updateAllMarketplaces(opts: UpdateAllMarketplacesOptions):
   }
 }
 
-interface RefreshOneArgs {
+interface RefreshOneArgs extends Pick<UpdateMarketplaceOptions, "accepts"> {
   readonly completionCache: CompletionCache;
-  readonly ctx: NotificationContext;
+  readonly ctx: MarketplaceContext;
   readonly cardinality: "single" | "plural";
   readonly name: string;
   readonly scope: Scope;
@@ -489,7 +494,6 @@ async function refreshGitSource(
     ...(source.ref !== undefined && { ref: source.ref }),
     gitOps,
     auth,
-    liveMarker: MARKETPLACE_MANIFEST_MARKER,
     keepOnUnreachable: args.keepOnFailure,
     ownershipMarker: true,
     carryOver: installedRootsInside(liveDir, marketplaces),
@@ -594,6 +598,7 @@ async function refreshRecord(
       // D-PL5-09: download the catalog again; it replaces the stored one only
       // once it validates. Nothing is cloned, so no retry hint applies.
       await refreshHostedCatalog({
+        ctx: args.ctx,
         name,
         source,
         manifestPath: recordedManifestPath(record),
@@ -727,6 +732,10 @@ async function snapshotAfterRefresh(args: RefreshRunArgs): Promise<RefreshSnapsh
         // saves the unmodified state (a harmless re-write of the same content).
         await tx.save();
         return undefined;
+      }
+
+      if (args.accepts && !args.accepts(record.source as ParsedSource, record.marketplaceRoot)) {
+        throw new Error("The marketplace source changed. Select the new source to update it.");
       }
 
       const refreshed = await refreshRecord(record, tx.state.marketplaces, args);

@@ -33,6 +33,7 @@ import type { ScenarioWorld } from "../../support/world.ts";
 const AGENT_NAMEABLE_TOOLS: ReadonlySet<string> = new Set([
   "read",
   "bash",
+  "powershell",
   "edit",
   "write",
   "grep",
@@ -117,6 +118,14 @@ Then(
   function (this: ScenarioWorld, number: number, table: DataTable) {
     const rows = offeredNameableTools(this, number).map((name) => [name]);
     assert.deepStrictEqual([["tool"], ...rows], table.raw());
+    this.markTurnCompared();
+  },
+);
+
+Then(
+  "the agent's model call {int} is offered no tools an agent can name",
+  function (this: ScenarioWorld, number: number) {
+    assert.deepStrictEqual(offeredNameableTools(this, number), []);
     this.markTurnCompared();
   },
 );

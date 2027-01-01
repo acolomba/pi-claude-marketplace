@@ -48,6 +48,10 @@ import type { MaterializationPolicy } from "../../../extensions/pi-claude-market
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { TestContext } from "node:test";
 
+// PBL-07: the form of an update asks about its own plugin only, so nothing can
+// give a move the offer that the form showed.
+void ("nothing" satisfies "shownOffer" extends keyof DependencyMoveContext ? never : "nothing");
+
 type PluginRecord = ExtensionState["marketplaces"][string]["plugins"][string];
 
 const UPDATE_POLICY = {
@@ -105,6 +109,7 @@ async function seedDependency(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "zcore", source: "./plugins/zcore" }],
   });
   await writeFile(manifestPath, catalog);

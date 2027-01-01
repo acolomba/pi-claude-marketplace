@@ -21,9 +21,75 @@
 // This parser is the syntactic gate; downstream containment checks are the
 // semantic gate.
 
+import { isDeepStrictEqual } from "node:util";
+
+import Type from "typebox";
+import { Compile } from "typebox/compile";
+
 import { GITHUB_ORIGIN, gitHubAddressOf } from "../shared/github-base-url.ts";
 
 import { gitUrlRefusal, isScpGitAddress } from "./git-url.ts";
+
+const REPOSITORY_PATH = Type.String({
+  pattern: /^(?!\/|[A-Za-z]:|-)(?!.*(?:^|\/)\.\.?(?:\/|$))[^\\\p{Cc}]+$/u.source,
+});
+
+/** Extra fields beside a marketplace source string. Literal headers exist only during import. */
+export const MARKETPLACE_OPTIONS = Type.Object(
+  {
+    path: Type.Optional(REPOSITORY_PATH),
+    sparsePaths: Type.Optional(Type.Array(REPOSITORY_PATH)),
+    headersHelper: Type.Optional(Type.String({ minLength: 1 })),
+    useStoredHeaders: Type.Optional(Type.Boolean()),
+    settings: Type.Optional(
+      Type.Object({
+        name: Type.String(),
+        owner: Type.Optional(Type.Unknown()),
+        plugins: Type.Array(Type.Unknown()),
+      }),
+    ),
+  },
+  { additionalProperties: false },
+);
+
+/** Import accepts literal headers before moving them to the user secrets file. */
+const IMPORT_OPTIONS = Type.Object(
+  {
+    ...MARKETPLACE_OPTIONS.properties,
+    headers: Type.Optional(Type.Record(Type.String(), Type.String())),
+  },
+  { additionalProperties: false },
+);
+const OPTIONS_CHECK = Compile(IMPORT_OPTIONS);
+
+/** Fields recognized on a marketplace declaration. */
+export type MarketplaceOptions = Type.Static<typeof IMPORT_OPTIONS>;
+
+/** Checks untrusted fields from Claude settings. */
+export function isMarketplaceOptions(value: unknown): value is MarketplaceOptions {
+  return OPTIONS_CHECK.Check(value);
+}
+
+/** Extracts only the fields common to a declaration and its stored record. */
+export function marketplaceOptions(value: unknown): MarketplaceOptions {
+  if (typeof value !== "object" || value === null) {
+    return {};
+  }
+
+  const fields = Object.fromEntries(
+    Object.entries(value).filter(([key]) => Object.hasOwn(MARKETPLACE_OPTIONS.properties, key)),
+  );
+  if (!isMarketplaceOptions(fields)) {
+    throw new Error("Invalid marketplace options");
+  }
+
+  return fields;
+}
+
+/** Preserves the shape of legacy declarations without source options. */
+export function optionFields(options?: MarketplaceOptions): { options?: MarketplaceOptions } {
+  return options === undefined ? {} : { options };
+}
 
 export interface PathSource {
   readonly kind: "path";
@@ -31,7 +97,13 @@ export interface PathSource {
   readonly logical: string; // currently equal to raw; reserved for future canonicalization
 }
 
-export interface GitHubSource {
+/** Marketplace-only selection within a repository. */
+export interface MarketplaceCheckoutOptions {
+  readonly path?: string;
+  readonly sparsePaths?: string[];
+}
+
+export interface GitHubSource extends MarketplaceCheckoutOptions {
   readonly kind: "github";
   readonly raw: string;
   readonly owner: string;
@@ -48,7 +120,7 @@ export interface GitHubSource {
   readonly repository?: string;
 }
 
-export interface UrlSource {
+export interface UrlSource extends MarketplaceCheckoutOptions {
   readonly kind: "url";
   readonly raw: string;
   readonly url: string;
@@ -78,6 +150,9 @@ export interface NpmSource {
  * https URL. `url` is `raw` without its `#fragment`; the query string stays.
  */
 export interface HostedManifestSource {
+  readonly useStoredHeaders?: boolean;
+  readonly headersHelper?: string;
+  readonly settings?: { name: string; owner?: unknown; plugins: unknown[] };
   readonly kind: "hosted";
   readonly raw: string;
   readonly url: string;
@@ -333,6 +408,103 @@ function npmObjectSource(obj: Record<string, unknown>): ParsedSource {
   };
 }
 
+export type SnapshotSource =
+  | NpmSource
+  | { readonly kind: "archive"; readonly url: string; readonly sha256?: string }
+  | { readonly kind: "command"; readonly command: string; readonly timeout: number };
+
+function validCommand(value: unknown): value is string {
+  return typeof value === "string" && /^[ -~]{1,500}$/u.test(value) && !value.includes("    ");
+}
+
+export interface InvalidSnapshot {
+  readonly kind: "invalid";
+  readonly reason: string;
+}
+
+function archiveSource(
+  source: Record<string, unknown>,
+  entry: Readonly<Record<string, unknown>>,
+): SnapshotSource | InvalidSnapshot {
+  const { url, sha256 } = source;
+  if (typeof url !== "string" || !URL.canParse(url) || new URL(url).protocol !== "https:") {
+    return { kind: "invalid", reason: "source.url: expected an HTTPS archive URL" };
+  }
+
+  if (sha256 !== undefined && (typeof sha256 !== "string" || !/^[a-f0-9]{64}$/iu.test(sha256))) {
+    return { kind: "invalid", reason: "source.sha256: expected a SHA-256 checksum" };
+  }
+
+  if (
+    entry.headersHelper !== undefined &&
+    (entry.strict !== false || !validCommand(entry.headersHelper))
+  ) {
+    return { kind: "invalid", reason: "headersHelper: requires strict false and a valid command" };
+  }
+
+  return { kind: "archive", url, ...(sha256 !== undefined && { sha256 }) };
+}
+
+function producerSource(source: Record<string, unknown>): SnapshotSource | InvalidSnapshot {
+  const { command, timeout = 60, mode = "copy" } = source;
+  if (!validCommand(command)) {
+    return {
+      kind: "invalid",
+      reason:
+        "source.command: expected 1 to 500 printable ASCII characters without four consecutive spaces",
+    };
+  }
+
+  if (typeof timeout !== "number" || !Number.isInteger(timeout) || timeout < 1 || timeout > 600) {
+    return { kind: "invalid", reason: "source.timeout: expected whole seconds from 1 to 600" };
+  }
+
+  if (mode !== "copy") {
+    return {
+      kind: "invalid",
+      reason: "source.mode: only copy is supported because links can leave the plugin cache",
+    };
+  }
+
+  return { kind: "command", command, timeout };
+}
+
+/** Only plugin entries can name a snapshot. Marketplace sources have a separate grammar. */
+export function parseSnapshotSource(
+  entry: Readonly<Record<string, unknown>>,
+): SnapshotSource | InvalidSnapshot | undefined {
+  if (typeof entry.source !== "object" || entry.source === null || Array.isArray(entry.source)) {
+    return undefined;
+  }
+
+  // JSON object fields stay unknown until each source validates its own fields.
+  const source = entry.source as Record<string, unknown>;
+  switch (typeof source.kind === "string" ? source.kind : source.source) {
+    case "archive":
+      return archiveSource(source, entry);
+    case "command":
+      return producerSource(source);
+    case "npm": {
+      const parsed = npmObjectSource(source);
+      if (
+        parsed.kind !== "npm" ||
+        (source.version !== undefined && parsed.version === undefined) ||
+        (source.registry !== undefined && parsed.registry === undefined)
+      ) {
+        return {
+          kind: "invalid",
+          reason: "source: expected an npm package and optional string version and registry",
+        };
+      }
+
+      return parsed;
+    }
+
+    default:
+      return undefined;
+  }
+}
+
 /**
  * D-PL5-05 / ST-6: a stored hosted source re-parses its `raw` through the
  * string funnel, so a record whose `raw` is not a hosted URL is unknown.
@@ -421,7 +593,16 @@ function parseDiscriminatorObjectSource(
 
 function parseObjectPluginSource(raw: Record<string, unknown>): ParsedSource {
   if (typeof raw.kind === "string") {
-    return parseKindObjectSource(raw, raw.kind);
+    const source = parseKindObjectSource(raw, raw.kind);
+    if (source.kind === "github" || source.kind === "url" || source.kind === "hosted") {
+      try {
+        return { ...source, ...marketplaceOptions(raw) };
+      } catch {
+        return { kind: "unknown", raw: source.raw, reason: "Invalid marketplace options" };
+      }
+    }
+
+    return source;
   }
 
   const discriminator = raw.source;
@@ -916,7 +1097,7 @@ export function gitHubRepositoryOf(source: ParsedSource): string | undefined {
 }
 
 /** A source as a GitHub repository and ref, the form the D-SG-23 comparison reads. */
-interface GitHubIdentity {
+export interface GitHubIdentity {
   readonly repository: string;
   readonly ref: string | undefined;
 }
@@ -926,7 +1107,7 @@ interface GitHubIdentity {
  * form: a github source always, with its `owner/repo` exact when it does not
  * fold, and a url source when its url folds.
  */
-function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
+export function gitHubIdentityOf(source: ParsedSource): GitHubIdentity | undefined {
   const repository = gitHubRepositoryOf(source);
   if (source.kind === "github") {
     return { repository: repository ?? `${source.owner}/${source.repo}`, ref: source.ref };
@@ -987,7 +1168,11 @@ function gitHubComparison(
  * Lives in `domain/source.ts` so both callers import a leaf-pure helper
  * without pulling in either orchestrator's effectful transitive closure.
  */
-export function samePlannedSource(stored: unknown, plannedRaw: string): SamePlannedSourceResult {
+export function samePlannedSource(
+  stored: unknown,
+  plannedRaw: string,
+  options: MarketplaceOptions = {},
+): SamePlannedSourceResult {
   const planned = parsePluginSource(plannedRaw);
   const current = parsePluginSource(stored);
 
@@ -995,6 +1180,10 @@ export function samePlannedSource(stored: unknown, plannedRaw: string): SamePlan
   // can emit a meaningful diagnostic rather than a generic source-mismatch.
   if (current.kind === "unknown") {
     return "unknown-stored";
+  }
+
+  if (!isDeepStrictEqual(marketplaceOptions(stored), options)) {
+    return "different";
   }
 
   const gitHubOutcome = gitHubComparison(planned, current);

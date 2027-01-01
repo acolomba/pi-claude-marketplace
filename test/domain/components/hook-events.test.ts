@@ -188,7 +188,7 @@ describe("closedSetMatcherValues", () => {
     { event: "StopFailure", matcher: "|", expectedValues: [] },
     { event: "StopFailure", matcher: "", expectedValues: [] },
     { event: "StopFailure", matcher: "*", expectedValues: [] },
-    { event: "StopFailure", matcher: "rate_limit|server-error", expectedValues: [] },
+    { event: "StopFailure", matcher: "rate_limit|server-error", expectedValues: ["rate_limit"] },
     { event: "StopFailure", matcher: "rate limit", expectedValues: [] },
     { event: "StopFailure", matcher: "rate_limit,overloaded", expectedValues: [] },
     { event: "SessionStart", matcher: "startup|clear", expectedValues: ["startup", "clear"] },
@@ -201,12 +201,17 @@ describe("closedSetMatcherValues", () => {
     { event: "SessionEnd", matcher: "clear||,resume", expectedValues: ["clear", "resume"] },
     { event: "PreCompact", matcher: "manual-auto", expectedValues: ["manual-auto"] },
     { event: "PreCompact", matcher: ", |", expectedValues: [] },
-    { event: "PostCompact", matcher: "manual.*", expectedValues: [] },
+    { event: "PostCompact", matcher: "manual.*", expectedValues: ["manual"] },
+    { event: "PreCompact", matcher: "^au", expectedValues: ["auto"] },
+    { event: "SessionStart", matcher: "start.*", expectedValues: ["startup"] },
+    { event: "SessionEnd", matcher: "out$", expectedValues: ["logout"] },
+    { event: "SessionEnd", matcher: "[", expectedValues: [] },
+    { event: "Stop", matcher: ".*", expectedValues: [] },
     { event: "PostCompact", matcher: "manual\tauto", expectedValues: [] },
     { event: "SessionStart", matcher: "", expectedValues: [] },
     { event: "SessionStart", matcher: "*", expectedValues: [] },
   ] as const) {
-    test(`reads the ${event} matcher ${JSON.stringify(matcher)} as the list ${JSON.stringify(expectedValues)} (D-BG-302, CLOSEDLIST-01)`, () => {
+    test(`reads the ${event} matcher ${JSON.stringify(matcher)} as ${JSON.stringify(expectedValues)} (D-BG-302, CLOSEDLIST-01)`, () => {
       // arrange
       const rawMatcher = matcher;
 

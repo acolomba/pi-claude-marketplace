@@ -69,7 +69,8 @@ const AGENTS_INDEX_OPTION_BODY_SCHEMA = Type.Object({
 /**
  * AG-2: per-row schema for agents-index.json.
  *
- * Every field except `originalModel`, `optionBody`, `memoryForm`, and
+ * D-CPL5-01: Each stage writes the whole declaredName. Earlier rows lack it.
+ * Every field except `declaredName`, `originalModel`, `optionBody`, `memoryForm`, and
  * `toldLeftOut` is required so the AG-4 per-row validator can drop malformed rows without
  * crashing the load. A row has an `optionBody` only when its agent's text names
  * an option of its plugin. A row without one stays valid at schemaVersion 1,
@@ -96,6 +97,7 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
   marketplace: Type.String(),
   sourceAgent: Type.String(),
   generatedName: Type.String(),
+  declaredName: Type.Optional(Type.String()),
   sourcePath: Type.String(),
   targetPath: Type.String(),
   sourceHash: Type.String(),

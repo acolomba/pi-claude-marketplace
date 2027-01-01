@@ -390,6 +390,22 @@ function sessionWithHooks(read: AgentStarts["read"]): {
 }
 
 describe("registerAgentStarts", () => {
+  test("blocks a call that would start an agent with only unknown tools", async () => {
+    // arrange
+    const main = handlerPi();
+    const calls: unknown[] = [];
+    const refusal = 'Agent "demo:bot" cannot start. Unknown tools: Missing.';
+    const { create } = readersOf(() => Promise.resolve([{ refusal }]));
+    registerAgentStarts(main.pi, recordingNotice(calls), {}, create)();
+
+    // act
+    const answers = await main.fire("tool_call", callOf({ agent: "demo:bot" }), CTX);
+
+    // assert
+    assert.deepStrictEqual(answers, [undefined, { block: true, reason: refusal }]);
+    assert.deepStrictEqual(calls, []);
+  });
+
   test("D-CPL4-05: a call warns of each of its fallbacks and is not refused", async () => {
     // arrange
     const main = handlerPi();

@@ -56,7 +56,11 @@ async function seedScope(
           source: pathSource(`./${marketplace}`),
           addedFromCwd: cwd,
           manifestPath: `${cwd}/${scope}-${marketplace}.json`,
-          lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: marketplace,
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           marketplaceRoot: `${cwd}/${scope}-${marketplace}`,
           plugins: Object.fromEntries(plugins.map((plugin) => [plugin, pluginRecord()])),
         },

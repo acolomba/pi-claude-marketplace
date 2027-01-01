@@ -59,14 +59,15 @@ export function resolveSkillReference(
   knownGeneratedNames: ReadonlySet<string>,
   skillsByFolderName: ReadonlyMap<string, string>,
 ): SkillReferenceResolution {
-  const colon = reference.indexOf(":");
   let sourceName = reference;
-  if (colon !== -1) {
-    if (reference.slice(0, colon).trim() !== pluginName) {
+  if (reference.includes(":")) {
+    const qualified = reference.trimStart();
+    const rest = qualified.slice(pluginName.length).trimStart();
+    if (!qualified.startsWith(pluginName) || !rest.startsWith(":")) {
       return { kind: "foreign" };
     }
 
-    sourceName = reference.slice(colon + 1).trim();
+    sourceName = rest.slice(1).trim();
   }
 
   let referenceName: string;

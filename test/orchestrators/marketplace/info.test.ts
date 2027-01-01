@@ -48,7 +48,11 @@ function marketplaceRecord(
     Partial<Pick<MarketplaceRecord, "lastSuccessfulManifest" | "lastUpdatedAt">>,
 ): MarketplaceRecord {
   return {
-    lastSuccessfulManifest: JSON.stringify({ name: values.name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: values.name,
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     ...values,
     plugins: {},
   };
@@ -194,7 +198,7 @@ async function writeMarketplaceJson(
   allowedMarketplaces?: readonly string[],
 ): Promise<void> {
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  const manifest: Record<string, unknown> = { name, plugins: [] };
+  const manifest: Record<string, unknown> = { name, owner: { name: "fixtures" }, plugins: [] };
   if (description !== undefined) {
     manifest.description = description;
   }
@@ -231,7 +235,7 @@ test("marketplace info displays a nonempty allowlist after the description", asy
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
       message:
-        '● policy [user] <no autoupdate>\npath: /marketplaces/policy\ndescription: Policy marketplace.\nallowed_marketplaces: ["tools","team","tools",""]',
+        '● policy [user] <no autoupdate>\npath: /marketplaces/policy\ndescription: Policy marketplace.\nowner: fixtures\nallowed_marketplaces: ["tools","team","tools",""]',
     });
 
     // act
@@ -242,6 +246,63 @@ test("marketplace info displays a nonempty allowlist after the description", asy
     boundary.verifyAll();
   });
 });
+
+for (const [description, version, expectedDescription, expectedVersion] of [
+  ["Tools", "\x1b[31m", "Tools", "0.9"],
+  ["  ", "1.2", "Fallback", "1.2"],
+] as const) {
+  test(
+    "marketplace info selects " +
+      expectedDescription +
+      " and " +
+      expectedVersion +
+      " independently and reports omitted entries",
+    async () => {
+      await withHermeticHome(async ({ cwd }) => {
+        // arrange
+        const locations = locationsFor("user", cwd);
+        const manifestPath = path.join(locations.extensionRoot, "tools.json");
+        await mkdir(locations.extensionRoot, { recursive: true });
+        const catalog = {
+          name: "tools",
+          description,
+          version,
+          metadata: { description: "Fallback", version: "0.9" },
+          owner: { name: "Team" },
+          plugins: [{ name: "two words" }, {}],
+        };
+        await writeFile(manifestPath, JSON.stringify(catalog), "utf8");
+        await saveMarketplace(
+          locations,
+          marketplaceRecord({
+            addedFromCwd: cwd,
+            manifestPath,
+            marketplaceRoot: "/tools",
+            name: "tools",
+            scope: "user",
+            source: pathSource("/tools"),
+          }),
+        );
+        const boundary = notificationBoundary({
+          message: [
+            "● tools [user] <no autoupdate>",
+            "path: /tools",
+            "description: " + expectedDescription,
+            "version: " + expectedVersion,
+            "owner: Team",
+            "left_out_entries: 2 (an entry needs a name with no spaces or control characters)",
+          ].join("\n"),
+        });
+
+        // act
+        await getMarketplaceInfo({ ctx: boundary.ctx, run: boundary.run, name: "tools", cwd });
+
+        // assert
+        boundary.verifyAll();
+      });
+    },
+  );
+}
 
 test("marketplace info omits an empty allowlist", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
@@ -262,7 +323,7 @@ test("marketplace info omits an empty allowlist", async () => {
     );
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
-      message: "● empty [user] <no autoupdate>\npath: /marketplaces/empty",
+      message: "● empty [user] <no autoupdate>\npath: /marketplaces/empty\nowner: fixtures",
     });
 
     // act
@@ -308,7 +369,7 @@ test("marketplace info shows each scope's own allowlist", async () => {
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
       message:
-        '● same [project] <no autoupdate>\npath: /project/same\nallowed_marketplaces: ["tools"]\n\n● same [user] <no autoupdate>\npath: /user/same\nallowed_marketplaces: ["team"]',
+        '● same [project] <no autoupdate>\npath: /project/same\nowner: fixtures\nallowed_marketplaces: ["tools"]\n\n● same [user] <no autoupdate>\npath: /user/same\nowner: fixtures\nallowed_marketplaces: ["team"]',
     });
 
     // act
@@ -330,6 +391,7 @@ test("malformed present allowlist follows the invalid manifest info failure", as
       manifestPath,
       JSON.stringify({
         name: "bad-policy",
+        owner: { name: "fixtures" },
         plugins: [],
         allowCrossMarketplaceDependenciesOn: "tools",
       }),
@@ -397,6 +459,7 @@ test("INFO-01: an explicit user github source renders all optional fields", asyn
         "github: anthropics/claude-plugins-official#main",
         "last_updated: 2026-06-03T00:00:00Z",
         "description: Official Claude plugin marketplace.",
+        "owner: fixtures",
       ].join("\n"),
     });
 
@@ -434,7 +497,8 @@ test("INFO-01: an explicit user github source omits absent optional fields", asy
     );
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
-      message: "● community-mp [user] <no autoupdate>\ngithub: someuser/community-mp",
+      message:
+        "● community-mp [user] <no autoupdate>\ngithub: someuser/community-mp\nowner: fixtures",
     });
 
     // act
@@ -478,6 +542,7 @@ test("MURL-05: an explicit user URL source renders all optional fields", async (
         "url: https://gitlab.com/acme/mp#main",
         "last_updated: 2026-06-03T00:00:00Z",
         "description: An ACME marketplace hosted on GitLab.",
+        "owner: fixtures",
       ].join("\n"),
     });
 
@@ -515,7 +580,7 @@ test("MURL-05: an explicit user URL source omits absent optional fields", async 
     );
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
-      message: "● acme-mp [user] <no autoupdate>\nurl: https://gitlab.com/acme/mp",
+      message: "● acme-mp [user] <no autoupdate>\nurl: https://gitlab.com/acme/mp\nowner: fixtures",
     });
 
     // act
@@ -558,6 +623,7 @@ test("D-PL5-05: a hosted source renders as a url source with its catalog URL", a
         "url: https://catalog.example/acme/tools/marketplace.json",
         "last_updated: 2026-10-27T00:00:00Z",
         "description: A hosted catalog.",
+        "owner: fixtures",
       ].join("\n"),
     });
 
@@ -595,7 +661,8 @@ test("INFO-01: an explicit project path source renders its minimal block", async
     );
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
-      message: "● local-mp [project] <no autoupdate>\npath: /home/user/marketplaces/local-mp",
+      message:
+        "● local-mp [project] <no autoupdate>\npath: /home/user/marketplaces/local-mp\nowner: fixtures",
     });
 
     // act
@@ -631,7 +698,8 @@ test("ISO-01: a record shows the scope it was read from, not the scope it stores
       }),
     );
     const boundary = notificationBoundary({
-      message: "● shared [user] <no autoupdate>\npath: /home/user/marketplaces/shared",
+      message:
+        "● shared [user] <no autoupdate>\npath: /home/user/marketplaces/shared\nowner: fixtures",
     });
 
     // act
@@ -753,7 +821,8 @@ for (const { title, source, marketplaceRoot, manifestPath, expectedPath } of [
         locations,
         marketplaceRecord({
           addedFromCwd: cwd,
-          lastSuccessfulManifest: '{"name":"source-identity","plugins":[]}',
+          lastSuccessfulManifest:
+            '{"owner":{"name":"fixtures"},"name":"source-identity","plugins":[]}',
           manifestPath: manifestPath(cwd),
           marketplaceRoot: marketplaceRoot(cwd),
           name: "source-identity",
@@ -763,7 +832,7 @@ for (const { title, source, marketplaceRoot, manifestPath, expectedPath } of [
       );
       const before = await snapshotEnvironment(home, cwd);
       const boundary = notificationBoundary({
-        message: `● source-identity [project] <no autoupdate>\npath: ${expectedPath(cwd)}`,
+        message: `● source-identity [project] <no autoupdate>\npath: ${expectedPath(cwd)}\nowner: fixtures`,
       });
 
       // act
@@ -811,6 +880,7 @@ test("INFO-01: a user path source renders description independently of source ki
         "● dev-mp [user] <autoupdate>",
         "path: /home/user/src/dev-mp",
         "description: Local development marketplace; experimental plugins.",
+        "owner: fixtures",
       ].join("\n"),
     });
 
@@ -848,7 +918,8 @@ test("NFR-12: an unknown stored source falls back to the recorded marketplace ro
     );
     const before = await snapshotEnvironment(home, cwd);
     const boundary = notificationBoundary({
-      message: "● future-mp [user] <no autoupdate>\npath: /home/user/marketplaces/future-mp",
+      message:
+        "● future-mp [user] <no autoupdate>\npath: /home/user/marketplaces/future-mp\nowner: fixtures",
     });
 
     // act
@@ -903,9 +974,11 @@ test("INFO-03: implicit scope renders project then user in one notification", as
       message: [
         "● my-mp [project] <autoupdate>",
         "path: /repo/path/my-mp",
+        "owner: fixtures",
         "",
         "● my-mp [user] <no autoupdate>",
         "github: someuser/my-mp",
+        "owner: fixtures",
       ].join("\n"),
     });
 
@@ -1178,14 +1251,14 @@ for (const { title, name, manifest, autoupdate } of [
   {
     title: "schema-invalid manifest JSON renders the catalog invalid-manifest envelope",
     name: "bad-mp",
-    manifest: { name: "bad-mp", plugins: "not-an-array" },
+    manifest: { name: "bad-mp", owner: { name: "fixtures" }, plugins: "not-an-array" },
     autoupdate: "no autoupdate",
   },
   {
     title:
       "D-PL5-28: a marketplace recorded under a reserved name from a path source renders the invalid-manifest envelope",
     name: "claude-plugins-official",
-    manifest: { name: "claude-plugins-official", plugins: [] },
+    manifest: { name: "claude-plugins-official", owner: { name: "fixtures" }, plugins: [] },
     // D-PL8-07: an official name autoupdates unless a config file says otherwise.
     autoupdate: "autoupdate",
   },
@@ -1271,7 +1344,7 @@ test("implicit scope emits a healthy project block before a failed user block", 
     // the boundary states the bytes of each block.
     const boundary = multiNotificationBoundary([
       {
-        message: "● mixed-mp [project] <no autoupdate>\npath: /repo/path/mixed-mp",
+        message: "● mixed-mp [project] <no autoupdate>\npath: /repo/path/mixed-mp\nowner: fixtures",
       },
       {
         message: [
@@ -1296,7 +1369,7 @@ test("implicit scope emits a healthy project block before a failed user block", 
     // assert
     assert.deepStrictEqual(boundary.notifications, [
       {
-        message: "● mixed-mp [project] <no autoupdate>\npath: /repo/path/mixed-mp",
+        message: "● mixed-mp [project] <no autoupdate>\npath: /repo/path/mixed-mp\nowner: fixtures",
       },
       {
         message: [
@@ -1357,7 +1430,8 @@ test("implicit scope emits a failed project block before a healthy user block", 
         severity: "error",
       },
       {
-        message: "● mixed-mp [user] <no autoupdate>\npath: /home/user/marketplaces/mixed-mp",
+        message:
+          "● mixed-mp [user] <no autoupdate>\npath: /home/user/marketplaces/mixed-mp\nowner: fixtures",
       },
     ];
     const boundary = multiNotificationBoundary(expectedNotifications);

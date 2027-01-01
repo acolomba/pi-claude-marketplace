@@ -146,7 +146,7 @@ Feature: Hook HTTP settings
       When the user prompts "create the file"
       Then the hooks show the user these messages:
         | severity | text                                                                                         |
-        | info     | PreToolUse:Bash hook error: HTTP hook blocked: cannot read project claude-plugins.local.json |
+        | error    | PreToolUse:Bash hook error: HTTP hook blocked: cannot read project claude-plugins.local.json |
       Then the project has no file "first"
       Then the project file "marker" has the text "" after a tool hook
       Then the http hook server has received these requests:
@@ -276,7 +276,7 @@ Feature: Hook HTTP settings
       Then pi attempts no nonlocal requests
       Then the hooks show the user these messages:
         | severity | text                                                                                                                                                         |
-        | info     | PreToolUse:Bash hook error: HTTP hook blocked: 169.254.169.254 is a link-local, cloud metadata or reserved address. Use 127.0.0.1 or ::1 for a local server. |
+        | error    | PreToolUse:Bash hook error: HTTP hook blocked: 169.254.169.254 is a link-local, cloud metadata or reserved address. Use 127.0.0.1 or ::1 for a local server. |
       Then the project file "marker" has the text "" after a tool hook
       Then the http hook server has received no requests
 
@@ -511,7 +511,7 @@ Feature: Hook HTTP settings
       When the user prompts "create the file"
       Then the hooks show the user these messages:
         | severity | text                                                                                                                                                               |
-        | info     | PreToolUse:Bash hook error: HTTP hook blocked: private.test resolves to 10.0.0.5 (private/link-local address). Loopback (127.0.0.1, ::1) is allowed for local dev. |
+        | error    | PreToolUse:Bash hook error: HTTP hook blocked: private.test resolves to 10.0.0.5 (private/link-local address). Loopback (127.0.0.1, ::1) is allowed for local dev. |
       Then the project file "marker" has the text "" after a tool hook
       Then the http hook server has received no requests
       Then the private http stand-in records only "resolve private.test to 10.0.0.5"

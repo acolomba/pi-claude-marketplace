@@ -149,7 +149,7 @@ Feature: MCP server builtin values
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with this text:
       """
-      {"mcpServers": {"own": {"type": "http", "url": "http://127.0.0.1:9/mcp", "request_timeout_ms": 45000}, "both": {"type": "http", "url": "http://127.0.0.1:9/mcp", "timeout": 60000, "request_timeout_ms": 45000}}}
+      {"mcpServers": {"own": {"type": "http", "url": "http://127.0.0.1:9/mcp", "request_timeout_ms": 45000}, "both": {"type": "http", "url": "http://127.0.0.1:9/alt", "timeout": 60000, "request_timeout_ms": 45000}}}
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
@@ -158,4 +158,4 @@ Feature: MCP server builtin values
     Then pi holds these mcp server configs, apart from each stdio server's command and arguments:
       | name             | config                                                                            |
       | plugin_demo_own  | {"type":"http","url":"http://127.0.0.1:9/mcp","timeout":45,"exposure":"deferred"} |
-      | plugin_demo_both | {"type":"http","url":"http://127.0.0.1:9/mcp","timeout":60,"exposure":"deferred"} |
+      | plugin_demo_both | {"type":"http","url":"http://127.0.0.1:9/alt","timeout":60,"exposure":"deferred"} |

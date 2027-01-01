@@ -150,10 +150,6 @@ function maskUpstreamSourceSentinel(file: string, content: string): string {
     return content.replace('source: { source: "unsupported" }', "source: UPSTREAM_SENTINEL");
   }
 
-  if (file === "extensions/pi-claude-marketplace/orchestrators/plugin/info.ts") {
-    return content.replace('source.source === "unsupported"', "IS_UPSTREAM_SENTINEL");
-  }
-
   return content;
 }
 
@@ -398,10 +394,26 @@ const ABSENT_FORCE_PROSE: readonly RegExp[] = [
   /force[ -](state|path|modifier)/i,
 ];
 
+// The TUI names its action "Force install". The command still takes only --partial.
+const FORCE_PROSE_SOURCES = new Map(GUARDED_SOURCES);
+for (const file of [
+  "extensions/pi-claude-marketplace/edge/browser/info-rows.ts",
+  "extensions/pi-claude-marketplace/edge/browser/install-form.ts",
+  "extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts",
+  "test/edge/browser/info-rows.test.ts",
+  "test/edge/browser/install-form.test.ts",
+  "test/edge/browser/plugin-browser.test.ts",
+  "test/edge/handlers/plugin/browse.test.ts",
+]) {
+  const content = GUARDED_SOURCES.get(file);
+  assert.ok(content);
+  FORCE_PROSE_SOURCES.set(file, content.replaceAll(/Force install\b/gu, "TUI_ACTION"));
+}
+
 for (const re of ABSENT_FORCE_PROSE) {
   test(`D-75-01 guard: force-family prose absent -- ${re.source}`, () => {
     // act
-    const hits = filesMatching(re, GUARDED_SOURCES);
+    const hits = filesMatching(re, FORCE_PROSE_SOURCES);
 
     // assert
     assert.strictEqual(

@@ -283,7 +283,7 @@ The third control, a `PI_CODING_AGENT_DIR` outside the sandbox, ran at 3.13.0 an
 
 ## Search timing -- `search-timing.mjs`
 
-Times `/claude:plugin search` and `/claude:plugin list` on one marketplace of 5,000 plugins in the user scope (SPD-02). The script builds the catalog from a fixed word list with a fixed seed, so every run builds the same catalog. Each plugin is a real directory with a `plugin.json` and one skill. The words `quartz relay` are in the descriptions of exactly 5 plugins, and 10 plugins are installed.
+Times `/claude:plugin search` and `/claude:plugin list` on one marketplace of 5,000 plugins in the user scope (SPD-02). The script builds the catalog from a fixed word list with a fixed seed, so every run builds the same catalog. Each plugin is a real directory with a `plugin.json` and one skill. Only `plugin.json` has the display name, so the first search after a catalog change reads every plugin. The words `quartz relay` are in the descriptions of exactly 5 plugins, and 10 plugins are installed.
 
 The script puts the catalog into a local git repository in its sandbox, and the marketplace is a clone of that repository. `search` and `list` do not use the status cache for a marketplace from a local folder (D-PS-15), so only a clone shows what the cache gives. `marketplace add` refuses a `file://` address, so the script declares the marketplace in `claude-plugins.json` and runs `apply`. `git` must be on the `PATH`. The script uses no network.
 

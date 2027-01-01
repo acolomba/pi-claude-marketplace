@@ -32,10 +32,11 @@ import {
   cascadeFailureCause,
   composeCascadeFailureMessage,
   composeCascadeMemberRow,
+  composeCascadeMemberRows,
 } from "./install-cascade.messaging.ts";
+import { turnedOnPatch } from "./install-declared-enabled.ts";
 import { runInstallLedger } from "./install-outcome.ts";
 import {
-  INSTALL_CONTEXT,
   classifyEntityShapeError,
   classifyInstallFailure,
   composeInstallFailureMessage,
@@ -59,12 +60,14 @@ import {
   localOnlyMarketplaceRefusal,
   overwriteDisabledMemberEntries,
   pluginLayerVerdict,
+  recordedSourcePin,
   undeclarableMarketplaceRefusal,
   sweepWorkflowsStaging,
   writeAdoptingConfigEntries,
   type TargetLayers,
 } from "./shared.ts";
 import { surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
+import { leftOutNote, optionalNote } from "./update-row.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { UserConfigSchema } from "../../domain/user-config.ts";
@@ -79,13 +82,19 @@ import type { NotificationRun } from "../../shared/notification-run.ts";
 import type {
   CascadeNotificationMessage,
   CloneTransportNote,
+  ComponentNames,
   ContentReason,
   McpConfigNotice,
 } from "../../shared/notification-types.ts";
 import type { DiscoveryWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { GitHubCloneNotes } from "../github-transport.ts";
-import type { InstallPluginOutcome, MovedDependency, UpdateDependencyRow } from "../types.ts";
+import type {
+  InstallPluginOutcome,
+  MovedDependency,
+  OptionalDependencyRow,
+  UpdateDependencyRow,
+} from "../types.ts";
 import type { CascadeFailureSubject, CascadeInstalledRow } from "./install-cascade.messaging.ts";
 import type { CascadeMemberOutcome, CascadeSkippedMember } from "./install-cascade.ts";
 import type { CascadeFailureSink } from "./install-flow-cascade-context.ts";
@@ -96,6 +105,7 @@ import type {
   InstallLedgerSummary,
   InstallPluginNotifications,
 } from "./install-outcome.ts";
+import type { OptionalDependencyRows } from "./optional-dependencies.ts";
 import type { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
 
 /** D-PO3-03: the option values that the user typed with an install. */
@@ -489,7 +499,7 @@ export async function reportCaughtInstallOptions(
 
 /** The options that an install record holds, or none when they do not parse (D-PG10-25). */
 export function recordedUserConfigOf(record: PluginInstallRecord): UserConfigSchema | undefined {
-  const parsed = parseUserConfig(record.userConfig ?? {});
+  const parsed = parseUserConfig(record.userConfig ?? {}, "installed");
   return parsed.kind === "ok" ? parsed.schema : undefined;
 }
 
@@ -501,6 +511,7 @@ export function recordedUserConfigOf(record: PluginInstallRecord): UserConfigSch
  * because the state phase replaces the record object when it re-materializes.
  */
 export interface PromotionOutcome {
+  readonly componentNames?: ComponentNames;
   readonly version: string;
   readonly declaresAgents: boolean;
   /** D-P3-10: the promoted plugin's MCP dependency, or `false`. */
@@ -573,7 +584,10 @@ export async function promoteDependencyRecord(
 
   record.provenance = "explicit";
   if (!isRecordedButDisabled(record)) {
-    await declarePromotedPlugin(args, {});
+    await declarePromotedPlugin(
+      args,
+      turnedOnPatch({ ...args.config, key: `${plugin}@${marketplace}` }),
+    );
     return {
       version: record.version,
       declaresAgents: needsPiSubagents(
@@ -597,6 +611,7 @@ export async function promoteDependencyRecord(
   await declarePromotedPlugin(args, { enabled: true });
   return {
     version: summary.version,
+    ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
     declaresAgents: needsPiSubagents(
       summary.stagedAgentNames.length,
       summary.hookEntries,
@@ -664,28 +679,47 @@ async function declarePromotedPlugin(
     targetIsLocal: args.config.targetIsLocal,
     pluginPatch,
   });
+  // D-CPL5-07: a promotion turns the plugin on, or finds it on.
+  if (!args.config.targetIsLocal) {
+    await overwriteDisabledMemberEntries({
+      locations: args.locations,
+      keys: [`${args.opts.plugin}@${args.opts.marketplace}`],
+    });
+  }
 }
 
 /**
- * CR-01 / CR-06: mirrors `enable-disable.ts::writeReEnabledMemberConfigEntries`
- * for the install cascade's own re-enable arm (EDEP-03). A re-enabled member
- * whose key the target-scope config ALREADY declares with `enabled: false`
- * -- exactly what `disable <dep>` writes -- is patched to `true`.
+ * CR-06, widened by D-CPL5-07, which also amends DFEN-05: every plugin that a
+ * typed install or update put on disk or turned on again is on now, so each
+ * layer that says `enabled: false` of it gets `true`. `disable` writes such an
+ * entry, and so does the uninstall of an optional dependency. Left in place, it
+ * would make the next `apply` turn the plugin off again, and with it each
+ * plugin that needs it.
+ *
  * `overwriteDisabledMemberEntries` overwrites the entry in every layer that
- * holds it, whatever flag the caller typed for the root, so a base-layer
- * entry is found even under `--local`. A member the config does not mention at
- * all stays untouched (D-04-02: the config names only what the user asked for
- * by name). Called only when the install's own root write-back also runs
- * (never orchestrated), and at the SAME point in the lock -- a config write
- * is not undone by `runPhases`.
+ * holds it, whatever flag the caller typed, so a base-layer entry is found even
+ * under `--local`. A plugin the config does not mention stays untouched
+ * (D-04-02: the config names only what the user asked for by name). The root,
+ * which the user named, follows the flag: under `--local` only the local file
+ * speaks for it (`turnedOnPatch`). A root whose `false` the install stamped
+ * itself stays off (DFEN-04). Called only when the install's own root
+ * write-back also runs (never orchestrated), and at the SAME point in the lock
+ * -- a config write is not undone by `runPhases`.
  */
-export async function writeReEnabledCascadeMemberConfigEntries(
+export async function writeTurnedOnConfigEntries(
   locations: ScopedLocations,
   members: readonly CascadeMemberOutcome[],
+  root?: {
+    readonly key: string;
+    readonly stampDisabled: boolean;
+    readonly targetIsLocal: boolean;
+  },
 ): Promise<void> {
+  const settled =
+    root !== undefined && (root.stampDisabled || root.targetIsLocal) ? root.key : undefined;
   await overwriteDisabledMemberEntries({
     locations,
-    keys: members.filter((member) => member.reEnabledFromRecord).map((member) => member.key),
+    keys: members.map((member) => member.key).filter((key) => key !== settled),
   });
 }
 
@@ -706,11 +740,11 @@ function assertPromotedLedgerInstalled(
 /**
  * D-04-07 / ENBL-02: re-materialize a promoted record that was disabled, the
  * way the enable branch does -- the guard-free ledger over THIS closure's
- * snapshot, pinned to the recorded version and allowed to keep the existing
- * record, with the gate picked by the record's own availability (ENBL-07): a
- * record disabled while partially installed re-materializes its degraded
- * shape. The state phase replaces the record with `enabled: true` and carries
- * the flipped provenance across.
+ * snapshot. A recorded commit pins both the files and their version. A
+ * mutable source gets its version from the files the ledger stages.
+ * The record's own availability sets the gate (ENBL-07). A plugin disabled
+ * during a partial install keeps that partial state. The ledger writes
+ * the enabled record with its new provenance.
  *
  * A ledger throw propagates out of the lock closure before its save, so the
  * provenance flip is discarded with the rest of the snapshot and the install
@@ -731,8 +765,13 @@ async function materializePromotedRecord(
       cwd: opts.cwd,
       marketplace: opts.marketplace,
       plugin: opts.plugin,
-      pinVersionOverride: record.version,
+      ...(record.resolvedSha !== undefined && {
+        pinVersionOverride: record.version,
+        ...recordedSourcePin(record),
+      }),
       ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+      ...(opts.transportContext !== undefined && { transportContext: opts.transportContext }),
+      ...(opts.cloneCacheSeam !== undefined && { cloneCacheSeam: opts.cloneCacheSeam }),
       allowExistingRecord: true,
       partial: !record.compatibility.installable,
       // D-P3-13 / D-MB-06: a promotion re-materializes a kept record, so a
@@ -776,40 +815,56 @@ export function promotedRowOutcome(args: {
   readonly notes?: GitHubCloneNotes | undefined;
   /** D-MF-04: the marketplaces the install added to the target scope. */
   readonly addedMarketplaces?: readonly string[];
+  /** D-CPL5-07: what the optional dependencies of the promoted plugin did. */
+  readonly optional: OptionalDependencyRows;
 }): InstallPluginOutcome {
-  const { ctx, run, marketplace, scope, plugin, promotion, orchestrated } = args;
+  const { ctx, run, marketplace, scope, plugin, promotion, orchestrated, optional } = args;
   const enabled = promotion.materialized.length > 0;
   const outcome: InstallPluginOutcome = {
     status: "installed",
     version: promotion.version,
+    ...(promotion.componentNames !== undefined && { componentNames: promotion.componentNames }),
     resourcesChanged: enabled,
     declaresAgents: promotion.declaresAgents,
     declaresMcp: promotion.declaresMcp,
     declaresWorkflows: promotion.declaresWorkflows,
     promoted: true,
+    ...optionalDependenciesMember(optional),
+    ...(optional.postCommitWarnings.length > 0 && {
+      postCommitWarnings: optional.postCommitWarnings,
+    }),
   };
   if (!orchestrated) {
     notifyWithContext(
       ctx,
       run,
-      INSTALL_CONTEXT,
+      CASCADE_CONTEXT,
       [
         {
           name: marketplace,
           scope,
           ...marketplaceBlockClone(args.notes, marketplace),
-          plugins: [
-            withConfigSaveReason(
+          plugins: composeCascadeMemberRows({
+            scope,
+            rootKey: `${plugin}@${marketplace}`,
+            rootRow: withConfigSaveReason(
               composePromotedRow({
                 plugin,
                 version: promotion.version,
+                ...(promotion.componentNames !== undefined && {
+                  componentNames: promotion.componentNames,
+                }),
                 scope,
                 needsReload: enabled,
-                clone: args.notes?.noteFor(`${plugin}@${marketplace}`),
               }),
               args.options.reason,
             ),
-          ],
+            installed: [],
+            alreadyInstalled: [],
+            probe: run.softDeps,
+            optional,
+            notes: args.notes,
+          }),
         },
         ...addedMarketplaceBlocks(args.notes, scope, marketplace, args.addedMarketplaces),
       ],
@@ -1388,3 +1443,21 @@ export type InstallTransactionOutcome =
       alreadyInstalled: readonly CascadeSkippedMember[];
       mcpConfigNotices: readonly McpConfigNotice[];
     };
+
+/**
+ * D-CPL5-07: the outcome members for an orchestrated caller's rows, each present
+ * only when it says something. The install's own warnings and notices hold those
+ * of the step already.
+ */
+export function optionalDependenciesMember(optional: OptionalDependencyRows): {
+  readonly optionalRows?: readonly OptionalDependencyRow[];
+  readonly leftOut?: string;
+  readonly leftOutKeys?: readonly string[];
+} {
+  const leftOut = optionalNote(leftOutNote(optional.declined), optional.warning);
+  return {
+    ...(optional.rows.length > 0 && { optionalRows: optional.rows }),
+    ...(leftOut !== undefined && { leftOut }),
+    ...(optional.declinedKeys.length > 0 && { leftOutKeys: optional.declinedKeys }),
+  };
+}

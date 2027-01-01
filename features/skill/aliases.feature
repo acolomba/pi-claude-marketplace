@@ -397,3 +397,79 @@ Feature: Skill aliases
     Then pi's terminal menu offers these slash commands:
       | command    | argument hint | description |
       | demo:quick |               | Works fast. |
+
+  Scenario: The skill alias menu shows the description and argument hint on one plain line
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: "\u001b[31mReviews\n\u202e  a change."
+      argument-hint: "\u001b[32m<change>\n\u202e  now"
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/demo:fa" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command    | argument hint | description       |
+      | demo:fancy | <change> now  | Reviews a change. |
+  Scenario Outline: A skill answers to the names that its plugin's plugin.json name gives it
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "team:demo", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: fancy
+      description: Reviews a change.
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "<typed name> Ada"
+    Then the model receives these calls:
+      | call | role | text      |
+      | 1    | user | <message> |
+
+    Examples:
+      | typed name        | message                                                                                                                                                                                                                                                                             |
+      | /team:demo:review | <skill name="team-demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | /team:demo:fancy  | <skill name="team-demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | /fancy            | <skill name="team-demo-fancy" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-fancy.\n\nReview the change.\n\nARGUMENTS: Ada\n</skill> |
+      | /demo:review      | /demo:review Ada                                                                                                                                                                                                                                                                    |
+
+  Scenario: Pi's terminal menu hides a skill the user may not type after the skill prefix
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "quiet" with this skill file:
+      """
+      ---
+      name: quiet
+      description: Works in the background.
+      user-invocable: false
+      ---
+
+      Do the quiet work.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "quick" with this skill file:
+      """
+      ---
+      name: quick
+      description: Works fast.
+      ---
+
+      Do the quick work.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types the slash command prefix "/skill:demo-qu" in pi's terminal
+    Then pi's terminal menu offers these slash commands:
+      | command          | argument hint | description |
+      | skill:demo-quick |               | Works fast. |

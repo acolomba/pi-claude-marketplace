@@ -12,6 +12,7 @@ import { loadMarketplaceManifest } from "../domain/manifest.ts";
 import { assertRecordedMarketplaceName } from "../domain/name.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
+import { narrowProbeError } from "../shared/probe-classifiers.ts";
 
 import type { ParsedSource } from "../domain/source.ts";
 
@@ -26,16 +27,28 @@ export async function offeredPluginCount(
   source: ParsedSource,
   manifestPath: string,
 ): Promise<number | undefined> {
+  return (await offeredPlugins(name, source, manifestPath)).pluginCount;
+}
+
+/** The browser explains why a count is missing without exposing the failed file. */
+export async function offeredPlugins(
+  name: string,
+  source: ParsedSource,
+  manifestPath: string,
+): Promise<
+  | { pluginCount: number }
+  | { pluginCount: undefined; unreadable: ReturnType<typeof narrowProbeError> }
+> {
   try {
     const manifest = await loadMarketplaceManifest(manifestPath);
     assertRecordedMarketplaceName(name, source, manifest.name);
-    return manifest.plugins.length;
+    return { pluginCount: manifest.plugins.length };
   } catch (err) {
     hookDebugLog(
       `marketplace counts: manifest load failed for ${manifestPath}: ${errorMessage(err)}`,
       "marketplace",
     );
-    return undefined;
+    return { pluginCount: undefined, unreadable: narrowProbeError(err) };
   }
 }
 

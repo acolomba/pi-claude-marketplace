@@ -291,7 +291,8 @@ shot() {
   [[ -n "$session" && "$file" == *.png ]] || status=2 fail "shot needs a session and a file that ends in .png"
   need tmux vhs
   size=$("${tmux[@]}" display-message -p -t "=$session:" '#{window_width} #{window_height}')
-  mkdir -p "$(dirname -- "$file")"
+  # A session that `start` did not make has no study directory yet.
+  mkdir -p "$root" "$(dirname -- "$file")"
   file=$(cd -- "$(dirname -- "$file")" && pwd -P)/$(basename -- "$file")
   work=$(mktemp -d "$root/shot.XXXXXX")
   cat >"$work/shot.tape" <<TAPE

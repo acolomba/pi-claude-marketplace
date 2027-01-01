@@ -366,7 +366,7 @@ Feature: Plugin reserved names
     Then the project scope holds no marketplace record
     Then the project scope holds no marketplace checkout
 
-  Scenario: The plugin list shows a plugin named __proto__ as unavailable as an unsupported source (D-08-07)
+  Scenario: The plugin list shows a plugin named __proto__ as unavailable as an invalid manifest (D-08-07)
     Given the marketplace "hostile" is published as a dir source
     Given the marketplace "hostile" offers these plugins:
       | name      | version |
@@ -383,9 +383,9 @@ Feature: Plugin reserved names
       | tally warnings      | 0           |
       | tally success count | 2           |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id                | name      | status      | reasons            | version |
-      | hostile          | project           | __proto__@hostile | __proto__ | unavailable | unsupported source | 1.0.0   |
-      | hostile          | project           | hello@hostile     | hello     | available   |                    | 1.0.0   |
+      | marketplace name | marketplace scope | id                | name      | status      | reasons          | version |
+      | hostile          | project           | __proto__@hostile | __proto__ | unavailable | invalid manifest | 1.0.0   |
+      | hostile          | project           | hello@hostile     | hello     | available   |                  | 1.0.0   |
 
   Scenario: Installing a plugin named __proto__ fails as an invalid plugin id and changes nothing (D-08-07)
     Given the marketplace "hostile" is published as a dir source

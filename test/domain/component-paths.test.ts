@@ -1450,3 +1450,114 @@ describe("collectStrictComponentPaths root-source entries", () => {
     );
   });
 });
+
+test("uses the root skill when the plugin has no skills directory or declaration", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const pluginRoot = "/plugins/demo";
+
+  // act
+  await collectStrictComponentPaths(
+    { entry: { name: "demo", source: "./demo" }, manifest: null, pluginRoot, resolution },
+    (file) => Promise.resolve(file === path.join(pluginRoot, "SKILL.md") ? "file" : null),
+  );
+
+  // assert
+  assert.deepStrictEqual(resolution.componentPaths.skills, ["."]);
+  assert.deepStrictEqual(resolution.supported, ["skills"]);
+});
+
+test("keeps the declared command name when its link points into the marketplace", async (t) => {
+  // arrange
+  const market = await mkdtemp(path.join(os.tmpdir(), "linked-command-"));
+  t.after(() => rm(market, { recursive: true, force: true }));
+  const pluginRoot = path.join(market, "demo");
+  await mkdir(pluginRoot);
+  await writeFile(path.join(market, "source.md"), "Shared");
+  await symlink("../source.md", path.join(pluginRoot, "local.md"));
+  await symlink("loop.md", path.join(pluginRoot, "loop.md"));
+  const resolution = emptyResolution();
+  resolution.boundary = {
+    pluginRoot,
+    roots: [pluginRoot, market],
+    label: "plugin and marketplace",
+  };
+
+  // act
+  const dirty = await collectStrictComponentPaths(
+    {
+      entry: { name: "demo", source: "./demo" },
+      manifest: { commands: ["./local.md", "../source.md", "./loop.md"] },
+      pluginRoot,
+      resolution,
+    },
+    () => Promise.resolve(null),
+  );
+
+  // assert
+  assert.strictEqual(dirty, true);
+  assert.deepStrictEqual(resolution.notes, [
+    'component path for "commands" escapes plugin root: "../source.md"',
+    'component path for "commands" escapes plugin root: "./loop.md"',
+  ]);
+  assert.deepStrictEqual(resolution.componentPaths.commands, ["local.md"]);
+});
+
+for (const [name, target] of [
+  ["a dangling link", "missing"],
+  ["a loop", "SKILL.md"],
+  ["an escape", "../outside"],
+] as const) {
+  test(`the root skill does not open the plugin as a directory for ${name}`, async (t) => {
+    // arrange
+    const root = await mkdtemp(path.join(os.tmpdir(), "root-skill-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const pluginRoot = path.join(root, "demo");
+    await mkdir(pluginRoot);
+    await writeFile(path.join(root, "outside"), "outside");
+    await symlink(target, path.join(pluginRoot, "SKILL.md"));
+    const resolution = emptyResolution();
+    resolution.boundary = { pluginRoot, roots: [pluginRoot], label: "plugin directory" };
+
+    // act
+    const dirty = await collectStrictComponentPaths(
+      { entry: { name: "demo", source: "./demo" }, manifest: null, pluginRoot, resolution },
+      (file) => Promise.resolve(file.endsWith("SKILL.md") ? "file" : null),
+    );
+
+    // assert
+    assert.strictEqual(dirty, target !== "missing");
+    assert.deepStrictEqual(
+      resolution.notes,
+      target === "missing" ? [] : ["Cannot resolve SKILL.md inside the plugin directory."],
+    );
+    assert.deepStrictEqual(resolution.componentPaths.skills, []);
+  });
+}
+
+test("a command declaration can replace a looping folder without following the loop", async (t) => {
+  // arrange
+  const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "command-loop-"));
+  t.after(() => rm(pluginRoot, { recursive: true, force: true }));
+  await symlink("commands", path.join(pluginRoot, "commands"), "dir");
+  const resolution = emptyResolution();
+
+  // act
+  const dirty = await collectStrictComponentPaths(
+    {
+      entry: { name: "demo", source: "./demo" },
+      manifest: { commands: ["./custom"] },
+      pluginRoot,
+      resolution,
+    },
+    (file) => {
+      assert.notStrictEqual(file, path.join(pluginRoot, "commands"));
+      return Promise.resolve(null);
+    },
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(resolution.componentPaths.commands, ["custom"]);
+  assert.deepStrictEqual(resolution.shadowedFolders, ["commands"]);
+});

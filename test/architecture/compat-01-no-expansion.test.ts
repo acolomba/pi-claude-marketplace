@@ -331,9 +331,13 @@ const EXPECTED_REASONS = [
   "workflow name taken",
   // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also claims.
   "workflow kept",
+  // D-CPL5-09
+  "removed from marketplace",
+  "renamed",
   // D-PO1-08: a saved option value, or in the result of configure a key or a value, that does not
   // fit the options of the plugin.
   "invalid options",
+  "requires config",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -684,14 +688,17 @@ type IsExact<Actual, Expected> = [Actual] extends [Expected]
 // D-PG10-23 adds the optional `userConfig` the same way, and D-RG6-07 the
 // optional `forkCount`. D-RG13-04 adds the optional `agentHook` and `skillAgentHook`,
 // and D-RG14-04 the optional `mcpToolHook` and `skillMcpToolHook`.
+// D-CPL5-12 adds the optional `heldSha`. POPT-01 adds the optional `commandHook`.
 void (true satisfies IsExact<
   keyof PluginInstallRecord,
   | "agentHook"
+  | "commandHook"
   | "compatibility"
   | "compatibilityBasis"
   | "dependencyDisabled"
   | "enabled"
   | "forkCount"
+  | "heldSha"
   | "hookEntries"
   | "installedAt"
   | "mcpBundle"
@@ -700,6 +707,9 @@ void (true satisfies IsExact<
   | "provenance"
   | "resolvedSha"
   | "resolvedSource"
+  | "snapshot"
+  // D-CPL5-01 allows the installed name to differ from the record key.
+  | "manifestName"
   | "resolvedVersion"
   | "resources"
   | "skillAgentHook"

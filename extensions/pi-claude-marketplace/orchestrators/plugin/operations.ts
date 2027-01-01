@@ -13,7 +13,7 @@
 // same update operations factory the extension entry point binds for `update`
 // (D-26).
 //
-// Fetch, info, and search are bound as values rather than behind a factory: no
+// Fetch, info, picker details, and search are bound as values rather than behind a factory: no
 // caller has an owner to bind into them. A caller passes the status cache with
 // each search (SCACHE-01).
 
@@ -30,6 +30,7 @@ import { createGetPluginInfo } from "./info.ts";
 import {
   createInstallMissingDependency,
   createInstallPlugin,
+  createRenamePreview,
   createUpdateDependencyResolver,
 } from "./install-flow.ts";
 import { runInstallLedger } from "./install-outcome.ts";
@@ -100,6 +101,14 @@ export function createInstallOperation(
   return createInstallPlugin(INSTALL_TRANSACTION, hooksRouting, completionCache);
 }
 
+/** D-CPL5-09: bind the same owners without executing an install. */
+export function createRenamePreviewOperation(
+  hooksRouting: InstallHooksRouting,
+  completionCache: CompletionCache,
+): ReturnType<typeof createRenamePreview> {
+  return createRenamePreview(INSTALL_TRANSACTION, hooksRouting, completionCache);
+}
+
 /**
  * MISS-01: composes the reload-driven missing-dependency install operation
  * from the SAME production transaction owner `createInstallOperation` binds,
@@ -117,11 +126,22 @@ export function createDependencyInstallOperation(
  * Composes the enable/disable operation from its production transaction owners
  * and the caller's routing owner. Constructing the operation runs no work of
  * its own -- only invoking the returned operation does.
+ *
+ * D-CPL5-07: with `completionCache`, a typed enable also installs the missing
+ * optional dependencies of what it enabled. An enable that `apply` or `import`
+ * makes installs none, so those callers leave it out.
  */
 export function createEnableOperation(
   hooksRouting: EnableDisableHooksRouting,
+  completionCache?: CompletionCache,
 ): SetPluginEnabledOperation {
-  return createSetPluginEnabled(ENABLE_DISABLE_TRANSACTION, hooksRouting);
+  return createSetPluginEnabled(
+    ENABLE_DISABLE_TRANSACTION,
+    hooksRouting,
+    undefined,
+    undefined,
+    completionCache && createDependencyInstallOperation(hooksRouting, completionCache),
+  );
 }
 
 /**
@@ -234,6 +254,8 @@ export function createUpdateOperations(
     undefined,
     process.env,
     createUpdateDependencyResolver(INSTALL_TRANSACTION, hooksRouting, completionCache),
+    undefined,
+    createDependencyInstallOperation(hooksRouting, completionCache),
   );
 }
 

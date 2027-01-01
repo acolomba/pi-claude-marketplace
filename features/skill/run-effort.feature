@@ -498,3 +498,34 @@ Feature: Skill run effort
       | call | thinking level |
       | 1    | high           |
       | 2    | high           |
+
+  Scenario: A skill keeps the effort it takes from a yaml alias of its original name
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      default: &level low
+      name: &level high
+      description: Reviews the change.
+      effort: *level
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments               |
+      |           | bash | {"command":"printf ok"} |
+      | Reviewed. |      |                         |
+    When the user prompts "/skill:demo-high"
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | high           |
+      | 2    | high           |

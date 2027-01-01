@@ -24,6 +24,7 @@ export interface RangedDependency {
 /** One plugin the marketplace offers. */
 export interface OfferedPlugin {
   readonly name: string;
+  readonly manifestName?: string;
   readonly version: string;
   /**
    * Dependency elements such as `lib`, `lib@tools` or `lib@^2.0.0`, or an
@@ -46,6 +47,35 @@ export function requireColumns(table: DataTable, columns: readonly string[]): vo
 export function readOfferedPlugins(table: DataTable): OfferedPlugin[] {
   requireColumns(table, ["name", "version"]);
   return table.hashes().map((row) => ({ name: String(row.name), version: String(row.version) }));
+}
+
+/** Plugins named `lib-01` onward, for a list of a chosen length. */
+export function numberedPlugins(count: number): OfferedPlugin[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: "lib-" + String(index + 1).padStart(2, "0"),
+    version: "1.0.0",
+  }));
+}
+
+/** Numbered plugins of which those from `first` to `last` have a description. */
+export function numberedPluginsDescribed(
+  count: number,
+  first: number,
+  last: number,
+): OfferedPlugin[] {
+  return numberedPlugins(count).map((plugin, index) =>
+    index + 1 >= first && index + 1 <= last
+      ? { ...plugin, description: "Checks the code." }
+      : plugin,
+  );
+}
+
+/** Words from `word-001` onward, for a text of a chosen length. */
+export function numberedWords(count: number): string {
+  return Array.from(
+    { length: count },
+    (_, index) => "word-" + String(index + 1).padStart(3, "0"),
+  ).join(" ");
 }
 
 /**
@@ -113,7 +143,7 @@ export async function writePluginFiles(pluginRoot: string, plugin: OfferedPlugin
   await writeFile(
     path.join(pluginRoot, ".claude-plugin", "plugin.json"),
     JSON.stringify({
-      name: plugin.name,
+      name: plugin.manifestName ?? plugin.name,
       version: plugin.version,
       ...(plugin.dependencies !== undefined && { dependencies: plugin.dependencies }),
     }),

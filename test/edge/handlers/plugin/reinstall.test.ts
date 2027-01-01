@@ -350,6 +350,46 @@ const PLUGIN_FORM_MESSAGE =
 
 const USER_PLUGIN_DECLARED = { schemaVersion: 1, plugins: { "delta@umkt": {} } };
 
+test("refuses a reinstall that omits an undisclosed component before it replaces files or deletes data", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "changed-offer");
+  await seedMarketplace(workspace, "project", "mp", ["alpha"]);
+  await writeUnder(path.join(workspace.cwd, "mp-src", "alpha", ".lsp.json"), "{}");
+  const root = path.join(workspace.projectRoot, "pi-claude-marketplace");
+  const state = path.join(root, "state.json");
+  const before = await readFile(state);
+  const skill = path.join(root, "resources", "skills", "alpha-tool", "SKILL.md");
+  const data = path.join(root, "data", "mp", "alpha", "notes");
+  await writeUnder(skill, "installed");
+  await writeUnder(data, "saved");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: workspace.cwd,
+    reads: 1,
+  });
+  const handler = makeReinstallHandler();
+
+  // act
+  await handler("alpha@mp --scope project", ctx, runWithNothingLoaded(), undefined, {
+    shownOffer: {
+      row: {
+        status: "partially-available",
+        name: "alpha",
+        reasons: ["unsupported hooks"],
+        componentsResolved: true,
+        components: {},
+      },
+    },
+  });
+
+  // assert
+  assert.match(notifications[0]?.message ?? "", /alpha \(skipped\) \{lsp\}/u);
+  assert.deepEqual(await readFile(state), before);
+  assert.equal(await readFile(skill, "utf8"), "installed");
+  assert.equal(await readFile(data, "utf8"), "saved");
+  assert.equal(workspace.transportCalls(), 0);
+  verifyBoundary();
+});
+
 // ---------------------------------------------------------------------------
 // The three target forms. Each narrower form must leave the names the wider one
 // touches alone, which is what the distinct skill directory names make visible.

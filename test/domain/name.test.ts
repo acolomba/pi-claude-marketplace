@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   addedMarketplaceNameRefusal,
   agentMemoryPath,
+  agentMemoryFolder,
   assertRecordedMarketplaceName,
   assertSafeName,
   builtinMcpServerName,
@@ -17,9 +18,12 @@ import {
   generatedSkillName,
   generatedWorkflowName,
   isReservedRecordKey,
+  componentPrefix,
+  manifestNameRefusal,
   marketplaceSourceRef,
   mcpServerDisplayName,
   recordedMarketplaceNameRefusal,
+  refusedNameCharacter,
   reservedMarketplaceNameRefusal,
   reservedShaRefRefusal,
   unelidedWorkflowName,
@@ -249,6 +253,120 @@ function anthropicsSource(repo: string): ParsedSource {
     repo,
   };
 }
+
+describe("refusedNameCharacter", () => {
+  for (const [name, codePoint] of [
+    ["lint tools", "U+0020"],
+    [" ", "U+0020"],
+    ["\tlint", "U+0009"],
+    ["lint\t", "U+0009"],
+    ["lint\u0000", "U+0000"],
+    ["lint\u007f", "U+007F"],
+    ["lint\u0085", "U+0085"],
+    ["\u200elint", "U+200E"],
+    ["\u200flint", "U+200F"],
+    ["lint\u202a", "U+202A"],
+    ["lint\u202e", "U+202E"],
+    ["lint\u2066", "U+2066"],
+    ["lint\u2069", "U+2069"],
+    ["a\u202eb c", "U+202E"],
+  ] as const) {
+    test(`finds ${codePoint} in ${JSON.stringify(name)}`, () => {
+      // act
+      const character = refusedNameCharacter(name);
+
+      // assert
+      assert.strictEqual(character, codePoint);
+    });
+  }
+
+  for (const name of [
+    "",
+    "lint",
+    "Lint:Tools@2",
+    "\u00a0",
+    "\u061c",
+    "\u200c",
+    "\u200d",
+    'a",b',
+    "\u2060",
+    "\u206a",
+    "\ud800",
+  ]) {
+    test(`finds nothing in ${JSON.stringify(name)}`, () => {
+      // act
+      const character = refusedNameCharacter(name);
+
+      // assert
+      assert.strictEqual(character, undefined);
+    });
+  }
+});
+
+describe("componentPrefix", () => {
+  for (const [manifestName, expected] of [
+    [undefined, "tools"],
+    ["other", "other"],
+    ["Tools", "Tools"],
+    ["", "tools"],
+    ["..", "tools"],
+    ["a/b", "tools"],
+  ] as const) {
+    test("uses " + expected + " for the stored name " + JSON.stringify(manifestName), () => {
+      // arrange
+      const holder = { manifestName };
+
+      // act
+      const prefix = componentPrefix("tools", holder);
+
+      // assert
+      assert.strictEqual(prefix, expected);
+    });
+  }
+});
+
+describe("manifestNameRefusal", () => {
+  for (const [name, rule] of [
+    [undefined, "must not be missing"],
+    [null, "must be string"],
+    [5, "must be string"],
+    ["", "must not be empty"],
+    [".", 'must not be "." or ".."'],
+    ["..", 'must not be "." or ".."'],
+    ["acme/lint", "must not contain a slash or a backslash"],
+    ["acme\\lint", "must not contain a slash or a backslash"],
+    [
+      "lint tools",
+      "must not contain a space, a control character, or a direction character (U+0020)",
+    ],
+  ] as const) {
+    test(`refuses ${JSON.stringify(name) ?? "a missing name"} and names the rule`, () => {
+      // act
+      const refusal = manifestNameRefusal(name);
+
+      // assert
+      assert.strictEqual(refusal, rule);
+    });
+  }
+
+  for (const name of [
+    "lint",
+    "...",
+    "a..b",
+    "Lint:Tools@2",
+    "caf\u00e9",
+    "cafe\u0301",
+    "x".repeat(300),
+  ]) {
+    test(`takes a name of ${name.length} characters that starts with ${JSON.stringify(name.slice(0, 12))}`, () => {
+      // act
+      const refusal = manifestNameRefusal(name);
+
+      // assert
+      assert.strictEqual(refusal, undefined);
+    });
+  }
+});
 
 describe("reservedMarketplaceNameRefusal", () => {
   for (const name of [
@@ -2042,5 +2160,18 @@ describe("unelidedWorkflowName", () => {
         return true;
       },
     );
+  });
+});
+
+describe("agentMemoryFolder", () => {
+  test("A colon in the plugin name stays part of the name before hashing", () => {
+    // arrange
+    const stem = "demo:tools-review-bot";
+
+    // act
+    const folder = agentMemoryFolder(stem);
+
+    // assert
+    assert.strictEqual(folder, "demo-tools-review-bot-96931de9");
   });
 });

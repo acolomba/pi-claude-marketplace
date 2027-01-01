@@ -149,6 +149,11 @@ export function redactCredentials(text: string): string {
   ).replace(githubToken, "***");
 }
 
+/** A request URL is one value. Quotes and extra question marks can be part of it. */
+export function redactRequestUrl(url: string): string {
+  return redactCredentials(url.replace(/([?&#][^=?&#]*=)[^&#]+/gu, "$1***"));
+}
+
 /**
  * D-SG-35, a port of Claude Code's `mn` and `i3e`: replaces in `text` each
  * spelling of each URL in `urls` that can carry a secret with that URL's safe

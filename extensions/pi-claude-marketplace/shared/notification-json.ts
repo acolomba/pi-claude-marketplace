@@ -1,3 +1,4 @@
+import { shownCauseEntry } from "./errors.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { isPendingPluginRow } from "./notification-types.ts";
 
@@ -17,6 +18,7 @@ import type { NotificationOrigin } from "./notification-run.ts";
 import type {
   BackgroundUpdatePlugin,
   CloneTransportNote,
+  ComponentNames,
   MarketplaceDetails,
   MarketplaceInfoMessage,
   McpServerSummaryEntry,
@@ -195,7 +197,7 @@ function wireSearchRows(marketplaces: readonly ResolvedMarketplace[]) {
 }
 
 /**
- * D-01 / D-02: the payload of one resolved raw surface. Its severity comes from
+ * D-01 / D-02: the payload of one resolved raw surface. Except for hook notices, severity comes from
  * `RAW_SURFACE_SEVERITY`, the table the text strategy reads (PMOD-01). The
  * background update notice always needs a reload (D-PL8-11); every other raw
  * kind never does. A raw kind carries no `summary`; the rewake summary is
@@ -266,7 +268,7 @@ function wireRawSurface(
         plugins: surface.plugins.map((plugin) => wireBackgroundUpdatePlugin(plugin)),
       };
     case "hook-notice":
-      return { ...envelope, kind: surface.kind, text: surface.text };
+      return { ...envelope, kind: surface.kind, severity: surface.severity, text: surface.text };
     case "fork-result":
       return { ...envelope, kind: surface.kind, name: surface.name, text: surface.text };
     case "reload-started":
@@ -540,12 +542,18 @@ function wireRow(row: ResolvedRow, mp: ResolvedMarketplace) {
     reasons: [...row.reasons],
     ...wireScope(row, mp.scope),
     ...wireVersion(row),
+    ...("displayName" in row ? { displayName: row.displayName } : {}),
     ...("description" in row ? { description: row.description } : {}),
     ...("partial" in row ? { partial: row.partial } : {}),
     ...(row.hint === undefined ? {} : { hint: row.hint }),
     ...(row.failure === undefined ? {} : wireFailure(row.failure)),
     ...wireClone("clone" in row ? row.clone : undefined),
+    ...wireComponentNames("componentNames" in row ? row.componentNames : undefined),
   };
+}
+
+function wireComponentNames(names: ComponentNames | undefined) {
+  return names === undefined ? {} : { componentNames: { from: names.from, to: names.to } };
 }
 
 /** D-SG-22: the `clone` member of a block or row whose producer set a clone note, or no member. */
@@ -601,9 +609,12 @@ function wireMarketplaceInfo(message: MarketplaceInfoMessage) {
     details: wireDetails(message.details),
     source: wireSource(message.source),
     ...(message.description === undefined ? {} : { description: message.description }),
+    ...(message.version === undefined ? {} : { version: message.version }),
+    ...(message.owner === undefined ? {} : { owner: { ...message.owner } }),
     ...(message.allowedMarketplaces === undefined
       ? {}
       : { allowedMarketplaces: [...message.allowedMarketplaces] }),
+    ...(message.leftOutEntries === undefined ? {} : { leftOutEntries: message.leftOutEntries }),
   };
 }
 
@@ -654,7 +665,7 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     reasons: plugin.reasons === undefined ? [] : [...plugin.reasons],
     ...wireScope(plugin, message.marketplaceScope),
     ...versionField(plugin.version),
-    ...(plugin.description === undefined ? {} : { description: plugin.description }),
+    ...wirePluginDisplay(plugin),
     ...(plugin.notes === undefined ? {} : { notes: [...plugin.notes] }),
     ...(plugin.dependencies === undefined ? {} : { dependencies: [...plugin.dependencies] }),
     ...(plugin.options === undefined
@@ -666,6 +677,7 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
     ? {
         ...fields,
         componentsResolved: plugin.componentsResolved,
+        ...(plugin.componentPrefix !== undefined && { componentPrefix: plugin.componentPrefix }),
         components: wireComponents(plugin.components),
         ...(plugin.requires === undefined
           ? {}
@@ -674,6 +686,20 @@ function wirePluginInfoRow(plugin: PluginInfoRow, message: PluginInfoMessage) {
             }),
       }
     : { ...fields, componentsResolved: plugin.componentsResolved };
+}
+
+function wirePluginDisplay(plugin: PluginInfoRow) {
+  return {
+    ...(plugin.description === undefined ? {} : { description: plugin.description }),
+    ...(plugin.displayName !== undefined && { displayName: plugin.displayName }),
+    ...(plugin.author !== undefined && { author: { ...plugin.author } }),
+    ...(plugin.homepage !== undefined && { homepage: plugin.homepage }),
+    ...(plugin.repository !== undefined && { repository: plugin.repository }),
+    ...(plugin.license !== undefined && { license: plugin.license }),
+    ...(plugin.keywords !== undefined && { keywords: [...plugin.keywords] }),
+    ...(plugin.category !== undefined && { category: plugin.category }),
+    ...(plugin.tags !== undefined && { tags: [...plugin.tags] }),
+  };
 }
 
 function wireComponents(components: PluginInfoComponentsResolved["components"]) {
@@ -862,5 +888,5 @@ function wireFailure(failure: ResolvedFailure) {
 }
 
 function wireCause(cause: SerializedCauseChain) {
-  return { causeChain: [...cause.causeChain], truncated: cause.truncated };
+  return { causeChain: cause.causeChain.map(shownCauseEntry), truncated: cause.truncated };
 }

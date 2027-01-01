@@ -1,11 +1,11 @@
 // orchestrators/reconcile/autoapply-setting.ts
 //
-// AAP-04 / AAP-D2: `/claude:plugin autoapply [on|off] [--scope] [--local]`.
+// AAP-04 / AAP-D2: `/claude:plugin autoapply [on|off|inherit] [--scope] [--local]`.
 //
 // Show lists the own `autoapply` value of each config file the filter keeps
 // (all four with no filter: user base, user local, project base, project
 // local) and always the effective value with the file that set it
-// (`config-merge.ts::effectiveAutoapply`). Set writes the value into one
+// (`config-merge.ts::effectiveAutoapply`). Set writes or clears the value in one
 // config file, user base by default, as `install` and `enable` default, then
 // shows that file and the effective value. A set never runs `apply`: the next
 // load reads the new value.
@@ -113,9 +113,9 @@ export async function showAutoapply(opts: AutoapplySettingOptions): Promise<void
   }
 }
 
-/** AAP-04: writes `enabled` into one config file, then shows that file. */
+/** Sets or clears Autoapply in one file and reports the setting in effect. */
 export async function setAutoapply(
-  opts: AutoapplySettingOptions & { readonly enabled: boolean },
+  opts: AutoapplySettingOptions & { readonly enabled: boolean | "inherit" },
 ): Promise<void> {
   const scope = opts.scope ?? "user";
   const loc = locationsFor(scope, opts.cwd);
@@ -127,8 +127,12 @@ export async function setAutoapply(
 
   let outcome: ConfigWriteOutcome<void>;
   try {
-    outcome = await writeConfigUnderLock({ cwd: opts.cwd, loc, filePath }, (current) =>
-      writeAutoapplyConfig(current, filePath, loc.scopeRoot, opts.enabled),
+    outcome = await writeConfigUnderLock(
+      { cwd: opts.cwd, loc, filePath, clearAutoapply: opts.enabled === "inherit" },
+      (current, assertLockHeld) => {
+        assertLockHeld();
+        return writeAutoapplyConfig(current, filePath, loc.scopeRoot, opts.enabled);
+      },
     );
   } catch (error: unknown) {
     notifyFileFailure(opts, { scope, name: target.file }, writeFailureReason(error), error);
@@ -145,7 +149,7 @@ export async function setAutoapply(
   if (status !== undefined) {
     notifyAutoapplyStatus(opts.ctx, opts.run, {
       ...status,
-      set: { ...target, value: opts.enabled },
+      ...(opts.enabled !== "inherit" && { set: { ...target, value: opts.enabled } }),
     });
   }
 }

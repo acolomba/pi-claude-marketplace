@@ -19,19 +19,19 @@
 // configuration (ENBL-08), so a `(disabled)` row gets no state.
 //
 // Under `adapter` and `none` the lookup key is
-// `generatedMcpServerKey(plugin, server)`, an exact string match, because
+// `generatedMcpServerKey(prefix, server)`, an exact string match, because
 // pi-mcp-adapter reports raw config keys, and the stamped servers are the
 // record's `resources.mcpServers`, the servers written to the adapter file.
-// ASTAT-01: the same plugin installed in both scopes writes one key into both
-// scopes' adapter files, pi-mcp-adapter loads the project file last, and its
-// snapshot names no source. So a user row's server that the plugin's enabled
-// project record also lists reads `overridden by project scope`. A disabled
+// ASTAT-01: pi-mcp-adapter loads the project file last and names no source.
+// A user server reads `overridden by project scope` only when the project
+// record writes the same key. The two records can have different manifest
+// names, so the same declared server can have two keys. A disabled
 // project record writes no adapter entry (ENBL-08) and does not override. With
 // no usable snapshot every row reads `status unknown` first. A project row is
 // never overridden.
 //
 // Under `builtin` (D-MB-13) the lookup key is the registered built-in name,
-// `profileFor("builtin").serverName(plugin, server)`, which has no trailing
+// `profileFor("builtin").serverName(prefix, server)`, which has no trailing
 // `_`, and the stamped servers are the record's servers as
 // `recordedMcpServers` reads them for the registration step, the ones the
 // adapter blocks included (MREC-01). Info hands in that read as a port. When
@@ -67,6 +67,7 @@
 import { readMcpJsonServerNamespaces } from "../../bridges/mcp/index.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import {
+  componentPrefix,
   foldedMcpServerKey,
   generatedMcpServerKey,
   mcpServerDisplayName,
@@ -130,17 +131,20 @@ function projectOverrides(
     return new Set<string>();
   }
 
-  return new Set(projectRecord.resources.mcpServers);
+  const prefix = componentPrefix(block.plugin.name, projectRecord);
+  return new Set(
+    projectRecord.resources.mcpServers.map((server) => generatedMcpServerKey(prefix, server)),
+  );
 }
 
 function stampEntries(
-  plugin: string,
+  prefix: string,
   entries: readonly McpServerSummaryEntry[],
   recordedServers: readonly string[],
   statusOf: (server: string) => McpServerStatus,
 ): McpServerSummaryEntry[] {
   const recordedByName = new Map(
-    recordedServers.map((server) => [mcpServerDisplayName(plugin, server), server]),
+    recordedServers.map((server) => [mcpServerDisplayName(prefix, server), server]),
   );
   return entries.map((entry) => {
     const server = recordedByName.get(entry.name);
@@ -159,11 +163,12 @@ function stampAdapterEntries(
   lookup: AdapterLookup,
   projectRecord: PluginInstallRecord | undefined,
 ): McpServerSummaryEntry[] {
-  const plugin = block.plugin.name;
+  const prefix = componentPrefix(block.plugin.name, record);
   const overridden = projectOverrides(block, projectRecord);
-  return stampEntries(plugin, entries, record.resources.mcpServers, (server) => {
-    const answer = lookup.reader.lookup(generatedMcpServerKey(plugin, server));
-    return answer !== "no-snapshot" && overridden.has(server)
+  return stampEntries(prefix, entries, record.resources.mcpServers, (server) => {
+    const key = generatedMcpServerKey(prefix, server);
+    const answer = lookup.reader.lookup(key);
+    return answer !== "no-snapshot" && overridden.has(key)
       ? "overridden by project scope"
       : statusToken(answer);
   });
@@ -225,11 +230,12 @@ function ownedElsewhere(
  */
 function builtinStatus(
   block: PluginInfoMessage,
+  prefix: string,
   server: string,
   configured: ReadonlySet<string>,
   reader: McpStatusReader,
 ): McpServerStatus {
-  const name = profileFor("builtin").serverName(block.plugin.name, server);
+  const name = profileFor("builtin").serverName(prefix, server);
   if (configured.has(foldedMcpServerKey(name))) {
     return "overridden by mcp.json";
   }
@@ -255,17 +261,17 @@ async function stampBuiltinEntries(
   lookup: BuiltinLookup,
   readServers: (record: PluginInstallRecord) => Promise<RecordedMcpServers>,
 ): Promise<McpServerSummaryEntry[]> {
-  const plugin = block.plugin.name;
+  const prefix = componentPrefix(block.plugin.name, record);
   const recorded = builtinRecordedServers(record, await readServers(record));
   // D-MB-09: the extension registers no project server while Pi does not
   // trust the project, so a project row reads `project not trusted` first.
   if (block.marketplaceScope === "project" && !lookup.projectTrusted) {
-    return stampEntries(plugin, entries, recorded, () => "project not trusted");
+    return stampEntries(prefix, entries, recorded, () => "project not trusted");
   }
 
   const configured = readMcpJsonServerNamespaces(mcpJsonFiles(lookup));
-  return stampEntries(plugin, entries, recorded, (server) =>
-    builtinStatus(block, server, configured, lookup.reader),
+  return stampEntries(prefix, entries, recorded, (server) =>
+    builtinStatus(block, prefix, server, configured, lookup.reader),
   );
 }
 

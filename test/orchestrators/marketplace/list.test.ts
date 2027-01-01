@@ -109,7 +109,7 @@ function pathRecord(
 ): MarketplaceRecord {
   return {
     addedFromCwd: cwd,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     manifestPath: path.join(cwd, `${name}.json`),
     marketplaceRoot: path.join(cwd, name),
     name,
@@ -192,7 +192,11 @@ test("explicit project list renders the exact one-row path-source notification",
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "local", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "local",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "local-marketplace.json"),
         marketplaceRoot: path.join(cwd, "local-marketplace"),
         name: "local",
@@ -230,7 +234,11 @@ test("explicit project list renders one GitHub source without a source suffix", 
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "official", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "official",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "official-marketplace.json"),
         marketplaceRoot: path.join(cwd, "official-marketplace"),
         name: "official",
@@ -268,7 +276,11 @@ test("local config overrides base config and renders the exact autoupdate marker
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "auto", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "auto",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "auto-marketplace.json"),
         marketplaceRoot: path.join(cwd, "auto-marketplace"),
         name: "auto",
@@ -320,7 +332,11 @@ test("lastUpdatedAt remains stored but renders no timestamp or status marker", a
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "dated", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "dated",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         lastUpdatedAt: "2026-05-25T00:00:00Z",
         manifestPath: path.join(cwd, "dated-marketplace.json"),
         marketplaceRoot: path.join(cwd, "dated-marketplace"),
@@ -359,7 +375,11 @@ test("explicit user list renders only the user scope", async () => {
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "user-only", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "user-only",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(home, "user-marketplace.json"),
         marketplaceRoot: path.join(home, "user-marketplace"),
         name: "user-only",
@@ -422,7 +442,11 @@ test("bare list emits the exact many-row notification in project-then-user inser
     await seedMarketplaces(projectLocations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "zulu-path", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "zulu-path",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "zulu-path.json"),
         marketplaceRoot: path.join(cwd, "zulu-path"),
         name: "zulu-path",
@@ -432,7 +456,11 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "alpha-github", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "alpha-github",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "alpha-github.json"),
         marketplaceRoot: path.join(cwd, "alpha-github"),
         name: "alpha-github",
@@ -442,7 +470,11 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "mike-url", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mike-url",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "mike-url.json"),
         marketplaceRoot: path.join(cwd, "mike-url"),
         name: "mike-url",
@@ -452,7 +484,11 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "charlie-unknown", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "charlie-unknown",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "charlie-unknown.json"),
         marketplaceRoot: path.join(cwd, "charlie-unknown"),
         name: "charlie-unknown",
@@ -464,7 +500,11 @@ test("bare list emits the exact many-row notification in project-then-user inser
     await seedMarketplaces(userLocations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "echo-user", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "echo-user",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(home, "echo-user.json"),
         marketplaceRoot: path.join(home, "echo-user"),
         name: "echo-user",
@@ -474,7 +514,11 @@ test("bare list emits the exact many-row notification in project-then-user inser
       },
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "delta-user", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "delta-user",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(home, "delta-user.json"),
         marketplaceRoot: path.join(home, "delta-user"),
         name: "delta-user",
@@ -514,7 +558,11 @@ test("an invalid local config turns off the autoupdate marker the valid base wou
     await seedMarketplaces(locations, [
       {
         addedFromCwd: cwd,
-        lastSuccessfulManifest: JSON.stringify({ name: "fallback", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "fallback",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         manifestPath: path.join(cwd, "fallback-marketplace.json"),
         marketplaceRoot: path.join(cwd, "fallback-marketplace"),
         name: "fallback",

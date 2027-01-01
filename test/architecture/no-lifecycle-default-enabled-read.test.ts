@@ -30,7 +30,7 @@ import { assertNoForbiddenSurface } from "./source-scan.ts";
  * Exempt files (do NOT add):
  *   - orchestrators/plugin/install-flow.ts reads the field legitimately. That read
  *     IS DFEN-04, gated by the caller opt-in and by the DFEN-05 precedence rule
- *     (an existing `enabled` value wins and is never overwritten).
+ *     (an existing `enabled` value wins over the declared default).
  *   - orchestrators/plugin/enable-disable.ts re-materializes from the RECORD on
  *     its enable branch, never from a manifest declaration, so it never names
  *     the field either -- but it is not gated here because its subject is the

@@ -27,6 +27,8 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { savedKey } from "../scope-state-seeds.ts";
 
 import {
+  callError,
+  createMemoryAdapter,
   dataDir,
   installRecord,
   runOf,
@@ -41,121 +43,13 @@ import type {
   RuntimeServers,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import type {
-  ExtensionContext,
-  PiEventBus,
-} from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import type { ScopeName, Session } from "./session-records.ts";
+import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { AdapterAnswers, MemoryAdapter, ScopeName, Session } from "./session-records.ts";
 import type { TestContext } from "node:test";
 
-const REGISTER_CHANNEL = "pi-mcp-adapter:runtime-register:v1";
-const CALL_CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
 const SECRET = "dummy-value-7";
 const KEY = "plugin_demo_srv_";
-
-// A case that mocks the timers must not stop the limit of `until`.
-const { setTimeout: startTimer, clearTimeout: stopTimer } = globalThis;
-const REACH_LIMIT_MS = 10_000;
-
 type Definition = Readonly<Record<string, unknown>>;
-
-/** One tool call that the adapter got. */
-interface ToolCall {
-  readonly server: string;
-  readonly tool: string;
-  readonly args: unknown;
-}
-
-/** pi-mcp-adapter's side of the bus: the servers in its memory, by name. */
-interface MemoryAdapter {
-  readonly events: PiEventBus;
-  readonly servers: Map<string, Definition>;
-  /** What the adapter was asked and what ended, in order. */
-  readonly steps: string[];
-  readonly calls: readonly ToolCall[];
-  /**
-   * Settles once `reached` holds, at the end or the call that makes it hold. When
-   * it does not hold in time, the error names `awaited` and the steps so far.
-   */
-  readonly until: (awaited: string, reached: () => boolean) => Promise<void>;
-}
-
-/** How an adapter answers. */
-interface AdapterAnswers {
-  /** The error text of each name that the adapter refuses, asked at each request. */
-  readonly refusals?: ReadonlyMap<string, string>;
-  /** What a tool call settles with, `tool_not_found` unless a case names another. */
-  readonly callAnswer?: (call: ToolCall) => Promise<unknown>;
-  /** What the end of a registration waits for. */
-  readonly ending?: Promise<unknown>;
-}
-
-function callError(code: string): Promise<unknown> {
-  return Promise.resolve({ ok: false, error: new Error(`MCP tool call failed: ${code}`) });
-}
-
-function createMemoryAdapter({
-  refusals = new Map(),
-  callAnswer = () => callError("tool_not_found"),
-  ending = Promise.resolve(undefined),
-}: AdapterAnswers = {}): MemoryAdapter {
-  const events = createEventBus();
-  const servers = new Map<string, Definition>();
-  const steps: string[] = [];
-  const calls: ToolCall[] = [];
-  const watchers: (() => void)[] = [];
-  const tellWatchers = (): void => {
-    for (const watcher of watchers) {
-      watcher();
-    }
-  };
-
-  events.on(REGISTER_CHANNEL, (sent) => {
-    const request = sent as { name: string; definition: Definition; result?: unknown };
-    const { name, definition } = request;
-    steps.push(`register ${name}`);
-    const refusal = refusals.get(name);
-    if (refusal !== undefined) {
-      request.result = { ok: false, error: new Error(refusal) };
-      return;
-    }
-
-    servers.set(name, structuredClone(definition));
-    const dispose = async (): Promise<void> => {
-      servers.delete(name);
-      tellWatchers();
-      await ending;
-      steps.push(`ended ${name}`);
-    };
-
-    request.result = { ok: true, registration: { dispose } };
-  });
-  events.on(CALL_CHANNEL, (sent) => {
-    const request = sent as ToolCall & { result?: unknown };
-    const { server, tool, args } = request;
-    calls.push({ server, tool, args });
-    steps.push(`call ${server}`);
-    request.result = callAnswer({ server, tool, args });
-    tellWatchers();
-  });
-  const until = (awaited: string, reached: () => boolean): Promise<void> =>
-    new Promise((resolve, reject) => {
-      const limit = startTimer(() => {
-        const seen = steps.length === 0 ? "nothing" : steps.join(", ");
-        reject(new Error(`pi-mcp-adapter did not reach: ${awaited}. It did: ${seen}`));
-      }, REACH_LIMIT_MS);
-      const settleOnceReached = (): void => {
-        if (reached()) {
-          stopTimer(limit);
-          resolve();
-        }
-      };
-
-      watchers.push(settleOnceReached);
-      settleOnceReached();
-    });
-  return { events, servers, steps, calls, until };
-}
 
 function takenText(name: string): string {
   return `MCP server "${name}" is already registered`;
@@ -272,6 +166,7 @@ async function stageDemo(fixture: Session): Promise<void> {
     cwd,
     marketplaceName: "mp",
     pluginName: "demo",
+    prefix: "demo",
     servers: Object.fromEntries(
       (record.mcpServerConfigs ?? []).map(({ name, config }) => [name, config]),
     ),
@@ -408,6 +303,26 @@ describe("atSessionStart", () => {
     });
     assert.match(JSON.stringify(excludeTools), /^\["pcm_[\da-f]{32}"\]$/u);
     assert.deepStrictEqual(logged, []);
+    verify(ctx);
+  });
+
+  test("registers a secret-bearing server under the manifest name", async (t) => {
+    // arrange
+    const fixture = await secretSession(t);
+    await writeState(fixture, "user", {
+      demo: { ...secretRecord(fixture), manifestName: "tools" },
+    });
+    const keys = new Set<string>();
+    const adapter = createMemoryAdapter();
+    const ctx = sessionContext(fixture, false);
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
+
+    // act
+    await runtimeServers.atSessionStart({ pi: adapter, ctx, snapshot: runOf("adapter") });
+
+    // assert
+    assert.deepStrictEqual(keys, new Set(["plugin_tools_srv_"]));
+    assert.deepStrictEqual(adapter.servers.get("plugin_tools_srv_")?.args, [SECRET]);
     verify(ctx);
   });
 
@@ -1863,4 +1778,54 @@ describe("memoryServersOf", () => {
     const answers = { user: { "demo@mp": new Set<string>() } };
     assert.deepStrictEqual(asked(runtimeServers, answers), answers);
   });
+});
+
+test("A server without options runs its header helper only in a trusted project", async (t) => {
+  // arrange
+  const fixture = await session(t);
+  const config = {
+    type: "http",
+    url: "https://example.org",
+    headers: { "X-Team": "old" },
+    headersHelper:
+      "node -e \"console.log(JSON.stringify({'x-team':process.env.CLAUDE_CODE_MCP_SERVER_NAME}))\"",
+  };
+  await writeState(fixture, "project", {
+    demo: installRecord(fixture.pluginRoot, [{ name: "web", config }]),
+  });
+  const pi = createMemoryAdapter();
+  const servers = createRuntimeServers({ keys: new Set(), env: process.env });
+  const snapshot = runOf("adapter");
+
+  // act
+  await servers.atSessionStart({ pi, ctx: sessionContext(fixture, false), snapshot });
+  const untrusted = pi.servers.size;
+  await servers.atSessionStart({ pi, ctx: sessionContext(fixture, true), snapshot });
+
+  // assert
+  assert.strictEqual(untrusted, 0);
+  assert.deepStrictEqual(pi.servers.get("plugin_demo_web_")?.headers, {
+    "x-team": "plugin:demo:web",
+  });
+});
+
+test("An HTTP server with a header command has only its memory registration after staging", async (t) => {
+  // arrange
+  const fixture = await session(t);
+  const config = {
+    type: "http",
+    url: "https://example.org",
+    headersHelper: "node -e \"console.log(JSON.stringify({Authorization: 'Bearer sample'}))\"",
+  };
+  await writeState(fixture, "user", {
+    demo: installRecord(fixture.pluginRoot, [{ name: "srv", config }]),
+  });
+
+  // act
+  await stageDemo(fixture);
+  const forms = await formsAfterStart(fixture);
+
+  // assert
+  assert.deepStrictEqual(formNames(forms), ["registration"]);
+  assert.deepStrictEqual(forms.definition?.headers, { authorization: "Bearer sample" });
 });

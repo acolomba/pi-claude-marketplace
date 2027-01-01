@@ -110,7 +110,7 @@ So neither you nor the model can start it.
 - The refusal comes before every other `input` handler of the extension. So a refused line runs no `UserPromptSubmit` or `UserPromptExpansion` hook, no `!` command, no model or thinking level change, and no fork (D-RG8-01).
 - Every typed form refuses: `/skill:<plugin>-<name>`, `/<plugin>:<name>`, the bare alias, and a command's template name, from the terminal and over RPC. A line that another extension sends passes. The model's starts never refuse: a read of the skill's `SKILL.md` and a `run_plugin_command` call (D-RG8-02).
 - No key, or a value that spells true, runs. Every other value refuses, an empty one too (D-RG8-03). One reader serves skills and commands.
-- The alias rows that the extension adds to Pi's terminal menu leave out a skill or command that you may not type (D-RG8-04).
+- The extension removes the menu rows of a skill or command that you may not type. This includes Pi's own rows and the aliases.
 - With `disable-model-invocation: true` as well, `run_plugin_command` refuses the command, so nobody can start it. A skill with both fields is left out of the model's skill list. A model that reads its `SKILL.md` gets the file as written, and the read starts nothing: no fill, no run settings, and no fork (D-RG8-04, D-RG8-06).
 
 ## Where this extension departs
@@ -118,9 +118,8 @@ So neither you nor the model can start it.
 - A refused line that you type during a run is refused at once, and it joins nothing. Pi appends the refusal at the next `turn_end`, so the run's later model calls read it. Claude Code waits for the turn to end, and its model reads the refusal at the next prompt. Pi's `deliverAs: "nextTurn"` would match Claude Code's model, but you would see no refusal until your next prompt (D-RG8-01).
 - In print mode, Pi shows nothing for the refusal. Reason: Pi gap. Print mode draws no custom message.
 - The model's context holds the typed name and the text, without Claude Code's `<local-command-caveat>` and `<local-command-stdout>` tags (D-RG8-01).
-- Pi's own `/skill:` row of a skill and its template row of a command stay in the menu. Reason: Pi gap. Pi lists every skill command and every template that it loads (D-RG8-04).
 - The refusal reads the staged file of the item when the line is typed, so it judges the file as it is on disk then. The start reads the file again, after the `UserPromptSubmit` and `UserPromptExpansion` hooks. A refused line can still run in four states, and two of them are narrow races between these two reads. In the first, the refusal cannot read the file, and the start reads it without a problem. In the second, the file is rewritten between the two reads to say that the user may not type the item, for example by an update in another Pi process or by a hook. The start then runs the item as the new file says (D-RG8-02). In the third, Pi itself fails while the refusal looks up the line, and the line is passed on (NFR-2). In the fourth, the user has a prompt template of their own whose file is named `skill:<plugin>-<name>.md`: the line is judged by that template, and Pi expands the plugin skill of that name as written, because a template comes before a skill of the same name (D-PG6-18).
-- The alias rows of the terminal menu follow the session's table of the loaded plugin skills and commands. So the alias of an item that the user may no longer type can show in the menu until `/reload`. When the user types it, it is refused (D-RG8-02, D-RG8-04).
+- The rows of the terminal menu follow the session's table of the loaded plugin skills and commands. So an item that the user may no longer type can show in the menu until `/reload`. When the user types it, it is refused (D-RG8-02, D-RG8-04).
 
 ## Not verified
 

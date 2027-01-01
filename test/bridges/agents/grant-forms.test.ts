@@ -22,6 +22,7 @@ const BODY = "\nBody content.\n";
 function agentInput(raw: RawAgentFrontmatter): GrantFormInput {
   return {
     pluginName: "acme",
+    prefix: "acme",
     pluginRoot: "/root",
     pluginDataDir: "/data",
     knownSkills: [],
@@ -61,6 +62,7 @@ description: d
 aliases: pi-claude-marketplace-acme-bot
 ${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: ${expected.inheritSkills}
 ${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}provenance:
   generatedBy: pi-claude-marketplace
@@ -439,7 +441,12 @@ test("D-RG15-01: an agent with memory whose only tool is of an sse server stores
   });
 
   // assert
-  assert.strictEqual(agent.fileContent, adapterFrontmatter + BODY);
+  assert.strictEqual(
+    agent.fileContent,
+    adapterFrontmatter +
+      "\n<!-- pi-claude-marketplace:user:pi-claude-marketplace-acme-bot -->" +
+      BODY,
+  );
   assert.deepStrictEqual(recorded, {
     mcpImplementation: "adapter",
     mcpForms: {
@@ -457,26 +464,38 @@ test("D-RG15-01: an agent with memory whose only tool is of an sse server stores
   });
 });
 
-test("AG-11: a built-in run fails when the built-in form maps an explicit tools list to nothing", () => {
+function unknownGrant(name: string) {
+  return {
+    frontmatter: expectedFrontmatter({
+      toolsLine: 'tools: ""\nunknownTools: ' + name,
+      inheritSkills: false,
+      droppedTools: [name],
+      warnings: [],
+    }),
+    droppedTools: [name],
+    warnings: [],
+  };
+}
+
+test("a built-in run records unknown tools when only the adapter can run the server", () => {
   // arrange
   const input = agentInput({ description: "d", tools: "mcp__plugin_acme_web__get" });
 
-  // act & assert
-  assert.throws(
-    () =>
-      convertAgentGrantForms(input, {
-        active: "builtin",
-        declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
-        memoryServers: new Set<string>(),
-      }),
-    new Error(
-      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
-    ),
-  );
+  // act
+  const { agent, recorded } = convertAgentGrantForms(input, {
+    active: "builtin",
+    declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
+    memoryServers: new Set<string>(),
+  });
+
+  // assert
+  const expectedForm = unknownGrant("mcp__plugin_acme_web__get");
+  assert.deepStrictEqual(recorded.mcpForms.builtin, expectedForm);
+  assert.strictEqual(agent.fileContent, expectedForm.frontmatter + BODY);
 });
 
 for (const active of ["adapter", "none"] as const) {
-  test(`AG-11: an active implementation of ${active} leaves out a built-in form that maps an explicit tools list to nothing`, () => {
+  test(`an active implementation of ${active} records unknown tools for the built-in form`, () => {
     // arrange
     const adapterFrontmatter = expectedFrontmatter({
       toolsLine: "tools: mcp:plugin_acme_web_/get",
@@ -499,6 +518,7 @@ for (const active of ["adapter", "none"] as const) {
     assert.deepStrictEqual(recorded, {
       mcpImplementation: "adapter",
       mcpForms: {
+        builtin: unknownGrant("mcp__plugin_acme_web__get"),
         adapter: {
           frontmatter: adapterFrontmatter,
           warnings: [ADAPTER_ASYNC_WARNING],
@@ -557,7 +577,7 @@ test("ANAME-02 / MGRT-01: each form maps only the declared servers its implement
   });
 });
 
-test("AG-11: a built-in run leaves out an adapter form that maps an explicit tools list to nothing", () => {
+test("a built-in run records unknown tools for the adapter form", () => {
   // arrange
   const builtinFrontmatter = expectedFrontmatter({
     toolsLine: "tools: mcp:plugin_acme_asker/ask",
@@ -580,6 +600,7 @@ test("AG-11: a built-in run leaves out an adapter form that maps an explicit too
   assert.deepStrictEqual(recorded, {
     mcpImplementation: "builtin",
     mcpForms: {
+      adapter: unknownGrant("mcp__plugin_acme_asker__ask"),
       builtin: {
         frontmatter: builtinFrontmatter,
         warnings: [BUILTIN_ASYNC_WARNING],
@@ -797,3 +818,41 @@ for (const { label, active, memoryServers } of [
     assert.strictEqual(forms.memoryForm, undefined);
   });
 }
+
+test("a project turn limit binds its generated name before option values are filled", () => {
+  // arrange
+  const input = agentInput({ description: "d", maxTurns: "3" });
+  const options = { ...resolveOptions({}), values: new Map([["mode", "fast"]]) };
+  const body = "Mode: ${user_config.mode}\n";
+  const marker = "\n<!-- pi-claude-marketplace:project:pi-claude-marketplace-acme-bot -->\n";
+
+  // act
+  const { agent } = convertAgentGrantForms(
+    { ...input, projectDir: "/project", options, discovered: { ...input.discovered, body } },
+    { active: "adapter", declaredMcpServers: {}, memoryServers: new Set() },
+  );
+
+  // assert
+  assert.strictEqual(agent.fileContent, agent.frontmatter + marker + "Mode: fast\n");
+  assert.strictEqual(agent.optionBody?.template, marker + body);
+});
+
+test("a built-in agent retains the binding for an adapter-only server deny", () => {
+  // arrange
+  const input = agentInput({ description: "d", disallowedTools: "mcp__plugin_acme_db" });
+
+  // act
+  const { agent } = convertAgentGrantForms(input, {
+    active: "builtin",
+    declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set(),
+  });
+
+  // assert
+  assert.strictEqual(
+    agent.fileContent,
+    agent.frontmatter +
+      "\n<!-- pi-claude-marketplace:user:pi-claude-marketplace-acme-bot -->" +
+      BODY,
+  );
+});

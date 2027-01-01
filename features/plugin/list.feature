@@ -87,7 +87,7 @@ Feature: Plugin list
           { "name": "delta", "source": "./plugins/delta", "version": "1.0.0" },
           { "name": "eps", "source": "./plugins/eps", "version": "1.0.0" },
           { "name": "gamma", "source": "./plugins/gamma", "version": "1.0.0" },
-          { "name": "npmp", "source": { "source": "npm", "package": "npmp" }, "version": "1.0.0" }
+          { "name": "npmp", "source": { "source": "unknown" }, "version": "1.0.0" }
         ]
       }
       """
@@ -377,6 +377,98 @@ Feature: Plugin list
       | marketplace name | marketplace scope | id              | name   | status      | reasons               | version |
       | fixtures         | project           | styler@fixtures | styler | unavailable | unsupported component | 1.0.0   |
 
+  Scenario Outline: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name        | version |
+      | code-review | 1.0.0   |
+      | review-bot  | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "code-review", "source": "./plugins/code-review", "version": "1.0.0" },
+          { "name": "review-bot", "source": "./plugins/review-bot", "version": "1.0.0", <wrong field> }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id                | name        | status      | reasons          | version |
+      | tools            | project           | code-review@tools | code-review | available   |                  | 1.0.0   |
+      | tools            | project           | review-bot@tools  | review-bot  | unavailable | invalid manifest |         |
+    When the user runs "/claude:plugin info review-bot@tools --scope project" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [project] <no autoupdate>
+        ⊘ review-bot (unavailable) {invalid manifest}
+          components: not resolved
+          note: malformed marketplace entry: <fault>
+      """
+    When the user runs "/claude:plugin install review-bot@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id               | name       | status      | reasons          | cause chain                          | cause truncated | leaks | rollback partial |
+      | tools            | project           | review-bot@tools | review-bot | unavailable | invalid manifest | malformed marketplace entry: <fault> | false           |       |                  |
+    When the user runs "/claude:plugin install code-review@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id                | name        | status    | reasons | scope   | version |
+      | tools            | project           | code-review@tools | code-review | installed |         | project | 1.0.0   |
+
+    Examples:
+      | wrong field                          | fault                                                         |
+      | "strict": "yes"                      | strict: must be boolean                                       |
+      | "defaultEnabled": null               | defaultEnabled: must be boolean                               |
+      | "description": 5                     | description: must be string                                   |
+      | "author": "Ada"                      | author: must be an object with a name                         |
+      | "homepage": "example.com"            | homepage: must be a URL                                       |
+      | "tags": "review"                     | tags: must be an array of strings                             |
+      | "settings": "dark"                   | settings: must be object                                      |
+      | "skills": 5                          | skills: Invalid input                                         |
+      | "skills": ["../b"]                   | skills: must start with "./"                                  |
+      | "agents": "./agents"                 | agents: must end with ".md"                                   |
+      | "hooks": "./hooks/extra.txt"         | hooks: must end with ".json"                                  |
+      | "hooks": { "NoSuchEvent": [] }       | hooks: unknown event name                                     |
+      | "hooks": { "hooks": { "Stop": [] } } | hooks: must map event names to lists, with no "hooks" wrapper |
+
+  Scenario: A path in plugin.json that does not start with ./ makes the plugin unavailable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "commands": "extra/hello.md" }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons          | version |
+      | tools            | project           | demo@tools | demo | unavailable | invalid manifest | 1.0.0   |
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons          | cause chain                                           | cause truncated | leaks | rollback partial |
+      | tools            | project           | demo@tools | demo | unavailable | invalid manifest | malformed plugin.json: commands: must start with "./" | false           |       |                  |
+
+  Scenario: A plugin with a refused plugin.json name is listed as unavailable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "alpha tools", "version": "1.0.0" }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status      | reasons          | version |
+      | tools            | project           | alpha@tools | alpha | unavailable | invalid manifest | 1.0.0   |
+      | tools            | project           | beta@tools  | beta  | available   |                  | 1.0.0   |
+
   Scenario: The list shows the plugin.json version of a fetched git-source plugin whose entry declares none
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
@@ -460,3 +552,189 @@ Feature: Plugin list
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id          | name  | status    | reasons | scope   | version |
       | tools            | project           | alpha@tools | alpha | installed |         | project | 1.0.0   |
+
+  Scenario: A pluginRoot that leaves the marketplace counts as absent
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+      | sane | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "metadata": { "pluginRoot": "./../tools/plugins" },
+        "plugins": [
+          { "name": "demo", "source": "demo", "version": "1.0.0" },
+          { "name": "sane", "source": "./plugins/sane", "version": "1.0.0" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons            | version |
+      | tools            | project           | demo@tools | demo | unavailable | unsupported source | 1.0.0   |
+      | tools            | project           | sane@tools | sane | available   |                    | 1.0.0   |
+
+  Scenario: An entry with no usable name is left out, and the other plugins stay
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | sane | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "sane", "source": "./plugins/sane", "version": "1.0.0" },
+          { "name": "two words", "source": "./plugins/sane", "version": "1.0.0" },
+          { "source": "./plugins/sane", "version": "1.0.0" },
+          "sane"
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | version |
+      | tools            | project           | sane@tools | sane | available |         | 1.0.0   |
+    When the user runs "/claude:plugin install sane@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version |
+      | tools            | project           | sane@tools | sane | installed |         | project | 1.0.0   |
+
+  Scenario: Pi's terminal shows author text with escape sequences and line breaks as one plain line
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {
+            "name": "lint",
+            "source": "./plugins/lint",
+            "version": "1.0.0",
+            "description": "\u001b[31mChecks\u001b[0m a file\n  ● fake@tools [user] v9.9.9 (installed)"
+          }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ○ lint v1.0.0 (available)
+          Checks a file ● fake@tools [user] v9.9.9 (installed)
+
+      Plugin list: 1 success
+      """
+
+  Scenario: List shows the display name and the description of plugin.json when the entry has none
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+      | gamma | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Alpha Tools","description":"Formats code on every save."}
+      """
+    Given the published plugin "beta" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"beta","version":"1.0.0","displayName":"Beta Kit","description":"Ignored."}
+      """
+    Given the published plugin "gamma" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"gamma","version":"1.0.0","displayName":7,"description":"Renames files."}
+      """
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {"name":"alpha","source":"./plugins/alpha","version":"1.0.0"},
+          {"name":"beta","source":"./plugins/beta","version":"1.0.0","description":"The text of the entry."},
+          {"name":"gamma","source":"./plugins/gamma","version":"1.0.0"}
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ○ alpha v1.0.0 (available)
+          Alpha Tools -- Formats code on every save.
+        ○ beta v1.0.0 (available)
+          Beta Kit -- The text of the entry.
+        ○ gamma v1.0.0 (available)
+          Renames files.
+
+      Plugin list: 3 successes
+      """
+
+  Scenario: List shows the texts of plugin.json for an installed plugin, also while it is disabled
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+    Given the published plugin "alpha" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"alpha","version":"1.0.0","displayName":"Alpha Tools","description":"Formats code on every save."}
+      """
+    Given the published plugin "beta" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"beta","version":"1.0.0","description":"Checks the style."}
+      """
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user"
+    Given the user has run "/claude:plugin install beta@tools --scope user"
+    Given the user has run "/claude:plugin disable beta@tools --scope user"
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ● alpha v1.0.0 (installed)
+          Alpha Tools -- Formats code on every save.
+        ◍ beta v1.0.0 (disabled)
+          Checks the style.
+
+      Plugin list: 2 successes
+      """
+
+  Scenario: List cuts a long description between two characters and never inside one
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "plugins": [
+          {"name":"alpha","source":"./plugins/alpha","version":"1.0.0","description":"Checks a text for mathematical letters and names all of them: 𝐀bcdefghijk"}
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the user scope
+    When the user runs "/claude:plugin list tools" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● tools [user]
+        ○ alpha v1.0.0 (available)
+          Checks a text for mathematical letters and names all of them: 𝐀...
+
+      Plugin list: 1 success
+      """

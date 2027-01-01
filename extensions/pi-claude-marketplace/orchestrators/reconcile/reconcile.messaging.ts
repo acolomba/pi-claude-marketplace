@@ -25,9 +25,10 @@ import type { Scope } from "../../shared/types.ts";
 // ---------------------------------------------------------------------------
 
 /**
- * The plugin-row statuses the pending diff emits. The pending-tense rows carry
- * no `reasons` (they are pre-transition), and only `will uninstall` carries the
- * recorded version (PRN-02); `will update` carries the catalog move's
+ * The plugin-row statuses the pending diff emits. A catalog removal gives
+ * `will uninstall` a reason and a possible cause (D-CPL5-09). A change to
+ * the config alone reads `skipped`. Only `will uninstall` carries the
+ * recorded version (PRN-02), and `will update` carries the catalog move's
  * `from → to` (D-14). The `failed`
  * row (source-mismatch dangling reference) carries its `reasons` via the shared
  * row grammar. The two blocked moves (D-12) carry update's rows: `skipped` is
@@ -63,7 +64,7 @@ export const PENDING_CONTEXT = {
   Messaging: { label: "Reconcile pending" },
   rowPolicies: {
     "will install": { markers: false, contentReasons: false },
-    "will uninstall": { markers: false, contentReasons: false },
+    "will uninstall": { markers: false, contentReasons: true },
     "will enable": { markers: false, contentReasons: false },
     "will disable": { markers: false, contentReasons: false },
     "will update": { markers: false, contentReasons: true },

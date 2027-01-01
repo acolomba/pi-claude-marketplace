@@ -159,7 +159,6 @@ Feature: Slash command manifest forms
             "name": "demo",
             "source": "./plugins/demo",
             "version": "1.0.0",
-            "skills": 42,
             "commands": "./more"
           }
         ]
@@ -173,23 +172,28 @@ Feature: Slash command manifest forms
       """
       Run b.
       """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "Stop": 5 } }
+      """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info        |
-      | marketplace details autoupdate | false              |
-      | marketplace name               | fixtures           |
-      | marketplace scope              | project            |
-      | needs reload                   | false              |
-      | plugin components commands     | a, b               |
-      | plugin components resolved     | true               |
-      | plugin components skills       | demo-skill         |
-      | plugin id                      | demo@fixtures      |
-      | plugin name                    | demo               |
-      | plugin reasons                 | unsupported source |
-      | plugin status                  | unavailable        |
-      | plugin version                 | 1.0.0              |
-      | severity                       | info               |
+      | kind                           | plugin-info                                              |
+      | marketplace details autoupdate | false                                                    |
+      | marketplace name               | fixtures                                                 |
+      | marketplace scope              | project                                                  |
+      | needs reload                   | false                                                    |
+      | plugin components commands     | a, b                                                     |
+      | plugin components resolved     | true                                                     |
+      | plugin components skills       | demo-skill                                               |
+      | plugin id                      | demo@fixtures                                            |
+      | plugin name                    | demo                                                     |
+      | plugin notes                   | hooks.json failed schema validation: Stop: must be array |
+      | plugin reasons                 | unsupported hooks                                        |
+      | plugin status                  | unavailable                                              |
+      | plugin version                 | 1.0.0                                                    |
+      | severity                       | info                                                     |
 
   Scenario: Command files and directories a manifest declares in one array are all listed
     Given pi runs with the scripted model
@@ -536,9 +540,9 @@ Feature: Slash command manifest forms
       """
       Read the notes.
       """
-    Given the published plugin "demo" of the marketplace "fixtures" has the file "cmds/.hidden.md" with this text:
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "cmds/notes.json" with this text:
       """
-      Run hidden.
+      {}
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
@@ -554,7 +558,7 @@ Feature: Slash command manifest forms
       | source form    | source          | reason                 |
       | a missing file | cmds/missing.md | does not exist         |
       | a text file    | cmds/notes.txt  | is not a markdown file |
-      | a dotfile      | cmds/.hidden.md | is dotfile-prefixed    |
+      | a json file    | cmds/notes.json | is not a markdown file |
 
   Scenario: A command map entry whose source is a directory is read as a directory
     Given pi runs with the scripted model

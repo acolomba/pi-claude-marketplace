@@ -90,6 +90,7 @@ describe("walkEnabledRecords", () => {
           scope: "user",
           marketplace: "mp",
           plugin: "demo",
+          prefix: "demo",
           servers: [{ name: "stub", config: STUB_SERVER }],
           pluginRoot: fixture.pluginRoot,
           pluginData: dataDir(fixture, "user"),

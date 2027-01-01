@@ -29,6 +29,10 @@ export interface StageMcpInput {
   readonly cwd: string;
   readonly marketplaceName: string;
   readonly pluginName: string;
+  /** The name in front of each server, from componentPrefix (D-CPL5-01). */
+  readonly prefix: string;
+  /** The prefix under which this plugin's servers last ran (D-CPL5-03). */
+  readonly previousPrefix?: string | undefined;
   /** Already-resolved per-plugin servers from the domain plugin resolver. */
   readonly servers: Record<string, unknown>;
   /** Absolute install path substituted for `${CLAUDE_PLUGIN_ROOT}` and injected into stdio env (MENV-01/02). */
@@ -61,7 +65,7 @@ export interface StageMcpInput {
 export interface StagedMcpRecord {
   /**
    * The server's declared name, which state.json records. Its entry in
-   * mcp-adapter.json sits under `generatedMcpServerKey(plugin, name)`
+   * mcp-adapter.json sits under `generatedMcpServerKey(prefix, name)`
    * (ANAME-01). A server that runs from memory has that name there and no
    * entry (D-PO5-03).
    */
@@ -76,7 +80,7 @@ export interface StagedMcpRecord {
 export interface StageMcpCommitResult {
   /**
    * The staged servers' declared names, those that run from memory included
-   * (D-PO5-03). Each entry sits under `generatedMcpServerKey(plugin, name)`
+   * (D-PO5-03). Each entry sits under `generatedMcpServerKey(prefix, name)`
    * (ANAME-01).
    */
   readonly stagedNames: readonly string[];

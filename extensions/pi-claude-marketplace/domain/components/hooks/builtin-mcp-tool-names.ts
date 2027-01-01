@@ -99,6 +99,8 @@ export interface McpToolIdentity {
    * `subagent` tool that starts one child, which the hooks see as `Agent`.
    */
   readonly agentCall?: true;
+  /** The equivalent Claude operation, after its source and arguments were checked. */
+  readonly equivalent?: string;
 }
 
 /** D-PG1-08: the cut shape pi-mcp-adapter tests in its resolver. */

@@ -60,6 +60,21 @@ export interface ForkLaunch {
   readonly hooks?: { readonly claudeAgent: string };
 }
 
+// The main session registers the child's handler. Both use this module and
+// the same frozen launch. A new start can never inherit a previous limit.
+const turnLimits = new WeakMap<ForkLaunch, number>();
+
+/** Records the reason before Pi reports a generic abort. */
+export function recordForkLimit(launch: ForkLaunch, turns: number): void {
+  turnLimits.set(launch, turns);
+}
+
+/** The limit reached by this particular waiting fork, if any. */
+export function forkLimit(name: string, slot: object): number | undefined {
+  const read = readForkLaunch(name, slot);
+  return read.kind === "launch" ? turnLimits.get(read.launch) : undefined;
+}
+
 const LAUNCH_VALIDATOR = Compile(
   Type.Object({
     rules: Type.Array(Type.String()),

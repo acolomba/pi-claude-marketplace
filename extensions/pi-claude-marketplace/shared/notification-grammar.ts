@@ -1,7 +1,7 @@
 import { compareNames } from "./compare-name-scope.ts";
 import { appendHooksBlock } from "./concerns/hooks.ts";
 import { formatCauseChain } from "./errors.ts";
-import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
+import { composeMcpConfigNoticesText, printable } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
 import { correctionFirst, correctSavedOptions } from "./option-remedies.ts";
@@ -25,6 +25,8 @@ import type {
   BackgroundUpdatePlugin,
   CloneNoteKind,
   CloneTransportNote,
+  ComponentNames,
+  InfoPerson,
   MarketplaceDetails,
   MarketplaceInfoCascadeMessage,
   MarketplaceInfoMessage,
@@ -118,18 +120,14 @@ const ICON_PARTIALLY_INSTALLED = "◉";
 const ICON_PARTIALLY_AVAILABLE = "⊖";
 
 /**
- * PL-4 column-66 description truncation. Strings longer than 66 chars are
- * sliced to 63 chars and suffixed with `"..."`, landing exactly at column 66.
- * The column limit applies to the description TEXT; the 4-space indent prefix
- * is NOT counted. File-private; only used in `composeRowTailLines`.
+ * PL-4 counts the joined line in Unicode code points, excluding its indent.
  */
 const DESCRIPTION_MAX_COLS = 66;
 function truncateDescription(s: string): string {
-  if (s.length <= DESCRIPTION_MAX_COLS) {
-    return s;
-  }
-
-  return s.slice(0, DESCRIPTION_MAX_COLS - 3) + "...";
+  const points = Array.from(s);
+  return points.length <= DESCRIPTION_MAX_COLS
+    ? s
+    : points.slice(0, DESCRIPTION_MAX_COLS - 3).join("") + "...";
 }
 
 /**
@@ -509,6 +507,14 @@ function renderVersionSlot(row: ResolvedRow, mode: PluginRowLayout["version"]): 
     case "arrow": {
       // Only the updated and will-update layouts select the from/to version slot.
       const updated = row as ResolvedRow<PluginUpdatedMessage | PluginWillUpdateMessage>;
+      if (
+        updated.from === updated.to &&
+        updated.commits === undefined &&
+        rowComponentNames(updated) !== undefined
+      ) {
+        return renderVersion(updated.to);
+      }
+
       return composeVersionArrow(updated.from, updated.to, updated.commits);
     }
 
@@ -617,6 +623,24 @@ function composeMpInfoHeader(name: string, scope: Scope, details: MarketplaceDet
   return `${ICON_INSTALLED} ${name} [${scope}] ${marker}`;
 }
 
+/** A person on one line: `Acme Inc <tools@acme.example> (https://acme.example/)`. */
+function renderPerson(person: InfoPerson): string {
+  const email = person.email === undefined ? "" : ` <${person.email}>`;
+  const url = person.url === undefined ? "" : ` (${person.url})`;
+  return `${person.name}${email}${url}`;
+}
+
+const DISPLAY_LINES: readonly [string, (row: PluginInfoRow) => string | undefined][] = [
+  ["display name", (row) => (row.displayName === row.name ? undefined : row.displayName)],
+  ["author", (row) => (row.author === undefined ? undefined : renderPerson(row.author))],
+  ["homepage", (row) => row.homepage],
+  ["repository", (row) => row.repository],
+  ["license", (row) => row.license],
+  ["keywords", (row) => row.keywords?.join(", ")],
+  ["category", (row) => row.category],
+  ["tags", (row) => row.tags?.join(", ")],
+];
+
 /** Encode an info-only view; never alter the parsed policy used for matching. */
 function renderAllowedMarketplaces(names: readonly string[]): string {
   return JSON.stringify(names).replace(
@@ -635,8 +659,10 @@ function renderAllowedMarketplaces(names: readonly string[]): string {
  *     never path per D-76-10),
  *   - optional `description: <text>` (single attribute line, NOT wrapped
  *     -- description wrapping is `plugin info`-only per INFO-02),
+ *   - optional version and owner lines,
  *   - `allowed_marketplaces:` for a nonempty parsed policy, escaped as one
- *     compact JSON array without changing the parsed strings.
+ *     compact JSON array,
+ *   - the count of entries left out when positive.
  *
  * Joins all lines with `\n`. Info messages do not emit soft-dep markers.
  */
@@ -676,8 +702,22 @@ export function renderMarketplaceInfo(message: MarketplaceInfoMessage): string {
     lines.push(`description: ${message.description}`);
   }
 
+  if (message.version !== undefined) {
+    lines.push(`version: ${message.version}`);
+  }
+
+  if (message.owner !== undefined) {
+    lines.push(`owner: ${renderPerson(message.owner)}`);
+  }
+
   if (message.allowedMarketplaces !== undefined && message.allowedMarketplaces.length > 0) {
     lines.push(`allowed_marketplaces: ${renderAllowedMarketplaces(message.allowedMarketplaces)}`);
+  }
+
+  if (message.leftOutEntries !== undefined) {
+    lines.push(
+      `left_out_entries: ${message.leftOutEntries} (an entry needs a name with no spaces or control characters)`,
+    );
   }
 
   return lines.join("\n");
@@ -989,7 +1029,7 @@ export function renderPruneCommittedWarning(
  * marketplace header at col 0;
  * plugin row at 2-space indent (status glyph + name + optional scope
  * bracket + version + (status) + optional reasons brace); optional
- * description block wrapped via `wrapDescription(text, 4, 66)`; then
+ * description block wrapped via `wrapDescription(text, 4, 66)`, display lines, then
  * either per-kind component lists at 4-space indent + optional
  * `requires:` line + optional `dependencies:` line
  * (componentsResolved: true), or the single marker line
@@ -1017,7 +1057,7 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
   const plugin = message.plugin;
 
   // INFO-02 standard path: marketplace header + 2-space-indent row + optional
-  // description + per-kind components.
+  // description + display lines + clone note + per-kind components.
   const lines: string[] = [
     composeMpInfoHeader(
       message.marketplaceName,
@@ -1040,11 +1080,22 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
     lines.push(...wrapDescription(plugin.description, 4, DESCRIPTION_MAX_COLS));
   }
 
+  for (const [label, read] of DISPLAY_LINES) {
+    const value = read(plugin);
+    if (value !== undefined) {
+      lines.push(`    ${label}: ${value}`);
+    }
+  }
+
   lines.push(...composeCloneNoteLines(plugin.clone, "    "));
 
   // INFO-02 / INFO-05: per-kind components OR the unresolved marker.
   switch (plugin.componentsResolved) {
     case true:
+      if (plugin.componentPrefix !== undefined) {
+        lines.push(`    component prefix: ${plugin.componentPrefix}`);
+      }
+
       appendResolvedComponentLines(lines, plugin.components, plugin.requires, plugin.dependencies);
       break;
 
@@ -1245,13 +1296,17 @@ export function composeMarketplaceCloneLines(mp: ResolvedMarketplace): string[] 
   return composeCloneNoteLines(mp.clone, "  ");
 }
 
+function rowComponentNames(row: ResolvedRow): ComponentNames | undefined {
+  return "componentNames" in row ? row.componentNames : undefined;
+}
+
 /** The clone note of a row whose status can carry one. */
 function rowCloneNote(row: ResolvedRow): CloneTransportNote | undefined {
   return "clone" in row ? row.clone : undefined;
 }
 
 /**
- * Composes a resolved row, then its description, clone note, hint, and
+ * Composes a resolved row, then its description, clone note, component names, hint, and
  * failure trailers.
  *
  * D-13: the argument's type must not contain a producer row that declares
@@ -1268,14 +1323,22 @@ export function composePluginLines<R extends ResolvedRow>(
   return [`  ${formatPluginRow(p, mpScope)}`, ...composeRowTailLines(p)];
 }
 
-/** The 4-space lines under a plugin row: description, clone note, hint, and failure. */
+/** The 4-space lines under a plugin row: description, clone note, component names, hint, and failure. */
 function composeRowTailLines(p: ResolvedRow): string[] {
   const lines: string[] = [];
-  if (isDescriptionBearingRow(p) && p.description !== undefined && p.description.length > 0) {
-    lines.push(`    ${truncateDescription(p.description)}`);
+  if (isDescriptionBearingRow(p)) {
+    const label = p.displayName === p.name ? undefined : p.displayName;
+    const line = [label, p.description].filter(Boolean).join(" -- ");
+    if (line) {
+      lines.push(`    ${truncateDescription(line)}`);
+    }
   }
 
   lines.push(...composeCloneNoteLines(rowCloneNote(p), "    "));
+  const names = rowComponentNames(p);
+  if (names !== undefined) {
+    lines.push(`    component names: ${printable(names.from)}: → ${printable(names.to)}:`);
+  }
 
   // D-10: the resolved hint id selects its frozen 4-space-indented trailer.
   // The literals interpolate nothing (T-69-01).
@@ -1340,7 +1403,7 @@ function pushCauseLine(
 //   <mp-header-1>
 //     <plugin-row-1>
 //       [cause-chain at 4-space indent if (failed | manual recovery) with cause,
-//        or a realized row whose producer set a cause]
+//        or an unavailable or realized row whose producer set a cause]
 //       [rollback child row at 4-space indent for each rollbackPartial phase]
 //       [phase cause-chain at 6-space indent if phase.cause set]
 //     <plugin-row-2>
@@ -1714,11 +1777,8 @@ function scopeRootsSurfaceText(
 }
 
 /** The text as given, or nothing when it is empty. */
-function nonEmptyNotice(
-  text: string,
-  kind: ResolvedRawSurface["kind"],
-): NotifyArguments | undefined {
-  return text.length === 0 ? undefined : [text, RAW_SURFACE_SEVERITY[kind]];
+function nonEmptyNotice(text: string, severity: Severity): NotifyArguments | undefined {
+  return text.length === 0 ? undefined : [text, severity];
 }
 
 /**
@@ -1761,7 +1821,7 @@ export function formatRawSurface(
         ? undefined
         : [`${surface.header}\n\n${surface.lines.join("\n")}`, RAW_SURFACE_SEVERITY[surface.kind]];
     case "async-rewake-summary":
-      return nonEmptyNotice(surface.summary, surface.kind);
+      return nonEmptyNotice(surface.summary, RAW_SURFACE_SEVERITY[surface.kind]);
     case "stop-override-cap":
       // D-07: the cap arrives as data from the settle bridge.
       return [
@@ -1794,10 +1854,11 @@ export function formatRawSurface(
         RAW_SURFACE_SEVERITY[surface.kind],
       ];
     case "hook-notice":
+      return nonEmptyNotice(surface.text, surface.severity);
     case "fork-result":
       // D-CF5-14 / FMRUN-04: the producer composed the text and the seam made
       // it terminal-safe; it passes through as given.
-      return nonEmptyNotice(surface.text, surface.kind);
+      return nonEmptyNotice(surface.text, RAW_SURFACE_SEVERITY[surface.kind]);
     case "reload-started":
       // RELOADCMD-D1: Pi's terminal shows its own reload, and it rebuilds the chat
       // during the reload, so the text strategy adds nothing.
