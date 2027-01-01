@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 
 import { Then, When } from "@cucumber/cucumber";
 
+import { hasTuiFrame } from "../../lib/pi-tui.ts";
 import { pickerKeys, pickerText, waitForPickerSettlement } from "../../lib/plugin-picker.ts";
 import { TuiScreen } from "../../lib/tui-screen.ts";
 
@@ -57,7 +58,7 @@ Then("the plugin options show these rows:", async function (this: ScenarioWorld,
   const tui = this.requireTuiSession();
   const rows = pickerText(expected).split("\n");
   await tui.waitForScreen(
-    (lines) => lines.some((line) => line.trim() === rows[0]),
+    (lines, output) => hasTuiFrame(output, 0) && lines.some((line) => line.trim() === rows[0]),
     DEADLINE,
     "plugin options",
   );
