@@ -50,7 +50,7 @@ export function translateSubagentStop(
     agent_id: event.agent_id,
     agent_type: event.agent_type,
     stop_hook_active: event.stop_hook_active,
-    ...(event.tasks ?? {}),
+    ...event.tasks,
     ...(typeof event.agent_transcript_path === "string"
       ? { agent_transcript_path: event.agent_transcript_path }
       : {}),

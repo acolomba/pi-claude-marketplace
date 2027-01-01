@@ -41,7 +41,7 @@ export function translateStop(event: StopEvent, ctx: TranslationContext): StopSt
     hook_event_name: "Stop",
     last_assistant_message: event.last_assistant_message,
     stop_hook_active: event.stop_hook_active,
-    ...(event.tasks ?? {}),
+    ...event.tasks,
     ...(ctx.effort === undefined ? {} : { effort: ctx.effort }),
   };
 }
