@@ -260,6 +260,34 @@ Feature: Hook async
       | 2    | user      | remember the tests     |
       | 2    | user      | the tests live in test |
 
+  Scenario: An async hook keeps the system message when the context has the wrong type
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event            | matcher | form   | async | waits | exit code | output |
+      | note | UserPromptSubmit | *       | script | true  | true  | 2         | {"systemMessage":"remember the tests","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":7}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done.  |
+      | Noted. |
+    Given the user has prompted "say done" and the hook "note" goes on in the background
+    When the user releases the hook "note" and pi handles its exit
+    Then the hooks show the user no messages
+    Then the hooks show the user no rewake summaries
+    When the user prompts "next" and the hook "note" goes on in the background
+    Then the model receives these calls:
+      | call | role      | text                   |
+      | 2    | user      | say done               |
+      | 2    | assistant | Done.                  |
+      | 2    | user      | next                   |
+      | 2    | user      | remember the tests     |
+
   Scenario: A continued session adds an async session start answer only when the conversation does not hold it
     Given pi runs with the scripted model and saves its session
     Given the marketplace "fixtures" is published as a dir source
@@ -652,3 +680,70 @@ Feature: Hook async
       | event            | session | prompt       | last assistant message | stop hook active | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | run the tool |                        |                  | {project dir} |                 | wake      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | Stop             | first   |              | Done.                  | false            | {project dir} |                 | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A hook moves to the background on its first line and finishes after its asyncTimeout
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [
+              { "type": "command", "command": "trap 'printf stopped >> progress.txt; exit' TERM; printf started > progress.txt; echo '{\"async\":true,\"asyncTimeout\":125}'; sleep 2; printf finished >> progress.txt", "timeout": 30 }
+            ]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                            |
+      |       | bash | {"command":"printf turn >> progress.txt; sleep 3; cat progress.txt"} |
+      | Done. |      |                                                                      |
+    When the user prompts "read progress"
+    Then the model receives these calls:
+      | call | role        | text                                                                                |
+      | 1    | user        | read progress                                                                       |
+      | 2    | user        | read progress                                                                       |
+      | 2    | assistant   | tool call bash {"command":"printf turn >> progress.txt; sleep 3; cat progress.txt"} |
+      | 2    | tool result | bash returned: startedturnfinished                                                   |
+
+  Scenario: An async rewake hook that exits 2 after its deadline cannot wake the model
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [
+              { "type": "command", "command": "trap 'printf stopped > progress.txt; echo late >&2; exit 2' TERM; sleep 8", "timeout": 1, "asyncRewake": true }
+            ]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                               |
+      |       | bash | {"command":"sleep 3; cat progress.txt"} |
+      | Done. |      |                                         |
+    When the user prompts "read progress"
+    Then the model receives these calls:
+      | call | role        | text                                                   |
+      | 1    | user        | read progress                                          |
+      | 2    | user        | read progress                                          |
+      | 2    | assistant   | tool call bash {"command":"sleep 3; cat progress.txt"} |
+      | 2    | tool result | bash returned: stopped                                 |
+    Then the hooks show the user no rewake summaries

@@ -407,6 +407,26 @@ Given(
   (): "skipped" | undefined => (process.platform === "linux" ? undefined : "skipped"),
 );
 
+// The two Windows setups need separate machines. The profile inherits PATH.
+function hasGitBash(): boolean {
+  const folders = (process.env.PATH ?? "").split(path.delimiter);
+  return [
+    String.raw`C:\Program Files\Git\bin\bash.exe`,
+    String.raw`C:\Program Files (x86)\Git\bin\bash.exe`,
+    ...folders
+      .filter((dir) => existsSync(path.join(dir, "git.exe")))
+      .map((dir) => path.join(dir, "..", "bin", "bash.exe")),
+  ].some((candidate) => existsSync(candidate));
+}
+
+Given("pi runs on windows with git bash for hook commands", (): "skipped" | undefined =>
+  process.platform === "win32" && hasGitBash() ? undefined : "skipped",
+);
+
+Given("pi runs on windows without git bash for hook commands", (): "skipped" | undefined =>
+  process.platform === "win32" && !hasGitBash() ? undefined : "skipped",
+);
+
 // A waiting hook that the terminal Pi's start ran logs its start right after
 // its run, so the step waits for a start line that the log gained after the
 // terminal Pi started and checks that the process of that line runs.

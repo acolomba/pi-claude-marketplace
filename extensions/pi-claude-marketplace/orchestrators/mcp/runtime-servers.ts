@@ -59,6 +59,12 @@ import { SCOPES } from "../../shared/types.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
 import { isInFailure, walkEnabledRecords } from "./enabled-records.ts";
+import {
+  applyHeaderHelper,
+  headerHelper,
+  resetHeaderHelpers,
+  type HeaderHelper,
+} from "./header-helper.ts";
 import { takenNameNotice } from "./taken-names.ts";
 
 import type { MemoryServersLookup } from "../../bridges/agents/index.ts";
@@ -106,6 +112,7 @@ export interface RuntimeServersDeps {
 
 /** One server that the records want, with what pi-mcp-adapter starts. */
 interface MemoryServer extends WantedServer {
+  readonly helper: HeaderHelper | undefined;
   readonly definition: Readonly<Record<string, unknown>>;
 }
 
@@ -169,22 +176,21 @@ function debugLog(detail: string): void {
 /** The declared servers of one record that name an option where an entry would show it. */
 interface MemoryCandidates {
   /** Those that run from memory when no file has an entry for them, by their key. */
+  readonly helpers: ReadonlyMap<string, HeaderHelper | undefined>;
   readonly runnable: Readonly<Record<string, unknown>>;
   /** The keys of those whose options block them. */
   readonly blockedKeys: readonly string[];
 }
 
-/** A server of a plugin without options never left its file for one. */
+/** Direct options and dynamic headers can require a memory registration. */
 function memoryCandidatesOf(
-  { prefix, servers, options }: RecordServers,
+  { prefix, servers, options, pluginRoot }: RecordServers,
   env: NodeJS.ProcessEnv,
 ): MemoryCandidates {
   const runnable: Record<string, unknown> = {};
   const blockedKeys: string[] = [];
   const declared = declaredOptions(withAdapterOptionValues(options, env));
-  if (declared === undefined) {
-    return { runnable, blockedKeys };
-  }
+  const helpers = new Map<string, HeaderHelper | undefined>();
 
   for (const { name, config } of servers) {
     const key = ADAPTER_PROFILE.serverName(prefix, name);
@@ -192,21 +198,24 @@ function memoryCandidatesOf(
       continue;
     }
 
-    const namesOption = directOptionKeys(config).length > 0;
+    const helper = headerHelper(config, pluginRoot, prefix, name);
+    const needsMemory =
+      helper !== undefined || (declared !== undefined && directOptionKeys(config).length > 0);
     const block = mcpOptionBlock(config, declared, env);
     if (block !== undefined) {
       debugLog(
         `MCP server ${key} does not run from memory: ${block.reason} (${block.keys.join(", ")})`,
       );
-      if (namesOption) {
+      if (needsMemory) {
         blockedKeys.push(key);
       }
-    } else if (namesOption) {
+    } else if (needsMemory) {
       runnable[key] = config;
+      helpers.set(key, helper);
     }
   }
 
-  return { runnable, blockedKeys };
+  return { runnable, blockedKeys, helpers };
 }
 
 /** What one record wants of the adapter's memory; no server while its file cannot be read. */
@@ -217,7 +226,7 @@ function planOf(record: RecordServers, facts: BuildFacts): RecordPlan {
     return { scope, marketplace, plugin, servers: [], blockedKeys: [] };
   }
 
-  const { runnable, blockedKeys } = memoryCandidatesOf(record, facts.env);
+  const { runnable, blockedKeys, helpers } = memoryCandidatesOf(record, facts.env);
   const definitions = runtimeDefinitions({
     plugin,
     marketplace,
@@ -235,6 +244,7 @@ function planOf(record: RecordServers, facts: BuildFacts): RecordPlan {
     unusedTool: facts.unusedTool,
   });
   const servers = [...definitions].map(([key, definition]) => ({
+    helper: helpers.get(key),
     key,
     scope,
     marketplace,
@@ -472,8 +482,14 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
         ),
       ]),
     );
+    const chosen = chosenServers(plans, files);
+    await Promise.all(
+      chosen.servers.map(({ helper, definition }) =>
+        applyHeaderHelper(live, helper, definition, "adapter"),
+      ),
+    );
     return {
-      ...chosenServers(plans, files),
+      ...chosen,
       withoutEntry: foundWithoutEntry,
       failures: [...failures, ...unread],
     };
@@ -608,6 +624,7 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
     atSessionStart: async ({ pi, ctx, snapshot }) => {
       const pass = ++newest;
       withoutEntry = new Map();
+      resetHeaderHelpers(live);
       if (snapshot.softDeps.mcpImplementation !== "adapter") {
         return;
       }

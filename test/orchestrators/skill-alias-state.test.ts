@@ -1158,7 +1158,7 @@ test("D-RG8-03 / D-RG8-04: lists the loaded skills and commands that are not use
         ["demo:fancy", command("demo:ship")],
         ["fancy", command("demo:ship")],
       ],
-      notUserInvocable: ["skill:demo-quiet", "demo:hidden"],
+      notUserInvocable: ["skill:demo-quiet", "command:demo:hidden"],
     },
   );
   verify(pi);

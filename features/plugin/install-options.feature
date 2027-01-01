@@ -22,6 +22,267 @@ Feature: Plugin install options
       }
       """
 
+  Scenario: Typed install opens Configure for a missing required value
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "name": { "type": "string", "title": "Name", "description": "Your name.", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Name (name) · required, unset
+      Save
+      Your name.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    When the user types "Robin" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "name": "Robin" } } }
+      """
+
+  Scenario: Typed optional install finishes before on-demand Configure
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "name": { "type": "string", "title": "Name", "description": "Your name." }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+      /reload to pick up changes
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [user]
+      ❯ Name (name) · optional, unset
+      Save
+      Your name.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "Wren" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "name": "Wren" } } }
+      """
+
+  Scenario: Typed install checks saved values after config
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=slow" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Token (token) · required, unset
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+    When the user types "/claude:plugin install demo@fixtures --scope project --config token=sample" in pi's terminal and presses "Enter"
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "slow", "token": "sample" } } }
+      """
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Token (token) · required, set  sample
+      Mode (mode) · optional, set  ◀ slow ▶
+      Save
+      The token.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+
+  Scenario: Escape keeps a completed typed install and saves no drafts
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Token (token) · required, unset
+      Mode (mode) · optional, unset  ◀ fast ▶
+      Save
+      The token.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user types "discard" in the plugin options
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+    Then the config bytes of the user scope are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+    When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Token (token) · required, unset
+      Mode (mode) · optional, unset  ◀ fast ▶
+      Save
+      The token.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: Typed install checks a required choice and boolean with no default
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "mode": { "type": "string", "title": "Mode", "description": "The mode.", "options": ["fast", "slow"], "required": true },
+        "loud": { "type": "boolean", "title": "Loud", "description": "A switch.", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=unknown" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Mode (mode) · required, unset  ◀ fast ▶
+      Loud (loud) · required, unset  ◀ false ▶
+      Save
+      The mode.
+      ↑↓ Move · ←→ Choose · Enter Next · Esc Cancel
+      """
+    When the user presses "Right Enter Right Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "slow", "loud": true } } }
+      """
+
+  Scenario: Typed install checks defaulted requirements before opening Configure
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "loud": { "type": "boolean", "title": "Loud", "description": "A switch.", "default": false, "required": true },
+        "count": { "type": "number", "title": "Count", "description": "The count.", "default": 0, "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      2 userConfig options not yet set (2 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+      /reload to pick up changes
+      """
+
+  Scenario: Typed install opens Configure when a required default is empty
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "color": { "type": "string", "title": "Color", "description": "The color.", "default": "", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [project]
+      ❯ Color (color) · required, unset
+      Save
+      The color.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user types "blue" in the plugin options
+    When the user presses "Enter" in the plugin options
+    Then the plugin options close
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "color": "blue" } } }
+      """
+
+  Scenario: Typed install accepts a required string default without opening Configure
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "color": { "type": "string", "title": "Color", "description": "The color.", "default": "blue", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+      /reload to pick up changes
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: Typed install checks the requested plugin alone when a dependency needs configuration
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | demo         |
+      | demo | 1.0.0   |              |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": {
+        "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+      } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install app@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● app v1.0.0 (installed)
+        ● demo@fixtures v1.0.0 (installed)
+
+      /reload to pick up changes
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | app@fixtures  | 1.0.0   | true    |
+      | demo@fixtures | 1.0.0   | true    |
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, unset
+      Save
+      The token.
+      ↑↓ Move · Enter Save · Esc Cancel
+      """
+    When the user presses "Escape" in the plugin options
+    Then the plugin options close
+
   @mcp
   Scenario: Values given at the install reach a hook, a server, a skill, and an agent after one reload (D-PO3-03)
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
@@ -653,9 +914,39 @@ Feature: Plugin install options
       | usage        | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
     Then no result of the command contains "dummy-value"
 
+  Scenario: Canceling the form after invalid install options leaves the warning free of typed values
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8" in pi's terminal
+    Then the plugin options show these rows:
+      """
+      Configure demo@fixtures [user]
+      ❯ Token (token) · required, unset
+      Mode (mode) · optional, unset  ◀ fast ▶
+      Save
+      The token.
+      ↑↓ Move · Enter Next · Esc Cancel
+      """
+    When the user types "" in pi's terminal and presses "Escape"
+    Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      Warning: A plugin operation needs attention.
+
+      ● fixtures [user]
+        ● demo v1.0.0 (installed) {invalid options}
+
+      --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures
+      KEY=VALUE.
+      mode must be one of: fast, slow
+      2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+      /reload to pick up changes
+      """
+
   Scenario Outline: An install line shows no typed value in pi's terminal (D-PO3-03, D-PO1-09)
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install <arguments>" in pi's terminal
+    When the user types "" in pi's terminal and presses "Escape"
     Then pi's terminal shows this result of the command:
       """
       <result>
@@ -663,7 +954,7 @@ Feature: Plugin install options
 
     Examples:
       | arguments                                                              | result                                                                                                                                                                                                                                                                                                                                                                                                                        |
-      | demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8 | Warning: A plugin operation needs attention.\n\n● fixtures [user]\n  ● demo v1.0.0 (installed) {invalid options}\n\n--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures\nKEY=VALUE.\nmode must be one of: fast, slow\n2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.\n\n/reload to pick up changes |
+      | --config token=dummy-value-8 demo@fixtures x                           | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
       | demo@fixtures --config token=two dummy-value-7                         | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
       | other@fixtures --config token=dummy-value-7                            | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ other (failed) {not in manifest}\n    cause: Plugin "other" not found in marketplace "fixtures".                                                                                                                                                                                                                                                              |
 

@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (70)
+## Open (57)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -15,19 +15,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.ConfigChange.file_path` | Gives the path of the configuration file that changed. The field can be missing. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
 | `hook.input.ConfigChange.hook_event_name` | Names the event, `ConfigChange`, so that one script can serve several events. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
 | `hook.input.ConfigChange.source` | Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.Elicitation.elicitation_id` | Holds the id that the MCP server gave to its request. The field can be missing. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.Elicitation.hook_event_name` | Names the event, `Elicitation`, so that one script can serve several events. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.Elicitation.mcp_server_name` | Names the MCP server that asks the user for input. A matcher selects by this name. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.Elicitation.message` | Holds the text with which the MCP server asks the user. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.Elicitation.mode` | Says how the server asks: `form` for values that the user types in, or `url` for a page that the user opens in a browser. The field can be missing. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.Elicitation.requested_schema` | Describes the fields of the form as a JSON schema, so that a script knows which values the server wants. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.Elicitation.url` | Gives the address of the page that the user has to open, such as a sign-in page, when the mode is `url`. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
-| `hook.input.ElicitationResult.action` | Says what the user did with the request: `accept`, `decline`, or `cancel`. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
-| `hook.input.ElicitationResult.content` | Holds the values that the user typed into the form. The field can be missing. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
-| `hook.input.ElicitationResult.elicitation_id` | Holds the id that the MCP server gave to the request that the user answered. The field can be missing. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
-| `hook.input.ElicitationResult.hook_event_name` | Names the event, `ElicitationResult`, so that one script can serve several events. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
-| `hook.input.ElicitationResult.mcp_server_name` | Names the MCP server that gets the answer. A matcher selects by this name. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
-| `hook.input.ElicitationResult.mode` | Says how the server asked: `form` for values that the user types in, or `url` for a page that the user opens in a browser. The field can be missing. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
 | `hook.input.FileChanged.event` | Says what happened to the file: `change` for a changed file, `add` for a new one, or `unlink` for a deleted one. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
 | `hook.input.FileChanged.file_path` | Gives the absolute path of the watched file that changed. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
 | `hook.input.FileChanged.hook_event_name` | Names the event, `FileChanged`, so that one script can serve several events. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
@@ -83,7 +70,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 
-## Deferred (27)
+## Deferred (40)
 
 The maintainer put this off. It does not count as closed.
 
@@ -95,6 +82,19 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.DirectoryAdded.directory` | Gives the absolute path of the folder that was added to the session. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
 | `hook.input.DirectoryAdded.hook_event_name` | Names the event, `DirectoryAdded`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
 | `hook.input.DirectoryAdded.source` | Says how the folder was added: `slash_command` for `/add-dir`, or `register_repo_root` for a request of an SDK client. A matcher selects by this value. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
+| `hook.input.Elicitation.elicitation_id` | Holds the id that the MCP server gave to its request. The field can be missing. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.Elicitation.hook_event_name` | Names the event, `Elicitation`, so that one script can serve several events. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.Elicitation.mcp_server_name` | Names the MCP server that asks the user for input. A matcher selects by this name. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.Elicitation.message` | Holds the text with which the MCP server asks the user. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.Elicitation.mode` | Says how the server asks: `form` for values that the user types in, or `url` for a page that the user opens in a browser. The field can be missing. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.Elicitation.requested_schema` | Describes the fields of the form as a JSON schema, so that a script knows which values the server wants. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.Elicitation.url` | Gives the address of the page that the user has to open, such as a sign-in page, when the mode is `url`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
+| `hook.input.ElicitationResult.action` | Says what the user did with the request: `accept`, `decline`, or `cancel`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
+| `hook.input.ElicitationResult.content` | Holds the values that the user typed into the form. The field can be missing. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
+| `hook.input.ElicitationResult.elicitation_id` | Holds the id that the MCP server gave to the request that the user answered. The field can be missing. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
+| `hook.input.ElicitationResult.hook_event_name` | Names the event, `ElicitationResult`, so that one script can serve several events. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
+| `hook.input.ElicitationResult.mcp_server_name` | Names the MCP server that gets the answer. A matcher selects by this name. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
+| `hook.input.ElicitationResult.mode` | Says how the server asked: `form` for values that the user types in, or `url` for a page that the user opens in a browser. The field can be missing. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-input) |
 | `hook.input.InstructionsLoaded.globs` | Lists the path patterns from the `paths` field of the rule file, when a file that matches them made Claude Code load it. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.parent_file_path` | Gives the path of the instruction file that includes this one, when the file was loaded through an include. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.trigger_file_path` | Gives the path of the file whose use made Claude Code load the instruction file later in the session. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |

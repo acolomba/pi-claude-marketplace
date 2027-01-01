@@ -233,6 +233,16 @@ Given(
   },
 );
 
+Given(
+  "the user adds a comment to mcp.json in the {word} scope",
+  async function (this: ScenarioWorld, scope: string) {
+    const file = path.join(this.scopeRoot(scope), "mcp.json");
+    const commented = "// Servers shared with other tools\n" + (await readFile(file, "utf8"));
+    await writeFile(file, commented);
+    assert.strictEqual(await readFile(file, "utf8"), commented);
+  },
+);
+
 // D-BG-13: release 0.19.2 kept the user's own servers and the plugin's marked
 // ones in one `mcp.json`. The file stands for what an earlier release left,
 // which only `reset` removes (RMV-03).

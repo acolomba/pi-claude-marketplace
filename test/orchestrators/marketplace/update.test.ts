@@ -102,6 +102,34 @@ const VALID_MANIFEST_JSON = JSON.stringify({
   ],
 });
 
+test("a bulk update identifies the record before its dependency step throws", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedDependencyStepMarketplace(cwd, true);
+    const { ctx, run, notifications } = makeCtx();
+    const events: string[] = [];
+    const error = new Error("Dependency step failed.");
+
+    // act & assert
+    await assert.rejects(
+      updateAllMarketplaces({
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        cwd,
+        onStart(name, scope) {
+          events.push(scope + "/" + name);
+        },
+        pluginUpdate: recordingPluginUpdate("updated", events),
+        installMissingDependencies: () => Promise.reject(error),
+      }),
+      error,
+    );
+    assert.deepStrictEqual(events, ["project/deps-mp", "update:alpha", "update:beta"]);
+    assert.match(notifications[0]?.message ?? "", /deps-mp \[project\] \(updated\)/u);
+  });
+});
+
 /** The autoupdate run of the command whose notification is `notification`, as the handler binds it. */
 function createUpdateSinglePlugin(notification: UpdateNotification): PluginUpdateFn {
   return createPluginUpdateOperations(
@@ -690,6 +718,7 @@ test("marketplace update transport: checks and re-clones a GitHub source with on
       scope: "project",
       cwd,
       gitOps,
+      accepts: (source) => source.kind === "github",
     });
 
     // assert
@@ -6346,6 +6375,7 @@ const CHANGED_HOSTED_CATALOG = JSON.stringify({
 
 /** A `tools` marketplace stored as a hosted add stores it (D-PL5-06). */
 async function seedHostedMarketplace(opts: {
+  url?: string;
   cwd: string;
   name?: string;
   autoupdate?: boolean;
@@ -6361,7 +6391,7 @@ async function seedHostedMarketplace(opts: {
   const record: ExtensionState["marketplaces"][string] = {
     name,
     scope: "project",
-    source: parsePluginSource(HOSTED_URL),
+    source: parsePluginSource(opts.url ?? HOSTED_URL),
     addedFromCwd: opts.cwd,
     manifestPath,
     marketplaceRoot: cloneDir,
@@ -6527,6 +6557,42 @@ for (const { title, fetchCatalog, row } of [
       assert.strictEqual(await readFile(manifestPath, "utf8"), HOSTED_CATALOG);
       const state = await loadState(locationsFor("project", cwd).extensionRoot);
       assert.deepStrictEqual(state.marketplaces.tools, record);
+    });
+  });
+}
+
+for (const name of ["tools", undefined]) {
+  test(`a hosted refresh of ${name ?? "all marketplaces"} masks query values in both HTTP errors`, async () => {
+    await withHermeticHome(async ({ cwd }) => {
+      // arrange
+      const url = "https://catalog.example/a'b/marketplace.json?token=demo?private";
+      await seedHostedMarketplace({ cwd, url });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      const options = {
+        completionCache: createCompletionCache(),
+        ctx,
+        run,
+        scope: "project" as const,
+        cwd,
+        hostedManifestFetch: (address: string) =>
+          Promise.reject(new HostedManifestHttpError(address, 503)),
+      };
+      if (name) {
+        await updateMarketplace({ ...options, name });
+      } else {
+        await updateAllMarketplaces(options);
+      }
+
+      // assert
+      const displayed = "https://catalog.example/a'b/marketplace.json?token=***";
+      assert.ok(
+        notifications[0]?.message.includes(
+          `503 on ${displayed} -> HTTP 503 error while downloading marketplace from ${displayed}.`,
+        ),
+      );
+      assert.doesNotMatch(JSON.stringify(notifications), /demo|private/u);
     });
   });
 }
@@ -7794,5 +7860,32 @@ test("D-SG-22: a failed autoupdate whose clone failed over both transports names
         severity: "error",
       },
     ]);
+  });
+});
+
+test("a rejected source under the lock starts no refresh or cascade", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    await seedGithubMarketplace({ cwd, name: "tools", autoupdate: true });
+    const { gitOps, state } = createGitOps();
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await updateMarketplace({
+      completionCache: createCompletionCache(),
+      ctx,
+      run,
+      name: "tools",
+      scope: "project",
+      cwd,
+      gitOps,
+      accepts: () => false,
+    });
+
+    // assert
+    assert.deepStrictEqual(state.lsRemoteCalls, []);
+    assert.deepStrictEqual(state.cloneCalls, []);
+    assert.deepStrictEqual(state.resolveRefCalls, []);
+    assert.match(notifications[0]?.message ?? "", /marketplace source changed/u);
   });
 });

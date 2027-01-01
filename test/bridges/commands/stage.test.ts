@@ -1207,7 +1207,8 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
     function (this: string, searchString: string, position?: number) {
       if (this === repeatedRemainder && searchString === "---") {
         remainderOpeningChecks += 1;
-        if (remainderOpeningChecks === 2) {
+        // Discovery checks the size and opening. Staging checks size, parses, then strips.
+        if (remainderOpeningChecks === 5) {
           return false;
         }
       }
@@ -1236,7 +1237,7 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
   // assert
   assert.ok(error instanceof Error);
   assert.strictEqual(error.name, "BridgeStagingError");
-  assert.strictEqual(remainderOpeningChecks, 3);
+  assert.strictEqual(remainderOpeningChecks, 6);
   assert.deepStrictEqual(stagingChildren, []);
 });
 
@@ -1254,7 +1255,8 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
     function (this: string, searchString: string, position?: number) {
       if (this === repeatedRemainder && searchString === "\n---") {
         remainderCloseSearches += 1;
-        if (remainderCloseSearches === 2) {
+        // Skip discovery's close search and Pi's parse to reach the stripping loop.
+        if (remainderCloseSearches === 3) {
           return -1;
         }
       }
@@ -1293,7 +1295,7 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
   // assert
   assert.ok(error instanceof Error);
   assert.strictEqual(error.name, "BridgeStagingError");
-  assert.strictEqual(remainderCloseSearches, 3);
+  assert.strictEqual(remainderCloseSearches, 4);
   assert.deepStrictEqual(stagingChildren, []);
 });
 

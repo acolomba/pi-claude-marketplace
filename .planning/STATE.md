@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 6
-current_phase_name: Hook Matching and Sources
+current_phase: 8
+current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
-last_updated: "2026-12-30T12:43:11.516Z"
-last_activity: 2026-12-29
-last_activity_desc: "Phase 5 opened as PR #408 after all seven automated acceptance checks passed."
-state_head: b893de70ea2e4933278a0dde3ca72ca364d9c766
+stopped_at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
+last_updated: "2026-12-31T19:19:59.050Z"
+last_activity: 2026-12-31
+last_activity_desc: "Phase 11 passed verification and maintainer review on features/gaps8."
+state_head: 912e4df142c19ef860be69e14b0513048c21ddc7
 progress:
   total_phases: 24
-  completed_phases: 5
-  total_plans: 65
-  completed_plans: 65
-  percent: 21
+  completed_phases: 11
+  total_plans: 98
+  completed_plans: 98
+  percent: 46
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 6 — Hook Matching and Sources
+**Current focus:** Phase 11 verified. Phase 8 is next.
 
 ## Current Position
 
-Phase: 6 — Hook Matching and Sources
+Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-29 -- Phase 5 opened as PR #408 after all seven automated acceptance checks passed.
+Last activity: 2026-12-31 -- Phase 11 passed verification and maintainer review on features/gaps8.
 
 
 ## Known Snags for the Next Close
@@ -72,6 +72,7 @@ Last activity: 2026-12-29 -- Phase 5 opened as PR #408 after all seven automated
 
 | Phase | State | Resume |
 |-------|-------|--------|
+| 21 | verification_deferred_gaps | $gsd-plan-phase 21 --gaps |
 
 ## Known Risk Worth Revisiting
 
@@ -86,6 +87,7 @@ earlier milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| debug_sessions | pi-startup-latency | investigating | 2026-12-31 | plugin-browser-tui |
 | verification_override | Phase 01 (identical scope roots): `human_needed`; letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 | verification_override | Phase 02 (shared workflow directories): `human_needed`; hard-link refusal on Android or AFS and letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 
@@ -102,8 +104,15 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 | 261229-8wt | Flag missing required plugin options in list and info (#407) | 2026-12-29 | ac6d4c721 | complete | [261229-8wt-show-requires-config-on-list-and-info-fo](./quick/261229-8wt-show-requires-config-on-list-and-info-fo/) |
 | 80 | Restore the English and Spanish project README files in PR #408 | 2026-12-30 | b893de70e | — | — |
+| 81 | Track partial results at agent turn limits in AGTTURNS-01 | 2026-12-30 | 4d57e19f6 | — | — |
+| 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
+| 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
+| 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
+| 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
 
 ## Operator Next Steps
+
+- Continue the [Pi startup investigation](debug/pi-startup-latency.md) on the next affected host.
 
 - Review the decision rows of runtime-gaps and foreground-child-hooks that
   still say "pending the maintainer's review" or "the maintainer has not
@@ -129,6 +138,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
+- The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) closed on 2026-12-31 with all 55 requirements verified. [PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) carries the browser and its archive.
+
 - 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
   requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
   names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
@@ -147,6 +158,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-30T03:10:39.005Z
-Stopped at: Phase 5 passed all seven automated acceptance checks. Phase 6 is ready for planning.
+Last session: 2026-12-31T19:19:59.050Z
+Stopped at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
 Resume file: None

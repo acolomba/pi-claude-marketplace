@@ -41,3 +41,12 @@ Given(
     assert.strictEqual(await readFile(file, "utf8"), text);
   },
 );
+
+Given(
+  "the published plugin {string} of the marketplace {string} has the skill {string} with a description of {int} bytes",
+  async function (this: ScenarioWorld, plugin: string, name: string, skill: string, bytes: number) {
+    const text = `---\nname: ${skill}\ndescription: ${"a".repeat(bytes)}\n---\nBody.`;
+    const file = await publishSkillFile(this.requirePublished(name), plugin, skill, text);
+    assert.strictEqual(await readFile(file, "utf8"), text);
+  },
+);

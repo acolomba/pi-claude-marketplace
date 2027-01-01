@@ -3,6 +3,12 @@ import { access, readFile } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 
+import { marketplaceSource } from "../../extensions/pi-claude-marketplace/edge/browser/marketplace-source.ts";
+import {
+  shownCommands,
+  shownSource,
+} from "../../extensions/pi-claude-marketplace/edge/browser/shown-command.ts";
+import { hookDebugLog } from "../../extensions/pi-claude-marketplace/shared/debug-log.ts";
 import {
   GitCommandError,
   ManualRecoveryError,
@@ -1296,5 +1302,49 @@ for (const [name, disclosure] of [
     assert.throws(() => {
       assertSafeCommandPayload(planted, ["operation failed"]);
     }, assert.AssertionError);
+  });
+}
+
+for (const source of [
+  "https://alice:demo@example.test/m.git",
+  "https://alice:d@emo@example.test/m.git",
+  "https://example.test/m.git?token=DEMO42",
+]) {
+  test("keeps credentials out of the browser and debug log for " + source, (t) => {
+    // arrange
+    const before = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    t.after(() => {
+      if (before === undefined) {
+        delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+      } else {
+        process.env.PI_CLAUDE_MARKETPLACE_DEBUG = before;
+      }
+    });
+    process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+    const log = t.mock.method(console, "error", () => undefined);
+
+    // act
+    const work = "Adding " + shownSource(source);
+    const commands = shownCommands({
+      action: "marketplace add",
+      source,
+      scope: "user",
+      local: false,
+    });
+    const pageAndInfo = marketplaceSource({ kind: "url", url: source, raw: source });
+    hookDebugLog("Add marketplace failed: " + source);
+    hookDebugLog("Added marketplace from " + source);
+
+    // assert
+    assert.equal(log.mock.calls.length, 2);
+    for (const row of [
+      work,
+      ...commands,
+      pageAndInfo,
+      ...log.mock.calls.map((call) => String(call.arguments[0])),
+    ]) {
+      assert.doesNotMatch(row, /alice|demo|d@emo|DEMO42/u);
+      assert.ok(row.includes("***"));
+    }
   });
 }

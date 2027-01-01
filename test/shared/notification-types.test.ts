@@ -658,12 +658,29 @@ void ({
 void ({ kind: "stop-override-cap", pluginId: "official:guard", cap: 8 } satisfies HookSurface);
 // @ts-expect-error D-14: a hook surface is not a load surface
 void ({ kind: "async-rewake-summary", summary: "ready" } satisfies LoadSurface);
-void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies HookNoticeSurface);
-void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies HookSurface);
-// @ts-expect-error D-CF5-14: the bridge composes the notice; the kind carries its text only
-void ({ kind: "hook-notice", text: "hi", label: "UserPromptSubmit" } satisfies HookNoticeSurface);
-// @ts-expect-error D-14: a hook notice is not a load surface
-void ({ kind: "hook-notice", text: "UserPromptSubmit says: hi" } satisfies LoadSurface);
+void ({
+  kind: "hook-notice",
+  severity: "info",
+  text: "UserPromptSubmit says: hi",
+} satisfies HookNoticeSurface);
+void ({
+  kind: "hook-notice",
+  severity: "info",
+  text: "UserPromptSubmit says: hi",
+} satisfies HookSurface);
+void ({
+  kind: "hook-notice",
+  severity: "info",
+  text: "hi",
+  // @ts-expect-error The bridge puts the label in the text.
+  label: "UserPromptSubmit",
+} satisfies HookNoticeSurface);
+void ({
+  // @ts-expect-error D-14: a hook notice is not a load surface
+  kind: "hook-notice",
+  severity: "info",
+  text: "UserPromptSubmit says: hi",
+} satisfies LoadSurface);
 // FMRUN-04: a print-mode fork result carries the typed token and its text.
 void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies ForkResultSurface);
 void ({ kind: "fork-result", name: "/skill:demo-fork", text: "Done." } satisfies RawSurface);

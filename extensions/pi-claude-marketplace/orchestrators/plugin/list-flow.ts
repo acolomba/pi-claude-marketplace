@@ -210,8 +210,8 @@ export interface PluginListPayloadOptions {
     readonly mpName: string;
     readonly candidates: readonly {
       readonly name: string;
-      /** Reads the local fact only when the entry lacks a text. */
       readonly display: () => ReturnType<typeof readRowTexts>;
+      readonly source?: unknown;
       readonly installed: boolean;
     }[];
   }) => Promise<ReadonlySet<string>>;
@@ -356,6 +356,7 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
     const lookup = manifestLookupFor(scopedManifest, name);
     return {
       name,
+      ...(lookup.kind === "declared" && { source: lookup.entry.source }),
       display: () =>
         lookup.kind === "declared"
           ? readRowTexts(lookup.entry, scopedManifest.factOf)
@@ -372,6 +373,7 @@ function rowCandidatesOf(record: SelectionRecord): RowCandidate[] {
     if (!installed.has(entry.name) && !catalogOffer.excluding.has(entry.name)) {
       candidates.push({
         name: entry.name,
+        source: entry.source,
         display: () => readRowTexts(entry, scopedManifest.factOf),
         installed: false,
       });

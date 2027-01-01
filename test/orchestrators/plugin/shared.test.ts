@@ -978,6 +978,18 @@ describe("collectInstallReachableMarketplaces", () => {
 });
 
 describe("loadTargetLayers", () => {
+  test("reads the same physical layers for a browser scope as for a typed command", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      const locations = locationsFor("project", cwd);
+      await writeConfig(locations.localConfigJsonPath, {
+        schemaVersion: 1,
+        plugins: { "alpha@mp": { enabled: false } },
+      });
+      const layers = await loadTargetLayers({ cwd, scope: "project", local: false });
+      assert.deepStrictEqual(layers, await loadTargetLayers({ locations, local: false }));
+    });
+  });
+
   test("targets the base layer without --local even when only the local layer declares the plugin", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {

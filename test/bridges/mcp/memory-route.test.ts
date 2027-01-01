@@ -177,3 +177,19 @@ describe("memoryServerKeys", () => {
     assert.deepStrictEqual(underHome, new Set());
   });
 });
+
+test("A server with a header command stays in memory without plugin options", () => {
+  // arrange
+  const config = { type: "http", url: "https://example.org", headersHelper: "sign" };
+
+  // act
+  const keys = memoryServerKeys({
+    pluginName: "demo",
+    servers: [["web", config]],
+    options: undefined,
+    env: {},
+  });
+
+  // assert
+  assert.deepStrictEqual([...keys], ["plugin_demo_web_"]);
+});

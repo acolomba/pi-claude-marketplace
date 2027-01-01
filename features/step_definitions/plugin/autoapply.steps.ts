@@ -15,6 +15,17 @@ const AUTOAPPLY_FILES: ReadonlySet<string> = new Set([
   "claude-plugins.local.json",
 ]);
 
+Then("the result comes from the autoapply command", function (this: ScenarioWorld) {
+  const { origin } = this.lastResult();
+  assert.strictEqual(origin.kind, "command");
+  assert.ok(origin.invocationId.length > 0);
+  assert.deepStrictEqual(origin, {
+    kind: "command",
+    commandId: "plugin autoapply",
+    invocationId: origin.invocationId,
+  });
+});
+
 // The whole file is compared, so a write that dropped, added or changed a
 // member fails here.
 Then(

@@ -307,7 +307,7 @@ Feature: Hook options
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                             |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. |
 
   Scenario: A hook that names an option whose saved value is too long for a variable does not start, and the other hooks run (D-PO1-04)
     Given pi runs with the scripted model
@@ -351,7 +351,7 @@ Feature: Hook options
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                              |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "note" has no usable value. note is too long for an environment variable (over 128 KB). |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "note" has no usable value. note is too long for an environment variable (over 128 KB). |
 
   Scenario: A saved key that is too long and not declared leaves the option that shares its variable alone (D-PO1-04)
     Given pi runs with the scripted model
@@ -440,7 +440,7 @@ Feature: Hook options
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                             |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. |
 
   Scenario: A refused option gives a hook no variable, also when the user's shell exports one (D-PO1-04)
     Given pi runs with the scripted model and the environment variable "CLAUDE_PLUGIN_OPTION_MODE" set to "from-shell"
@@ -535,7 +535,7 @@ Feature: Hook options
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                          |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "mode" has no usable value. "pluginConfigs" in claude-plugins.json is not an object |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "mode" has no usable value. "pluginConfigs" in claude-plugins.json is not an object |
     Then the config bytes of the user scope are unchanged
 
   Scenario: A hook of a plugin installed in this session gets the value that the user saved before (D-PO1-03)
@@ -706,8 +706,8 @@ Feature: Hook options
       | UserPromptSubmit | first   | say done | {project dir} |                 | observer  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                         |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
     When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7"
     Then the result has these fields:
       | kind         | cascade |
@@ -761,8 +761,8 @@ Feature: Hook options
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                         |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
 
   Scenario: A hook gets a saved empty text (D-PO3-04)
     Given pi runs with the scripted model
@@ -1085,7 +1085,7 @@ Feature: Hook options
       | 1    | user | say done |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                              |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" has no usable value. claude-plugins.secrets.json cannot be read |
+      | error    | UserPromptSubmit hook error: Failed to run: Plugin option "token" has no usable value. claude-plugins.secrets.json cannot be read |
 
   Scenario: A plugin from another source with the same names gets no saved value (OPTST-06, D-PO-06)
     Given pi runs with the scripted model

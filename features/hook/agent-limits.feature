@@ -190,7 +190,7 @@ Feature: Hook agent limits
       | 2    | tool result | bash returned: ok\n                                        |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                        |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the agent hook "check" is cancelled after 51 tool calls
     When the user prompts "create the file"
@@ -241,7 +241,7 @@ Feature: Hook agent limits
       | 2    | tool result | bash returned: ok\n                                        |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                        |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent reached its tool limit. The hook did not check this action. |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the agent hook "check" is cancelled after 51 tool calls
 
@@ -280,7 +280,7 @@ Feature: Hook agent limits
       | 3    | tool result | bash returned: (no output)                                 |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                 |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent check timed out. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent check timed out. The hook did not check this action. |
     Then the project file "marker" has the text "ran\n" after a tool hook
     Then the project file "allowed" has the text "" after a tool hook
     Then only the late check is cancelled and the next check completes

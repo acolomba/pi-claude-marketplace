@@ -560,7 +560,7 @@ describe("matcherFiresOnClosedSetValue", () => {
     { claudeEvent: "SessionEnd", rawMatcher: "Clear, Resume", value: "clear", expected: false },
     { claudeEvent: "PreCompact", rawMatcher: "auto, manual", value: "manual", expected: true },
     { claudeEvent: "PostCompact", rawMatcher: " manual ", value: "manual", expected: true },
-    { claudeEvent: "PostCompact", rawMatcher: "manual.*", value: "manual", expected: false },
+    { claudeEvent: "PostCompact", rawMatcher: "manual.*", value: "manual", expected: true },
     {
       claudeEvent: "StopFailure",
       rawMatcher: "rate_limit|overloaded",
@@ -1646,7 +1646,7 @@ describe("composite dispatch closure partitions", () => {
     const entry = createRoutingEntry({
       pluginId: "pipe-or-fully-discarded",
       claudeEvent: "PreToolUse",
-      rawMatcher: "apply_patch|MultiEdit",
+      rawMatcher: "apply_patch|ListAgents",
       declarationIndex: 0,
     });
     const executorCalls: RecordedCall[] = [];
@@ -5583,13 +5583,18 @@ function hookNoticeEntry(text: string): {
   readonly customType: string;
   readonly payload: Record<string, unknown>;
 } {
+  const ordinary =
+    text.includes("operation blocked by hook") || text.startsWith("Compaction blocked by")
+      ? "warning"
+      : "info";
+
   return {
     customType: "claude-plugin",
     payload: {
       schemaVersion: 1,
       origin: { kind: "hook" },
       kind: "hook-notice",
-      severity: "info",
+      severity: text.includes(" hook error:") ? "error" : ordinary,
       needsReload: false,
       text,
     },
@@ -6098,11 +6103,11 @@ describe("failure notices (D-PG5-10 / D-PG5-12)", () => {
       notices: ["PreCompact:manual hook error: Failed with non-blocking status code: boom"],
     },
     {
-      name: "no notice for a SessionEnd hook that exited with an error",
+      name: "a SessionEnd hook that exited with an error",
       claudeEvent: "SessionEnd",
       event: SESSION_END,
       results: { failer: EXIT_FAILURE },
-      notices: [],
+      notices: ["SessionEnd:clear hook error: Failed with non-blocking status code: boom"],
     },
     {
       name: "no notice for a PostCompact hook that exited with an error",
@@ -6284,7 +6289,10 @@ describe("notices of a foreground child (D-FCH-02)", () => {
     )(createToolCallEvent(), child.context);
   }
 
-  const notified = [SPOKEN, FAILED].map((text) => ({ text, severity: "info" }));
+  const notified = [
+    { text: SPOKEN, severity: "info" },
+    { text: FAILED, severity: "error" },
+  ];
   const entries = [SPOKEN, FAILED].map((text) => hookNoticeEntry(text));
   for (const { mode, shown } of [
     { mode: "tui", shown: { notified, entries: [] } },
@@ -6443,7 +6451,7 @@ describe("failureNotices for the Stop event (D-PG5-10)", () => {
 
     // assert
     assert.deepStrictEqual(notices, [
-      { text: "Stop hook error: Failed with non-blocking status code: boom" },
+      { severity: "error", text: "Stop hook error: Failed with non-blocking status code: boom" },
     ]);
   });
 });
@@ -6461,7 +6469,10 @@ describe("failureNotices for the subagent events (HEVT-05, HEVT-06)", () => {
 
       // assert
       assert.deepStrictEqual(notices, [
-        { text: `${label} hook error: Failed with non-blocking status code: boom` },
+        {
+          severity: "error",
+          text: `${label} hook error: Failed with non-blocking status code: boom`,
+        },
       ]);
     });
   }
@@ -6550,7 +6561,7 @@ describe("HTTP failure notices", () => {
     const notices = failureNotices("UserPromptSubmit", "UserPromptSubmit", [outcome, outcome]);
 
     // assert
-    assert.deepStrictEqual(notices, [{ text }]);
+    assert.deepStrictEqual(notices, [{ text, severity: "error" }]);
   });
 });
 
@@ -6818,6 +6829,26 @@ describe("MCP tool failure notices (D-RG14-05)", () => {
 });
 
 describe("start failure notices (D-PG5-12)", () => {
+  test("invalid answers leave the first start failure visible", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("UserPromptSubmit", promptEntries(["starter"]));
+    const starter = {
+      kind: "noop",
+      failure: { kind: "output", error: "Invalid JSON hook output" },
+    } as const;
+
+    // act
+    const invalid = await promptNotices(runtime, { starter }, 2);
+    const failed = await promptNotices(runtime, { starter: SPAWN_FAILURE }, 2);
+
+    // assert
+    const notice = hookNoticeEntry("UserPromptSubmit hook error: Invalid JSON hook output");
+    assert.deepStrictEqual(invalid, [notice, notice]);
+    assert.deepStrictEqual(failed, [hookNoticeEntry(SPAWN_NOTICE)]);
+  });
+
   test("shows a hook that cannot start on the first event and not on the second", async () => {
     // arrange
     const runtime = createHooksRuntime();
@@ -10291,7 +10322,7 @@ function memoryToolEntries(claudeEvent: BucketAEvent): RoutingEntry[] {
 }
 
 describe("tools of an MCP server registered in memory (D-PO5-04)", () => {
-  test("a PreToolUse hook that names the tool, its server, or either in its if field runs and sees Claude's name", async () => {
+  test("a PreToolUse hook matches a tool or server but its if condition requires the full tool name", async () => {
     // arrange
     const runtime = createHooksRuntime();
     runtime.advanceGeneration();
@@ -10318,7 +10349,6 @@ describe("tools of an MCP server registered in memory (D-PO5-04)", () => {
       { pluginId: "literal", event: hookEvent },
       { pluginId: "prefix", event: hookEvent },
       { pluginId: "if-literal", event: hookEvent },
-      { pluginId: "if-prefix", event: hookEvent },
     ]);
   });
 
@@ -10326,7 +10356,7 @@ describe("tools of an MCP server registered in memory (D-PO5-04)", () => {
     { claudeEvent: "PostToolUse", isError: false },
     { claudeEvent: "PostToolUseFailure", isError: true },
   ] as const) {
-    test(`a ${claudeEvent} hook that names the tool, its server, or either in its if field runs and sees Claude's name`, async () => {
+    test(`a ${claudeEvent} hook matches a tool or server but its if condition requires the full tool name`, async () => {
       // arrange
       const runtime = createHooksRuntime();
       runtime.advanceGeneration();
@@ -10352,7 +10382,6 @@ describe("tools of an MCP server registered in memory (D-PO5-04)", () => {
         { pluginId: "literal", event: hookEvent },
         { pluginId: "prefix", event: hookEvent },
         { pluginId: "if-literal", event: hookEvent },
-        { pluginId: "if-prefix", event: hookEvent },
       ]);
     });
   }
@@ -10536,7 +10565,6 @@ describe("calls that ask a memory server's own proxy for a tool (D-PO5-04)", () 
       { pluginId: "literal", event: hookEvent },
       { pluginId: "prefix", event: hookEvent },
       { pluginId: "if-literal", event: hookEvent },
-      { pluginId: "if-prefix", event: hookEvent },
       { pluginId: "dashed-pattern", event: hookEvent },
     ]);
   });
@@ -10683,7 +10711,7 @@ describe("calls that ask the mcp proxy for a tool of a memory server (D-PO5-04)"
     // assert
     assert.deepStrictEqual(
       received.map(({ pluginId, event }) => [pluginId, (event as ToolCallEvent).toolName]),
-      ["literal", "prefix", "if-literal", "if-prefix"].map((id) => [id, PROXIED_CLAUDE_NAME]),
+      ["literal", "prefix", "if-literal"].map((id) => [id, PROXIED_CLAUDE_NAME]),
     );
     assert.deepStrictEqual(call.input, {
       tool: "get-it",
@@ -12503,6 +12531,92 @@ async function preToolUseRuns(
   await handler(event, createExtensionContext("/workspace/agent"));
   return received.map(({ pluginId }) => pluginId);
 }
+
+describe("equivalent tool calls", () => {
+  for (const [matcher, toolName, input, expected] of [
+    ["^MultiEdit$", "edit", {}, ["guard"]],
+    ["Workflow", "Workflow", {}, []],
+    ["^Workflow$", "Workflow", {}, []],
+    ["SendMessage", "subagent_resume", { id: "one", message: "go" }, []],
+  ] as const) {
+    test(`matches ${matcher} against ${toolName} without a companion`, async () => {
+      // arrange
+      const event = createToolCallEvent(toolName, input);
+
+      // act
+      const runs = await preToolUseRuns(matcher, false, event);
+
+      // assert
+      assert.deepStrictEqual(runs, expected);
+    });
+  }
+
+  for (const [matcher, toolName, expectedName] of [
+    ["^(?!TaskStop$).*", "subagent_stop", undefined],
+    ["TaskStop", "subagent_stop", "TaskStop"],
+    ["^TaskStop$", "subagent_stop", "TaskStop"],
+    ["Skill", "read", "Skill"],
+    ["Read", "read", undefined],
+    ["^Read$", "read", undefined],
+    ["^Skill$", "read", "Skill"],
+  ] as const) {
+    test(`checks ${toolName} against ${matcher} with its proven source`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket(
+        "PreToolUse",
+        builtinToolEntries("PreToolUse", [{ pluginId: "guard", rawMatcher: matcher }]),
+      );
+      const received: ReceivedEvent[] = [];
+      const tools: HookToolView = {
+        ...createAgentToolView(true, []),
+        agentTool: () => Promise.resolve(true),
+        stagedSkillName: () => "demo-skill",
+      };
+      const read = toolInfo("read");
+      const pi = {
+        ...createPiInventory(),
+        getCommands: () => [],
+        getAllTools: () => [{ ...read, sourceInfo: { ...read.sourceInfo, path: "builtin:read" } }],
+      };
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        runtime.currentGeneration(),
+        pi,
+        createEventKeepingExecutor({}, received),
+        tools,
+      );
+      const input = { path: "SKILL.md", ids: ["one"] };
+
+      // act
+      await handler(
+        createToolCallEvent(toolName, input),
+        createExtensionContext("/workspace/agent"),
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        received,
+        expectedName === undefined
+          ? []
+          : [
+              {
+                pluginId: "guard",
+                event: {
+                  ...createToolCallEvent(expectedName, input),
+                  hookEquivalentCall:
+                    toolName === "read"
+                      ? { piName: "read", skillName: "demo-skill" }
+                      : { piName: toolName },
+                },
+              },
+            ],
+      );
+    });
+  }
+});
 
 describe("tool matchers on Agent calls (HMAT-02, D-RG4-01)", () => {
   for (const rawMatcher of [

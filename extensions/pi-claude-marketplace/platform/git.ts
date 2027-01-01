@@ -908,6 +908,48 @@ export async function resolveRef(
   return read.exitCode === REF_ABSENT ? undefined : read.stdout.trim();
 }
 
+/** Reads a snapshot for a child prompt without refreshing the index or fetching history. */
+export async function gitStatus(
+  cwd: string,
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<{ branch: string; mainBranch: string; files: string; recent: string }> {
+  const local = { lane: "local", cwd, timeoutMs: gitTimeoutMs() } as const;
+  const { stdout } = await gitProcess.run({
+    ...local,
+    subcommand: "status",
+    options: ["--porcelain=v1", "--branch", "--ignore-submodules=all", "--untracked-files=normal"],
+  });
+  // A checkout can have neither a recorded origin HEAD nor any commits.
+  const [origin, history] = await Promise.all([
+    gitProcess
+      .run({
+        ...local,
+        subcommand: "symbolic-ref",
+        options: ["--quiet", "refs/remotes/origin/HEAD"],
+      })
+      .catch(() => undefined),
+    gitProcess
+      .run({
+        ...local,
+        subcommand: "log",
+        options: ["-5", "--no-show-signature", "--no-decorate", "--no-color", "--format=%h %s"],
+      })
+      .catch(() => undefined),
+  ]);
+
+  // The first porcelain line starts with "## " and can name the upstream
+  // after three dots. A leading space on the next line is a status column.
+  const end = stdout.indexOf("\n");
+  const branch = stdout.slice(3, end).replace(/^(?:No commits yet on |Initial commit on )/u, "");
+  const upstream = branch.indexOf("...");
+  return {
+    branch: upstream === -1 ? branch : branch.slice(0, upstream),
+    mainBranch: origin?.stdout.trim().replace(/^refs\/remotes\/origin\//u, "") ?? "main",
+    files: stdout.slice(end + 1).trimEnd(),
+    recent: history?.stdout.trimEnd() ?? "",
+  };
+}
+
 /** One entry of a clone's index. */
 export interface IndexEntry {
   /** git's octal mode: `160000` for a gitlink, `120000` for a link, `100644` for a file. */

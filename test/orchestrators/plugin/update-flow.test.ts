@@ -102,6 +102,8 @@ import type {
 import type {
   UpdateCloneCacheSeam,
   UpdatePluginsOptions,
+  UpdateProgress,
+  UpdateTarget,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import type {
   PluginConvergeTarget,
@@ -8974,6 +8976,63 @@ test("XSURF-03 / FORCE-03: without --partial the partially-upgradable candidate 
   });
 });
 
+for (const { title, given, row, severity, version } of [
+  {
+    title: "declines without the --partial hint what the form did not show",
+    given: { shownOffer: {} },
+    row: "  \u2298 hello v1.0.0 (skipped) {unsupported component}",
+    severity: "warning",
+    version: "1.0.0",
+  },
+  {
+    title: "compares nothing for the typed command",
+    given: {},
+    row: "  \u25C9 hello v1.0.0 \u2192 v1.1.0 (partially-installed) {unsupported component}",
+    severity: undefined,
+    version: "1.1.0",
+  },
+] as const) {
+  test(`PBL-07: an update with --partial ${title}`, async () => {
+    await withHermeticHome(async () => {
+      const cwd = await createCaseDir("update-shown-offer-");
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        const seeded = await seedPathMarketplace({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
+          installedVersions: { hello: "1.0.0" },
+        });
+        await makeCandidateUnsupported(seeded.marketplaceRoot, "hello", "1.1.0");
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await updatePlugins({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+          partial: true,
+          ...given,
+        });
+
+        // assert
+        const { message, severity: shown } = notifications[0]!;
+        assert.ok(message.split("\n").includes(row), message);
+        assert.strictEqual(shown, severity);
+        assert.doesNotMatch(message, /Re-run with --partial/u);
+        const after = await loadState(locations.extensionRoot);
+        assert.strictEqual(after.marketplaces["mp"]?.plugins["hello"]?.version, version);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 // SEV-04 / D-69-02 / XSURF-03: a BULK (`@marketplace`) update that skips a
 // partially-upgradable candidate the user did not target is benign -> info
 // (contrast FORCE-03, the TARGETED decline that stays warning). Same
@@ -16674,6 +16733,207 @@ test("D-SG-22: an autoupdate names each dependency row by the clone of its own k
     );
   });
 });
+
+const followedTarget = (
+  plugin: string,
+  marketplace = "mp",
+  scope: Scope = "project",
+): UpdateTarget => ({ scope, marketplace, plugin });
+const settledAs = (
+  target: UpdateTarget,
+  outcome: Extract<UpdateProgress, { kind: "settled" }>["outcome"],
+): UpdateProgress[] => [
+  { kind: "begun", target },
+  { kind: "settled", target, outcome },
+];
+const seedMp = (
+  cwd: string,
+  installedVersions: Record<string, string>,
+  scope: Scope = "project",
+): Promise<SeededPathMp> =>
+  seedPathMarketplace({
+    cwd,
+    scope,
+    marketplaceRoot: path.join(cwd, "mp-" + scope),
+    marketplaceName: "mp",
+    manifestPlugins: Object.fromEntries(
+      Object.keys(installedVersions).map((name) => [name, { version: "1.0.1" }]),
+    ),
+    installedVersions,
+  });
+
+interface FollowedCase {
+  readonly title: string;
+  readonly seed: (cwd: string) => Promise<unknown>;
+  readonly target?: UpdatePluginsOptions["target"];
+  readonly syncThrows?: Error;
+  readonly resolveDependencies?: () => Promise<never>;
+  readonly events: readonly UpdateProgress[];
+}
+
+const followedCases: readonly FollowedCase[] = [
+  {
+    title: "nothing installed",
+    seed: () => Promise.resolve(),
+    events: [{ kind: "started", targets: [] }],
+  },
+  {
+    title: "one plugin",
+    seed: (cwd) => seedMp(cwd, { hello: "1.0.0" }),
+    target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+    events: [
+      { kind: "started", targets: [followedTarget("hello")] },
+      ...settledAs(followedTarget("hello"), "updated"),
+    ],
+  },
+  {
+    title: "one plugin in two scopes",
+    seed: async (cwd) => {
+      await seedMp(cwd, { hello: "1.0.1" }, "user");
+      await seedMp(cwd, { hello: "1.0.0" });
+    },
+    events: [
+      {
+        kind: "started",
+        targets: [followedTarget("hello"), followedTarget("hello", "mp", "user")],
+      },
+      ...settledAs(followedTarget("hello"), "updated"),
+      ...settledAs(followedTarget("hello", "mp", "user"), "unchanged"),
+    ],
+  },
+  {
+    title: "a plugin that fails and one that nobody offers, which end nothing",
+    seed: async (cwd) => {
+      const { manifestPath, marketplaceRoot } = await seedMp(cwd, {
+        bad: "1.0.0",
+        gone: "1.0.0",
+        next: "1.0.0",
+      });
+      await rewriteManifest(manifestPath, "mp", {
+        bad: { version: "1.0.1" },
+        next: { version: "1.0.1" },
+      });
+      await rm(path.join(marketplaceRoot, "plugins", "bad"), { recursive: true });
+    },
+    events: [
+      {
+        kind: "started",
+        targets: [followedTarget("bad"), followedTarget("gone"), followedTarget("next")],
+      },
+      ...settledAs(followedTarget("bad"), "failed"),
+      ...settledAs(followedTarget("gone"), "skipped"),
+      ...settledAs(followedTarget("next"), "updated"),
+    ],
+  },
+  {
+    title: "a marketplace that cannot be synced, whose plugins never settle",
+    seed: async (cwd) => {
+      await seedMp(cwd, { hello: "1.0.0" });
+      const locations = locationsFor("project", cwd);
+      const seeded = await loadState(locations.extensionRoot);
+      await seedGithubMarketplaceForSync(cwd);
+      const synced = await loadState(locations.extensionRoot);
+      await saveState(locations.extensionRoot, {
+        ...seeded,
+        marketplaces: { ...seeded.marketplaces, ...synced.marketplaces },
+      });
+    },
+    syncThrows: new GitCommandError(
+      { kind: "https-auth", detail: "rejected" },
+      { operation: "clone", exitCode: 128 },
+    ),
+    events: [
+      { kind: "started", targets: [followedTarget("hello"), followedTarget("hello", "official")] },
+      ...settledAs(followedTarget("hello"), "updated"),
+      { kind: "begun", target: followedTarget("hello", "official") },
+    ],
+  },
+  {
+    title: "an error of the first plugin, which ends the command",
+    seed: (cwd) => seedMp(cwd, { first: "1.0.0", second: "1.0.0" }),
+    resolveDependencies: () => Promise.reject(new Error("broken resolver")),
+    events: [
+      { kind: "started", targets: [followedTarget("first"), followedTarget("second")] },
+      ...settledAs(followedTarget("first"), "failed"),
+    ],
+  },
+  {
+    title: "a failure while files are replaced, which ends the command",
+    seed: async (cwd) => {
+      await seedMp(cwd, { first: "1.0.0", second: "1.0.0", third: "1.0.0" });
+      const { skillsTargetDir } = locationsFor("project", cwd);
+      await mkdir(skillsTargetDir, { recursive: true });
+      await writeFile(path.join(skillsTargetDir, "second-tool"), "obstacle");
+    },
+    events: [
+      {
+        kind: "started",
+        targets: [followedTarget("first"), followedTarget("second"), followedTarget("third")],
+      },
+      ...settledAs(followedTarget("first"), "updated"),
+      ...settledAs(followedTarget("second"), "failed"),
+    ],
+  },
+  {
+    title: "records that cannot be read",
+    seed: async (cwd) => {
+      const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(stateJsonPath, "{");
+    },
+    events: [],
+  },
+];
+
+/** Runs the update of a case in its own folder and home, and returns what the command said. */
+function runFollowed(
+  { seed, target = { kind: "all" }, syncThrows, resolveDependencies }: FollowedCase,
+  onProgress?: (event: UpdateProgress) => void,
+): Promise<string> {
+  return withHermeticHome(async () => {
+    const cwd = await createCaseDir("update-followed-");
+    try {
+      await seed(cwd);
+      const { ctx, run, notifications } = makeCtx();
+      const { gitOps, state } = createGitOps({ ...(syncThrows && { syncThrows }) });
+      const operations = createPluginUpdateOperations(
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        createCompletionCache(),
+        undefined,
+        process.env,
+        resolveDependencies,
+      );
+      await operations.updatePlugins({
+        ctx,
+        run,
+        cwd,
+        target,
+        gitOps,
+        ...(onProgress && { onProgress }),
+      });
+      const checks = state.resolveRemoteRefCalls.length;
+      return JSON.stringify({ notifications, checks })
+        .replaceAll(cwd, "<cwd>")
+        .replace(/(?<=staging\/)[\da-f-]{36}/gu, "<id>");
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+}
+
+for (const followed of followedCases) {
+  test("PBL-07: a followed update names " + followed.title, async () => {
+    // arrange
+    const events: UpdateProgress[] = [];
+
+    // act
+    const said = await runFollowed(followed, (event) => events.push(event));
+
+    // assert
+    assert.deepStrictEqual(events, followed.events);
+    assert.equal(said, await runFollowed(followed));
+  });
+}
 
 test("autoupdate checks the new plugin and settled dependencies and preserves the swap on optional failure", async (t) => {
   await withHermeticHome(async () => {

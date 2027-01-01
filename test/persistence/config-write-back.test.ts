@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -158,6 +158,50 @@ describe("writeMarketplaceConfigEntry", () => {
 });
 
 describe("writeAutoapplyConfig", () => {
+  for (const autoapply of [true, false]) {
+    test(`clears autoapply when it is ${autoapply} and keeps every other member`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-clear-autoapply-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      const current = { autoapply, plugins: { "demo@tools": {} }, future: 1 };
+      await writeFile(filePath, JSON.stringify(current));
+
+      // act
+      await writeAutoapplyConfig(current, filePath, scopeRoot, "inherit");
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        `{
+  "plugins": {
+    "demo@tools": {}
+  },
+  "future": 1
+}
+`,
+      );
+      assert.deepStrictEqual(current, { autoapply, plugins: { "demo@tools": {} }, future: 1 });
+    });
+  }
+
+  test("leaves the same file in place when it has no autoapply key", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-clear-unset-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.local.json");
+    const bytes = '{ "plugins" : {}   }';
+    await writeFile(filePath, bytes);
+    const before = await stat(filePath);
+
+    // act
+    await writeAutoapplyConfig({ plugins: {} }, filePath, scopeRoot, "inherit");
+
+    // assert
+    assert.strictEqual(await readFile(filePath, "utf8"), bytes);
+    assert.strictEqual((await stat(filePath)).ino, before.ino);
+  });
+
   test("AAP-04: sets autoapply and keeps every other member, unknown keys included", async (t) => {
     // arrange
     const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-autoapply-"));

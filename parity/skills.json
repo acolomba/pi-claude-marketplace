@@ -157,9 +157,16 @@
     {
       "id": "skill.behavior.fork-gives-the-agent-its-memory",
       "capability": "Gives the agent of a fork the notes that it saved before, when the agent has the `memory` field.",
-      "state": "open",
-      "requirement": "PAGT-03",
-      "note": "An agent of a plugin has its memory when the model starts it as a subagent, and not when a skill forks to it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/fork.feature :: A fork gets its agent's instructions, git status and saved notes"
+      ],
+      "limits": [
+        {
+          "text": "A fork reads user or project notes in Pi folders. It skips linked paths and uses the current checkout for project notes.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#enable-persistent-memory"
     },
@@ -193,9 +200,11 @@
     {
       "id": "skill.behavior.fork-loads-the-global-context-file",
       "capability": "Gives the subagent of a fork the user's own `CLAUDE.md` from the home folder, beside the one of the project.",
-      "state": "open",
-      "requirement": "PAGT-02",
-      "note": "Today a fork loads the context files of the project only.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A fork gets its agent's instructions, git status and saved notes"
+      ],
+      "note": "Pi reads the global instructions from its agent folder.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
     },
@@ -222,8 +231,16 @@
     {
       "id": "skill.behavior.fork-that-reaches-the-turn-limit",
       "capability": "Stops the agent of a fork when it reaches its `maxTurns`, and marks the result that comes back as partial.",
-      "state": "open",
-      "requirement": "PAGT-01",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/limits.feature :: An agent stops after two turns in the foreground and background and a fork reports partial work"
+      ],
+      "limits": [
+        {
+          "text": "Only a waiting fork returns its result through the extension. pi-subagents reports an abort for a detached run.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },
@@ -246,9 +263,10 @@
     {
       "id": "skill.behavior.fork-to-explore-or-plan",
       "capability": "Starts a fork to the agent `Explore` or `Plan` with no `CLAUDE.md` file and no git status, to keep its context small.",
-      "state": "open",
-      "requirement": "PAGT-02",
-      "note": "Today such a fork loads the context files of the project.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A fork gets its agent's instructions, git status and saved notes"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
     },
@@ -366,9 +384,10 @@
     {
       "id": "skill.behavior.linked-skill",
       "capability": "Finds a skill behind a symbolic link when the target of the link stays in the plugin or in its marketplace, so two plugins can share one skill.",
-      "state": "open",
-      "requirement": "PSKL-06",
-      "note": "Today every link in a skills folder is skipped with no message. For a plugin from a local folder, Claude Code keeps only the links whose target is inside the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: Pi offers a linked skill from the same marketplace"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
@@ -525,9 +544,10 @@
     {
       "id": "skill.behavior.skill-at-the-plugin-root",
       "capability": "Finds one skill in the `SKILL.md` at the root of a plugin that has no `skills/` folder and no `skills` field.",
-      "state": "open",
-      "requirement": "PSKL-06",
-      "note": "Today such a skill is found only when the manifest names the root in its `skills` field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: Pi names the only skill at the plugin root after the manifest name"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#skills"
     },

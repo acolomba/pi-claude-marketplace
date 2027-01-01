@@ -49,6 +49,35 @@ export function readOfferedPlugins(table: DataTable): OfferedPlugin[] {
   return table.hashes().map((row) => ({ name: String(row.name), version: String(row.version) }));
 }
 
+/** Plugins named `lib-01` onward, for a list of a chosen length. */
+export function numberedPlugins(count: number): OfferedPlugin[] {
+  return Array.from({ length: count }, (_, index) => ({
+    name: "lib-" + String(index + 1).padStart(2, "0"),
+    version: "1.0.0",
+  }));
+}
+
+/** Numbered plugins of which those from `first` to `last` have a description. */
+export function numberedPluginsDescribed(
+  count: number,
+  first: number,
+  last: number,
+): OfferedPlugin[] {
+  return numberedPlugins(count).map((plugin, index) =>
+    index + 1 >= first && index + 1 <= last
+      ? { ...plugin, description: "Checks the code." }
+      : plugin,
+  );
+}
+
+/** Words from `word-001` onward, for a text of a chosen length. */
+export function numberedWords(count: number): string {
+  return Array.from(
+    { length: count },
+    (_, index) => "word-" + String(index + 1).padStart(3, "0"),
+  ).join(" ");
+}
+
 /**
  * One element of a `dependencies` cell: `lib (>=2.0.0)` is the object form
  * `{ "name": "lib", "version": ">=2.0.0" }`, for a range the string form
