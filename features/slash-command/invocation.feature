@@ -304,7 +304,7 @@ Feature: Slash command invocation
       | kind         | usage-error                                                                                          |
       | severity     | error                                                                                                |
       | needs reload | false                                                                                                |
-      | message      | Shell command failed for pattern "!`printf partial; printf bad >&2; exit 3`": partial\n[stderr]\nbad |
+      | message      | Shell command failed for pattern "!`printf partial; printf bad >&2; exit 3`": partialbad |
       | usage        |                                                                                                      |
 
   Scenario: A command that declares shell powershell runs its context command through bash off Windows

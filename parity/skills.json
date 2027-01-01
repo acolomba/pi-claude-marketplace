@@ -148,9 +148,10 @@
     {
       "id": "skill.behavior.folder-reference",
       "capability": "Gives the model a listing of a folder that the text of a skill or command names with `@<path>`.",
-      "state": "open",
-      "requirement": "PSKL-04",
-      "note": "Today such a reference stays as text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill lists its referenced folder once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/common-workflows"
     },
@@ -479,9 +480,10 @@
     {
       "id": "skill.behavior.search-with-no-match",
       "capability": "Takes exit code 1 of a search or comparison command, such as `grep`, as a result with no match. The skill starts all the same.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "Today every exit code but 0 stops the start of the skill.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A search with no matches lets the skill start"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#when-an-injected-command-fails"
     },
@@ -535,9 +537,16 @@
     {
       "id": "skill.behavior.shell-output-with-stderr",
       "capability": "Mixes the standard error of a `!` command into its standard output, in the order in which the command writes them.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "Today the whole error text stands after the output.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill receives standard output and errors in write order"
+      ],
+      "limits": [
+        {
+          "text": "Bash joins both streams in write order. PowerShell still adds its diagnostics after standard output.",
+          "requirement": "PSKL-03"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#how-injected-commands-run"
     },

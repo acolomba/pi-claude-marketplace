@@ -72,6 +72,48 @@ Feature: Skill invocation
       | call | role | text                                                                                                                                                                                                                                          |
       | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: ok\n</skill> |
 
+  Scenario: A skill receives standard output and errors in write order
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "status" described as "Reports the status." with this body:
+      """
+      Status: !`printf a; printf b >&2; printf c`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-status"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                           |
+      | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: abc\n</skill> |
+
+  Scenario: A search with no matches lets the skill start
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "status" described as "Reports the status." with this body:
+      """
+      Status: !`grep absent /dev/null`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-status"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                       |
+      | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: (Bash completed with no output)\n</skill> |
+
   Scenario: A context command in a skill does not get the telemetry and token variables that Claude Code removes
     Given pi runs with a scripted model that reasons and inherits these variables:
       | name                       | value              |
@@ -342,7 +384,7 @@ Feature: Skill invocation
       | kind         | usage-error                                                                                          |
       | severity     | error                                                                                                |
       | needs reload | false                                                                                                |
-      | message      | Shell command failed for pattern "!`printf partial; printf bad >&2; exit 3`": partial\n[stderr]\nbad |
+      | message      | Shell command failed for pattern "!`printf partial; printf bad >&2; exit 3`": partialbad |
       | usage        |                                                                                                      |
 
   Scenario: A skill that declares shell powershell runs its context command through bash off Windows
@@ -522,3 +564,32 @@ Feature: Skill invocation
       | low           | low    |
       | medium        | medium |
       | high          | high   |
+
+  Scenario: A skill lists its referenced folder once
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews notes." with this body:
+      """
+      See @${CLAUDE_SKILL_DIR}/notes and @${CLAUDE_SKILL_DIR}/notes. Given $ARGUMENTS. Printed !`printf '%s' '@${CLAUDE_SKILL_DIR}/notes/examples'`
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/review/notes/outline.md" with this text:
+      """
+      Draft outline.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/review/notes/examples/first.md" with this text:
+      """
+      First example.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:review @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nSee @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes and @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes. Given @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review. Printed @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes/examples\n\n<file name="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes">\nexamples/\noutline.md\n</file>\n</skill> |

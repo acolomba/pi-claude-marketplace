@@ -6,10 +6,10 @@
 // so no argument and no command output can name a file (D-PG11-02). An option
 // value of the user can (D-PO2-04).
 //
-// D-PG11-06: a mention is attached only when `stat`, which follows a symbolic
-// link, reports a regular file of at most 262,144 bytes, and the bytes read
-// hold no NUL byte. Anything else stays as text, with no notice and one debug
-// line that holds the cause only: a path can be an option value (D-PO1-09).
+// A directory contributes its immediate entries (PSKL-04). A regular file
+// contributes its text if it fits the byte limit and holds no NUL byte
+// (D-PG11-06). A skipped mention stays in the text. The debug log gives
+// only the cause because a path can be an option value (D-PO1-09).
 //
 // D-PG11-07 / D-PG11-08: `MentionFileReader` is the only way this module
 // reaches the filesystem, and each invocation orchestrator injects it. The
@@ -17,14 +17,16 @@
 // containment rule applies either: the author of the body can already run `!`
 // commands in the same invocation (D-CF1-02).
 
-import { open, stat } from "node:fs/promises";
+import { open, opendir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 
 import {
   appendFileBlocks,
   findFileMentions,
+  MENTION_DIRECTORY_LIMIT,
   MENTION_FILE_BYTE_LIMIT,
+  renderDirectoryBlock,
   renderMentionBlock,
 } from "../domain/file-mentions.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -36,7 +38,12 @@ import type { FileHandle } from "node:fs/promises";
 /** D-PG11-08: the filesystem reads behind an attachment. */
 export interface MentionFileReader {
   /** What `file` is, after following a symbolic link. */
-  readonly stat: (file: string) => Promise<{ readonly isFile: boolean; readonly size: number }>;
+  readonly stat: (file: string) => Promise<{
+    readonly isFile: boolean;
+    readonly size: number;
+    /** Only directories offer a listing. A trailing slash marks each child directory. */
+    readonly list?: (limit: number) => Promise<readonly string[]>;
+  }>;
   /** At most `maxBytes` bytes from the start of `file`. */
   readonly read: (file: string, maxBytes: number) => Promise<Uint8Array>;
   /** The home directory that `~` names. */
@@ -62,10 +69,26 @@ async function readStart(file: string, maxBytes: number): Promise<Uint8Array> {
   }
 }
 
+async function listDirectory(directory: string, limit: number): Promise<readonly string[]> {
+  const names: string[] = [];
+  for await (const entry of await opendir(directory)) {
+    names.push(entry.isDirectory() ? `${entry.name}/` : entry.name);
+    if (names.length === limit) {
+      break;
+    }
+  }
+
+  return names;
+}
+
 /** The reader of a running Pi. */
 export const NODE_MENTION_FILE_READER: MentionFileReader = {
   stat: async (file) => {
     const status = await stat(file);
+    if (status.isDirectory()) {
+      return { isFile: false, size: status.size, list: (limit) => listDirectory(file, limit) };
+    }
+
     return { isFile: status.isFile(), size: status.size };
   },
   read: readStart,
@@ -92,6 +115,12 @@ async function readMention(
   reader: MentionFileReader,
 ): Promise<MentionRead> {
   const status = await reader.stat(file);
+  if (status.list !== undefined) {
+    // One extra entry tells us whether the listing fits.
+    const names = await status.list(MENTION_DIRECTORY_LIMIT + 1);
+    return { block: renderDirectoryBlock(file, names) };
+  }
+
   if (!status.isFile) {
     return { cause: "it is not a regular file" };
   }

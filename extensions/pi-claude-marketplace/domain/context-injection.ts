@@ -15,10 +15,8 @@
 // commands never run.
 //
 // The parser, the order, the replacement, and the texts follow Claude Code
-// (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Residual differences recorded
-// under D-CF1-02: Claude Code's Bash tool merges stderr into stdout and may
-// add an exit-code note to the failure text, and it caps a long output; here
-// the runner keeps the two streams apart and nothing is truncated.
+// (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Bash joins its streams before execution.
+// PowerShell can also supply separate diagnostics.
 
 /** What happened to one command. */
 export type ShellRunResult =
@@ -161,11 +159,30 @@ const VALUE_FAILURE: Readonly<Record<"failed" | "not-started", FailureText>> = {
     "because the command holds the value of a plugin option",
 };
 
-function outputOf({ pattern, holdsValue }: BuiltInjection, result: ShellRunResult): string {
+// Only a single search or comparison may treat exit 1 as a normal result.
+// Ignore quoted arguments when checking for a following command.
+const QUOTED_ARGUMENT = /'[^']*'|"(?:[^"\\]|\\.)*"/gu;
+const COMMON_SEARCH = /^(?:[ef]?grep|rg|git[ \t]+(?:diff|grep))(?:[ \t]|$)/u;
+const BASH_SEARCH = /^(?:find|diff|test|\[)(?:[ \t]|$)/u;
+const POWERSHELL_SEARCH = /^findstr(?:[ \t]|$)/iu;
+
+function acceptsMiss(command: string, shell: "bash" | "powershell"): boolean {
+  if (/[;&|\r\n]/u.test(command.replace(QUOTED_ARGUMENT, ""))) {
+    return false;
+  }
+
+  const specific = shell === "bash" ? BASH_SEARCH : POWERSHELL_SEARCH;
+  return COMMON_SEARCH.test(command) || specific.test(command);
+}
+
+function outputOf(
+  { command, pattern, holdsValue }: BuiltInjection,
+  result: ShellRunResult,
+): string {
   const failure = holdsValue ? VALUE_FAILURE : PLAIN_FAILURE;
   switch (result.kind) {
     case "exited":
-      if (result.code === 0) {
+      if (result.code === 0 || (result.code === 1 && acceptsMiss(command, result.shell))) {
         return successOutput(result.stdout, result.stderr, result.shell);
       }
 

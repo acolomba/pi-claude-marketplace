@@ -352,3 +352,55 @@ for (const { title, text, expected } of [
     assert.strictEqual(stripped, expectedText);
   });
 }
+
+for (const shell of ["bash", "powershell"] as const) {
+  const common = ["grep x", "rg x", "egrep x", "fgrep x", "git grep x", "git diff"];
+  const bash = ["find .", "diff a b", "test -e x", "[ -e x ]"];
+  const powershell = ["findstr x"];
+  for (const command of [...common, ...(shell === "bash" ? bash : powershell)]) {
+    test(`keeps output when ${command} exits 1 in ${shell}`, async () => {
+      // arrange
+      const run: ShellRun = () =>
+        Promise.resolve({ kind: "exited", code: 1, stdout: "difference\n", stderr: "", shell });
+
+      // act
+      const expanded = await expandContextInjections("!`" + command + "`", run, NO_MARKS);
+
+      // assert
+      assert.strictEqual(expanded, "difference");
+    });
+  }
+
+  for (const command of [
+    "grepper x",
+    "git status",
+    "grep x; false",
+    "rg x | other",
+    "grep x && false",
+    "grep x\nfalse",
+    ...(shell === "bash" ? powershell : bash),
+  ]) {
+    test(`rejects exit 1 from ${JSON.stringify(command)} in ${shell}`, async () => {
+      // arrange
+      const run: ShellRun = () =>
+        Promise.resolve({ kind: "exited", code: 1, stdout: "", stderr: "failed", shell });
+
+      // act & assert
+      await assert.rejects(
+        expandContextInjections("!`" + command + "`", run, NO_MARKS),
+        ContextInjectionError,
+      );
+    });
+  }
+}
+
+test("rejects a grep error even when a miss would be valid", async () => {
+  // arrange
+  const run: ShellRun = () => Promise.resolve(bashExit("", "unreadable", 2));
+
+  // act & assert
+  await assert.rejects(
+    expandContextInjections("!`grep x file`", run, NO_MARKS),
+    ContextInjectionError,
+  );
+});

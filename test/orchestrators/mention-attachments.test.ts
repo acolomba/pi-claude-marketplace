@@ -288,21 +288,79 @@ describe("appendMentionedFiles", () => {
     ]);
   });
 
-  test("D-PG11-06: skips a directory with a debug line and keeps the other block", async (t) => {
+  test("lists a mentioned directory once before the next file", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mention-attachments-");
-    await mkdir(path.join(cwd, "dir"));
+    const dir = path.join(cwd, "dir");
+    await mkdir(path.join(dir, "examples"), { recursive: true });
+    await writeFile(path.join(dir, "examples", "secret.md"), "Secret.");
+    await writeFile(path.join(dir, "Review.md"), "Review.");
     await writeFile(path.join(cwd, "ok.md"), "Ok.");
+    const reads: string[] = [];
     const logged = captureDebugLog(t);
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@dir @ok.md", fill: AS_WRITTEN, rendered: "Both", cwd },
-      NODE_MENTION_FILE_READER,
+      { authored: "@dir @ok.md @dir", fill: AS_WRITTEN, rendered: "Both", cwd },
+      recordingNodeReader(reads),
     );
 
     // assert
-    assert.strictEqual(text, `Both\n\n<file name="${cwd}/ok.md">\nOk.\n</file>`);
+    assert.strictEqual(
+      text,
+      `Both\n\n<file name="${dir}">\nexamples/\nReview.md\n</file>\n<file name="${cwd}/ok.md">\nOk.\n</file>`,
+    );
+    assert.deepStrictEqual(reads, [`${cwd}/ok.md`]);
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("skips an unreadable directory from an option and logs only the cause", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const reader: MentionFileReader = {
+      ...createMentionFiles({}).reader,
+      stat: () =>
+        Promise.resolve({
+          isFile: false,
+          size: 0,
+          list: () => Promise.reject(Object.assign(new Error("/work/private"), { code: "EACCES" })),
+        }),
+    };
+
+    // act
+    const text = await appendMentionedFiles(
+      {
+        authored: "See <m>",
+        fill: (part) => part.replace("<m>", "@private"),
+        rendered: "See @private",
+        cwd: CWD,
+      },
+      reader,
+    );
+
+    // assert
+    assert.strictEqual(text, "See @private");
+    assert.deepStrictEqual(logged, ["[mentions] a file mention is skipped: EACCES"]);
+  });
+
+  test("skips special files without reading them", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const files = createMentionFiles({});
+    const reader: MentionFileReader = {
+      ...files.reader,
+      stat: () => Promise.resolve({ isFile: false, size: 0 }),
+    };
+
+    // act
+    const text = await appendMentionedFiles(
+      { authored: "@pipe", fill: AS_WRITTEN, rendered: "See @pipe", cwd: CWD },
+      reader,
+    );
+
+    // assert
+    assert.strictEqual(text, "See @pipe");
+    assert.deepStrictEqual(files.asked, []);
     assert.deepStrictEqual(logged, [
       "[mentions] a file mention is skipped: it is not a regular file",
     ]);
@@ -366,7 +424,7 @@ describe("appendMentionedFiles", () => {
     assert.strictEqual(text, `Linked\n\n<file name="${cwd}/link.md">\nTarget.\n</file>`);
   });
 
-  test("D-PG11-06: skips a symbolic link to a directory", async (t) => {
+  test("lists an empty directory under the name of the link to it", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mention-attachments-");
     await mkdir(path.join(cwd, "dir"));
@@ -380,10 +438,8 @@ describe("appendMentionedFiles", () => {
     );
 
     // assert
-    assert.strictEqual(text, "Linked");
-    assert.deepStrictEqual(logged, [
-      "[mentions] a file mention is skipped: it is not a regular file",
-    ]);
+    assert.strictEqual(text, `Linked\n\n<file name="${cwd}/link">\n(empty directory)\n</file>`);
+    assert.deepStrictEqual(logged, []);
   });
 
   test("D-PG11-06: skips a dangling symbolic link with the error of its stat", async (t) => {
@@ -405,18 +461,32 @@ describe("appendMentionedFiles", () => {
 });
 
 describe("NODE_MENTION_FILE_READER", () => {
-  test("reports a regular file with its size and a directory as not a file", async (t) => {
+  test("reports a regular file with its size", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mention-attachments-");
     await writeFile(path.join(cwd, "x.md"), "abc");
 
     // act
     const file = await NODE_MENTION_FILE_READER.stat(path.join(cwd, "x.md"));
-    const directory = await NODE_MENTION_FILE_READER.stat(cwd);
 
     // assert
     assert.deepStrictEqual(file, { isFile: true, size: 3 });
+  });
+
+  test("stops a directory read at the requested entry count", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "mention-attachments-");
+    await writeFile(path.join(cwd, "x.md"), "abc");
+    await writeFile(path.join(cwd, "y.md"), "def");
+
+    // act
+    const directory = await NODE_MENTION_FILE_READER.stat(cwd);
+    const names = await directory.list?.(1);
+
+    // assert
     assert.strictEqual(directory.isFile, false);
+    assert.ok(names?.[0] === "x.md" || names?.[0] === "y.md");
+    assert.strictEqual(names.length, 1);
   });
 
   test("reads at most the asked bytes from the start of a longer file", async (t) => {

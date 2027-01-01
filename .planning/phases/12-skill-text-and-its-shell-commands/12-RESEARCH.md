@@ -13,3 +13,11 @@ The probes in docs/research/claude-hooks-vs-pi-events.md under PreSkillShellComm
 ## Validation Architecture
 
 The call chain is renderTypedContent → expandContextInjections → outputOf, then appendMentionedFiles → readMention. The runner goes through runPromptShell → launchArgv. Cover classification with injected results, actual interleaving with a process, and final text with scripted model calls. Cover directory contents through a real temporary directory. No live credentials or external network needed.
+
+## Package Legitimacy Audit
+
+| Package and official source | npm version | Published | Weekly downloads | Verdict and use |
+| --- | --- | --- | ---: | --- |
+| [unpdf](https://github.com/unjs/unpdf) | 3.1.1 | 2026-12-29 | 16,005,653 | OK for local PDF text extraction |
+
+On 2027-01-01 npm metadata matched the UnJS repository, listed MIT licensing and a provenance attestation, and included no install scripts or required runtime dependencies. Downloads cover 2026-12-25 through 2026-12-31. Pin the checked release in the lockfile. Use local bytes and disable access to remote resources.

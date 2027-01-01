@@ -261,7 +261,8 @@ function launchArgv(request: PromptShellRequest, host: PromptShellHost): readonl
   }
 
   const bash = windows ? (windowsGitBash(host) ?? "bash") : "bash";
-  return [bash, "-c", request.command];
+  // A single pipe preserves write order even when the parent reads in large chunks.
+  return [bash, "-c", `exec 2>&1\n${request.command}`];
 }
 
 // Runs in a timer or abort callback, so nothing here may throw.
