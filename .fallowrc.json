@@ -5,7 +5,15 @@
   "production": {
     "deadCode": true,
     "health": false,
-    "dupes": false
+    "duplication": false
+  },
+  "security": {
+    "candidates": ["security-sinks", "server-leaks"]
+  },
+  "duplication": {
+    "ignoreSymlinks": false,
+    "tests": { "ignore": false },
+    "ignore": ["**/*.test.*", "**/*.spec.*", "**/__tests__/**", "**/__mocks__/**"]
   },
   "health": {
     "maxCyclomatic": 20,
@@ -181,15 +189,27 @@
   },
   "includeEntryExports": true,
   "rules": {
-    "private-type-leaks": "error",
-    "unused-dev-dependencies": "error",
-    "unused-optional-dependencies": "error",
-    "type-only-dependencies": "error",
-    "test-only-dependencies": "error",
-    "dev-dependencies-in-production": "error",
-    "stale-suppressions": "error",
-    "require-suppression-reason": "error",
+    "private-type-leak": "error",
+    "unused-dev-dependency": "error",
+    "unused-optional-dependency": "error",
+    "type-only-dependency": "error",
+    "test-only-dependency": "error",
+    "dev-dependency-in-production": "error",
+    "stale-suppression": "error",
+    "missing-suppression-reason": "error",
     "added-suppression": "off",
+    "duplicate-export": "error",
+    "dynamic-segment-name-conflict": "error",
+    "high-cognitive-complexity": "error",
+    "high-crap-score": "error",
+    "high-cyclomatic-complexity": "error",
+    "long-file": "error",
+    "misconfigured-dependency-override": "error",
+    "route-collision": "error",
+    "unresolved-catalog-reference": "error",
+    "unresolved-import": "error",
+    "unused-class-member": "error",
+    "unused-enum-member": "error",
     "policy-violation": "error"
   }
 }

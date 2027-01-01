@@ -6726,8 +6726,7 @@ export class PluginBrowser {
     return rowOf(range, this.range ? "   " : "", { text, run });
   }
 
-  private footer(): Line[] {
-    const wide = this.width >= 70;
+  private navigationKeys(wide: boolean): string[] {
     const help: string[] = [];
     if (this.scroller && this.showsOffer(this.page)) {
       help.push("PgUp/PgDn info");
@@ -6743,6 +6742,12 @@ export class PluginBrowser {
       help.push(wide ? "← → tabs" : "←→ tabs");
     }
 
+    return help;
+  }
+
+  private footer(): Line[] {
+    const wide = this.width >= 70;
+    const help = this.navigationKeys(wide);
     if (isQuestion(this.page)) {
       help.push(...questionKeys(this.items.length));
     }
@@ -6808,6 +6813,10 @@ export class PluginBrowser {
       return rows.map((row) => "  " + this.options.theme.fg(isError ? "error" : "accent", row));
     }
 
+    return this.marketplaceFeedback();
+  }
+
+  private marketplaceFeedback(): Line[] {
     if (this.page.kind === "root" && ["Browse", "Installed"].includes(this.tab)) {
       const broken = this.markets.find((m) => m.pluginCount === undefined);
       if (broken) {
