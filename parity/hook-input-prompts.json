@@ -206,11 +206,11 @@
       "limits": [
         {
           "text": "For another process Pi can translate only the visible branch in the last 16 MiB of the session file. The snapshot omits private provider metadata and non-text media.",
-          "requirement": "PHIO-11"
+          "decision": "D-CPL8-01"
         },
         {
-          "text": "The path is absent for a child with neither a visible session file nor an in-process conversation.",
-          "requirement": "PHIO-11"
+          "text": "Pi omits the child path when the child has no visible conversation or the current or launching session is unsaved.",
+          "decision": "D-CPL8-01"
         }
       ],
       "claudeCode": "2.1.358",

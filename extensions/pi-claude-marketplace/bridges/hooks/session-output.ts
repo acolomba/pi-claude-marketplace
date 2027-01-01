@@ -11,6 +11,7 @@ import type {
   ExtensionContext,
   InputEvent,
   ResolvedResource,
+  ResourcesDiscoverEvent,
 } from "../../platform/pi-api.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
@@ -129,17 +130,33 @@ export class SessionOutput {
     };
   }
 
-  // A load alone must stay offline. Pi sends the user's input as soon as
-  // this handler returns, so wait here for the hook's turn to finish.
+  // With -p and no prompt, Pi prints the last answer as soon as discovery
+  // returns. Every other launch waits for user input, so a load stays offline.
   async beforeInput(
-    event: InputEvent,
+    event: InputEvent | ResourcesDiscoverEvent,
     ctx: Pick<ExtensionContext, "mode" | "isIdle">,
     pi: Pick<ExtensionAPI, "sendUserMessage">,
+    args?: string[],
   ): Promise<void> {
-    if (!this.initial || event.source === "extension" || ctx.mode === "tui" || !ctx.isIdle()) {
+    if (!this.initial || ctx.mode === "tui" || !ctx.isIdle()) {
       return;
     }
 
+    if (event.type === "resources_discover") {
+      if (event.reason !== "startup" || ctx.mode === "rpc") {
+        return;
+      }
+
+      const { print, messages, fileArgs } = parsePiArgs(args ?? process.argv.slice(2));
+      if (!print || messages.some(Boolean) || fileArgs.length > 0) {
+        return;
+      }
+    } else if (event.source === "extension") {
+      return;
+    }
+
+    // Wait for the hook's turn before Pi starts the user's prompt, including
+    // piped input which Pi has already read but does not expose to extensions.
     const message = this.initial;
     this.initial = undefined;
     const wait = new Promise<void>((resolve) => {

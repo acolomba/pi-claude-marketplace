@@ -163,11 +163,13 @@ Given(
 );
 
 Given(
-  "pi runs with a scripted model that maps minimal thinking to low effort",
+  "pi runs with a scripted model that maps minimal thinking to low effort in a {word} session",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld) {
+  async function (this: ScenarioWorld, session: string) {
+    assert.ok(session === "saved" || session === "memory-only");
     await this.usePiWithProfile({
       companions: [],
+      ...(session === "saved" ? { session: "saved" as const } : {}),
       reasoningModel: true,
       models: [{ id: "mapped", thinkingLevelMap: { minimal: "low" } }],
     });

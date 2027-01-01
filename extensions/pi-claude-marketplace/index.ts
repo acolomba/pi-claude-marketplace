@@ -751,6 +751,7 @@ export default async function claudeMarketplaceExtension(
             : undefined;
         const discovered = await aggregateDiscoveredResources(user, project);
         const extra = await hooksRuntime.sessionOutput.discover(pi, user, project);
+        await hooksRuntime.sessionOutput.beforeInput(event, ctx, pi);
         return {
           skillPaths: [...discovered.skillPaths, ...extra.skillPaths],
           promptPaths: [...discovered.promptPaths, ...extra.promptPaths],

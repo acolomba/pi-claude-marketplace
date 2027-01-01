@@ -34,6 +34,29 @@ function optionalInput(event: string, key: string, value: unknown): boolean {
   }
 }
 
+function projectFiles(fields: Record<string, unknown>): void {
+  const file = fields.transcript_path;
+  if (file === "") {
+    assert.strictEqual("scratchpad_dir" in fields, false);
+    assert.strictEqual("agent_transcript_path" in fields, false);
+    return;
+  }
+
+  assert.ok(typeof file === "string" && path.isAbsolute(file));
+  const folder = path.dirname(file);
+  assert.match(folder, SESSION_FOLDER);
+  assert.strictEqual(fields.scratchpad_dir, path.join(folder, "scratchpad"));
+  assert.strictEqual(path.basename(file), "session.jsonl");
+  delete fields.scratchpad_dir;
+  fields.transcript_path = "{session file}";
+  if ("agent_transcript_path" in fields) {
+    const child = String(fields.agent_transcript_path);
+    assert.strictEqual(path.dirname(child), folder);
+    assert.match(path.basename(child), /^agent-[a-f0-9-]{36}\.jsonl$/u);
+    fields.agent_transcript_path = "{child session file}";
+  }
+}
+
 // Existing tables distinguish a saved session from a temporary one. Validate
 // the shared fields separately so every event table still checks its own fields.
 export function projectHookFields(
@@ -42,25 +65,10 @@ export function projectHookFields(
 ): Record<string, unknown> {
   const fields = { ...input };
   const event = String(fields.hook_event_name);
-  const file = fields.transcript_path;
-  assert.ok(typeof file === "string" && path.isAbsolute(file));
-  const folder = path.dirname(file);
-  assert.match(folder, SESSION_FOLDER);
-  assert.strictEqual(fields.scratchpad_dir, path.join(folder, "scratchpad"));
-  delete fields.scratchpad_dir;
-  const name = path.basename(file);
-  assert.ok(name === "session.jsonl" || name === "temporary.jsonl");
-  fields.transcript_path = name === "session.jsonl" ? "{session file}" : "";
+  projectFiles(fields);
   if ("prompt_id" in fields) {
     assert.match(String(fields.prompt_id), UUID);
     delete fields.prompt_id;
-  }
-
-  if ("agent_transcript_path" in fields) {
-    const child = String(fields.agent_transcript_path);
-    assert.strictEqual(path.dirname(child), folder);
-    assert.match(path.basename(child), /^agent-[a-f0-9-]{36}\.jsonl$/u);
-    fields.agent_transcript_path = "{child session file}";
   }
 
   if (MODEL_EVENTS.has(event) && fields.model !== undefined) {
@@ -89,14 +97,49 @@ export function projectHookFields(
   );
 }
 
+// A prompt can embed several copies of the event, including JSON objects and
+// quoted braces. Find the end of each copy independently of its optional fields.
+function eventEnd(text: string, start: number): number {
+  let quoted = false;
+  let escaped = false;
+  let depth = 0;
+  for (let index = start; index < text.length; index += 1) {
+    const character = text[index];
+    if (escaped) {
+      escaped = false;
+    } else if (quoted && character === "\\") {
+      escaped = true;
+    } else if (character === '"') {
+      quoted = !quoted;
+    } else if (!quoted && character === "{") {
+      depth += 1;
+    } else if (!quoted && character === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return index + 1;
+      }
+    }
+  }
+
+  assert.fail("unterminated hook event");
+}
+
 /** Projects the event in a command argument or HTTP body, keeping any surrounding prompt. */
 export function projectHookText(text: string): string {
   if (!text.includes('"hook_event_name"')) {
     return text;
   }
 
-  return text.replaceAll(
-    /\{"session_id":"[^"]+","transcript_path":"[^"]*","cwd":"[^"]*","hook_event_name":"[^"]+".*?,"scratchpad_dir":"[^"]+"(?:,"model":"[^"]+","context_window":\{"context_window_size":\d+\})?\}/gu,
-    (event) => JSON.stringify(projectHookFields(JSON.parse(event) as HookRun["stdin"])),
-  );
+  let result = "";
+  let offset = 0;
+  const prefix =
+    /\{"session_id":"[^"]+","transcript_path":"[^"]*","cwd":"[^"]*","hook_event_name":/gu;
+  for (const { index } of text.matchAll(prefix)) {
+    const end = eventEnd(text, index);
+    const event = JSON.parse(text.slice(index, end)) as HookRun["stdin"];
+    result += text.slice(offset, index) + JSON.stringify(projectHookFields(event));
+    offset = end;
+  }
+
+  return result + text.slice(offset);
 }

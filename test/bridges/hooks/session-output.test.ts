@@ -16,6 +16,64 @@ import type {
 
 const INPUT = { type: "input", source: "rpc", text: "Do checks." } satisfies InputEvent;
 const HEADLESS = { mode: "rpc", isIdle: () => true } as const;
+const DISCOVERY = { type: "resources_discover", reason: "startup", cwd: "/project" } as const;
+const PRINT = { ...HEADLESS, mode: "print" } as const;
+
+for (const flag of ["-p", "--print"]) {
+  test(`waits for the hook's answer during startup for ${flag} with no prompt`, async () => {
+    // arrange
+    const output = new SessionOutput();
+    const steps: string[] = [];
+    const pi = {
+      sendUserMessage(text: string) {
+        steps.push(text);
+      },
+    };
+    output.record(
+      { source: "startup" },
+      [{ kind: "noop", initialUserMessage: "Read notes." }],
+      undefined,
+    );
+
+    // act
+    const pending = output.beforeInput(DISCOVERY, PRINT, pi, [flag]).then(() => {
+      steps.push("ready");
+    });
+    output.started();
+    await setImmediate();
+    steps.push("answer");
+    output.settled();
+    await pending;
+    await output.beforeInput(INPUT, PRINT, pi);
+
+    // assert
+    assert.deepStrictEqual(steps, ["Read notes.", "answer", "ready"]);
+  });
+}
+
+test("leaves ordinary loads, reloads, and launches with a prompt or file idle", async () => {
+  // arrange
+  const output = new SessionOutput();
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "pi" });
+  output.record(
+    { source: "startup" },
+    [{ kind: "noop", initialUserMessage: "Read notes." }],
+    undefined,
+  );
+
+  // act
+  await output.beforeInput(DISCOVERY, PRINT, pi);
+  await output.beforeInput(DISCOVERY, { ...PRINT, mode: "json" }, pi, ["--mode", "json"]);
+  await output.beforeInput(DISCOVERY, HEADLESS, pi, ["-p"]);
+  await output.beforeInput(DISCOVERY, { ...PRINT, mode: "tui" }, pi, ["-p"]);
+  await output.beforeInput({ ...DISCOVERY, reason: "reload" }, PRINT, pi, ["-p"]);
+  await output.beforeInput(DISCOVERY, PRINT, pi, ["-p", "User prompt"]);
+  const file = output.beforeInput(DISCOVERY, PRINT, pi, ["-p", "@notes.md"]);
+
+  // assert
+  await assert.doesNotReject(file);
+  verify(pi);
+});
 
 for (const source of ["startup", "resume", "fork"] as const) {
   test(`sets the session name on ${source} and sends the first hook message once`, async (t) => {

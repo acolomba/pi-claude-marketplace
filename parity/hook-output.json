@@ -804,12 +804,15 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control",
       "scenarios": [
-        "features/hook/session-output.feature :: A headless session starts with the hook's message before the user's prompt"
+        "features/hook/session-output.feature :: A headless session starts with the hook's message before the user's prompt",
+        "features/hook/session-output.feature :: Print mode answers the session hook when the user supplies no prompt",
+        "features/hook/session-output.feature :: Print mode answers the user's prompt after the session hook's message",
+        "features/hook/session-output.feature :: The terminal sends only the prompt the user types"
       ],
       "limits": [
         {
-          "text": "Pi waits for the first headless input before it starts the hook's turn. Loading Pi alone stays offline.",
-          "requirement": "PHIO-04"
+          "text": "Pi prints only the final reply when both the hook and the user submit a prompt. RPC waits for the first prompt.",
+          "decision": "D-CPL8-02"
         }
       ]
     },

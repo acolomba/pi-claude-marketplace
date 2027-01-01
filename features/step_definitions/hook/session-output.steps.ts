@@ -4,14 +4,63 @@ import assert from "node:assert/strict";
 
 import { Then, When } from "@cucumber/cucumber";
 
+import { runOneShotPi } from "../../lib/pi-one-shot.ts";
+import { expandTokens } from "../../lib/run-tokens.ts";
 import {
   finishPromptTurn,
   readTurnStart,
   runPromptTurn,
 } from "../../lib/scripted-model/rpc-turn.ts";
 import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
+import { lastScriptReply, sendTerminalTurn } from "../../lib/scripted-model/terminal-turn.ts";
+import { readLogLengths, readLogLinesSince } from "../../lib/turn-records.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
+
+async function printTurn(world: ScenarioWorld, prompt?: string): Promise<void> {
+  const harness = world.profileHarness();
+  const lengths = await readLogLengths(harness);
+  world.printModeRun = await runOneShotPi(
+    await world.oneShotPiLaunch(),
+    "print",
+    prompt,
+    (release) => {
+      world.onRelease(release);
+    },
+    25_000,
+  );
+  const logs = await readLogLinesSince(harness, lengths);
+  world.recordTurn({ prompt: prompt ?? "", disposition: "handled", records: [], logs });
+}
+
+When("the user starts pi in print mode without a prompt", async function (this: ScenarioWorld) {
+  await printTurn(this);
+});
+
+When(
+  "the user starts pi in print mode with the prompt {string}",
+  async function (this: ScenarioWorld, text: string) {
+    await printTurn(this, expandTokens(text, this.tokens));
+  },
+);
+
+When(
+  "the user opens pi in the terminal and prompts {string}",
+  { timeout: 100_000 },
+  async function (this: ScenarioWorld, text: string) {
+    const harness = this.profileHarness();
+    const lengths = await readLogLengths(harness);
+    const tui = await this.startTuiSession("scripted");
+    const prompt = expandTokens(text, this.tokens);
+    const logs = await sendTerminalTurn(tui, prompt, {
+      harness,
+      lengths,
+      reply: await lastScriptReply(harness),
+      timeoutMs: 30_000,
+    });
+    this.recordTurn({ prompt, disposition: "interactive", records: [], logs });
+  },
+);
 
 When(
   "the user prompts {string} after the session hook supplies a first prompt",

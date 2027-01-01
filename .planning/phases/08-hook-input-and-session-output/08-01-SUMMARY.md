@@ -8,7 +8,7 @@ provides:
   - Session facts and event fields for installed hooks
   - TUI status, title changes, headless input, resource discovery and compaction instructions
 affects: [09, 10, 12, 13]
-requirements-completed: [PHIO-01, PHIO-03, PHIO-06, PHIO-10]
+requirements-completed: [PHIO-01, PHIO-03, PHIO-04, PHIO-06, PHIO-10, PHIO-11]
 status: awaiting_review
 ---
 
@@ -26,7 +26,7 @@ The full check passed at e3c3b1c3e036c8b8b8fd8ab9b04df1f511876dab. See 08-VALIDA
 
 ## Decisions
 
-The maintainer approved the pi-tui writer for PHIO-06 under D-CPL8-04 and unique user and trusted project MCP attribution under D-CPL8-05. The Bash report limits, the private transcript and the extra model turn remain proposals under D-CPL8-01 through D-CPL8-03. The ledger keeps those limits under PHIO-02, PHIO-11 and PHIO-04 pending review. No approval is inferred from passing tests.
+The maintainer approved the pi-tui writer for PHIO-06 under D-CPL8-04 and unique user and trusted project MCP attribution under D-CPL8-05. Unsaved sessions omit the workspace under D-CPL8-01. The maintainer chose Claude Code startup behavior under D-CPL8-02. Bash reports await review under D-CPL8-03.
 
 ## Threat Flags
 

@@ -14,7 +14,7 @@
  * id reads as its `{tool use <n>}` token from `features/lib/hook-run-tokens.ts`
  * (D-PG6-12). The projected transcript of a saved session reads as
  * `{session file}` and the separate agent transcript as `{child session file}`.
- * A temporary transcript keeps the empty cell for a session Pi does not save.
+ * A session Pi does not save gets an empty transcript path and no scratchpad.
  * An `error` reads with the
  * tokens of `projectHookError` (D-RG4-03). A turn that ran no hook is stated
  * by the no-runs step.

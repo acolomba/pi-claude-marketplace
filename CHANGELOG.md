@@ -4,8 +4,8 @@
 
 - Hooks can name your session, show their progress and give Pi instructions for a summary.
 
-  - Hooks can read a Claude Code transcript and use a shared prompt ID to match tool calls to your prompt.
-  - In a headless session, a startup hook can send a message before your first prompt. This can add a paid turn.
+  - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.
+  - A startup hook can send the first message in a headless session. With `pi -p` it can start a paid turn even without a prompt. Interactive Pi ignores that message.
 
 - Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
 

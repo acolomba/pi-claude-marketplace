@@ -85,3 +85,50 @@ Feature: Hook session output
       Retain branch.
       Keep tags.
       """
+
+  Rule: Print mode accepts the session hook's first message and the terminal ignores it
+
+    Background:
+      Given pi runs with the scripted model
+      Given the marketplace "fixtures" is published as a dir source
+      Given the marketplace "fixtures" offers these plugins:
+        | name | version |
+        | demo | 1.0.0   |
+      Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+        | name  | event        | matcher | form   | output                                                                                   |
+        | greet | SessionStart | startup | script | {"hookSpecificOutput":{"hookEventName":"SessionStart","initialUserMessage":"Read notes"}} |
+      Given the marketplace "fixtures" is added to the project scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope project"
+
+    Scenario: Print mode answers the session hook when the user supplies no prompt
+      Given the scripted model plays these steps:
+        | reply        |
+        | Notes ready. |
+      When the user starts pi in print mode without a prompt
+      Then pi's print mode exits with code 0 and prints the reply "Notes ready."
+      Then the model receives these calls:
+        | call | role | text       |
+        | 1    | user | Read notes |
+
+    Scenario: Print mode answers the user's prompt after the session hook's message
+      Given the scripted model plays these steps:
+        | reply        |
+        | Notes ready. |
+        | All done.    |
+      When the user starts pi in print mode with the prompt "Run checks"
+      Then pi's print mode exits with code 0 and prints the reply "All done."
+      Then the model receives these calls:
+        | call | role      | text         |
+        | 1    | user      | Read notes   |
+        | 2    | user      | Read notes   |
+        | 2    | assistant | Notes ready. |
+        | 2    | user      | Run checks   |
+
+    Scenario: The terminal sends only the prompt the user types
+      Given the scripted model plays these steps:
+        | reply     |
+        | All done. |
+      When the user opens pi in the terminal and prompts "Run checks"
+      Then the model receives these calls:
+        | call | role | text       |
+        | 1    | user | Run checks |

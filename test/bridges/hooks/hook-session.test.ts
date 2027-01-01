@@ -11,7 +11,7 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 test("shares a private workspace across prompts and removes it at shutdown", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-session-");
-  const sessionManager = SessionManager.inMemory(cwd);
+  const sessionManager = SessionManager.create(cwd, cwd);
   const session = createHookSession();
 
   // act
@@ -47,7 +47,7 @@ test("shares a private workspace across prompts and removes it at shutdown", asy
 test("keeps the parent and acting agent transcripts separate", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-child-");
-  const sessionManager = SessionManager.inMemory(cwd, { id: "child" });
+  const sessionManager = SessionManager.create(cwd, cwd, { id: "child" });
   sessionManager.appendMessage({
     role: "assistant",
     content: [{ type: "text", text: "reply" }],
@@ -111,11 +111,12 @@ test("keeps the parent and acting agent transcripts separate", async (t) => {
     "SubagentStop",
   );
 
-  const prompt = await session.prepare({ cwd, sessionManager }, {}, undefined, "UserPromptSubmit");
+  const identity = { kind: "known", childId: "child", agentType: "test", root: parent } as const;
+  const prompt = await session.prepare({ cwd, sessionManager }, {}, identity, "UserPromptSubmit");
   sessionManager.appendThinkingLevelChange("low");
-  const changed = await session.prepare({ cwd, sessionManager }, {}, undefined, "Stop");
+  const changed = await session.prepare({ cwd, sessionManager }, {}, identity, "Stop");
   sessionManager.appendModelChange("p", "other");
-  const switched = await session.prepare({ cwd, sessionManager }, {}, undefined, "Stop");
+  const switched = await session.prepare({ cwd, sessionManager }, {}, identity, "Stop");
 
   // assert
   assert.strictEqual(prompt.providerEffort, undefined);
@@ -137,9 +138,9 @@ test("a foreground child gets the launching session's in-memory branch", async (
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-parent-");
   const parentDir = join(cwd, "parent");
-  const parent = SessionManager.inMemory(parentDir, { id: "parent" });
+  const parent = SessionManager.create(parentDir, cwd, { id: "parent" });
   parent.appendMessage({ role: "user", content: "question", timestamp: 1 });
-  const sessionManager = SessionManager.inMemory(cwd, { id: "child" });
+  const sessionManager = SessionManager.create(cwd, cwd, { id: "child" });
   sessionManager.appendMessage({ role: "user", content: "child task", timestamp: 1 });
   const session = createHookSession(() => ({ ctx: { cwd: parentDir, sessionManager: parent } }));
   session.start();
@@ -152,7 +153,7 @@ test("a foreground child gets the launching session's in-memory branch", async (
       kind: "known",
       childId: "child",
       agentType: "test",
-      root: { sessionId: "parent", transcriptPath: "" },
+      root: { sessionId: "parent", transcriptPath: join(cwd, "parent.jsonl") },
     },
   );
 
@@ -164,10 +165,42 @@ test("a foreground child gets the launching session's in-memory branch", async (
   await session.close();
 });
 
+test("unsaved sessions and their children leave no hook workspace", async (t) => {
+  // arrange
+  const { cwd, agentDir } = await createHermeticEnvironment(t, "hook-unsaved-");
+  const sessionManager = SessionManager.inMemory(cwd);
+  sessionManager.appendMessage({ role: "user", content: "private", timestamp: 1 });
+  const session = createHookSession();
+  session.start();
+  const ctx = { cwd, sessionManager };
+  session.beginPrompt(ctx);
+
+  // act
+  const prompt = await session.prepare(ctx, {}, undefined, "UserPromptSubmit");
+  const child = await session.prepare(
+    { cwd, sessionManager: SessionManager.create(cwd, cwd, { id: "child" }) },
+    { agent_id: "child", stop_hook_active: false },
+    {
+      kind: "known",
+      childId: "child",
+      agentType: "test",
+      root: { sessionId: "parent", transcriptPath: "" },
+    },
+    "SubagentStop",
+  );
+
+  // assert
+  assert.ok(prompt.promptId);
+  assert.deepStrictEqual(prompt, { promptId: prompt.promptId, transcript: "" });
+  assert.deepStrictEqual(child, { promptId: undefined, transcript: "" });
+  assert.deepStrictEqual(await readdir(agentDir), []);
+  await session.close();
+});
+
 test("refuses a linked workspace on write and cleanup", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-link-");
-  const sessionManager = SessionManager.inMemory(cwd);
+  const sessionManager = SessionManager.create(cwd, cwd);
   const session = createHookSession();
   session.start();
   const first = await session.prepare({ cwd, sessionManager }, {});
@@ -190,7 +223,7 @@ test("refuses a linked workspace on write and cleanup", async (t) => {
 test("shutdown drains a pending atomic snapshot and prevents later writes", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-close-");
-  const sessionManager = SessionManager.inMemory(cwd);
+  const sessionManager = SessionManager.create(cwd, cwd);
   const session = createHookSession();
   session.start();
   const pending = session.prepare({ cwd, sessionManager }, {});
@@ -209,7 +242,7 @@ test("shutdown drains a pending atomic snapshot and prevents later writes", asyn
 test("a blocked or pending input does not replace the prompt of a running tool", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "prompt-queue-");
-  const sessionManager = SessionManager.inMemory(cwd);
+  const sessionManager = SessionManager.create(cwd, cwd);
   const session = createHookSession();
   const active = { cwd, sessionManager };
   const queued = { cwd, sessionManager };
@@ -251,7 +284,7 @@ test("parallel handlers share only the pending snapshot of the same event", asyn
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-batch-");
   const session = createHookSession();
-  const ctx = { cwd, sessionManager: SessionManager.inMemory(cwd) };
+  const ctx = { cwd, sessionManager: SessionManager.create(cwd, cwd) };
   const event = { toolName: "bash" };
   session.start();
 
@@ -276,7 +309,7 @@ for (const hook of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "hook-edit-");
     const session = createHookSession();
-    const ctx = { cwd, sessionManager: SessionManager.inMemory(cwd) };
+    const ctx = { cwd, sessionManager: SessionManager.create(cwd, cwd) };
     session.start();
 
     // act

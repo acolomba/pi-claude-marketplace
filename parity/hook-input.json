@@ -121,11 +121,18 @@
     {
       "id": "hook.input.*.scratchpad_dir",
       "capability": "Names the folder in which Claude keeps the temporary files of the session.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
       "scenarios": [
-        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation",
+        "features/hook/session-input.feature :: A prompt with --no-session keeps the hook transcript and scratchpad off disk"
+      ],
+      "limits": [
+        {
+          "text": "When the current or launching session is unsaved, Pi leaves transcript_path empty and omits scratchpad_dir.",
+          "decision": "D-CPL8-01"
+        }
       ]
     },
     {
@@ -154,7 +161,8 @@
         "features/hook/session.feature :: A new saved session starts with source startup",
         "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
         "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes",
-        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation",
+        "features/hook/session-input.feature :: A prompt with --no-session keeps the hook transcript and scratchpad off disk"
       ],
       "limits": [
         {
@@ -163,12 +171,16 @@
         },
         {
           "text": "For another process Pi can translate only the visible branch in the last 16 MiB of the session file. The snapshot omits private provider metadata and non-text media.",
-          "requirement": "PHIO-11"
+          "decision": "D-CPL8-01"
+        },
+        {
+          "text": "When the current or launching session is unsaved, Pi leaves transcript_path empty and omits scratchpad_dir.",
+          "decision": "D-CPL8-01"
         }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
-      "note": "A private snapshot holds the conversation for the lifetime of the hook session, even under --no-session. See D-CPL8-01."
+      "note": "A saved session has a private snapshot until normal shutdown. A crash can leave the file behind."
     },
     {
       "id": "hook.input.PostCompact.compact_summary",

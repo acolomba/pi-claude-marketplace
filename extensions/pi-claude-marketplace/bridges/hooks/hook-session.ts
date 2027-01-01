@@ -123,6 +123,14 @@ export function createHookSession(
     const rootSession = identity?.kind === "known" ? identity.root : undefined;
     try {
       const { sessionManager, cwd } = ctx;
+      const branch = sessionManager.getBranch();
+      const providerEffort = hook && TOOL_CONTEXT.has(hook) ? lastEffort(branch) : undefined;
+      const facts = { promptId: prompt, ...(providerEffort ? { providerEffort } : {}) };
+      // A saved child can still have an unsaved parent. Keep both conversations off disk.
+      if (!sessionManager.getSessionFile() || rootSession?.transcriptPath === "") {
+        return { ...facts, transcript: "" };
+      }
+
       const loc = locationsFor("user", cwd);
       directory ??= {
         root: loc.scopeRoot,
@@ -135,9 +143,7 @@ export function createHookSession(
       await mkdir(scratchpad, { recursive: true, mode: 0o700 });
 
       const ownId = sessionManager.getSessionId();
-      const branch = sessionManager.getBranch();
-      const source = rootSession?.transcriptPath ?? sessionManager.getSessionFile();
-      const transcript = path.join(folder, source ? "session.jsonl" : "temporary.jsonl");
+      const transcript = path.join(folder, "session.jsonl");
       const main = rootSession
         ? await launchingTranscript(host, rootSession)
         : hookTranscript(branch, ownId, cwd);
@@ -157,13 +163,11 @@ export function createHookSession(
         await atomicWriteText(agentTranscript, child);
       }
 
-      const providerEffort = hook && TOOL_CONTEXT.has(hook) ? lastEffort(branch) : undefined;
       return {
-        promptId: prompt,
+        ...facts,
         scratchpad,
         transcript,
         ...(agentTranscript ? { agentTranscript } : {}),
-        ...(providerEffort ? { providerEffort } : {}),
       };
     } catch (error: unknown) {
       hookDebugLog(`hook session input unavailable: ${errorMessage(error)}`);
