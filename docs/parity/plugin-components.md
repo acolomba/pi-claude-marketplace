@@ -6,16 +6,12 @@ Each row is a component that a plugin can hold, a rule for its dependencies, or 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (10)
+## Open (6)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `frontmatter.style.description` | Describes an output style in the list from which the user chooses one. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
-| `frontmatter.style.force-for-plugin` | Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose. | PKND-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
-| `frontmatter.style.keep-coding-instructions` | Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
-| `frontmatter.style.name` | Names an output style. Without it, the name of the file is the name of the style. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `plugin.behavior.channel-answers-a-permission-question` | Sends a permission question also to a channel, so the user can answer it from a chat on another device. Proposed: deferred. It needs the channels of PKND-04 first, and Pi itself never asks before a tool runs, so there is no question to send today. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/channels-reference#relay-permission-prompts) |
 | `plugin.behavior.monitor-that-always-runs` | Starts a monitor of a plugin with the session, and again when the plugins are reloaded. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
 | `plugin.behavior.monitor-that-starts-with-a-skill` | Starts a monitor the first time that the skill runs that its `when` field names, as in `on-skill-invoke:deploy`. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
@@ -36,12 +32,16 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `plugin.behavior.options-in-mcp-servers` | Replaces `${user_config.<key>}` in the command, the arguments, the environment, the address, and the headers of an MCP server with the value of the option. | A server whose command or argument would start with `~` because of an option is left out, and the install says so. Reason: D-CPL21-11<br>An option inside the default of a variable, as in `${NAME:-${user_config.<key>}}`, is not replaced. Reason: PLDG-07<br>[A plugin option reaches an argument of a stdio server (PG-CORE-03)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the command and the environment of a stdio server (PG-CORE-03)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the url and a header of a remote server (PG-CORE-03)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the command and the environment of a stdio server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)](../../features/mcp-server/options.feature)<br>[A plugin option reaches the url and a header of a remote server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)](../../features/mcp-server/options.feature)<br>[After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)](../../features/plugin/options.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value) |
 | `plugin.behavior.options-of-an-mcp-bundle` | Asks for the settings that a bundled MCP server declares in its own `user_config`, and does not start the server while a required one has no value. | Install accepts --config for a downloaded bundle as well as for a local one. Claude Code limits this flag to local bundles. Reason: D-CPL21-12<br>[A bundled server receives its saved token from \<key>](../../features/mcp-server/sources.feature)<br>[An unset bundle requirement prevents startup even when no launch field uses it](../../features/mcp-server/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server) |
 
-## Declined (6)
+## Declined (10)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `frontmatter.style.description` | Describes an output style in the list from which the user chooses one. | D-CPL16-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.force-for-plugin` | Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose. | D-CPL16-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.keep-coding-instructions` | Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise. | D-CPL16-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.name` | Names an output style. Without it, the name of the file is the name of the style. | D-CPL16-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `plugin.behavior.lsp-server-limit-fields` | Takes the fields that say how long to wait for a language server and when to start it again, such as `startupTimeout`, `requestTimeout`, and `maxRestarts`. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#lspservers) |
 | `plugin.behavior.lsp-server-start-fields` | Takes the fields that say how to start a language server and which files it serves, such as `command`, `args`, `env`, and `extensionToLanguage`. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#lspservers) |
 | `plugin.behavior.lsp-tool` | Gives the model a tool that asks a language server for definitions, references, and types, and reports the server's errors after each edit. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior) |

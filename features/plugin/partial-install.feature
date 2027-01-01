@@ -26,7 +26,7 @@ Feature: Plugin partial install
       | kind  | name       |
       | skill | demo-skill |
 
-  Scenario: A plugin whose settings name an agent still needs --partial
+  Scenario: A plugin with a subagent status line still needs --partial
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name  | version |
@@ -34,7 +34,7 @@ Feature: Plugin partial install
       | beta  | 1.0.0   |
     Given the published plugin "alpha" of the marketplace "fixtures" has the file "settings.json" with this text:
       """
-      { "agent": "reviewer", "model": "opus" }
+      { "subagentStatusLine": { "type": "command", "command": "show" }, "model": "opus" }
       """
     Given the published plugin "beta" of the marketplace "fixtures" has the file "settings.json" with this text:
       """
@@ -42,7 +42,7 @@ Feature: Plugin partial install
       """
     Given the published plugin "beta" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
-      { "name": "beta", "settings": { "agent": "reviewer" } }
+      { "name": "beta", "settings": { "subagentStatusLine": { "type": "command", "command": "show" } } }
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install alpha@fixtures --scope project"
@@ -55,14 +55,14 @@ Feature: Plugin partial install
       | fixtures         | project           | beta@fixtures | beta | partially-available | unsupported component | partial-install |
     Then the project scope has no installed plugins
 
-  Scenario: A reinstall takes the partial mark away when settings.json no longer holds an honored key
+  Scenario: A reinstall takes the partial mark away when settings.json drops the subagent status line
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "settings.json" with this text:
       """
-      { "agent": "reviewer" }
+      { "subagentStatusLine": { "type": "command", "command": "show" } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"

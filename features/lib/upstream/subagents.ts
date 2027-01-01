@@ -254,6 +254,13 @@ export function projectChildTask(text: string): string {
 /** The custom type of the message with which pi-subagents reports a background run's end. */
 export const SUBAGENT_NOTICE_CUSTOM_TYPE = "subagent-notify";
 
+/** Pi can deliver both background notices in the same model call. */
+export function hasWorkflowNotices(messages: readonly string[]): boolean {
+  return ["subagent-incremental-child-notify", SUBAGENT_NOTICE_CUSTOM_TYPE].every((type) =>
+    messages.some((text) => text.startsWith(`<pi_subagents_notice type="${type}"`)),
+  );
+}
+
 // The notice's first line: `Background task <status>: **<agent>**`.
 const NOTICE_HEADER_PATTERN = /^Background task \S+: \*\*([^*\n]+)\*\*/u;
 

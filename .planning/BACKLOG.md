@@ -5765,6 +5765,10 @@ Noted 2026-11-23 (integration-rescope, Phase 6.1, HKRL-02). An `async` SessionSt
 
 ## OUTSTYLE-01: plugin output styles
 
+**Deferred 2026-12-31** by the maintainer (D-CPL16-02, PKND-01 and PKND-02). Keep styles unsupported. A mixed plugin needs `--partial` to install its supported components. A plugin with only styles remains unavailable. There is no style command, preference, prompt modification or adapter.
+
+If revisited, compare [@alvinng89/pi-output-styles](https://www.npmjs.com/package/@alvinng89/pi-output-styles) and [pi-native-output-styles](https://pi.dev/packages/pi-native-output-styles) with Pi's own prompt API. Check plugin enable and disable, forced precedence, project trust and preservation of user files. Pi reserves the preamble. In Pi 1.11 a custom prompt also removes the default tool and rule sections, and splitting on the rendered tools tag depends on Pi's formatting.
+
 **Note 2026-12-26** (parity-ledger). Pi has a documented way. A `before_agent_start` handler can change `systemPromptOptions`: `customPrompt` replaces Pi's coding instructions, and `sections` adds text beside them. So nothing has to search for a sentence of Pi. The rows are `manifest.plugin.outputStyles` and `frontmatter.style.keep-coding-instructions` (PKND-01), and `frontmatter.style.force-for-plugin` (PKND-02).
 
 Noted 2026-12-14 (pi-code comparison, candidate PC-19; left out of the runtime-gaps milestone by the maintainer). `outputStyles` is a Claude Code component kind: Markdown files in a plugin's `output-styles/` folder, or the paths the manifest field names, each of which changes the system prompt. This extension counts the kind as unsupported (`domain/unsupported-components.ts`), so a plugin that ships one is `partially-available`. `docs/prd/parity-gaps-prd.md` put the kind out of scope before any research. D-CPL-02 brought it into scope.

@@ -5232,3 +5232,18 @@ test("a swap records the new snapshot and retires only the previous copy", async
   assert.strictEqual(await pathExists(pluginRoot), true);
   assert.strictEqual(await pathExists(other), true);
 });
+
+test("an update ignores the agent setting", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "swap-prompt-");
+  const args = await seedOptionsUpdate(cwd, {}, undefined);
+  const root = path.join(cwd, "mp-src", "plugins", "hello");
+  await writeFile(path.join(root, "settings.json"), '{"agent":"hello:writer"}');
+
+  // act
+  const { partition, record } = await swapOptionsUpdate(args);
+
+  // assert
+  assert.strictEqual(partition, "updated");
+  assert.strictEqual(Object.hasOwn(record ?? {}, "mainAgent"), false);
+});
