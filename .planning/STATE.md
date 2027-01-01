@@ -6,10 +6,10 @@ current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
 stopped_at: Phase 20 passed the build gate on features/gaps13. Maintainer review is pending. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T10:27:41Z"
+last_updated: "2027-01-01T11:28:55Z"
 last_activity: 2027-01-01
 last_activity_desc: "D-CPL20-04 excludes plugin authoring commands. Six Phase 20 decisions remain open."
-state_head: e471ce8f221082adce8946c08704c39958b65ae3
+state_head: c3199926e7d1efd514fa8e38e8206f507e7565f1
 progress:
   total_phases: 24
   completed_phases: 12

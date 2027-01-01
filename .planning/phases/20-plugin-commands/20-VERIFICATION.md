@@ -1,6 +1,6 @@
 ---
 phase: 20-plugin-commands
-verified: 2027-01-01T10:27:41Z
+verified: 2027-01-01T11:28:55Z
 status: gaps_found
 score: 6/8 must-haves verified
 covered_files:
@@ -149,7 +149,7 @@ gaps:
 
 # Phase 20 Plugin Commands verification
 
-The roadmap goal is for users familiar with `claude plugin` to use the same forms and flags in Pi. This re-verification covers the two JSON refusal defects on `features/gaps13` at `e471ce8f221082adce8946c08704c39958b65ae3`. The checkout was clean on entry. Subsequent planning notes did not change build inputs. No overrides apply.
+The roadmap goal is for users familiar with `claude plugin` to use the same forms and flags in Pi. This re-verification covers the two JSON refusal defects on `features/gaps13` at `e471ce8f221082adce8946c08704c39958b65ae3`. The checkout was clean on entry. The maintainer then closed PCMD-04 by decision. The full gate passed again at `c3199926e` with the updated parity ledger and generated pages. No overrides apply.
 
 ## Goal achievement
 

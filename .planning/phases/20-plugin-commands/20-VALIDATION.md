@@ -34,3 +34,7 @@ Passing build checks do not resolve the outstanding compatibility decisions. The
 At 11129285d the verifier found two JSON refusal gaps. Each new scenario failed on the original code. The corrected handlers passed all 195 JSON and usage-error scenarios (seed 616529), both affected direct coverage pairs and the commit hook for b50b6cfb3.
 
 The final serialized npm run check exited 0 on clean e471ce8f221082adce8946c08704c39958b65ae3, Node v26.15.1. The merge gate passed with 636 direct coverage records. The adapter profile passed 5,464 scenarios, including both JSON refusal cases, and skipped the five Windows hook scenarios on Linux (seed 291860). The builtin profile passed all 399 (seed 579547). See tmp/full4.log. The remaining work is maintainer review of the compatibility limits.
+
+## Author command decision
+
+The maintainer declined init, validate and tag under D-CPL20-04. The commit and parity hooks passed. At clean c3199926e7d1efd514fa8e38e8206f507e7565f1, Node v26.15.1, the serialized npm run check exited 0 with 636 coverage records. Adapter passed 5,464 scenarios and skipped five Windows cases (641156). Builtin passed 399 (159967). See tmp/full5.log.
