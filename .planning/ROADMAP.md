@@ -482,7 +482,15 @@ Plans:
   3. An `InstructionsLoaded` hook runs once for each instruction file at the start of a session and after a compaction, with its path and the reason (PHEV-03).
   4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, a hook can change the list, and a `ConfigChange` hook runs when one of Pi's settings files changes (PHEV-04, PHEV-05).
   5. The ledger records the decision to leave Pi’s CLI unchanged and decline `Setup` (PHEV-10, D-CPL10-01).
-**Plans**: TBD
+**Plans**: Five plans share one checkout. Run the independent parts in parallel. Wait for the event contract before using FileChanged and for all three owners before integration.
+
+- [ ] 10-01 Hook contracts and payloads
+- [ ] 10-02 Local file watcher
+- [ ] 10-03 Hook process environments
+- [ ] 10-04 Session lifecycle and public scenarios
+- [ ] 10-05 Ledger and evidence
+
+ConfigChange awaits maintainer review.
 
 #### Phase 11: Skill and Command Discovery
 

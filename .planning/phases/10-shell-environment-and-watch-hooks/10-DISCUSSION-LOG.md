@@ -1,0 +1,31 @@
+# Phase 10 · Discussion log
+
+2027-01-01. Audit trail for maintainers. See 10-CONTEXT.md for implementation guidance.
+
+## Setup
+
+| Option | Consequence | Selected |
+| --- | --- | --- |
+| Exact or namespaced flags | Extends Pi’s command line and depends on flag order | |
+| Decline Setup | Keeps the existing Pi launch contract | Yes |
+
+The maintainer declined adding the feature to Pi (D-CPL10-01).
+
+## Shell environment
+
+| Option | Consequence | Selected |
+| --- | --- | --- |
+| Replacement | Competes with registered Bash and disables child command controls | |
+| Prefix | Changes the command seen by permission handlers | |
+| Preserve native tools | Document the missing per-call environment API | Yes |
+
+The maintainer chose the native tools (D-CPL10-02). The gap applies to shell calls. PowerShell hook behavior remains in scope.
+
+## Instruction timing
+
+| Option | Consequence | Selected |
+| --- | --- | --- |
+| First agent run | Uses the actual loaded file list but misses sessions without a run | Yes |
+| Delay support | Wait for a new Pi API | |
+
+The maintainer approved the first run and requested a documented timing limit. No direct reads of excluded files.
