@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 8
-current_phase_name: Hook Input and Session Output
+current_phase: 9
+current_phase_name: Stop, Batch, and Permission Hooks
 status: ready_to_plan
-stopped_at: Phase 20 verified on features/gaps13. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T16:18:29Z"
+stopped_at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
+last_updated: "2027-01-01T17:13:36Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 20 passed review and verification."
-state_head: 6f9e41d603dd258802070cdfa5470eaf78bd2ca9
+last_activity_desc: "Phase 8 passed review and verification."
+state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
 progress:
   total_phases: 24
-  completed_phases: 14
-  total_plans: 106
-  completed_plans: 106
-  percent: 58
+  completed_phases: 15
+  total_plans: 107
+  completed_plans: 107
+  percent: 63
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 20 verified. Phase 8 is next.
+**Current focus:** Phase 8 verified. Phase 9 is next.
 
 ## Current Position
 
-Phase: 8 — Hook Input and Session Output
+Phase: 9 — Stop, Batch, and Permission Hooks
 Plan: Not started
 Status: Ready to plan
-Last activity: 2027-01-01 -- Phase 20 passed review and npm run check on features/gaps13.
+Last activity: 2027-01-01 -- Phase 8 passed review and npm run check on features/gaps12.
 
 
 ## Known Snags for the Next Close
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T16:18:29Z
-Stopped at: Phase 20 verified on features/gaps13. Phase 8 remains next on the shared roadmap.
+Last session: 2027-01-01T17:13:36Z
+Stopped at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
 Resume file: None

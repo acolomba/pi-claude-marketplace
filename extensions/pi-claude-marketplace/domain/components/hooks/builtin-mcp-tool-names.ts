@@ -73,6 +73,8 @@ export interface McpToolIdentity {
    * serves the tool; `undefined` for every other tool.
    */
   readonly builtinServer: string | undefined;
+  /** The namespace Pi lists for a deferred tool of pi-mcp-adapter. */
+  readonly adapterNamespace?: string;
   /**
    * D-PO5-04: the key under which this session registered the server of the
    * tool with pi-mcp-adapter in memory. A tool of a server from the adapter's

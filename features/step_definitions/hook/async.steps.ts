@@ -350,9 +350,30 @@ When(
   },
 );
 
+When(
+  "the user prompts {string} and the hook {string} answers while the tool runs",
+  async function (this: ScenarioWorld, text: string, hook: string) {
+    const { message, lengths, from } = await sendPrompt(this, text);
+    await this.pi.waitForRecord(
+      from,
+      (record) => record.type === "tool_execution_start",
+      ASYNC_STEP_DEADLINE_MS,
+    );
+    const pid = await releaseWaitingHook(this, hook, lengths);
+    await waitForHandledExit(this, pid, true);
+    await writeFile(path.join(this.tokens.home, "hook-releases", "tool"), "", { flag: "wx" });
+    await waitForSettleAt(this, from);
+    await keepTurn(this, message, lengths, from);
+  },
+);
+
 // Waits until Pi reaped the hook process `pid`, then for two `get_state`
-// round trips, the second answering that Pi is not streaming.
-async function waitForHandledExit(world: ScenarioWorld, pid: number): Promise<void> {
+// round trips, the second confirming the expected streaming state.
+async function waitForHandledExit(
+  world: ScenarioWorld,
+  pid: number,
+  streaming = false,
+): Promise<void> {
   const deadline = Date.now() + ASYNC_STEP_DEADLINE_MS;
   while (isRunning(pid)) {
     assert.ok(Date.now() < deadline, `pi did not reap the hook process ${pid}`);
@@ -362,7 +383,7 @@ async function waitForHandledExit(world: ScenarioWorld, pid: number): Promise<vo
   await world.pi.request({ type: "get_state" });
   const { response } = await world.pi.request({ type: "get_state" });
   const state = response.data as { readonly isStreaming?: boolean } | undefined;
-  assert.strictEqual(state?.isStreaming, false, JSON.stringify(response));
+  assert.strictEqual(state?.isStreaming, streaming, JSON.stringify(response));
 }
 
 // The log lengths `lengths` with the lifecycle log moved just past the end

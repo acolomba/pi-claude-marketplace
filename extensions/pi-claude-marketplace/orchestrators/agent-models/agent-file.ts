@@ -73,6 +73,8 @@ interface AgentFile {
   readonly aliases: readonly string[];
   /** Whether the agent runs in a program outside Pi. */
   readonly runsOutside: boolean;
+  /** True for the default runner or an explicit Pi runner. */
+  readonly native: boolean;
 }
 
 function isFolder(file: string): boolean {
@@ -158,6 +160,7 @@ function agentIn(file: string): AgentFile | undefined {
   const lines = end === -1 ? [] : text.slice(4, end).split("\n");
   const localName = fieldOf(lines, "name");
   const name = fullName(localName, fieldOf(lines, "package"));
+  const runner = fieldOf(lines, "runner");
   return localName === "" || name === undefined || fieldOf(lines, "description") === ""
     ? undefined
     : {
@@ -165,7 +168,8 @@ function agentIn(file: string): AgentFile | undefined {
         name,
         localName,
         aliases: (fieldOf(lines, "aliases") || fieldOf(lines, "alias")).split(/[\s,[\]"']+/),
-        runsOutside: OUTSIDE_RUNNER.test(fieldOf(lines, "runner")),
+        runsOutside: OUTSIDE_RUNNER.test(runner),
+        native: runner === "" || /^\{?\s*"?type"?\s*:\s*"?pi"?\s*\}?$/u.test(runner),
       };
 }
 
@@ -316,6 +320,12 @@ export function runsAgentFile(
   const agents = agentsOf(agentFolders(sources), sources);
   const winner = agentNamed(agents, requested) ?? agents.find(({ name }) => name === declared);
   return winner !== undefined && realPath(winner.file) === realPath(file);
+}
+
+/** Only a resolved local definition proves the runner accepts extension bindings. */
+export function usesPiRunner(requested: string, sources: AgentFileSources): boolean {
+  const winner = agentNamed(agentsOf(agentFolders(sources), sources), requested);
+  return winner?.native === true;
 }
 
 /**

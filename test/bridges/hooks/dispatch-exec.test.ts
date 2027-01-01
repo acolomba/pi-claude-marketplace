@@ -658,7 +658,7 @@ const TRANSLATOR_CASES: readonly TranslatorCase[] = [
         text: "dispatch prompt",
         source: "interactive",
       }) satisfies InputEvent,
-    eventFields: { prompt: "dispatch prompt" },
+    eventFields: { prompt: "dispatch prompt", source: "user" },
   },
   {
     claudeEvent: "PreToolUse",

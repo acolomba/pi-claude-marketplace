@@ -119,7 +119,7 @@ export async function dispatchAgentHook(
 
     cause = "unavailable-input";
     const identity = runtime.childIdentityFor(owner.session);
-    const context = buildTranslationContext(ctx, childHookIdentityOf(identity));
+    const context = buildTranslationContext(ctx, childHookIdentityOf(identity), entry.sessionInput);
     const task = promptInput(
       prompt,
       serializeWithTruncation(buildPayload(entry.claudeEvent, event, context)),

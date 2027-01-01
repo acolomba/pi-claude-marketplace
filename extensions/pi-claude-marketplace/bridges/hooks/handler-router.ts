@@ -14,14 +14,20 @@
 // an edge back, a type-only one included, makes a cycle that `npm run fallow`
 // reports. So the executor type is declared here.
 
+import { randomUUID } from "node:crypto";
+
 import { RUNNABLE_HANDLER_TYPES } from "../../domain/components/hooks/handler-types.ts";
 import { mcpToolInputKey } from "../../domain/components/hooks/mcp-tool-input.ts";
+import { locationsFor } from "../../persistence/locations.ts";
 import { requestHttpHook, resolveHttpHost } from "../../platform/http-hook-request.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+import { terminalSafeHookNotice } from "../../shared/notification-resolve.ts";
 
+import { capHookContext } from "./context-cap.ts";
 import { dispatchAgentHook } from "./dispatch-agent.ts";
 import { dispatchHookExec } from "./dispatch-exec.ts";
 import { dispatchPromptHook } from "./dispatch-prompt.ts";
+import { saveHookOutput } from "./hook-output-files.ts";
 import { dispatchHttpHook, type HookInvocation, type HttpPorts } from "./http-exec.ts";
 import { dispatchMcpToolHook } from "./mcp-tool-exec.ts";
 
@@ -100,9 +106,81 @@ const HANDLER_SPECS: Readonly<Record<RunnableHandlerType, HandlerSpec>> = {
   },
 };
 
+// Validate the entire field before emitting even the first bell. Digit-led OSC 9
+// commands can control the terminal. Only taskbar progress is allowed there.
+function allowedSequence(sequence: string): boolean {
+  const operation = /(?:0|1|2|9|99|777);[^\p{Cc}]*/uy;
+  let offset = 0;
+  while (offset < sequence.length) {
+    if (sequence[offset] === "\u0007") {
+      offset++;
+      continue;
+    }
+
+    operation.lastIndex = offset + 2;
+    const match = operation.exec(sequence);
+    if (!sequence.startsWith("\u001b]", offset) || !match) {
+      return false;
+    }
+
+    if (/^9;\d/u.test(match[0]) && !/^9;4;[0-4](?:;\d{0,3})?$/u.test(match[0])) {
+      return false;
+    }
+
+    offset = operation.lastIndex;
+    if (sequence.startsWith("\u001b\\", offset)) {
+      offset += 2;
+    } else if (sequence[offset] === "\u0007") {
+      offset++;
+    } else {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function showSequence(ctx: ExtensionContext, sequence: string): void {
+  if (!allowedSequence(sequence)) {
+    return;
+  }
+
+  // Pi hands the active terminal to the widget factory. Redraws must never replay the sequence.
+  const key = `hook-terminal-${randomUUID()}`;
+  try {
+    ctx.ui.setWidget(key, (tui) => {
+      tui.terminal.write(sequence);
+      return { render: () => [], invalidate: () => undefined };
+    });
+  } catch {
+    hookDebugLog("Could not display the hook terminal sequence.");
+  } finally {
+    ctx.ui.setWidget(key, undefined);
+  }
+}
+
 function isRunnable(type: string): type is RunnableHandlerType {
   const runnable: readonly string[] = RUNNABLE_HANDLER_TYPES;
   return runnable.includes(type);
+}
+
+async function executeHook(
+  execute: HandlerExecutor,
+  ...args: Parameters<HandlerExecutor>
+): Promise<HookExecResult> {
+  const [entry, event, ctx, pi, runtime] = args;
+  if (runtime.hookSession.state === "new") {
+    return execute(...args);
+  }
+
+  const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
+  const input = await runtime.hookSession.prepare(ctx, event, identity, entry.claudeEvent);
+  // Shutdown waits for these writes and then removes the files.
+  if (runtime.hookSession.state !== "active") {
+    return { kind: "noop" };
+  }
+
+  return execute({ ...entry, sessionInput: input }, event, ctx, pi, runtime);
 }
 
 /**
@@ -114,7 +192,7 @@ function isRunnable(type: string): type is RunnableHandlerType {
  * `executors` stands in for the executor of each runnable type; production
  * passes none.
  */
-export function routeHookHandler(
+export async function routeHookHandler(
   entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
@@ -128,11 +206,48 @@ export function routeHookHandler(
       `routeHookHandler: no executor for handler type ${JSON.stringify(type)} on ` +
         `${entry.pluginId}/${entry.claudeEvent}; skipping`,
     );
-    return Promise.resolve({ kind: "noop" });
+    return { kind: "noop" };
   }
 
   const execute = executors?.[type] ?? HANDLER_SPECS[type].execute;
-  return execute(entry, event, ctx, pi, runtime);
+  const status = entry.handlerDecl.statusMessage;
+  const key =
+    typeof status === "string" && status && ctx.mode === "tui" ? `hook-${randomUUID()}` : undefined;
+  if (key !== undefined) {
+    ctx.ui.setStatus(key, terminalSafeHookNotice(String(status)));
+  }
+
+  try {
+    const result = await executeHook(execute, entry, event, ctx, pi, runtime);
+    if (result.terminalSequence && ctx.mode === "tui") {
+      showSequence(ctx, result.terminalSequence);
+    }
+
+    if (result.initialUserMessage !== undefined) {
+      const initialUserMessage = await capHookContext(
+        result.initialUserMessage,
+        "initialUserMessage",
+        (text) =>
+          saveHookOutput(
+            locationsFor(entry.scope, ctx.cwd),
+            randomUUID(),
+            "initialUserMessage",
+            text,
+          ),
+      );
+      return { ...result, initialUserMessage };
+    }
+
+    if (entry.claudeEvent === "UserPromptSubmit" && result.sessionTitle && pi !== undefined) {
+      pi.setSessionName(terminalSafeHookNotice(result.sessionTitle));
+    }
+
+    return result;
+  } finally {
+    if (key !== undefined) {
+      ctx.ui.setStatus(key, undefined);
+    }
+  }
 }
 
 /**

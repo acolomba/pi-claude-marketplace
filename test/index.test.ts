@@ -135,6 +135,8 @@ import type {
   AgentStartEvent,
   TurnEndEvent,
   TurnStartEvent,
+  UIPromptEndEvent,
+  UIPromptStartEvent,
 } from "@earendil-works/pi-coding-agent";
 
 /**
@@ -762,6 +764,16 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("ui_prompt_start", It.willCapture<EventListener<UIPromptStartEvent>>("ui prompt start"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("ui_prompt_end", It.willCapture<EventListener<UIPromptEndEvent>>("ui prompt end"));
+  })
+    .thenReturn()
+    .times(1);
   const toolCallListener = It.willCapture<ToolCallListener>("tool call");
   when(() => {
     pi.on("tool_call", toolCallListener);
@@ -786,6 +798,11 @@ async function loadExtension(
       "before_agent_start",
       It.willCapture<EventListener<BeforeAgentStartEvent>>("before agent start"),
     );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("message_start", It.willCapture<EventListener<MessageStartEvent>>("hook prompt start"));
   })
     .thenReturn()
     .times(1);
@@ -2031,7 +2048,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     hydrationConstruction?.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      "HOOKS_HYDRATION = { stagedSkillName, loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
+      "HOOKS_HYDRATION = { stagedSkillName, loadState, readHooksJson, readHookMcpOrigins, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
       "hydration: HOOKS_HYDRATION",
       "createHooksHydration(hooksRuntime, HOOKS_HYDRATION)",
     ],

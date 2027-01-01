@@ -29,6 +29,7 @@ describe("translatePostModelSwitch", () => {
       prompt_cache_warm: true,
       cache_ttl: "5m",
       estimated_cache_write_usd: 0.0045,
+      pricing: "configured",
     };
     const expectedPayload = {
       session_id: "session-switch",
@@ -43,6 +44,7 @@ describe("translatePostModelSwitch", () => {
       prompt_cache_warm: true,
       cache_ttl: "5m",
       estimated_cache_write_usd: 0.0045,
+      pricing: "configured",
     } satisfies PostModelSwitchStdin;
 
     // act
@@ -66,6 +68,7 @@ describe("translatePostModelSwitch", () => {
           "prompt_cache_warm",
           "cache_ttl",
           "estimated_cache_write_usd",
+          "pricing",
         ],
       },
     );

@@ -319,6 +319,11 @@ export class PiTuiSession {
     return removeTerminalControls(this.output);
   }
 
+  /** Counts complete control sequences before display text normalization. */
+  sequenceCount(sequence: string): number {
+    return this.output.split(sequence).length - 1;
+  }
+
   /** The terminal's current screen, one string per row with its trailing spaces removed. */
   screenLines(): readonly string[] {
     return this.screen.lines();

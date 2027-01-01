@@ -17,7 +17,19 @@ export interface UserPromptSubmitStdin {
   readonly cwd: string;
   readonly hook_event_name: "UserPromptSubmit";
   readonly prompt: string;
+  readonly source?: "user" | "sdk" | "system";
+  readonly attachments?: readonly { readonly type: "image"; readonly media_type: string }[];
   readonly session_title?: string;
+}
+
+function promptSource(source: InputEvent["source"] | undefined, mode: string | undefined) {
+  if (!source) {
+    return {};
+  }
+
+  const sdk = source === "rpc" || mode === "print" || mode === "json";
+  const entered = sdk ? "sdk" : "user";
+  return { source: source === "extension" ? "system" : entered } as const;
 }
 
 export function translateUserPromptSubmit(
@@ -30,6 +42,15 @@ export function translateUserPromptSubmit(
     cwd: ctx.cwd,
     hook_event_name: "UserPromptSubmit",
     prompt: event.text,
+    ...promptSource(event.source, ctx.extension?.mode),
+    ...(event.images?.length
+      ? {
+          attachments: event.images.map(({ mimeType }) => ({
+            type: "image" as const,
+            media_type: mimeType,
+          })),
+        }
+      : {}),
     ...(ctx.sessionTitle === undefined ? {} : { session_title: ctx.sessionTitle }),
   };
 }

@@ -158,6 +158,7 @@ export interface RecordingHook {
   readonly once?: boolean;
   readonly async?: boolean;
   readonly asyncRewake?: boolean;
+  readonly statusMessage?: string;
   readonly rewakeMessage?: string;
   readonly rewakeSummary?: string;
   readonly waits?: true;
@@ -352,6 +353,7 @@ const COLUMN_PARSERS: Readonly<Record<string, (cell: string) => Partial<Recordin
   once: (cell) => ({ once: parseBoolean(cell, "once") }),
   async: (cell) => ({ async: parseBoolean(cell, "async") }),
   "async rewake": (cell) => ({ asyncRewake: parseBoolean(cell, "async rewake") }),
+  "status message": (cell) => ({ statusMessage: cell }),
   "rewake message": (cell) => ({ rewakeMessage: cell }),
   "rewake summary": (cell) => ({ rewakeSummary: cell }),
   waits: (cell) => {
@@ -733,6 +735,7 @@ function recordingHandler(hook: RecordingHook): Record<string, unknown> {
     ...(hook.once === undefined ? {} : { once: hook.once }),
     ...(hook.async === undefined ? {} : { async: hook.async }),
     ...(hook.asyncRewake === undefined ? {} : { asyncRewake: hook.asyncRewake }),
+    ...(hook.statusMessage === undefined ? {} : { statusMessage: hook.statusMessage }),
     ...(hook.rewakeMessage === undefined ? {} : { rewakeMessage: hook.rewakeMessage }),
     ...(hook.rewakeSummary === undefined ? {} : { rewakeSummary: hook.rewakeSummary }),
   };

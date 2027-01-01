@@ -402,11 +402,21 @@ test("adds no context for UserPromptSubmit stdout that is braced but not JSON", 
   assert.deepStrictEqual(hookOutcome, INVALID_JSON);
 });
 
+test("uses plain PreCompact stdout as instructions for this summary", () => {
+  // arrange
+  const stdout = "  Keep names.\n";
+
+  // act
+  const outcome = parseHookStdout(0, stdout, "unused", "PreCompact");
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "mutate", compactionInstructions: "Keep names." });
+});
+
 for (const claudeEvent of [
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
-  "PreCompact",
   "PostCompact",
   "SessionEnd",
   "Stop",
@@ -1174,4 +1184,45 @@ test("blocks a PreToolUse denial without a reason", () => {
 
   // assert
   assert.deepStrictEqual(decision, { kind: "block" });
+});
+
+test("keeps the session actions of a start hook alongside the context", () => {
+  // arrange
+  const stdout =
+    '{"hookSpecificOutput":{"hookEventName":"SessionStart","initialUserMessage":"begin","sessionTitle":"Review","reloadSkills":true,"additionalContext":"notes"}}';
+
+  // act
+  const result = parseHookStdout(0, stdout, "", "SessionStart");
+
+  // assert
+  assert.deepStrictEqual(result, {
+    kind: "mutate",
+    initialUserMessage: "begin",
+    sessionTitle: "Review",
+    reloadSkills: true,
+    additionalContext: "notes",
+  });
+});
+
+test("a prompt can rename the session but cannot start another prompt or reload skills", () => {
+  // arrange
+  const stdout =
+    '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","initialUserMessage":"begin","sessionTitle":"Review","reloadSkills":true}}';
+
+  // act
+  const result = parseHookStdout(0, stdout, "", "UserPromptSubmit");
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop", sessionTitle: "Review" });
+});
+
+test("a terminal sequence survives an otherwise empty hook answer", () => {
+  // arrange
+  const stdout = '{"terminalSequence":"\\u001b]0;Build\\u0007"}';
+
+  // act
+  const result = parseHookStdout(0, stdout, "", "Notification");
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop", terminalSequence: "\u001b]0;Build\u0007" });
 });

@@ -98,7 +98,7 @@ import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
 import { startErrorText } from "./start-error.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
-import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
+import { commandContext } from "./translation-context.ts";
 import { parseHookStdout } from "./wire-protocol.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -194,8 +194,7 @@ export async function dispatchHookExec(
   }
 
   try {
-    const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
-    const transCtx = buildTranslationContext(ctx, childHookIdentityOf(identity));
+    const transCtx = commandContext(ctx, runtime, entry.sessionInput);
     const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
     const stdinJson = serializeWithTruncation(stdinPayload);
     // D-FCH-02: a foreground child keeps its files in the main session's

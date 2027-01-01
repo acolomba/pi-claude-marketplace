@@ -4,6 +4,10 @@ import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
+  launchAgentId,
+  requestAgentBinding,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/background-agent.ts";
+import {
   agentGatewayRefusal,
   createAgentStarts,
   forkAgentModel,
@@ -1490,3 +1494,46 @@ describe("agentGatewayRefusal", () => {
     });
   }
 });
+
+for (const [agent, asyncMode, bind] of [
+  ["demo:reviewer", undefined, true],
+  ["demo:reviewer", true, true],
+  ["demo:reviewer", false, false],
+  ["external-cli", undefined, false],
+  ["external-cli", true, false],
+  ["external-job", undefined, false],
+  ["external-job", true, false],
+  ["unknown", true, false],
+] as const) {
+  test(`the final agent handler checks the selected runner for ${agent}, async ${String(asyncMode)}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await installAgents("user", cwd, [NO_MODEL_ROW]);
+    const folder = locationsFor("user", cwd).agentsDir;
+    for (const [name, runner] of [
+      ["external-cli", { type: "external-cli", command: "run" }],
+      ["external-job", { type: "external-job", provider: "jobs" }],
+    ] as const) {
+      await writeFile(
+        path.join(folder, name + ".md"),
+        `---\nname: ${name}\ndescription: External\nrunner: ${JSON.stringify(runner)}\n---\nRun.\n`,
+      );
+    }
+
+    const reader = createAgentStarts(PI, { tools: toolsThat(true) });
+    const options = { timeoutMs: 3000 };
+    const input = { ...REVIEW, options, ...(asyncMode === undefined ? {} : { async: asyncMode }) };
+    requestAgentBinding(input);
+    input.agent = agent;
+
+    // act
+    await reader.read({ toolName: "subagent", input }, contextOf({ cwd }));
+
+    // assert
+    assert.strictEqual(launchAgentId(input) !== undefined, bind);
+    if (!bind) {
+      assert.strictEqual(input.options, options);
+      assert.deepStrictEqual(input.options, { timeoutMs: 3000 });
+    }
+  });
+}

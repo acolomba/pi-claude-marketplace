@@ -47,16 +47,17 @@ const SCRIPTED_MODEL_ARGUMENTS = ["--provider", "faux", "--model", "faux-1"];
 
 // Pi's arguments for `mode`: json mode takes `--mode json` and the command as
 // its message; print mode takes the terminal form, with no `--mode`, and `-p`
-// takes the command as the prompt.
+// takes an optional prompt. With no prompt, -p is the final argument.
 function oneShotArguments(
   mode: "json" | "print",
   extensions: readonly string[],
-  command: string,
+  command: string | undefined,
 ): string[] {
   const loaded = [SCRIPTED_MODEL_EXTENSION, ...extensions];
+  const prompt = command === undefined ? [] : [command];
   return mode === "json"
-    ? [...piArguments("json", loaded), ...SCRIPTED_MODEL_ARGUMENTS, command]
-    : [...piArguments("tui", loaded), ...SCRIPTED_MODEL_ARGUMENTS, "-p", command];
+    ? [...piArguments("json", loaded), ...SCRIPTED_MODEL_ARGUMENTS, ...prompt]
+    : [...piArguments("tui", loaded), ...SCRIPTED_MODEL_ARGUMENTS, "-p", ...prompt];
 }
 
 /**
@@ -69,7 +70,7 @@ function oneShotArguments(
 export async function runOneShotPi(
   launch: OneShotLaunch,
   mode: "json" | "print",
-  command: string,
+  command: string | undefined,
   onRelease: (release: () => void) => void,
   timeoutMs: number,
 ): Promise<OneShotOutput> {
@@ -99,7 +100,7 @@ export async function runOneShotPi(
     closed = await once(child, "close", { signal: AbortSignal.timeout(timeoutMs) });
   } catch (error) {
     throw new Error(
-      `${command} in ${mode} mode failed or did not exit within ${timeoutMs} ms:\n${output.stderr}`,
+      `${command ?? "Pi without a prompt"} in ${mode} mode failed or did not exit within ${timeoutMs} ms:\n${output.stderr}`,
       { cause: error },
     );
   } finally {

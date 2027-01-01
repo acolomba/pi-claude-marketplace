@@ -262,3 +262,95 @@ test("D-PG6-10: sends no effort from a context that holds one, as SessionStart c
   // assert
   assert.strictEqual(Object.hasOwn(payload, "effort"), false);
 });
+
+describe("resume estimates", () => {
+  for (const [source, age, expired] of [
+    ["fork", 300, false],
+    ["resume", 301, true],
+  ] as const) {
+    test(`estimates the cost and expiry of a ${source} after ${age} seconds`, (t) => {
+      // arrange
+      t.mock.method(Date, "now", () => age * 1000);
+      const extension = {
+        sessionManager: {
+          getBranch: () => [
+            {
+              type: "message",
+              message: { role: "assistant" },
+              timestamp: new Date(0).toISOString(),
+            },
+            { type: "message", message: { role: "user" } },
+          ],
+        },
+        getContextUsage: () => ({ tokens: 2000 }),
+        model: { promptCache: { short: 300, long: 300 }, cost: { input: 3, cacheWrite: 3.75 } },
+      } as unknown as NonNullable<TranslationContext["extension"]>;
+
+      // act
+      const payload = translateSessionStart(
+        { source },
+        { extension, sessionId: "s", cwd: "/p", transcriptPath: "" },
+      );
+
+      // assert
+      assert.deepStrictEqual(payload, {
+        session_id: "s",
+        cwd: "/p",
+        transcript_path: "",
+        hook_event_name: "SessionStart",
+        source,
+        seconds_since_last_response: age,
+        context_tokens: 2000,
+        prompt_cache_likely_expired: expired,
+        estimated_cache_write_usd: 0.0075,
+      });
+    });
+  }
+
+  for (const [title, branch, fields] of [
+    ["no answer", [], {}],
+    [
+      "an invalid timestamp",
+      [{ type: "message", message: { role: "assistant" }, timestamp: "bad" }],
+      {},
+    ],
+    [
+      "a compaction",
+      [
+        { type: "message", message: { role: "assistant" }, timestamp: "bad" },
+        { type: "compaction" },
+      ],
+      { prompt_cache_likely_expired: true },
+    ],
+    [
+      "an unknown lifetime",
+      [{ type: "message", message: { role: "assistant" }, timestamp: new Date(0).toISOString() }],
+      { seconds_since_last_response: 1 },
+    ],
+  ] as const) {
+    test(`reports only known facts for ${title}`, (t) => {
+      // arrange
+      t.mock.method(Date, "now", () => 1000);
+      const extension = {
+        sessionManager: { getBranch: () => branch },
+        getContextUsage: () => undefined,
+      } as unknown as NonNullable<TranslationContext["extension"]>;
+
+      // act
+      const payload = translateSessionStart(
+        { source: "resume" },
+        { extension, sessionId: "s", cwd: "/p", transcriptPath: "" },
+      );
+
+      // assert
+      assert.deepStrictEqual(payload, {
+        session_id: "s",
+        cwd: "/p",
+        transcript_path: "",
+        hook_event_name: "SessionStart",
+        source: "resume",
+        ...fields,
+      });
+    });
+  }
+});

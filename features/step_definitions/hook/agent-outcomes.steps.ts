@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { projectHookText } from "../../lib/hook-session-tokens.ts";
 import {
   PI_LAUNCH_ENVIRONMENT_EXTENSION,
   readAppliedLaunchEnvironments,
@@ -98,7 +99,7 @@ Then(
   function (this: ScenarioWorld, table: DataTable) {
     const rows = childMessages(this).map(([role, text]) => [
       role,
-      projectTokens("text", text, this.tokens)
+      projectTokens("text", projectHookText(text), this.tokens)
         .replace(/"session_id":"[0-9a-f-]{36}"/u, '"session_id":"{session id}"')
         .replace(/"tool_use_id":"tool:[^"]+"/u, '"tool_use_id":"{tool use 1}"')
         .replace(/"duration_ms":\d+(?=\}$)/u, '"duration_ms":{milliseconds}'),
@@ -115,7 +116,7 @@ Then(
       role,
       projectTokens(
         "text",
-        text.replace(JSON.stringify(file), '"{session file}"'),
+        projectHookText(text).replace(JSON.stringify(file), '"{session file}"'),
         this.tokens,
       ).replace(/"session_id":"[0-9a-f-]{36}"/u, '"session_id":"{session id}"'),
     ]);
@@ -210,7 +211,7 @@ Then(
         call.key,
         call.messages.map(([role, text]) => [
           role,
-          projectTokens("text", text, this.tokens).replace(
+          projectTokens("text", projectHookText(text), this.tokens).replace(
             /"session_id":"[0-9a-f-]{36}"/u,
             '"session_id":"{session id}"',
           ),

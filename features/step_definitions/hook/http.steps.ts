@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import { parseRecordingHooks, publishRecordingHooks } from "../../lib/hook-files.ts";
+import { projectHookText } from "../../lib/hook-session-tokens.ts";
 import { startHttpHookServer } from "../../lib/http-hook-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { projectSessionFile } from "../../lib/saved-sessions.ts";
@@ -50,7 +51,7 @@ function requestRows(world: ScenarioWorld): string[][] {
   const rows = server.requests.map(({ method, path, headers, bytes, json }) => {
     assert.deepStrictEqual(headers["content-length"], [String(bytes.length)]);
     const projectedHeaders = { ...headers, "content-length": ["{body bytes}"] };
-    let text = bytes.toString("utf8");
+    let text = projectHookText(bytes.toString("utf8"));
     if (
       typeof json === "object" &&
       json !== null &&

@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)
+
+  - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.
+  - A startup hook can send the first message in a headless session. With `pi -p` it can start a paid turn even without a prompt. Interactive Pi ignores that message.
+
 - Filter installed plugins with `list --enabled` or `list --disabled`. Use `disable --all` to turn off enabled plugins in both scopes. (#423)
 
   - In a trusted project, hide a user plugin with `disable --scope project`. Use `enable --scope project` to restore it. Reload after each change.

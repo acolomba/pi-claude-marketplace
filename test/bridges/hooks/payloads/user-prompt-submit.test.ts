@@ -37,8 +37,16 @@ test("emits the complete UserPromptSubmit envelope with the prompt text", () => 
     cwd: "/workspace/project",
     hook_event_name: "UserPromptSubmit",
     prompt: "hello world",
+    source: "user",
   } satisfies UserPromptSubmitStdin;
-  const expectedKeys = ["session_id", "transcript_path", "cwd", "hook_event_name", "prompt"];
+  const expectedKeys = [
+    "session_id",
+    "transcript_path",
+    "cwd",
+    "hook_event_name",
+    "prompt",
+    "source",
+  ];
 
   // act
   const promptPayload = translateUserPromptSubmit(event, context);
@@ -78,8 +86,16 @@ test("preserves a multi-line prompt in the complete UserPromptSubmit envelope", 
     cwd: "/workspace/multi-line",
     hook_event_name: "UserPromptSubmit",
     prompt: "line 1\nline 2\nline 3",
+    source: "user",
   } satisfies UserPromptSubmitStdin;
-  const expectedKeys = ["session_id", "transcript_path", "cwd", "hook_event_name", "prompt"];
+  const expectedKeys = [
+    "session_id",
+    "transcript_path",
+    "cwd",
+    "hook_event_name",
+    "prompt",
+    "source",
+  ];
 
   // act
   const promptPayload = translateUserPromptSubmit(event, context);
@@ -119,8 +135,16 @@ test("preserves an empty prompt in the complete UserPromptSubmit envelope", () =
     cwd: "/workspace/empty-prompt",
     hook_event_name: "UserPromptSubmit",
     prompt: "",
+    source: "user",
   } satisfies UserPromptSubmitStdin;
-  const expectedKeys = ["session_id", "transcript_path", "cwd", "hook_event_name", "prompt"];
+  const expectedKeys = [
+    "session_id",
+    "transcript_path",
+    "cwd",
+    "hook_event_name",
+    "prompt",
+    "source",
+  ];
 
   // act
   const promptPayload = translateUserPromptSubmit(event, context);
@@ -160,8 +184,16 @@ test("preserves a multi-byte prompt in the complete UserPromptSubmit envelope", 
     cwd: "/workspace/multi-byte-prompt",
     hook_event_name: "UserPromptSubmit",
     prompt: "こんにちは、世界 🌍 café",
+    source: "user",
   } satisfies UserPromptSubmitStdin;
-  const expectedKeys = ["session_id", "transcript_path", "cwd", "hook_event_name", "prompt"];
+  const expectedKeys = [
+    "session_id",
+    "transcript_path",
+    "cwd",
+    "hook_event_name",
+    "prompt",
+    "source",
+  ];
 
   // act
   const promptPayload = translateUserPromptSubmit(event, context);
@@ -193,6 +225,7 @@ test("sends the session title after the prompt and no model (D-PG6-09)", () => {
     cwd: "/workspace/named-prompt",
     hook_event_name: "UserPromptSubmit",
     prompt: "hello",
+    source: "user",
     session_title: "Release prep",
   } satisfies UserPromptSubmitStdin;
   const expectedKeys = [
@@ -201,6 +234,7 @@ test("sends the session title after the prompt and no model (D-PG6-09)", () => {
     "cwd",
     "hook_event_name",
     "prompt",
+    "source",
     "session_title",
   ];
 
@@ -229,4 +263,62 @@ test("D-PG6-10: sends no effort from a context that holds one, as UserPromptSubm
 
   // assert
   assert.strictEqual(Object.hasOwn(payload, "effort"), false);
+});
+
+for (const [source, mode, author] of [
+  ["interactive", "print", "sdk"],
+  ["interactive", "json", "sdk"],
+  ["rpc", "rpc", "sdk"],
+  ["extension", "tui", "system"],
+] as const) {
+  test(`reports ${author} for ${source} input in ${mode} mode and describes only the image type`, () => {
+    // arrange
+    const extension = { mode } as NonNullable<TranslationContext["extension"]>;
+    const event = {
+      type: "input",
+      source,
+      text: "look",
+      images: [{ type: "image", mimeType: "image/png", data: "secret" }],
+    } satisfies InputEvent;
+
+    // act
+    const prompt = translateUserPromptSubmit(event, {
+      cwd: "/p",
+      sessionId: "s",
+      transcriptPath: "",
+      extension,
+    });
+
+    // assert
+    assert.deepStrictEqual(prompt, {
+      session_id: "s",
+      cwd: "/p",
+      transcript_path: "",
+      hook_event_name: "UserPromptSubmit",
+      prompt: "look",
+      source: author,
+      attachments: [{ type: "image", media_type: "image/png" }],
+    });
+  });
+}
+
+test("leaves the author out of an event with no Pi source", () => {
+  // arrange
+  const event = { type: "input", text: "look" } as InputEvent;
+
+  // act
+  const prompt = translateUserPromptSubmit(event, {
+    sessionId: "s",
+    cwd: "/p",
+    transcriptPath: "",
+  });
+
+  // assert
+  assert.deepStrictEqual(prompt, {
+    session_id: "s",
+    transcript_path: "",
+    cwd: "/p",
+    hook_event_name: "UserPromptSubmit",
+    prompt: "look",
+  });
 });

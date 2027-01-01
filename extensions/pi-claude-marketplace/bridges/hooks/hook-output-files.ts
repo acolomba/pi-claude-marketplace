@@ -25,9 +25,9 @@ import type { HookContextSource } from "./context-cap.ts";
 // which Pi cannot do here, so this retention is this project's choice.
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 
-// The name of a saved file: an id of letters, digits, and dashes, and one of
-// the three sources.
-const SAVED_NAME = /^hook-[A-Za-z0-9-]+-(?:additionalContext|systemMessage|stdout)\.txt$/u;
+// A saved name contains a generated id and the field that held the text.
+const SAVED_NAME =
+  /^hook-[A-Za-z0-9-]+-(?:additionalContext|initialUserMessage|systemMessage|stdout)\.txt$/u;
 
 function hookOutputDir(loc: ScopedLocations): string {
   return path.join(loc.dataRoot, "_shared", "hook-output");

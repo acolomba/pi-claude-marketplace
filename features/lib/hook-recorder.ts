@@ -59,6 +59,7 @@ const LIFECYCLE_POLL_MS = 50;
 
 /** One line of the hook runs log: what one hook process received. */
 export interface HookRun {
+  readonly conversations?: { parent: string; child: string };
   /** The `hook_event_name` of the stdin. */
   readonly event: string;
   /** The whole stdin, parsed as JSON. */
@@ -109,6 +110,18 @@ function appendHarnessLine(log: string, line: unknown): void {
 function recordRun(): void {
   const stdin = readStdin();
   const run: HookRun = {
+    // A session deletes its snapshots at close. Capture the two real
+    // conversations while this hook still has access to both files.
+    ...(stdin.hook_event_name === "SubagentStop" &&
+    stdin.agent_type === "demo:plain" &&
+    typeof stdin.agent_transcript_path === "string"
+      ? {
+          conversations: {
+            parent: readFileSync(String(stdin.transcript_path), "utf8"),
+            child: readFileSync(stdin.agent_transcript_path, "utf8"),
+          },
+        }
+      : {}),
     event: String(stdin.hook_event_name),
     stdin,
     arguments: process.argv.slice(2),

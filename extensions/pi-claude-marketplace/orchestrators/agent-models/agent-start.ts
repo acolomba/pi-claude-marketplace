@@ -31,6 +31,7 @@
 import path from "node:path";
 
 import { agentToolRefusal } from "../../bridges/agents/frontmatter.ts";
+import { bindBackgroundAgent, takeAgentBinding } from "../../bridges/hooks/background-agent.ts";
 import {
   createHookToolView,
   SUBAGENT_LAUNCH_TOOL_NAME,
@@ -54,7 +55,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { noSuchTool } from "../run-settings/mcp-limits.ts";
 import { agentEntries, requestedAgent } from "../run-settings/start-limits.ts";
 
-import { runsAgentFile, runsOutsidePi } from "./agent-file.ts";
+import { runsAgentFile, runsOutsidePi, usesPiRunner } from "./agent-file.ts";
 import { agentFileModel, AgentsIndexUnreadError, findInstalledAgent } from "./installed-agent.ts";
 import { projectRootOf, readScopeSettings } from "./scope-settings.ts";
 
@@ -455,6 +456,15 @@ async function startOf(
 
   if (launch) {
     return undefined;
+  }
+
+  // Only the handler after PreToolUse knows which runner the call now names.
+  if (
+    takeAgentBinding(fields) &&
+    fields.async !== false &&
+    usesPiRunner(requested, agentFilesOf(place, settingsIn))
+  ) {
+    await bindBackgroundAgent(fields);
   }
 
   if (typeof named !== "string" && installed === undefined) {

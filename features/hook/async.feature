@@ -633,6 +633,34 @@ Feature: Hook async
       | 2    | assistant   | tool call bash {"command":"echo from-model"} |
       | 2    | tool result | bash returned: from-model\n                  |
 
+  Scenario: A plain async answer reaches the next tool result without waking the model
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event            | matcher | form   | async | waits | output |
+      | note | UserPromptSubmit | *       | script | true  | true  | {"systemMessage":"note","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"extra"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments |
+      |       | bash | {"command": "until [ -e {home}/hook-releases/tool ]; do sleep 0.1; done; echo released"} |
+      | Done. |      |           |
+    When the user prompts "run the tool" and the hook "note" answers while the tool runs
+    Then the model receives these calls:
+      | call | role        | text |
+      | 1    | user        | run the tool |
+      | 2    | user        | run the tool |
+      | 2    | assistant   | tool call bash {"command":"until [ -e {home}/hook-releases/tool ]; do sleep 0.1; done; echo released"} |
+      | 2    | tool result | bash returned: released\n |
+      | 2    | user        | note |
+      | 2    | user        | extra |
+    Then the hooks show the user no messages
+    Then the hooks show the user no rewake summaries
+
   Scenario: An async rewake hook that exits 2 while a tool runs reaches the model in the same turn
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

@@ -5,6 +5,10 @@
 // `prompt` is the call's own `task`: pi-subagents redacts the task of each
 // result.
 
+import path from "node:path";
+
+import { launchAgentId } from "./background-agent.ts";
+
 import type { ToolResultEvent } from "../../platform/pi-api.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 
@@ -50,6 +54,7 @@ function completedResponse(
     ...(resolvedModel === undefined ? {} : { resolvedModel }),
     ...(hookAgentDurationMs === undefined ? {} : { totalDurationMs: hookAgentDurationMs }),
     ...(hookAgentToolCount === undefined ? {} : { totalToolUseCount: hookAgentToolCount }),
+    ...event.hookAgentMetrics,
   };
 }
 
@@ -66,7 +71,17 @@ export function agentToolResponse(
   }
 
   const details: Fields = record(event.details) ? event.details : {};
+  const agentId = launchAgentId(event.input);
   return typeof details.asyncId === "string"
-    ? { isAsync: true, status: "async_launched", ...promptField(event) }
+    ? {
+        isAsync: true,
+        status: "async_launched",
+        ...promptField(event),
+        ...(typeof details.asyncDir === "string"
+          ? { outputFile: path.join(details.asyncDir, "output-0.log") }
+          : {}),
+        ...(typeof details.model === "string" ? { resolvedModel: details.model } : {}),
+        ...(agentId ? { agentId } : {}),
+      }
     : completedResponse(event, details);
 }

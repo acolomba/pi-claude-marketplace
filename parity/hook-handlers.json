@@ -200,11 +200,13 @@
     {
       "id": "hook.env.CLAUDE_CODE_BASH_EDIT_DIFF",
       "capability": "Sets whether a `PostToolUse` hook gets the list of the files that changed while a Bash command ran: always with `1`, never with `0`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: deferred. The list itself does not reach a hook here yet (`hook.input.PostToolUse.tool_response.bashEditDiff`).",
+      "state": "shipped",
+      "note": "Only a trusted project can supply a working tree report (D-CPL8-03).",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars#variables"
+      "source": "https://code.claude.com/docs/en/env-vars#variables",
+      "scenarios": [
+        "features/hook/bash-changes.feature :: A PostToolUse hook sees the path and added line of a new file in bashEditDiff"
+      ]
     },
     {
       "id": "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID",
@@ -372,21 +374,16 @@
     {
       "id": "hook.env.CLAUDE_EFFORT",
       "capability": "Tells the hook how hard the model thinks: `low`, `medium`, `high`, `xhigh`, or `max`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/process.feature :: A hook command gets the session effort level and keeps an inherited attended flag",
         "features/hook/process.feature :: A hook command under the thinking level minimal gets no effort variable",
-        "features/hook/tool-use.feature :: A tool hook receives the effort level <level> of the session"
+        "features/hook/tool-use.feature :: A tool hook receives the effort level <level> of the session",
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
       ],
-      "limits": [
-        {
-          "text": "At Pi's levels `off` and `minimal` the variable is missing, although the model may run at an effort of its own.",
-          "requirement": "PHIO-11"
-        }
-      ],
-      "note": "No scenario shows `xhigh` and `max`. A unit test checks them.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars#variables"
+      "source": "https://code.claude.com/docs/en/env-vars#variables",
+      "note": "Pi uses the reported provider effort or the model's mapping. It omits the field when it cannot identify the effort."
     },
     {
       "id": "hook.env.CLAUDE_ENV_FILE",
@@ -580,10 +577,13 @@
     {
       "id": "hook.handler.agent.statusMessage",
       "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
-      "state": "open",
-      "requirement": "PHIO-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-fields",
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
+      ],
+      "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
     {
       "id": "hook.handler.agent.timeout",
@@ -619,17 +619,12 @@
     {
       "id": "hook.handler.command.async",
       "capability": "Runs the hook in the background, so it never holds up the session, and gives its answer to the model when it ends.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/async.feature :: A plain async hook goes on running after the prompt that started it",
         "features/hook/async.feature :: A plain async hook's answer reaches the model's next call and never the user",
-        "features/hook/async.feature :: An async hook keeps the system message when the context has the wrong type"
-      ],
-      "limits": [
-        {
-          "text": "The model gets the answer with the next prompt of the user. Claude Code can also give it while a turn is still running.",
-          "requirement": "PHIO-11"
-        }
+        "features/hook/async.feature :: An async hook keeps the system message when the context has the wrong type",
+        "features/hook/async.feature :: A plain async answer reaches the next tool result without waking the model"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
@@ -748,10 +743,13 @@
     {
       "id": "hook.handler.command.statusMessage",
       "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
-      "state": "open",
-      "requirement": "PHIO-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-fields",
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
+      ],
+      "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
     {
       "id": "hook.handler.command.timeout",
@@ -839,10 +837,13 @@
     {
       "id": "hook.handler.http.statusMessage",
       "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
-      "state": "open",
-      "requirement": "PHIO-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-fields",
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
+      ],
+      "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
     {
       "id": "hook.handler.http.timeout",
@@ -938,10 +939,13 @@
     {
       "id": "hook.handler.mcp_tool.statusMessage",
       "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
-      "state": "open",
-      "requirement": "PHIO-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-fields",
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
+      ],
+      "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
     {
       "id": "hook.handler.mcp_tool.timeout",
@@ -1062,10 +1066,13 @@
     {
       "id": "hook.handler.prompt.statusMessage",
       "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
-      "state": "open",
-      "requirement": "PHIO-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-fields",
+      "scenarios": [
+        "features/hook/session-display.feature :: The terminal shows status during a hook and sends its notifications once"
+      ],
+      "note": "Pi shows each running hook in its own status line. The scenario exercises the shared handler with a command hook."
     },
     {
       "id": "hook.handler.prompt.timeout",

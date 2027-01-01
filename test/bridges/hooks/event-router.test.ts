@@ -682,10 +682,13 @@ test(
       "register:session_compact",
       "register:input",
       "register:input",
+      "register:ui_prompt_start",
+      "register:ui_prompt_end",
       "register:tool_call",
       "register:tool_execution_update",
       "register:tool_result",
       "register:before_agent_start",
+      "register:message_start",
       "register:turn_start",
       "register:turn_end",
       "register:agent_end",
@@ -703,10 +706,13 @@ test(
         { event: "session_compact", handlerType: "function" },
         { event: "input", handlerType: "function" },
         { event: "input", handlerType: "function" },
+        { event: "ui_prompt_start", handlerType: "function" },
+        { event: "ui_prompt_end", handlerType: "function" },
         { event: "tool_call", handlerType: "function" },
         { event: "tool_execution_update", handlerType: "function" },
         { event: "tool_result", handlerType: "function" },
         { event: "before_agent_start", handlerType: "function" },
+        { event: "message_start", handlerType: "function" },
         { event: "turn_start", handlerType: "function" },
         { event: "turn_end", handlerType: "function" },
         { event: "agent_end", handlerType: "function" },
@@ -4287,7 +4293,7 @@ test(
     assert.strictEqual(sessionStartUpdate, undefined);
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 17);
+    assert.strictEqual(registrations.length, 20);
     assert.deepStrictEqual(diagnostics, [
       `[hooks] hydrate: loadState failed for scope=project extensionRoot=${path.basename(factoryProjectLocations.extensionRoot)}: factory project state refused`,
     ]);
@@ -4378,7 +4384,7 @@ test("same-runtime registration invalidates an earlier callback before lazy hydr
     locationsFor("project", projectRoot).extensionRoot,
   ]);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 34);
+  assert.strictEqual(registrations.length, 40);
 });
 
 test(
@@ -4480,7 +4486,7 @@ test(
     assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
     assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
     assert.deepStrictEqual(messages, []);
-    assert.strictEqual(registrations.length, 34);
+    assert.strictEqual(registrations.length, 40);
   },
 );
 
@@ -5804,10 +5810,13 @@ test(
         { event: "session_compact", handlerType: "function" },
         { event: "input", handlerType: "function" },
         { event: "input", handlerType: "function" },
+        { event: "ui_prompt_start", handlerType: "function" },
+        { event: "ui_prompt_end", handlerType: "function" },
         { event: "tool_call", handlerType: "function" },
         { event: "tool_execution_update", handlerType: "function" },
         { event: "tool_result", handlerType: "function" },
         { event: "before_agent_start", handlerType: "function" },
+        { event: "message_start", handlerType: "function" },
         { event: "turn_start", handlerType: "function" },
         { event: "turn_end", handlerType: "function" },
         { event: "agent_end", handlerType: "function" },
@@ -5865,7 +5874,7 @@ test(
     assert.deepStrictEqual(dispatched, ["project", "user"]);
     assert.strictEqual(userSharedBytes, "regular-file-boundary");
     assert.strictEqual(projectSharedStat.isDirectory(), true);
-    assert.strictEqual(registrations.length, 17);
+    assert.strictEqual(registrations.length, 20);
   },
 );
 
@@ -6124,7 +6133,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
     assert.deepStrictEqual(messages, []);
     assert.deepStrictEqual(capture.entries, []);
     capture.assertValid();
-    assert.strictEqual(registrations.length, 17);
+    assert.strictEqual(registrations.length, 20);
   });
 }
 
@@ -8053,7 +8062,7 @@ test("session_start contains a lazy project cwd failure and still delegates safe
   assert.strictEqual(sessionStartUpdate, undefined);
   assert.deepStrictEqual(dispatches, []);
   assert.deepStrictEqual(messages, []);
-  assert.strictEqual(registrations.length, 17);
+  assert.strictEqual(registrations.length, 20);
 });
 
 /** A manual compaction event whose entry carries `summary`. */
@@ -9450,10 +9459,13 @@ test("D-RG9-01: with the idle clock the bridge registers its four sites right af
       "session_compact",
       "input",
       "input",
+      "ui_prompt_start",
+      "ui_prompt_end",
       "tool_call",
       "tool_execution_update",
       "tool_result",
       "before_agent_start",
+      "message_start",
       "turn_start",
       "turn_end",
       "agent_end",
@@ -10578,6 +10590,7 @@ for (const { title, claudeAgent, agentType } of [
         block: true,
         reason: `PreToolUse:Bash hook error: [${command}]: not here`,
       });
+      assert.strictEqual("scratchpad_dir" in input, false);
       assert.deepStrictEqual(
         {
           session_id: input.session_id,
@@ -10588,7 +10601,7 @@ for (const { title, claudeAgent, agentType } of [
         },
         {
           session_id: "main-session",
-          transcript_path: path.join(cwd, "main.jsonl"),
+          transcript_path: "",
           cwd: childFolder,
           agent_id: "router-child",
           agent_type: agentType,
@@ -11095,4 +11108,82 @@ test("HEVT-07: session_shutdown ends the reads of a followed background workflow
     { opened: opened.filter((file) => file === path.join(root, "status.json")), ran },
     { opened: [], ran: [] },
   );
+});
+
+test("a UI prompt pauses the tool clock until Pi reports the end of the prompt", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "hooks-router-prompt-");
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+  let now = 100;
+  t.mock.method(performance, "now", () => now);
+  runtime.recordToolCallPrepared("a", undefined, 75);
+
+  // act
+  registeredHandler(registrations, "ui_prompt_start")();
+  now = 300;
+  registeredHandler(registrations, "ui_prompt_end")();
+
+  // assert
+  assert.strictEqual(runtime.takeToolDuration("a", 350), 75);
+});
+
+test("an accepted follow-up takes its hook prompt ID only at its user message", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-follow-up-id-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+  const ctx = makeContext(root, root);
+  const input = registeredHandler(registrations, "input");
+  const passed = registeredHandler(registrations, "input", 2);
+  const started = registeredHandler(registrations, "message_start");
+  const event = {
+    type: "input",
+    source: "interactive",
+    text: "next",
+    streamingBehavior: "followUp",
+  };
+  runtime.hookSession.start();
+
+  // act
+  await input(event, ctx);
+  const submitted = await runtime.hookSession.prepare(ctx, event, undefined, "UserPromptSubmit");
+  await passed(event, ctx);
+  const before = await runtime.hookSession.prepare(ctx, {}, undefined, "PostToolUse");
+  await started({ type: "message_start", message: { role: "user", content: "next" } }, ctx);
+  const after = await runtime.hookSession.prepare(ctx, {}, undefined, "Stop");
+
+  // assert
+  assert.ok(submitted.promptId);
+  assert.strictEqual(before.promptId, undefined);
+  assert.strictEqual(after.promptId, submitted.promptId);
+  await runtime.hookSession.close();
+});
+
+test("captures configured server metadata under the current project trust without changing plugin lookup", async (t) => {
+  // arrange
+  const { cwd, root } = await createHermeticEnvironment(t, "hooks-router-origin-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  const origin = { name: "plugin_demo_stub", source: "user" } as const;
+  const reader: HooksHydrationDeps = {
+    ...EMPTY_STATE_READER,
+    readHookMcpOrigins(folder, trusted) {
+      assert.strictEqual(folder, cwd);
+      assert.strictEqual(trusted, false);
+      return Promise.resolve(() => origin);
+    },
+  };
+  await createHooksHydration(runtime, reader).registerHooksBridge(pi, { cwd });
+  const start = registeredHandler(registrations, "session_start");
+  const tool = { piName: "mcp__plugin_demo_stub__echo", builtinServer: "plugin_demo_stub" };
+
+  // act
+  await start({ type: "session_start", reason: "startup" }, makeContext(cwd, root, false));
+
+  // assert
+  assert.deepStrictEqual(runtime.configuredMcpServer?.(tool), origin);
+  assert.strictEqual(runtime.mcpServerFor(tool), undefined);
 });

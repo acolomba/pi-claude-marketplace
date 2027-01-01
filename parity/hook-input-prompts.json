@@ -49,10 +49,13 @@
     {
       "id": "hook.input.Stop.background_tasks",
       "capability": "Lists the work that still runs in the background, such as shell commands and subagents, so that the hook can tell a finished session from a waiting one.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+      "source": "https://code.claude.com/docs/en/hooks#stop-input",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks"
+      ],
+      "note": "Pi reads the main session registry when pi-subagents responds. Scheduled workflows run in other sessions, so the session cron list is empty. Background children have no parent event bus."
     },
     {
       "id": "hook.input.Stop.hook_event_name",
@@ -78,10 +81,13 @@
     {
       "id": "hook.input.Stop.session_crons",
       "capability": "Lists the prompts that the session has scheduled for later.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+      "source": "https://code.claude.com/docs/en/hooks#stop-input",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks"
+      ],
+      "note": "Pi reads the main session registry when pi-subagents responds. Scheduled workflows run in other sessions, so the session cron list is empty. Background children have no parent event bus."
     },
     {
       "id": "hook.input.Stop.stop_hook_active",
@@ -98,33 +104,26 @@
     {
       "id": "hook.input.StopFailure.error",
       "capability": "Gives the type of the error that ended the turn, such as `rate_limit` or `authentication_failed`; the matcher selects on it.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it",
         "features/hook/stop-failure.feature :: A reply cut off at the output limit runs the StopFailure hook with no assistant message",
         "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text"
       ],
-      "limits": [
-        {
-          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the extension does not look for them in the error text of Pi. Such an error has another type, often `unknown`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "An HTTP 529 answer gives `overloaded` and not `server_error`, so a hook whose matcher is `server_error` does not run for it.",
-          "requirement": "PHIO-02"
-        }
-      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input",
+      "note": "The extension uses the available provider text and HTTP status. Errors without a known signature remain unknown."
     },
     {
       "id": "hook.input.StopFailure.error_details",
       "capability": "Gives more details about the error, such as `429 Too Many Requests`, when there are any.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "note": "No code fills the field, although Pi gives the text of the error.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it"
+      ],
+      "note": "The extension uses the available provider text and HTTP status. Errors without a known signature remain unknown."
     },
     {
       "id": "hook.input.StopFailure.hook_event_name",
@@ -206,12 +205,12 @@
       ],
       "limits": [
         {
-          "text": "The file has Pi's own form, so a script that looks for the lines of Claude Code finds none.",
-          "requirement": "PHIO-11"
+          "text": "For another process Pi can translate only the visible branch in the last 16 MiB of the session file. The snapshot omits private provider metadata and non-text media.",
+          "decision": "D-CPL8-01"
         },
         {
-          "text": "The field is missing when the subagent has no file as the hook runs.",
-          "requirement": "PHIO-11"
+          "text": "Pi omits the child path when the child has no visible conversation or the current or launching session is unsaved.",
+          "decision": "D-CPL8-01"
         }
       ],
       "claudeCode": "2.1.358",
@@ -233,10 +232,13 @@
     {
       "id": "hook.input.SubagentStop.background_tasks",
       "capability": "Lists the work of the main session that still runs in the background.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks"
+      ],
+      "note": "Pi reads the main session registry when pi-subagents responds. Scheduled workflows run in other sessions, so the session cron list is empty. Background children have no parent event bus."
     },
     {
       "id": "hook.input.SubagentStop.hook_event_name",
@@ -263,10 +265,13 @@
     {
       "id": "hook.input.SubagentStop.session_crons",
       "capability": "Lists the prompts that the main session has scheduled for later.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks"
+      ],
+      "note": "Pi reads the main session registry when pi-subagents responds. Scheduled workflows run in other sessions, so the session cron list is empty. Background children have no parent event bus."
     },
     {
       "id": "hook.input.SubagentStop.stop_hook_active",
@@ -360,10 +365,13 @@
     {
       "id": "hook.input.UserPromptSubmit.attachments",
       "capability": "Lists the images and documents that the user sent with the prompt, each with its `type`, and with its `media_type` and `file_path` when they are known.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input",
+      "scenarios": [
+        "features/hook/session.feature :: A prompt in a named session carries the session title"
+      ],
+      "note": "Pi reports image metadata without sending the image data."
     },
     {
       "id": "hook.input.UserPromptSubmit.hook_event_name",
@@ -400,10 +408,13 @@
     {
       "id": "hook.input.UserPromptSubmit.source",
       "capability": "Says whether the prompt comes from the user, from a program that runs the session, or from Claude Code itself.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "sdk.d.ts#UserPromptSubmitHookInput"
+      "source": "sdk.d.ts#UserPromptSubmitHookInput",
+      "scenarios": [
+        "features/hook/session.feature :: A prompt in a named session carries the session title"
+      ],
+      "note": "Pi distinguishes extension input, interactive prompts and headless requests."
     }
   ]
 }

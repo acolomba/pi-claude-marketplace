@@ -19,6 +19,8 @@
 // The active model's id and the session's name follow `source`, each left
 // out when Pi has none, as Claude Code marks both optional (D-PG6-09).
 
+import { cacheRetention, cacheTtl, estimatedCacheWriteUsd } from "../model-switch-cost.ts";
+
 import type { SessionStartSource } from "../../../domain/components/hook-events.ts";
 import type { SessionStartEvent } from "../../../platform/pi-api.ts";
 import type { TranslationContext } from "../translation-context.ts";
@@ -66,6 +68,10 @@ export interface SessionStartStdin {
   readonly source: SessionStartSource;
   readonly model?: string;
   readonly session_title?: string;
+  readonly seconds_since_last_response?: number;
+  readonly context_tokens?: number;
+  readonly prompt_cache_likely_expired?: boolean;
+  readonly estimated_cache_write_usd?: number;
 }
 
 /** What the session that Pi opened at `startup` shows about its launch (D-PG6-14, D-PG6-15). */
@@ -105,6 +111,42 @@ export function claudeSessionStartSource(
   }
 }
 
+function resumeFields(source: SessionStartSource, ctx: TranslationContext) {
+  const { extension } = ctx;
+  if ((source !== "resume" && source !== "fork") || !extension) {
+    return {};
+  }
+
+  const branch = extension.sessionManager.getBranch().slice().reverse();
+  const index = branch.findIndex(
+    (entry) => entry.type === "message" && entry.message.role === "assistant",
+  );
+  const last = branch[index];
+  if (!last) {
+    return {};
+  }
+
+  const seconds = Math.floor((Date.now() - Date.parse(last.timestamp)) / 1000);
+  const retention = cacheRetention(process.env);
+  const ttl = extension.model?.promptCache?.[retention];
+  const compacted = branch.slice(0, index).some((entry) => entry.type === "compaction");
+  const tokens = extension.getContextUsage()?.tokens ?? undefined;
+  const cost = estimatedCacheWriteUsd(
+    extension.model,
+    tokens,
+    cacheTtl(extension.model, retention),
+  );
+  const elapsed = seconds >= 0 && Number.isFinite(seconds);
+  const stale = elapsed && ttl !== undefined ? seconds > ttl : undefined;
+  const expired = compacted ? true : stale;
+  return {
+    ...(elapsed ? { seconds_since_last_response: seconds } : {}),
+    ...(tokens === undefined ? {} : { context_tokens: tokens }),
+    ...(expired === undefined ? {} : { prompt_cache_likely_expired: expired }),
+    ...(cost === undefined ? {} : { estimated_cache_write_usd: cost }),
+  };
+}
+
 /** Builds the SessionStart stdin payload from the Claude-side event. */
 export function translateSessionStart(
   event: ClaudeSessionStartEvent,
@@ -116,6 +158,7 @@ export function translateSessionStart(
     cwd: ctx.cwd,
     hook_event_name: "SessionStart",
     source: event.source,
+    ...resumeFields(event.source, ctx),
     ...(ctx.model === undefined ? {} : { model: ctx.model }),
     ...(ctx.sessionTitle === undefined ? {} : { session_title: ctx.sessionTitle }),
   };

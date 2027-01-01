@@ -1798,3 +1798,26 @@ export async function sshShowsDirectGitHubThroughGit(
 
   return showsDirectGitHub(stderr);
 }
+
+/** The tracked and unignored working files for a Bash hook snapshot. */
+export async function workingFiles(
+  cwd: string,
+  gitProcess: GitProcess = NODE_GIT_PROCESS,
+): Promise<string[]> {
+  const { stdout } = await gitProcess.run({
+    lane: "local",
+    cwd,
+    subcommand: "ls-files",
+    options: ["-z", "--cached", "--others", "--exclude-standard"],
+    timeoutMs: gitTimeoutMs(),
+  });
+  const names = stdout.split("\0");
+  if (
+    names.pop() !== "" ||
+    names.some((name) => path.isAbsolute(name) || name.split("/").includes(".."))
+  ) {
+    throw new Error("Incomplete working tree list");
+  }
+
+  return names;
+}

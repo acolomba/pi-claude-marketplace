@@ -3,6 +3,7 @@
 // SubagentStop payload translator (HEVT-06, HEVT-08, D-RG4-05).
 
 import type { ClaudeEffort } from "../../../domain/argument-substitution.ts";
+import type { StopTasks } from "../stop-tasks.ts";
 import type { TranslationContext } from "../translation-context.ts";
 
 /**
@@ -11,6 +12,7 @@ import type { TranslationContext } from "../translation-context.ts";
  * (D-RG4-03).
  */
 export interface SubagentStopEvent {
+  readonly tasks?: StopTasks;
   readonly agent_id: string;
   readonly agent_type: string;
   readonly stop_hook_active: boolean;
@@ -18,7 +20,7 @@ export interface SubagentStopEvent {
   readonly agent_transcript_path?: string;
 }
 
-export interface SubagentStopStdin {
+export interface SubagentStopStdin extends Partial<StopTasks> {
   readonly session_id: string;
   readonly transcript_path: string;
   readonly cwd: string;
@@ -48,6 +50,7 @@ export function translateSubagentStop(
     agent_id: event.agent_id,
     agent_type: event.agent_type,
     stop_hook_active: event.stop_hook_active,
+    ...event.tasks,
     ...(typeof event.agent_transcript_path === "string"
       ? { agent_transcript_path: event.agent_transcript_path }
       : {}),

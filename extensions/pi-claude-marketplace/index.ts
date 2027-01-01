@@ -60,6 +60,7 @@ import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
 } from "./orchestrators/mcp/builtin-registration-step.ts";
+import { readHookMcpOrigins } from "./orchestrators/mcp/hook-origins.ts";
 import { recordedMcpServerNames } from "./orchestrators/mcp/recorded-servers.ts";
 import { createRuntimeServers } from "./orchestrators/mcp/runtime-servers.ts";
 import { createMcpSessionMaterializer } from "./orchestrators/mcp/session-materialize.ts";
@@ -135,6 +136,7 @@ const HOOKS_HYDRATION = {
   stagedSkillName,
   loadState,
   readHooksJson,
+  readHookMcpOrigins,
   readMcpServerNames: recordedMcpServerNames,
   readSavedOptions,
 };
@@ -578,6 +580,7 @@ export default async function claudeMarketplaceExtension(
     isBackgroundRun: subagentBus.isBackgroundRun,
     ownModelSwitches,
     memoryServers,
+    adapterServerNames: mcpStatus.adapter.serverNames,
     ...(child
       ? {}
       : {
@@ -741,15 +744,17 @@ export default async function claudeMarketplaceExtension(
         // emits this event. ISO-04: while this project's `.pi` folder is, or
         // may be, the Pi agent folder, the user scope's discovery already
         // covers that store, so the project scope is not discovered twice.
-        const discovered = await aggregateDiscoveredResources(
-          locationsFor("user", homedir()),
+        const user = locationsFor("user", homedir());
+        const project =
           ctx.isProjectTrusted() && scopeRoots.kind === "distinct"
             ? locationsFor("project", event.cwd)
-            : undefined,
-        );
+            : undefined;
+        const discovered = await aggregateDiscoveredResources(user, project);
+        const extra = await hooksRuntime.sessionOutput.discover(pi, user, project);
+        await hooksRuntime.sessionOutput.beforeInput(event, ctx, pi);
         return {
-          skillPaths: [...discovered.skillPaths],
-          promptPaths: [...discovered.promptPaths],
+          skillPaths: [...discovered.skillPaths, ...extra.skillPaths],
+          promptPaths: [...discovered.promptPaths, ...extra.promptPaths],
         };
       } catch (err) {
         hookDebugLog(`resource discovery skipped: ${errorMessage(err)}`, "resources");

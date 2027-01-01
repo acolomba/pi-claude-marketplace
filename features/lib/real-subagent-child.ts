@@ -1605,7 +1605,13 @@ async function makeStart(
 
   const from = run.provider.requests.length;
   const records = run.pi.recordCount();
-  await expectSuccess(run.pi, { type: "prompt", message: start.typed ?? startMarker(index) });
+  // A detached child's completion notice can start a turn after the idle check.
+  // Queue the next scripted launch behind it. Typed commands keep their own dispatch.
+  await expectSuccess(run.pi, {
+    type: "prompt",
+    message: start.typed ?? startMarker(index),
+    ...(start.typed === undefined ? { streamingBehavior: "followUp" } : {}),
+  });
   await awaitChildren(run, start, from, records);
   await settleMainPi(run, NOTICE_QUIET_MS);
   const requests = run.provider.requests.slice(from);

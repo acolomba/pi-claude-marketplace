@@ -155,6 +155,15 @@ function hookToolFor(
   }
 
   const memoryServer = memoryServerFor(piName, tool, memoryServers);
+  if (
+    memoryServer === undefined &&
+    tool?.namespace &&
+    (tool.sourceInfo.source === "npm:pi-mcp-adapter" ||
+      /[/\\]pi-mcp-adapter[/\\]/u.test(tool.sourceInfo.path))
+  ) {
+    return { piName, builtinServer: undefined, adapterNamespace: tool.namespace.name };
+  }
+
   return memoryServer === undefined
     ? asPiNames(piName)
     : { piName, builtinServer: undefined, memoryServer };

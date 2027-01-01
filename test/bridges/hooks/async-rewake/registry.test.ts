@@ -6997,7 +6997,7 @@ for (const { title, notifyError, summaries, debug } of [
   );
 }
 
-test("delivers a running hook's answer after its first-line asyncTimeout", async (t) => {
+test("adds a background answer to a live run without requesting another turn", async (t) => {
   // arrange
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const root = await mkdtemp(path.join(tmpdir(), "registry-running-"));
@@ -7015,7 +7015,7 @@ test("delivers a running hook's answer after its first-line asyncTimeout", async
     runtime,
     createEntry(root, { handlerDecl: { type: "command", command: "run" } }),
     { toolName: "bash", input: {} },
-    createContext(root, "session", true).context,
+    createContext(root, "session", false).context,
     pi.pi,
     locationsFor("project", root),
     {
@@ -7050,7 +7050,7 @@ test("delivers a running hook's answer after its first-line asyncTimeout", async
         display: false,
         details: { pluginId: "plugin-lifecycle", dispatchId: "moved" },
       },
-      options: { deliverAs: "nextTurn" },
+      options: { triggerTurn: false },
     },
   ]);
 });

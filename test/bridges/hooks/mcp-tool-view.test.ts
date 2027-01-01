@@ -107,10 +107,11 @@ test("names the server of a built-in tool whose name Pi cut inside the namespace
   verify(pi);
 });
 
-for (const { description, listed } of [
+for (const { description, listed, adapterNamespace } of [
   {
     description: "a pi-mcp-adapter tool, whose namespace has no alias",
     listed: hookDemoAdapterTool(),
+    adapterNamespace: "mcp__plugin_hook-demo_stub-server",
   },
   {
     description: "a tool from another source that carries a namespace alias",
@@ -141,7 +142,11 @@ for (const { description, listed } of [
     const tool = hookToolView.identify(PI_NAME);
 
     // assert
-    assert.deepStrictEqual(tool, { piName: PI_NAME, builtinServer: undefined });
+    assert.deepStrictEqual(tool, {
+      piName: PI_NAME,
+      builtinServer: undefined,
+      ...(adapterNamespace ? { adapterNamespace } : {}),
+    });
     verify(pi);
   });
 }

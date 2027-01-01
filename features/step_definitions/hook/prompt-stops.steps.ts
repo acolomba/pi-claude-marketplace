@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 
 import { type DataTable, Then } from "@cucumber/cucumber";
 
+import { projectHookText } from "../../lib/hook-session-tokens.ts";
 import {
   callMessageRows,
   modelCallsOf,
@@ -52,7 +53,14 @@ Then(
         stop_hook_active: active === "true",
       });
       assert.deepStrictEqual(
-        { ...hook, messages: callMessageRows([hook]) },
+        {
+          ...hook,
+          messages: callMessageRows([hook]).map(([number, role, text]) => [
+            number,
+            role,
+            projectHookText(text),
+          ]),
+        },
         {
           model: "faux/claude-haiku-5-5",
           index,

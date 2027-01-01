@@ -43,10 +43,12 @@
     {
       "id": "hook.input.*.context_window",
       "capability": "Gives the size of the model's context window in tokens as `context_window.context_window_size`.",
-      "state": "open",
-      "requirement": "PHIO-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
+      "scenarios": [
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
+      ]
     },
     {
       "id": "hook.input.*.cwd",
@@ -63,21 +65,17 @@
     {
       "id": "hook.input.*.effort",
       "capability": "Gives the effort level of the session, such as `high`, as `effort.level` to the hooks of tools and of the end of a turn.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/tool-use.feature :: A tool hook receives the effort level <level> of the session",
         "features/hook/tool-use.feature :: A tool hook under the thinking level minimal receives no effort",
         "features/hook/prompt-and-stop.feature :: A Stop hook receives the effort level of the session",
-        "features/hook/stop-failure.feature :: A StopFailure hook receives the effort level of the session"
-      ],
-      "limits": [
-        {
-          "text": "At Pi's levels `off` and `minimal` the field is missing, although the model may run at an effort of its own.",
-          "requirement": "PHIO-11"
-        }
+        "features/hook/stop-failure.feature :: A StopFailure hook receives the effort level of the session",
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
+      "note": "Pi uses the reported provider effort or the model's mapping. It omits the field when it cannot identify the effort."
     },
     {
       "id": "hook.input.*.hook_event_name",
@@ -94,11 +92,12 @@
     {
       "id": "hook.input.*.model",
       "capability": "Names the model in use to the hooks of tools and of the end of a turn; in a subagent, the model of the subagent.",
-      "state": "open",
-      "requirement": "PHIO-01",
-      "note": "A `SessionStart` hook gets the model today, and a `PostModelSwitch` hook gets the old and the new one. They have rows of their own.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
+      "scenarios": [
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
+      ]
     },
     {
       "id": "hook.input.*.permission_mode",
@@ -112,18 +111,29 @@
     {
       "id": "hook.input.*.prompt_id",
       "capability": "Identifies the prompt that the model works on with a UUID, so that a script can put together the runs that belong to one prompt.",
-      "state": "open",
-      "requirement": "PHIO-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
+      "scenarios": [
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation"
+      ]
     },
     {
       "id": "hook.input.*.scratchpad_dir",
       "capability": "Names the folder in which Claude keeps the temporary files of the session.",
-      "state": "open",
-      "requirement": "PHIO-01",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
+      "scenarios": [
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation",
+        "features/hook/session-input.feature :: A prompt with --no-session keeps the hook transcript and scratchpad off disk"
+      ],
+      "limits": [
+        {
+          "text": "When the current or launching session is unsaved, Pi leaves transcript_path empty and omits scratchpad_dir.",
+          "decision": "D-CPL8-01"
+        }
+      ]
     },
     {
       "id": "hook.input.*.session_id",
@@ -150,24 +160,27 @@
       "scenarios": [
         "features/hook/session.feature :: A new saved session starts with source startup",
         "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
-        "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes"
+        "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes",
+        "features/hook/session-input.feature :: Tool and stop hooks share one prompt, scratchpad and translated conversation",
+        "features/hook/session-input.feature :: A prompt with --no-session keeps the hook transcript and scratchpad off disk"
       ],
       "limits": [
         {
-          "text": "The file has Pi's own form, so a script that looks for the lines of Claude Code, such as those of the type `assistant`, finds none.",
-          "requirement": "PHIO-11"
-        },
-        {
-          "text": "A session that Pi does not save, as with `--no-session`, has no file, and the field is an empty string.",
-          "requirement": "PHIO-11"
-        },
-        {
           "text": "A subagent that a background subagent starts gets the file of that background subagent, and not the file of the main session.",
           "decision": "D-PG6-02"
+        },
+        {
+          "text": "For another process Pi can translate only the visible branch in the last 16 MiB of the session file. The snapshot omits private provider metadata and non-text media.",
+          "decision": "D-CPL8-01"
+        },
+        {
+          "text": "When the current or launching session is unsaved, Pi leaves transcript_path empty and omits scratchpad_dir.",
+          "decision": "D-CPL8-01"
         }
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+      "source": "https://code.claude.com/docs/en/hooks#common-input-fields",
+      "note": "A saved session has a private snapshot until normal shutdown. A crash can leave the file behind."
     },
     {
       "id": "hook.input.PostCompact.compact_summary",
@@ -281,10 +294,12 @@
     {
       "id": "hook.input.PostModelSwitch.pricing",
       "capability": "Says which price the estimate uses: `configured`, `catalog`, or `default`.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A switch to a model with a prompt cache sends the cache lifetime and the estimated cache write cost"
+      ]
     },
     {
       "id": "hook.input.PostModelSwitch.prompt_cache_warm",
@@ -361,15 +376,20 @@
       "capability": "Gives the milliseconds that the tool ran, without the time of the hooks before the call.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call"
+        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call",
+        "features/hook/tool-use.feature :: A Bash result hook receives the combined command output in stdout and an empty stderr"
       ],
       "limits": [
         {
-          "text": "The time also holds what other extensions of Pi do between the two runs, such as a dialog that one of them shows.",
-          "requirement": "PHIO-02"
+          "text": "Other extensions can still add time. Pi reports Bash wall time when available. The fallback excludes timed UI prompts.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The tool result event has no execution start time.",
+            "read": "dist/core/extensions/types.d.ts, ToolResultEvent"
+          }
         }
       ],
-      "note": "The scenarios do not show that the time of the hooks before the call is left out. A unit test does.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
     },
@@ -394,12 +414,8 @@
       ],
       "limits": [
         {
-          "text": "A tool of a server that no plugin brought gives no `mcp_server`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The field is missing for a name that two servers share, because the extension cannot tell the server.",
-          "decision": "D-PG6-07"
+          "text": "Pi omits imported or ambiguous origins and ignores untrusted project settings.",
+          "decision": "D-CPL8-05"
         }
       ],
       "claudeCode": "2.1.358",
@@ -413,7 +429,7 @@
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Read",
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Write",
         "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/tool-use.feature :: A Bash result hook receives the output of the command in structuredContent, where Claude Code gives it in stdout",
+        "features/hook/tool-use.feature :: A Bash result hook receives the combined command output in stdout and an empty stderr",
         "features/hook/tool-use.feature :: Every edit result hook receives the same actual batch result"
       ],
       "limits": [
@@ -463,21 +479,18 @@
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Read",
         "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Write",
         "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/tool-use.feature :: A Bash result hook receives the output of the command in structuredContent, where Claude Code gives it in stdout",
+        "features/hook/tool-use.feature :: A Bash result hook receives the combined command output in stdout and an empty stderr",
         "features/hook/tool-use.feature :: An MCP redaction removes original structured data and details"
       ],
       "limits": [
         {
-          "text": "The result of `Bash` has no `stdout` and no `stderr`. The text of both stands together in `structuredContent`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "What Pi's tools do not report is left out, such as whether `Write` made a new file, what the file held before, and the totals of a search.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The result of `Glob` has no `filenames` and no `numFiles` when the search finds more than one file.",
-          "requirement": "PHIO-02"
+          "text": "Pi combines Bash streams in stdout. Write lacks the previous content. Searches omit totals and filenames when individual results cannot be identified.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "Write has no prior content in its result. Find joins paths with newlines, which can also occur in a filename.",
+            "read": "dist/core/tools/write.js and dist/core/tools/find.js, execute"
+          }
         }
       ],
       "claudeCode": "2.1.358",
@@ -493,10 +506,6 @@
       ],
       "limits": [
         {
-          "text": "The result of a background launch does not name the model in `resolvedModel`.",
-          "requirement": "PHIO-02"
-        },
-        {
           "text": "The result of a background launch has no `description`, because the tool of pi-subagents takes none.",
           "requirement": "PLDG-09"
         },
@@ -505,43 +514,65 @@
           "requirement": "PLDG-07"
         }
       ],
-      "note": "The id of a background subagent, its output file, and the tokens have rows of their own.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#agent"
     },
     {
       "id": "hook.input.PostToolUse.tool_response.Agent.agentId",
       "capability": "Gives the id of a background subagent at its launch, so that a script can match the launch with the end of that subagent.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "note": "The result of a subagent that the main conversation waits for holds the id today.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
+      "source": "https://code.claude.com/docs/en/hooks#agent",
+      "scenarios": [
+        "features/hook/agent-tool.feature :: A background Agent call reaches PostToolUse with the response of a background launch"
+      ],
+      "limits": [
+        {
+          "text": "A single background launch can share an ID with its child only when the resolved runner supports extension bindings and has room for one. Unknown or external runners keep their original options.",
+          "gap": {
+            "package": "pi-subagents",
+            "version": "0.91.0",
+            "missing": "External CLI and job runners reject extension bindings. Launch results lack the child session ID.",
+            "read": "src/runs/foreground/subagent-executor.js and src/runs/shared/extension-bindings.js"
+          }
+        }
+      ]
     },
     {
       "id": "hook.input.PostToolUse.tool_response.Agent.outputFile",
       "capability": "Names the file to which a background subagent writes its output.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
+      "source": "https://code.claude.com/docs/en/hooks#agent",
+      "scenarios": [
+        "features/hook/agent-tool.feature :: A background Agent call reaches PostToolUse with the response of a background launch"
+      ]
     },
     {
       "id": "hook.input.PostToolUse.tool_response.Agent.usage",
       "capability": "Gives the tokens of the subagent's last request in `usage` and `totalTokens`, and in `modelsUsed` the models when they changed.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
+      "source": "https://code.claude.com/docs/en/hooks#agent",
+      "scenarios": [
+        "features/hook/agent-tool.feature :: A single Agent call under a tool allowlist without subagent_launch reaches the tool hooks as Agent"
+      ]
     },
     {
       "id": "hook.input.PostToolUse.tool_response.bashEditDiff",
       "capability": "Lists the files that a `Bash` command changed in a git repository, with a diff of some of them.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "note": "Claude Code does this only when the setting `bashEditDiffEnabled` or the permission mode turns it on.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#bash"
+      "source": "https://code.claude.com/docs/en/hooks#bash",
+      "scenarios": [
+        "features/hook/bash-changes.feature :: A PostToolUse hook sees the path and added line of a new file in bashEditDiff"
+      ],
+      "limits": [
+        {
+          "text": "Set CLAUDE_CODE_BASH_EDIT_DIFF=1 in a trusted project. Pi limits the snapshot to 2,000 entries and shows whole-file changes for text up to 8 KiB. See D-CPL8-03.",
+          "decision": "D-CPL8-03"
+        }
+      ]
     },
     {
       "id": "hook.input.PostToolUse.tool_use_id",
@@ -558,15 +589,20 @@
       "capability": "Gives the milliseconds that the tool ran until it failed, without the time of the hooks before the call.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input"
+        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
+        "features/hook/tool-use.feature :: A Bash result hook receives the combined command output in stdout and an empty stderr"
       ],
       "limits": [
         {
-          "text": "The time also holds what other extensions of Pi do between the two runs, such as a dialog that one of them shows.",
-          "requirement": "PHIO-02"
+          "text": "Other extensions can still add time. Pi reports Bash wall time when available. The fallback excludes timed UI prompts.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The tool result event has no execution start time.",
+            "read": "dist/core/extensions/types.d.ts, ToolResultEvent"
+          }
         }
       ],
-      "note": "The scenarios do not show that the time of the hooks before the call is left out. A unit test does.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
     },
@@ -628,12 +664,8 @@
       ],
       "limits": [
         {
-          "text": "A tool of a server that no plugin brought gives no `mcp_server`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The field is absent when the hook cannot identify the server unambiguously.",
-          "decision": "D-PG6-07"
+          "text": "Pi omits imported or ambiguous origins and ignores untrusted project settings.",
+          "decision": "D-CPL8-05"
         }
       ],
       "claudeCode": "2.1.358",
@@ -764,10 +796,19 @@
     {
       "id": "hook.input.PreToolUse.mcp_server.user-server",
       "capability": "Says for a tool of a server that no plugin brought where its definition comes from, such as `user` or `project`.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input",
+      "scenarios": [
+        "features/hook/mcp-entry-tools.feature :: PreToolUse and PostToolUse each report the user server once when its name contains a dash (D-PO5-04, D-CF5-12)",
+        "features/hook/mcp-entry-tools.feature :: A hook receives the configured MCP server's name and scope (D-CPL8-05)"
+      ],
+      "limits": [
+        {
+          "text": "Pi omits imported or ambiguous origins and ignores untrusted project settings.",
+          "decision": "D-CPL8-05"
+        }
+      ]
     },
     {
       "id": "hook.input.PreToolUse.tool_input",
@@ -888,18 +929,24 @@
     {
       "id": "hook.input.SessionStart.context_tokens",
       "capability": "Gives the number of tokens that the first request of a resumed or forked session sends again.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input",
+      "scenarios": [
+        "features/hook/session.feature :: A continued session starts with source resume"
+      ],
+      "note": "On resume or fork Pi uses the last assistant response and the last request size. Estimates need a known price or cache lifetime."
     },
     {
       "id": "hook.input.SessionStart.estimated_cache_write_usd",
       "capability": "Estimates what it costs in US dollars to write the conversation of a resumed or forked session to the prompt cache.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input",
+      "scenarios": [
+        "features/hook/session.feature :: A continued session starts with source resume"
+      ],
+      "note": "On resume or fork Pi uses the last assistant response and the last request size. Estimates need a known price or cache lifetime."
     },
     {
       "id": "hook.input.SessionStart.hook_event_name",
@@ -926,18 +973,24 @@
     {
       "id": "hook.input.SessionStart.prompt_cache_likely_expired",
       "capability": "Says for a resumed or forked session whether the prompt cache of the last answer is probably gone.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input",
+      "scenarios": [
+        "features/hook/session.feature :: A continued session starts with source resume"
+      ],
+      "note": "On resume or fork Pi uses the last assistant response and the last request size. Estimates need a known price or cache lifetime."
     },
     {
       "id": "hook.input.SessionStart.seconds_since_last_response",
       "capability": "Gives the seconds since the last answer when a session is resumed or forked.",
-      "state": "open",
-      "requirement": "PHIO-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input",
+      "scenarios": [
+        "features/hook/session.feature :: A continued session starts with source resume"
+      ],
+      "note": "On resume or fork Pi uses the last assistant response and the last request size. Estimates need a known price or cache lifetime."
     },
     {
       "id": "hook.input.SessionStart.session_title",

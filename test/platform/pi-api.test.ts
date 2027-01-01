@@ -2,15 +2,23 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  compact as peerCompact,
+  DefaultPackageManager as PeerDefaultPackageManager,
   getAgentDir as peerGetAgentDir,
+  parseArgs as peerParseArgs,
   parseFrontmatter as peerParseFrontmatter,
+  SettingsManager as PeerSettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  compact,
+  DefaultPackageManager,
   getAgentDir,
+  parsePiArgs,
   parseFrontmatter,
   readToolReturns,
+  SettingsManager,
   softDepStatus,
   supportedThinkingLevels,
   thinkingLevelAtOrBelow,
@@ -438,6 +446,17 @@ describe("parseFrontmatter", () => {
       },
     );
   });
+});
+
+test("exposes Pi's compactor, resource selection and settings manager", () => {
+  // arrange
+  const expected = [peerCompact, PeerDefaultPackageManager, peerParseArgs, PeerSettingsManager];
+
+  // act
+  const boundary = [compact, DefaultPackageManager, parsePiArgs, SettingsManager];
+
+  // assert
+  assert.deepStrictEqual(boundary, expected);
 });
 
 describe("readToolReturns", () => {

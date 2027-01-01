@@ -34,6 +34,8 @@ import { type Scope } from "../../shared/types.ts";
 import { type IfPredicate } from "./if-field/index.ts";
 import { type HooksRuntime } from "./runtime.ts";
 
+import type { HookSessionInput } from "./hook-session.ts";
+
 /**
  * Flattened (event, group, handler) routing slot. The dispatch core walks
  * the per-event bucket, runs `dispatchHookExec(entry, event, ctx)` in
@@ -50,6 +52,8 @@ import { type HooksRuntime } from "./runtime.ts";
  * order across the per-plugin bucket merge (DISP-04).
  */
 export interface RoutingEntry {
+  /** Present on the invocation only, never in the retained routing table. */
+  readonly sessionInput?: HookSessionInput;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly pluginId: string;

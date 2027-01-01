@@ -31,6 +31,7 @@ import { openNotificationRun } from "../../shared/notification-run.ts";
 import { collectBucketOutcomes } from "./dispatch.ts";
 import { classifyStopFailure } from "./payloads/stop-failure.ts";
 import { laneFires, runStopFailureEvent, showStopNotices } from "./settle.ts";
+import { stopTasks } from "./stop-tasks.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
@@ -82,12 +83,17 @@ export async function runObservedSubagentStop(
     ...(transcriptPath === undefined ? {} : { agentTranscriptPath: transcriptPath }),
   };
   const event: SubagentStopEvent = {
+    ...(await stopTasks(runtime, pi, ctx)),
     agent_id: agentId,
     agent_type: agentType,
     stop_hook_active: false,
     ...(transcriptPath === undefined ? {} : { agent_transcript_path: transcriptPath }),
     ...(child.finalOutput === undefined ? {} : { last_assistant_message: child.finalOutput }),
   };
+  if (!isCurrent()) {
+    return;
+  }
+
   const outcomes = await collectBucketOutcomes(
     runtime,
     bucket,
@@ -235,7 +241,7 @@ export function createForkHookObserver(
       await runStopFailureEvent(
         {
           error: classifyStopFailure(error, "error"),
-          ...(error === "" ? {} : { last_assistant_message: error }),
+          ...(error === "" ? {} : { error_details: error, last_assistant_message: error }),
           agent_id: observed.agentId,
           agent_type: observed.agentType,
         },

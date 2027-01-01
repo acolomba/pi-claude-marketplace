@@ -3,6 +3,9 @@ import test from "node:test";
 
 import { buildPayload } from "../../../extensions/pi-claude-marketplace/bridges/hooks/hook-payload.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { makeCtx } from "../../platform/mock-pi.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
+import { restoreEnvironmentAfter } from "../../platform/process-environment.ts";
 
 import type { TranslationContext } from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
 import type { DispatchableEvent } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
@@ -49,7 +52,7 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
     diagnosedOmissions: ["text"],
     benignOmission: "source",
     envelope: () => ({ type: "input", text: "payload prompt", source: "rpc" }),
-    payloadFields: { prompt: "payload prompt" },
+    payloadFields: { prompt: "payload prompt", source: "sdk" },
   },
   {
     claudeEvent: "PreToolUse",
@@ -320,4 +323,82 @@ test("diagnoses a non-object event and still builds its partial payload", (t) =>
   assert.deepStrictEqual(logged, [
     "[hooks] buildPayload: UserPromptSubmit event is number, not an object; partial envelope likely",
   ]);
+});
+
+test("the acting model and session facts accompany a translated tool call", () => {
+  // arrange
+  const extension = { ...makeCtx("/workspace").ctx, model: piModel(true) };
+  const sessionInput = { promptId: "p", scratchpad: "/scratch", transcript: "/transcript" };
+
+  // act
+  const payload = buildPayload(
+    "PreToolUse",
+    { toolName: "bash", toolCallId: "x", input: { command: "echo hi" } },
+    { ...translationContext, extension, sessionInput },
+  );
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    session_id: "payload-session",
+    transcript_path: "/sessions/payload-session.jsonl",
+    cwd: "/workspace",
+    hook_event_name: "PreToolUse",
+    tool_name: "Bash",
+    tool_input: { command: "echo hi" },
+    tool_use_id: "x",
+    prompt_id: "p",
+    scratchpad_dir: "/scratch",
+    model: "faux-1",
+    context_window: { context_window_size: 128000 },
+  });
+});
+
+test("the subagent stop gets the translated path and omits unavailable session facts", () => {
+  // arrange
+  const sessionInput = { promptId: undefined, transcript: "", agentTranscript: "/agent" };
+
+  // act
+  const payload = buildPayload(
+    "SubagentStop",
+    {
+      agent_id: "agent",
+      agent_type: "review",
+      stop_hook_active: false,
+      agent_transcript_path: "/source",
+    },
+    { ...translationContext, sessionInput },
+  );
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    session_id: "payload-session",
+    transcript_path: "/sessions/payload-session.jsonl",
+    cwd: "/workspace",
+    hook_event_name: "SubagentStop",
+    agent_id: "agent",
+    agent_type: "review",
+    stop_hook_active: false,
+    agent_transcript_path: "/agent",
+  });
+});
+
+test("a background child's hooks identify the launch", (t) => {
+  // arrange
+  restoreEnvironmentAfter(t, ["PI_SUBAGENT_CHILD", "PI_SUBAGENT_EXTENSION_BINDINGS"]);
+  const id = "12345678-1234-4234-8123-012345678901";
+  process.env.PI_SUBAGENT_CHILD = "1";
+  process.env.PI_SUBAGENT_EXTENSION_BINDINGS = JSON.stringify({
+    "pi-claude-marketplace-agent/1": id,
+  });
+  const ctx = {
+    ...translationContext,
+    childIdentity: { sessionId: "child", agentType: "test" },
+    sessionInput: {},
+  } as TranslationContext;
+
+  // act
+  const payload = buildPayload("SubagentStart", { agent_id: "child", agent_type: "test" }, ctx);
+
+  // assert
+  assert.partialDeepStrictEqual(payload, { agent_id: id });
 });

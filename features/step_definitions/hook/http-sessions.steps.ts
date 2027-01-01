@@ -8,6 +8,7 @@ import { IncomingMessage } from "node:http";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { type HookRun, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
+import { projectHookFields, projectHookText } from "../../lib/hook-session-tokens.ts";
 import { startHttpHookServer } from "../../lib/http-hook-server.ts";
 import { startSession } from "../../lib/pi-commands.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
@@ -136,12 +137,12 @@ Then(
       reason,
     };
     assert.deepStrictEqual(
-      runs.map((run) => [run.arguments, run.stdin]),
+      runs.map((run) => [run.arguments, projectHookFields(run.stdin)]),
       [[["record"], payload]],
     );
     assert.ok(this.httpHookServer);
     for (const request of this.httpHookServer.requests) {
-      assert.deepStrictEqual(request.json, payload);
+      assert.deepStrictEqual(projectHookFields(request.json as HookRun["stdin"]), payload);
     }
   },
 );
@@ -165,7 +166,7 @@ Then(
     const rows = server.requests.map(({ method, path, headers, bytes }) => {
       assert.deepStrictEqual(headers["content-length"], [String(bytes.length)]);
       const fields = { ...headers, "content-length": ["{body bytes}"] };
-      const body = projectTokens("text", bytes.toString("utf8"), this.tokens)
+      const body = projectTokens("text", projectHookText(bytes.toString("utf8")), this.tokens)
         .replaceAll(session, "{session id}")
         .replaceAll(toolId, "{tool use 1}");
       return [

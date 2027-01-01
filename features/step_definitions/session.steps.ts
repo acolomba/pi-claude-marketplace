@@ -212,6 +212,21 @@ async function promptTurn(world: ScenarioWorld, prompt: string): Promise<void> {
   world.recordTurn(await runPromptTurn(world.pi, harness, prompt, start));
 }
 
+When(
+  "the user prompts {string} with a png image",
+  async function (this: ScenarioWorld, text: string) {
+    const harness = this.profileHarness();
+    const start = await readTurnStart(this.pi, harness);
+    const data =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sHf8AAAAASUVORK5CYII=";
+    this.recordTurn(
+      await runPromptTurn(this.pi, harness, text, start, [
+        { type: "image", data, mimeType: "image/png" },
+      ]),
+    );
+  },
+);
+
 When("the user prompts {string}", async function (this: ScenarioWorld, text: string) {
   await promptTurn(this, expandTokens(text, this.tokens));
 });

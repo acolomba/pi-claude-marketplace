@@ -210,9 +210,9 @@ Feature: Hook agent outcomes
 
     Examples:
       | event              | exit code | continue on block | response                                                                                   | result                                           | status  |
-      | PostToolUse        | 0         |                   | "tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ready"}]} | bash returned: ready                             | success |
-      | PostToolUse        | 0         | false             | "tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ready"}]} | bash returned: ready                             | success |
-      | PostToolUse        | 0         | true              | "tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ready"}]} | bash returned: ready                             | success |
+      | PostToolUse        | 0         |                   | "tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ready"}],"stdout":"ready","stderr":""} | bash returned: ready                             | success |
+      | PostToolUse        | 0         | false             | "tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ready"}],"stdout":"ready","stderr":""} | bash returned: ready                             | success |
+      | PostToolUse        | 0         | true              | "tool_response":{"interrupted":false,"structuredContent":[{"type":"text","text":"ready"}],"stdout":"ready","stderr":""} | bash returned: ready                             | success |
       | PostToolUseFailure | 7         | false             | "error":"ready\\n\\nCommand exited with code 7","is_interrupt":false                       | bash failed: ready\n\nCommand exited with code 7 | failure |
 
   Scenario: The agent can stop a submitted prompt

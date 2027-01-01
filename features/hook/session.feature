@@ -172,10 +172,10 @@ Feature: Hook session
     Given the scripted model plays these steps:
       | reply |
       | Done. |
-    When the user prompts "say done"
+    When the user prompts "say done" with a png image
     Then the hooks record these runs:
-      | event            | session | prompt   | session title | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | UserPromptSubmit | first   | say done | Release prep  | {project dir} |                 | prompt    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event            | session | source | attachments                                  | prompt   | session title | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | sdk    | [{"type":"image","media_type":"image/png"}] | say done | Release prep  | {project dir} |                 | prompt    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A PreCompact hook that exits 2 blocks the compaction
     Given pi keeps only one recent token when the hooks session compacts
@@ -442,7 +442,10 @@ Feature: Hook session
       | SessionStart | first   | startup | faux-1 | {project dir} | {session file}  | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A continued session starts with source resume
-    Given pi runs with the scripted model and saves its session
+    Given the user's pi settings name "faux-1" as the default model
+    Given pi saves its session and runs with the scripted model and these extra models:
+      | model           | short cache seconds | long cache seconds | input price per million | cache write price per million |
+      | claude-opus-4-6 | 300                 | 3600               | 3                       | 3.75                          |
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -453,14 +456,16 @@ Feature: Hook session
       | on-startup | SessionStart | startup |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the user has switched the model to "claude-opus-4-6" and waited for 0 hook runs
     Given the scripted model plays these steps:
-      | reply  |
-      | Hello. |
+      | reply  | context tokens |
+      | Hello. | 2000           |
     Given the user has prompted "hello"
-    When the user starts pi again and continues the last session with the hooks recording
+    When the user starts pi again, continues the last session on its model, and waits for 1 hook run
     Then the hooks record these runs:
-      | event        | session | source | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | SessionStart | first   | resume | faux-1 | {project dir} | {session file}  | on-resume | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event        | session | source | context tokens | seconds since last response | prompt cache likely expired | estimated cache write usd | model           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart | first   | resume | 2000           | {seconds}                   | false                       | 0.0075                    | claude-opus-4-6 | {project dir} | {session file}  | on-resume | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: A continued named session starts with its title
     Given pi runs with the scripted model and saves its session

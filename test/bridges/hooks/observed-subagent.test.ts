@@ -190,7 +190,7 @@ for (const { title, current, onlyPrompt, fork } of [
     // assert
     assert.deepStrictEqual(
       observed,
-      onlyPrompt
+      onlyPrompt || !current
         ? []
         : [
             { pluginId: "command", event },
@@ -309,14 +309,21 @@ test("D-RG4-04: an observed stop that is no longer current shows nothing and wri
   });
   const session = mainSession(undefined);
 
+  const runtime = runtimeOf({ SubagentStop: ["stopper", "speaker"] });
+  let current = true;
+  const delayed: HookExecutor = (...args) => {
+    current = false;
+    return executor(...args);
+  };
+
   // act
   await runObservedSubagentStop(
-    runtimeOf({ SubagentStop: ["stopper", "speaker"] }),
+    runtime,
     session.pi,
     session.ctx,
-    executor,
+    delayed,
     { ...FORK, transcriptPath: undefined, finalOutput: "Done." },
-    () => false,
+    () => current,
     "fork 1a2b3c4d-request",
   );
 
@@ -585,6 +592,7 @@ test("D-RG6-03: a fork's failure runs StopFailure with its error type, its error
       pluginId: "failure",
       event: {
         error: "rate_limit",
+        error_details: "Rate limit reached (429)",
         last_assistant_message: "Rate limit reached (429)",
         agent_id: FORK.agentId,
         agent_type: "Explore",
@@ -593,7 +601,7 @@ test("D-RG6-03: a fork's failure runs StopFailure with its error type, its error
   ]);
 });
 
-test("D-RG6-03: a fork's failure with no error text leaves the message out", async () => {
+test("D-RG6-03: a fork's failure with no error text leaves the message and details out", async () => {
   // arrange
   const { executor, observed } = hookRecorder();
   const session = mainSession(undefined);
@@ -772,4 +780,42 @@ test("D-FCH-02: the notice of a child that a foreground child observes shows in 
   // assert
   assert.deepStrictEqual(main.shown(), ["SubagentStop:Explore says: Checked the files."]);
   assert.deepStrictEqual(child.shown(), []);
+});
+
+test("a reload while the parent task lookup is pending skips every observed stop handler", async () => {
+  // arrange
+  const { executor, observed } = hookRecorder();
+  const session = mainSession(undefined);
+  const runtime = runtimeOf({ SubagentStop: ["stopper"] });
+  const generation = runtime.currentGeneration();
+  let reply: (value: unknown) => void = () => assert.fail("expected a status request");
+  const pi = {
+    ...session.pi,
+    getAllTools: () => [{ name: "subagent" }],
+    events: {
+      on(_channel: string, handler: (value: unknown) => void) {
+        reply = handler;
+        return () => undefined;
+      },
+      emit: () => undefined,
+    },
+  } as unknown as ExtensionAPI;
+
+  // act
+  const pending = runObservedSubagentStop(
+    runtime,
+    pi,
+    session.ctx,
+    executor,
+    { ...FORK, transcriptPath: undefined, finalOutput: "Done." },
+    () => generation === runtime.currentGeneration(),
+    "fork 1a2b3c4d-request",
+  );
+  runtime.advanceGeneration();
+  reply(undefined);
+  await pending;
+
+  // assert
+  assert.deepStrictEqual(observed, []);
+  assert.deepStrictEqual(session.shown(), []);
 });

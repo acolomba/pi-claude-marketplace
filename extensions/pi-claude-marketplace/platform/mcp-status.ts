@@ -163,7 +163,10 @@ function readSnapshot(payload: unknown): ReadonlyMap<string, string> | undefined
  * the last snapshot. Every payload replaces the cached snapshot, an invalid
  * one included, so an older snapshot is never shown after a newer bad one.
  */
-export function createMcpStatusTracker(events: PiEventSource): McpStatusReader {
+export function createMcpStatusTracker(events: PiEventSource): McpStatusReader & {
+  /** All live server keys, including imports that may share a tool namespace. */
+  readonly serverNames: () => readonly string[];
+} {
   let latest: ReadonlyMap<string, string> | undefined;
   events.on(MCP_STATUS_CHANNEL, (payload) => {
     try {
@@ -174,6 +177,7 @@ export function createMcpStatusTracker(events: PiEventSource): McpStatusReader {
     }
   });
   return {
+    serverNames: () => Array.from(latest?.keys() ?? []),
     lookup(serverName) {
       if (latest === undefined) {
         return "no-snapshot";

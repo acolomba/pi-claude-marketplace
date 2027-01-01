@@ -11,6 +11,8 @@
 
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
+import { backgroundAgentId } from "./background-agent.ts";
+import { TOOL_CONTEXT } from "./hook-session.ts";
 import { translateNotification } from "./payloads/notification.ts";
 import { translatePostCompact } from "./payloads/post-compact.ts";
 import { translatePostModelSwitch } from "./payloads/post-model-switch.ts";
@@ -40,7 +42,7 @@ import type { TranslationContext } from "./translation-context.ts";
  * event. A hook declaring `async` or `asyncRewake` reaches the async-rewake
  * lane from any event, the settle events included (D-BG-206).
  */
-const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationContext) => unknown> = {
+const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationContext) => object> = {
   SessionStart: translateSessionStart,
   UserPromptSubmit: translateUserPromptSubmit,
   PreToolUse: translatePreToolUse,
@@ -126,5 +128,36 @@ export function buildPayload(
     }
   }
 
-  return translator(event as never, transCtx);
+  const payload = translator(event as never, transCtx);
+  const input = transCtx.sessionInput;
+  if (!input) {
+    return payload;
+  }
+
+  return withSessionInput(claudeEvent, payload, transCtx, input);
+}
+
+function withSessionInput(
+  claudeEvent: DispatchableEvent,
+  payload: object,
+  transCtx: TranslationContext,
+  input: NonNullable<TranslationContext["sessionInput"]>,
+) {
+  const agentId = backgroundAgentId(
+    process.env,
+    transCtx.childIdentity?.sessionId,
+    "agent_id" in payload ? payload.agent_id : undefined,
+  );
+  const model = transCtx.extension?.model;
+  const hasModel = TOOL_CONTEXT.has(claudeEvent) && model !== undefined;
+  return {
+    ...payload,
+    ...(agentId ? { agent_id: agentId } : {}),
+    ...(input.promptId ? { prompt_id: input.promptId } : {}),
+    ...(input.scratchpad ? { scratchpad_dir: input.scratchpad } : {}),
+    ...(hasModel
+      ? { model: model.id, context_window: { context_window_size: model.contextWindow } }
+      : {}),
+    ...(claudeEvent === "SubagentStop" ? { agent_transcript_path: input.agentTranscript } : {}),
+  };
 }

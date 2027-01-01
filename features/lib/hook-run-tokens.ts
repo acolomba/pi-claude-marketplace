@@ -46,7 +46,9 @@ export function agentResponseSession(stdin: Readonly<Record<string, unknown>>): 
 
 /** `text` with each non-negative integer `totalDurationMs` read as `{milliseconds}`. */
 export function projectAgentTotals(text: string): string {
-  return text.replaceAll(/"totalDurationMs":\d+(?![\d.eE])/gu, '"totalDurationMs":{milliseconds}');
+  return text
+    .replace(/"outputFile":"[^"]+\/output-0\.log"/u, '"outputFile":"{async folder}/output-0.log"')
+    .replaceAll(/"totalDurationMs":\d+(?![\d.eE])/gu, '"totalDurationMs":{milliseconds}');
 }
 
 /** The token of one stdin member, or `undefined` for a member that has none. */
@@ -72,6 +74,15 @@ export function hookRunTokens(runs: readonly HookRun[]): HookRunTokenOf {
   }
 
   return (key, value) => {
+    if (
+      key === "seconds_since_last_response" &&
+      typeof value === "number" &&
+      Number.isSafeInteger(value) &&
+      value >= 0
+    ) {
+      return "{seconds}";
+    }
+
     if (key === "duration_ms") {
       return typeof value === "number" && Number.isSafeInteger(value) && value >= 0
         ? "{milliseconds}"

@@ -303,16 +303,13 @@
       "scenarios": [
         "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
         "features/hook/session.feature :: A PreCompact hook that exits 2 blocks the compaction",
-        "features/hook/compaction.feature :: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions"
+        "features/hook/compaction.feature :: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions",
+        "features/hook/session-output.feature :: A compaction follows both the user's instructions and each hook's text"
       ],
       "limits": [
         {
           "text": "When the context of a subagent is compacted, the hook does not run.",
           "requirement": "PLDG-07"
-        },
-        {
-          "text": "What the hook prints is not used as an instruction for the summary.",
-          "requirement": "PHIO-10"
         }
       ],
       "claudeCode": "2.1.358",
