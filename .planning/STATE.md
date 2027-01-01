@@ -5,15 +5,15 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T01:24:43Z"
-last_activity: 2026-12-31
-last_activity_desc: "Phase 18 passed verification and maintainer review on features/gaps9."
-state_head: 6158a96c29b4b01114bdc7062eb9e80c645f3f81
+stopped_at: Phase 20 passed the build gate on features/gaps13. Maintainer review is pending. Phase 8 remains next on the shared roadmap.
+last_updated: "2027-01-01T07:49:02Z"
+last_activity: 2027-01-01
+last_activity_desc: "Phase 20 passed npm run check on features/gaps13 and awaits compatibility decisions."
+state_head: 11129285de9ce0b39f8c8b90bb97d544096e083f
 progress:
   total_phases: 24
   completed_phases: 12
-  total_plans: 99
+  total_plans: 103
   completed_plans: 99
   percent: 50
 ---
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-31 -- Phase 18 passed verification and maintainer review on features/gaps9.
+Last activity: 2027-01-01 -- Phase 20 passed npm run check on features/gaps13. Review D-CPL20-04 first. All seven requirements remain open pending maintainer review.
 
 
 ## Known Snags for the Next Close

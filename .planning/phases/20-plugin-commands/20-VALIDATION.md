@@ -1,3 +1,7 @@
+---
+nyquist_compliant: false
+---
+
 # Validation strategy
 
 Node v26.15.1 on features/gaps13. Verify the four plans together, since they share the router, argument completion and dispatch. The pre-commit hook checks staged pairs. Run the full gate under the shared lock on the committed tree.
@@ -13,3 +17,18 @@ Node v26.15.1 on features/gaps13. Verify the four plans together, since they sha
 | PCMD-07 | enable, disable, apply, list and discovery tests |
 
 The command changes reach more than ten feature files. The focused selection covers the commands above. The full checkpoint covers the other commands, component loaders, and the second MCP profile.
+
+## Results on 2027-01-01
+
+The commit hook passed for 1b5781ade, 41f01f48f and 11129285d. All Cucumber runs and full checks held the shared lock. Node v26.15.1 used the CI heap setting of 6144 MiB after an uncached ESLint worker reached the default heap limit.
+
+- The focused adapter run passed 279 of 280 scenarios. A rule background had already started Pi before the deadline scenario could set the environment. The follow-up run exposed that background, interpolation of literal braces in JSON and an omitted marketplace header. Moving the scenario outside the rule and correcting the expected output brought the affected 17 scenarios to green (seed 760202).
+- The three project visibility cases passed (seed 449892), as did both layer checks (510757) and the local dependency case (923838).
+- The first full run reached the adapter profile. Four help rows and a completion expectation failed. After adding the missing help rows and suppressing incompatible flags, all 78 terminal checks passed (707523).
+- At clean 11129285de9ce0b39f8c8b90bb97d544096e083f, npm run check exited 0. It ran check:merge, including parity and 636 direct coverage records, followed by both behavioral profiles. Adapter passed 5,462 scenarios and skipped five Windows hook scenarios on Linux (154890). Builtin passed all 399 (770085). See tmp/full3.log.
+
+Passing build checks do not resolve the outstanding compatibility decisions. The ledger keeps their requirement references until maintainer review.
+
+## Verification follow-up
+
+At 11129285d the verifier found two JSON refusal gaps. Each new scenario failed on the original code. The corrected handlers passed all 195 JSON and usage-error scenarios (seed 616529), both affected direct coverage pairs and the commit hook for b50b6cfb3.

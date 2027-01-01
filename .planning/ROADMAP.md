@@ -657,7 +657,7 @@ Plans:
   4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
   5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
   6. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
-**Plans**: 4 plans, pending verification and maintainer decisions
+**Plans**: 4 plans, build checks passed, awaiting maintainer review
 - [ ] 20-01-PLAN.md — Install from a name or an address
 - [ ] 20-02-PLAN.md — Machine output and inventory
 - [ ] 20-03-PLAN.md — Project overrides

@@ -1,7 +1,7 @@
 ---
 phase: "20"
 slug: plugin-commands
-status: pending-verification
+status: verified
 ---
 
 # Plugin command security
