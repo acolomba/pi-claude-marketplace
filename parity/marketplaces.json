@@ -122,8 +122,8 @@
           "decision": "D-PS-16"
         },
         {
-          "text": "There is no `validate` command yet, so the author sees the error only when somebody adds or reads the marketplace.",
-          "requirement": "PCMD-04"
+          "text": "The extension reports duplicate names when it adds or reads a marketplace. It has no standalone `validate` command.",
+          "decision": "D-CPL20-04"
         }
       ],
       "claudeCode": "2.1.358",

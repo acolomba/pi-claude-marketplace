@@ -152,7 +152,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PCMD-01**: A user installs a plugin by its bare name, or from a marketplace or git address in the same command. Rows: X-02, X-07, X-08.
 - [ ] **PCMD-02**: The commands that have `--json` in Claude Code give that output here. Rows: X-09, X-20, X-37.
 - [ ] **PCMD-03**: The remaining flags and views of the plugin commands work. Rows: X-14, X-19, X-21, X-43, X-44, X-45.
-- [ ] **PCMD-04**: A plugin author can start, check, and tag a plugin with the commands that Claude Code has. **[decision]** Rows: X-28, X-31, X-33, X-34.
+- [x] **PCMD-04**: D-CPL20-04 declines the author commands `init`, `validate` and `tag`. Rows: X-28, X-31, X-33, X-34.
 - [ ] **PCMD-05**: A change to the installed plugins takes effect with no separate `/reload` where Claude Code needs none. **[decision]** Rows: X-49.
 - [ ] **PCMD-06**: The variables that make a run without a user wait for the install of its plugins, and that limit the wait, work, and `DISABLE_UPDATES` goes on turning off updates. Rows: N-08, N-09, N-15.
 - [ ] **PCMD-07**: A project can turn off a plugin that the user scope turned on, and `enable` and `disable` with `--scope project` work for such a plugin, as in Claude Code (D-CPL-09). Rows: the limits of `setting.key.enabledPlugins`, `cli.plugin.enable.scope`, and `cli.plugin.disable.scope`.
@@ -304,7 +304,7 @@ The roadmap fills this table.
 | PCMD-01 | Phase 20 | Pending |
 | PCMD-02 | Phase 20 | Pending |
 | PCMD-03 | Phase 20 | Pending |
-| PCMD-04 | Phase 20 | Pending |
+| PCMD-04 | Phase 20 | Complete |
 | PCMD-05 | Phase 20 | Pending |
 | PCMD-06 | Phase 20 | Pending |
 | PCMD-07 | Phase 20 | Pending |

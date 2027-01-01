@@ -6,7 +6,7 @@ Each row is a command, an option, or a view that Claude Code has for plugins and
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (11)
+## Open (5)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -16,13 +16,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `cli.behavior.local-scope` | Installs a plugin or adds a marketplace for one user in one project only, with `--scope local`. Proposed: declined. Pi has two places for its settings, the user's and the project's, so this extension has two scopes. `--local` writes to a local config file of either scope, which a project need not share. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope) |
 | `cli.command.workflows` | Shows the workflow runs of the session and how far each one is, with `/workflows`. This works, and no scenario proves it: `/workflows` lists a run that a plugin's workflow started, with its state. The command belongs to pi-dynamic-workflows, which runs the workflows of a plugin. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/workflows#watch-the-run) |
 | `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | PAGT-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
-| `cli.plugin.init` | Makes the folder of a new plugin with a manifest and, on request, starter files for its components. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-init) |
 | `cli.plugin.stats` | Opens the panel on a report of how much each skill is used. | PCMD-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
-| `cli.plugin.tag` | Makes the git tag `<name>--v<version>` for a release of a plugin, after a check that the manifest and the marketplace name the same version. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-tag) |
-| `cli.plugin.validate` | Checks the manifest of a plugin or a marketplace, or the skills, agents, and commands of a folder, and lists the errors and warnings. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate) |
-| `cli.plugin.validate.json` | Prints the report of a check as one JSON object, so that a build job can read it. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report) |
-| `cli.plugin.validate.profile` | Fails the check also when Anthropic's plugin directory would refuse the plugin, with `--profile directory`. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#check-a-plugin-against-anthropics-directory) |
-| `cli.plugin.validate.strict` | Treats each warning of the check as an error. | PCMD-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate) |
 
 ## Works, with a limit (30)
 
@@ -71,7 +65,7 @@ No public API of Pi or of a companion extension lets the extension carry this or
 | `cli.plugin.install.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can install the plugin with no question. | @earendil-works/pi-coding-agent 1.11.0 lacks this: Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command. (read: The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#accept-a-displayed-install-command) |
 | `cli.plugin.update.accept-command` | Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question. | @earendil-works/pi-coding-agent 1.11.0 lacks this: Pi cannot identify a command as coming from a person outside the session. Accepting a digest would let an automated caller approve its own shell command. (read: The registered command handler receives the arguments and the session context. An RPC client can answer confirmation requests.) | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
 
-## Declined (5)
+## Declined (11)
 
 The maintainer decided against this.
 
@@ -80,8 +74,14 @@ The maintainer decided against this.
 | `cli.behavior.managed-scope` | Updates a plugin that an administrator installed for the whole organization, with `update --scope managed`. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#which-scope-the-command-updates) |
 | `cli.option.plugin-dir` | Loads a plugin from a folder or a `.zip` file for one session, with no install, so that an author can try it. | D-CPL18-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session) |
 | `cli.option.plugin-url` | Downloads a plugin as a `.zip` file from a web address and loads it for one session, with no install. | D-CPL18-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session) |
+| `cli.plugin.init` | Makes the folder of a new plugin with a manifest and, on request, starter files for its components. | D-CPL20-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-init) |
 | `cli.plugin.install.yes` | Accepts the install command that a marketplace declares, with no question before it runs. A blanket yes cannot approve an exact marketplace command. | D-CPL17-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-install) |
+| `cli.plugin.tag` | Makes the git tag `<name>--v<version>` for a release of a plugin, after a check that the manifest and the marketplace name the same version. | D-CPL20-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-tag) |
 | `cli.plugin.update.yes` | Accepts an install command that changed since the plugin was installed, with no question before it runs. A blanket yes cannot approve an exact marketplace command. | D-CPL17-03 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-update) |
+| `cli.plugin.validate` | Checks the manifest of a plugin or a marketplace, or the skills, agents, and commands of a folder, and lists the errors and warnings. | D-CPL20-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate) |
+| `cli.plugin.validate.json` | Prints the report of a check as one JSON object, so that a build job can read it. | D-CPL20-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report) |
+| `cli.plugin.validate.profile` | Fails the check also when Anthropic's plugin directory would refuse the plugin, with `--profile directory`. | D-CPL20-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#check-a-plugin-against-anthropics-directory) |
+| `cli.plugin.validate.strict` | Treats each warning of the check as an error. | D-CPL20-04 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate) |
 
 ## Not applicable (7)
 

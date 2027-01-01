@@ -392,8 +392,8 @@
     {
       "id": "cli.plugin.init",
       "capability": "Makes the folder of a new plugin with a manifest and, on request, starter files for its components.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-init"
     },
@@ -800,8 +800,8 @@
     {
       "id": "cli.plugin.tag",
       "capability": "Makes the git tag `<name>--v<version>` for a release of a plugin, after a check that the manifest and the marketplace name the same version.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-tag"
     },
@@ -978,32 +978,32 @@
     {
       "id": "cli.plugin.validate",
       "capability": "Checks the manifest of a plugin or a marketplace, or the skills, agents, and commands of a folder, and lists the errors and warnings.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate"
     },
     {
       "id": "cli.plugin.validate.json",
       "capability": "Prints the report of a check as one JSON object, so that a build job can read it.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report"
     },
     {
       "id": "cli.plugin.validate.profile",
       "capability": "Fails the check also when Anthropic's plugin directory would refuse the plugin, with `--profile directory`.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#check-a-plugin-against-anthropics-directory"
     },
     {
       "id": "cli.plugin.validate.strict",
       "capability": "Treats each warning of the check as an error.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate"
     }

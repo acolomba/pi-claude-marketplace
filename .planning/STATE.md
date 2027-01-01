@@ -6,9 +6,9 @@ current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
 stopped_at: Phase 20 passed the build gate on features/gaps13. Maintainer review is pending. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T08:53:07Z"
+last_updated: "2027-01-01T10:27:41Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 20 passed npm run check on features/gaps13 and awaits compatibility decisions."
+last_activity_desc: "D-CPL20-04 excludes plugin authoring commands. Six Phase 20 decisions remain open."
 state_head: e471ce8f221082adce8946c08704c39958b65ae3
 progress:
   total_phases: 24
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2027-01-01 -- Phase 20 passed npm run check on features/gaps13. Review D-CPL20-04 first. All seven requirements remain open pending maintainer review.
+Last activity: 2027-01-01 -- Phase 20 passed npm run check on features/gaps13. D-CPL20-04 closes PCMD-04. Six compatibility decisions remain open.
 
 
 ## Known Snags for the Next Close

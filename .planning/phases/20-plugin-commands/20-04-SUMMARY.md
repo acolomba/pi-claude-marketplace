@@ -2,7 +2,7 @@
 phase: 20-plugin-commands
 plan: "04"
 subsystem: plugins
-requirements-completed: []
+requirements-completed: [PCMD-04]
 ---
 
 # Views and headless startup
@@ -15,7 +15,7 @@ See 20-VALIDATION.md for the combined gate. Focused coverage includes browse, di
 
 ## Remaining work
 
-PCMD-03 through PCMD-06 await decisions on usage counts, author commands, reload and the scope of cancellation.
+D-CPL20-04 closes PCMD-04 by declining `init`, `validate` and `tag`. PCMD-03, PCMD-05 and PCMD-06 await decisions on usage counts, reload and the scope of cancellation.
 
 ## Threat Flags
 
