@@ -2,9 +2,10 @@
 
 ## [Unreleased]
 
-- Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
+- Pi lists full plugin skill descriptions. Reinstall a plugin to restore descriptions shortened by an earlier release. (#422)
 
-- Pi lists full plugin skill descriptions. Reinstall a plugin to restore descriptions shortened by an earlier release.
+  - Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
+  - MCP deny rules now cover ambiguous server and tool names when calls go through the adapter proxy.
 
 - Internal tests now wait for Pi to save plugin options before they check the configuration file. (#419)
 
