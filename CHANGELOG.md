@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Filter installed plugins with `list --enabled` or `list --disabled`. Use `disable --all` to turn off enabled plugins in both scopes. (#423)
+
+  - In a trusted project, hide a user plugin with `disable --scope project`. Use `enable --scope project` to restore it. Reload after each change.
+  - When you opt into autoapply, headless startup now limits how long marketplace transfers can run.
+
 - Pi lists full plugin skill descriptions. Reinstall a plugin to restore descriptions shortened by an earlier release. (#422)
 
   - Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
