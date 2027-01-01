@@ -43,6 +43,8 @@ export interface HookInvocation extends RoutingEntry {
   readonly trackPrompt?: (pending: Promise<unknown>) => void;
   /** Whether the agent may still start or return a verdict for this dispatch. */
   readonly isCurrentRegistration?: () => boolean;
+  /** Recheck file ownership, session lifetime and trust after asynchronous preparation. */
+  readonly isCurrentFileEvent?: () => boolean;
 }
 
 /**
@@ -283,6 +285,7 @@ export function dispatchHttpHook(ports: HttpPorts) {
       try {
         return (
           caller?.aborted === true ||
+          entry.isCurrentFileEvent?.() === false ||
           generation !== runtime.currentGeneration() ||
           trusted !== runtime.isProjectTrusted(ctx.cwd)
         );

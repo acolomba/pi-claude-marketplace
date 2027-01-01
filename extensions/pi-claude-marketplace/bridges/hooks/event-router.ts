@@ -106,6 +106,7 @@ import {
   userMessageText,
 } from "./event-adapters.ts";
 import { createFileEvents } from "./file-events.ts";
+import { routeHookHandler } from "./handler-router.ts";
 import { FILE_SYSTEM_SWEEP_OPS, sweepHookOutput } from "./hook-output-files.ts";
 import { registerIdleNotification } from "./idle-notification.ts";
 import { compileIfPredicate, MATCH_ALL_IF } from "./if-field/index.ts";
@@ -428,6 +429,10 @@ async function readAndCachePluginHooksWith(
 // Hook additionalContext bridge (D-CF5-13)
 // ──────────────────────────────────────────────────────────────────────────
 
+function selectedInstructions(event: Partial<BeforeAgentStartEvent>) {
+  return event.systemPromptOptions?.contextFiles ?? [];
+}
+
 /**
  * Factory: build the `before_agent_start` handler closure registered on
  * Pi at `registerHooksBridge` time. The registration wrapper checks its
@@ -483,7 +488,7 @@ function createBeforeAgentStartHandler(
 ) => Promise<BeforeAgentStartEventResult | undefined> {
   return async (event, ctx) => {
     const sessionId = ctx.sessionManager.getSessionId();
-    runtime.fileEvents?.instructions(event.systemPromptOptions.contextFiles);
+    runtime.fileEvents?.instructions(selectedInstructions(event));
 
     runtime.captureChildIdentity(event, sessionId);
     const identity = runtime.childIdentityFor(sessionId);
@@ -2071,7 +2076,7 @@ async function startFileEvents(
     runtime,
     ctx,
     pi,
-    executor,
+    executor: executor ?? routeHookHandler,
     agentDir: locationsFor("user", ctx.cwd).scopeRoot,
   });
   await runtime.fileEvents.refresh();

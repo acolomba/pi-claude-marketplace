@@ -711,7 +711,7 @@ A synchronous `SessionStart` or `FileChanged` hook can supply more files in `hoo
 
 The bridge combines the absolute local paths from the matching replies to one event. A nonempty list replaces the paths from earlier replies. The names from the matchers stay active. An omitted or empty list keeps the previous paths. Claude Code 2.1.332 showed this behavior for an empty `FileChanged` list. It remains unconfirmed for 2.1.358. A malformed list or a reply for another event supplies no paths.
 
-A hook cannot undo a file change. If a synchronous command exits with code 2, Pi shows its stderr. Avoid writing to a watched file from the hook itself, since that write can trigger another run. See [the hook environment file](env-vars.md#claude_env_file-is-exposed-but-not-sourced).
+A hook cannot undo a file change. If a synchronous command exits with code 2, Pi shows its stderr only to the user. An explicit `asyncRewake` command follows the background wake policy (D-BG-201 and D-BG-202). On exit 2 it sends the error output to the model and can start a turn. Keep secrets out of that output. Avoid writing to a watched file from the hook itself, since that write can trigger another run. See [the hook environment file](env-vars.md#claude_env_file-is-exposed-but-not-sourced).
 
 ### InstructionsLoaded
 

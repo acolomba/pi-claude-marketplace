@@ -62,6 +62,39 @@ const PLAIN_ANSWER =
   '{"systemMessage":"remember","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"context"}}';
 const SESSION_START_ANSWER = PLAIN_ANSWER.replace("UserPromptSubmit", "SessionStart");
 
+test("skips a background InstructionsLoaded command whose registration ends before launch", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "async-ended-registration-");
+  const registration = new AbortController();
+  const spawnSpy = t.mock.fn((): never => {
+    throw new Error("Unexpected hook launch");
+  });
+  const entry = createEntry(cwd, {
+    claudeEvent: "InstructionsLoaded",
+    handlerDecl: { type: "command", command: "check", async: true },
+  });
+
+  // act
+  const pending = spawnAndRegister(
+    createHooksRuntime(),
+    { ...entry, isCurrentFileEvent: () => !registration.signal.aborted },
+    {
+      file_path: path.join(cwd, "AGENTS.md"),
+      memory_type: "Project",
+      load_reason: "session_start",
+    },
+    createContext(cwd, "ended-session", true).context,
+    createPi().pi,
+    locationsFor("project", cwd),
+    { spawnImpl: spawnSpy },
+  );
+  registration.abort();
+
+  // assert
+  assert.strictEqual(await pending, false);
+  assert.strictEqual(spawnSpy.mock.callCount(), 0);
+});
+
 for (const { claudeEvent, event } of [
   { claudeEvent: "SessionStart", event: { type: "session_start", reason: "startup" } },
   { claudeEvent: "FileChanged", event: { file_path: "/project/.env", event: "change" } },
@@ -105,7 +138,7 @@ for (const { claudeEvent, event } of [
       // act
       const started = await spawnAndRegister(
         runtime,
-        entry,
+        { ...entry, isCurrentFileEvent: () => true },
         event,
         createContext(root, "child", true).context,
         createPi().pi,

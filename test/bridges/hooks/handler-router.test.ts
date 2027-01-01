@@ -703,3 +703,37 @@ test("shutdown during a pending transcript write cancels the invocation", async 
   assert.deepStrictEqual(outcome, { kind: "noop" });
   assert.strictEqual(answer.mock.callCount(), 0);
 });
+
+test("a file hook retired during transcript preparation cannot launch", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "router-retired-");
+  const ctx = { ...makeCtx(cwd).ctx, sessionManager: SessionManager.inMemory(cwd) };
+  const runtime = createHooksRuntime();
+  runtime.startSession(ctx.sessionManager, "startup");
+  const entry = routingEntry("watch", { type: "command", command: "check" });
+  const answer = t.mock.fn<HandlerExecutor>(() => Promise.resolve({ kind: "noop" }));
+  let current = true;
+
+  // act
+  const pending = routeHookHandler(
+    { ...entry, claudeEvent: "FileChanged", isCurrentFileEvent: () => current },
+    { file_path: "/file", event: "change" },
+    ctx,
+    undefined,
+    runtime,
+    {
+      command: answer,
+      http: answer,
+      prompt: answer,
+      agent: answer,
+      mcp_tool: answer,
+    },
+  );
+  current = false;
+  const outcome = await pending;
+  await runtime.hookSession.close();
+
+  // assert
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.strictEqual(answer.mock.callCount(), 0);
+});

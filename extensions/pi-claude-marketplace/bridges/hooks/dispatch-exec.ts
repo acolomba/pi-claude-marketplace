@@ -97,6 +97,7 @@ import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { HookIdentity, RunningHook, SpawnDeps } from "./async-rewake/registry.ts";
 import type { HookContextSource } from "./context-cap.ts";
 import type { HookExecResult } from "./exec-result.ts";
+import type { HookInvocation } from "./http-exec.ts";
 import type { HookExitFacts } from "./on-failure.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
@@ -138,7 +139,7 @@ import type { HooksRuntime } from "./runtime.ts";
  * which is what this parameter replaced.
  */
 export async function dispatchHookExec(
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -311,7 +312,7 @@ function timeoutResult(entry: RoutingEntry, seconds: number): HookExecResult {
 }
 
 async function spawnAndCollect(
-  entry: RoutingEntry,
+  entry: HookInvocation,
   plan: SpawnPlan,
   env: NodeJS.ProcessEnv,
   stdinJson: string,
@@ -333,6 +334,10 @@ async function spawnAndCollect(
     handlerType: "command",
   });
   const ladderLabel = `${entry.pluginId}/${entry.claudeEvent}`;
+
+  if (entry.isCurrentFileEvent?.() === false) {
+    return { kind: "noop" };
+  }
 
   let child: ChildProcessWithoutNullStreams;
   try {

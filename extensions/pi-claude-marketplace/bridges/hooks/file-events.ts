@@ -24,7 +24,7 @@ export interface Dependencies {
   readonly ctx: ExtensionContext;
   readonly pi: ExtensionAPI;
   readonly agentDir: string;
-  readonly executor: HookExecutor | undefined;
+  readonly executor: HookExecutor;
   readonly watch?: typeof createHookWatcher;
 }
 
@@ -68,6 +68,14 @@ export function createFileEvents({
       hookDebugLog("FileChanged hook failed");
     });
   });
+
+  function guard(current: () => boolean): HookExecutor {
+    return (entry, event, context, api, owner) => {
+      const isCurrentFileEvent = () =>
+        !closed && current() && watchOwnerActive(owner, context, entry);
+      return executor({ ...entry, isCurrentFileEvent }, event, context, api, owner);
+    };
+  }
 
   function trustedEntries(event: "FileChanged" | "InstructionsLoaded") {
     return runtime
@@ -130,7 +138,7 @@ export function createFileEvents({
       ctx,
       pi,
       (entry) => matcherFiresOnCommandName(entry.matcher, path.basename(file)),
-      executor,
+      guard(() => subscribed === active.get(file)),
     );
     if (subscribed !== active.get(file)) {
       return;
@@ -163,7 +171,7 @@ export function createFileEvents({
         ctx,
         pi,
         (entry) => matcherFiresOnClosedSetValue(entry, reason),
-        executor,
+        guard(() => selected?.has(file) === true),
       ).catch(() => {
         hookDebugLog("InstructionsLoaded hook failed");
       });

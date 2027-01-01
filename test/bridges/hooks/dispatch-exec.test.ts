@@ -1414,6 +1414,33 @@ for (const field of ["asyncRewake", "async"] as const) {
   });
 }
 
+test("skips a FileChanged command whose registration ends while preparing its environment", async (t) => {
+  // arrange
+  const root = await makeCaseRoot(t, "dispatch-ended-registration-");
+  const registration = new AbortController();
+  const spawnSpy = t.mock.fn((): never => {
+    throw new Error("Unexpected hook launch");
+  });
+
+  // act
+  const pending = dispatchHookExec(
+    {
+      ...makeEntry(root, { claudeEvent: "FileChanged" }),
+      isCurrentFileEvent: () => !registration.signal.aborted,
+    },
+    { file_path: path.join(root, ".env"), event: "change" },
+    makeContext(root),
+    undefined,
+    createHooksRuntime(),
+    { spawnImpl: spawnSpy },
+  );
+  registration.abort();
+
+  // assert
+  assert.deepStrictEqual(await pending, { kind: "noop" });
+  assert.strictEqual(spawnSpy.mock.callCount(), 0);
+});
+
 function dispatchFile(root: string): string {
   return path.join(
     root,
@@ -1453,7 +1480,10 @@ for (const { claudeEvent, event } of [
       });
       const processChild = makeInjectedChild(t);
       const boundary = observeSpawn(t, processChild);
-      const entry = makeEntry(caseRoot, { claudeEvent, ...handler });
+      const entry = {
+        ...makeEntry(caseRoot, { claudeEvent, ...handler }),
+        isCurrentFileEvent: () => true,
+      };
 
       // act
       const outcome = dispatchHookExec(

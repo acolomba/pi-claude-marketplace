@@ -1858,3 +1858,24 @@ test("D-FCH-02: a foreground child's project HTTP hook saves its long context in
   assert.strictEqual(saved.length, 1);
   assert.deepStrictEqual(await readdir(childFolder), []);
 });
+
+test("a retired file subscription cannot send a pending HTTP request", async () => {
+  // arrange
+  const request = () => assert.fail("retired hook sent a request");
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    request,
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      claudeEvent: "FileChanged",
+      isCurrentFileEvent: () => false,
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});

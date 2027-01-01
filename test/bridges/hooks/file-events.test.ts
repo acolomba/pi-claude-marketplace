@@ -39,6 +39,7 @@ function fixture() {
   const runtime = createHooksRuntime();
   const calls: unknown[] = [];
   const notices: string[] = [];
+  const guards: Array<() => boolean> = [];
   const paths: Array<readonly string[]> = [];
   let closed = false;
   let answer: Promise<HookExecResult> = Promise.resolve({ kind: "noop" });
@@ -59,6 +60,8 @@ function fixture() {
     pi: {} as ExtensionAPI,
     agentDir: "/home/user/.pi/agent",
     executor: (entry, event) => {
+      assert.ok(entry.isCurrentFileEvent);
+      guards.push(entry.isCurrentFileEvent);
       calls.push([entry.rawMatcher, event]);
       return answer;
     },
@@ -79,6 +82,7 @@ function fixture() {
     runtime,
     files,
     calls,
+    guards,
     notices,
     paths,
     closed: () => closed,
@@ -296,4 +300,30 @@ test("honors a skill's successful last watch reply and retires its spent target"
     ["/project/a", "/project/b"],
     ["/project/b", "/extra"],
   ]);
+});
+
+test("pending launches lose permission when a path, route or session retires", async () => {
+  // arrange
+  const f = fixture();
+  f.runtime.setRoutingBucket("FileChanged", [hook("FileChanged", "")]);
+  f.runtime.setRoutingBucket("InstructionsLoaded", [hook("InstructionsLoaded", "")]);
+  await f.files.update(["/source"]);
+  f.change("/source", "add");
+  f.files.instructions([{ path: "/project/AGENTS.md" }]);
+  await setImmediate();
+
+  // act
+  const authorized = () => f.guards.map((current) => current());
+  const first = authorized();
+  await f.files.update(["/next"]);
+  const retired = authorized();
+  f.runtime.setRoutingBucket("InstructionsLoaded", []);
+  const disabled = authorized();
+  f.files.close();
+
+  // assert
+  assert.deepStrictEqual(first, [true, true]);
+  assert.deepStrictEqual(retired, [false, true]);
+  assert.deepStrictEqual(disabled, [false, false]);
+  assert.deepStrictEqual(authorized(), [false, false]);
 });

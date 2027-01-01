@@ -98,6 +98,7 @@ import { rewakeBody, rewakeLabel, rewakeSummaryText } from "./rewake-text.ts";
 import type { ScopedLocations } from "../../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../../platform/pi-api.ts";
 import type { PromptShellHost } from "../../../platform/prompt-shell.ts";
+import type { HookInvocation } from "../http-exec.ts";
 import type { RoutingEntry } from "../routing-state.ts";
 import type { ChildJournalOwner, HooksRuntime, HooksRuntimeChildEntry } from "../runtime.ts";
 
@@ -326,7 +327,7 @@ export interface RunningHook extends HookIdentity {
 
 async function prepareLaunch(
   runtime: HooksRuntime,
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   loc: ScopedLocations,
@@ -351,6 +352,10 @@ async function prepareLaunch(
     stdinJson: serializeWithTruncation(stdinPayload),
     label: rewakeLabel(entry.claudeEvent, stdinPayload),
     start() {
+      if (entry.isCurrentFileEvent?.() === false) {
+        return undefined;
+      }
+
       try {
         return spawnImpl(plan.command, [...plan.args], {
           cwd: env.CLAUDE_PROJECT_DIR,
@@ -390,7 +395,7 @@ async function prepareLaunch(
  */
 export async function spawnAndRegister(
   runtime: HooksRuntime,
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI,

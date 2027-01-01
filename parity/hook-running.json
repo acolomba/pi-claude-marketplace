@@ -491,11 +491,12 @@
     },
     {
       "id": "hook.exit.FileChanged",
-      "capability": "Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only.",
+      "capability": "Shows the stderr of a synchronous `FileChanged` command that exits with code 2 to the user only.",
       "state": "shipped",
       "scenarios": [
         "features/hook/file-events.feature :: Only the user sees a file hook's exit 2 error"
       ],
+      "note": "An explicit asyncRewake hook follows the separate wake contract (D-BG-201 and D-BG-202). Its error output can reach the model.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
