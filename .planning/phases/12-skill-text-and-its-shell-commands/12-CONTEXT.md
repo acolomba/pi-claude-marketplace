@@ -1,0 +1,24 @@
+# Phase 12 — Skill text and shell commands
+
+<domain>
+Only installed skill and command expansion is in scope. Phase 11 shipped. Phase 10 owns the session environment including CLAUDE_ENV_FILE. Hold final shell integration and verification until it lands.
+</domain>
+
+<decisions>
+- The maintainer authorized independent text, reference and output work. Keep Pi unchanged. Prefer its native content types and established libraries. Work only on features/gaps16 in this checkout.
+- D-CPL-03 defers the Skill tool. BD-14 and IN-08 await maintainer review. Preserve read behavior. Ask before changing ordinary prompts, input routing or compaction.
+- PSKL-04 extends D-PG11-06 for authored references. Keep D-PG11-02 and D-PO2-04. User arguments and shell output cannot introduce attachments.
+- OH-36 blocks a command even when updatedInput accompanies allow. Never execute the replacement. See docs/research/claude-hooks-vs-pi-events.md lines 276–330.
+
+### Decided autonomously
+
+- Keep reference I/O behind MentionFileReader so tests can supply a reader. The boundary can change locally.
+</decisions>
+
+<canonical_refs>
+Claude Code 2.1.358 behavior is recorded in parity/skills.json, parity/settings-and-variables.json and the hook ledgers. See .planning/research/FEATURES-SKILLS-AGENTS.md BD-11 through BD-22 and IN-03 through IN-09. The local binary is older. The ledger records directory listings and binary attachments. Pi has image content and no PDF content type, so extract PDF text as requested by the roadmap.
+</canonical_refs>
+
+<deferred>
+Keep all five requirements open until each passes its gates. Do not introduce a Skill tool.
+</deferred>
