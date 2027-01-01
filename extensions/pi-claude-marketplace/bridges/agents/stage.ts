@@ -27,7 +27,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { disallowedToolTokens, splitToolList, toolNameOf } from "../../domain/tool-list.ts";
 import { loadAgentsIndex, saveAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { AgentTargetOccupiedError } from "../../shared/errors-bridges.ts";
 import { appendLeakToError, appendLeaks, errorMessage } from "../../shared/errors.ts";
@@ -56,25 +55,6 @@ import type {
   StagedAgentRecord,
   UnstageAgentFailure,
 } from "./types.ts";
-
-// pi-subagents ignores the types inside Agent(...) for a child. Keep them
-// in the index so the same agent can enforce them as the main session.
-function mainAgentTypes(raw: string | undefined): { agentTypes?: string[] | null } {
-  const grants = splitToolList(raw).filter((token) =>
-    ["Agent", "Task"].includes(toolNameOf(token)),
-  );
-  if (grants.length === 0) {
-    return {};
-  }
-
-  if (grants.some((token) => token === toolNameOf(token))) {
-    return { agentTypes: null };
-  }
-
-  return {
-    agentTypes: grants.flatMap((token) => splitToolList(token.slice(token.indexOf("(") + 1, -1))),
-  };
-}
 
 /**
  * 9-step prepare. NOTHING outside `<extensionRoot>/agents-staging/<uuid>/`
@@ -148,12 +128,8 @@ export async function prepareStagePluginAgents(
   // an explicit tools list to nothing. MGRT-01: each agent renders in the grant
   // form of the active MCP implementation, and its row records both forms
   // (RMV-05).
-  const conversions = discovered.map((d) => ({
-    types: mainAgentTypes(d.raw.tools),
-    mcpDenials: disallowedToolTokens(d.raw.disallowedTools).filter((name) =>
-      name.startsWith("mcp__"),
-    ),
-    ...convertAgentGrantForms(
+  const conversions = discovered.map((d) =>
+    convertAgentGrantForms(
       {
         pluginName,
         prefix,
@@ -169,7 +145,7 @@ export async function prepareStagePluginAgents(
       },
       input.mcpGrantForms,
     ),
-  }));
+  );
   const converted: ConvertedAgent[] = conversions.map((c) => c.agent);
 
   // Step 3: load + partition (AG-3).
@@ -248,7 +224,7 @@ export async function prepareStagePluginAgents(
   try {
     await assertPathInside(locations.agentsStagingDir, stagingDir, "agents staging dir");
 
-    for (const { agent: c, recorded: grantForms, memoryForm, types, mcpDenials } of conversions) {
+    for (const { agent: c, recorded: grantForms, memoryForm } of conversions) {
       // D-PO5-04: the form that the file holds. The text of the agent follows the
       // block of either form.
       const held = memoryForm ?? c;
@@ -275,8 +251,6 @@ export async function prepareStagePluginAgents(
         targetPath: targetFile,
         sourceHash: c.sourceHash,
         ...optionalOriginalModel(c.originalModel),
-        ...types,
-        ...(mcpDenials.length > 0 && { mcpDenials }),
         ...(c.optionBody !== undefined && { optionBody: c.optionBody }),
         droppedFields: [...c.droppedFields],
         droppedTools: [...held.droppedTools],

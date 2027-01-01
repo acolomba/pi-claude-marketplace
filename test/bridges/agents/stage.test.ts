@@ -118,54 +118,6 @@ async function exists(filePath: string): Promise<boolean> {
 }
 
 describe("prepareStagePluginAgents", () => {
-  for (const { tools, types, cancel = false } of [
-    {
-      tools: "Read, Agent(reviewer, helper), Task(worker)",
-      types: ["reviewer", "helper", "worker"],
-    },
-    { tools: "Agent(reviewer), Agent", types: null },
-    { tools: "Read", types: undefined, cancel: true },
-  ]) {
-    test(`records the main agent's child types for ${tools}`, async (t) => {
-      // arrange
-      const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
-        t,
-        "agent-types-",
-      );
-      await writeFile(
-        path.join(agentsSourceDir, "helper.md"),
-        `---\nname: helper\ndescription: Helps.\ntools: ${tools}\ndisallowedTools: mcp__plugin_tools_db__write${cancel ? ", *" : ""}\n---\nHelp.\n`,
-      );
-      const ops = createRemovalOps();
-
-      // act
-      const prepared = await prepareStagePluginAgents(ops, {
-        locations,
-        cwd: locations.scopeRoot,
-        options: undefined,
-        marketplaceName: "catalog",
-        pluginName: "acme",
-        prefix: "tools",
-        pluginRoot,
-        pluginDataDir,
-        agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
-      });
-      await commitPreparedAgents(ops, prepared);
-      const { agents } = await loadAgentsIndex(locations);
-
-      // assert
-      assert.deepStrictEqual(
-        agents[0]?.mcpDenials,
-        cancel ? undefined : ["mcp__plugin_tools_db__write"],
-      );
-      assert.deepStrictEqual(
-        agents.map((row) => row.agentTypes),
-        [types],
-      );
-    });
-  }
-
   test("a new prefix replaces only the files and rows of the same entry", async (t) => {
     // arrange
     const { pluginRoot, agentsSourceDir, locations, pluginDataDir } = await createStageTree(
