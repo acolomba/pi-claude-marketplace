@@ -44,7 +44,9 @@
 // limit must not fail open (D-RG5-04).
 
 import { homedir } from "node:os";
+import { isAbsolute, resolve, sep } from "node:path";
 
+import { literalBashPaths } from "../../bridges/hooks/if-field/bash-paths.ts";
 import { commandLimitFires, scriptLimitFires } from "../../bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import { toolPaths } from "../../bridges/hooks/tool-input.ts";
@@ -191,34 +193,73 @@ function pathDenialText(claudeName: string, toolName: string): string {
     : `File is covered by a Read deny rule in your permission settings and cannot be ${change}.`;
 }
 
+type PathMatcher = ReturnType<typeof createPathMatcher>;
+
+// Bash treats leading @ and file: as part of a literal file name. Only
+// Pi's own file tools use the extra spellings that toolPaths supplies.
+function bashMatchers(event: ToolCallEvent, ctx: ExtensionContext): Map<string, PathMatcher> {
+  const matchers = new Map<string, PathMatcher>();
+  const command = commandOf(event);
+  if (typeof command !== "string") {
+    return matchers;
+  }
+
+  const paths = literalBashPaths(command);
+  if (paths.Read.length === 0 && paths.Edit.length === 0) {
+    return matchers;
+  }
+
+  const cwd = ctx.cwd;
+  for (const access of ["Read", "Edit"] as const) {
+    // Bash follows a directory link before stepping through .., while
+    // path.resolve folds the parent step before the filesystem sees it.
+    const files = paths[access].flatMap((file) => {
+      const written = isAbsolute(file) ? file : cwd + sep + file;
+      const normalized = resolve(cwd, file);
+      return written === normalized ? [written] : [written, normalized];
+    });
+    if (files.length > 0) {
+      matchers.set(access, createPathMatcher(files, process.platform));
+    }
+  }
+
+  return matchers;
+}
+
+function fileMatcher(event: ToolCallEvent, ctx: ExtensionContext, home: string): PathMatcher {
+  const cwd = ctx.cwd;
+  const { path } = event.input as { readonly path?: unknown };
+  return createPathMatcher(
+    toolPaths(typeof path === "string" ? path : cwd, cwd, home),
+    process.platform,
+  );
+}
+
 // Claude Code's text for the first path limit that the call matches.
 async function pathDenial(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
   ctx: ExtensionContext,
 ): Promise<string | undefined> {
-  let matches: ReturnType<typeof createPathMatcher> | undefined;
+  let matches: PathMatcher | undefined;
+  let bash: Map<string, PathMatcher> | undefined;
   for (const limit of limits) {
     if (limit.kind !== "path" || limit.predicate.kind !== "path-tool") {
       continue;
     }
 
     const { piEvents, homedir, pathGlob } = limit.predicate;
-    if (!piEvents.has(event.toolName as PiToolName)) {
+    if (event.toolName === "bash" && (limit.claudeName === "Read" || limit.claudeName === "Edit")) {
+      bash ??= bashMatchers(event, ctx);
+      matches = bash.get(limit.claudeName);
+    } else if (piEvents.has(event.toolName as PiToolName)) {
+      matches ??= fileMatcher(event, ctx, homedir);
+    } else {
       continue;
     }
 
-    if (matches === undefined) {
-      const cwd = ctx.cwd;
-      const { path } = event.input as { readonly path?: unknown };
-      matches = createPathMatcher(
-        toolPaths(typeof path === "string" ? path : cwd, cwd, homedir),
-        process.platform,
-      );
-    }
-
     // eslint-disable-next-line no-await-in-loop -- the first matching rule decides the refusal
-    if (await matches(pathGlob)) {
+    if (await matches?.(pathGlob)) {
       return pathDenialText(limit.claudeName, event.toolName);
     }
   }

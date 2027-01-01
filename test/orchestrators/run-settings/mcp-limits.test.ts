@@ -865,6 +865,52 @@ function toolOf(name: string, command: PiCommand): PiTool {
   return { ...toolInfo(name), sourceInfo: command.sourceInfo };
 }
 
+test("a namespace proxy whose server name contains __ checks the requested tool before dispatch", () => {
+  // arrange
+  const name = "mcp__srv__files";
+  const proxy = {
+    ...toolOf(name, adapterCommand()),
+    description: 'Namespace-proxy for MCP server "srv__files". Forwards calls.',
+  };
+  const pi = piWith([proxy], []);
+  const view = quietView();
+  const call = toolCall(name, { tool: "echo" });
+
+  // act
+  const refusal = mcpRefusal(pi, view, limitsOf(["mcp__srv__files__echo"]), call, noSuchTool);
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Error: No such tool available: echo",
+  });
+  verify(view);
+});
+
+test("a namespace proxy that calls no tool still takes the direct check", () => {
+  // arrange
+  const name = "mcp__srv__files";
+  const proxy = {
+    ...toolOf(name, adapterCommand()),
+    description: 'Namespace-proxy for MCP server "srv__files". Forwards calls.',
+  };
+  const pi = piWith([proxy], []);
+  const view = placingView(name, adapterTool(name));
+
+  // act
+  const refusal = mcpRefusal(
+    pi,
+    view,
+    limitsOf(["mcp__srv__files__echo"]),
+    toolCall(name, {}),
+    noSuchTool,
+  );
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(view);
+});
+
 const NO_SUCH_SRV_ECHO = { block: true, reason: "Error: No such tool available: srv_echo" };
 
 for (const { rule, name } of [

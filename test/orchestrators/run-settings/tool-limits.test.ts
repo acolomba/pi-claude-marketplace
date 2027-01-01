@@ -233,7 +233,7 @@ test("a search without a path uses the session directory", async () => {
   verify(ctx);
 });
 
-test("a path rule reads no file metadata for an unrelated tool", async (t) => {
+test("a path rule reads no file metadata for an unrelated Bash command", async (t) => {
   // arrange
   const realpathSpy = t.mock.method(fs, "realpath");
   const lstatSpy = t.mock.method(fs, "lstat");
@@ -260,6 +260,63 @@ async function linkProject(t: TestContext, reads: number) {
     .times(reads);
   return { root, ctx };
 }
+
+test("Bash cannot read a linked file under an inherited Read rule", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 2);
+  await writeFile(join(root, "private"), "secret");
+  await symlink("private", join(root, "alias"));
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(./private)"));
+  const call = toolCall("bash", { command: "cat /dev/null open alias" });
+
+  // act
+  const judged = await judge.early(call, ctx, ["Read(./other)"]);
+
+  // assert
+  assert.deepStrictEqual(judged, PATH_DENIED);
+  verify(ctx);
+});
+
+for (const [command, rule] of [
+  ["cat alias/../key", "Read(/private/**)"],
+  ["printf text >alias/../new", "Edit(/private/**)"],
+] as const) {
+  test(`Bash follows a directory link before the parent step in ${command}`, async (t) => {
+    // arrange
+    const { root, ctx } = await linkProject(t, 2);
+    await mkdir(join(root, "private", "subdir"), { recursive: true });
+    await writeFile(join(root, "private", "key"), "secret");
+    await symlink("private/subdir", join(root, "alias"), "dir");
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+
+    // act
+    const refusal = await judge.early(toolCall("bash", { command }), ctx, [rule]);
+
+    // assert
+    assert.deepStrictEqual(refusal, PATH_DENIED);
+    verify(ctx);
+  });
+}
+
+test("a hook cannot redirect Bash output into a linked directory under an Edit rule", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 4);
+  await mkdir(join(root, "private"));
+  await symlink("private", join(root, "alias"), "dir");
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Edit(/private/**)"));
+  const rules = ["Read(./other)"];
+  const original = toolCall("bash", { command: "cat open >copy" });
+  const rewrite = toolCall("bash", { command: "cat open >alias/new" });
+
+  // act
+  const early = await judge.early(original, ctx, rules);
+  const late = await judge.late(rewrite, ctx, rules, false);
+
+  // assert
+  assert.strictEqual(early, undefined);
+  assert.deepStrictEqual(late, rewriteDenied("Bash"));
+  verify(ctx);
+});
 
 for (const { rules, refusal } of [
   { rules: ["Read(target)", "Edit(alias)"], refusal: readRuleDenied("written") },
@@ -324,6 +381,48 @@ test("the late judge checks where a link points after a hook runs", async (t) =>
 });
 
 for (const { rule, call, reads, refusal } of [
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("bash", { command: "sort <a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Edit(./a.txt)",
+    call: toolCall("bash", { command: "echo x | tee open a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("bash", { command: "cat @a.txt >a.txt" }),
+    reads: 2,
+    refusal: undefined,
+  },
+  {
+    rule: "Edit(./a.txt)",
+    call: toolCall("bash", { command: "cat a.txt >open" }),
+    reads: 2,
+    refusal: undefined,
+  },
+  {
+    rule: "Write(./a.txt)",
+    call: toolCall("bash", { command: "echo x >a.txt" }),
+    reads: 1,
+    refusal: undefined,
+  },
+  {
+    rule: "Edit(//dev/null)",
+    call: toolCall("bash", { command: "printf ok 2>/dev/null" }),
+    reads: 1,
+    refusal: undefined,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("bash", {}),
+    reads: 1,
+    refusal: undefined,
+  },
   {
     rule: "Read(./a.txt)",
     call: toolCall("read", { path: "a.txt" }),

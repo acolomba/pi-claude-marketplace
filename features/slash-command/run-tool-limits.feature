@@ -406,7 +406,7 @@ Feature: Slash command run tool limits
       | tool result | write returned: Successfully wrote to ../notes.txt                               |
 
   @adapter-only
-  Scenario: A command refuses the user's MCP server through its namespace proxy
+  Scenario Outline: A command refuses the user's MCP server through its namespace proxy
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -415,32 +415,37 @@ Feature: Slash command run tool limits
       """
       ---
       description: Guards the stub.
-      disallowed-tools: mcp__srv__*
+      disallowed-tools: <rule>
       ---
 
       Leave the stub alone.
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given the user has configured the hooks' stub mcp server "srv" in the mcp-adapter.json file of the user scope
+    Given the user has configured the hooks' stub mcp server "<server>" in the mcp-adapter.json file of the user scope
     Given the user has configured the hooks' stub mcp server "spare" in the mcp-adapter.json file of the user scope
     Given pi runs with the scripted model and the mcp implementation
-    Given pi-mcp-adapter has listed the hooks' stub mcp server "srv" of the plugin "user"
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "<server>" of the plugin "user"
     Given pi-mcp-adapter has listed the hooks' stub mcp server "spare" of the plugin "user"
     Given the scripted model plays these steps:
       | reply | tool       | arguments                              |
-      |       | mcp__srv   | {"tool":"echo","args":{"text":"ping"}} |
+      |       | mcp__<server>   | {"tool":"echo","args":{"text":"ping"}} |
       |       | mcp__spare | {"tool":"echo","args":{"text":"ping"}} |
       | Done. |            |                                        |
     When the user prompts "/demo:guard"
     Then the model call 3 receives these messages:
       | role        | text                                                        |
       | user        | Leave the stub alone.                                       |
-      | assistant   | tool call mcp__srv {"tool":"echo","args":{"text":"ping"}}   |
-      | tool result | mcp__srv failed: Error: No such tool available: echo        |
+      | assistant   | tool call mcp__<server> {"tool":"echo","args":{"text":"ping"}}   |
+      | tool result | mcp__<server> failed: Error: No such tool available: echo        |
       | assistant   | tool call mcp__spare {"tool":"echo","args":{"text":"ping"}} |
       | tool result | mcp__spare returned: echo:ping                              |
-    Then the hooks' stub mcp server "srv" of the plugin "user" has received no tool call
+    Then the hooks' stub mcp server "<server>" of the plugin "user" has received no tool call
     Then the hooks' stub mcp server "spare" of the plugin "user" has received these tool calls:
       | tool | arguments       |
       | echo | {"text":"ping"} |
+
+    Examples:
+      | server     | rule                  |
+      | srv        | mcp__srv__*           |
+      | srv__files | mcp__srv__files__echo |

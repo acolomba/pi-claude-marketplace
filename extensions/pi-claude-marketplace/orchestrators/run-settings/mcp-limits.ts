@@ -468,10 +468,15 @@ function directMcpRefusal(
   pi: PiTools,
   view: HookToolView,
   limits: readonly McpLimit[],
-  tool: ListedTool,
+  tool: ListedTool | undefined,
   refuse: McpRefuse,
   identity?: McpToolIdentity,
 ): ToolCallEventResult | undefined {
+  // Pi refuses a call of a tool that it does not list.
+  if (!tool) {
+    return undefined;
+  }
+
   if (!tool.name.startsWith(MCP_TOOL_PREFIX)) {
     return limits.some(limitsEveryServer) && isAdapterTool(pi, tool)
       ? refuse(tool.name)
@@ -493,6 +498,27 @@ function matchesUserTool(
   return (
     (!identity || userToolCandidate(written, listed.name, identity)) && isAdapterTool(pi, listed)
   );
+}
+
+// A disk-backed namespace containing __ looks like a direct tool. The
+// adapter identifies its proxy in ToolInfo.description. Use that evidence
+// only for an extra refusal, so it cannot bypass the direct tool check.
+function listedProxyRefusal(
+  pi: PiTools,
+  listed: ListedTool | undefined,
+  event: ToolCallEvent,
+  limits: readonly McpLimit[],
+  refuse: McpRefuse,
+): ToolCallEventResult | undefined {
+  if (
+    !listed?.description.startsWith('Namespace-proxy for MCP server "') ||
+    !isAdapterTool(pi, listed)
+  ) {
+    return undefined;
+  }
+
+  const call = proxyCall(event.toolName, event.input, new Set());
+  return call.kind === "none" ? undefined : proxyRefusal(limits, call, refuse);
 }
 
 /**
@@ -540,6 +566,8 @@ export function mcpRefusal(
     return proxyRefusal(mcpLimits, proxy, refuse);
   }
 
-  // Pi refuses a call of a tool that it does not list.
-  return listed && directMcpRefusal(pi, view, mcpLimits, listed, refuse, identity);
+  return (
+    listedProxyRefusal(pi, listed, event, mcpLimits, refuse) ??
+    directMcpRefusal(pi, view, mcpLimits, listed, refuse, identity)
+  );
 }

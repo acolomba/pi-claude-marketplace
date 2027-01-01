@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Skill and command path rules now check literal files in Bash calls to `cat`, `head`, `tail` and `tee`, plus common redirections. Scripts and dynamic paths can still bypass these checks.
+
 - Skill and command tool limits now check user-configured MCP servers and follow symbolic links in file paths. Pi opens files after the check, so a link can still change before use.
 
 - A skill's `Stop` prompt hook now stops checking after a successful answer even when the skill omits `once`. Starting the skill again restores the check.

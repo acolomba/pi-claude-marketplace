@@ -207,7 +207,7 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not refuse a file command or a redirection in Bash, such as `cat secrets/key`. Claude Code applies `Read` and `Edit` rules to the ones that it knows.",
+          "text": "Bash path checks cover literal inputs to cat, head and tail, tee destinations and common redirections. Other forms, including sed, nested scripts and dynamic paths, can still reach a denied file.",
           "requirement": "PHRN-09"
         }
       ],
@@ -455,7 +455,10 @@
         "features/skill/run-tool-limits.feature :: A Read path rule refuses an edit and a write of its file with Claude Code's texts",
         "features/skill/linked-paths.feature :: A skill refuses a link to a denied file before tool hooks run",
         "features/skill/linked-paths.feature :: A skill refuses a new file under a linked parent",
-        "features/skill/linked-paths.feature :: A hook redirects a read through a link to a denied file"
+        "features/skill/linked-paths.feature :: A hook redirects a read through a link to a denied file",
+        "features/skill/bash-paths.feature :: A skill refuses a literal Bash file read before hooks run",
+        "features/skill/bash-paths.feature :: A skill protects literal Bash redirections and tee destinations",
+        "features/skill/bash-paths.feature :: A hook rewrites Bash to write through a denied link"
       ],
       "limits": [
         {
@@ -475,7 +478,7 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not refuse a file command or a redirection in Bash, such as `cat secrets/key`. Claude Code applies `Read` and `Edit` rules to the ones that it knows.",
+          "text": "Bash path checks cover literal inputs to cat, head and tail, tee destinations and common redirections. Other forms, including sed, nested scripts and dynamic paths, can still reach a denied file.",
           "requirement": "PHRN-09"
         }
       ],
