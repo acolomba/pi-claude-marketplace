@@ -127,7 +127,13 @@ Given(
 
 // Stop waiting for a missing delegation before the held provider gives up.
 async function observe(harness: string, ready: (activity: Activity) => boolean, what: string) {
-  await waitForLogLines(harness, new Map(), () => ready(readAgentActivity(harness)), what, 10_000);
+  await waitForLogLines(
+    harness,
+    new Map(),
+    () => ready(readAgentActivity(harness, "poll")),
+    what,
+    10_000,
+  );
 }
 
 function requestsOf({ bus }: Activity) {
