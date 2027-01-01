@@ -193,7 +193,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 20: Plugin Commands** - Filter plugins, disable all, control project visibility and limit startup transfers
 - [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
 - [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
-- [ ] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
+- [x] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
 - [ ] **Phase 24: Close** - The ledger is the one place for state, and no row is left open
 
 #### Phase 1: The Ledger and Its Gate
@@ -903,7 +903,7 @@ Plans:
 | 20. Plugin Commands | 4/4 | Complete | 2027-01-01 |
 | 21. MCP Servers | 5/5 | PMCP-03 open | - |
 | 22. Workflows | 0/TBD | Not started | - |
-| 23. Monitors and Channels | 0/TBD | Not started | - |
+| 23. Monitors and Channels | 2/2 | Complete | 2027-01-01 |
 | 24. Close | 0/TBD | Not started | - |
 
 ## Carried Forward

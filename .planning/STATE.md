@@ -12,10 +12,10 @@ last_activity_desc: "Phase 8 passed review and verification."
 state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
 progress:
   total_phases: 24
-  completed_phases: 15
-  total_plans: 107
-  completed_plans: 107
-  percent: 63
+  completed_phases: 16
+  total_plans: 109
+  completed_plans: 109
+  percent: 67
 ---
 
 # Project State
@@ -36,6 +36,8 @@ Plan: Not started
 Status: Ready to plan
 Last activity: 2027-01-01 -- Phase 8 passed review and npm run check on features/gaps12.
 
+
+Phase 23 passed the full check on features/gaps20 in parallel. Integration is on hold for Phase 21. PMCP-03 remains deferred.
 
 ## Known Snags for the Next Close
 
