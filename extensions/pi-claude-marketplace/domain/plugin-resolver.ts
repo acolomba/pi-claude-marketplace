@@ -817,7 +817,7 @@ async function addUnsupportedKindNotes(
       entry,
       manifest,
       pluginRoot: boundary.pluginRoot,
-      declaresHonoredSettings: settings !== undefined,
+      declaresHonoredSettings: settings?.subagentStatusLine !== undefined,
       declaresHookModule: partial.declaresHookModule === true,
       marketplaceName: ctx.marketplaceName,
     },

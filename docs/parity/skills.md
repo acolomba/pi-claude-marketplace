@@ -6,7 +6,7 @@ Each row is a rule for how a skill is found, named, started, filled with its val
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (19)
+## Open (18)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -20,7 +20,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `skill.behavior.hooks-on-the-events-that-we-add` | Runs the hooks of a skill for each other event that Claude Code runs for a plugin, and not only for the events that work today. | PHEV-13 | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents) |
 | `skill.behavior.image-and-pdf-reference` | Gives the model an image or a PDF file that the text of a skill or command names with `@<path>`. Today such a reference stays as text. | PSKL-04 | [2.1.358](https://code.claude.com/docs/en/common-workflows) |
 | `skill.behavior.line-from-another-extension` | Starts a skill only for a line that a person or a program sends to the session. Claude Code has no extensions that could send a line of their own. Proposed: declined. When another extension of Pi sends a line that begins with the name of a skill, the model gets the line as it is, and the skill does not start. Claude Code has nothing to compare this with. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name) |
-| `skill.behavior.listing-budget` | Keeps the list of skills that the model sees within 1% of the model's context. Descriptions go first, starting with the skills that the user starts least, and every name stays. Today each description has a limit of its own, and the whole list has none. | PSKL-07 | [2.1.358](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) |
 | `skill.behavior.long-shell-output-goes-to-a-file` | Saves the output of a `!` command that is too long for the text, and puts the path of the file and a short preview in its place. Today the whole output goes into the text. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#how-injected-commands-run) |
 | `skill.behavior.root-claude-md-is-not-loaded` | Never loads a `CLAUDE.md` at the root of a plugin as context. A plugin gives its instructions to the model in a skill. This works, and no scenario proves it: a scenario would have to show that the whole system prompt of a session holds no text of that file. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/components#skills) |
 | `skill.behavior.search-with-no-match` | Takes exit code 1 of a search or comparison command, such as `grep`, as a result with no match. The skill starts all the same. Today every exit code but 0 stops the start of the skill. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#when-an-injected-command-fails) |
@@ -58,13 +57,14 @@ The maintainer put this off. It does not count as closed.
 | `skill.behavior.name-later-in-a-message` | Lets the model start a skill whose name stands later in a message, also a skill that sets `disable-model-invocation: true`. This needs a tool that starts a skill. Today a name later in a message is text. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name) |
 | `skill.behavior.start-by-the-model` | Gives the model the tool `Skill`, which starts a skill with arguments and runs the `!` commands in its text. Today the model starts a skill when it reads the file of the skill. The text then gets its variables, and it gets no arguments and runs no command. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill) |
 
-## Declined (1)
+## Declined (2)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `skill.behavior.file-reference-from-arguments` | Attaches a file also when its `@<path>` comes from the arguments of the user or from the output of a `!` command. Only a reference that the author of the skill or command wrote attaches a file. An argument could otherwise hand any file to the model, and Pi has no rules for reading files that would stop it. | D-PG11-02 | [2.1.358](https://code.claude.com/docs/en/common-workflows) |
+| `skill.behavior.listing-budget` | Keeps the list of skills that the model sees within 1% of the model's context. Descriptions go first, starting with the skills that the user starts least, and every name stays. Pi lists the full descriptions of model-visible skills. The extension leaves the listing to Pi. | D-CPL16-03 | [2.1.358](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) |
 
 ## Not applicable (3)
 

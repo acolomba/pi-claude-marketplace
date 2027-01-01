@@ -5,17 +5,17 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T12:01:30.429Z"
+stopped_at: Phase 16 passed verification on features/gaps10. Phase 8 remains next on the shared roadmap.
+last_updated: "2027-01-01T14:26:41Z"
 last_activity: 2027-01-01
-last_activity_desc: "Completed quick task 270101-9jj: Read complete agent activity records while a hook check waits"
-state_head: 4f5a731eed52a66a9ea592d6f40423eb30df0467
+last_activity_desc: Verified Phase 16 on features/gaps10.
+state_head: afc2b5e6cbdd722f23ae76aceefc734a1152d4bd
 progress:
   total_phases: 24
-  completed_phases: 12
-  total_plans: 99
-  completed_plans: 99
-  percent: 50
+  completed_phases: 13
+  total_plans: 102
+  completed_plans: 102
+  percent: 54
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 18 verified. Phase 8 is next.
+**Current focus:** Phase 16 verified. Phase 8 is next.
 
 ## Current Position
 
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2027-01-01 - Completed quick task 270101-9jj: Read complete agent activity records while a hook check waits
+Last activity: 2027-01-01 - Verified Phase 16 on features/gaps10.
 
 
 ## Known Snags for the Next Close
@@ -109,6 +109,8 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
 | 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
 | 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
+| 261231-cx6 | Remove the extension agent flag | 2026-12-31 | f6252378f | complete | [261231-cx6-remove-the-extension-agent-flag](./quick/261231-cx6-remove-the-extension-agent-flag/) |
+| 261231-jm0 | Keep plugin agents as subagents only | 2026-12-31 | 431cb265b | complete | [261231-jm0-keep-plugin-agents-as-subagents-only](./quick/261231-jm0-keep-plugin-agents-as-subagents-only/) |
 | 270101-9jj | Read complete agent activity records while a hook check waits | 2027-01-01 | 4f5a731ee | complete | [270101-9jj-read-complete-agent-activity-records-whi](./quick/270101-9jj-read-complete-agent-activity-records-whi/) |
 
 ## Operator Next Steps
@@ -159,6 +161,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T01:24:43Z
-Stopped at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
+Last session: 2027-01-01T14:26:41Z
+Stopped at: Phase 16 passed verification on features/gaps10. Phase 8 remains next on the shared roadmap.
 Resume file: None

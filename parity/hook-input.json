@@ -33,8 +33,8 @@
       ],
       "limits": [
         {
-          "text": "Pi has no `--agent` for a session, so a hook of the main conversation never gets the field.",
-          "requirement": "PLDG-09"
+          "text": "Only subagents have an agent type. A plugin cannot select the main agent in Pi.",
+          "decision": "D-CPL16-01"
         }
       ],
       "claudeCode": "2.1.358",
@@ -880,8 +880,8 @@
       "id": "hook.input.SessionStart.agent_type",
       "capability": "Names the agent when the user started the session with `claude --agent <name>`.",
       "state": "not-applicable",
-      "decision": "D-CPL-07",
-      "why": "Pi has no option that starts a session as an agent, and the field is optional.",
+      "decision": "D-CPL16-01",
+      "why": "Pi has no built-in --agent option and the extension does not register one.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
     },

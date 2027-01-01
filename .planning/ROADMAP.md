@@ -106,7 +106,7 @@ Shared parts come before the phases that use them:
 | 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13 | 13 | PHEV-08 | - |
 | 14 | PAGT-01..05 | 20 | PAGT-01, PAGT-03 | - |
 | 15 | PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10 | 15 | - | PAGT-08 |
-| 16 | PKND-01, PKND-02, PAGT-07, PSKL-07 | 11 | - | - |
+| 16 | PAGT-07, PSKL-07 | 5 | - | - |
 | 17 | PSRK-01..03 | 6 | - | - |
 | 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
 | 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
@@ -186,7 +186,7 @@ Only the last slice closes the milestone.
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
-- [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
+- [x] **Phase 16: Plugin Agents and Skill Listings** - Pi keeps control of the main session and skill listings (completed 2026-12-31)
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [x] **Phase 18: Marketplace Sources and Plugin Folders** - Marketplace source fields work. D-CPL18-01 retains the existing plugin folders. (completed 2026-12-30)
 - [x] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight (completed 2026-12-30)
@@ -563,20 +563,22 @@ Plans:
   5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, and for the file commands and redirections in Bash that Claude Code reads. A symbolic link is treated as Claude Code treats it (PHRN-09, D-CPL-09).
 **Plans**: TBD
 
-#### Phase 16: Output Styles and the Main Agent
+#### Phase 16: Plugin Agents and Skill Listings
 
-**Goal**: An output style or an agent of a plugin can shape the whole session, and the user stays in control of it.
+**Goal**: Pi lists marketplace skills natively. Plugin agents run only as subagents.
 **Depends on**: Phase 5, Phase 14
-**Requirements**: PKND-01, PKND-02, PAGT-07, PSKL-07
-**Decision first**: Ask about the `agent` key of a plugin's `settings.json` (T-01), because it changes every session of the user and Claude Code marks it as deprecated, and about the name of the start option (AR-16).
+**Requirements**: PAGT-07, PSKL-07
+**Decision**: Ignore the plugin's deprecated `agent` default and omit the startup option (D-CPL16-01).
 **Trial first**: No.
-**Notes**: The four requirements change the system prompt in `before_agent_start`, so they share one step that builds it. Themes stay declined (D-CPL-02).
+**Notes**: Output styles are deferred to OUTSTYLE-01 (D-CPL16-02). D-CPL16-03 leaves skill listings to Pi. Themes stay declined (D-CPL-02).
 **Success Criteria** (what must be TRUE):
-  1. After an install, the user lists the output styles of a plugin, chooses one, sees which one is on, and turns it off. The style keeps or replaces the coding instructions as its field says (PKND-01).
-  2. A style that its plugin forces is on while the plugin is enabled, the install says so, and it ends when the plugin is disabled (PKND-02).
-  3. A session that starts as a plugin agent has that agent's instructions, model, and tool limits, and starts no agent type that the agent's `tools` leave out (PAGT-07).
-  4. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
-**Plans**: TBD
+  1. Neither a plugin's root settings nor its manifest can select the main agent. Pi keeps its model, instructions and tools (PAGT-07).
+  2. Pi receives complete marketplace skill descriptions even with Claude Code budget settings (PSKL-07).
+**Plans**: 3/3 complete. See [the verification](phases/16-output-styles-and-the-main-agent/16-VERIFICATION.md).
+
+- [x] 16-01 Output styles deferred to OUTSTYLE-01 after review
+- [x] 16-02 Keep plugin agents as subagents
+- [x] 16-03 Native Pi skill listings
 
 #### Phase 17: Plugin Sources
 
@@ -889,7 +891,7 @@ Plans:
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
-| 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
+| 16. Plugin Agents and Skill Listings | 3/3 | Complete    | 2026-12-31 |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |

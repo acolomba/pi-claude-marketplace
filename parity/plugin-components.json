@@ -5,32 +5,32 @@
     {
       "id": "frontmatter.style.description",
       "capability": "Describes an output style in the list from which the user chooses one.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
     {
       "id": "frontmatter.style.force-for-plugin",
       "capability": "Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose.",
-      "state": "open",
-      "requirement": "PKND-02",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
     {
       "id": "frontmatter.style.keep-coding-instructions",
       "capability": "Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
     {
       "id": "frontmatter.style.name",
       "capability": "Names an output style. Without it, the name of the file is the name of the style.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },

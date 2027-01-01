@@ -325,12 +325,16 @@ function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, r
   ];
 }
 
-// The rows that can stand for a kind. A hooks module has no field of `plugin.json`, so its row has
-// words of our own.
-const kindIds = (kind) =>
-  kind === "mod"
+// Only subagentStatusLine makes settings unsupported. The extension ignores the deprecated agent key.
+function kindIds(kind) {
+  if (kind === "settings") {
+    return ["manifest.settings.subagentStatusLine"];
+  }
+
+  return kind === "mod"
     ? ["plugin.behavior.mods"]
     : [`manifest.plugin.${kind}`, `manifest.plugin.experimental.${kind}`];
+}
 
 function componentKindProblems(projectRoot, rows) {
   const refused = [...readCodeTable(projectRoot, ...REFUSED_KINDS)].map(kindIds);

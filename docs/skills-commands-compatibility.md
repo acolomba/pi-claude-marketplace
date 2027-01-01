@@ -239,6 +239,8 @@ The effort words are `low`, `medium`, `high`, `xhigh`, and `max`, trimmed and in
 
 A rule for one MCP server, or for one of its tools, works for the servers of plugins. It also works for a server that [uses a secret](mcp-compatibility.md#servers-that-use-a-secret) and has no entry in `mcp-adapter.json`. The rule then holds for the tool's name in Pi, for the server's own proxy tool, and for the `mcp` proxy (D-PO5-04, `features/skill/run-tool-limits.feature`). When pi-mcp-adapter ends a name of such a server with a hash, the rule refuses each tool whose name can be the limited one. So it can also refuse another tool of the same server whose long name starts in the same way. The unit tests in `test/domain/components/hooks/builtin-mcp-tool-names.test.ts` check this.
 
+When you use the adapter's `mcp` proxy, a double underscore can belong to the server or the tool (D-CPL16-04). For example, `mcp__plugin_demo_db__private__write` blocks both `private__write` on `db` and `write` on `db__private`. The wildcard `mcp__plugin_demo_db__private__*` also blocks both. The bare rule `mcp__plugin_demo_db__private` blocks the whole `db__private` server but leaves `private__write` on `db` available. A rule for the whole `db` server also covers `db__private`.
+
 Under pi-mcp-adapter, a rule for one server or one tool does not refuse every call to a server that you configured yourself. For your server `srv`, `mcp__srv` and `mcp__srv__echo` refuse a direct call of `mcp__srv__echo` and a proxy call that names no server. They miss the direct tools `srv_echo` and `mcp__srv_echo`, a proxy call with `"server": "srv"`, and the namespace proxy `mcp__srv`. When the server name has more than 59 characters, its namespace proxy has a hashed name that does not show the server. Then a rule for one tool refuses each call through that proxy whose `tool` ends in that tool's name, and a rule for one server refuses every call through it, also when the rule names another server (`features/skill/run-tool-limits.feature`). To refuse all of these calls, use `mcp__*`. This is an open item of this project (OWNSERVERLIMIT-01).
 
 `Skill(<name>)` follows Claude Code's forms. A trailing space and `*` fall away, so `Skill(<plugin>:<name> *)` is `Skill(<plugin>:<name>)`. A trailing `:*` matches each name that starts with the text before it, so `Skill(<plugin>:*)` matches every skill and command of the plugin. A name with no plugin, such as `Skill(review)`, matches that skill or command of every plugin. Any other `*` matches nothing. `Skill()` and `Skill(*)` mean the whole tool. A `Skill` limit leaves Pi's own skills alone, and it does not stop a skill that you type.
@@ -663,7 +665,7 @@ No scenario proves these behaviors. Unit tests cover some of them:
 
 - The `.` separator of a command name on Windows. The harness does not run on Windows.
 
-- The 1,536-character cap on a listed description.
+- The command tool caps descriptions at 1,536 characters. Pi lists skill descriptions in full (D-CPL16-03).
 
 - A `SKILL.md` inside `commands/` is staged as a command (BACKLOG CMDSKILLMD-01).
 

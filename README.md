@@ -155,7 +155,7 @@ You can also install the same plugin in both the user and project scopes. The us
 
 ### Partially available plugins
 
-Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
+Plugins may contain unsupported components: an unmappable hook, an LSP server, a theme, an output style, an MCP server that the MCP implementation Pi runs cannot run (pi-mcp-adapter or Pi's built-in MCP), or an MCP bundle. To partially install or update these plugins, pass the `--partial` option. This extension installs the supported components and ignores the unsupported ones.
 
 A plugin with no supported component is unavailable.
 

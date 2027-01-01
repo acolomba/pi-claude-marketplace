@@ -35,11 +35,7 @@ import { topLevelNodeIndex } from "./frontmatter-scan.ts";
 const UNPARSEABLE_SKILL_DESCRIPTION = "Source frontmatter could not be parsed.";
 
 /**
- * WTU-02 / D-86-05: the combined `description` + `when_to_use` listing cap,
- * in JS `.length` UTF-16 code units, matching Claude Code's 1,536-char skill
- * listing budget. Kept at 1,536 even though Pi's loader emits a non-fatal
- * warning above 1,024 -- truncating to 1,024 would silently drop trigger
- * keywords and diverge from Claude Code.
+ * D-CPL16-03: this cap applies only to the command tool. Pi lists skills in full.
  */
 const LISTING_CAP = 1536;
 
