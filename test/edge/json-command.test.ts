@@ -101,32 +101,64 @@ test("removes only standalone JSON flags and keeps quoted values", async () => {
   ]);
 });
 
-test("a JSON flag in place of a config pair cannot claim the next argument", async () => {
+for (const args of [
+  "demo@mp --config --json key=secret",
+  "demo --marketplace --json source",
+  "demo --scope --json user",
+]) {
+  test(`a JSON flag cannot claim the next argument in ${args}`, async () => {
+    // arrange
+    const calls: unknown[] = [];
+    const entrySink = {
+      appendEntry(_type: string, data: unknown) {
+        calls.push(data);
+      },
+    };
+
+    // act
+    await runJsonCommand(
+      route("plugin install", args),
+      ctx,
+      { ...runWithNothingLoaded(), entrySink },
+      (selected, output) => {
+        calls.push("args" in selected && selected.args);
+        notifyUsageError(ctx, output, { message: "Missing option.", usage: "" });
+        return Promise.resolve();
+      },
+    );
+
+    // assert
+    assert.deepStrictEqual(calls, [
+      args,
+      { command: "install", outcome: "failed", message: "Missing option." },
+    ]);
+  });
+}
+
+test("a JSON flag hidden by option redaction still captures a refusal", async () => {
   // arrange
-  const args = "demo@mp --config --json key=secret";
-  const calls: unknown[] = [];
+  const results: unknown[] = [];
   const entrySink = {
     appendEntry(_type: string, data: unknown) {
-      calls.push(data);
+      results.push(data);
     },
   };
 
   // act
   await runJsonCommand(
-    route("plugin install", args),
+    route("plugin list", "--config"),
     ctx,
     { ...runWithNothingLoaded(), entrySink },
-    (selected, output) => {
-      calls.push("args" in selected && selected.args);
-      notifyUsageError(ctx, output, { message: "Missing option.", usage: "" });
+    (_, output) => {
+      notifyUsageError(ctx, output, { message: "Invalid option.", usage: "" });
       return Promise.resolve();
     },
+    true,
   );
 
   // assert
-  assert.deepStrictEqual(calls, [
-    args,
-    { command: "install", outcome: "failed", message: "Missing option." },
+  assert.deepStrictEqual(results, [
+    { command: "list", outcome: "failed", message: "Invalid option." },
   ]);
 });
 

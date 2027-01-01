@@ -130,3 +130,18 @@ Feature: Plugin json
       """
       {"command":"list","outcome":"failed","message":"Could not read marketplace \"tools\"."}
       """
+
+  Scenario: A JSON list refusal hides a misplaced configuration value
+    When the user requests a json result with "/claude:plugin list --config token=private --json"
+    Then the command returns this json:
+      """
+      {"command":"list","outcome":"failed","message":"Unknown flag: \"--config\".\n\nUsage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--json [--data-size [plugin@marketplace]]] [--scope user|project]"}
+      """
+
+  Scenario: A JSON flag cannot turn the next word into a missing marketplace address
+    When the user requests a json result with "/claude:plugin install demo --marketplace --json {home}/marketplaces/tools"
+    Then the command returns this json:
+      """
+      {"command":"install","outcome":"failed","message":"--marketplace needs one source.\n\nUsage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]"}
+      """
+    Then the user scope holds no marketplace record

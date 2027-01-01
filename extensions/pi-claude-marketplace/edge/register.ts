@@ -60,6 +60,7 @@ import {
   requireNotificationMode,
 } from "../shared/notification-run.ts";
 
+import { tokenizeArgs } from "./args.ts";
 import { createBrowserSession } from "./browser/browser-session.ts";
 import { runCommand } from "./command-run.ts";
 import {
@@ -350,8 +351,13 @@ export function registerClaudePluginCommand(
           ctx,
           route.commandId,
           (run) =>
-            runJsonCommand(route, ctx, run, (selectedRoute, output) =>
-              routeThroughGates(selectedRoute, handlers, ctx, output),
+            runJsonCommand(
+              route,
+              ctx,
+              run,
+              (selectedRoute, output) => routeThroughGates(selectedRoute, handlers, ctx, output),
+              // The router drops potentially secret text after an unsupported --config.
+              tokenizeArgs(args).some(({ value }) => value === "--json"),
             ),
           {
             createInvocationId,

@@ -96,6 +96,7 @@ export async function runJsonCommand(
   ctx: NotificationContext,
   run: NotificationRun,
   execute: (route: SelectedCommandRoute, run: NotificationRun) => Promise<void>,
+  requestedBeforeRedaction = false,
 ): Promise<void> {
   if (!("args" in route) || !JSON_COMMANDS.has(route.commandId)) {
     return execute(route, run);
@@ -103,15 +104,15 @@ export async function runJsonCommand(
 
   const tokens = tokenizeArgs(route.args);
   const flags = tokens.filter((token) => token.value === "--json");
-  if (flags.length === 0) {
+  if (!requestedBeforeRedaction && flags.length === 0) {
     return execute(route, run);
   }
 
   let args = route.args;
   for (const flag of flags.reverse()) {
-    // Leave the missing pair visible to the install parser. Otherwise the
-    // next word could become the value that the command saves.
-    if (tokens[tokens.indexOf(flag) - 1]?.value === CONFIG_FLAG) {
+    // A missing value must stay missing when the JSON flag is removed.
+    const previous = tokens[tokens.indexOf(flag) - 1]?.value;
+    if (previous === CONFIG_FLAG || previous === "--marketplace" || previous === "--scope") {
       continue;
     }
 
