@@ -86,12 +86,7 @@ function responseObject(body: string): object | undefined {
     return undefined;
   }
 
-  if (
-    parsed === null ||
-    typeof parsed !== "object" ||
-    Array.isArray(parsed) ||
-    ("continue" in parsed && typeof parsed.continue !== "boolean")
-  ) {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     return undefined;
   }
 
@@ -176,7 +171,9 @@ async function readReply(
   }
 
   const parsed = responseObject(reply.body);
-  if (parsed === undefined) {
+  const decision =
+    parsed === undefined ? undefined : normalizeClaudeStdout(parsed, entry.claudeEvent);
+  if (decision === undefined || (decision.kind === "noop" && decision.failure !== undefined)) {
     return httpFailure(entry, "Invalid HTTP hook response");
   }
 
@@ -189,11 +186,7 @@ async function readReply(
   };
   const answer: HookExecResult = observeOnly(entry)
     ? { kind: "noop" }
-    : await withCappedContext(
-        entry,
-        projectFolder,
-        normalizeClaudeStdout(parsed, entry.claudeEvent),
-      );
+    : await withCappedContext(entry, projectFolder, decision);
   return endedResult(entry, facts, answer, undefined);
 }
 

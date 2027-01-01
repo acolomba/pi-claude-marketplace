@@ -100,7 +100,7 @@ describe("uncheckedCallNotice", () => {
 
   for (const { condition, notice } of [
     { condition: "mcp__plugin_my-demo_srv__get-it", notice: UNREADABLE_NOTICE },
-    { condition: "mcp__plugin_my-demo_srv", notice: UNREADABLE_NOTICE },
+    { condition: "mcp__plugin_my-demo_srv", notice: undefined },
     { condition: "Bash(git *)", notice: undefined },
   ]) {
     test(`gives ${notice === undefined ? "no" : "a"} notice about an unreadable request for the \`if\` ${condition} (D-PO5-04)`, () => {

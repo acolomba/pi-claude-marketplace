@@ -264,7 +264,7 @@ Feature: Hook MCP reached tools
       | echo | {"text":"zero"} |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                |
-      | info     | PreToolUse:mcp__plugin_hook-demo_stub-server__echo hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no such call |
+      | error    | PreToolUse:mcp__plugin_hook-demo_stub-server__echo hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no such call |
 
   @adapter-only
   Scenario: A hook whose pattern leaves out the tools that start with get_ stops a direct call of a tool that is named with a - on a server without an entry (D-PO5-04)

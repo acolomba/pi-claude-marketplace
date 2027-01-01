@@ -42,6 +42,31 @@ const APPLY_USAGE = "Usage: /claude:plugin apply [--scope user|project]";
 
 const CWD = "/workspace/project";
 
+test("forwards the browser review to the selected scope with the registered dependencies", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0, {
+    value: CWD,
+    reads: 1,
+  });
+  const run = runWithNothingLoaded();
+  const completionCache = createCompletionCache();
+  const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const applyReconcile = mock<ApplyStep>({ exactParams: true, name: "reviewed apply" });
+  const review = { scopes: new Map(), onReviewNeeded: () => undefined };
+  when(() =>
+    applyReconcile({ ctx, run, cwd: CWD, hooksRouting, completionCache, scope: "project", review }),
+  ).thenResolve(undefined);
+  const handler = makeApplyHandler({ completionCache, applyReconcile }, hooksRouting);
+
+  // act
+  await handler("--scope project", ctx, run, undefined, review);
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  verify(applyReconcile);
+});
+
 test("applies both scopes when no scope flag narrows the command (APL-01)", async () => {
   // arrange
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0, {

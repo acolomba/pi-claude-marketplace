@@ -81,6 +81,8 @@ import {
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
+  RemovalExpectation,
+  UninstallTransaction,
   UninstallPluginOperation,
   UninstallPluginOptions,
   UninstallPluginOutcome,
@@ -112,11 +114,8 @@ import type { TestContext } from "node:test";
 // Test taxonomy (PRD §5.2.2 PU-1..8):
 //   PU-1: order skills -> commands -> agents -> mcp (covered by end-state assertion;
 //         the order is encoded inside cascadeUnstagePlugin per the D-03 corollary)
-//   PU-2: state commit BEFORE pluginDataDir cleanup (state mutation still asserted;
-//         the warning surface is dropped per D-19-01)
+//   PU-2: state commit before cleanup, with a warning if data survives
 //   PU-3: failures earlier than data-dir cleanup abort the state commit
-//   PU-4: (DROPPED per D-19-01) -- data-dir cleanup leak is not a user surface;
-//         the rm() call still runs.
 //   PU-5: silent converge -- record already absent -> no notification
 //   PU-7: foreign-content propagation; agents-index row retained
 //   PU-8: reload hint per D-16-12 (always emitted on uninstalled variant)
@@ -861,12 +860,34 @@ test("WLIF-03: uninstalling a plugin with an empty workflow inventory touches no
   });
 });
 
-// PU-2 (state commit BEFORE data-dir cleanup; cleanup leaks SWALLOWED
-// per D-19-01 -- the rm() still runs; only the user-visible warning surface
-// is gone). There is no PU-4 warning assertion; PU-2's state-record
-// removal under a cleanup leak is the binding behavior.
+test("Prune receives a safe error for a removed member whose data survived", async (t) => {
+  // arrange
+  const cwd = await mkdtemp(path.join(tmpdir(), "prune-data-"));
+  const locations = locationsFor("project", cwd);
+  const directory = await locations.pluginDataDir("mp", "lib");
+  await mkdir(directory, { recursive: true });
+  await writeFile(path.join(directory, "notes"), "saved");
+  t.after(async () => {
+    await chmod(directory, 0o755);
+    await rm(cwd, { recursive: true, force: true });
+  });
+  await chmod(directory, 0o555);
 
-test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak SWALLOWED per D-19-01", async () => {
+  // act
+  const result = REAL_UNINSTALL_TRANSACTION.runPostCommitCleanup({
+    locations,
+    completionCache: createCompletionCache(),
+    marketplace: "mp",
+    plugin: "lib",
+    pluginRoot: undefined,
+    keepData: false,
+  });
+
+  // assert
+  await assert.rejects(result, { message: "Saved data may remain." });
+});
+
+test("Uninstall warns of saved data after committing the removal", async () => {
   await withHermeticHome(async () => {
     const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-pu2-"));
     try {
@@ -874,24 +895,11 @@ test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak S
       const locations = locationsFor("project", cwd);
       await seedFullPlugin(locations, "mp", "hello", cwd);
 
-      // Force the pluginDataDir rm to fail: write a file at the dataDir path
-      // (not a directory) and then chmod the parent so rm cannot remove it.
-      // The simplest reproducible failure is to mount a regular FILE at the
-      // expected dir path; `rm({recursive:true})` succeeds on a regular file,
-      // so instead we make the parent read-only AFTER placing a file inside.
-      //
-      // Reliable approach: create the dataDir as a directory containing a
-      // file, then chmod the dataDir to 0o555 (read+execute, no write). On
-      // POSIX this prevents unlink of the contained file -> rm reports EACCES.
       const dataDir = await locations.pluginDataDir("mp", "hello");
       await mkdir(dataDir, { recursive: true });
-      await writeFile(path.join(dataDir, "guard.txt"), "guard");
-      // Chmod the PARENT (the marketplaceDataDir) to 0o555 so unlink of
-      // dataDir/guard.txt fails AND rmdir of dataDir fails. Simpler than
-      // chmod-ing dataDir itself which only blocks the file unlink (rmdir
-      // of an empty dir would still succeed once we chmod it back).
-      const parent = await locations.marketplaceDataDir("mp");
-      await chmod(parent, 0o555);
+      const file = path.join(dataDir, "guard.txt");
+      await writeFile(file, "guard");
+      await chmod(dataDir, 0o555);
 
       const { ctx, run, notifications } = makeCtx();
 
@@ -907,7 +915,7 @@ test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak S
         });
       } finally {
         // Restore perms so the tmpdir cleanup works.
-        await chmod(parent, 0o755);
+        await chmod(dataDir, 0o755);
       }
 
       // assert
@@ -915,22 +923,12 @@ test("PU-2: pluginDataDir rm failure leaves state record removed; cleanup leak S
       const after = await loadState(locations.extensionRoot);
       assert.equal("hello" in (after.marketplaces["mp"]?.plugins ?? {}), false);
 
-      // D-19-01: V2 emits EXACTLY one notification -- the success row. The
-      // cleanup leak still occurred (the parent dir is chmod 0o555 so rm
-      // failed) but the warning surface is gone; the rm() call inside
-      // uninstall.ts's try/catch swallowed the error silently.
+      assert.equal(await readFile(file, "utf8"), "guard");
       assert.equal(notifications.length, 1);
       assert.equal(notifications[0]?.severity, "warning");
       assert.equal(
         notifications[0]?.message,
-        "A plugin operation needs attention.\n\n● mp [project]\n  ○ hello v0.0.1 (uninstalled) {stale workflow command}\n\n/reload to pick up changes",
-      );
-      // Defense-in-depth: the dropped warning content (the leaked
-      // dataDir path) MUST NOT appear in any notification.
-      assert.equal(
-        (notifications[0]?.message ?? "").includes(dataDir),
-        false,
-        `D-19-01: dropped warning must not surface the leaked path; got "${notifications[0]?.message ?? ""}"`,
+        "A plugin operation needs attention.\n\n● mp [project]\n  ○ hello v0.0.1 (uninstalled) {stale workflow command}\n\nSaved data may remain for hello@mp [project].\n\n/reload to pick up changes",
       );
     } finally {
       // Tmpdir teardown handles the rest.
@@ -2998,6 +2996,277 @@ const LAYER_DECLARING_MP_AND_HELLO =
   '{"schemaVersion":1,"marketplaces":{"mp":{"source":"./src"}},"plugins":{"hello@mp":{}}}\n';
 const LAYER_DECLARING_MP_ONLY =
   '{\n  "schemaVersion": 1,\n  "marketplaces": {\n    "mp": {\n      "source": "./src"\n    }\n  },\n  "plugins": {}\n}\n';
+
+const baseRemoval = {
+  plugin: "hello",
+  marketplace: "mp",
+  scope: "project",
+  local: false,
+  declared: true,
+  retainedBy: null,
+  keepData: false,
+  prune: false,
+  pruned: [],
+} as const;
+
+const previewChanged =
+  "hello v0.0.1 (failed) {concurrently updated}\n    cause: Uninstall preview changed. Review it again.";
+
+for (const { title, expectedRemoval, local, base, other, prune, message } of [
+  {
+    title: "the retaining Local declaration disappears",
+    expectedRemoval: { ...baseRemoval, retainedBy: "local", keepData: true },
+    other: LAYER_DECLARING_MP_ONLY,
+  },
+  {
+    title: "Local starts retaining the installation",
+    expectedRemoval: baseRemoval,
+    other: LAYER_DECLARING_MP_AND_HELLO,
+  },
+  {
+    title: "the retaining Base declaration disappears",
+    expectedRemoval: { ...baseRemoval, local: true, retainedBy: "base", keepData: true },
+    local: true,
+    base: LAYER_DECLARING_MP_ONLY,
+    other: LAYER_DECLARING_MP_AND_HELLO,
+  },
+  {
+    title: "Base starts retaining a Local installation",
+    expectedRemoval: { ...baseRemoval, local: true },
+    local: true,
+    other: LAYER_DECLARING_MP_AND_HELLO,
+  },
+  {
+    title: "the selected declaration disappears",
+    expectedRemoval: baseRemoval,
+    base: LAYER_DECLARING_MP_ONLY,
+  },
+  {
+    title: "only the opposite layer declares the plugin",
+    expectedRemoval: baseRemoval,
+    base: LAYER_DECLARING_MP_ONLY,
+    other: LAYER_DECLARING_MP_AND_HELLO,
+    message:
+      "hello v0.0.1 (failed) {plugin in local layer only}\n    cause: The plugin hello@mp is declared only in the local config (claude-plugins.local.json). Run the command again with --local.",
+  },
+  {
+    title: "Local cannot be read",
+    expectedRemoval: baseRemoval,
+    other: "{",
+    message:
+      'hello (failed) {invalid manifest}\n    cause: Config file "claude-plugins.local.json" failed schema validation.',
+  },
+  { title: "the plugin differs", expectedRemoval: { ...baseRemoval, plugin: "another" } },
+  { title: "the marketplace differs", expectedRemoval: { ...baseRemoval, marketplace: "another" } },
+  { title: "the scope differs", expectedRemoval: { ...baseRemoval, scope: "user" } },
+  { title: "the selected layer differs", expectedRemoval: { ...baseRemoval, local: true } },
+  {
+    title: "the command would delete preserved data",
+    expectedRemoval: { ...baseRemoval, keepData: true },
+  },
+  { title: "the command adds pruning", expectedRemoval: baseRemoval, prune: true },
+  {
+    title: "the retaining layer differs even though the data would stay",
+    expectedRemoval: { ...baseRemoval, retainedBy: "base", keepData: true },
+    other: LAYER_DECLARING_MP_AND_HELLO,
+  },
+] satisfies readonly {
+  title: string;
+  expectedRemoval: RemovalExpectation;
+  local?: boolean;
+  base?: string;
+  other?: string;
+  prune?: boolean;
+  message?: string;
+}[]) {
+  test(`refuses the uninstall preview when ${title}`, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-preview-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedFullPlugin(locations, "mp", "hello", cwd);
+      await writeLayerConfigs(locations, {
+        base:
+          expectedRemoval.local && expectedRemoval.retainedBy === null
+            ? LAYER_DECLARING_MP_ONLY
+            : LAYER_DECLARING_MP_AND_HELLO,
+        local:
+          expectedRemoval.local || expectedRemoval.retainedBy === "local"
+            ? LAYER_DECLARING_MP_AND_HELLO
+            : LAYER_DECLARING_MP_ONLY,
+      });
+      const before = await readScopeFiles(locations);
+      // Only the transaction reads the competing session's version.
+      const locked = {
+        base: base ?? LAYER_DECLARING_MP_AND_HELLO,
+        local: other ?? LAYER_DECLARING_MP_ONLY,
+      };
+      await writeFile(path.join(cwd, "base"), locked.base);
+      await writeFile(path.join(cwd, "local"), locked.local);
+      const io = { saveState };
+      const saveSpy = t.mock.method(io, "saveState");
+      const transaction: UninstallTransaction = {
+        ...REAL_UNINSTALL_TRANSACTION,
+        withLockedStateTransaction: (target, run) => withLockedStateTransaction(target, run, io),
+        loadLayerConfig: (file) =>
+          loadConfig(path.join(cwd, file === locations.baseConfigJsonPath ? "base" : "local")),
+      };
+      const lockSpy = t.mock.method(transaction, "withLockedStateTransaction");
+      const removeSpy = t.mock.method(transaction, "deleteLayerDeclaration");
+      const unstageSpy = t.mock.method(transaction, "cascadeUnstagePlugin");
+      const commitSpy = t.mock.method(transaction, "commitPluginRemoval");
+      const cleanupSpy = t.mock.method(transaction, "runPostCommitCleanup");
+      const uninstall = createUninstallPlugin(
+        transaction,
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        createCompletionCache(),
+      );
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstall({
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "hello",
+        local: local ?? false,
+        expectedRemoval,
+        prune: prune ?? false,
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          severity: "error",
+          message:
+            "A plugin operation has failed.\n\n● mp [project]\n  ⊘ " + (message ?? previewChanged),
+        },
+      ]);
+      assert.deepStrictEqual(await readScopeFiles(locations), before);
+      assert.equal(lockSpy.mock.callCount(), 1);
+      assert.equal(removeSpy.mock.callCount(), 0);
+      assert.equal(unstageSpy.mock.callCount(), 0);
+      assert.equal(commitSpy.mock.callCount(), 0);
+      assert.equal(saveSpy.mock.callCount(), 0);
+      assert.equal(cleanupSpy.mock.callCount(), 0);
+    });
+  });
+}
+
+for (const { local, base, localConfig, retainedBy, dropped } of [
+  {
+    local: false,
+    base: LAYER_DECLARING_MP_AND_HELLO,
+    localConfig: LAYER_DECLARING_MP_ONLY,
+    retainedBy: null,
+    dropped: "base",
+  },
+  {
+    local: true,
+    base: LAYER_DECLARING_MP_ONLY,
+    localConfig: LAYER_DECLARING_MP_AND_HELLO,
+    retainedBy: null,
+    dropped: "local",
+  },
+  {
+    local: false,
+    base: LAYER_DECLARING_MP_AND_HELLO,
+    localConfig: LAYER_DECLARING_MP_AND_HELLO,
+    retainedBy: "local",
+    dropped: "base",
+  },
+  {
+    local: true,
+    base: LAYER_DECLARING_MP_AND_HELLO,
+    localConfig: LAYER_DECLARING_MP_AND_HELLO,
+    retainedBy: "base",
+    dropped: "local",
+  },
+] as const) {
+  test(`a matching ${dropped} uninstall preview drops one declaration with ${retainedBy ?? "no"} retaining layer`, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "confirmed-removal-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedFullPlugin(locations, "mp", "hello", cwd);
+      await writeLayerConfigs(locations, { base, local: localConfig });
+      const transaction = { ...REAL_UNINSTALL_TRANSACTION };
+      const deleteSpy = t.mock.method(transaction, "deleteLayerDeclaration");
+      const unstageSpy = t.mock.method(transaction, "cascadeUnstagePlugin");
+      const cleanupSpy = t.mock.method(transaction, "runPostCommitCleanup");
+      const uninstall = createUninstallPlugin(
+        transaction,
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        createCompletionCache(),
+      );
+      const { ctx, run, notifications } = makeCtx();
+      const removals = retainedBy === null ? 1 : 0;
+
+      // act
+      await uninstall({
+        ctx,
+        run,
+        cwd,
+        marketplace: "mp",
+        plugin: "hello",
+        scope: "project",
+        local,
+        expectedRemoval: { ...baseRemoval, local, retainedBy, keepData: retainedBy !== null },
+      });
+
+      // assert
+      const after = await readScopeFiles(locations);
+      assert.deepStrictEqual(
+        { base: after.base, local: after.local },
+        { base, local: localConfig, [dropped]: LAYER_DECLARING_MP_ONLY },
+      );
+      assert.equal(notifications.length, 1);
+      assert.equal(deleteSpy.mock.callCount(), 1);
+      assert.equal(unstageSpy.mock.callCount(), removals);
+      assert.equal(cleanupSpy.mock.callCount(), removals);
+    });
+  });
+}
+
+test("an uninstall preview cannot fall back to User after the Project record disappears", async (t) => {
+  await withHermeticHome(async () => {
+    // arrange
+    const cwd = await mkdtemp(path.join(tmpdir(), "missing-removal-"));
+    t.after(() => rm(cwd, { recursive: true, force: true }));
+    const user = locationsFor("user", cwd);
+    await seedFullPlugin(user, "mp", "hello", cwd);
+    await writeLayerConfigs(user, {
+      base: LAYER_DECLARING_MP_AND_HELLO,
+      local: LAYER_DECLARING_MP_ONLY,
+    });
+    const before = await readScopeFiles(user);
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await uninstallWithFreshOwner({
+      ctx,
+      run,
+      cwd,
+      marketplace: "mp",
+      plugin: "hello",
+      expectedRemoval: baseRemoval,
+    });
+
+    // assert
+    assert.deepStrictEqual(await readScopeFiles(user), before);
+    assert.deepStrictEqual(notifications, [
+      {
+        severity: "error",
+        message:
+          "A plugin operation has failed.\n\n● mp [project]\n  ⊘ hello (failed) {not installed, marketplace in user scope}",
+      },
+    ]);
+  });
+});
 
 for (const { title, local, flags, otherLayer, cause, dropFrom } of [
   {
@@ -6802,6 +7071,164 @@ test("D-05-01 / D-05-02: uninstall --prune removes the named plugin, its orphane
     }
   });
 });
+
+for (const { title, pruned, goes } of [
+  { title: "every plugin that goes", pruned: ["d1@mp", "d2@mp2", "o@mp2"], goes: true },
+  {
+    title: "one that is not unused any more",
+    pruned: ["another@mp", "d1@mp", "d2@mp2", "o@mp2"],
+    goes: true,
+  },
+  { title: "one plugin too few", pruned: ["d1@mp", "d2@mp2"], goes: false },
+  { title: "none of them", pruned: [], goes: false },
+] as const) {
+  test(`PBL-08: a removal whose question named ${title} ${goes ? "goes on" : "changes nothing"}`, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-named-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringScope(locations, PRUNE_SCOPE, cwd);
+      const readDataDirs = await seedDataDirs(locations, PRUNE_SCOPE_KEYS);
+      const before = await readFile(locations.stateJsonPath, "utf8");
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        prune: true,
+        expectedRemoval: {
+          ...baseRemoval,
+          plugin: "x",
+          declared: false,
+          prune: true,
+          pruned,
+        },
+      });
+
+      // assert
+      const messages = notifications.map(({ message }) => message).join("\n");
+      assert.equal(messages.includes("Uninstall preview changed. Review it again."), !goes);
+      assert.equal((await readFile(locations.stateJsonPath, "utf8")) === before, !goes);
+      assert.deepStrictEqual(
+        await stagedSkills(locations, PRUNE_SCOPE_SKILLS),
+        Object.fromEntries(PRUNE_SCOPE_SKILLS.map((skill) => [skill, !goes])),
+      );
+      assert.deepStrictEqual(
+        await readDataDirs(),
+        Object.fromEntries(PRUNE_SCOPE_KEYS.map((key) => [key, !goes])),
+      );
+    });
+  });
+}
+
+for (const { title, enabled, confirmed } of [
+  { title: "a new dependent", enabled: true, confirmed: [] },
+  { title: "a new disabled dependent", enabled: false, confirmed: [] },
+  {
+    title: "a dependent that is enabled again",
+    enabled: true,
+    confirmed: [{ key: "top@mp", enabled: false }],
+  },
+  {
+    title: "the same plugin name in another marketplace",
+    enabled: true,
+    confirmed: [{ key: "top@other", enabled: true }],
+  },
+]) {
+  test("uninstall asks again for " + title, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-held-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringScope(
+        locations,
+        { mp: { x: {}, top: { dependencies: ["x"], enabled } } },
+        cwd,
+      );
+      await writeLayerConfigs(locations, {
+        base: LAYER_DECLARING_MP_ONLY,
+        local: LAYER_DECLARING_MP_ONLY,
+      });
+      const before = await readScopeFiles(locations);
+      const { ctx, run, notifications } = makeCtx();
+      const expectedRemoval = {
+        ...baseRemoval,
+        plugin: "x",
+        declared: false,
+        ...(confirmed.length && { dependents: confirmed }),
+      };
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        expectedRemoval,
+      });
+
+      // assert
+      assert.match(notifications[0]?.message ?? "", /Uninstall preview changed/u);
+      assert.deepStrictEqual(await readScopeFiles(locations), before);
+      assert.deepStrictEqual(await stagedSkills(locations, ["mp-x-skill"]), { "mp-x-skill": true });
+    });
+  });
+}
+
+for (const { title, plugins, prune, expected, dependents } of [
+  {
+    title: "without Prune, whatever is unused",
+    dependents: [],
+    plugins: { x: {}, d1: { provenance: "dependency" } },
+    prune: false,
+    expected: "  ○ x v0.0.1 (uninstalled)\n",
+  },
+  {
+    title: "when a plugin that needs it was named in the question",
+    dependents: [{ key: "top@mp", enabled: true }],
+    plugins: { x: {}, top: { dependencies: ["x"] } },
+    prune: true,
+    expected:
+      "  ○ x v0.0.1 (uninstalled) {dependents unsatisfied}\n    cause: required by top@mp\n",
+  },
+] as const) {
+  test(`PBL-08: a removal goes on ${title}`, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-named-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringScope(locations, { mp: plugins }, cwd);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        prune,
+        expectedRemoval: { ...baseRemoval, plugin: "x", declared: false, prune, dependents },
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: "● mp [project]\n" + expected + "\n/reload to pick up changes" },
+      ]);
+    });
+  });
+}
 
 test("D-05-09: --keep-data covers every plugin --prune removes, and each pruned row says so after the prune reason", async () => {
   await withHermeticHome(async () => {

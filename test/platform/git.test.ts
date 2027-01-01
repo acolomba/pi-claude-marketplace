@@ -19,6 +19,7 @@ import {
   checkoutPinnedCommit,
   clone,
   fetchCommit,
+  gitStatus,
   grepCached,
   listIndexEntries,
   listRemotes,
@@ -4390,3 +4391,87 @@ describe("GitOps contract", () => {
 });
 
 void ({ name: "v1.0.0", oid: OID_MAIN } satisfies RemoteTag);
+
+describe("gitStatus", () => {
+  test("Reports the branch and untracked files of the project", async (t) => {
+    // arrange
+    const systemGit = await hermeticGitProcess(t);
+    const repository = await createGitTestRepository(t, { boundary: "local" });
+    await writeFile(path.join(repository.dir, "local.txt"), "notes");
+
+    // act
+    const status = await gitStatus(repository.dir, systemGit);
+
+    // assert
+    assert.deepStrictEqual(status, {
+      branch: "main",
+      mainBranch: "main",
+      files: "?? local.txt",
+      recent: repository.initialOid.slice(0, 7) + " initial",
+    });
+  });
+
+  test("Runs only on the local lane and ignores submodules", async (t) => {
+    // arrange
+    setGitTimeoutVariable(t, "4321");
+    const { gitProcess, requests } = sequencedGitProcess([
+      printed("## topic...origin/topic [ahead 1]\n M notes.md\n"),
+      printed("refs/remotes/origin/trunk\n"),
+      printed("fe152a3 List changes\n"),
+    ]);
+
+    // act
+    const status = await gitStatus("/project", gitProcess);
+
+    // assert
+    assert.deepStrictEqual(status, {
+      branch: "topic",
+      mainBranch: "trunk",
+      files: " M notes.md",
+      recent: "fe152a3 List changes",
+    });
+    assert.deepStrictEqual(requests, [
+      {
+        subcommand: "status",
+        lane: "local",
+        cwd: "/project",
+        options: [
+          "--porcelain=v1",
+          "--branch",
+          "--ignore-submodules=all",
+          "--untracked-files=normal",
+        ],
+        timeoutMs: 4321,
+      },
+      {
+        subcommand: "symbolic-ref",
+        lane: "local",
+        cwd: "/project",
+        options: ["--quiet", "refs/remotes/origin/HEAD"],
+        timeoutMs: 4321,
+      },
+      {
+        subcommand: "log",
+        lane: "local",
+        cwd: "/project",
+        options: ["-5", "--no-show-signature", "--no-decorate", "--no-color", "--format=%h %s"],
+        timeoutMs: 4321,
+      },
+    ]);
+  });
+
+  test("Keeps the status of a new repository with no origin or commits", async () => {
+    // arrange
+    const { gitProcess } = sequencedGitProcess([
+      printed("## No commits yet on first\n"),
+      new Error("no remote HEAD"),
+      new Error("no history"),
+    ]);
+
+    // act
+    const status = await gitStatus("/project", gitProcess);
+
+    // assert
+    assert.deepStrictEqual(status, { branch: "first", mainBranch: "main", files: "", recent: "" });
+  });
+});

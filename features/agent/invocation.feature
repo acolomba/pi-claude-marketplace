@@ -1580,3 +1580,50 @@ Feature: Agent invocation
       | user        | task Review the README.                                                                                                                                    |
       | assistant   | tool call bash {"command":"if [ $(git rev-parse --git-dir) = $(git rev-parse --git-common-dir) ]; then echo main worktree; else echo linked worktree; fi"} |
       | tool result | bash returned: linked worktree\n                                                                                                                           |
+
+  Scenario Outline: An agent gets git status and skips both instruction files only with omitClaudeMd set to true
+    Given the project is a git repository with one commit
+    Given the user and project instructions read "Keep examples short." and "Build the orange target." and git has an untracked file named "untracked-orange.txt"
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/reviewer.md" with this text:
+      """
+      ---
+      name: reviewer
+      description: Reviews the notes.
+      omitClaudeMd: <omit>
+      ---
+      Review the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               | tool     | arguments                                                          |
+      |                     | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | The notes are fine. |          |                                                                    |
+      | No changes needed.  |          |                                                                    |
+    When the user prompts "Ask the reviewer to check the notes."
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+    Then the system prompt of model call 2 has these counts of the given texts:
+      | text                     | count   |
+      | Keep examples short.     | <files> |
+      | Build the orange target. | <files> |
+      | Current branch: main     | 1       |
+      | ?? untracked-orange.txt  | 1       |
+      | Recent commits:          | 1       |
+
+    Examples:
+      | omit  | files |
+      |       | 1     |
+      | false | 1     |
+      | true  | 0     |

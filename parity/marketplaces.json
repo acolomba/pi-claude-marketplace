@@ -235,7 +235,7 @@
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
       "scenarios": [
-        "features/plugin/browse.feature :: Two plugins with one display name stay apart in the plugin picker",
+        "features/plugin/browse.feature :: Plugins with one display name keep separate installation identities",
         "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install"
       ],
       "note": "The rows of `list`, `search`, and `info` keep the plugin's `name`, because the user types it. The display name stands below it there."

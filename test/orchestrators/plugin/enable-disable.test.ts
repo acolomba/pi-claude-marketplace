@@ -9,6 +9,7 @@
 // production runtime-bound factory.
 
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
@@ -2001,6 +2002,35 @@ test("ENBL-13 / ENBL-18: disable of a hooks-only plugin removes hooks.json but r
 // ──────────────────────────────────────────────────────────────────────────
 // CR-01 / ENBL-01 / ENBL-03: fresh enable success (end-to-end, real clone)
 // ──────────────────────────────────────────────────────────────────────────
+
+test("offers options for the resolved scope after the enable reports success", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedRealDisabledMarketplace(home, {
+      marketplaceName: "acme-plugins",
+      pluginName: "foo-plugin",
+      version: "1.2.3",
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+    const offered: string[] = [];
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "acme-plugins",
+      plugin: "foo-plugin",
+      enable: true,
+      onEnabled: (scope) => {
+        offered.push(`${scope} after ${notifications.length} report`);
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(offered, ["user after 1 report"]);
+  });
+});
 
 test("CR-01: fresh enable succeeds end-to-end against a real on-disk marketplace (single lock, catalog enable-fresh byte form, state re-populated)", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
@@ -6342,6 +6372,60 @@ test("SCOPE-01: an explicit user request names the project scope the marketplace
   });
 });
 
+test("reports fresh and already-enabled project outcomes after releasing the lock", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await writeUserState(home, {
+      cwd,
+      disabled: true,
+      marketplaceName: "mp",
+      pluginName: "foo",
+      scope: "project",
+    });
+    const folder = path.join(mpRoot, "plugins", "foo", ".claude-plugin");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      path.join(folder, "plugin.json"),
+      JSON.stringify({ name: "foo", version: "1.2.3" }),
+    );
+    const { ctx, notifications } = makeCtx(cwd);
+    const lock = locationsFor("project", cwd).stateLockFile;
+    const completed: string[] = [];
+    const operation: EnableDisablePluginOptions = {
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      onEnabled(scope, ownsOptions) {
+        assert.equal(existsSync(lock), false);
+        assert.equal(ownsOptions("foo", savedKey("foo@mp", mpRoot)), true);
+        completed.push(scope);
+      },
+    };
+
+    // act
+    const enabled = await setPluginEnabled(operation);
+    const repeated = await setPluginEnabled(operation);
+    const disabled = await setPluginEnabled({ ...operation, enable: false });
+    const applied = await setPluginEnabled({
+      ...operation,
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.deepStrictEqual([enabled, repeated, disabled], [undefined, undefined, undefined]);
+    assert.equal(applied.status, "enabled");
+    assert.deepStrictEqual(notifications, [
+      { message: "● mp [project]\n  ● foo v1.2.3 (installed)\n\n/reload to pick up changes" },
+      { message: "● mp [project]\n  ⊘ foo (skipped) {already enabled}" },
+      { message: "● mp [project]\n  ◍ foo v1.2.3 (disabled)\n\n/reload to pick up changes" },
+    ]);
+    assert.deepStrictEqual(completed, ["project", "project"]);
+  });
+});
+
 test("a held project lock returns lock-held in orchestrated mode and succeeds after release", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
@@ -9511,6 +9595,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
       createHooksRouting(createHooksRuntime(), { readHooksJson }),
     );
     const { ctx, notifications } = makeCtx(cwd);
+    const completed: string[] = [];
 
     // act
     await setPluginEnabledForOwner({
@@ -9521,6 +9606,9 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
       plugin: "a",
       enable: true,
       scope: "user",
+      onEnabled(scope) {
+        completed.push(scope);
+      },
     });
 
     // assert: "b"'s staged skill is off disk again -- the real, observable
@@ -9545,6 +9633,7 @@ test("CR-03: a root ledger failure AFTER a member materialized unwinds the membe
     const state = JSON.parse(await readFile(statePath, "utf8")) as EdepStateShape;
     assert.equal(state.marketplaces.official!.plugins.a!.enabled, false);
     assert.equal(state.marketplaces.official!.plugins.b!.enabled, false);
+    assert.deepStrictEqual(completed, []);
   });
 });
 

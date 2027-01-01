@@ -10,6 +10,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/platform/process-run.ts";
 import {
   helperHeaders,
+  mcpHelperHeaders,
   producerDirectory,
 } from "../../extensions/pi-claude-marketplace/platform/source-command.ts";
 
@@ -303,6 +304,39 @@ describe("helperHeaders", () => {
 
       // assert
       await assert.rejects(headers, new Error("The plugin source command failed."));
+    });
+  }
+});
+
+describe("mcpHelperHeaders", () => {
+  for (const [output, expected] of [
+    ['{"X-Team":"blue"}', { "x-team": "blue" }],
+    ['{"Invalid Name":"value"}', {}],
+    ['{"X-Team":true}', {}],
+    ["bad json", {}],
+  ] as const) {
+    test(`validates helper output ${output}`, async () => {
+      // arrange
+      const { child, request } = helper();
+      const name = "plugin:demo:web";
+
+      // act
+      const headers = mcpHelperHeaders({
+        ...request,
+        name,
+        pluginRoot: "/plugin",
+        env: { CLAUDE_PLUGIN_DATA: "old", CLAUDE_CODE_OAUTH_TOKEN: "hidden" },
+      });
+      child.writeStdout(output);
+      child.close(0);
+
+      // assert
+      assert.deepStrictEqual(await headers, expected);
+      assert.deepStrictEqual(child.launches()[0]?.[2].env, {
+        CLAUDE_PLUGIN_ROOT: "/plugin",
+        CLAUDE_CODE_MCP_SERVER_NAME: name,
+        CLAUDE_CODE_MCP_SERVER_URL: request.url,
+      });
     });
   }
 });

@@ -2474,6 +2474,18 @@ describe("createGitProcess operands and lanes", () => {
       request: { subcommand: "version", operands: ["--build-options"] },
     },
     {
+      label: "log with an operand",
+      request: { subcommand: "log", operands: ["README.md"] },
+    },
+    {
+      label: "symbolic-ref with an operand",
+      request: { subcommand: "symbolic-ref", operands: ["refs/heads/topic"] },
+    },
+    {
+      label: "status with an operand",
+      request: { subcommand: "status", operands: ["README.md"] },
+    },
+    {
       label: "ls-files with an operand",
       request: { subcommand: "ls-files", operands: ["README.md"] },
     },
@@ -5011,5 +5023,35 @@ describe("NODE_GIT_PROCESS", () => {
       },
       { absolute: true, name: "git", executable: true },
     );
+  });
+});
+
+test("A status read disables optional index writes and network access", async () => {
+  // arrange
+  const { git, control, started } = createFakeGit(
+    { PATH: "/usr/bin", GIT_OPTIONAL_LOCKS: "1" },
+    { realpaths: { "/work/clone": "/real/clone" } },
+  );
+
+  // act
+  const pending = git.run({
+    subcommand: "status",
+    lane: "local",
+    cwd: "/work/clone",
+    timeoutMs: 2000,
+  });
+  await started;
+  control.close(0);
+  await pending;
+
+  // assert
+  const [launch] = control.launches();
+  assert.deepStrictEqual(launch?.[2].env, {
+    ...POSIX_FORCED,
+    PATH: "/usr/bin",
+    GIT_CEILING_DIRECTORIES: "/real",
+    GIT_ALLOW_PROTOCOL: "/",
+    GIT_SSH_COMMAND: "false",
+    GIT_OPTIONAL_LOCKS: "0",
   });
 });

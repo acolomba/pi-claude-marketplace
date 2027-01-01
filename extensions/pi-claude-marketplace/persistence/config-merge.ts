@@ -200,6 +200,27 @@ export async function loadMergedScopeConfig(loc: ScopedLocations): Promise<Scope
   return { merged, base, local };
 }
 
+/** Reads the most specific valid disableAllHooks setting, local before base. */
+export async function loadDisableAllHooks(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<boolean> {
+  const scopes = trustedProject ? [trustedProject, user] : [user];
+  const layers = await Promise.all(
+    scopes.flatMap((scope) => [
+      loadConfig(scope.localConfigJsonPath),
+      loadConfig(scope.baseConfigJsonPath),
+    ]),
+  );
+  for (const layer of layers) {
+    if (layer.status === "valid" && layer.config.disableAllHooks !== undefined) {
+      return layer.config.disableAllHooks;
+    }
+  }
+
+  return false;
+}
+
 /** D-RG11-02: a missing list leaves that setting unrestricted. */
 export type HttpHookLists =
   | {

@@ -32,6 +32,8 @@ import {
 } from "../../shared/errors-bridges.ts";
 import { substituteClaudeVars, type ClaudePluginVars } from "../../shared/vars.ts";
 
+import { hookShell } from "./hook-shell.ts";
+
 import type { RoutingEntry } from "./routing-state.ts";
 
 /** EXEC-02 stdin cap. */
@@ -47,12 +49,14 @@ export interface SpawnPlan {
   readonly command: string;
   readonly args: readonly string[];
   readonly shell: boolean | string;
+  /** A Windows guard with no Git Bash blocks the call if it fails. */
+  readonly blockWithoutBash?: boolean;
 }
 
 /**
  * EXEC-04: `entry.handlerDecl.args !== undefined` -> exec-form
  * `spawn(command, args, { shell: false })`. Otherwise -> shell-form
- * `spawn(command, [], { shell: entry.handlerDecl.shell ?? true })`.
+ * uses the interpreter and arguments from `hookShell`.
  * `args: []` is the exec-form arm -- the discriminator is "args defined",
  * not "args non-empty".
  *
@@ -73,7 +77,7 @@ export interface SpawnPlan {
  * other `${...}` stays literal. A non-string element is passed as its JSON
  * text.
  *
- * The shell-form command is never rewritten: the shell expands the variables
+ * The shell expands the variables in a shell-form command
  * from the environment, and its quoting decides where. A shell-form command
  * that names any `${user_config.KEY}`, set or not, throws
  * `ShellFormOptionReferenceError` instead, as Claude Code refuses it
@@ -134,9 +138,7 @@ export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPla
     refuseUnusableOptions(entry, [command]);
   }
 
-  const shellField = entry.handlerDecl.shell;
-  const shell: boolean | string = typeof shellField === "string" ? shellField : true;
-  return { command, args: [], shell };
+  return hookShell(command, entry.handlerDecl, entry.claudeEvent);
 }
 
 function refuseSkillDataReference(entry: RoutingEntry, fields: readonly unknown[]): void {

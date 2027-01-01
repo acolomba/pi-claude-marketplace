@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -21,6 +22,8 @@ import {
   parsePluginSource,
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { addMarketplace } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/add.ts";
+import { previewMarketplaceRemoval } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/removal-plan.ts";
 import {
   MarketplaceRemoveFailureError,
   removeMarketplace,
@@ -355,7 +358,7 @@ test("reports an explicit-scope missing marketplace without mutating project sta
   notification.verifyInteractions();
 });
 
-test("invalidates committed full removal after persistence and before data hygiene", async (testContext) => {
+test("invalidates a committed full removal after persistence and data cleanup", async (testContext) => {
   // arrange
   const { cwd, locations } = await projectCase(testContext);
   const marketplace = "ordered-remove";
@@ -398,10 +401,11 @@ test("invalidates committed full removal after persistence and before data hygie
         });
       }
 
-      assert.strictEqual(await pathExists(pluginData), true);
-      assert.strictEqual(await pathExists(marketplaceData), true);
+      assert.strictEqual(await pathExists(pluginData), false);
+      assert.strictEqual(await pathExists(marketplaceData), false);
       assert.strictEqual(pluginCachePath, await locations.pluginCacheFile(marketplace));
       await delegate.dropMarketplaceCache(pluginCachePath);
+      events.push("invalidated");
     },
   };
   const notification = notificationBoundary(1);
@@ -424,7 +428,7 @@ test("invalidates committed full removal after persistence and before data hygie
 
   // assert
   assert.strictEqual(outcome, undefined);
-  assert.deepStrictEqual(events, ["cascade", "plugins"]);
+  assert.deepStrictEqual(events, ["cascade", "plugins", "invalidated"]);
   assert.strictEqual(await pathExists(pluginData), false);
   assert.strictEqual(await pathExists(marketplaceData), false);
   assert.deepStrictEqual(notification.calls, [
@@ -434,6 +438,72 @@ test("invalidates committed full removal after persistence and before data hygie
     },
   ]);
   notification.verifyInteractions();
+});
+
+test("removal preserves data written by a new Add during cache invalidation", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, { cwd, name: "tools", source: pathSource("./first") });
+  await saveConfig(
+    locations.baseConfigJsonPath,
+    {
+      schemaVersion: 1,
+      marketplaces: { tools: { source: "./first" } },
+    },
+    locations.scopeRoot,
+  );
+  const folder = path.join(cwd, "second", ".claude-plugin");
+  await mkdir(folder, { recursive: true });
+  await writeFile(
+    path.join(folder, "marketplace.json"),
+    JSON.stringify({
+      name: "tools",
+      owner: { name: "owner" },
+      plugins: [],
+    }),
+  );
+  const query = { name: "tools", scope: "project", cwd, local: false } as const;
+  const expected = await previewMarketplaceRemoval(query);
+  assert.equal(expected.kind, "known");
+  const notification = notificationBoundary(1);
+  const added = notificationBoundary(1);
+  const data = await locations.marketplaceDataDir("tools");
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(data, "old"), "first");
+  const completionCache = createCompletionCache();
+
+  // act
+  await removeMarketplace({
+    ...query,
+    expected,
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: {
+      ...completionCache,
+      dropMarketplaceCache: async (file) => {
+        await completionCache.dropMarketplaceCache(file);
+        await addMarketplace({
+          ctx: added.ctx,
+          run: added.run,
+          scope: "project",
+          cwd,
+          rawSource: "./second",
+          completionCache,
+        });
+        await mkdir(data, { recursive: true });
+        await writeFile(path.join(data, "new"), "second");
+      },
+    },
+  });
+
+  // assert
+  const state = await loadState(locations.extensionRoot);
+  assert.equal(state.marketplaces.tools?.marketplaceRoot, path.join(cwd, "second"));
+  assert.equal(await pathExists(path.join(data, "old")), false);
+  assert.equal(await readFile(path.join(data, "new"), "utf8"), "second");
+  notification.verifyInteractions();
+  added.verifyInteractions();
 });
 
 test("invalidates a partial removal while retaining failed plugin data", async (testContext) => {
@@ -491,6 +561,45 @@ test("invalidates a partial removal while retaining failed plugin data", async (
       message:
         "Some operations have failed.\n\n⊘ partial-invalidation [project] (failed)\n  ○ alpha (uninstalled)\n  ⊘ beta (failed) {permission denied}\n    cause: beta denied\n\n/reload to pick up changes",
       severity: "error",
+    },
+  ]);
+  notification.verifyInteractions();
+});
+
+test("Marketplace removal warns when saved data from a previous uninstall survives", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, { cwd, name: "tools", source: pathSource("./tools") });
+  const directory = await locations.pluginDataDir("tools", "old");
+  await mkdir(directory, { recursive: true });
+  const file = path.join(directory, "notes.txt");
+  await writeFile(file, "notes");
+  const notification = notificationBoundary(1);
+  await chmod(directory, 0o555);
+
+  // act
+  try {
+    await removeMarketplace({
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      ctx: notification.ctx,
+      run: notification.run,
+      name: "tools",
+      scope: "project",
+      cwd,
+    });
+  } finally {
+    await chmod(directory, 0o755);
+  }
+
+  // assert
+  assert.deepStrictEqual((await loadState(locations.extensionRoot)).marketplaces, {});
+  assert.strictEqual(await readFile(file, "utf8"), "notes");
+  assert.deepStrictEqual(notification.calls, [
+    {
+      severity: "warning",
+      message:
+        "A marketplace operation needs attention.\n\n● tools [project] (removed)\n\nSaved data may remain for tools [project].",
     },
   ]);
   notification.verifyInteractions();
@@ -1308,7 +1417,7 @@ test("preserves the state record after state-save failure while retaining commit
   retryNotification.verifyInteractions();
 });
 
-test("keeps exact partial state and silent cleanup residue before retry convergence", async (testContext) => {
+test("reports the removed plugin with residual data before retrying a partial removal", async (testContext) => {
   // arrange
   const { cwd, locations } = await projectCase(testContext);
   const marketplace = "partial-marketplace";
@@ -1423,7 +1532,7 @@ test("keeps exact partial state and silent cleanup residue before retry converge
   assert.deepStrictEqual(firstNotification.calls, [
     {
       message:
-        "Some operations have failed.\n\n⊘ partial-marketplace [project] (failed)\n  ○ alpha (uninstalled)\n  ○ gamma (uninstalled)\n  ⊘ beta (failed) {permission denied}\n    cause: beta cascade denied\n\n/reload to pick up changes",
+        "Some operations have failed.\n\n⊘ partial-marketplace [project] (failed)\n  ○ alpha (uninstalled)\n  ○ gamma (uninstalled)\n  ⊘ beta (failed) {permission denied}\n    cause: beta cascade denied\n\nSaved data may remain for alpha@partial-marketplace [project].\n\n/reload to pick up changes",
       severity: "error",
     },
   ]);
@@ -1721,6 +1830,9 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
     name: "concurrent",
     source: pathSource("./concurrent"),
   });
+  const data = await locations.marketplaceDataDir("concurrent");
+  await mkdir(data, { recursive: true });
+  await writeFile(path.join(data, "new"), "untouched");
   // The pre-guard probe reads the real file and finds the record; this load,
   // which runs inside the lock, does not. That asymmetry IS the concurrent
   // removal, expressed without racing a real writer.
@@ -1748,11 +1860,15 @@ test("reports a concurrent in-lock disappearance as an empty successful removal"
     cwd,
     cascade,
     stateTransaction,
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   });
 
   // assert
   assert.strictEqual(inLockLoads, 1);
   assert.strictEqual(outcome, undefined);
+  assert.equal(await readFile(path.join(data, "new"), "utf8"), "untouched");
   assert.deepStrictEqual(notification.calls, [{ message: "● concurrent [project] (removed)" }]);
   assert.deepStrictEqual(await loadState(locations.extensionRoot), {
     schemaVersion: STATE_SCHEMA_VERSION,
@@ -1977,6 +2093,9 @@ test("AFILE-04: a standalone marketplace remove whose state save fails still sho
     scope: "project",
     cwd,
     stateTransaction: failingSave(saveFailure),
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   }).then(
     () => undefined,
     (error: unknown) => error,
@@ -2013,6 +2132,9 @@ test("AFILE-04: an orchestrated marketplace remove whose state save fails carrie
     cwd,
     notifications: { mode: "orchestrated" },
     stateTransaction: failingSave(saveFailure),
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   }).then(
     () => undefined,
     (error: unknown) => error,
@@ -2061,6 +2183,9 @@ test("rethrows a state save failure unchanged when no cascade rewrote an MCP con
     cwd,
     notifications: { mode: "orchestrated" },
     stateTransaction: failingSave(saveFailure),
+    onOutcome() {
+      assert.fail("No removal was saved");
+    },
   }).then(
     () => undefined,
     (error: unknown) => error,
@@ -3227,3 +3352,458 @@ test("D-RG10-02: a hooks routing failure leaves the remove's outcome as it was",
   // assert
   assert.deepStrictEqual(outcome, { status: "removed", name: "tools", unstaged: ["alpha"] });
 });
+
+for (const { title, plugins, local, disabled, removed } of [
+  { title: "no plugin", plugins: [], removed: [] },
+  { title: "an undeclared record", plugins: ["app"], removed: ["app"] },
+  { title: "an unused dependency", plugins: ["lib"], removed: ["lib"] },
+  {
+    title: "a chain of unused dependencies",
+    plugins: ["app", "lib", "last"],
+    removed: ["app", "lib", "last"],
+  },
+  {
+    title: "a shared plugin and a needed dependency chain",
+    plugins: ["app", "shared", "other", "lib", "last"],
+    local: ["shared", "other"],
+    removed: ["app"],
+  },
+  {
+    title: "a disabled plugin holds its dependency chain",
+    plugins: ["app", "other", "lib", "last"],
+    local: ["other"],
+    disabled: true,
+    removed: ["app"],
+  },
+  { title: "two layers without plugins", plugins: [], local: [], removed: [] },
+]) {
+  test("PBM-06: preview and command agree on " + title, async (t) => {
+    // arrange
+    const { cwd, locations } = await projectCase(t);
+    const records: Record<string, PluginRecord> = {};
+    for (const name of plugins) {
+      records[name] = {
+        ...pluginRecord(),
+        enabled: name !== "other" || !disabled,
+        provenance: ["lib", "last"].includes(name) ? "dependency" : "explicit",
+      };
+    }
+
+    await seedMarketplace(locations, {
+      cwd,
+      name: "tools",
+      source: pathSource("./tools"),
+      plugins: records,
+    });
+    await writeFile(
+      path.join(cwd, "marketplace.json"),
+      JSON.stringify({
+        name: "tools",
+        owner: { name: "fixtures" },
+        plugins: plugins.map((name) => ({
+          name,
+          source: "./" + name,
+          dependencies: removalDependencies(name, plugins),
+        })),
+      }),
+    );
+    if (local) {
+      await saveConfig(
+        locations.baseConfigJsonPath,
+        removalConfig(plugins.filter((name) => name === "app" || name === "shared")),
+        locations.scopeRoot,
+      );
+      await saveConfig(locations.localConfigJsonPath, removalConfig(local), locations.scopeRoot);
+    }
+
+    const notification = notificationBoundary(1);
+    const query = { name: "tools", scope: "project", cwd, local: false } as const;
+    const facts: unknown[] = [];
+
+    // act
+    const preview = await previewMarketplaceRemoval(query);
+    await removeMarketplace({
+      ...query,
+      ctx: notification.ctx,
+      run: notification.run,
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      onOutcome(fact) {
+        facts.push(fact);
+      },
+    });
+
+    // assert
+    assert.equal(preview.kind, "known");
+    assert.deepEqual(
+      preview.removed,
+      removed.map((name) => name + "@tools"),
+    );
+    assert.deepEqual(facts, [
+      { layerOnly: preview.layerOnly, removed: preview.removed, kept: preview.kept },
+    ]);
+    const after = await loadState(locations.extensionRoot);
+    assert.deepEqual(
+      Object.keys(after.marketplaces.tools?.plugins ?? {}),
+      plugins.filter((name) => !removed.includes(name)),
+    );
+    notification.verifyInteractions();
+  });
+}
+
+function removalDependencies(name: string, plugins: readonly string[]) {
+  if (name === "lib") {
+    return plugins.filter((key) => key === "last");
+  }
+
+  return name === "last" ? [] : plugins.filter((key) => key === "lib");
+}
+
+function removalConfig(names: readonly string[]) {
+  return {
+    schemaVersion: 1,
+    marketplaces: { tools: { source: "./tools" } },
+    plugins: Object.fromEntries(names.map((name) => [name + "@tools", { enabled: true }])),
+  } as const;
+}
+
+test("PBM-06: refuses a new plugin under the lock before deleting any data", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: { app: pluginRecord(), extra: pluginRecord() },
+  });
+  const before = await readFile(locations.stateJsonPath);
+  const preview = await previewMarketplaceRemoval({
+    name: "tools",
+    scope: "project",
+    local: false,
+    cwd,
+  });
+  assert.equal(preview.kind, "known");
+  const notification = notificationBoundary(1);
+  const facts: unknown[] = [];
+  const args = {
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: createCompletionCache(),
+    cwd,
+    name: "tools",
+    scope: "project",
+    expected: { ...preview, removed: ["app@tools"] },
+    onOutcome(fact: unknown) {
+      facts.push(fact);
+    },
+  } satisfies RemoveMarketplaceOptions;
+
+  // act
+  await removeMarketplace(args);
+
+  // assert
+  assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+  assert.deepEqual(facts, []);
+  assert.match(notification.calls[0]?.message ?? "", /concurrently updated/u);
+  notification.verifyInteractions();
+});
+
+for (const [title, declarationIndex, reason] of [
+  [
+    "another plugin needs a removal target",
+    syntheticIndex({ "one@spare": ["app@tools"] }),
+    /concurrently updated/u,
+  ],
+  ["a declaration becomes unreadable", unreadableIndex, /unreadable/u],
+] as const) {
+  test("a full removal stops before unstaging when " + title, async (t) => {
+    // arrange
+    const { cwd, locations } = await projectCase(t);
+    await seedMarketplace(locations, {
+      cwd,
+      name: "tools",
+      source: pathSource("./tools"),
+      plugins: { app: pluginRecord() },
+    });
+    await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+    const query = { name: "tools", scope: "project", cwd, local: false } as const;
+    const expected = await previewMarketplaceRemoval(query);
+    assert.equal(expected.kind, "known");
+    const before = await readFile(locations.stateJsonPath);
+    const base = await readFile(locations.baseConfigJsonPath);
+    const notification = notificationBoundary(1);
+    const unstaged: string[] = [];
+
+    // act
+    await removeMarketplace({
+      ...query,
+      expected,
+      declarationIndex,
+      cascade: recordingCascade(unstaged),
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      ctx: notification.ctx,
+      run: notification.run,
+    });
+
+    // assert
+    assert.match(notification.calls[0]?.message ?? "", reason);
+    assert.deepStrictEqual(unstaged, []);
+    assert.deepStrictEqual(await readFile(locations.stateJsonPath), before);
+    assert.deepStrictEqual(await readFile(locations.baseConfigJsonPath), base);
+    notification.verifyInteractions();
+  });
+}
+
+test("a narrower final sweep preserves unrelated edits from the cascade", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: { app: pluginRecord() },
+  });
+  await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+  const query = { name: "tools", scope: "project", cwd, local: false } as const;
+  const expected = await previewMarketplaceRemoval(query);
+  assert.equal(expected.kind, "known");
+  const notification = notificationBoundary(1);
+  const plugins = { "other@spare": { enabled: true } };
+
+  // act
+  await removeMarketplace({
+    ...query,
+    expected,
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: createCompletionCache(),
+    cascade: async () => {
+      await saveConfig(
+        locations.baseConfigJsonPath,
+        { ...removalConfig([]), plugins },
+        locations.scopeRoot,
+      );
+      return { ok: true, dropped: emptyDropped() };
+    },
+  });
+
+  // assert
+  const config = await loadConfig(locations.baseConfigJsonPath);
+  assert.equal(config.status, "valid");
+  assert.deepStrictEqual(config.config.plugins, plugins);
+  assert.equal(config.config.marketplaces?.tools, undefined);
+  assert.equal((await loadState(locations.extensionRoot)).marketplaces.tools, undefined);
+  notification.verifyInteractions();
+});
+
+for (const [edit, changed, local] of [
+  ["a new plugin", removalConfig(["app", "next"]), false],
+  [
+    "another source",
+    { ...removalConfig(["app"]), marketplaces: { tools: { source: "./other" } } },
+    false,
+  ],
+  ["an unreadable Base", "{", false],
+  ["a new Local declaration", removalConfig([]), true],
+] as const) {
+  test("removal preserves " + edit + " written while the cascade runs", async (t) => {
+    // arrange
+    const { cwd, locations } = await projectCase(t);
+    await seedMarketplace(locations, {
+      cwd,
+      name: "tools",
+      source: pathSource("./tools"),
+      plugins: { app: pluginRecord() },
+    });
+    await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+    const query = { name: "tools", scope: "project", cwd, local: false } as const;
+    const expected = await previewMarketplaceRemoval(query);
+    assert.equal(expected.kind, "known");
+    const notification = notificationBoundary(1);
+
+    // act
+    await removeMarketplace({
+      ...query,
+      expected,
+      ctx: notification.ctx,
+      run: notification.run,
+      hooksRouting,
+      completionCache: createCompletionCache(),
+      cascade: async () => {
+        if (typeof changed === "string") {
+          await writeFile(locations.baseConfigJsonPath, changed);
+        } else {
+          await saveConfig(
+            local ? locations.localConfigJsonPath : locations.baseConfigJsonPath,
+            changed,
+            locations.scopeRoot,
+          );
+        }
+
+        return { ok: true, dropped: emptyDropped() };
+      },
+    });
+
+    // assert
+    if (typeof changed === "string") {
+      assert.equal(await readFile(locations.baseConfigJsonPath, "utf8"), changed);
+    } else {
+      const config = await loadConfig(locations.baseConfigJsonPath);
+      assert.equal(config.status, "valid");
+      assert.deepStrictEqual(config.config, local ? removalConfig(["app"]) : changed);
+      if (local) {
+        const other = await loadConfig(locations.localConfigJsonPath);
+        assert.equal(other.status, "valid");
+        assert.deepStrictEqual(other.config, changed);
+      }
+    }
+
+    const state = await loadState(locations.extensionRoot);
+    assert.deepStrictEqual(state.marketplaces.tools?.plugins, {});
+    const message = notification.calls[0]?.message ?? "";
+    assert.match(message, /concurrently updated/u);
+    assert.match(message, /app.*uninstalled/u);
+    assert.match(message, /reload/u);
+    notification.verifyInteractions();
+  });
+}
+
+test("the saved fact includes an installation in a layer added after confirmation", async (t) => {
+  // arrange
+  const { cwd, locations } = await projectCase(t);
+  await seedMarketplace(locations, {
+    cwd,
+    name: "tools",
+    source: pathSource("./tools"),
+    plugins: { app: pluginRecord() },
+  });
+  await saveConfig(locations.baseConfigJsonPath, removalConfig(["app"]), locations.scopeRoot);
+  const query = { name: "tools", scope: "project", cwd, local: false } as const;
+  const expected = await previewMarketplaceRemoval(query);
+  assert.equal(expected.kind, "known");
+  assert.equal(expected.layerOnly, false);
+  const state = await loadState(locations.extensionRoot);
+  assert.ok(state.marketplaces.tools);
+  state.marketplaces.tools.plugins.extra = pluginRecord();
+  await saveState(locations.extensionRoot, state);
+  await saveConfig(locations.localConfigJsonPath, removalConfig(["extra"]), locations.scopeRoot);
+  await writeFile(
+    path.join(cwd, "marketplace.json"),
+    JSON.stringify({
+      name: "tools",
+      owner: { name: "fixtures" },
+      plugins: [
+        { name: "app", source: "./app" },
+        { name: "extra", source: "./extra" },
+      ],
+    }),
+  );
+  const facts: unknown[] = [];
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeMarketplace({
+    ...query,
+    expected,
+    ctx: notification.ctx,
+    run: notification.run,
+    hooksRouting,
+    completionCache: createCompletionCache(),
+    onOutcome(fact) {
+      facts.push(fact);
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(facts, [
+    {
+      layerOnly: true,
+      removed: ["app@tools"],
+      kept: [{ key: "extra@tools", neededBy: [], declaredInOther: true }],
+    },
+  ]);
+  notification.verifyInteractions();
+});
+
+for (const dependency of [false, true]) {
+  for (const broken of ["neither", "tools", "spare"]) {
+    test(
+      "PBM-06: browser and typed removal check dependency " +
+        String(dependency) +
+        " and broken catalog " +
+        broken,
+      async (t) => {
+        // arrange
+        const { cwd, locations } = await projectCase(t);
+        const state = marketplaceState({
+          cwd,
+          name: "tools",
+          scope: "project",
+          source: pathSource("./tools"),
+          plugins: {
+            app: { ...pluginRecord(), provenance: dependency ? "dependency" : "explicit" },
+          },
+        });
+        const spare = path.join(cwd, "spare");
+        await mkdir(spare);
+        const other = marketplaceState({
+          cwd: spare,
+          name: "spare",
+          scope: "project",
+          source: pathSource("./spare"),
+          plugins: { one: pluginRecord() },
+        });
+        await saveState(locations.extensionRoot, {
+          ...state,
+          marketplaces: { ...state.marketplaces, ...other.marketplaces },
+        });
+        for (const [name, dir, plugin] of [
+          ["tools", cwd, "app"],
+          ["spare", spare, "one"],
+        ] as const) {
+          await writeFile(
+            path.join(dir, "marketplace.json"),
+            broken === name
+              ? "{"
+              : JSON.stringify({
+                  name,
+                  owner: { name: "fixtures" },
+                  plugins: [{ name: plugin, source: "./" + plugin }],
+                }),
+          );
+        }
+
+        const query = { name: "tools", scope: "project", cwd, local: false } as const;
+        const notification = notificationBoundary(1);
+
+        // act
+        const preview = await previewMarketplaceRemoval(query);
+        await removeMarketplace({
+          ...query,
+          ctx: notification.ctx,
+          run: notification.run,
+          hooksRouting,
+          completionCache: createCompletionCache(),
+        });
+        const after = await loadState(locations.extensionRoot);
+
+        // assert
+        const blocked = dependency && broken !== "neither";
+        assert.equal(preview.kind, blocked || broken === "spare" ? "blocked" : "known");
+        assert.equal(after.marketplaces.tools !== undefined, blocked);
+        assert.ok(after.marketplaces.spare);
+        if (preview.kind === "known") {
+          assert.deepEqual(preview.removed, ["app@tools"]);
+        } else {
+          assert.equal(preview.declarer, broken === "spare" ? "one@spare" : "app@tools");
+        }
+
+        notification.verifyInteractions();
+      },
+    );
+  }
+}

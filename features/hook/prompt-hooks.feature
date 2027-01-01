@@ -643,19 +643,19 @@ Feature: Hook prompt hooks
     Then only the first twelve prompt checks receive a request
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                  |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
-      | info     | PreToolUse:Bash hook error: demo@fixtures prompt hook: Previous model requests are still running. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: The model request timed out. The hook did not check this action.               |
+      | error    | PreToolUse:Bash hook error: demo@fixtures prompt hook: Previous model requests are still running. The hook did not check this action. |
 
   Scenario: Uninstalling a plugin cancels its queued prompt check
     Given pi runs with sixteen prompt hook models that hold their approvals until released

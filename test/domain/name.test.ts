@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   addedMarketplaceNameRefusal,
   agentMemoryPath,
+  agentMemoryFolder,
   assertRecordedMarketplaceName,
   assertSafeName,
   builtinMcpServerName,
@@ -2159,5 +2160,18 @@ describe("unelidedWorkflowName", () => {
         return true;
       },
     );
+  });
+});
+
+describe("agentMemoryFolder", () => {
+  test("A colon in the plugin name stays part of the name before hashing", () => {
+    // arrange
+    const stem = "demo:tools-review-bot";
+
+    // act
+    const folder = agentMemoryFolder(stem);
+
+    // assert
+    assert.strictEqual(folder, "demo-tools-review-bot-96931de9");
   });
 });

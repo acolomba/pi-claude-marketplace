@@ -141,6 +141,8 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // Absent when none forks. A record written before it has none and shows no
   // fork marker until a reinstall or an update writes it.
   forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
+  // Disable removes the staged copy. The options picker still needs the handler type.
+  commandHook: Type.Optional(Type.Boolean()),
   // The hooks and skills bridges can commit independently. Each records
   // whether its staged files contain a runnable agent hook. The skill flag also
   // records a skill hook whose tool matcher names only `Agent` or `Task`, because
@@ -382,7 +384,7 @@ export function unreadableUserConfigOf(
     return undefined;
   }
 
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   return parsed.kind === "malformed" ? parsed.detail : undefined;
 }
 
@@ -406,7 +408,7 @@ export function recordedOptionsOf(
     return resolveOptions(undefined, saved);
   }
 
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   if (parsed.kind === "malformed") {
     hookDebugLog(`recorded userConfig ignored: ${parsed.detail}`, "state");
     return { ...resolveOptions({}), unreadable: true };
@@ -533,6 +535,29 @@ function firstValidationErrorDetail(first: {
   return `${first.instancePath || "<root>"}: ${first.message}`;
 }
 
+/** Retain the failing root even when a caller reads more than one scope. */
+export class InvalidStateJsonError extends Error {
+  readonly extensionRoot: string;
+
+  constructor(extensionRoot: string, cause: unknown) {
+    super(
+      `state.json at ${stateJsonPathFor(extensionRoot)} is not valid JSON: ${errorMessage(cause)}`,
+      { cause },
+    );
+    this.extensionRoot = extensionRoot;
+  }
+}
+
+/** A list read can load both scopes, even when the caller requests only one. */
+export class InvalidStoredSourceError extends Error {
+  readonly extensionRoot: string;
+
+  constructor(extensionRoot: string, name: string, kind: "url" | "hosted") {
+    super(`state.json marketplace "${name}" has an invalid ${kind} source`);
+    this.extensionRoot = extensionRoot;
+  }
+}
+
 /**
  * MURL-01/MURL-05: revalidate a stored url source through the SAME parser
  * funnel (ST-6) so the .git-canonical url + optional #ref are recomputed.
@@ -542,14 +567,18 @@ function firstValidationErrorDetail(first: {
  * schemes: the stored kind decides, so a url record whose path ends in
  * `.json` stays the git source it names (D-PL5-04).
  */
-function revalidateStoredUrlSource(mpName: string, raw: string): UrlSource | GitHubSource {
+function revalidateStoredUrlSource(
+  extensionRoot: string,
+  mpName: string,
+  raw: string,
+): UrlSource | GitHubSource {
   const parsedSrc = parsePluginSource({ kind: "url", url: raw });
   // D-76-02: an https github.com url parses as `github`, and the record migrates to that kind.
   if (parsedSrc.kind === "url" || parsedSrc.kind === "github") {
     return parsedSrc;
   }
 
-  throw new Error(`state.json marketplace "${mpName}" has an invalid url source: ${raw}`);
+  throw new InvalidStoredSourceError(extensionRoot, mpName, "url");
 }
 
 /**
@@ -557,16 +586,24 @@ function revalidateStoredUrlSource(mpName: string, raw: string): UrlSource | Git
  * funnel, so its fragment-free url is recomputed. Any other parse is a
  * corrupt record.
  */
-function revalidateStoredHostedSource(mpName: string, raw: string): HostedManifestSource {
+function revalidateStoredHostedSource(
+  extensionRoot: string,
+  mpName: string,
+  raw: string,
+): HostedManifestSource {
   const parsedSrc = parsePluginSource(raw);
   if (parsedSrc.kind === "hosted") {
     return parsedSrc;
   }
 
-  throw new Error(`state.json marketplace "${mpName}" has an invalid hosted source: ${raw}`);
+  throw new InvalidStoredSourceError(extensionRoot, mpName, "hosted");
 }
 
-function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): void {
+function normalizeStoredSource(
+  extensionRoot: string,
+  mpName: string,
+  mp: Record<string, unknown>,
+): void {
   const src = mp.source;
 
   if (typeof src !== "object" || src === null) {
@@ -579,9 +616,15 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
   } else if (obj.kind === "github" && typeof obj.raw === "string") {
     mp.source = { ...githubSource(obj.raw), ...marketplaceOptions(obj) };
   } else if (obj.kind === "url" && typeof obj.raw === "string") {
-    mp.source = { ...revalidateStoredUrlSource(mpName, obj.raw), ...marketplaceOptions(obj) };
+    mp.source = {
+      ...revalidateStoredUrlSource(extensionRoot, mpName, obj.raw),
+      ...marketplaceOptions(obj),
+    };
   } else if (obj.kind === "hosted" && typeof obj.raw === "string") {
-    mp.source = { ...revalidateStoredHostedSource(mpName, obj.raw), ...marketplaceOptions(obj) };
+    mp.source = {
+      ...revalidateStoredHostedSource(extensionRoot, mpName, obj.raw),
+      ...marketplaceOptions(obj),
+    };
   } else if (obj.kind !== "unknown") {
     throw new Error(
       `state.json marketplace "${mpName}" has malformed source object (missing kind/raw)`,
@@ -693,9 +736,7 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new Error(`state.json at ${stateJsonPath} is not valid JSON: ${errorMessage(err)}`, {
-      cause: err,
-    });
+    throw new InvalidStateJsonError(extensionRoot, err);
   }
 
   // D-NBC-05: a root that is not an object is unreadable, not another
@@ -718,7 +759,7 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
   if (isPlainObject(marketplaces)) {
     for (const [mpName, mp] of Object.entries(marketplaces)) {
       if (isPlainObject(mp)) {
-        normalizeStoredSource(mpName, mp);
+        normalizeStoredSource(extensionRoot, mpName, mp);
         forgetUnsetOptionKinds(mp.plugins);
       }
     }

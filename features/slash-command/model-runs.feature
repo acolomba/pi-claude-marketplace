@@ -100,12 +100,12 @@ Feature: Slash command model runs
       | 2    | assistant   | tool call run_plugin_command {"command":"demo:where"} |
       | 2    | tool result | run_plugin_command returned: project {project dir}    |
 
-  Scenario: The tool refuses a command that only the user may run
+  Scenario Outline: The tool refuses a command that only the user may run
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "manual" with this command file:
       """
       ---
       description: Runs by hand only.
-      disable-model-invocation: true
+      disable-model-invocation: <setting>
       ---
 
       Manual body.
@@ -124,6 +124,13 @@ Feature: Slash command model runs
       | 2    | user        | Run the manual command.                                                                                                                                                                                                                                                                                                |
       | 2    | assistant   | tool call run_plugin_command {"command":"demo:manual"}                                                                                                                                                                                                                                                                 |
       | 2    | tool result | run_plugin_command failed: Command demo:manual cannot be used with run_plugin_command due to disable-model-invocation. Ask the user to run /demo:manual themselves; it cannot be invoked via run_plugin_command. Do not replicate this command's workflow by other means; it is reserved for explicit user invocation. |
+
+    Examples:
+      | setting |
+      | true    |
+      | YES     |
+      | on      |
+      | 1       |
 
   Scenario: A new session after the plugin's commands are gone no longer offers the tool
     Given the marketplace "fixtures" is added to the project scope

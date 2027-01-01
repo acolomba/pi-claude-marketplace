@@ -46,7 +46,10 @@ const HANDLER_TYPE_DEFAULT_SECONDS: Readonly<Record<ClaudeHandlerType, number>> 
  * Claude Code's SessionEnd budget, in seconds. A plugin hook's own `timeout`
  * does not raise it (D-BG-604).
  */
-const SESSION_END_BUDGET_SECONDS = 1.5;
+function sessionEndSeconds(): number {
+  const milliseconds = Number(process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS);
+  return Number.isFinite(milliseconds) && milliseconds > 0 ? milliseconds / 1_000 : 1.5;
+}
 
 /**
  * The per-event defaults Claude Code applies to a TURN-BLOCKING handler.
@@ -61,10 +64,7 @@ const SESSION_END_BUDGET_SECONDS = 1.5;
  * upstream's 1.5 s budget, and a declared turn-blocking value above it is
  * capped at it, because a plugin hook's `timeout` does not raise Claude Code's
  * budget (D-BG-604). The matching hooks of one event start together
- * (D-CF5-09), so they share the 1.5 s. Two upstream mechanisms are not built
- * (D-BG-605): the user's override variable is not read, and no bounded wait
- * ends the session early, so a hook that ignores SIGTERM still holds it for
- * the ladder's 5 s kill grace.
+ * (D-CF5-09), so each takes the same budget.
  *
  * Upstream additionally lowers `MessageDisplay` to 10 s. The bridge does not
  * route that event, so it has no entry here.
@@ -77,7 +77,9 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   PostToolUseFailure: undefined,
   PreCompact: undefined,
   PostCompact: undefined,
-  SessionEnd: SESSION_END_BUDGET_SECONDS,
+  get SessionEnd() {
+    return sessionEndSeconds();
+  },
   Stop: undefined,
   StopFailure: undefined,
   UserPromptExpansion: undefined,
@@ -104,15 +106,16 @@ function capSessionEndTimeout(
   lane: "blocking" | "background",
   handlerType: ClaudeHandlerType,
 ): number {
-  if (lane !== "blocking" || event !== "SessionEnd" || seconds <= SESSION_END_BUDGET_SECONDS) {
+  const budget = sessionEndSeconds();
+  if (lane !== "blocking" || event !== "SessionEnd" || seconds <= budget) {
     return seconds;
   }
 
   hookDebugLog(
     `resolveTimeoutSeconds: ${timeoutLabel(handlerType, seconds)} on ${pluginId}/${event} (${lane}) ` +
-      `exceeds the ${SESSION_END_BUDGET_SECONDS}s SessionEnd budget; using the budget`,
+      `exceeds the ${budget}s SessionEnd budget; using the budget`,
   );
-  return SESSION_END_BUDGET_SECONDS;
+  return budget;
 }
 
 /**

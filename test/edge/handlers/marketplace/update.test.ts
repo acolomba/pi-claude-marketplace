@@ -383,10 +383,17 @@ test("updates every recorded marketplace in both scopes when no name is supplied
     installMissingDependencies: dependencyStep.installMissingDependencies,
   });
 
+  const started: string[] = [];
+
   // act
-  await marketplaceUpdateHandler("", ctx, runWithNothingLoaded());
+  await marketplaceUpdateHandler("", ctx, runWithNothingLoaded(), undefined, {
+    onStart(marketplace, scope) {
+      started.push(scope + "/" + marketplace);
+    },
+  });
 
   // assert
+  assert.deepStrictEqual(started, ["project/alpha", "project/beta", "user/alpha"]);
   assert.deepStrictEqual(notifications, [
     { message: pluralUpdateMessage(PROJECT_ALPHA_ROW) },
     { message: pluralUpdateMessage(PROJECT_BETA_ROW) },

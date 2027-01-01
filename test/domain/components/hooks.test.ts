@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import test from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  hasCommandHook,
   hookSummaryEntriesFromPersisted,
   parseHooksConfig,
   parseHooksValue,
@@ -663,6 +664,31 @@ test("HTYP-01: parseHooksConfig returns a prompt hook on SessionStart as mismatc
     ifPredicates: new Map(),
     declaresModule: false,
   });
+});
+
+describe("hasCommandHook", () => {
+  for (const { label, handlers, expected } of [
+    { label: "only a prompt", handlers: [{ type: "prompt", prompt: "Check." }], expected: false },
+    {
+      label: "a command after a prompt",
+      handlers: [
+        { type: "prompt", prompt: "Check." },
+        { type: "command", command: "true" },
+      ],
+      expected: true,
+    },
+  ]) {
+    test(`reports ${expected} for ${label}`, () => {
+      // arrange
+      const hooks = { Stop: [{ hooks: handlers }] };
+
+      // act
+      const present = hasCommandHook(hooks);
+
+      // assert
+      assert.strictEqual(present, expected);
+    });
+  }
 });
 
 test("projectHookSummaryEntries projects tool and non-tool groups with matcher defaults", () => {

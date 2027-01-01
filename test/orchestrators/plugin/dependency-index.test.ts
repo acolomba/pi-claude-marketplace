@@ -14,6 +14,7 @@ import {
   buildSweepSnapshot,
   readInstalledRecordDeclarations,
   readRecordDeclarations,
+  declaredNeeders,
   readRecordOptionalDependencies,
   withoutDisabledHolders,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-index.ts";
@@ -1692,6 +1693,51 @@ test("D-PL2-05 / D-05-07: the installed detail walk ends on the first unreadable
     },
   );
 });
+
+for (const { title, target, other, expected } of [
+  {
+    title: "each in the layer that declares it, also through a holder that no layer declares",
+    target: { "top@mp": {} },
+    other: { "far@mp": {} },
+    expected: { target: ["top@mp"], other: ["far@mp"] },
+  },
+  {
+    title: "one that both layers declare in the target layer alone",
+    target: { "top@mp": {} },
+    other: { "top@mp": {}, "far@mp": {} },
+    expected: { target: ["top@mp"], other: ["far@mp"] },
+  },
+  {
+    title: "none for a plugin that the target layer declares",
+    target: { "lib@mp": {}, "top@mp": {} },
+    other: {},
+    expected: { target: [], other: [] },
+  },
+  {
+    title: "none for a plugin that the other layer declares",
+    target: { "top@mp": {} },
+    other: { "lib@mp": {} },
+    expected: { target: [], other: [] },
+  },
+] as const) {
+  test(`LAYER-08: the declared plugins that need a dependency are ${title}`, () => {
+    // arrange
+    const index = new Map([
+      ["top@mp", new Set(["lib@mp"])],
+      ["mid@mp", new Set(["lib@mp"])],
+      ["far@mp", new Set(["mid@mp"])],
+    ]);
+
+    // act
+    const needers = declaredNeeders("lib@mp", index, {
+      target: { plugins: target },
+      other: { plugins: other },
+    });
+
+    // assert
+    assert.deepStrictEqual(needers, expected);
+  });
+}
 
 test("only a usable installed copy supplies optional listings, regardless of the catalog", async () => {
   // arrange

@@ -1,8 +1,97 @@
 Feature: Plugin model tools
 
-  A model asks the extension's two tools which marketplaces and plugins exist and reads what they return,
-  and neither tool changes anything. A scripted model stands in for the model and calls the tools, and
-  local marketplaces and a loopback git host stand in for published ones.
+  A scripted model calls installed agents and reads marketplace and plugin lists.
+  Local marketplaces and a loopback git host stand in for published ones.
+
+  Scenario: A mapped agent keeps its model after disable and enable
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | plain | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the published plugin "plain" of the marketplace "fixtures" has these agents:
+      | file      | name   | description          | model  | body             |
+      | helper.md | helper | Helps with the task. | sonnet | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --map-model"
+    Given the user has run "/claude:plugin install plain@fixtures --scope user"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user"
+    Given the user has run "/claude:plugin disable plain@fixtures --scope user"
+    Given the user has run "/claude:plugin enable demo@fixtures --scope user"
+    Given the user has run "/claude:plugin enable plain@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                          |
+      |                      | subagent | {"agent":"demo:helper","task":"Check the README.","async":false}   |
+      | It looks good.       |          |                                                                    |
+      |                      | subagent | {"agent":"plain:helper","task":"Check the README.","async":false}  |
+      | It looks good.       |          |                                                                    |
+      | Both agents replied. |          |                                                                    |
+    When the user prompts "Ask both helpers to check the README."
+    Then the model calls run on these models:
+      | call | model                  |
+      | 1    | faux/faux-1            |
+      | 2    | faux/claude-sonnet-5-6 |
+      | 3    | faux/faux-1            |
+      | 4    | faux/claude-sonnet-5-6 |
+      | 5    | faux/faux-1            |
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-helper.md" with this text:
+      """
+      ---
+      name: demo:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-demo-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritGlobalContext: true
+      inheritSkills: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/helper.md
+        originalModel: sonnet
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-plain-helper.md" with this text:
+      """
+      ---
+      name: plain:helper
+      description: Helps with the task.
+      aliases: pi-claude-marketplace-plain-helper
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritGlobalContext: true
+      inheritSkills: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: plain
+        sourceAgent: helper
+        sourcePath: {home}/marketplaces/fixtures/plugins/plain/agents/helper.md
+        originalModel: sonnet
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
+
+  Rule: List tools report the marketplaces and plugins without changing them
 
   Background:
     Given pi runs with the scripted model

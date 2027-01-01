@@ -16,6 +16,7 @@
 // (a scalar as its text, a sequence joined with commas), so consumers of the
 // known fields never narrow.
 
+import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { ActiveMcpImplementation } from "../../domain/mcp-implementation.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
@@ -90,6 +91,7 @@ export interface ConvertedAgent {
 }
 
 export interface StageAgentsInput {
+  readonly boundary?: ManifestBoundary | undefined;
   readonly referenceNames?: InstalledReferenceNames | undefined;
   readonly locations: ScopedLocations;
   readonly marketplaceName: string;
@@ -149,6 +151,8 @@ export interface StageAgentsInput {
  * skills bridge.
  */
 export interface AgentSkillSource {
+  /** Checked target of a linked SKILL.md for agent preloads. */
+  readonly skillFile?: string;
   readonly generatedName: string;
   /** Absolute source skill folder under the resolved plugin. */
   readonly sourcePath: string;

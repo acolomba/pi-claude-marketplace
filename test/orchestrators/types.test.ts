@@ -45,6 +45,7 @@ const REINSTALL_REINSTALLED_CLEAN = {
 } satisfies ReinstallReinstalledOutcome;
 
 const REINSTALL_REINSTALLED_FULL = {
+  dataCleanupFailed: true,
   declaresAgents: true,
   declaresMcp: { kind: "mcp", runEvery: "adapter" },
   declaresWorkflows: false,

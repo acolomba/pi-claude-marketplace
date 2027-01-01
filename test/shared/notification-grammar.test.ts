@@ -2945,7 +2945,11 @@ const RAW_SURFACE_ROWS: {
     expectedArguments: ["Plugin updated: demo · Run /reload to apply", "info"],
   },
   "hook-notice": {
-    surface: { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
+    surface: {
+      kind: "hook-notice",
+      severity: "info",
+      text: "UserPromptSubmit says: remember the tests",
+    },
     expectedArguments: ["UserPromptSubmit says: remember the tests", "info"],
   },
   "fork-result": {
@@ -3403,7 +3407,7 @@ for (const { title, surface, expectedArguments } of [
   },
   {
     title: "emits nothing for an empty hook notice (D-CF5-14)",
-    surface: { kind: "hook-notice", text: "" },
+    surface: { kind: "hook-notice", severity: "info", text: "" },
     expectedArguments: undefined,
   },
   {
@@ -3418,8 +3422,12 @@ for (const { title, surface, expectedArguments } of [
   },
   {
     title: "returns a padded multi-line hook notice verbatim (D-CF5-24)",
-    surface: { kind: "hook-notice", text: " UserPromptSubmit operation blocked by hook:\nno " },
-    expectedArguments: [" UserPromptSubmit operation blocked by hook:\nno ", "info"],
+    surface: {
+      kind: "hook-notice",
+      severity: "warning",
+      text: " UserPromptSubmit operation blocked by hook:\nno ",
+    },
+    expectedArguments: [" UserPromptSubmit operation blocked by hook:\nno ", "warning"],
   },
   {
     title: "states the stop-override cap it is given",

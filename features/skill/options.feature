@@ -121,7 +121,7 @@ Feature: Skill options
       | call | role | text                                                                                                                                                                                                                                               |
       | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nOption slow.\n</skill> |
 
-  Scenario: Reinstall names the skill whose agent the staged name would change, and keeps the installed one (D-RG17-15)
+  Scenario: Reinstall names the skill whose name shares a YAML node with other keys and keeps the installed one (D-RG17-15)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -140,12 +140,7 @@ Feature: Skill options
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "files" with this skill file:
       """
       ---
-      license: &agent plan
-      name: &agent files
-      description: Reads files.
-      context: fork
-      ? agent
-      : *agent
+      {name: files, description: Reads files., disable-model-invocation: true}
       ---
 
       Read the files.
@@ -157,10 +152,10 @@ Feature: Skill options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                   | cause truncated | leaks | rollback partial | version |
-      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | skill "demo-files" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent | false           |       |                  | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                            | cause truncated | leaks | rollback partial | version |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The frontmatter of the skill "files" holds "name" on line 2 in one node with other keys (name, description, disable-model-invocation); write each key on its own line. | false           |       |                  | 1.0.0   |
 
-  Scenario: Update names the skill whose agent the staged name would change, and keeps the installed one (D-RG17-15)
+  Scenario: Update names the skill whose name shares a YAML node with other keys and keeps the installed one (D-RG17-15)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -182,12 +177,7 @@ Feature: Skill options
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "files" with this skill file:
       """
       ---
-      license: &agent plan
-      name: &agent files
-      description: Reads files.
-      context: fork
-      ? agent
-      : *agent
+      {name: files, description: Reads files., disable-model-invocation: true}
       ---
 
       Read the files.
@@ -199,8 +189,8 @@ Feature: Skill options
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | from  | version | cause chain                                                                                                                                   | cause truncated | leaks | rollback partial |
-      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | 1.0.0 | 1.1.0   | skill "demo-files" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | from  | version | cause chain                                                                                                                                                            | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | 1.0.0 | 1.1.0   | The frontmatter of the skill "files" holds "name" on line 2 in one node with other keys (name, description, disable-model-invocation); write each key on its own line. | false           |       |                  |
 
   Scenario: A typed skill gets a saved value letter for letter, and no command in it runs (D-PO2-02)
     Given pi runs with the scripted model

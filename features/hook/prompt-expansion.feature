@@ -47,7 +47,7 @@ Feature: Hook prompt expansion
       | UserPromptExpansion | first   | slash_command  | demo:deploy  | production   | plugin         | /demo:deploy production | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                 |
-      | info     | UserPromptExpansion operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no deploys today\n\nOriginal prompt: /demo:deploy production |
+      | warning  | UserPromptExpansion operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no deploys today\n\nOriginal prompt: /demo:deploy production |
     Then the prompt the hook blocked reaches the model in no call
 
   Scenario: An expansion hook that blocks with suppressOriginalPrompt leaves the typed command out of the notice
@@ -76,7 +76,7 @@ Feature: Hook prompt expansion
       | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | quiet     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                    |
-      | info     | UserPromptExpansion operation blocked by hook:\nnot now |
+      | warning  | UserPromptExpansion operation blocked by hook:\nnot now |
     Then the prompt the hook blocked reaches the model in no call
 
   Scenario Outline: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text
@@ -185,7 +185,7 @@ Feature: Hook prompt expansion
       | UserPromptSubmit | first   | /demo:cmd first second | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                             |
-      | info     | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no prompts today\n\nOriginal prompt: /demo:cmd first second |
+      | warning  | UserPromptSubmit operation blocked by hook:\n[${CLAUDE_PLUGIN_ROOT}/hooks/guard.sh]: no prompts today\n\nOriginal prompt: /demo:cmd first second |
     Then the prompt the hook blocked reaches the model in no call
 
   Scenario: An expansion hook that stops the command shows its stop reason

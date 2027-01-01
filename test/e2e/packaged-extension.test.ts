@@ -109,6 +109,8 @@ test("the packed npm package loads in real Pi, adds a marketplace, prints a secr
     "CHANGELOG.md",
     "COPYING",
     "LICENSE",
+    "README.commands.es.md",
+    "README.commands.md",
     "README.es.md",
     "README.md",
     "THIRD-PARTY-LICENSES.txt",

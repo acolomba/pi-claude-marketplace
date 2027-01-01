@@ -202,7 +202,7 @@ Feature: Hook session
       | PreCompact | first   | manual  | null                | {project dir} |                 | keep      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                      |
-      | info     | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
+      | warning  | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
 
   Scenario: A PreCompact hook that exits 2 blocks the compaction when another PreCompact hook stops
     Given pi keeps only one recent token when the hooks session compacts
@@ -231,7 +231,7 @@ Feature: Hook session
       | PreCompact | first   | manual  | null                | {project dir} |                 | keep      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                                                                      |
-      | info     | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
+      | warning  | Compaction blocked by PreCompact hook: [${CLAUDE_PLUGIN_ROOT}/hooks/keep.sh]: keep it all |
 
   Scenario: A second compaction in a session runs SessionStart compact again
     Given pi keeps only one recent token when the hooks session compacts
@@ -609,3 +609,20 @@ Feature: Hook session
       | event        | session | source  | model  | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                         | CLAUDE_PLUGIN_DATA                                          | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | SessionStart | first   | startup | faux-1 | {project dir} |                 | early-start | {project dir}      | {home}/marketplaces/fixtures/plugins/early | {project dir}/.pi/pi-claude-marketplace/data/fixtures/early | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
       | SessionStart | first   | startup | faux-1 | {project dir} |                 | late-start  | {project dir}      | {home}/marketplaces/fixtures/plugins/late  | {project dir}/.pi/pi-claude-marketplace/data/fixtures/late  | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: A SessionStart regular expression selects startup and skips a resume pattern
+    Given pi runs with the scripted model and saves its session
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher |
+      | start | SessionStart | start.* |
+      | other | SessionStart | ^res.*  |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user starts pi again in a new session with the hooks recording
+    Then the hooks record these runs:
+      | event        | session | source  | model  | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_ENV_FILE                                                           | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | SessionStart | first   | startup | faux-1 | {project dir} | {session file}  | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env | first                  | first             | 1          | 1                         | {pi pid}   |

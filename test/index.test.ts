@@ -510,6 +510,37 @@ function captured<T>(matcher: { readonly value: T | undefined }): T {
   return matcher.value;
 }
 
+// The runtime registers before either tool limit listener in a detached Pi.
+function expectChildRuntimeListeners(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    return;
+  }
+
+  when(() => {
+    pi.on(
+      "before_agent_start",
+      It.willCapture<EventListener<BeforeAgentStartEvent>>("child start"),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("turn_end", It.willCapture<EventListener<TurnEndEvent>>("child turn"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("before_provider_request", It.willCapture<EventListener<unknown>>("child request"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("tool_call", It.willCapture<ToolCallListener>("child gateway"));
+  })
+    .thenReturn()
+    .times(1);
+}
+
 // D-CPL4-04: the handlers of the calls that start agents that come before the
 // hooks bridge. A main session also offers handlers to its children.
 function expectAgentStartListeners(pi: ExtensionAPI): void {
@@ -671,6 +702,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectChildRuntimeListeners(pi);
   const runSettingsEarlyToolCall = It.willCapture<ToolCallListener>(
     "run settings early tool limits",
   );
@@ -1999,7 +2031,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     hydrationConstruction?.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
+      "HOOKS_HYDRATION = { stagedSkillName, loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
       "hydration: HOOKS_HYDRATION",
       "createHooksHydration(hooksRuntime, HOOKS_HYDRATION)",
     ],

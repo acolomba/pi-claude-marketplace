@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -1149,6 +1150,42 @@ test("PI-4: unsupported source (unknown kind) -> V2 unavailable/{unsupported sou
 // PI-5 -- already installed (early-sanity check at top of guard closure)
 // ───────────────────────────────────────────────────────────────────────────
 
+test("a first and repeated install capture the source under the project lock", async () => {
+  await withHermeticHome(async ({ installPlugin, root }) => {
+    // arrange
+    const cwd = path.join(root, "project");
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplaceWithPlugin({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      pluginName: "hello",
+      skills: [{ sourceName: "tool" }],
+    });
+    const { ctx, run } = makeCtx();
+    const owners: boolean[] = [];
+    const request: Parameters<typeof installPlugin>[0] = {
+      ctx,
+      run,
+      cwd,
+      scope: "project",
+      marketplace: "mp",
+      plugin: "hello",
+      onOptionSource(ownsOptions) {
+        assert.ok(existsSync(locationsFor("project", cwd).stateLockFile));
+        owners.push(ownsOptions("hello", savedKey("hello@mp", marketplaceRoot)));
+      },
+    };
+
+    // act
+    await installPlugin(request);
+    await installPlugin(request);
+
+    // assert
+    assert.deepStrictEqual(owners, [true, true]);
+  });
+});
+
 test("PI-5: state already has plugin record -> V2 failed/{already installed}", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-pi5-"));
@@ -1326,7 +1363,7 @@ test("AGENT-01: fresh install preserves prefixed and unprefixed agent identities
         const sourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
         const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
         const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
-        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+        const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritGlobalContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
         expectedEntries.push({
           plugin: "hello",
           marketplace: "mp",
@@ -8381,7 +8418,11 @@ async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
 async function installHonoringDeclaration(
   installPlugin: InstallTestOwner["installPlugin"],
   layers: { readonly base?: string; readonly local?: string },
-  options: { readonly local?: boolean; readonly declaredKey?: string },
+  options: {
+    readonly local?: boolean;
+    readonly reviewedDisabled?: boolean;
+    readonly declaredKey?: string;
+  },
 ): Promise<DeclaredLanding> {
   const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
   try {
@@ -8429,6 +8470,22 @@ async function installHonoringDeclaration(
 
 const DISABLED_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{"enabled":false}}}\n';
 const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
+
+test("a reviewed disabled install cannot be enabled by a later declaration", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {
+      reviewedDisabled: true,
+    });
+
+    // assert
+    assert.equal(landing.recordedEnabled, false);
+    assert.equal(landing.base, BARE_DECLARATION);
+  });
+});
 
 test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -10413,6 +10470,74 @@ test("D-04-07: --partial is the consent that promotes a partially installed depe
     }
   });
 });
+
+for (const [copy, flags, change] of [
+  ["whole", {}, "another version"],
+  ["whole", { partial: true }, "another version"],
+  ["partial", { partial: true }, "another version"],
+  ["whole", {}, "no catalog entry"],
+  ["whole", { partial: true }, "no catalog entry"],
+  ["partial", { partial: true }, "no catalog entry"],
+] as const) {
+  const title = `a ${copy} dependency ${"partial" in flags ? "with" : "without"} --partial`;
+  test(`D-04-07: promoting ${title} reads nothing of an offer that has ${change}`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-d0407-offer-"));
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        const { before, ctx, run } = await seedDependencyInstalled(cwd, installPlugin, {
+          partialDependency: copy === "partial",
+        });
+        const skill = path.join(locations.skillsTargetDir, "some-other-plugin-tool", "SKILL.md");
+        const skillBefore = await readFile(skill, "utf8");
+        const marketplaceRoot = path.join(cwd, "mp-src");
+        const pluginRoot = path.join(marketplaceRoot, "plugins", "some-other-plugin");
+        if (change === "another version") {
+          // It also needs a plugin that no marketplace has, and it cannot install whole.
+          await writeFile(
+            path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+            JSON.stringify({
+              name: "some-other-plugin",
+              version: "2.0.0",
+              dependencies: ["nowhere"],
+              experimental: { themes: "./themes" },
+            }),
+          );
+          await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "New body.\n");
+        } else {
+          await rm(pluginRoot, { recursive: true });
+          await writeFile(
+            path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+            JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [] }),
+          );
+        }
+
+        // act
+        const outcome = await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "some-other-plugin",
+          ...flags,
+        });
+
+        // assert
+        const expected = structuredClone(before);
+        const record = expected.marketplaces["mp"]?.plugins["some-other-plugin"];
+        assert.ok(record !== undefined);
+        record.provenance = "explicit";
+        assert.equal(outcome.status, "installed");
+        assert.deepStrictEqual(await loadState(locations.extensionRoot), expected);
+        assert.equal(await readFile(skill, "utf8"), skillBefore);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
 
 /**
  * D-04-07: disable the seeded dependency through the real disable verb, so its

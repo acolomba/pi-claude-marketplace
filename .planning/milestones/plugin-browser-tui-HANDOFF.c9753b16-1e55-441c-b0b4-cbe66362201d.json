@@ -1,0 +1,77 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-28T03:10:21.079Z",
+  "session_id": "c9753b16-1e55-441c-b0b4-cbe66362201d",
+  "role": null,
+  "role_id": null,
+  "phase": "6",
+  "phase_name": "Marketplace Management",
+  "phase_dir": ".planning/milestones/plugin-browser-tui-phases/06-marketplace-management",
+  "plan": 3,
+  "task": 0,
+  "total_tasks": 3,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": "06-01",
+      "name": "Bootstrap and the way of marketplace commands",
+      "status": "done",
+      "commit": "ee282c8bd"
+    },
+    {
+      "id": "06-02",
+      "name": "The Add form and its Source field",
+      "status": "done",
+      "commit": "a5657b7db"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": "06-03",
+      "name": "Other results of Add, credentials",
+      "status": "not_started"
+    },
+    {
+      "id": "06-04",
+      "name": "Update",
+      "status": "not_started"
+    },
+    {
+      "id": "06-05",
+      "name": "Autoupdate and facts",
+      "status": "not_started"
+    },
+    {
+      "id": "06-06",
+      "name": "Remove with its question",
+      "status": "not_started"
+    },
+    {
+      "id": "06-07",
+      "name": "What a removal leaves",
+      "status": "not_started"
+    },
+    {
+      "id": "06-08",
+      "name": "Full session, documents, audit",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [],
+  "decisions": [
+    {
+      "decision": "Run autonomously and record questionable decisions in the untracked decision scratchpad",
+      "rationale": "The maintainer asked for it",
+      "phase": "6"
+    }
+  ],
+  "uncommitted_files": [
+    "?? .planning/debug/pi-browser-readiness.md",
+    "?? .planning/milestones/plugin-browser-tui-phases/06-marketplace-management/.continue-here.md",
+    "?? .planning/sketches/DECISION-SCRATCHPAD.md"
+  ],
+  "next_action": "Run /gsd-autonomous --from 6 and start the executor of 06-03",
+  "context_notes": "Read .planning/milestones/plugin-browser-tui-phases/06-marketplace-management/.continue-here.md. Work files are in /var/tmp/pbt/handoff. Skipped so far in phase 6: the full behavioral suite, the builtin profile after 06-01, code review and verification."
+}
