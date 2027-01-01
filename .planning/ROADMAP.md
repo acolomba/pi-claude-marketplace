@@ -177,7 +177,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them (completed 2026-12-29)
 - [x] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks. (completed 2026-12-30)
 - [x] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there (completed 2026-12-31)
-- [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
+- [x] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title (completed 2027-01-01)
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
 - [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
 - [ ] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
@@ -443,9 +443,9 @@ Plans:
   3. While a hook with a `statusMessage` runs, the user reads that text, and it goes away when the hook ends (PHIO-03).
   4. A hook names the session, and a `SessionStart` hook gives the first user message and adds a skill that the session then has. If the trial fails, the ledger names the gap (PHIO-04).
   5. A `terminalSequence` sets the terminal title and rings or notifies in the allowed forms, and any other sequence does nothing. If the trial fails, the ledger names the gap (PHIO-06). The text of a `PreCompact` hook steers its compaction, or the ledger names the gap (PHIO-10).
-**Plans**: 1 plan
+**Plans**: 1/1 plans complete
 
-- [ ] 08-01-PLAN.md — Translate hook input and apply session output
+- [x] 08-01-PLAN.md — Translate hook input and apply session output
 
 #### Phase 9: Stop, Batch, and Permission Hooks
 
@@ -880,7 +880,7 @@ Plans:
 | 5. Plugin Names, Manifest, and Catalog | 27/27 | Complete    | 2026-12-29 |
 | 6. Hook Matching and Sources | 4/4 | Complete    | 2026-12-30 |
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
-| 8. Hook Input and Session Output | 0/TBD | Not started | - |
+| 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
 | 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
 | 11. Skill and Command Discovery | 0/TBD | Not started | - |

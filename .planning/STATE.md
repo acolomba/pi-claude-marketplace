@@ -4,18 +4,18 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
-status: awaiting_review
-stopped_at: Phase 8 awaits review of terminal output and MCP server provenance.
-last_updated: "2027-01-01T04:19:05Z"
-last_activity: 2026-12-31
-last_activity_desc: Phase 8 passed the full check. Maintainer review remains open.
-state_head: e3c3b1c3e036c8b8b8fd8ab9b04df1f511876dab
+status: complete
+stopped_at: Phase 8 verified on features/gaps12. Stopped after Phase 8.
+last_updated: "2027-01-01T17:13:36.782Z"
+last_activity: 2027-01-01
+last_activity_desc: Phase 8 passed the full check and all seven requirements.
+state_head: cf948fe6b8614f9fe8cd658085e6673ed85cf2e9
 progress:
   total_phases: 24
-  completed_phases: 10
-  total_plans: 92
-  completed_plans: 92
-  percent: 42
+  completed_phases: 11
+  total_plans: 93
+  completed_plans: 93
+  percent: 46
 ---
 
 # Project State
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 8 — Hook Input and Session Output
 Plan: 08-01
-Status: Awaiting review
-Last activity: 2026-12-31 — Phase 8 passed the full check. Maintainer review remains open.
+Status: Complete and verified
+Last activity: 2027-01-01 — Phase 8 passed the full check and all seven requirements.
 
 
 ## Known Snags for the Next Close
@@ -151,6 +151,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-31T07:22:04.777Z
-Stopped at: Phase 7 verified on features/gaps7. Phase 8 is ready for planning.
+Last session: 2027-01-01T17:13:36.782Z
+Stopped at: Phase 8 verified on features/gaps12. Stopped after Phase 8.
 Resume file: None
