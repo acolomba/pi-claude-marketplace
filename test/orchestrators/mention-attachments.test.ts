@@ -7,10 +7,12 @@ import {
   appendMentionedFiles,
   NODE_MENTION_FILE_READER,
 } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
+import { pdfDocument } from "../../features/lib/pdf-document.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
+import type { InputEvent } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 const CWD = "/work";
 const HOME = "/home/ada";
@@ -65,6 +67,112 @@ function recordingNodeReader(reads: string[]): MentionFileReader {
 }
 
 describe("appendMentionedFiles", () => {
+  test("delivers a PNG as image content and skips an invalid picture", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "mention-image-");
+    const png =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4z8DwHwAFAAH/cpxSZwAAAABJRU5ErkJggg==";
+    const bytes = Buffer.from(png, "base64");
+    await writeFile(path.join(cwd, "picture.png"), bytes);
+    await writeFile(path.join(cwd, "bad.png"), bytes.subarray(0, 20));
+    await writeFile(path.join(cwd, "unknown"), Buffer.from([0]));
+    const images: NonNullable<InputEvent["images"]> = [];
+    const body = "Review @bad.png @picture.png @unknown";
+
+    // act
+    const text = await appendMentionedFiles(
+      { authored: body, rendered: body, cwd, fill: AS_WRITTEN, images },
+      NODE_MENTION_FILE_READER,
+    );
+
+    // assert
+    assert.strictEqual(text, body);
+    assert.deepStrictEqual(images, [{ type: "image", data: png, mimeType: "image/png" }]);
+  });
+
+  test("attaches a PDF by its header and keeps page and mention order", async () => {
+    // arrange
+    const files = createMentionFiles({
+      "/work/review": pdfDocument(["Introduction.", "Findings."]),
+      "/work/next.md": "Done.",
+    });
+
+    // act
+    const text = await appendMentionedFiles(
+      {
+        authored: "Read <option> @next.md @review $ARGUMENTS !`echo @printed.pdf`",
+        fill: (part) => part.replace("<option>", "@review"),
+        rendered: "Read @review @next.md @review @argument.pdf @printed.pdf",
+        cwd: CWD,
+      },
+      files.reader,
+    );
+
+    // assert
+    assert.strictEqual(
+      text,
+      "Read @review @next.md @review @argument.pdf @printed.pdf\n\n" +
+        '<file name="/work/review">\nIntroduction.\nFindings.\n</file>\n' +
+        '<file name="/work/next.md">\nDone.\n</file>',
+    );
+    assert.deepStrictEqual(files.asked, [
+      "stat /work/review",
+      "stat /work/next.md",
+      "read /work/review 262145",
+      "read /work/next.md 262145",
+    ]);
+  });
+
+  test("skips an unreadable PDF, logs only the cause and keeps the next reference", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const files = createMentionFiles({
+      "/work/private.pdf": "%PDF-1.7\nsecret",
+      "/work/notes.md": "Notes.",
+    });
+
+    // act
+    const text = await appendMentionedFiles(
+      {
+        authored: "@private.pdf @notes.md",
+        fill: AS_WRITTEN,
+        rendered: "@private.pdf @notes.md",
+        cwd: CWD,
+      },
+      files.reader,
+    );
+
+    // assert
+    assert.strictEqual(
+      text,
+      '@private.pdf @notes.md\n\n<file name="/work/notes.md">\nNotes.\n</file>',
+    );
+    assert.deepStrictEqual(logged, [
+      "[mentions] a file mention is skipped: the PDF has no readable text within the limits",
+    ]);
+  });
+
+  test("skips a PDF that grows past the byte limit after the size check", async () => {
+    // arrange
+    const files = createMentionFiles({
+      "/work/review.pdf": pdfDocument(["One."]).padEnd(LIMIT + 1),
+    });
+    const reader: MentionFileReader = {
+      ...files.reader,
+      stat: () => Promise.resolve({ isFile: true, size: LIMIT }),
+    };
+
+    // act
+    const text = await appendMentionedFiles(
+      { authored: "@review.pdf", fill: AS_WRITTEN, rendered: "@review.pdf", cwd: CWD },
+      reader,
+    );
+
+    // assert
+    assert.strictEqual(text, "@review.pdf");
+    assert.deepStrictEqual(files.asked, ["read /work/review.pdf 262145"]);
+  });
+
   test("PG-SKILL-01 / D-PG11-05: appends the block of a mentioned file after one blank line", async () => {
     // arrange
     const files = createMentionFiles({ "/work/x.md": "Check.\n" });

@@ -367,7 +367,10 @@ export default async function claudeMarketplaceExtension(
   // D-PO2-01: one holder of the option values that content uses per extension
   // load. Creating it reads nothing.
   const contentOptions = createContentOptions({ loadState, readSavedOptions });
-  const contentStart = createContentStartDependencies(contentOptions.optionsOf);
+  const contentStart = createContentStartDependencies(
+    contentOptions.optionsOf,
+    contentOptions.shellDisabled,
+  );
   // D-RG5-07: a pi-subagents background child reads the tool limits of the
   // run that started it once, here, and only a child reads them, so a `pi`
   // that a Bash command starts ignores the variable. D-RG6-04: a fork's child

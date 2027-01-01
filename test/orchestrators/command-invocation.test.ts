@@ -903,6 +903,27 @@ describe("invokeStagedCommand", () => {
     });
   });
 
+  test("returns a picture from a command separately from its text", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Show @chart.png to $0.") };
+    // A NUL byte marks the file as binary.
+    const mentions = recordingMentions({ "/work/chart.png": "\0" });
+    const chart = { type: "image", data: "Yg==", mimeType: "image/png" } as const;
+    const start = dependencies(files, { ...mentions.reader, image: () => Promise.resolve(chart) });
+
+    // act
+    const outcome = await invokeStagedCommand(request(), start);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      fork: undefined,
+      settings: undefined,
+      text: "Show @chart.png to Ada.",
+      images: [chart],
+    });
+  });
+
   test("D-PG11-02: reads only the literal placeholder of a mention that an argument fills", async () => {
     // arrange
     const files = { [PROJECT_COMMAND]: commandFile("@$ARGUMENTS") };
@@ -1059,7 +1080,7 @@ describe("expandStagedCommand", () => {
 
   test("D-PG11-07: asks the mention reader for nothing for a body that mentions a file", async () => {
     // arrange
-    const files = { [PROJECT_COMMAND]: commandFile("Review @/work/x.md") };
+    const files = { [PROJECT_COMMAND]: commandFile("Review @/work/x.md and @chart.png") };
     const mentions = recordingMentions({ "/work/x.md": "Check." });
 
     // act
@@ -1073,7 +1094,7 @@ describe("expandStagedCommand", () => {
     assert.deepStrictEqual(outcome, {
       kind: "send",
       fork: undefined,
-      text: "Review @/work/x.md",
+      text: "Review @/work/x.md and @chart.png",
       settings: undefined,
     });
     assert.deepStrictEqual(mentions.asked, []);

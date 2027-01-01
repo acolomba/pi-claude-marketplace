@@ -79,7 +79,7 @@ import { skillHooksStartOf } from "./skill-hooks.ts";
 
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
-import type { ExtensionAPI } from "../platform/pi-api.ts";
+import type { ExtensionAPI, InputEvent } from "../platform/pi-api.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type {
   ContentStartDependencies,
@@ -123,6 +123,7 @@ export type SkillInvocationOutcome =
       readonly kind: "ok";
       readonly hooks: SkillHooksStart | undefined;
       readonly text: string;
+      readonly images?: NonNullable<InputEvent["images"]>;
       readonly settings: RunSettings | undefined;
       readonly fork: ForkInvocation | undefined;
     }
@@ -256,10 +257,13 @@ async function fillSkill(
   }
 
   const { cwd } = request;
+  const images: NonNullable<InputEvent["images"]> = [];
   const filled = await renderTypedContent(
     {
       authored,
       substituted,
+      images,
+      projectTrusted: request.projectTrusted,
       item: contentItemOf(skill, cwd),
       run: (command) =>
         dependencies.runShell({
@@ -276,6 +280,7 @@ async function fillSkill(
     kind: "ok",
     hooks: skillHooksStartOf(skill.name, skill.location, parsed.frontmatter),
     text: skillBlock(skill, filled),
+    ...(images.length === 0 ? {} : { images }),
     settings: runSettingsOf(parsed.frontmatter),
     fork:
       fork === undefined

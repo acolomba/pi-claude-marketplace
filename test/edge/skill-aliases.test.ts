@@ -298,14 +298,16 @@ for (const { mode, reloadCommand } of [
 }
 
 for (const source of ["interactive", "rpc"] as const) {
-  test(`D-CF2-05 / D-CF2-06: sends a typed bridged skill from ${source} input through the invocation`, async () => {
+  test(`D-CF2-05 / D-CF2-06: sends the user's images before the skill's images for ${source} input`, async () => {
     // arrange
+    const logo = { type: "image", data: "YQ==", mimeType: "image/jpeg" } as const;
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
     when(() => invokeSkill(greetRequest("Ada")))
       .thenResolve({
         kind: "ok",
         hooks: undefined,
         text: GREET_BLOCK,
+        images: [logo],
         settings: undefined,
         fork: undefined,
       })
@@ -329,7 +331,11 @@ for (const source of ["interactive", "rpc"] as const) {
     );
 
     // assert
-    assert.deepStrictEqual(sent, { action: "transform", text: GREET_BLOCK, images });
+    assert.deepStrictEqual(sent, {
+      action: "transform",
+      text: GREET_BLOCK,
+      images: [...images, logo],
+    });
     verify(pi);
     verify(ctx);
     verify(invokeSkill);

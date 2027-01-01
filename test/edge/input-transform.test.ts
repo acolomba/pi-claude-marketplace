@@ -38,3 +38,39 @@ for (const { title, text, event, expected } of [
     assert.deepStrictEqual(transform, expected);
   });
 }
+
+test("appends mentioned images after the user's images and keeps a leading slash literal", () => {
+  // arrange
+  const event: InputEvent = {
+    type: "input",
+    text: "/demo:ship",
+    source: "interactive",
+    images: [IMAGE],
+  };
+  const logo = { type: "image", data: "YQ==", mimeType: "image/jpeg" } as const;
+  const chart = { type: "image", data: "Yg==", mimeType: "image/webp" } as const;
+  const mentioned = [logo, chart];
+
+  // act
+  const transform = finishedTransform("/deploy", event, mentioned);
+
+  // assert
+  assert.deepStrictEqual(transform, {
+    action: "transform",
+    text: "\u200B/deploy",
+    images: [IMAGE, logo, chart],
+  });
+  assert.deepStrictEqual(event.images, [IMAGE]);
+  assert.deepStrictEqual(mentioned, [logo, chart]);
+});
+
+test("sends a mentioned image when the user sent only text", () => {
+  // arrange
+  const event: InputEvent = { type: "input", text: "/demo:ship", source: "rpc" };
+
+  // act
+  const transform = finishedTransform("Deploy.", event, [IMAGE]);
+
+  // assert
+  assert.deepStrictEqual(transform, { action: "transform", text: "Deploy.", images: [IMAGE] });
+});

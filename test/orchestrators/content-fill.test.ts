@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
@@ -32,6 +32,7 @@ import type {
 } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import type { ContentItem } from "../../extensions/pi-claude-marketplace/orchestrators/content-options.ts";
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
+import type { InputEvent } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 type RenderDependencies = Parameters<typeof renderTypedContent>[1];
 
@@ -74,10 +75,118 @@ function recording(
 }
 
 function content(text: string, overrides: Partial<TypedContent> = {}): TypedContent {
-  return { authored: text, substituted: text, item: ITEM, run: NO_RUN, ...overrides };
+  return {
+    projectTrusted: false,
+    authored: text,
+    substituted: text,
+    item: ITEM,
+    run: NO_RUN,
+    ...overrides,
+  };
 }
 
 describe("renderTypedContent", () => {
+  test("passes only authored images to the typed start", async () => {
+    // arrange
+    const { dependencies } = recording({});
+    const image = { type: "image", data: "AAA=", mimeType: "image/png" } as const;
+    const images: NonNullable<InputEvent["images"]> = [];
+    const mentions = {
+      ...mentionsOf({ "/work/photo.png": "\0", "/work/argument.png": "\0" }),
+      image: () => Promise.resolve(image),
+    };
+
+    // act
+    const text = await renderTypedContent(
+      content("@photo.png @argument.png", { authored: "@photo.png $1", images }),
+      { ...dependencies, mentions },
+    );
+
+    // assert
+    assert.strictEqual(text, "@photo.png @argument.png");
+    assert.deepStrictEqual(images, [image]);
+  });
+
+  test("checks the policy in the invocation directory before running a command", async () => {
+    // arrange
+    const directories: string[] = [];
+    const dependencies = createContentStartDependencies(
+      recording({}).dependencies.optionsOf,
+      (cwd, trusted) => {
+        assert.strictEqual(trusted, false);
+        directories.push(cwd);
+        return Promise.resolve(true);
+      },
+    );
+
+    // act
+    const text = await renderTypedContent(content("Status !`echo ok`"), dependencies);
+
+    // assert
+    assert.strictEqual(text, "Status [shell command execution disabled by policy]");
+    assert.deepStrictEqual(directories, [ITEM.cwd]);
+  });
+
+  test("truncates long output without writing through a linked data folder", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "linked-shell-");
+    const outside = path.join(cwd, "outside");
+    const root = path.join(cwd, ".pi/pi-claude-marketplace");
+    await mkdir(outside);
+    await mkdir(root, { recursive: true });
+    await symlink(outside, path.join(root, "data"), "dir");
+    const item = { ...ITEM, cwd, scope: "project" } as const;
+    const run: ShellRun = () =>
+      Promise.resolve({
+        kind: "exited",
+        code: 0,
+        stdout: "x".repeat(30_001),
+        stderr: "",
+        shell: "bash",
+      });
+
+    // act
+    const text = await renderTypedContent(
+      content("!`report`", { run, item }),
+      recording({}).dependencies,
+    );
+
+    // assert
+    assert.match(text, /^x+\n\n\[Shell output truncated because the file could not be saved\]$/u);
+    assert.deepStrictEqual(await readdir(outside), []);
+  });
+
+  test("saves long output under the project that owns the command", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "content-shell-");
+    const output = "abc".repeat(10_001);
+    const item = { ...ITEM, cwd, scope: "project" } as const;
+    const run: ShellRun = () =>
+      Promise.resolve({
+        kind: "exited",
+        code: 0,
+        stdout: output,
+        stderr: "",
+        shell: "bash",
+      });
+
+    // act
+    const text = await renderTypedContent(
+      content("!`echo ok`", { run, item }),
+      recording({}).dependencies,
+    );
+
+    // assert
+    const file = /Full output saved to: ([^\n]+)/u.exec(text)?.[1];
+    assert.ok(file);
+    assert.strictEqual(
+      path.dirname(file),
+      path.join(cwd, ".pi/pi-claude-marketplace/data/_shared/hook-output"),
+    );
+    assert.strictEqual(await readFile(file, "utf8"), output);
+    assert.strictEqual((await stat(file)).mode & 0o777, 0o600);
+  });
+
   test("D-PO2-01: reads no option value and makes no token for a text that names no option", async () => {
     // arrange
     const { calls, dependencies } = recording({ note: "a" });

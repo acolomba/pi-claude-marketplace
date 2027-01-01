@@ -207,8 +207,9 @@ export async function loadMergedScopeConfig(loc: ScopedLocations): Promise<Scope
   return { merged, base, local };
 }
 
-/** Reads the most specific valid disableAllHooks setting, local before base. */
-export async function loadDisableAllHooks(
+/** Reads the most specific valid setting, project before user and local before base. */
+async function loadDisableSetting(
+  setting: "disableAllHooks" | "disableSkillShellExecution",
   user: ScopedLocations,
   trustedProject: ScopedLocations | undefined,
 ): Promise<boolean> {
@@ -220,12 +221,28 @@ export async function loadDisableAllHooks(
     ]),
   );
   for (const layer of layers) {
-    if (layer.status === "valid" && layer.config.disableAllHooks !== undefined) {
-      return layer.config.disableAllHooks;
+    if (layer.status === "valid" && layer.config[setting] !== undefined) {
+      return layer.config[setting];
     }
   }
 
   return false;
+}
+
+/** Reads whether the user or a trusted project disables all hooks. */
+export function loadDisableAllHooks(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<boolean> {
+  return loadDisableSetting("disableAllHooks", user, trustedProject);
+}
+
+/** Reads whether the user or a trusted project disables shell commands in skills and commands. */
+export function loadDisableSkillShellExecution(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<boolean> {
+  return loadDisableSetting("disableSkillShellExecution", user, trustedProject);
 }
 
 /** D-RG11-02: a missing list leaves that setting unrestricted. */

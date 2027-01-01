@@ -72,6 +72,29 @@ Feature: Skill invocation
       | call | role | text                                                                                                                                                                                                                                          |
       | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: ok\n</skill> |
 
+  Scenario: A skill sends its own image alongside the one the user supplied
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "status" described as "Reports the status." with this body:
+      """
+      Look @${CLAUDE_PLUGIN_ROOT}/logo.png
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the png image "logo.png"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-status" with a png image
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                          |
+      | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nLook @{home}/marketplaces/fixtures/plugins/demo/logo.png\n</skill>\nimage\nimage |
+    Then the model receives the user image before the plugin image
+
   Scenario: A skill receives standard output and errors in write order
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -593,3 +616,29 @@ Feature: Skill invocation
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
       | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nSee @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes and @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes. Given @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review. Printed @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes/examples\n\n<file name="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/notes">\nexamples/\noutline.md\n</file>\n</skill> |
+
+  Scenario: A skill includes the pages of an authored PDF
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the brief." with this body:
+      """
+      Read @${CLAUDE_SKILL_DIR}/brief.pdf
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the pdf "skills/review/brief.pdf" with one page per line:
+      """
+      Introduction.
+      Findings.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:review"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nRead @{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/brief.pdf\n\n<file name="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/brief.pdf">\nIntroduction.\nFindings.\n</file>\n</skill> |

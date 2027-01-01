@@ -25,6 +25,49 @@ Feature: Slash command invocation
       | call | role | text                                                       |
       | 1    | user | Greet the person named in the arguments.\n\nARGUMENTS: Ada |
 
+  Scenario: A command sends the image named in its body
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "greet" described as "Greets a person by name." with this body:
+      """
+      Look @${CLAUDE_PLUGIN_ROOT}/logo.png
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the png image "logo.png"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply       |
+      | Hello, Ada. |
+    When the user prompts "/demo:greet"
+    Then the model receives these calls:
+      | call | role | text                                                       |
+      | 1    | user | Look @{home}/marketplaces/fixtures/plugins/demo/logo.png\nimage |
+
+  Scenario: A long shell result gives the model a preview and the saved file
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "report" described as "Reports." with this body:
+      """
+      Output: !`printf '%030001d' 0`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply       |
+      | Hello, Ada. |
+    When the user prompts "/demo:report"
+    Then the model receives these saved hook outputs:
+      | label  | size   | path                                                                                              | preview characters | saved characters |
+      | Output | 29.3KB | {project dir}/.pi/pi-claude-marketplace/data/_shared/hook-output/hook-shell-{uuid}-stdout.txt | 2000               | 30001            |
+
   Scenario Outline: Arguments fill a command's placeholders as Claude Code fills them
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -484,3 +527,73 @@ Feature: Slash command invocation
     Then the model receives these calls:
       | call | role | text                                                            |
       | 1    | user | Use the skill /skill:tools-review, then run /tools:deploy again. |
+
+  Scenario: A trusted project stops inline and fenced shell commands in an installed slash command
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "report" described as "Reports." with this body:
+      """
+      Literal!`touch inline-ran` Inline !`touch inline-ran`
+      ```!
+      touch block-ran
+      ```
+      Done.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer local, with this text:
+      """
+      {"disableSkillShellExecution":true}
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:report"
+    Then the model receives these calls:
+      | call | role | text                                                                                                     |
+      | 1    | user | Literal!`touch inline-ran` Inline [shell command execution disabled by policy]\n[shell command execution disabled by policy]\nDone. |
+    Then the project has no file "inline-ran"
+    Then the project has no file "block-ran"
+
+  Scenario: A command skips an unreadable PDF and keeps the next reference
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "review" described as "Reviews the brief." with this body:
+      """
+      Read @${CLAUDE_PLUGIN_ROOT}/bad.pdf @${CLAUDE_PLUGIN_ROOT}/big.pdf @${CLAUDE_PLUGIN_ROOT}/notes.md. Given $ARGUMENTS. Printed !`printf '%s' '@${CLAUDE_PLUGIN_ROOT}/printed.pdf'`
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "bad.pdf" with this text:
+      """
+      %PDF-1.7
+      Private text.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the pdf "big.pdf" padded to 262145 bytes
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "notes.md" with this text:
+      """
+      Notes.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the pdf "argument.pdf" with one page per line:
+      """
+      From the argument.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the pdf "printed.pdf" with one page per line:
+      """
+      From the shell.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/demo:review @{home}/marketplaces/fixtures/plugins/demo/argument.pdf"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                                                                                               |
+      | 1    | user | Read @{home}/marketplaces/fixtures/plugins/demo/bad.pdf @{home}/marketplaces/fixtures/plugins/demo/big.pdf @{home}/marketplaces/fixtures/plugins/demo/notes.md. Given @{home}/marketplaces/fixtures/plugins/demo/argument.pdf. Printed @{home}/marketplaces/fixtures/plugins/demo/printed.pdf\n\n<file name="{home}/marketplaces/fixtures/plugins/demo/notes.md">\nNotes.\n</file> |

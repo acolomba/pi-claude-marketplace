@@ -274,9 +274,10 @@ test("NFR-1: replaces an existing file whole with the text", async (t) => {
   await writeFile(filePath, "an older and much longer text\n", "utf8");
 
   // act
-  await atomicWriteText(filePath, "new");
+  await atomicWriteText(filePath, "new", /* mode= */ 0o600);
 
   // assert
+  assert.strictEqual((await stat(filePath)).mode & 0o777, 0o600);
   assert.strictEqual(await readFile(filePath, "utf8"), "new");
 });
 

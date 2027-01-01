@@ -26,8 +26,10 @@ import { errorMessage } from "../shared/errors.ts";
 export {
   compact,
   DefaultPackageManager,
+  detectSupportedImageMimeTypeFromFile,
   getAgentDir,
   parseArgs as parsePiArgs,
+  resizeImage,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 

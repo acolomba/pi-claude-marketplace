@@ -218,7 +218,7 @@ When(
     const harness = this.profileHarness();
     const start = await readTurnStart(this.pi, harness);
     const data =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sHf8AAAAASUVORK5CYII=";
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==";
     this.recordTurn(
       await runPromptTurn(this.pi, harness, text, start, [
         { type: "image", data, mimeType: "image/png" },

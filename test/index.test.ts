@@ -3981,13 +3981,19 @@ test("D-PO2-01: a typed skill reads the value that the user saved for an option 
   verifyBoundary();
 });
 
-test("D-PO2-01: a typed command reads the value that the user saved for an option of its plugin", async (t) => {
+test("a typed command fills saved options when the trusted project disables shell execution", async (t) => {
   // arrange
   const { agentDir, cwd } = await createHermeticScope(t, "options-typed-command");
   await seedUserOptionPlugin(agentDir, { prompts: ["plug:greet"] });
+  await mkdir(path.join(cwd, ".pi"), { recursive: true });
+  await writeFile(
+    path.join(cwd, ".pi", "claude-plugins.json"),
+    '{"disableSkillShellExecution":true}',
+  );
   await writeFile(
     path.join(agentDir, "claude-plugins.json"),
     JSON.stringify({
+      disableSkillShellExecution: false,
       pluginConfigs: {
         [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: { options: { mode: "slow" } },
       },
@@ -3998,7 +4004,7 @@ test("D-PO2-01: a typed command reads the value that the user saved for an optio
     "prompt",
     "plug:greet",
     "prompts/plug:greet.md",
-    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}. !`echo ran`",
   );
   const { pi, commandInvocation, verifyBoundary } = await loadExtension(0, 0);
   when(() => pi.getCommands())
@@ -4015,7 +4021,10 @@ test("D-PO2-01: a typed command reads the value that the user saved for an optio
   );
 
   // assert
-  assert.deepStrictEqual(outcome, { action: "transform", text: "Mode: slow." });
+  assert.deepStrictEqual(outcome, {
+    action: "transform",
+    text: "Mode: slow. [shell command execution disabled by policy]",
+  });
   verifyBoundary();
 });
 

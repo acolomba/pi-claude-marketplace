@@ -324,12 +324,19 @@ test("D-CF3-06: sends an empty argument string when nothing follows the command"
   verify(invoke);
 });
 
-test("D-CF3-06: keeps the images of the typed prompt in the transformed input", async () => {
+test("D-CF3-06: sends the user's images before the command's images", async () => {
   // arrange
   const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" } as const;
+  const chart = { type: "image", data: "YQ==", mimeType: "image/webp" } as const;
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
   when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
+    .thenResolve({
+      kind: "send",
+      text: "Greet Ada.",
+      images: [chart],
+      settings: undefined,
+      fork: undefined,
+    })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -342,7 +349,11 @@ test("D-CF3-06: keeps the images of the typed prompt in the transformed input", 
   );
 
   // assert
-  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada.", images: [image] });
+  assert.deepStrictEqual(outcome, {
+    action: "transform",
+    text: "Greet Ada.",
+    images: [image, chart],
+  });
   verify(pi);
   verify(ctx);
   verify(invoke);

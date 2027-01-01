@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Typed plugin skills and commands can include folder listings, images and PDF text.
+
+  - Set `disableSkillShellExecution` to `true` to stop shell commands in their text.
+  - Bash preserves output order. Searches can return no matches, and long results include a preview and a file path.
+
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)
 
   - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.

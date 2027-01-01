@@ -22,3 +22,7 @@ Claude Code 2.1.358 behavior is recorded in parity/skills.json, parity/settings-
 <deferred>
 Keep all five requirements open until each passes its gates. Do not introduce a Skill tool.
 </deferred>
+
+## Phase 10 coordination
+
+On 2027-01-01 the maintainer locked D-CPL10-02 at 0726208d on features/gaps15. Shell calls do not import CLAUDE_ENV_FILE. The three extra variables apply only to hook processes. This supersedes the proposed shared shell environment provider. Keep the existing filtered environment, preserve Pi tools and hold dependent work until the prerequisite lands.

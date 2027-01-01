@@ -992,6 +992,29 @@ describe("invokeBridgedSkill", () => {
     assert.deepStrictEqual(mentions.asked, ["stat /work/x.md", "read /work/x.md"]);
   });
 
+  test("returns only the pictures that this skill mentions", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Compare @logo.png with $0") };
+    // A NUL byte marks the file as binary.
+    const mentions = recordingMentions({ "/work/logo.png": "\0", "/work/photo.png": "\0" });
+    const logo = { type: "image", data: "YQ==", mimeType: "image/png" } as const;
+    const start = dependencies(files, { ...mentions.reader, image: () => Promise.resolve(logo) });
+
+    // act
+    const outcome = await invokeBridgedSkill(request({ args: "@photo.png" }), start);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Compare @logo.png with @photo.png"),
+      images: [logo],
+    });
+    assert.deepStrictEqual(mentions.asked, ["stat /work/logo.png", "read /work/logo.png"]);
+  });
+
   test("D-PG11-02: reads only the literal placeholder of a mention that an argument fills", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: skillFile("@$ARGUMENTS") };
@@ -1172,7 +1195,7 @@ const VARIABLES_FRONTMATTER = [
 describe("fillSkillRead", () => {
   test("D-PG11-07: asks the mention reader for nothing for a body that mentions a file", async () => {
     // arrange
-    const content = skillFile("Review @/work/x.md");
+    const content = skillFile("Review @/work/x.md and @logo.png");
     const files = { [PROJECT_SKILL]: content };
     const mentions = recordingMentions({ "/work/x.md": "Check." });
 

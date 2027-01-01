@@ -64,7 +64,7 @@ import {
 import type { ShellRun } from "../domain/context-injection.ts";
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
-import type { ExtensionAPI } from "../platform/pi-api.ts";
+import type { ExtensionAPI, InputEvent } from "../platform/pi-api.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { Scope } from "../shared/types.ts";
 import type {
@@ -109,6 +109,7 @@ export type CommandInvocationOutcome =
   | {
       readonly kind: "send";
       readonly text: string;
+      readonly images?: NonNullable<InputEvent["images"]>;
       /** FMRUN-01: the settings of the run the text starts, from the command's frontmatter. */
       readonly settings: RunSettings | undefined;
       /** FMRUN-04: the fork the command's frontmatter asks for, whose task is `text`. */
@@ -263,21 +264,25 @@ async function renderCommand(
   }
 
   const item = contentItemOf(request, scope);
-  return sendOutcome(
-    file.frontmatter,
-    await renderTypedContent({ authored, substituted, item, run }, dependencies),
+  const images: NonNullable<InputEvent["images"]> = [];
+  const text = await renderTypedContent(
+    { authored, substituted, item, run, images, projectTrusted: request.projectTrusted },
+    dependencies,
   );
+  return sendOutcome(file.frontmatter, text, images);
 }
 
 /** The outcome that sends `text`, with the settings and the fork of the command's frontmatter. */
 function sendOutcome(
   frontmatter: Readonly<Record<string, unknown>>,
   text: string,
+  images: NonNullable<InputEvent["images"]> = [],
 ): CommandInvocationOutcome {
   const fork = forkFrontmatterOf(frontmatter);
   return {
     kind: "send",
     text,
+    ...(images.length === 0 ? {} : { images }),
     settings: runSettingsOf(frontmatter),
     fork: fork === undefined ? undefined : { frontmatter: fork, task: text },
   };

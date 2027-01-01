@@ -6,7 +6,7 @@
 // writes to its session directory; Pi's session directory lies outside the
 // paths this extension may write (NFR-10). `<id>` is a UUID the bridge draws,
 // because hooks of one event run at once, and no plugin-controlled text is
-// part of the name. Every path passes `assertPathInside` against the data
+// part of the name. Every path passes `assertPathInside` against the scope
 // root before the write, and the write is atomic (NFR-1). Each bridge load
 // removes the saved files older than 30 days.
 
@@ -45,8 +45,8 @@ export async function saveHookOutput(
   text: string,
 ): Promise<string> {
   const filePath = path.join(hookOutputDir(loc), `hook-${id}-${source}.txt`);
-  await assertPathInside(loc.dataRoot, filePath, "hook output file");
-  await atomicWriteText(filePath, text);
+  await assertPathInside(loc.scopeRoot, filePath, "hook output file");
+  await atomicWriteText(filePath, text, /* mode= */ 0o600);
   return filePath;
 }
 
@@ -89,7 +89,7 @@ export async function sweepHookOutput(
 ): Promise<void> {
   const dirPath = hookOutputDir(loc);
   try {
-    await assertPathInside(loc.dataRoot, dirPath, "hook output sweep");
+    await assertPathInside(loc.scopeRoot, dirPath, "hook output sweep");
     const dir = await opendir(dirPath);
     for await (const entry of dir) {
       if (entry.isFile() && SAVED_NAME.test(entry.name)) {

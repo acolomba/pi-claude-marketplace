@@ -57,13 +57,14 @@ function sizeLabel(length: number): string {
   return kilobytes < 1024 ? `${oneDecimal(kilobytes)}KB` : `${oneDecimal(kilobytes / 1024)}MB`;
 }
 
-function persistedOutput(text: string, filePath: string): string {
+function persistedOutput(text: string, filePath: string, boundPreview = false): string {
+  const preview = previewOf(text);
   return [
     "<persisted-output>",
     `Output too large (${sizeLabel(text.length)}). Full output saved to: ${filePath}`,
     "",
     "Preview (first 2KB):",
-    previewOf(text),
+    boundPreview ? preview.slice(0, safeEnd(preview, PREVIEW_LIMIT)) : preview,
     "...",
     "</persisted-output>",
   ].join("\n");
@@ -99,5 +100,24 @@ export async function capHookContext(
     return persistedOutput(text, await write(text));
   } catch (error: unknown) {
     return truncatedText(text, source, errorMessage(error));
+  }
+}
+
+const SHELL_LIMIT = 30_000;
+
+/** Keeps short shell output inline and shows a preview of longer output. */
+export async function capShellOutput(
+  text: string,
+  write: (text: string) => Promise<string>,
+): Promise<string> {
+  if (text.length <= SHELL_LIMIT) {
+    return text;
+  }
+
+  try {
+    return persistedOutput(text, await write(text), /* boundPreview= */ true);
+  } catch {
+    const marker = "\n\n[Shell output truncated because the file could not be saved]";
+    return text.slice(0, safeEnd(text, SHELL_LIMIT - marker.length)) + marker;
   }
 }

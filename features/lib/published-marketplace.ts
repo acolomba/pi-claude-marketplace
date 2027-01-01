@@ -848,7 +848,7 @@ export async function removePublishedPluginManifest(
 }
 
 /**
- * Writes `text` to `file` inside the published plugin `plugin`, which must
+ * Writes `content` to `file` inside the published plugin `plugin`, which must
  * not hold that file yet, and creates the directories above it. It refuses a
  * path outside the publication, and a git publication commits and pushes the
  * new file.
@@ -857,12 +857,12 @@ export async function writePublishedPluginFile(
   published: PublishedMarketplace,
   plugin: string,
   file: string,
-  text: string,
+  content: string | Uint8Array,
 ): Promise<string> {
   const target = ownedTarget(published, path.join(published.root, "plugins", plugin, file));
   await changePublication(published, async () => {
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, text, { flag: "wx" });
+    await writeFile(target, content, { flag: "wx" });
   });
   return target;
 }

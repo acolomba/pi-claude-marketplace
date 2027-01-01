@@ -138,6 +138,28 @@ test("D-CF1-02: keeps a $& sequence in the output literal", async () => {
   assert.strictEqual(expanded, "Cost: $& and $1");
 });
 
+test("replaces only the matched command when a literal example comes first", async () => {
+  // arrange
+  const run = tableRun({ pwd: "/work" }, []);
+
+  // act
+  const expanded = await expandContextInjections("literal!`pwd` and !`pwd`", run, NO_MARKS);
+
+  // assert
+  assert.strictEqual(expanded, "literal!`pwd` and /work");
+});
+
+test("keeps a later command literal in the output of an earlier command", async () => {
+  // arrange
+  const run = tableRun({ example: "!`pwd`", pwd: "/work" }, []);
+
+  // act
+  const expanded = await expandContextInjections("!`example` then !`pwd`", run, NO_MARKS);
+
+  // assert
+  assert.strictEqual(expanded, "!`pwd` then /work");
+});
+
 test("D-CF1-02: runs a fenced command with LF line ends and no surrounding space", async () => {
   // arrange
   const commands: string[] = [];
@@ -340,6 +362,16 @@ for (const { title, text, expected } of [
     text: "Use `@a.md` here",
     expected: "Use `@a.md` here",
   },
+  {
+    title: "keeps a literal example when it masks file mentions in a command",
+    text: "literal!`cat @a.md` and !`cat @a.md`",
+    expected: "literal!`cat @a.md` and !",
+  },
+  {
+    title: "uses one placeholder for a fence that contains an inline pattern",
+    text: "```!\necho ' !`pwd`'\n``` and @b.md",
+    expected: "! and @b.md",
+  },
 ]) {
   test(title, () => {
     // arrange
@@ -354,10 +386,27 @@ for (const { title, text, expected } of [
 }
 
 for (const shell of ["bash", "powershell"] as const) {
-  const common = ["grep x", "rg x", "egrep x", "fgrep x", "git grep x", "git diff"];
+  const common = [
+    "grep x",
+    "rg x",
+    "egrep x",
+    "fgrep x",
+    "git grep x",
+    "git diff",
+    "grep missing /dev/null 2>&1",
+    "grep 'a&b' \"c;d|e\"",
+  ];
   const bash = ["find .", "diff a b", "test -e x", "[ -e x ]"];
+  const bashArguments = [
+    "rg a\\|b",
+    "grep missing &>/dev/null",
+    "grep missing <&0",
+    "grep missing >|out",
+    'grep "a\\";b"',
+  ];
   const powershell = ["findstr x"];
-  for (const command of [...common, ...(shell === "bash" ? bash : powershell)]) {
+  const specific = shell === "bash" ? [...bash, ...bashArguments] : powershell;
+  for (const command of [...common, ...specific]) {
     test(`keeps output when ${command} exits 1 in ${shell}`, async () => {
       // arrange
       const run: ShellRun = () =>
@@ -378,6 +427,11 @@ for (const shell of ["bash", "powershell"] as const) {
     "rg x | other",
     "grep x && false",
     "grep x\nfalse",
+    "grep x 2>&1; false",
+    "grep x 2>&1 && false",
+    ...(shell === "bash"
+      ? ['grep \\"; false # "', "grep a\\\\; false", "grep a\\>& false", "grep 'a\\'; false"]
+      : ["rg a\\|b"]),
     ...(shell === "bash" ? powershell : bash),
   ]) {
     test(`rejects exit 1 from ${JSON.stringify(command)} in ${shell}`, async () => {
@@ -394,6 +448,18 @@ for (const shell of ["bash", "powershell"] as const) {
   }
 }
 
+test("keeps output when a PowerShell backtick escapes a pipe in a search", async () => {
+  // arrange
+  const run: ShellRun = () =>
+    Promise.resolve({ kind: "exited", code: 1, stdout: "miss", stderr: "", shell: "powershell" });
+
+  // act
+  const expanded = await expandContextInjections("```!\nrg a`|b\n```", run, NO_MARKS);
+
+  // assert
+  assert.strictEqual(expanded, "miss");
+});
+
 test("rejects a grep error even when a miss would be valid", async () => {
   // arrange
   const run: ShellRun = () => Promise.resolve(bashExit("", "unreadable", 2));
@@ -403,4 +469,40 @@ test("rejects a grep error even when a miss would be valid", async () => {
     expandContextInjections("!`grep x file`", run, NO_MARKS),
     ContextInjectionError,
   );
+});
+
+test("disabled patterns bypass option expansion and execution", async () => {
+  // arrange
+  const deny = () => assert.fail("disabled pattern evaluated");
+  const replacement = "[shell command execution disabled by policy]";
+
+  // act
+  const text = await expandContextInjections(
+    "literal!`echo x` a !`echo x` b ```!\necho y\n```",
+    deny,
+    {
+      command: deny,
+      authored: deny,
+    },
+    { disabled: () => Promise.resolve(true), format: deny },
+  );
+
+  // assert
+  assert.strictEqual(text, `literal!\`echo x\` a ${replacement} b ${replacement}`);
+});
+
+test("formats each successful shell result separately", async () => {
+  // arrange
+  const calls: string[] = [];
+  const run = tableRun({ one: "1", two: "2" }, calls);
+
+  // act
+  const text = await expandContextInjections("!`one` !`two`", run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve("[" + output + "]"),
+  });
+
+  // assert
+  assert.strictEqual(text, "[1] [2]");
+  assert.deepStrictEqual(calls, ["one", "two"]);
 });

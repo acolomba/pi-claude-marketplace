@@ -6,10 +6,10 @@
 // so no argument and no command output can name a file (D-PG11-02). An option
 // value of the user can (D-PO2-04).
 //
-// A directory contributes its immediate entries (PSKL-04). A regular file
-// contributes its text if it fits the byte limit and holds no NUL byte
-// (D-PG11-06). A skipped mention stays in the text. The debug log gives
-// only the cause because a path can be an option value (D-PO1-09).
+// A directory contributes its immediate entries and a PDF contributes its
+// text in page order (PSKL-04). Plain text must fit the byte limit and hold
+// no NUL byte (D-PG11-06). A skipped mention stays in the text. The debug
+// log gives only the cause because a path can be an option value (D-PO1-09).
 //
 // D-PG11-07 / D-PG11-08: `MentionFileReader` is the only way this module
 // reaches the filesystem, and each invocation orchestrator injects it. The
@@ -29,10 +29,13 @@ import {
   renderDirectoryBlock,
   renderMentionBlock,
 } from "../domain/file-mentions.ts";
+import { openLocalPdf, pdfText } from "../platform/pdf-text.ts";
+import { detectSupportedImageMimeTypeFromFile, resizeImage } from "../platform/pi-api.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { isErrnoException } from "../shared/errors.ts";
 
 import type { FileMention } from "../domain/file-mentions.ts";
+import type { InputEvent } from "../platform/pi-api.ts";
 import type { FileHandle } from "node:fs/promises";
 
 /** D-PG11-08: the filesystem reads behind an attachment. */
@@ -46,6 +49,11 @@ export interface MentionFileReader {
   }>;
   /** At most `maxBytes` bytes from the start of `file`. */
   readonly read: (file: string, maxBytes: number) => Promise<Uint8Array>;
+  /** Decodes an image using the same bytes as the bounded read. */
+  readonly image?: (
+    file: string,
+    bytes: Uint8Array,
+  ) => Promise<NonNullable<InputEvent["images"]>[number] | undefined>;
   /** The home directory that `~` names. */
   readonly homeDir: () => string;
 }
@@ -92,6 +100,17 @@ export const NODE_MENTION_FILE_READER: MentionFileReader = {
     return { isFile: status.isFile(), size: status.size };
   },
   read: readStart,
+  image: async (file, bytes) => {
+    const mime = await detectSupportedImageMimeTypeFromFile(file);
+    if (mime === null) {
+      return undefined;
+    }
+
+    const resized = await resizeImage(bytes, mime);
+    return resized === null
+      ? undefined
+      : { type: "image", data: resized.data, mimeType: resized.mimeType };
+  },
   homeDir: homedir,
 };
 
@@ -107,7 +126,12 @@ function resolveMention(mentionPath: string, cwd: string, reader: MentionFileRea
 }
 
 /** The block of a mentioned file, or why the file does not qualify. */
-type MentionRead = { readonly block: string } | { readonly cause: string };
+type MentionRead =
+  | { readonly block: string }
+  | { readonly cause: string }
+  | { readonly image: NonNullable<InputEvent["images"]>[number] };
+
+const PDF_HEADER = Buffer.from("%PDF-");
 
 async function readMention(
   file: string,
@@ -131,7 +155,25 @@ async function readMention(
 
   // One byte over the limit tells a file that grew after the `stat` from one that fits.
   const bytes = await reader.read(file, MENTION_FILE_BYTE_LIMIT + 1);
-  const block = renderMentionBlock(file, bytes, mention);
+  const content =
+    bytes.length <= MENTION_FILE_BYTE_LIMIT &&
+    PDF_HEADER.equals(bytes.subarray(0, PDF_HEADER.length))
+      ? await openLocalPdf(bytes)
+          .then((pdf) => pdfText(pdf, MENTION_FILE_BYTE_LIMIT))
+          .catch(() => undefined)
+      : bytes;
+  if (content === undefined) {
+    return { cause: "the PDF has no readable text within the limits" };
+  }
+
+  if (content.length <= MENTION_FILE_BYTE_LIMIT && content.includes(0)) {
+    const image = await reader.image?.(file, content);
+    if (image !== undefined) {
+      return { image };
+    }
+  }
+
+  const block = renderMentionBlock(file, content, mention);
   return block === undefined
     ? { cause: `it is larger than ${MENTION_FILE_BYTE_LIMIT} bytes or holds a NUL byte` }
     : { block };
@@ -151,7 +193,7 @@ async function mentionBlock(
   mention: FileMention,
   cwd: string,
   reader: MentionFileReader,
-): Promise<string | undefined> {
+): Promise<MentionRead> {
   let read: MentionRead;
   try {
     read = await readMention(resolveMention(mention.path, cwd, reader), mention, reader);
@@ -159,16 +201,16 @@ async function mentionBlock(
     read = { cause: failureCause(err) };
   }
 
-  if ("block" in read) {
-    return read.block;
+  if ("cause" in read) {
+    hookDebugLog(`a file mention is skipped: ${read.cause}`, "mentions");
   }
 
-  hookDebugLog(`a file mention is skipped: ${read.cause}`, "mentions");
-  return undefined;
+  return read;
 }
 
 /** The two texts of a typed start whose mentioned files are attached. */
 export interface MentionedText {
+  readonly images?: NonNullable<InputEvent["images"]>;
   /** The author's body with no argument substituted, which names the files. */
   readonly authored: string;
   /** Puts the option values into a part of `authored` (D-PO2-04). */
@@ -187,13 +229,19 @@ export async function appendMentionedFiles(
   input: MentionedText,
   reader: MentionFileReader,
 ): Promise<string> {
-  const blocks = await Promise.all(
+  const attachments = await Promise.all(
     findFileMentions(input.authored, input.fill).map(async (mention) =>
       mentionBlock(mention, input.cwd, reader),
     ),
   );
-  return appendFileBlocks(
-    input.rendered,
-    blocks.filter((block) => block !== undefined),
-  );
+  const blocks: string[] = [];
+  for (const attachment of attachments) {
+    if ("block" in attachment) {
+      blocks.push(attachment.block);
+    } else if ("image" in attachment) {
+      input.images?.push(attachment.image);
+    }
+  }
+
+  return appendFileBlocks(input.rendered, blocks);
 }

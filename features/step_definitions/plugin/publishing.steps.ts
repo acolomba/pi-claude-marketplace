@@ -59,6 +59,7 @@ import {
 } from "../../lib/git-submodules.ts";
 import { runFailingGit, runGit } from "../../lib/hermetic-git.ts";
 import { LINKED_SKILL_TARGET } from "../../lib/path-marketplace.ts";
+import { pdfDocument } from "../../lib/pdf-document.ts";
 import {
   linkPublishedManifest,
   linkPublishedSkillFile,
@@ -555,6 +556,35 @@ Given(
   "the published plugin {string} of the marketplace {string} has the file {string} with this text:",
   async function (this: ScenarioWorld, plugin: string, name: string, file: string, text: string) {
     await writePluginText(this.requirePublished(name), plugin, file, text);
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} has the pdf {string} with one page per line:",
+  async function (this: ScenarioWorld, plugin: string, name: string, file: string, text: string) {
+    await writePluginText(this.requirePublished(name), plugin, file, pdfDocument(text.split("\n")));
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} has the pdf {string} padded to {int} bytes",
+  async function (this: ScenarioWorld, plugin: string, name: string, file: string, bytes: number) {
+    const pdf = pdfDocument(["Oversized."]);
+    const padded = pdf.replace("startxref", " ".repeat(bytes - pdf.length) + "startxref");
+    assert.equal(Buffer.byteLength(padded), bytes);
+    await writePluginText(this.requirePublished(name), plugin, file, padded);
+  },
+);
+
+Given(
+  "the published plugin {string} of the marketplace {string} has the png image {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, file: string) {
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4z8DwHwAFAAH/cpxSZwAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const target = await writePublishedPluginFile(this.requirePublished(name), plugin, file, png);
+    assert.deepStrictEqual(await readFile(target), png);
   },
 );
 

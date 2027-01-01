@@ -214,7 +214,7 @@ function inputResult(
 ): InputEventResult {
   switch (outcome.kind) {
     case "ok": {
-      const result = finishedTransform(outcome.text, event);
+      const result = finishedTransform(outcome.text, event, outcome.images);
       if (outcome.settings !== undefined) {
         record.expect(result.text, outcome.settings, target);
       }

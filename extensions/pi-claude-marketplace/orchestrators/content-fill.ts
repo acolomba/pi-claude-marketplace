@@ -21,12 +21,15 @@
 // D-PO2-07 / D-PO3-04: `isStartRefusal` names every error that stops a start
 // with a message for the user. Any other error is a fault of the extension.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
+import { capShellOutput } from "../bridges/hooks/context-cap.ts";
+import { saveHookOutput } from "../bridges/hooks/hook-output-files.ts";
 import { InvocationTooLargeError } from "../domain/argument-substitution.ts";
 import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
 import { createOptionMarks, namesOption, UNMARKED } from "../domain/option-fill.ts";
+import { locationsFor } from "../persistence/locations.ts";
 import { getAgentDir } from "../platform/pi-api.ts";
 import {
   createPromptShellRunner,
@@ -45,6 +48,7 @@ import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attach
 
 import type { ShellRun } from "../domain/context-injection.ts";
 import type { OptionMarks } from "../domain/option-fill.ts";
+import type { InputEvent } from "../platform/pi-api.ts";
 import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ContentItem, ContentOptionsHolder } from "./content-options.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
@@ -60,6 +64,7 @@ export interface ContentStartDependencies extends StagedFileReads {
   /** The machine facts that choose a shell and give the commands their environment. */
   readonly host: PromptShellHost;
   readonly runShell: PromptShellRunner;
+  readonly shellDisabled?: ContentOptionsHolder["shellDisabled"];
   /** D-PG11-08: the reads of the files a typed body mentions. */
   readonly mentions: MentionFileReader;
   /** D-PO2-01: the option values of the plugin that owns an item. */
@@ -82,10 +87,12 @@ const TOKEN_BYTES = 16;
 /** The side effects of a running Pi: its agent directory, the filesystem, and this machine's shells. */
 export function createContentStartDependencies(
   optionsOf: ContentOptionsHolder["optionsOf"],
+  shellDisabled?: ContentOptionsHolder["shellDisabled"],
 ): ContentStartDependencies {
   const host = NODE_PROMPT_SHELL_HOST;
   return {
     ...STAGED_FILES,
+    ...(shellDisabled && { shellDisabled }),
     host,
     runShell: createPromptShellRunner({ host, spawn: NODE_PROMPT_SHELL_SPAWN }),
     mentions: NODE_MENTION_FILE_READER,
@@ -110,6 +117,8 @@ async function marksOf(
 
 /** The texts of one typed start, and what runs its commands. */
 export interface TypedContent {
+  readonly projectTrusted: boolean;
+  readonly images?: NonNullable<InputEvent["images"]>;
   /** The body with its variables filled and no argument substituted (D-PG11-02). */
   readonly authored: string;
   /** The body with its variables and the typed arguments filled. */
@@ -124,19 +133,36 @@ export interface TypedContent {
  */
 export async function renderTypedContent(
   content: TypedContent,
-  dependencies: Pick<ContentStartDependencies, "optionsOf" | "token" | "mentions">,
+  dependencies: Pick<
+    ContentStartDependencies,
+    "optionsOf" | "token" | "mentions" | "shellDisabled"
+  >,
 ): Promise<string> {
   const marks = await marksOf(content.substituted, content.item, dependencies);
   const expanded = await expandContextInjections(
     marks.mark(content.substituted),
     content.run,
     marks,
+    {
+      disabled: async () =>
+        (await dependencies.shellDisabled?.(content.item.cwd, content.projectTrusted)) ?? false,
+      format: (output) =>
+        capShellOutput(output, (text) =>
+          saveHookOutput(
+            locationsFor(content.item.scope, content.item.cwd),
+            `shell-${randomUUID()}`,
+            "stdout",
+            text,
+          ),
+        ),
+    },
   );
   return appendMentionedFiles(
     {
       authored: marks.mark(content.authored),
       fill: marks.fill,
       rendered: marks.fill(expanded),
+      ...(content.images && { images: content.images }),
       cwd: content.item.cwd,
     },
     dependencies.mentions,

@@ -81,6 +81,32 @@ function skillItem(cwd: string, overrides: Partial<ContentItem> = {}): ContentIt
   return { kind: "skills", name: "demo-greet", scope: "user", cwd, ...overrides };
 }
 
+describe("shellDisabled", () => {
+  test("uses the current project's trust decision even when it changed after load", async (t) => {
+    // arrange
+    const { cwd, holder } = await createSession(t);
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    await writeFile(user.baseConfigJsonPath, '{"disableSkillShellExecution":true}');
+    await writeFile(project.baseConfigJsonPath, '{"disableSkillShellExecution":false}');
+
+    // act
+    const beforeLoad = await holder.shellDisabled(cwd, true);
+    await holder.load(cwd, true);
+    const untrusted = await holder.shellDisabled(cwd, false);
+    const elsewhere = await holder.shellDisabled(path.join(cwd, "elsewhere"), true);
+    await holder.load(cwd, false);
+    const trusted = await holder.shellDisabled(cwd, true);
+
+    // assert
+    assert.deepStrictEqual(
+      { beforeLoad, trusted, elsewhere, untrusted },
+      { beforeLoad: false, trusted: false, elsewhere: true, untrusted: true },
+    );
+  });
+});
+
 describe("optionsOf", () => {
   for (const scope of ["user", "project"] as const) {
     test(`D-PO2-01 / D-PO1-01: joins the ${scope} scope's record with the values of the user scope's file`, async (t) => {

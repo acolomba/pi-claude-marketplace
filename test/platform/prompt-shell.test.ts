@@ -286,7 +286,7 @@ describe("createPromptShellRunner", () => {
     assert.deepStrictEqual(launches, [
       [
         "bash",
-        ["-c", "exec 2>&1\ngit status"],
+        ["-c", "exec 2>&1; git status"],
         {
           cwd: "/work",
           env: { HOME: "/home/user" },
@@ -349,7 +349,7 @@ describe("createPromptShellRunner", () => {
       host: windowsHost({}, [GIT_BASH]),
       shell: "bash",
       file: GIT_BASH,
-      args: ["-c", "exec 2>&1\nGet-Date"],
+      args: ["-c", "exec 2>&1; Get-Date"],
       detached: false,
     },
   ] satisfies ReadonlyArray<{
