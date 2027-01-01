@@ -10,7 +10,7 @@ import { assertPathInside } from "../../shared/path-safety.ts";
 
 import { hookTranscript, savedHookTranscript } from "./hook-transcript.ts";
 
-import type { ExtensionContext } from "../../platform/pi-api.ts";
+import type { AssistantMessage, ExtensionContext } from "../../platform/pi-api.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildIdentity } from "./runtime.ts";
 
@@ -18,6 +18,9 @@ export const TOOL_CONTEXT: ReadonlySet<string> = new Set([
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
+  "PostToolBatch",
+  "PermissionRequest",
+  "Interrupt",
   "Stop",
   "StopFailure",
   "SubagentStop",
@@ -39,6 +42,7 @@ export interface HookSession {
   beginPrompt(ctx: object): void;
   acceptPrompt(ctx: object, text: string, queued: boolean): void;
   messageStarted(text: string | undefined): void;
+  recordChildAnswer(ctx: object, message: AssistantMessage): void;
   prepare(
     ctx: Pick<ExtensionContext, "cwd" | "sessionManager">,
     event: unknown,
@@ -106,9 +110,29 @@ export function createHookSession(
   // Pi creates one context per input, shared by that input's handlers.
   // Only the final input handler sees a submission that passed both hooks.
   const submissions = new WeakMap<object, string>();
+  // Pi gives each message_end a fresh context and saves the answer only after
+  // its handlers return. Only the hooks of this message see the pending answer.
+  const childAnswers = new WeakMap<object, AssistantMessage>();
   const pending: { text: string; id: string }[] = [];
   const agents = new Map<string, string>();
   const writes = new Map<unknown, Promise<HookSessionInput>>();
+
+  function hookBranch(ctx: SessionContext) {
+    const { sessionManager } = ctx;
+    const branch = sessionManager.getBranch();
+    const answer = childAnswers.get(ctx);
+    if (answer) {
+      branch.push({
+        type: "message",
+        id: randomUUID(),
+        parentId: sessionManager.getLeafId(),
+        timestamp: new Date(answer.timestamp).toISOString(),
+        message: answer,
+      });
+    }
+
+    return branch;
+  }
 
   async function snapshot(
     ctx: SessionContext,
@@ -123,7 +147,7 @@ export function createHookSession(
     const rootSession = identity?.kind === "known" ? identity.root : undefined;
     try {
       const { sessionManager, cwd } = ctx;
-      const branch = sessionManager.getBranch();
+      const branch = hookBranch(ctx);
       const providerEffort = hook && TOOL_CONTEXT.has(hook) ? lastEffort(branch) : undefined;
       const facts = { promptId: prompt, ...(providerEffort ? { providerEffort } : {}) };
       // A saved child can still have an unsaved parent. Keep both conversations off disk.
@@ -204,6 +228,9 @@ export function createHookSession(
       // A steer can overtake a follow-up. A template can change the text.
       const index = pending.findIndex((submission) => submission.text === text);
       promptId = pending.splice(Math.max(0, index), 1)[0]?.id;
+    },
+    recordChildAnswer(ctx, message): void {
+      childAnswers.set(ctx, message);
     },
     async prepare(ctx, event, identity, hook): Promise<HookSessionInput> {
       if (state !== "active") {

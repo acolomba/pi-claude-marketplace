@@ -527,8 +527,10 @@ async function answer(
   }
 
   // The script validator admits only JSON values, so the arguments are a JSON object.
-  const toolArguments = step.arguments as Parameters<typeof fauxToolCall>[1];
-  const toolMessage = fauxAssistantMessage([fauxToolCall(step.tool, toolArguments)], {
+  const calls = [step, ...(step.parallel ?? [])].map((call) =>
+    fauxToolCall(call.tool, call.arguments as Parameters<typeof fauxToolCall>[1]),
+  );
+  const toolMessage = fauxAssistantMessage(calls, {
     stopReason: "toolUse",
   });
   return step.contextTokens === undefined

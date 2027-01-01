@@ -146,7 +146,6 @@
         "features/hook/mcp-tool-sessions.feature :: Only a new session runs a SessionStart MCP tool hook, and starting pi does not",
         "features/hook/session.feature :: A clear matcher selects the SessionStart run of a new session"
       ],
-      "note": "An agent hook on `SubagentStop` does not run here. It has its own row.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#prompt-based-hooks"
     },
@@ -1010,18 +1009,14 @@
     {
       "id": "hook.handler.prompt.continueOnBlock",
       "capability": "Lets Claude go on after the model said no, with the reason as feedback. Without it, the turn ends.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/hook/prompt-hooks.feature :: A denied call with continueOnBlock gives the next request the tool error",
-        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn"
+        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn",
+        "features/hook/prompt-outcomes.feature :: A rejected PostToolUse verdict ends the turn by default",
+        "features/hook/prompt-outcomes.feature :: A post-tool denial returns the reason and continues in Pi",
+        "features/hook/prompt-outcomes.feature :: A PostToolBatch prompt denial ends the turn even with continueOnBlock"
       ],
-      "limits": [
-        {
-          "text": "On `PostToolUse` the turn goes on in both cases, so the field changes nothing there.",
-          "requirement": "PLDG-07"
-        }
-      ],
-      "note": "The limit depends on the trial of PHIO-05.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#prompt-hook-configuration"
     },
@@ -1126,12 +1121,19 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason",
-        "features/hook/agent-isolation.feature :: A hook child has four inspection tools and a result tool"
+        "features/hook/agent-isolation.feature :: A hook child has four inspection tools and a result tool",
+        "features/hook/agent-outcomes.feature :: An agent hook blocks a waiting subagent's Bash call",
+        "features/hook/agent-outcomes.feature :: A PostToolBatch agent denial ends the turn"
       ],
       "limits": [
         {
-          "text": "The hook does not check the tool calls of a subagent.",
-          "requirement": "PHRN-12"
+          "text": "An agent hook cannot check a background subagent or its children.",
+          "gap": {
+            "package": "pi-subagents",
+            "version": "0.91.0",
+            "missing": "The background runner has no registration and delegation channel for a check that must return a structured verdict.",
+            "read": "index.js, PI_SUBAGENT_CHILD guard, and src/extension/index.js, runtime agent registration"
+          }
         }
       ],
       "note": "It needs pi-subagents. Without it the hook is skipped, and the row of the plugin names the missing companion.",
@@ -1141,9 +1143,21 @@
     {
       "id": "hook.type.agent.SubagentStop",
       "capability": "Lets an agent check the work of a subagent before the subagent ends, and sends the subagent back when the check fails.",
-      "state": "open",
-      "requirement": "PHRN-12",
-      "note": "A plugin with such a hook installs only with `--partial`, and the hook is left out.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/agent-outcomes.feature :: An agent hook asks a waiting subagent for a second draft"
+      ],
+      "limits": [
+        {
+          "text": "An agent hook cannot check a background subagent or its children.",
+          "gap": {
+            "package": "pi-subagents",
+            "version": "0.91.0",
+            "missing": "The background runner has no registration and delegation channel for a check that must return a structured verdict.",
+            "read": "index.js, PI_SUBAGENT_CHILD guard, and src/extension/index.js, runtime agent registration"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#agent-based-hooks"
     },
@@ -1214,7 +1228,8 @@
       "capability": "Asks a model in one call whether the action fits a rule or a condition of the plugin, and applies its answer.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn"
+        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn",
+        "features/hook/prompt-outcomes.feature :: A PostToolBatch prompt denial ends the turn even with continueOnBlock"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"

@@ -68,6 +68,9 @@ const ADMITTED_EVENT_NAMES = [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "PostToolBatch",
+  "Interrupt",
+  "PermissionRequest",
   "Notification",
 ] as const satisfies readonly ClaudeHookEvent[];
 
@@ -114,7 +117,7 @@ export const BUCKET_A_EVENTS = ADMITTED_EVENT_NAMES satisfies readonly Exclude<
 export type BucketAEvent = (typeof BUCKET_A_EVENTS)[number];
 
 /**
- * The three bucket-A events whose matcher targets a Claude tool name
+ * The bucket-A events whose matcher targets a Claude tool name
  * (translated to Pi form at parse time via the TOOL-01 reverse map in
  * `hook-tool-names.ts`). Every other bucket-A event is a non-tool event
  * whose matcher targets a `source` / `reason` / `trigger` field on the
@@ -124,6 +127,7 @@ export const TOOL_EVENTS = [
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
+  "PermissionRequest",
 ] as const satisfies readonly BucketAEvent[];
 
 /**
@@ -210,14 +214,17 @@ export const MATCHER_RULES = {
   PostModelSwitch: "model-name",
   SubagentStart: "name",
   SubagentStop: "name",
+  PostToolBatch: "none",
+  Interrupt: "name",
+  PermissionRequest: "tool",
   Notification: "notification-type",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**
- * The one notification type that Pi raises, the idle clock's, which a
- * Notification matcher is tested against (D-RG9-01, D-RG9-03).
+ * The notification types used to test a Notification matcher at install time.
  */
 export const IDLE_NOTIFICATION_TYPE = "idle_prompt";
+export const PERMISSION_NOTIFICATION_TYPE = "permission_prompt";
 
 /**
  * Compatibility name for the exact admitted event union and the key domain

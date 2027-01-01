@@ -1,7 +1,7 @@
 Feature: Hook idle notification
 
   A Notification hook installs and stays staged, as Claude Code stages it: with no reason when its matcher admits
-  idle_prompt, the one notification type that Pi raises, and with the reason hook matcher mismatch when it cannot.
+  idle_prompt or permission_prompt, and with the reason hook matcher mismatch when it cannot.
   The idle notification runs in Pi's terminal after a run ends, a delay later, unless the user acts first. In the
   scenario with a key press and in the two background scenarios, the variable sets the delay to 2000 ms. The other
   terminal and RPC scenarios set it to 1000 ms, and the print scenario keeps the 60-second default. The idle witness,
@@ -51,14 +51,14 @@ Feature: Hook idle notification
       | plugin version                 | 1.0.0                      |
       | severity                       | info                       |
 
-  Scenario: A plugin whose Notification matcher cannot match idle_prompt installs and reports a hook matcher mismatch
+  Scenario: A plugin whose Notification matcher matches neither supported type installs and reports a hook matcher mismatch
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
-      { "hooks": { "Notification": [{ "matcher": "permission_prompt", "hooks": [{ "type": "command", "command": "true" }] }] } }
+      { "hooks": { "Notification": [{ "matcher": "auth_success", "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
@@ -70,7 +70,7 @@ Feature: Hook idle notification
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook matcher mismatch | project | 1.0.0   |
 
-  Scenario: Info on a plugin whose Notification matcher cannot match idle_prompt shows one note for the matcher
+  Scenario: Info on a plugin whose Notification matcher matches neither supported type shows one note for the matcher
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -81,7 +81,7 @@ Feature: Hook idle notification
         "hooks": {
           "Notification": [
             {
-              "matcher": "permission_prompt",
+              "matcher": "auth_success",
               "hooks": [{ "type": "command", "command": "true" }, { "type": "command", "command": "echo second" }]
             }
           ]
@@ -101,7 +101,7 @@ Feature: Hook idle notification
       | plugin components skills       | demo-skill                                                                                                                             |
       | plugin id                      | demo@fixtures                                                                                                                          |
       | plugin name                    | demo                                                                                                                                   |
-      | plugin notes                   | hook on Notification (matcher "permission_prompt") does not match idle_prompt, the one notification type that Pi raises: it never runs |
+      | plugin notes                   | hook on Notification (matcher "auth_success") matches neither idle_prompt nor permission_prompt: it never runs                         |
       | plugin reasons                 |                                                                                                                                        |
       | plugin status                  | available                                                                                                                              |
       | plugin version                 | 1.0.0                                                                                                                                  |

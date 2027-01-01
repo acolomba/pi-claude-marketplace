@@ -18,14 +18,14 @@ import type { ClaudeHookEvent } from "../../../extensions/pi-claude-marketplace/
 void ("SessionStart" satisfies BucketAEvent);
 void ("Notification" satisfies BucketAEvent);
 // @ts-expect-error Events outside bucket A are not admitted.
-void ("PermissionRequest" satisfies BucketAEvent);
+void ("PermissionDenied" satisfies BucketAEvent);
 void ("PreToolUse" satisfies ToolEvent);
 // @ts-expect-error A non-tool event is not a ToolEvent.
 void ("SessionStart" satisfies ToolEvent);
 void ("StopFailure" satisfies DispatchableEvent);
 void ("Notification" satisfies DispatchableEvent);
 // @ts-expect-error Events outside bucket A are not dispatchable.
-void ("PermissionRequest" satisfies DispatchableEvent);
+void ("PermissionDenied" satisfies DispatchableEvent);
 void ("rate_limit" satisfies StopFailureErrorType);
 // @ts-expect-error Error types use the closed vocabulary.
 void ("timeout" satisfies StopFailureErrorType);
@@ -56,6 +56,9 @@ describe("BUCKET_A_EVENTS", () => {
       "PostModelSwitch",
       "SubagentStart",
       "SubagentStop",
+      "PostToolBatch",
+      "Interrupt",
+      "PermissionRequest",
       "Notification",
     ] as const;
 
@@ -70,7 +73,12 @@ describe("BUCKET_A_EVENTS", () => {
 describe("TOOL_EVENTS", () => {
   test("publishes the complete tool-event subset", () => {
     // arrange
-    const expectedEvents = ["PreToolUse", "PostToolUse", "PostToolUseFailure"] as const;
+    const expectedEvents = [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+    ] as const;
 
     // act
     const events = TOOL_EVENTS;
@@ -81,7 +89,12 @@ describe("TOOL_EVENTS", () => {
 
   test("retains tool events in their admitted-event relative order", () => {
     // arrange
-    const expectedEvents = ["PreToolUse", "PostToolUse", "PostToolUseFailure"] as const;
+    const expectedEvents = [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+    ] as const;
     const toolEventMembers: ReadonlySet<string> = new Set(TOOL_EVENTS);
 
     // act
@@ -123,6 +136,9 @@ describe("MATCHER_RULES", () => {
       PostModelSwitch: "model-name",
       SubagentStart: "name",
       SubagentStop: "name",
+      PostToolBatch: "none",
+      Interrupt: "name",
+      PermissionRequest: "tool",
       Notification: "notification-type",
     } as const;
 

@@ -172,7 +172,10 @@ export async function dispatchHookExec(
   // `dispatch.ts` always thread the live `ExtensionAPI` through. When
   // the async arm fires without `pi`, the registry call is skipped and
   // the noop arm logged -- never throw.
-  if (entry.handlerDecl.asyncRewake === true || entry.handlerDecl.async === true) {
+  if (
+    entry.claudeEvent !== "Interrupt" &&
+    (entry.handlerDecl.asyncRewake === true || entry.handlerDecl.async === true)
+  ) {
     if (pi === undefined) {
       hookDebugLog(
         `async-rewake: pi missing on async dispatch (${entry.pluginId}/${entry.claudeEvent}); skipping spawn`,
@@ -203,7 +206,7 @@ export async function dispatchHookExec(
     // A command can opt into the background on stdout. The orphan reaper
     // needs its marker in the environment before the process starts.
     const background =
-      pi === undefined
+      entry.claudeEvent === "Interrupt" || pi === undefined
         ? undefined
         : {
             pi,

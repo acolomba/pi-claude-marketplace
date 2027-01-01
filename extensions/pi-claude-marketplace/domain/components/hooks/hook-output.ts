@@ -64,6 +64,17 @@ const PERMISSION_VALIDATOR = Compile(
   }),
 );
 
+const REQUEST_VALIDATOR = Compile(
+  Type.Object({
+    decision: Type.Object({
+      behavior: Type.Union([Type.Literal("allow"), Type.Literal("deny")]),
+      updatedInput: Type.Optional(Type.Object({})),
+      interrupt: Type.Optional(Type.Boolean()),
+      message: Type.Optional(Type.String()),
+    }),
+  }),
+);
+
 const PROMPT_FIELDS = { suppressOriginalPrompt: Type.Optional(Type.Boolean()) };
 const EXPANSION_VALIDATOR = Compile(Type.Object(PROMPT_FIELDS));
 const PROMPT_VALIDATOR = Compile(
@@ -99,6 +110,8 @@ function validOutput(output: unknown): output is Type.Static<typeof HOOK_OUTPUT_
   switch (specific.hookEventName) {
     case "PreToolUse":
       return PERMISSION_VALIDATOR.Check(specific);
+    case "PermissionRequest":
+      return REQUEST_VALIDATOR.Check(specific);
     case "PostToolUse":
       return POST_TOOL_VALIDATOR.Check(specific);
     case "UserPromptSubmit":

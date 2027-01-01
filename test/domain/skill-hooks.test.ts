@@ -92,7 +92,7 @@ test("D-RG10-03: gives an empty config for a value that holds only the four neve
 test("D-RG10-05: routes no hook of a Claude Code event that the extension does not admit", () => {
   // arrange
   const value = {
-    PermissionRequest: [{ hooks: [{ type: "command", command: "permission" }] }],
+    PermissionDenied: [{ hooks: [{ type: "command", command: "permission" }] }],
   };
 
   // act
@@ -102,7 +102,7 @@ test("D-RG10-05: routes no hook of a Claude Code event that the extension does n
   assert.deepStrictEqual(read, {
     ok: true,
     value: {},
-    dropped: [{ kind: "event", event: "PermissionRequest" }],
+    dropped: [{ kind: "event", event: "PermissionDenied" }],
     mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,

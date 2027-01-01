@@ -4,16 +4,8 @@
 // Code runs on each admitted event, and the types that this extension runs.
 // `docs/research/claude-hook-handler-types.md` holds the upstream evidence.
 //
-// A handler has one of three results. Claude Code and this extension both run
-// its type on the event: it runs. Claude Code runs the type on the event and
-// this extension does not run it yet: it is dropped and the plugin needs
-// `--partial`. Claude Code does not run the type on the event: the hook never
-// runs here either, and the plugin stays installable. A type that is none of
-// Claude Code's types is dropped as a type this extension does not run yet.
-//
-// When the extension starts to run a type, the type joins
-// `RUNNABLE_HANDLER_TYPES` and the hook handler router, and no other module
-// gains a branch for it.
+// A type mismatch leaves the plugin installable. An unknown type needs
+// `--partial` because the extension cannot run it.
 
 import type { BucketAEvent } from "../hook-events.ts";
 
@@ -40,6 +32,9 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
   PostModelSwitch: NO_MODEL_TYPES,
   SubagentStart: NO_MODEL_TYPES,
   SubagentStop: EVERY_TYPE,
+  PostToolBatch: EVERY_TYPE,
+  Interrupt: NO_MODEL_TYPES,
+  PermissionRequest: [...NO_MODEL_TYPES, "prompt"],
   Notification: NO_MODEL_TYPES,
 };
 
@@ -54,14 +49,6 @@ export const RUNNABLE_HANDLER_TYPES = [
 
 /** A hook handler type that this extension runs. */
 export type RunnableHandlerType = (typeof RUNNABLE_HANDLER_TYPES)[number];
-
-// D-RG13-04: no session runs an agent check on SubagentStop. A child runs no
-// agent check (D-FCH-05), and the main session sees a child that has already
-// ended.
-function isRunnable(event: BucketAEvent, type: ClaudeHandlerType): boolean {
-  const runnable: readonly ClaudeHandlerType[] = RUNNABLE_HANDLER_TYPES;
-  return runnable.includes(type) && !(event === "SubagentStop" && type === "agent");
-}
 
 function isClaudeHandlerType(type: string): type is ClaudeHandlerType {
   const known: readonly string[] = CLAUDE_HANDLER_TYPES;
@@ -89,15 +76,12 @@ export function usesNetwork(type: string): boolean {
 }
 
 /**
- * The result of a handler of `type` on `event`: `runs`, `not-yet` when Claude
- * Code runs it and this extension does not, `type-mismatch` when Claude
- * Code does not run it on the event, and `unknown-type` when `type` is none of
- * Claude Code's types.
+ * Checks whether Claude Code runs the handler type on this event.
  */
 export function classifyHandler(
   event: BucketAEvent,
   type: string,
-): "runs" | "not-yet" | "type-mismatch" | "unknown-type" {
+): "runs" | "type-mismatch" | "unknown-type" {
   if (!isClaudeHandlerType(type)) {
     return "unknown-type";
   }
@@ -106,5 +90,5 @@ export function classifyHandler(
     return "type-mismatch";
   }
 
-  return isRunnable(event, type) ? "runs" : "not-yet";
+  return "runs";
 }

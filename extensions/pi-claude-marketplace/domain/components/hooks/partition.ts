@@ -2,6 +2,7 @@ import {
   BUCKET_A_EVENTS,
   closedSetMatcherValues,
   IDLE_NOTIFICATION_TYPE,
+  PERMISSION_NOTIFICATION_TYPE,
   MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
   type BucketAEvent,
@@ -36,7 +37,7 @@ export interface MismatchedHook {
  * A handler that runs under a matcher that selects none of the names of its
  * event: a PostModelSwitch matcher that matches no Claude Code model name, so
  * it runs only for a model that Claude Code has no name for (D-RG3-02), or a
- * Notification matcher that cannot match `idle_prompt`, so it never runs
+ * Notification matcher that matches neither supported type, so it never runs
  * (D-RG9-03).
  */
 export interface MatcherMismatchedHook {
@@ -231,7 +232,7 @@ function eventMatchers(
  * HEVT-02 / D-RG3-02 / D-RG9-03: each handler of `supported`, the running
  * hooks of a partition, whose matcher selects none of the names of its event:
  * a PostModelSwitch matcher that matches no Claude Code model name, then a
- * Notification matcher that cannot match `idle_prompt`, each in declaration
+ * Notification matcher that matches neither supported type, each in declaration
  * order. A prompt handler under the same matcher is not running, so it is not
  * listed. The regular expressions of both events share one time limit
  * (`matchersMatchingNoName`).
@@ -239,7 +240,10 @@ function eventMatchers(
 export function matcherMismatchedHooks(supported: HooksConfig): readonly MatcherMismatchedHook[] {
   const lists = matchersMatchingNoName([
     eventMatchers(supported, "PostModelSwitch", CLAUDE_MODEL_NAME_LIST),
-    eventMatchers(supported, "Notification", [IDLE_NOTIFICATION_TYPE]),
+    eventMatchers(supported, "Notification", [
+      IDLE_NOTIFICATION_TYPE,
+      PERMISSION_NOTIFICATION_TYPE,
+    ]),
   ]);
   return lists.flatMap(({ event, groups, selectingNoName }) =>
     groups.flatMap((group) => {
