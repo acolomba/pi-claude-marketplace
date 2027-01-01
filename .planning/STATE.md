@@ -4,18 +4,18 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 9
 current_phase_name: Stop, Batch, and Permission Hooks
-status: executing
-stopped_at: Phase 9 in progress on features/gaps14. Permission decisions pending.
-last_updated: "2027-01-01T17:13:36Z"
+status: verified
+stopped_at: Phase 9 verified on features/gaps14. Stopped at the requested phase boundary.
+last_updated: "2027-01-01T20:33:40Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 9 trials and focused checks in progress."
-state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
+last_activity_desc: "Phase 9 verified with both Cucumber profiles."
+state_head: 8a813b35936a0ba8b34199be337bbe2c7b9ff9bc
 progress:
   total_phases: 24
-  completed_phases: 15
+  completed_phases: 16
   total_plans: 108
-  completed_plans: 107
-  percent: 63
+  completed_plans: 108
+  percent: 67
 ---
 
 # Project State
@@ -33,8 +33,8 @@ component as a working Pi artifact.
 
 Phase: 9 — Stop, Batch, and Permission Hooks
 Plan: 09-01
-Status: In progress
-Last activity: 2027-01-01 -- Batch and subagent trials on features/gaps14.
+Status: Verified
+Last activity: 2027-01-01 -- Full check passed on features/gaps14.
 
 
 ## Known Snags for the Next Close
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T17:13:36Z
-Stopped at: Phase 9 in progress on features/gaps14. Permission decisions pending.
+Last session: 2027-01-01T20:33:40Z
+Stopped at: Phase 9 verified on features/gaps14. Stopped at the requested phase boundary.
 Resume file: None
