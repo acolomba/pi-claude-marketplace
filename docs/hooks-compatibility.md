@@ -60,14 +60,14 @@ This table says for each kind of child whether a hook such as a `PreToolUse` gua
 | A child whose agent file lists this extension under `extensions`                                                                                                                | run in a second copy of this extension, with no `agent_id`                                                                         | run in the main session, as an observer                                                                                                       |
 | A child under a capability ceiling with `denyExtensions`                                                                                                                        | do not run                                                                                                                         | run in the main session, as an observer                                                                                                       |
 | A child in which the hooks could not start                                                                                                                                      | do not run                                                                                                                         | run in the main session, as an observer                                                                                                       |
-| A child that a background child starts in its own process                                                                                                                       | do not run                                                                                                                         | run in the background child, as an observer (not verified)                                                                                    |
+| A waiting child that a background child starts in its own process                                                                                                               | run in the waiting child                                                                                                           | run in the waiting child                                                                                                                      |
 | A child that `options.machine` starts in another Pi, on this machine or on another one                                                                                          | run only when that Pi has this extension and the plugin, as in a main session, with no `agent_id` (read in the code, not verified) | do not run in the child. The main session can run them as an observer for a foreground child on this machine (read in the code, not verified) |
 | The child of an [agent hook](#agent-hooks)                                                                                                                                      | do not run (D-FCH-05)                                                                                                              | do not run                                                                                                                                    |
 | An agent that pi-dynamic-workflows runs in its own way                                                                                                                          | do not run                                                                                                                         | do not run                                                                                                                                    |
 
 It makes no difference who installed the agent. The hooks run in the child of a plugin's agent, of pi-subagents' `delegate`, and of an agent that you wrote. No agent file has to name this extension for it.
 
-A guard hook does not stop a tool call where the table says "do not run". The row `hook.event.PreToolUse` holds most of these cases. It leaves out a child in which the hooks could not start and the child of an agent hook. For the agents of a workflow of pi-dynamic-workflows and for a child that a background child starts in its own process, the hooks are not built yet. For a child under a capability ceiling and for a child in another Pi, nothing is decided yet. Know these cases when a hook protects something:
+A guard hook does not stop a tool call where the table says "do not run". The row `hook.event.PreToolUse` holds most of these cases. It leaves out a child in which the hooks could not start and the child of an agent hook. For the agents of a workflow of pi-dynamic-workflows, the hooks are not built yet. For a child under a capability ceiling and for a child in another Pi, nothing is decided yet. Know these cases when a hook protects something:
 
 - **A capability ceiling with `denyExtensions`.** Only a program that embeds Pi, or another extension, can set such a ceiling for a session. pi-subagents then loads no extension file in a child, so this extension takes its file back and the main session observes the child. This extension checks for a ceiling when Pi loads, and before each call of a pi-subagents tool that can start a child, each fork, and each agent hook. If a ceiling comes after a check, pi-subagents refuses to start subagents until the next check. `/run`, `/prompt-workflow`, and starts by another extension make no check of their own, so they can be refused more than once.
 - **Hooks that could not start.** The hooks do not run in a child when their registration fails, when the name of the child's agent cannot be read, or when the child could not read the hooks of a plugin that the main session has. The main session then says once for each reason that plugin hooks do not run in a subagent, and the debug log holds a line that starts with `a child runs without its own plugin hooks`. The child still does its work. A plugin that another Pi removed or disabled while the main session is open is no failure: a new child runs the hooks of the plugins that are still installed and enabled (D-FCH-04).
@@ -83,7 +83,7 @@ These scenarios show it. The first group is in [`features/hook/foreground-childr
 
 ### Which events run in a child
 
-In a child, the three tool events, `StopFailure`, `SubagentStart`, and `SubagentStop` run hooks. The other events belong to the main session, so a child does not run them (D-PG3-04, D-RG4-04). Claude Code also runs plugin tool hooks for the tool calls of a subagent, runs `StopFailure` in a failed subagent, and runs `Stop` only for the main agent.
+In a child, the individual tool events, `PostToolBatch`, `StopFailure`, `SubagentStart`, and `SubagentStop` run hooks. The other events belong to the main session, so a child does not run them (D-PG3-04, D-RG4-04). Claude Code also runs plugin tool hooks for the tool calls of a subagent, runs `StopFailure` in a failed subagent, and runs `Stop` only for the main agent.
 
 | Event                 | Main session                                  | pi-subagents child                                        |
 | --------------------- | --------------------------------------------- | --------------------------------------------------------- |
@@ -92,6 +92,7 @@ In a child, the three tool events, `StopFailure`, `SubagentStart`, and `Subagent
 | `PreToolUse`          | runs                                          | runs, with the child identity                             |
 | `PostToolUse`         | runs                                          | runs, with the child identity                             |
 | `PostToolUseFailure`  | runs                                          | runs, with the child identity                             |
+| `PostToolBatch`       | runs once per batch                           | runs once per batch, with the child identity              |
 | `PreCompact`          | runs                                          | does not run                                              |
 | `PostCompact`         | runs                                          | does not run                                              |
 | `SessionEnd`          | runs                                          | does not run                                              |
@@ -107,7 +108,7 @@ The two subagent events and their lanes are in [Subagent hooks](#subagent-hooks)
 
 A child still does the setup that its tool hooks need. It reads the hooks of every installed plugin. It reads the hooks of a project-scope plugin only when Pi trusts the project ("A waiting subagent in an untrusted project runs the user's hooks and none of the project's" in [`features/hook/foreground-children.feature`](../features/hook/foreground-children.feature)). It ignores the outcome of a hook that an earlier load started, and it gives the model the `additionalContext` of its tool hooks. An event that does not run in a child never skips this setup (D-PG3-05).
 
-A child uses the provider and the model preferences of its own session for [prompt hooks](#prompt-hooks). Only its three tool events and its own `SubagentStop` can ask for a verdict. The main session makes no prompt request for a child that it only observes (D-RG12-04). No child runs an [agent hook](#agent-hooks) (D-RG13-04, D-FCH-05). A child runs [MCP tool hooks](#mcp-tool-hooks) as it runs command hooks (D-RG14-01). A foreground child calls the tool through the main session's pi-mcp-adapter.
+A child uses the provider and the model preferences of its own session for [prompt hooks](#prompt-hooks). Only its three tool events and its own `SubagentStop` can ask for a verdict. The main session makes no prompt request for a child that it only observes (D-RG12-04). A waiting child can ask the main session to run an [agent hook](#agent-hooks). A child runs [MCP tool hooks](#mcp-tool-hooks) as it runs command hooks (D-RG14-01). A foreground child calls the tool through the main session's pi-mcp-adapter.
 
 ### A foreground child's own rules
 
@@ -168,9 +169,9 @@ A later load of a main session reaps a child's journal only when the child's pro
 | `UserPromptExpansion`                   | ✓           | ✓   | runs for a typed template or skill; the matcher selects on `command_name`. See [UserPromptExpansion](#userpromptexpansion) (D-PG6-18, D-PG6-21)                                                                                                                                                               |
 | `SubagentStart`, `SubagentStop`         | ✓           | ⚠   | a child runs its own with full effect, in the background or in Pi's own process. The main session observes the few children that run no hooks of their own. See [Subagent hooks](#subagent-hooks) (D-RG4-04, D-RG4-05, D-FCH-04)                                                                              |
 | `Notification`                          | ✓           | ⚠   | runs for `idle_prompt` only, 60 seconds after a run ends in Pi's terminal. See [Notification](#notification) (D-RG9-01 to D-RG9-04)                                                                                                                                                                           |
-| `PermissionRequest`, `PermissionDenied` | ✓           | ✗   | not built yet (`hook.event.PermissionRequest`, `hook.event.PermissionDenied`), so these hooks guard nothing here                                                                                                                                                                                              |
+| `PermissionRequest`, `PermissionDenied` | ✓           | ✗   | Pi-subagents reports a fixed denial and a model denial alike. `PermissionDenied` needs a way to tell them apart.                                                                                                                                                                                              |
 | `MessageDisplay`                        | ✓           | ✗   | not built yet (`hook.event.MessageDisplay`). Pi lets an extension change the Markdown of a message before it appears                                                                                                                                                                                          |
-| `PostToolBatch`                         | ✓           | ✗   | not built yet (`hook.event.PostToolBatch`). Pi's `turn_end` event holds the results of all tool calls of one model message                                                                                                                                                                                    |
+| `PostToolBatch`                         | ✓           | ✓   | Runs once after all the tools in one model message finish. A hook can add context or stop the run.                                                                                                                                                                                                            |
 | `FileChanged`                           | ✓           | ✗   | not built yet (`hook.event.FileChanged`). The bridge can watch the files itself                                                                                                                                                                                                                               |
 | `CwdChanged`                            | ✓           | ✗   | not built yet (`hook.event.CwdChanged`). The working folder of a Pi session does not change today                                                                                                                                                                                                             |
 | `DirectoryAdded`                        | ✓           | ✗   | not built yet (`hook.event.DirectoryAdded`). Pi has no command that adds a folder, but an extension can register one (D-CF5-19)                                                                                                                                                                               |
@@ -264,6 +265,10 @@ At a turn end, Pi shows an extension its queued steers, or its queued follow-ups
 Four cases can still add one model call, because the bridge cannot see them: another extension sends a custom message with `deliverAs: "steer"` (`pi.sendMessage`) while Pi compacts; a steer that another extension's `input` handler still holds when the turn ends, because the handler awaits past the turn end, so Pi queues the steer only during the compaction; every tool of the turn ends its tool batch early (`terminate`) while a follow-up waits; or a steer has the same text as a follow-up that is still queued. A steer that another extension sends with `pi.sendUserMessage` passes the `input` handlers, as a steer that you type does, so the bridge sees it and holds the context. These four cases, and a steer that you type while Pi compacts, come from a read of Pi's source and were not measured. Scenarios in [`features/hook/additional-context.feature`](../features/hook/additional-context.feature) measure the other cases: "A compaction after a tool call whose hook added context gives the compact context to the next model call", "A compaction after a tool call while a follow-up waits gives the compact context to the next model call", "A compaction after a tool call while a steer waits keeps the compact context without another model call", and "A compaction before a queued follow-up's turn keeps the compact context without another model call".
 
 One case comes from a read of Pi's source and was not measured: a compaction that Pi runs while it routes one request of a virtual model reaches the model call after that request. A second case also comes from a read of Pi's source: when you stop the run while a `SessionStart` hook of an overflow compaction still runs, the steered context stays in Pi's queue, because a stop does not empty it. The next run then reads it after your next prompt. When Pi empties the queue first, as the terminal does when it moves queued messages back into the editor, the context is lost. Neither case starts a model call.
+
+### PostToolBatch
+
+After all the tool calls in a model message finish, Pi sends their inputs and final results to each `PostToolBatch` hook once. Each entry in `tool_calls` includes the call ID. A hook can send `additionalContext` to the next model call. A block, exit code 2 or `continue: false` stops the run before that call. Pi reports the run as aborted.
 
 ### Stop continuation
 
@@ -507,11 +512,11 @@ The stdin of both events holds `session_id` and `transcript_path` of the main se
 
 In a child that runs its own hooks, in the background or in Pi's own process, `SubagentStop` answers as `Stop` does in a main session (see [Stop continuation](#stop-continuation)). A block, exit 2, or `additionalContext` keeps the child running, with a `Stop hook feedback:` part for a block or an exit 2 and a `SubagentStop hook additional context:` part for context. An exit 2 gives `[<command>]: <stderr>`, and a command or HTTP block with no reason gives `Blocked by hook`, as upstream. `continue: false` ends the child, and the cap of 8 continuations holds (D-FCH-04). Notices carry the label `SubagentStop:<agent_type>`. Plain stdout is not sent.
 
-pi-subagents ends a child one second after the child's last answer, in both places. A `SubagentStop` hook that takes longer loses its block, and pi-subagents reports the child as a success (SAGAP-10). So keep a hook that must be able to block shorter than one second.
+A foreground or background child runs its own `SubagentStop` hooks before pi-subagents starts its one-second timer. A hook that takes two seconds can still send the child back to work. The hook's own timeout applies.
 
 `SubagentStart` in such a child sends `hookSpecificOutput.additionalContext` to the child's first request, as a `SubagentStart hook additional context: <text>` part first in the hidden hook context message after the task. Claude Code sends it as a system message after the task. Plain stdout is not sent. An exit 2 shows `SubagentStart:<agent_type> hook error: [<command>]: <stderr>` and the child runs. A block and `continue: false` change nothing, as upstream, and the bridge writes a debug line.
 
-`SubagentStart` admits `command`, `http`, and `mcp_tool` hooks, and `SubagentStop` admits all five types. Both events run these three types with a default timeout of 600 seconds (see [Handler types](#handler-types)). An `mcp_tool` hook needs pi-mcp-adapter. A child that runs its own hooks also runs `prompt` on `SubagentStop` with a 30-second default. Only the child receives its feedback. An `agent` hook on `SubagentStop` does not run. Not built yet (`hook.type.agent.SubagentStop`, see [Where agent hooks run](#where-agent-hooks-run)).
+`SubagentStart` admits `command`, `http`, and `mcp_tool` hooks, and `SubagentStop` admits all five types. Both events run these three types with a default timeout of 600 seconds (see [Handler types](#handler-types)). An `mcp_tool` hook needs pi-mcp-adapter. A child that runs its own hooks also runs `prompt` on `SubagentStop` with a 30-second default. Only the child receives its feedback. A waiting child can also run an [agent check](#where-agent-hooks-run).
 
 #### Guards that cannot see a child
 
@@ -539,12 +544,10 @@ Each item below links to a draft of a request to pi-subagents. The drafts are fi
 - **SAGAP-05, the child id at a background launch.** For a single launch with a result hook, Pi passes an id through the extension data of pi-subagents when space permits. It omits the id if it cannot pass the binding.
 - **SAGAP-06, a foreground child moved to the background.** A child that moves to the background while it runs keeps its hooks and runs its own end event. A child that the main session observes gets no end event after the move. When a single child of this kind ends, pi-subagents emits `subagent:foreground-complete` in the main session. Its documents name the event since 0.91.0, but this extension does not listen to it. All of this was read in the code and not run. See the [draft](../.planning/upstream/pi-subagents-child-lifecycle-events.md).
 - **SAGAP-07, workflow children with no approval call.** When `subagent_launch` is not among the session's tools, or a start has no tool call behind it, pi-subagents approves each workflow child with no tool call. No extension can see or refuse that launch. A single child that RPC `spawn`, `/run`, `/prompt-workflow`, or a delegation starts has no tool call either. The hooks on the child's own tool calls still run in the child. See the [draft](../.planning/upstream/pi-subagents-launch-approval.md).
-- **SAGAP-10, one second for the last hooks.** pi-subagents ends a child one second after its last answer, while its `SubagentStop` hooks can still run. With pi-subagents 0.89.2 on 2026-12-24, a `SubagentStop` hook that waited two seconds and then blocked lost its block in a foreground child and in a background child. pi-subagents reported both as a success. A hook that waited a tenth of a second kept the foreground child running. See the [draft](../.planning/upstream/pi-subagents-hook-lifecycle.md).
 
 #### Differences from Claude Code
 
 - The main session only observes a child that runs no hooks of its own. Start context, a block, and tool hooks do not reach that child (SAGAP-01). Under a capability ceiling, that is not decided yet (`hook.event.SubagentStart`, `hook.event.SubagentStop`). [Which children run your hooks](#which-children-run-your-hooks) lists these children.
-- A `SubagentStop` hook that takes longer than one second loses its block (SAGAP-10). Not decided yet (`hook.event.SubagentStop`).
 - An `async` hook that a child started ends with the child, where Claude Code lets it finish. Not built yet (`hook.behavior.async-goes-on-over-a-reload`).
 - `SubagentStart` context is a user message after the task, where Claude Code sends a system message.
 - A child that a background child starts names that background child in `session_id` and `transcript_path`, where Claude Code names the main session. Reason: a project decision. The bridge reads one hop (D-PG6-02).
@@ -669,10 +672,9 @@ The events that the bridge does not run stand in three groups. The id at the end
 **Not built yet** -- there is a way to build each of these events:
 
 - `PermissionRequest` -- the hook does not run, so it guards nothing here. This extension opens a dialog of its own for a hook that answers `ask`, and pi-mcp-adapter sends an event before its dialog (`hook.event.PermissionRequest`).
-- `PermissionDenied` -- pi-subagents can deny a call of its children (`hook.event.PermissionDenied`). Pi has no auto mode, so no model judges the calls of the main session. That part is not decided yet (`hook.event.PermissionDenied.main-session`).
+- `PermissionDenied` -- pi-subagents returns the same error for a fixed rule and a model decision. The extension cannot tell which one refused the call (`hook.event.PermissionDenied`).
 - `PreSkillShellCommand` -- the hook does not run, so it guards nothing here. This extension runs the `!` commands of skills and commands itself, so Pi lacks nothing for this event (`hook.event.PreSkillShellCommand`).
 - `ConfigChange` -- the hook does not run, so it cannot stop the reload after a change. Pi has files of its own for some of the sources that the matcher names (`hook.event.ConfigChange`).
-- `PostToolBatch` -- Pi's `turn_end` event holds the results of all tool calls of one model message (`hook.event.PostToolBatch`).
 - `MessageDisplay` -- Pi lets an extension change the Markdown of a message before it appears (`hook.event.MessageDisplay`).
 - `FileChanged` -- the bridge can watch the files itself (`hook.event.FileChanged`).
 - `InstructionsLoaded` -- Pi loads `AGENTS.md` and `CLAUDE.md` files and tells an extension their paths (`hook.event.InstructionsLoaded`). Pi does not load an included file, the file of a subfolder later in a session, or a rule file. Those parts are not decided yet (`hook.event.InstructionsLoaded.include`, `hook.event.InstructionsLoaded.nested_traversal`, `hook.event.InstructionsLoaded.path_glob_match`).
@@ -903,20 +905,20 @@ An `if` rule and a matcher select only calls that reach the hook. `PreToolUse` d
 
 ## Handler types
 
-Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the 15 events that this bridge admits, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, and Claude Code 2.1.348 for `Notification`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
+Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 events, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, and Claude Code 2.1.348 for `Notification`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
 
-| Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                                 |
-| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | --------------------------------------------------------------------- |
-| `command`  | `command`        | every admitted event                                                                                                 | ✓   |                                                                       |
-| `http`     | `url`            | every admitted event except `SessionStart`                                                                           | ✓   | See [HTTP hooks](#http-hooks)                                         |
-| `mcp_tool` | `server`, `tool` | every admitted event                                                                                                 | ⚠   | Runs only under pi-mcp-adapter. See [MCP tool hooks](#mcp-tool-hooks) |
-| `prompt`   | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | See [Prompt hooks](#prompt-hooks)                                     |
-| `agent`    | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ⚠   | Unsupported on `SubagentStop`. See [Agent hooks](#agent-hooks)        |
+| Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                                      |
+| ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | -------------------------------------------------------------------------- |
+| `command`  | `command`        | every admitted event                                                                                                 | ✓   |                                                                            |
+| `http`     | `url`            | every admitted event except `SessionStart`                                                                           | ✓   | See [HTTP hooks](#http-hooks)                                              |
+| `mcp_tool` | `server`, `tool` | every admitted event                                                                                                 | ⚠   | Runs only under pi-mcp-adapter. See [MCP tool hooks](#mcp-tool-hooks)      |
+| `prompt`   | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ✓   | See [Prompt hooks](#prompt-hooks)                                          |
+| `agent`    | `prompt`         | `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop`, `SubagentStop` | ⚠   | Requires a main session with pi-subagents. See [Agent hooks](#agent-hooks) |
 
 A handler has one of three results:
 
-1. Claude Code runs the type on the event, and this extension runs the type. The hook runs. This covers `command`, `http`, `prompt` and `agent`. An `agent` hook on `SubagentStop` is the exception: it gets the [second result](#where-agent-hooks-run). An `mcp_tool` hook runs under pi-mcp-adapter. Under Pi's built-in MCP it gets the second result, but it stays staged, so it runs once you add the adapter. With no MCP implementation the plugin installs without `--partial`, and the hook is skipped (D-RG14-04).
-2. This extension does not run the type on the event, although Claude Code does. This covers an `agent` hook on `SubagentStop`. The bridge drops the handler. The plugin is `(partially-available)` with `{unsupported hooks}`, and it installs only with `--partial`. When it has no supported component, it is `(unavailable)`.
+1. Claude Code runs the type on the event, and this extension runs the type. The hook runs. This covers `command`, `http`, `prompt` and `agent`. An `mcp_tool` hook runs under pi-mcp-adapter. Under Pi's built-in MCP it gets the second result, but it stays staged, so it runs once you add the adapter. With no MCP implementation the plugin installs without `--partial`, and the hook is skipped (D-RG14-04).
+2. This extension does not run the type on the event, although Claude Code does. The bridge drops the handler. The plugin is `(partially-available)` with `{unsupported hooks}`, and it installs only with `--partial`. When it has no supported component, it is `(unavailable)`.
 3. Claude Code does not run the type on the event, for example a `prompt` hook on `SessionStart`. The hook does not run here either. The plugin installs without `--partial`, and its row carries one `{hook type mismatch}` reason at severity info, however many hooks are affected (D-RG1-02). The staged hooks file leaves the hook out. `info` adds one note for each such hook, such as `hook on SessionStart of type "prompt" will not run: Claude Code does not run prompt hooks on SessionStart`. The debug log gets one line for each such hook when an install, an update, or an enable reads the hooks file.
 
 A handler whose `type` is none of the five gets the second result, `{unsupported hooks}`. A newer Claude Code can run a type that this table does not know, so the plugin must not look fully installed.
@@ -1017,7 +1019,7 @@ Pi sends no ambient credentials. A username and password in the URL supply Basic
 
 ### When HTTP hooks run
 
-Of the 15 events the bridge admits, 14 accept plugin HTTP hooks. `SessionStart` sends nothing. It gives `{hook type mismatch}` without requiring `--partial`. [Skill hooks](#skill-hooks) also exclude `SubagentStart`, `SubagentStop` and `Notification`. Only the main terminal session sends the idle notification.
+Every admitted event except `SessionStart` accepts plugin HTTP hooks. `SessionStart` sends nothing. It gives `{hook type mismatch}` without requiring `--partial`. [Skill hooks](#skill-hooks) also exclude `SubagentStart`, `SubagentStop` and `Notification`. Only the main terminal session sends the idle notification.
 
 The same policy applies in terminal, print, JSON and RPC modes (D-RG11-01). A [child](#hooks-in-pi-subagents-children), in the background or in Pi's own process, runs only the three tool events, `StopFailure`, `SubagentStart` and `SubagentStop`.
 
@@ -1153,7 +1155,7 @@ A single registry call allows up to ten retries within that deadline where the a
 
 ### Installing and restoring prompt hooks
 
-After you review the plugin, run `/claude:plugin install demo@fixtures` with its name and marketplace. Then run `/reload`. The seven events above accept plugin prompt hooks without `--partial` (D-RG12-05). The other eight report `{hook type mismatch}` and make no call. They are `SessionStart`, `SessionEnd`, `PreCompact`, `PostCompact`, `StopFailure`, `PostModelSwitch`, `SubagentStart` and `Notification`.
+After you review the plugin, run `/claude:plugin install demo@fixtures` with its name and marketplace. Then run `/reload`. The seven events above accept plugin prompt hooks without `--partial` (D-RG12-05). The other events report `{hook type mismatch}` and make no call. They are `SessionStart`, `SessionEnd`, `PreCompact`, `PostCompact`, `StopFailure`, `PostModelSwitch`, `PostToolBatch`, `SubagentStart` and `Notification`.
 
 Pi checks project trust, the event matcher and `if` before calling a model. For each invocation, matching copies with the same plugin root, rule, model and `if` run once. Each Edit pair can trigger a separate invocation. An untrusted project's hooks never run. `list`, `info` without `--fetch`, `uninstall`, `marketplace remove` and a load without `autoapply` stay offline. Reload, model restoration on resume and shutdown after only plugin commands make no prompt request.
 
@@ -1214,11 +1216,11 @@ The plugin's hooks do not run on the child's own tool calls, so a hook cannot st
 
 ### Where agent hooks run
 
-Agent hooks install on `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure` and `Stop` (D-RG13-04). Eight events report `{hook type mismatch}` and start no child. They are `SessionStart`, `SessionEnd`, `PreCompact`, `PostCompact`, `StopFailure`, `PostModelSwitch`, `SubagentStart` and `Notification`.
+Agent hooks install on `UserPromptSubmit`, `UserPromptExpansion`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Stop` and `SubagentStop`. Other events report `{hook type mismatch}` and start no child.
 
-An agent hook on `SubagentStop` does not run. Not built yet (`hook.type.agent.SubagentStop`). The bridge drops the hook. The plugin shows `{unsupported hooks}` and installs only with `--partial`. A command, HTTP or prompt hook on this event is not affected.
+A waiting subagent can ask the main session to run an agent check on its tool calls and its final answer. If the check rejects the answer, the subagent receives the feedback and continues. The checking agent cannot start a second check.
 
-Only the main session starts a check. A background child skips every agent hook and writes the debug line `agent: skipped check in a background child`. A foreground child skips it too and writes `agent: skipped check in a foreground child` (D-FCH-05). So an agent hook does not guard the tool calls of a subagent. In Claude Code it does. Not built yet (`hook.type.agent`).
+A background subagent runs in a separate process. Its copy of pi-subagents lacks the channel that returns a structured verdict. Agent hooks skip that subagent and its children.
 
 Pi checks project trust, the event matcher and `if` before it starts a child. For each invocation, copies with the same plugin root, rule, model and `if` run once. A prompt hook and an agent hook with the same rule both run. `list`, `info` without `--fetch`, `uninstall`, `marketplace remove` and a load without `autoapply` start no child. Reload, model restoration on resume and shutdown after only plugin commands start none either.
 
@@ -1240,6 +1242,7 @@ The answer needs a boolean `ok`. It can include a string `reason` and a boolean 
 | `PostToolUse`         | Keeps the result and adds `[agent hook]: <reason>` for the model.                                         |
 | `PostToolUseFailure`  | Keeps the error and its failure status and adds the same feedback.                                        |
 | `Stop`                | Returns `[agent hook]: <reason>` to the main model and continues the run, at most eight times by default. |
+| `SubagentStop`        | Returns the feedback to the waiting subagent and continues its run under the same limit.                  |
 
 If another hook on the same event gives a stricter answer, that answer decides. For example, a prompt hook can still end the turn.
 
@@ -1257,7 +1260,7 @@ There is one exception. If pi-subagents is not loaded, Pi skips the check with n
 
 ### Installing and restoring agent hooks
 
-An agent hook installs without `--partial`, except on `SubagentStop`. While pi-subagents is not loaded, the plugin's row shows `{requires pi-subagents}`. Add pi-subagents to Pi and run `/reload`. The staged hook then runs, with no reinstall and no restart of Pi.
+An agent hook installs without `--partial`. While pi-subagents is not loaded, the plugin's row shows `{requires pi-subagents}`. Add pi-subagents to Pi and run `/reload`. The staged hook then runs, with no reinstall and no restart of Pi.
 
 If an earlier release left an agent hook out of a `--partial` install, the hook does not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
@@ -1884,7 +1887,6 @@ The bridge picks one of seven responses when a plugin declares a hook feature th
 - tool-event regex matchers with invalid syntax
 - tool-name matchers naming a Claude tool with no Pi analog
 - non-tool matchers outside the per-event closed set (for example, `logon` on `SessionEnd`)
-- an `agent` hook on `SubagentStop` (see [Where agent hooks run](#where-agent-hooks-run))
 - a handler type that is none of Claude Code's five
 - the path or array form of a marketplace entry `hooks` field, which is not read (D-CF5-20, as D-RG2-01 narrows it)
 

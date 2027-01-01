@@ -542,6 +542,8 @@ export class ScenarioWorld extends World {
   readonly limitedAgentCalls = new Map<string, number>();
   limitedForkRecords = "";
   readonly childRequestLimits: string[][] = [];
+  nestedChildResults: readonly string[] = [];
+  nestedChildTexts: readonly string[] = [];
   realChildExtraHooks: readonly (readonly string[])[] = [];
   // The option, with the user's saved value, that a run of a real fork gives its plugin.
   realChildSavedOption: RealChildSavedOption | undefined = undefined;

@@ -736,7 +736,7 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("D-RG13-04: drops an agent handler on SubagentStop, which only Claude Code runs", () => {
+  test("PHRN-12: keeps an agent handler on SubagentStop", () => {
     // arrange
     const config = {
       SubagentStop: [{ matcher: "reviewer", hooks: [{ type: "agent", prompt: "Check the end." }] }],
@@ -747,10 +747,8 @@ describe("partitionHooks", () => {
 
     // assert
     assert.deepStrictEqual(partition, {
-      supported: {},
-      dropped: [
-        { kind: "handler", event: "SubagentStop", matcher: "reviewer", handlerType: "agent" },
-      ],
+      supported: config,
+      dropped: [],
       mismatched: [],
     });
   });

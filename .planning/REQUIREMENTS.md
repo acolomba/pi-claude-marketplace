@@ -46,7 +46,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Hook events (PHEV)
 
-- [ ] **PHEV-01**: `PostToolBatch` hooks run after a batch of tool calls, with their input, their added context, and their blocking rule. Rows: EV-12, IE-82 to IE-85, OH-26, EX-17.
+- [x] **PHEV-01**: `PostToolBatch` hooks run after a batch of tool calls, with their input, their added context, and their blocking rule. Rows: EV-12, IE-82 to IE-85, OH-26, EX-17.
 - [ ] **PHEV-02**: `PermissionRequest` hooks run where a permission dialog exists: the `ask` dialog of this extension and the approval of pi-mcp-adapter. Rows: EV-08, IE-78 to IE-80, OH-37 to OH-40, EX-27, MA-26, IF-03.
 - [ ] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi loads at the session start and after a compaction. Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
 - [ ] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
@@ -60,7 +60,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
 - [x] **PHEV-14**: D-CPL21-04 defers interception of `Elicitation` and `ElicitationResult` and associated notifications to the MCP clients. D-CPL21-06 defers built-in tool hook invocation, server error text and cancellation at the server. Existing adapter hooks remain available. **[closed by decision]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
-- [ ] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
+- [x] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
 
 ### Hook input and output (PHIO)
 
@@ -89,10 +89,10 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13, FM-02.
 - [x] **PHRN-10**: A user can turn off all plugin hooks with one setting. Rows: SRC-17, G-21.
 - [ ] **PHRN-11**: A tool call that a `PreToolUse` hook answers with `defer` does not run. In a run without a user, the run stops at the call, and a resumed session asks the hook again. Rows: OH-16.
-- [ ] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
-- [ ] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
-- [ ] **PHRN-14**: The tool hooks of a plugin run in a subagent that a background subagent starts in its own process, so that a `PreToolUse` hook can block its calls. Rows: EV-07, EV-10, EV-11 (the limit about these subagents).
-- [ ] **PHRN-15**: A `SubagentStop` hook that takes longer than one second can still keep the subagent working, up to its own timeout, as in Claude Code (D-CPL-09). **[trial]** Rows: the limits about this second under `SubagentStop`.
+- [x] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
+- [x] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
+- [x] **PHRN-14**: The tool hooks of a plugin run in a subagent that a background subagent starts in its own process, so that a `PreToolUse` hook can block its calls. Rows: EV-07, EV-10, EV-11 (the limit about these subagents).
+- [x] **PHRN-15**: A `SubagentStop` hook that takes longer than one second can still keep the subagent working, up to its own timeout, as in Claude Code (D-CPL-09). **[trial]** Rows: the limits about this second under `SubagentStop`.
 
 ### Shell environment (PENF)
 
@@ -225,7 +225,7 @@ The roadmap fills this table.
 | PMDL-02 | Phase 4 | Complete |
 | PMDL-03 | Phase 4 | Complete |
 | PMDL-04 | Phase 4 | Complete |
-| PHEV-01 | Phase 9 | Pending |
+| PHEV-01 | Phase 9 | Complete |
 | PHEV-02 | Phase 9 | Pending |
 | PHEV-03 | Phase 10 | Pending |
 | PHEV-04 | Phase 10 | Pending |
@@ -239,7 +239,7 @@ The roadmap fills this table.
 | PHEV-12 | Phase 9 | Pending |
 | PHEV-13 | Phase 13 | Pending |
 | PHEV-14 | Phase 21 | Deferred by D-CPL21-04 and D-CPL21-06 |
-| PHEV-15 | Phase 9 | Pending |
+| PHEV-15 | Phase 9 | Complete |
 | PHIO-01 | Phase 8 | Complete |
 | PHIO-02 | Phase 8 | Complete |
 | PHIO-03 | Phase 8 | Complete |
@@ -262,10 +262,10 @@ The roadmap fills this table.
 | PHRN-09 | Phase 15 | Pending |
 | PHRN-10 | Phase 6 | Complete |
 | PHRN-11 | Phase 9 | Pending |
-| PHRN-12 | Phase 9 | Pending |
-| PHRN-13 | Phase 9 | Pending |
-| PHRN-14 | Phase 9 | Pending |
-| PHRN-15 | Phase 9 | Pending |
+| PHRN-12 | Phase 9 | Complete |
+| PHRN-13 | Phase 9 | Complete |
+| PHRN-14 | Phase 9 | Complete |
+| PHRN-15 | Phase 9 | Complete |
 | PENF-01 | Phase 10 | Pending |
 | PENF-02 | Phase 10 | Pending |
 | PENF-03 | Phase 7 | Complete |

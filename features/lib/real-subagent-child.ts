@@ -342,6 +342,8 @@ export interface RealStartObservation {
   readonly records: string;
   /** Every tool result that a child sent to its model, where the refusal of a nested start shows. */
   readonly childResults: readonly string[];
+  /** The user texts in each child's last request, by task marker. */
+  readonly lastChildTexts: Readonly<Record<string, readonly string[]>>;
 }
 
 /** What `runRealStarts` installs, and its starts by name. */
@@ -1625,6 +1627,12 @@ async function makeStart(
       ]),
     ),
     records: JSON.stringify(run.pi.recordsSince(records)),
+    lastChildTexts: Object.fromEntries(
+      Object.keys(start.children).map((marker) => [
+        marker,
+        requests.filter((request) => sentByChild(request, marker)).at(-1)?.userTexts ?? [],
+      ]),
+    ),
     childResults: requests
       .filter((request) =>
         Object.keys(start.children).some((marker) => sentByChild(request, marker)),

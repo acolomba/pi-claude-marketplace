@@ -254,7 +254,7 @@ const CLOSED_LANES: readonly ClosedLane[] = [
   {
     title: "whose agent's name has a launch",
     asker: "child",
-    launch: { kind: "launch", launch: { hooks: { claudeAgent: "Explore" } } },
+    launch: { kind: "launch", launch: { rules: ["Read"], hooks: { claudeAgent: "Explore" } } },
     lines: [],
   },
   {
@@ -297,7 +297,7 @@ const CLOSED_LANES: readonly ClosedLane[] = [
   {
     title: "of a fork whose launch holds no hooks",
     asker: "fork",
-    launch: { kind: "launch", launch: {} },
+    launch: { kind: "launch", launch: { rules: [] } },
     lines: [],
   },
   {
@@ -363,10 +363,15 @@ describe("attach", () => {
 
   test("D-FCH-02: a fork's child runs its hooks as Claude Code's agent and reports under its agent's name", async (t) => {
     // arrange
+    let limits: (() => readonly string[]) | undefined;
     const { cwd, log, starts, hooks } = await mainSession(t, {
+      guardFor: (read) => {
+        limits = read;
+        return undefined;
+      },
       readLaunch: (agent) =>
         agent === "demo-fork-1"
-          ? { kind: "launch", launch: { hooks: { claudeAgent: "Explore" } } }
+          ? { kind: "launch", launch: { rules: ["Read"], hooks: { claudeAgent: "Explore" } } }
           : { kind: "missing" },
     });
     await install("user", cwd, { guard: guardHooks(log) });
@@ -374,9 +379,12 @@ describe("attach", () => {
     await child.load("fork");
 
     // act
+    const initial = limits?.();
     await child.run(tagOf("demo-fork-1"));
 
     // assert
+    assert.deepStrictEqual(initial, []);
+    assert.deepStrictEqual(limits?.(), ["Read"]);
     assert.deepStrictEqual(
       (await starts()).map(({ agent_type }) => agent_type),
       ["Explore"],
@@ -440,7 +448,7 @@ describe("attach", () => {
         const main = await mainSession(t, {
           readLaunch: () =>
             asker === "fork"
-              ? { kind: "launch", launch: { hooks: { claudeAgent: "Explore" } } }
+              ? { kind: "launch", launch: { rules: ["Read"], hooks: { claudeAgent: "Explore" } } }
               : { kind: "missing" },
         });
         const { cwd, log, starts, readHooks, hooks } = main;

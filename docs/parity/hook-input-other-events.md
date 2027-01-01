@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (57)
+## Open (45)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -32,22 +32,10 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.MessageDisplay.index` | Counts the parts of one message from 0, so that a script knows the place of this part. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.message_id` | Identifies the message on the screen with a UUID, which stays the same for every part of that message. It is not the message id of the API. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.turn_id` | Identifies the current turn with a UUID, so that a script can keep the messages of one turn together. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.PermissionDenied.hook_event_name` | Names the event, `PermissionDenied`, so that one script can serve several events. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
-| `hook.input.PermissionDenied.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
-| `hook.input.PermissionDenied.reason` | Says why auto mode denied the call, such as the rule that matched, or that the check itself was unavailable. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
-| `hook.input.PermissionDenied.tool_input` | Holds the arguments of the denied call. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
-| `hook.input.PermissionDenied.tool_name` | Names the tool whose call was denied, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
-| `hook.input.PermissionDenied.tool_use_id` | Identifies the denied call. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
 | `hook.input.PermissionRequest.hook_event_name` | Names the event, `PermissionRequest`, so that one script can serve several events. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PermissionRequest.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PermissionRequest.tool_input` | Holds the arguments of the call that needs the permission, so that a script can judge it. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PermissionRequest.tool_name` | Names the tool that needs the permission, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
-| `hook.input.PostToolBatch.hook_event_name` | Names the event, `PostToolBatch`, so that one script can serve several events. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
-| `hook.input.PostToolBatch.tool_calls` | Lists every tool call of the batch, so that one run of a script can look at all of them. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
-| `hook.input.PostToolBatch.tool_calls.tool_input` | Holds the arguments of one call in the batch. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
-| `hook.input.PostToolBatch.tool_calls.tool_name` | Names the tool of one call in the batch, such as `Read` or `mcp__<server>__<tool>`. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
-| `hook.input.PostToolBatch.tool_calls.tool_response` | Holds the result of one call as the model reads it: a text or a list of content blocks, and not the object that a `PostToolUse` hook gets. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
-| `hook.input.PostToolBatch.tool_calls.tool_use_id` | Identifies one call in the batch. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PreModelSwitch.cache_ttl` | Says how long the main conversation's prompt cache lives: `5m` or `1h`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.context_tokens` | Counts the tokens that the next request sends to the new model again. The value is 0 before the first answer. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.estimated_cache_write_usd` | Estimates in US dollars what it costs to write the conversation into the prompt cache of the new model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
@@ -69,6 +57,19 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
+
+## Not possible today (6)
+
+No public API of Pi or of a companion extension lets the extension carry this or build it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.PermissionDenied.hook_event_name` | Names the event, `PermissionDenied`, so that one script can serve several events. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
+| `hook.input.PermissionDenied.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
+| `hook.input.PermissionDenied.reason` | Says why auto mode denied the call, such as the rule that matched, or that the check itself was unavailable. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
+| `hook.input.PermissionDenied.tool_input` | Holds the arguments of the denied call. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
+| `hook.input.PermissionDenied.tool_name` | Names the tool whose call was denied, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
+| `hook.input.PermissionDenied.tool_use_id` | Identifies the denied call. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
 
 ## Deferred (40)
 
@@ -116,3 +117,16 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.TeammateIdle.teammate_name` | Names the teammate that is about to go idle. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
 | `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 | `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
+
+## Works (6)
+
+It works, and the behavioral scenarios of the row run it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.PostToolBatch.hook_event_name` | Names the event, `PostToolBatch`, so that one script can serve several events. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
+| `hook.input.PostToolBatch.tool_calls` | Lists every tool call of the batch, so that one run of a script can look at all of them. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
+| `hook.input.PostToolBatch.tool_calls.tool_input` | Holds the arguments of one call in the batch. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
+| `hook.input.PostToolBatch.tool_calls.tool_name` | Names the tool of one call in the batch, such as `Read` or `mcp__<server>__<tool>`. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
+| `hook.input.PostToolBatch.tool_calls.tool_response` | Holds the result of one call as the model reads it: a text or a list of content blocks, and not the object that a `PostToolUse` hook gets. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
+| `hook.input.PostToolBatch.tool_calls.tool_use_id` | Identifies one call in the batch. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |

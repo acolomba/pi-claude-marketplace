@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (20)
+## Open (18)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -25,9 +25,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.exit.InstructionsLoaded` | Ignores the exit code of an `InstructionsLoaded` hook. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Interrupt` | Ignores the exit code and the output of an `Interrupt` hook, except `terminalSequence`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.MessageDisplay` | Shows the original text when a `MessageDisplay` hook exits with code 2. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.PermissionDenied` | Ignores the exit code and the stderr of a `PermissionDenied` hook, because the call is already denied. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PermissionRequest` | Does not read exit code 2 of a `PermissionRequest` hook as a decision. Only the `decision` object denies the request. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.PostToolBatch` | Stops the run before the next model call when a `PostToolBatch` hook exits with code 2. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreModelSwitch` | Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreSkillShellCommand` | Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
@@ -44,7 +42,15 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.behavior.hooks-file-named-twice` | Loads `hooks/hooks.json` once when `plugin.json` names that file too. | The paths are compared letter by letter. On a disk that ignores case, a path such as `./Hooks/hooks.json` loads the file a second time. Reason: PLDG-07<br>[A plugin whose plugin.json names its hooks/hooks.json, a symbolic link inside the plugin, installs and runs its hooks once](../../features/hook/sources.feature) | 2.1.358 (`binary:names the standard hooks/hooks.json, which loads on its own`) |
 | `hook.behavior.unknown-event` | Ignores the hooks of an event that Claude Code does not know, and runs the other hooks of the file. | Claude Code warns and skips the unknown event. Pi requires `--partial` for a plugin's own hooks. An unknown event in a skill hook does not require it. Reason: D-CPL6-03<br>[A hooks/hooks.json with an event that Claude Code does not know installs with --partial and its other hooks run](../../features/hook/sources.feature)<br>[A skill hook for an event that Claude Code does not know does not make its plugin partial](../../features/skill/hooks.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
 | `hook.exit.SessionEnd` | Shows the user the stderr of a `SessionEnd` hook that exits with code 2. The session still ends. | When the user quits Pi in the terminal, the stderr is not shown. Reason: PLDG-07<br>[A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting](../../features/hook/session-end.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.SubagentStop` | Keeps the subagent working when a `SubagentStop` hook exits with code 2, and gives it the stderr of the hook. | When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working. Reason: PLDG-09<br>A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer. Reason: PHRN-15<br>[A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.SubagentStop` | Keeps the subagent working when a `SubagentStop` hook exits with code 2, and gives it the stderr of the hook. | When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working. Reason: PLDG-09<br>[A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+
+## Not possible today (1)
+
+No public API of Pi or of a companion extension lets the extension carry this or build it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.exit.PermissionDenied` | Ignores the exit code and the stderr of a `PermissionDenied` hook, because the call is already denied. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Deferred (8)
 
@@ -79,7 +85,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (38)
+## Works (39)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -113,6 +119,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.exit.Notification` | Ignores the exit code and the stderr of a `Notification` hook. | [What an idle\_prompt Notification hook prints and exits with changes nothing the user or the model sees](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostCompact` | Shows the user the stderr of a `PostCompact` hook that exits with code 2 after `/compact`. The compaction stays. After an automatic compaction, nothing shows, as in Claude Code. | [After a manual compaction one notice lists how each PostCompact hook ended](../../features/hook/compaction.feature)<br>[An automatic compaction shows nothing for a PostCompact hook that exits 2](../../features/hook/compaction.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostModelSwitch` | Shows the stderr of a `PostModelSwitch` hook that exits with code 2 to the user only. The model stays switched. | [A PostModelSwitch hook that exits with code 2 shows its stderr to the user only](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.PostToolBatch` | Stops the run before the next model call when a `PostToolBatch` hook exits with code 2. | [A batch hook stops the next model call and shows its reason with \<answer>](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostToolUse` | Gives the model the stderr of a `PostToolUse` hook that exits with code 2, after the result of the tool. | [A PostToolUse hook that exits 2 sends its stderr to the model after the result of the tool](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostToolUseFailure` | Gives the model the stderr of a `PostToolUseFailure` hook that exits with code 2, after the error of the tool. | [A PostToolUseFailure hook that exits 2 sends its stderr to the model after the failed result](../../features/hook/tool-failure.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreCompact` | Blocks the compaction when a `PreCompact` hook exits with code 2. | [A PreCompact hook that exits 2 blocks the compaction](../../features/hook/session.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |

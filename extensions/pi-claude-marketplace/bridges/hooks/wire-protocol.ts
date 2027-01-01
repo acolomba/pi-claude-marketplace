@@ -68,6 +68,7 @@ const PLAIN_STDOUT_IS_CONTEXT = {
   PostModelSwitch: true,
   SubagentStart: false,
   SubagentStop: false,
+  PostToolBatch: false,
   Notification: false,
 } as const satisfies Readonly<Record<BucketAEvent, boolean>>;
 

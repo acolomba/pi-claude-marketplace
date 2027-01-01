@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run.
+
+  - Agent hooks can check a waiting subagent's tool calls and ask it to revise its answer.
+  - A `SubagentStop` hook can keep a foreground or background subagent working even when the hook takes longer than one second.
+
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)
 
   - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.

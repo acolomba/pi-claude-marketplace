@@ -24,6 +24,7 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "PostToolBatch",
   "Notification",
 ];
 
@@ -42,6 +43,7 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   PostModelSwitch: "post-model-switch",
   SubagentStart: "subagent-start",
   SubagentStop: "subagent-stop",
+  PostToolBatch: "post-tool-batch",
   Notification: "notification",
 };
 
@@ -67,6 +69,7 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   PostModelSwitch: "translatePostModelSwitch",
   SubagentStart: "translateSubagentStart",
   SubagentStop: "translateSubagentStop",
+  PostToolBatch: "translatePostToolBatch",
   Notification: "translateNotification",
 };
 
@@ -117,6 +120,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "PostModelSwitch", exportType: "function" },
     { event: "SubagentStart", exportType: "function" },
     { event: "SubagentStop", exportType: "function" },
+    { event: "PostToolBatch", exportType: "function" },
     { event: "Notification", exportType: "function" },
   ];
   const expectedAdmission = [
@@ -134,6 +138,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     "PostModelSwitch",
     "SubagentStart",
     "SubagentStop",
+    "PostToolBatch",
     "Notification",
   ];
 

@@ -68,6 +68,7 @@ const ADMITTED_EVENT_NAMES = [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "PostToolBatch",
   "Notification",
 ] as const satisfies readonly ClaudeHookEvent[];
 
@@ -210,6 +211,7 @@ export const MATCHER_RULES = {
   PostModelSwitch: "model-name",
   SubagentStart: "name",
   SubagentStop: "name",
+  PostToolBatch: "none",
   Notification: "notification-type",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 

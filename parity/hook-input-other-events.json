@@ -356,8 +356,15 @@
     {
       "id": "hook.input.PermissionDenied.hook_event_name",
       "capability": "Names the event, `PermissionDenied`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -365,8 +372,15 @@
     {
       "id": "hook.input.PermissionDenied.mcp_server",
       "capability": "Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -374,8 +388,15 @@
     {
       "id": "hook.input.PermissionDenied.reason",
       "capability": "Says why auto mode denied the call, such as the rule that matched, or that the check itself was unavailable.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -383,8 +404,15 @@
     {
       "id": "hook.input.PermissionDenied.tool_input",
       "capability": "Holds the arguments of the denied call.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -392,8 +420,15 @@
     {
       "id": "hook.input.PermissionDenied.tool_name",
       "capability": "Names the tool whose call was denied, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -401,8 +436,15 @@
     {
       "id": "hook.input.PermissionDenied.tool_use_id",
       "capability": "Identifies the denied call.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -451,48 +493,60 @@
     {
       "id": "hook.input.PostToolBatch.hook_event_name",
       "capability": "Names the event, `PostToolBatch`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls",
       "capability": "Lists every tool call of the batch, so that one run of a script can look at all of them.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_input",
       "capability": "Holds the arguments of one call in the batch.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_name",
       "capability": "Names the tool of one call in the batch, such as `Read` or `mcp__<server>__<tool>`.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_response",
       "capability": "Holds the result of one call as the model reads it: a text or a list of content blocks, and not the object that a `PostToolUse` hook gets.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_use_id",
       "capability": "Identifies one call in the batch.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },

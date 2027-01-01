@@ -1895,6 +1895,29 @@ describe("composite dispatch closure partitions", () => {
 const ADAPTER_TOOL = "mcp__plugin_demo_stub__echo";
 
 describe("toolResultCompositeHandler", () => {
+  test("a batch hook alone keeps the input of a tool result for the end of the turn", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const context = createExtensionContext("/workspace/batch");
+    runtime.setRoutingBucket("PostToolBatch", [
+      createRoutingEntry({
+        pluginId: "batch",
+        claudeEvent: "PostToolBatch",
+        rawMatcher: "",
+        declarationIndex: 0,
+      }),
+    ]);
+    const handler = toolResultCompositeHandler(runtime, runtime.currentGeneration());
+    const event = createToolResultEvent(false);
+
+    // act
+    const output = await handler(event, context);
+
+    // assert
+    assert.equal(output, undefined);
+    assert.deepStrictEqual(runtime.batchInputs.get(event.toolCallId), event);
+  });
+
   test("returns undefined from a stale tool-result closure without dispatching", async () => {
     // arrange
     const runtime = createHooksRuntime();
@@ -7262,7 +7285,7 @@ describe("agent registration during dispatch", () => {
     assert.deepStrictEqual(diagnostics, ["[hooks] agent: skipped check in a background child"]);
   });
 
-  test("D-FCH-05: a foreground child skips agent hooks with one debug line per event and runs the others", async (t) => {
+  test("PHRN-12: a child without a delegation bridge skips agent hooks and runs the others", async (t) => {
     // arrange
     const runtime = foregroundRuntime();
     const command = createRoutingEntry({

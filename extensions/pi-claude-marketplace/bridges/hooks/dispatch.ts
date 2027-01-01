@@ -531,10 +531,10 @@ function eventExecutor(
   }
 
   return (entry: RoutingEntry, event: unknown) => {
-    // D-RG13-04, D-FCH-05: no agent check starts inside a child.
+    // A background runner has no structured delegation bridge for itself or its children.
     if (
       entry.handlerDecl.type === "agent" &&
-      (runtime.backgroundChild || runtime.foregroundChild)
+      (runtime.backgroundChild || (runtime.foregroundChild && !runtime.acquireAgentGuard))
     ) {
       if (!reportedSkip) {
         const lane = runtime.backgroundChild ? "background" : "foreground";
@@ -906,7 +906,11 @@ async function runAndFold(
  * PostModelSwitch's too (HEVT-03).
  */
 type NoticeEvent =
-  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch";
+  | CompositeDispatchEvent
+  | "PostToolBatch"
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "PostModelSwitch";
 
 /**
  * The events whose failure notices `failureNotices` builds: Stop's too, and
@@ -915,6 +919,7 @@ type NoticeEvent =
  */
 export type FailureNoticeEvent =
   | CompositeDispatchEvent
+  | "PostToolBatch"
   | "PostToolUse"
   | "PostToolUseFailure"
   | "PostModelSwitch"
@@ -935,6 +940,7 @@ function showsSystemMessages(claudeEvent: NoticeEvent): boolean {
   switch (claudeEvent) {
     case "PreToolUse":
     case "PostToolUse":
+    case "PostToolBatch":
     case "PostToolUseFailure":
     case "UserPromptSubmit":
     case "UserPromptExpansion":
@@ -1022,6 +1028,7 @@ function blockNotices(
 
     case "PreToolUse":
     case "PostToolUse":
+    case "PostToolBatch":
     case "PostToolUseFailure":
       return [];
   }
@@ -1121,6 +1128,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
     case "SubagentStop":
     case "PreToolUse":
     case "PostToolUse":
+    case "PostToolBatch":
     case "PostToolUseFailure":
     case "UserPromptSubmit":
     case "UserPromptExpansion":
@@ -1421,6 +1429,7 @@ export type CompositeDispatchEvent = Exclude<
   | "PostModelSwitch"
   | "SubagentStart"
   | "SubagentStop"
+  | "PostToolBatch"
   | "Notification"
 >;
 
@@ -2155,7 +2164,8 @@ export function toolResultCompositeHandler(
     const event = routedToolResult(piEvent, tools);
     const claudeEvent = event.isError ? "PostToolUseFailure" : "PostToolUse";
     const bucket = runtime.getRoutingBucket(claudeEvent);
-    if (bucket.length === 0) {
+    const batchHooks = runtime.getRoutingBucket("PostToolBatch");
+    if (bucket.length + batchHooks.length === 0) {
       return undefined;
     }
 
@@ -2167,18 +2177,14 @@ export function toolResultCompositeHandler(
     const verified = event.isError ? undefined : adapterResultTool(event.details);
     const check = equivalentTool(event, tools, pi, ctx.cwd);
     const equivalent = check === undefined ? undefined : await check;
-    if (equivalent?.name === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
-      return undefined;
-    }
-
-    const seen = toolResultView(runtime, event, tools, {
+    const seen = resultForHooks(runtime, event, tools, {
+      verified,
+      equivalent,
       nested,
       asked,
-      equivalent,
       reached,
-      verified,
     });
-    if (seen === undefined || neverRan(event, seen.tool, tools)) {
+    if (!seen || bucket.length === 0) {
       return undefined;
     }
 
@@ -2211,6 +2217,30 @@ export function toolResultCompositeHandler(
 
     return acceptedToolOutput(folded.outcomes, view.event, view.tool, adapterContext);
   };
+}
+
+// Individual hooks and the batch use the same translated tool identity and input.
+function resultForHooks(
+  runtime: HooksRuntime,
+  event: ToolResultEvent,
+  tools: HookToolView,
+  facts: ToolResultFacts,
+): ToolEventView<ToolResultEvent> | undefined {
+  const { equivalent } = facts;
+  if (equivalent?.name === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+    return undefined;
+  }
+
+  const seen = toolResultView(runtime, event, tools, facts);
+  if (seen === undefined || neverRan(event, seen.tool, tools)) {
+    return undefined;
+  }
+
+  if (runtime.getRoutingBucket("PostToolBatch").length > 0) {
+    runtime.batchInputs.set(seen.event.toolCallId, seen.event);
+  }
+
+  return seen;
 }
 
 // D-PG6-06: the call's duration, taken on entry, so its mark is removed

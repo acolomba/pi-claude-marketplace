@@ -6,20 +6,18 @@ Each row is a rule by which a matcher or an `if` condition selects a hook.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (12)
+## Open (10)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `hook.if.PermissionDenied` | Reads the `if` rule of a hook on `PermissionDenied`, the event of a tool call that auto mode denies. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.if.PermissionRequest` | Reads the `if` rule of a hook on `PermissionRequest`, the event of a question for permission to use a tool. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.if.PreSkillShellCommand` | Reads the `if` rule of a hook on `PreSkillShellCommand`, the event of a shell command that a skill or command runs while it loads. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
 | `hook.matcher.ConfigChange` | Selects by the source of the change: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.FileChanged` | Selects by the name of the file, and the names in the matcher are also the files that Claude Code watches, such as `.envrc\|.env`. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged) |
 | `hook.matcher.InstructionsLoaded` | Selects by the reason of the load: `session_start`, `nested_traversal`, `path_glob_match`, `include`, or `compact`. PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` are deferred (D-CPL-06). | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.Interrupt` | Selects by the source of the interrupt: `user`, `session`, or `system`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
-| `hook.matcher.PermissionDenied` | Selects by the name of the tool whose call auto mode denied. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PermissionRequest` | Selects by the name of the tool that needs a permission. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreModelSwitch` | Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreSkillShellCommand` | Selects by the tool that runs the command: `Bash` or `PowerShell`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
@@ -45,6 +43,15 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.matcher.Notification` | Selects by the type of the notification, such as `idle_prompt` or `permission_prompt`. | Only `idle_prompt` runs a hook: the model has finished, and the user has typed nothing since. The other types run no hook. Reason: PHEV-12<br>[A Notification hook whose matcher names another notification type does not run beside one for idle\_prompt](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.SessionEnd` | Selects by the reason why the session ends: `clear`, `resume`, `logout`, `prompt_input_exit`, or `other`. | When a signal ends Pi in the terminal, the reason is `prompt_input_exit` and not `other`, because Pi does not report the signal. Reason: PLDG-09<br>The reason `logout` never comes, because Pi's `/logout` removes a sign-in and the session goes on. Reason: PLDG-09<br>[A SessionEnd matcher selects the run for its reason](../../features/hook/session.feature)<br>[A SessionEnd matcher selects only the prompt\_input\_exit run of a terminal quit](../../features/hook/session-end.feature)<br>[A SessionEnd matcher selects only the resume run of a resumed session](../../features/hook/session-end.feature)<br>[A SessionEnd matcher selects only the other run of an RPC stop](../../features/hook/session-end.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.UserPromptExpansion` | Selects by the name of the skill or the command that the user typed, such as `my-plugin:deploy`. | A command whose file name starts with the name of the plugin has a shorter name here, so a matcher `demo:demo-lint` does not select `demo-lint.md` of the plugin `demo`, and `demo:lint` does. Reason: D-PG6-19<br>[An expansion hook with the matcher demo:deploy blocks the typed command](../../features/hook/prompt-expansion.feature)<br>[An expansion hook whose matcher names a skill runs for the typed skill, and one for another skill does not](../../features/hook/prompt-expansion.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
+
+## Not possible today (2)
+
+No public API of Pi or of a companion extension lets the extension carry this or build it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.if.PermissionDenied` | Reads the `if` rule of a hook on `PermissionDenied`, the event of a tool call that auto mode denies. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#common-fields) |
+| `hook.matcher.PermissionDenied` | Selects by the name of the tool whose call auto mode denied. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | pi-subagents 0.91.0 lacks this: The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision. (read: src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
 ## Deferred (7)
 

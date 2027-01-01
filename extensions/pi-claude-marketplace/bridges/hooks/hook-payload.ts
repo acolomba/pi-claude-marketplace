@@ -16,6 +16,7 @@ import { TOOL_CONTEXT } from "./hook-session.ts";
 import { translateNotification } from "./payloads/notification.ts";
 import { translatePostCompact } from "./payloads/post-compact.ts";
 import { translatePostModelSwitch } from "./payloads/post-model-switch.ts";
+import { translatePostToolBatch } from "./payloads/post-tool-batch.ts";
 import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
 import { translatePostToolUse } from "./payloads/post-tool-use.ts";
 import { translatePreCompact } from "./payloads/pre-compact.ts";
@@ -57,6 +58,7 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   PostModelSwitch: translatePostModelSwitch,
   SubagentStart: translateSubagentStart,
   SubagentStop: translateSubagentStop,
+  PostToolBatch: translatePostToolBatch,
   Notification: translateNotification,
 };
 
@@ -86,6 +88,7 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   PostModelSwitch: ["to_model", "source"],
   SubagentStart: ["agent_id", "agent_type"],
   SubagentStop: ["agent_id", "agent_type", "stop_hook_active"],
+  PostToolBatch: ["tool_calls"],
   Notification: ["message", "notification_type"],
 };
 

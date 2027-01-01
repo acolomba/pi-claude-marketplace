@@ -56,6 +56,7 @@ describe("BUCKET_A_EVENTS", () => {
       "PostModelSwitch",
       "SubagentStart",
       "SubagentStop",
+      "PostToolBatch",
       "Notification",
     ] as const;
 
@@ -123,6 +124,7 @@ describe("MATCHER_RULES", () => {
       PostModelSwitch: "model-name",
       SubagentStart: "name",
       SubagentStop: "name",
+      PostToolBatch: "none",
       Notification: "notification-type",
     } as const;
 

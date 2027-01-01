@@ -464,7 +464,9 @@ Plans:
   5. An `Interrupt` hook runs when the user stops a run, and not when a hook ended it (PHEV-09).
   6. A `PermissionDenied` hook runs when a permission rule of pi-subagents lets a model deny a call of a subagent, or the trial names the gap (PHEV-15).
   7. A `SubagentStop` hook that needs more than one second still keeps the subagent working (PHRN-15).
-**Plans**: TBD
+**Plans**: 1 plan
+
+- [ ] 09-01-PLAN.md — Stop, batch, permission and child hooks
 
 #### Phase 10: Shell Environment and Watch Hooks
 
@@ -889,7 +891,7 @@ Plans:
 | 6. Hook Matching and Sources | 4/4 | Complete    | 2026-12-30 |
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
-| 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
+| 9. Stop, Batch, and Permission Hooks | 0/1 | In progress | - |
 | 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |

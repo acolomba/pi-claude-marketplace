@@ -3146,13 +3146,14 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all fifteen buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in all buckets", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
     "Notification",
     "PostCompact",
     "PostModelSwitch",
+    "PostToolBatch",
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
@@ -3890,6 +3891,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     PostModelSwitch: byName,
     SubagentStart: byName,
     SubagentStop: byName,
+    PostToolBatch: ignored,
     Notification: byName,
   };
   const config: HooksConfig = Object.fromEntries(
@@ -3989,6 +3991,7 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
     { event: "Notification", commands: [] },
     { event: "PostCompact", commands: [] },
     { event: "PostModelSwitch", commands: [] },
+    { event: "PostToolBatch", commands: [] },
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
@@ -9189,6 +9192,7 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
         "PreToolUse",
         "PostToolUse",
         "PostToolUseFailure",
+        "PostToolBatch",
         "StopFailure",
         "SubagentStart",
         "SubagentStop",
@@ -9314,6 +9318,20 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
       context,
     );
   },
+  PostToolBatch: async (run) => {
+    await fireToolResult(run, false);
+    await registeredHandler(run.registrations, "turn_end")(
+      {
+        type: "turn_end",
+        message: { role: "assistant", stopReason: "toolUse", content: [] },
+        context: { pendingMessages: [] },
+        toolResults: [
+          { role: "toolResult", toolCallId: "policy-call", toolName: "bash", content: [] },
+        ],
+      },
+      run.context,
+    );
+  },
   PostToolUse: (run) => fireToolResult(run, false),
   PostToolUseFailure: (run) => fireToolResult(run, true),
   PreCompact: async ({ registrations, context }) => {
@@ -9354,7 +9372,7 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the fifteen-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the child event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");

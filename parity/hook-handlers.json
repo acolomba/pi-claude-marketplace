@@ -139,7 +139,6 @@
         "features/hook/mcp-tool-sessions.feature :: Only a new session runs a SessionStart MCP tool hook, and starting pi does not",
         "features/hook/session.feature :: A clear matcher selects the SessionStart run of a new session"
       ],
-      "note": "An agent hook on `SubagentStop` does not run here. It has its own row.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#prompt-based-hooks"
     },
@@ -1100,12 +1099,18 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason",
-        "features/hook/agent-isolation.feature :: A hook child has four inspection tools and a result tool"
+        "features/hook/agent-isolation.feature :: A hook child has four inspection tools and a result tool",
+        "features/hook/agent-outcomes.feature :: An agent hook blocks a waiting subagent's Bash call"
       ],
       "limits": [
         {
-          "text": "The hook does not check the tool calls of a subagent.",
-          "requirement": "PHRN-12"
+          "text": "An agent hook cannot check a background subagent or its children.",
+          "gap": {
+            "package": "pi-subagents",
+            "version": "0.91.0",
+            "missing": "The background runner has no registration and delegation channel for a check that must return a structured verdict.",
+            "read": "index.js, PI_SUBAGENT_CHILD guard, and src/extension/index.js, runtime agent registration"
+          }
         }
       ],
       "note": "It needs pi-subagents. Without it the hook is skipped, and the row of the plugin names the missing companion.",
@@ -1115,9 +1120,21 @@
     {
       "id": "hook.type.agent.SubagentStop",
       "capability": "Lets an agent check the work of a subagent before the subagent ends, and sends the subagent back when the check fails.",
-      "state": "open",
-      "requirement": "PHRN-12",
-      "note": "A plugin with such a hook installs only with `--partial`, and the hook is left out.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/agent-outcomes.feature :: An agent hook asks a waiting subagent for a second draft"
+      ],
+      "limits": [
+        {
+          "text": "An agent hook cannot check a background subagent or its children.",
+          "gap": {
+            "package": "pi-subagents",
+            "version": "0.91.0",
+            "missing": "The background runner has no registration and delegation channel for a check that must return a structured verdict.",
+            "read": "index.js, PI_SUBAGENT_CHILD guard, and src/extension/index.js, runtime agent registration"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#agent-based-hooks"
     },

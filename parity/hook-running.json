@@ -532,8 +532,15 @@
     {
       "id": "hook.exit.PermissionDenied",
       "capability": "Ignores the exit code and the stderr of a `PermissionDenied` hook, because the call is already denied.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
@@ -571,8 +578,10 @@
     {
       "id": "hook.exit.PostToolBatch",
       "capability": "Stops the run before the next model call when a `PostToolBatch` hook exits with code 2.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: A batch hook stops the next model call and shows its reason with <answer>"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -709,10 +718,6 @@
         {
           "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working.",
           "requirement": "PLDG-09"
-        },
-        {
-          "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
-          "requirement": "PHRN-15"
         }
       ],
       "claudeCode": "2.1.358",

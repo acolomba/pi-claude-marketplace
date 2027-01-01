@@ -4,16 +4,16 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 9
 current_phase_name: Stop, Batch, and Permission Hooks
-status: ready_to_plan
-stopped_at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
+status: executing
+stopped_at: Phase 9 in progress on features/gaps14. Permission decisions pending.
 last_updated: "2027-01-01T17:13:36Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 8 passed review and verification."
+last_activity_desc: "Phase 9 trials and focused checks in progress."
 state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
 progress:
   total_phases: 24
   completed_phases: 15
-  total_plans: 107
+  total_plans: 108
   completed_plans: 107
   percent: 63
 ---
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 8 verified. Phase 9 is next.
+**Current focus:** Phase 9 hook lifecycle and permission decisions.
 
 ## Current Position
 
 Phase: 9 — Stop, Batch, and Permission Hooks
-Plan: Not started
-Status: Ready to plan
-Last activity: 2027-01-01 -- Phase 8 passed review and npm run check on features/gaps12.
+Plan: 09-01
+Status: In progress
+Last activity: 2027-01-01 -- Batch and subagent trials on features/gaps14.
 
 
 ## Known Snags for the Next Close
@@ -163,5 +163,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2027-01-01T17:13:36Z
-Stopped at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
+Stopped at: Phase 9 in progress on features/gaps14. Permission decisions pending.
 Resume file: None

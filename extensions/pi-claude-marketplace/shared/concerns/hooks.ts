@@ -70,6 +70,7 @@ export type ClaudeHookEvent =
   | "PostModelSwitch"
   | "SubagentStart"
   | "SubagentStop"
+  | "PostToolBatch"
   | "Notification";
 
 /**
