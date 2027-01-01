@@ -168,6 +168,7 @@ function createChildHooksOffering(
   pi: ExtensionAPI,
   held: Parameters<typeof createChildHooks>[0]["held"],
   readFill: SkillReadFillPorts,
+  openLimits: (() => readonly string[]) | undefined,
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
     id: "pi-claude-marketplace",
@@ -194,6 +195,7 @@ function createChildHooksOffering(
     hydration: HOOKS_HYDRATION,
     host,
     expected: entry.registered,
+    guardFor: openLimits && ((extraLimits) => createAgentGuard(openLimits, { extraLimits })),
     held,
     readLaunch: readForkLaunch,
     isFork: isForkChild,
@@ -397,18 +399,22 @@ export default async function claudeMarketplaceExtension(
   // its own model_select changes nothing.
   const ownModelSwitches = createOwnModelSwitches();
   const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
-  // D-FCH-01, D-FCH-02: a background child offers nothing, because each child
-  // has a Pi of its own there.
-  const childHooks = child
-    ? undefined
-    : createChildHooksOffering(pi, heldHooks, skillReadFillPorts(contentStart));
-  const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
+  // A background process can host waiting children, but pi-subagents only
+  // registers its structured delegation bridge in the main process.
+  const openLimits = child ? undefined : runRecord.limits;
+  const childHooks = createChildHooksOffering(
+    pi,
+    heldHooks,
+    skillReadFillPorts(contentStart),
+    openLimits,
+  );
+  const acquireAgentGuard = openLimits && childHooks.offeredFirst(createAgentGuard(openLimits));
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
     claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
     backgroundChild: child,
     acquireAgentGuard,
-    childReports: childHooks?.reports,
+    childReports: childHooks.reports,
   });
 
   // The offer is made before the runtime, and a child asks only later.
@@ -451,13 +457,10 @@ export default async function claudeMarketplaceExtension(
     openLimits: runRecord.limits,
     hooks: createForkHookObserver(hooksRuntime, pi),
     binding,
-    offersHooks: childHooks?.stands,
+    offersHooks: childHooks.stands,
     warnFallback: agentModelNotice.warn,
   });
-  const forks: ForkRunner =
-    childHooks === undefined
-      ? forkRunner
-      : { ...forkRunner, run: childHooks.offeredFirst(forkRunner.run) };
+  const forks: ForkRunner = { ...forkRunner, run: childHooks.offeredFirst(forkRunner.run) };
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the typed refusal, the skill alias handler, and the tool limit
   // judge share, so all see the same table. Creating it calls nothing on Pi.
@@ -734,7 +737,7 @@ export default async function claudeMarketplaceExtension(
 
       // D-FCH-01: at the end of the load, every extension of the session has
       // registered with pi-subagents what it wants to.
-      childHooks?.offer(ctx);
+      childHooks.offer(ctx);
 
       try {
         // T-02-17: Pi withholds an untrusted project's own `.pi/skills` and
@@ -922,9 +925,7 @@ export default async function claudeMarketplaceExtension(
   registerRunSettings(pi, runRecord, toolLimitJudge);
   // D-FCH-01, D-FCH-04: last, so the hooks of a session's end still find what
   // its children reported.
-  if (childHooks !== undefined) {
-    registerChildHooksOffering(pi, childHooks);
-  }
+  registerChildHooksOffering(pi, childHooks);
 
   registerLastOfAgentCalls();
 

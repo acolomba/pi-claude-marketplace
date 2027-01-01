@@ -13,8 +13,8 @@
 // `length` ending stays cached for `agent_settled`, which runs StopFailure
 // (observation-only -- the bucket runs but its result is discarded,
 // SFAIL-01, D-PG5-03); `agent_settled` never runs Stop, so one ending runs it
-// at most once. `pending`, `aborted`, `toolUse` and `deferred` dispatch
-// nothing.
+// at most once. External aborts dispatch Interrupt for the main session.
+// Pending, tool use and deferred endings dispatch nothing.
 //
 // As Claude Code does, a Stop continuation sends every blocking
 // reason and every `additionalContext` back in one message, one
@@ -43,6 +43,7 @@
 // same reason.
 
 import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
+import { convertToLlm } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice, notifyStopHookOverrideCap } from "../../shared/notification-dispatch.ts";
@@ -50,6 +51,7 @@ import { openNotificationRun, requireNotificationMode } from "../../shared/notif
 
 import {
   collectBucketOutcomes,
+  dispatchInterrupt,
   failureNotices,
   matcherFiresOnClosedSetValue,
   showHookNotice,
@@ -75,6 +77,7 @@ import type {
   AssistantMessage,
   ExtensionAPI,
   ExtensionContext,
+  MessageEndEvent,
   PiTextContentBlock,
 } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -235,6 +238,7 @@ export function beforeSettleHandlerFor(
   capturedGeneration: number,
   pi: ExtensionAPI,
   executor?: HookExecutor,
+  takePrepared?: () => BucketOutcome[] | undefined,
 ): (
   event: AgentBeforeSettleEvent,
   ctx: ExtensionContext,
@@ -267,7 +271,7 @@ export function beforeSettleHandlerFor(
     try {
       const continuation = await runStopBoundary(
         runtime,
-        { last, lane, history: () => event.context.llmMessages },
+        { last, lane, history: () => event.context.llmMessages, outcomes: takePrepared?.() },
         capturedGeneration,
         ctx,
         pi,
@@ -334,7 +338,7 @@ export function settleHandlerFor(
   pi: ExtensionAPI,
   executor?: HookExecutor,
 ): (event: AgentSettledEvent, ctx: ExtensionContext) => Promise<void> {
-  return async (_event, ctx) => {
+  return async (event, ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
       return;
     }
@@ -356,6 +360,17 @@ export function settleHandlerFor(
     // without an intervening `agent_end` no-ops instead of reprocessing the same
     // (stale) message.
     const last = runtime.takeLastAssistant();
+    if (event.aborted) {
+      if (!runtime.hookStopped && !runtime.childSession()) {
+        dispatchInterrupt(runtime, ctx, pi, executor, {
+          source: "user",
+          via: ctx.mode === "tui" ? "terminal" : "client",
+        });
+      }
+
+      return;
+    }
+
     if (last === undefined) {
       return;
     }
@@ -555,6 +570,7 @@ function holdStopReason(
 /** A `stop` ending and the lane its boundary runs. */
 interface StopEnding {
   readonly last: AssistantMessage;
+  readonly outcomes?: BucketOutcome[] | undefined;
   readonly lane: StopLane;
   readonly history: () => AgentBeforeSettleEvent["context"]["llmMessages"];
 }
@@ -592,6 +608,98 @@ export function laneFires(lane: StopLane): (entry: RoutingEntry) => boolean {
   return lane.event === "Stop"
     ? () => true
     : (entry) => matcherFiresOnCommandName(entry.matcher, lane.agentType);
+}
+
+async function collectStopOutcomes(
+  runtime: HooksRuntime,
+  ending: StopEnding,
+  capturedGeneration: number,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  executor: HookExecutor = routeHookHandler,
+): Promise<BucketOutcome[] | undefined> {
+  const { lane } = ending;
+  const bucket = runtime.getRoutingBucket(lane.event);
+  if (bucket.length === 0) {
+    return undefined;
+  }
+
+  const tasks = await stopTasks(runtime, pi, ctx);
+  if (capturedGeneration !== runtime.currentGeneration()) {
+    return undefined;
+  }
+
+  return collectBucketOutcomes(
+    runtime,
+    bucket,
+    { ...laneEvent(runtime, ending), ...tasks },
+    ctx,
+    pi,
+    laneFires(lane),
+    (entry, event, context, api, owner) => {
+      const invocation =
+        entry.handlerDecl.type === "prompt" ? { ...entry, promptHistory: ending.history() } : entry;
+      return executor(invocation, event, context, api, owner);
+    },
+  );
+}
+
+/**
+ * Pi waits for message_end handlers before pi-subagents starts its one-second
+ * timer. Run the child's checks now and apply their answers at the normal
+ * boundary only if this message still ends the run. Pi saves the message
+ * after these handlers, so include it in the history for prompt checks.
+ */
+export function prepareChildStops(
+  runtime: HooksRuntime,
+  generation: number,
+  pi: ExtensionAPI,
+  laneOf: (runtime: HooksRuntime, ctx: ExtensionContext) => StopLane | undefined,
+  executor?: HookExecutor,
+): {
+  readonly prepare: (event: MessageEndEvent, ctx: ExtensionContext) => Promise<void>;
+  readonly takePrepared: () => BucketOutcome[] | undefined;
+} {
+  // An earlier extension can replace the answer. Pi copies that replacement
+  // into the original object after message_end, so object identity can change.
+  let prepared: BucketOutcome[] | undefined;
+  function takePrepared(): BucketOutcome[] | undefined {
+    const outcomes = prepared;
+    prepared = undefined;
+    return outcomes;
+  }
+
+  async function prepare({ message }: MessageEndEvent, ctx: ExtensionContext): Promise<void> {
+    prepared = undefined;
+    if (
+      message.role !== "assistant" ||
+      message.stopReason !== "stop" ||
+      message.content.some((part) => part.type === "toolCall") ||
+      ctx.hasPendingMessages()
+    ) {
+      return;
+    }
+
+    const lane = laneOf(runtime, ctx);
+    if (lane === undefined || runtime.getRoutingBucket("SubagentStop").length === 0) {
+      return;
+    }
+
+    runtime.recordSubagentEnd(true);
+    runtime.hookSession.recordChildAnswer(ctx, message);
+    const history = () =>
+      convertToLlm([...ctx.sessionManager.buildSessionProjection().messages, message]);
+    prepared = await collectStopOutcomes(
+      runtime,
+      { last: message, lane, history },
+      generation,
+      ctx,
+      pi,
+      executor,
+    );
+  }
+
+  return { takePrepared, prepare };
 }
 
 /**
@@ -632,33 +740,13 @@ async function runStopBucket(
   executor: HookExecutor = routeHookHandler,
 ): Promise<StopContinuation | undefined> {
   const { lane } = ending;
-  const bucket = runtime.getRoutingBucket(lane.event);
-  if (bucket.length === 0) {
-    return undefined;
-  }
-
-  const tasks = await stopTasks(runtime, pi, ctx);
-  if (capturedGeneration !== runtime.currentGeneration()) {
-    return undefined;
-  }
-
-  const outcomes = await collectBucketOutcomes(
-    runtime,
-    bucket,
-    { ...laneEvent(runtime, ending), ...tasks },
-    ctx,
-    pi,
-    laneFires(lane),
-    (entry, event, context, api, owner) => {
-      const invocation =
-        entry.handlerDecl.type === "prompt" ? { ...entry, promptHistory: ending.history() } : entry;
-      return executor(invocation, event, context, api, owner);
-    },
-  );
+  const outcomes =
+    ending.outcomes ??
+    (await collectStopOutcomes(runtime, ending, capturedGeneration, ctx, pi, executor));
 
   // A /reload while the bucket's hooks were running advanced the generation and reset
   // the settle state; bail before any loop-state mutation or continuation.
-  if (capturedGeneration !== runtime.currentGeneration()) {
+  if (outcomes === undefined || capturedGeneration !== runtime.currentGeneration()) {
     return undefined;
   }
 

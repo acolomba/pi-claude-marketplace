@@ -272,7 +272,7 @@ describe("partitionHooks", () => {
   test("drops an unknown event", () => {
     // arrange
     const config = {
-      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionDenied: [{ hooks: [{ type: "command", command: "notify" }] }],
     };
 
     // act
@@ -281,7 +281,7 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "event", event: "PermissionRequest" }],
+      dropped: [{ kind: "event", event: "PermissionDenied" }],
       mismatched: [],
     });
   });
@@ -673,7 +673,7 @@ describe("partitionHooks", () => {
   test("orders rejected events, handlers, and groups by their input positions", () => {
     // arrange
     const config = {
-      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionDenied: [{ hooks: [{ type: "command", command: "notify" }] }],
       PreToolUse: [
         {
           matcher: "Edit",
@@ -702,7 +702,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [
-        { kind: "event", event: "PermissionRequest" },
+        { kind: "event", event: "PermissionDenied" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
@@ -736,7 +736,7 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("D-RG13-04: drops an agent handler on SubagentStop, which only Claude Code runs", () => {
+  test("PHRN-12: keeps an agent handler on SubagentStop", () => {
     // arrange
     const config = {
       SubagentStop: [{ matcher: "reviewer", hooks: [{ type: "agent", prompt: "Check the end." }] }],
@@ -747,10 +747,8 @@ describe("partitionHooks", () => {
 
     // assert
     assert.deepStrictEqual(partition, {
-      supported: {},
-      dropped: [
-        { kind: "handler", event: "SubagentStop", matcher: "reviewer", handlerType: "agent" },
-      ],
+      supported: config,
+      dropped: [],
       mismatched: [],
     });
   });
@@ -963,12 +961,12 @@ describe("matcherMismatchedHooks", () => {
     ]);
   });
 
-  test("D-RG9-03: lists the PostModelSwitch handlers first, then each handler under a Notification matcher that cannot match idle_prompt", () => {
+  test("D-RG9-03: lists the PostModelSwitch handlers first, then each handler under a Notification matcher that matches neither supported type", () => {
     // arrange
     const config = {
       Notification: [
         {
-          matcher: "permission_prompt",
+          matcher: "auth_success",
           hooks: [
             { type: "command", command: "first" },
             { type: "command", command: "second" },
@@ -984,15 +982,18 @@ describe("matcherMismatchedHooks", () => {
     // assert
     assert.deepStrictEqual(matcherMismatched, [
       { event: "PostModelSwitch", matcher: "opus" },
-      { event: "Notification", matcher: "permission_prompt" },
-      { event: "Notification", matcher: "permission_prompt" },
+      { event: "Notification", matcher: "auth_success" },
+      { event: "Notification", matcher: "auth_success" },
     ]);
   });
 
-  test("D-RG9-03: a Notification matcher that selects idle_prompt is never a matcher mismatch", () => {
+  test("D-RG9-03: accepts both idle and permission notification matchers", () => {
     // arrange
     const config = {
-      Notification: [{ matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] }],
+      Notification: [
+        { matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] },
+        { matcher: "permission_prompt", hooks: [{ type: "command", command: "permission" }] },
+      ],
     };
 
     // act

@@ -171,7 +171,7 @@ For D-RG12-01, the prompt and event JSON can reveal user text, paths, tool input
 
 R1 sets a local ceiling of 4096 output tokens or the lower model limit. R2 derives `maxRetries: 10` from the observed `attempt 1/11` indicator. That permits up to ten retries for supporting adapters within a single deadline. The actual number of attempts depends on the adapter and time remaining. Run at most 12 prompt hooks per event across all edit pairs. Start the 30-second default timeout when a slot opens, with a one-second minimum. Join the agent signal when available and discard late verdicts (R8). Request no thinking where possible (R9).
 
-A false verdict stops either prompt event. It denies PreToolUse and requests termination unless `continueOnBlock` is true (R4). Both post-tool events keep the result or error, give the model the reason and continue (R5). Stop and active SubagentStop return feedback unless the condition is impossible. Eight continuations are allowed before the ninth block is overridden. An observer-only child triggers no model request (R6).
+A false verdict stops either prompt event. It denies PreToolUse and requests termination unless `continueOnBlock` is true (R4). D-CPL9-02 updates R5. A negative PostToolUse verdict stops the run unless continueOnBlock is true. PostToolUseFailure retains the error and continues. Stop and active SubagentStop return feedback unless the condition is impossible. Eight continuations are allowed before the ninth block is overridden. An observer-only child triggers no model request (R6).
 
 ## Not verified
 

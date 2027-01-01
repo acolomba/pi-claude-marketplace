@@ -420,3 +420,79 @@ Feature: Hook agent outcomes
     Then the hooks show the user these messages:
       | severity | text                                                                                                                         |
       | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent could not be registered. The hook did not check this action. |
+
+  Scenario: An agent hook blocks a waiting subagent's Bash call
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type  | prompt               | model       |
+      | check | PreToolUse | Bash    | agent | [[check]] $ARGUMENTS | faux/faux-1 |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                   |
+      |       | structured_output | {"value":{"ok":false,"reason":"Read only"}} |
+    Given the scripted model plays these steps:
+      | reply    | tool     | arguments                                                    |
+      |          | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
+      |          | bash     | {"command":"echo changed > out.txt"}                         |
+      | Blocked. |          |                                                              |
+      | Done.    |          |                                                              |
+    When the user prompts "Have the notes written."
+    Then the project has no file "out.txt"
+    Then the model call 3 receives these messages:
+      | role        | text                                                             |
+      | user        | task Write the notes.                                            |
+      | assistant   | tool call bash {"command":"echo changed > out.txt"}              |
+      | tool result | bash failed: PreToolUse:Bash hook error: [agent hook]: Read only |
+
+  Scenario: An agent hook asks a waiting subagent for a second draft
+    Given pi runs with the scripted model and the environment variable "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP" set to "1"
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event        | matcher  | type  | prompt               | model       |
+      | check | SubagentStop | delegate | agent | [[check]] $ARGUMENTS | faux/faux-1 |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which warned
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                  |
+      |       | structured_output | {"value":{"ok":false,"reason":"Add date"}} |
+    Given the scripted model plays these steps:
+      | reply    | tool     | arguments                                                    |
+      |          | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
+      | Draft.   |          |                                                              |
+      | Updated. |          |                                                              |
+      | Done.    |          |                                                              |
+    When the user adds pi-subagents to pi's settings
+    When the user reloads pi
+    When the user prompts "Have the notes written."
+    Then the model call 3 receives these messages:
+      | role      | text                                        |
+      | user      | task Write the notes.                       |
+      | assistant | Draft.                                      |
+      | user      | Stop hook feedback:\n[agent hook]: Add date |
+
+  Scenario: A PostToolBatch agent denial ends the turn
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher | type  | prompt               | model       | timeout |
+      | check | PostToolBatch |         | agent | [[check]] $ARGUMENTS | faux/faux-1 | 30      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                            |
+      |       | structured_output | {"value":{"ok":false,"reason":"Review the report."}} |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"printf report"} |
+    When the user prompts "run the report" and a hook stops the run
+    Then the hooks show the user these messages:
+      | severity | text                              |
+      | warning  | PostToolBatch: Review the report. |
+    Then the model receives these calls:
+      | call | role | text           |
+      | 1    | user | run the report |

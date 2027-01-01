@@ -156,7 +156,7 @@ export type HookExecResult = {
       updatedToolOutput?: unknown;
       updatedMCPToolOutput?: unknown;
       additionalContext?: string;
-      permissionDecision?: "allow" | "deny" | "ask";
+      permissionDecision?: "allow" | "deny" | "ask" | "defer";
       permissionDecisionReason?: string;
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;

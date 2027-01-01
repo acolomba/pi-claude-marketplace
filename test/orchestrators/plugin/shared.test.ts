@@ -4113,13 +4113,12 @@ describe("hookMatcherMismatchText", () => {
 
   test("D-RG9-03: says a Notification matcher does not match idle_prompt and never runs", () => {
     // act
-    const text = hookMatcherMismatchText({ event: "Notification", matcher: "permission_prompt" });
+    const text = hookMatcherMismatchText({ event: "Notification", matcher: "auth_success" });
 
     // assert
     assert.strictEqual(
       text,
-      'hook on Notification (matcher "permission_prompt") does not match idle_prompt, the one ' +
-        "notification type that Pi raises: it never runs",
+      'hook on Notification (matcher "auth_success") matches neither idle_prompt nor permission_prompt: it never runs',
     );
   });
 
@@ -4130,8 +4129,7 @@ describe("hookMatcherMismatchText", () => {
     // assert
     assert.strictEqual(
       text,
-      'hook on Notification (matcher "idle_(") is not a valid regular expression and does not ' +
-        "match idle_prompt, the one notification type that Pi raises: it never runs",
+      'hook on Notification (matcher "idle_(") is not a valid regular expression and matches neither idle_prompt nor permission_prompt: it never runs',
     );
   });
 

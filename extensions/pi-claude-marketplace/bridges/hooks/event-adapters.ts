@@ -23,9 +23,9 @@
 //     `details` and optional `structuredContent` as Pi's result value, on a
 //     PostToolUse result only: a PostToolUseFailure hook cannot replace the
 //     failed result (D-BG-405);
-//     `stop` debug-logs + returns `undefined` (Pi's
-//     `tool_result` cannot end the turn without aborting it); `noop` returns
-//     `undefined`. CR-01: the mutation surface is whitelisted to
+//     `stop` leaves the result intact and aborts the run after showing
+//     the reason. `noop` returns `undefined`.
+//     CR-01: the mutation surface is whitelisted to
 //     `{ content, details, structuredContent }` -- a hook-supplied value cannot rewrite
 //     `event.type`, `event.toolName`, or any other field.
 //
@@ -91,6 +91,7 @@ import {
   sessionStartValues,
   type SessionStartContextDetails,
 } from "./session-start-context.ts";
+import { isUserKey } from "./terminal-key.ts";
 import { decodeAgentToolInput } from "./tool-input-agent.ts";
 import { decodeEquivalentToolInput } from "./tool-input-equivalent.ts";
 import { type DecodedToolInput, decodeHookToolInput } from "./tool-input.ts";
@@ -135,6 +136,7 @@ export interface HookAdapterContext {
   readonly tool?: McpToolIdentity | undefined;
   /** D-PO5-04: whether the call can reach another server than the one its tool names. */
   readonly otherServers?: boolean;
+  readonly onPermissionWait?: () => void;
 }
 
 // The provenance a buffered context carries when the fold attributes it to
@@ -341,10 +343,39 @@ async function userAllows(
   }
 
   const label = hookEventLabel("PreToolUse", event.toolName);
-  return context.ctx.ui.confirm(
-    `${label} hook asks to allow this call`,
-    `${result.permissionDecisionReason ?? "Allow this tool call?"}${context.otherServers === true ? OTHER_SERVERS_NOTE : ""}`,
-  );
+  const confirm = () =>
+    context.ctx.ui.confirm(
+      `${label} hook asks to allow this call`,
+      `${result.permissionDecisionReason ?? "Allow this tool call?"}${context.otherServers === true ? OTHER_SERVERS_NOTE : ""}`,
+      context.ctx.signal ? { signal: context.ctx.signal } : undefined,
+    );
+  if (!context.onPermissionWait || context.runtime.getRoutingBucket("Notification").length === 0) {
+    return confirm();
+  }
+
+  // A terminal key restarts Claude Code's six second wait while the dialog is open.
+  const notify = context.onPermissionWait;
+  let waiting = true;
+  const fire = () => {
+    waiting = false;
+    notify();
+  };
+
+  let timer = setTimeout(fire, 6000);
+  const remove = context.ctx.ui.onTerminalInput((data) => {
+    if (waiting && isUserKey(data)) {
+      clearTimeout(timer);
+      timer = setTimeout(fire, 6000);
+    }
+
+    return undefined;
+  });
+  try {
+    return await confirm();
+  } finally {
+    clearTimeout(timer);
+    remove();
+  }
 }
 
 // D-CF5-11: an allowed mutation rewrites the input; an `ask` the user does
@@ -356,13 +387,29 @@ async function adaptToolCallMutation(
   event: ToolCallEvent & HookToolFacts,
   context: HookAdapterContext,
 ): Promise<ToolCallEventResult | undefined> {
+  if (result.permissionDecision === "defer") {
+    // In a terminal the original call goes through the ordinary permission flow.
+    if (context.ctx.mode === "tui") {
+      return undefined;
+    }
+
+    context.runtime.hookStopped = true;
+    return { block: true, terminate: true };
+  }
+
   if (result.permissionDecision === "ask" && !(await userAllows(result, event, context))) {
     const reason = result.permissionDecisionReason;
     return reason === undefined ? { block: true } : { block: true, reason };
   }
 
   if (result.updatedInput !== undefined) {
-    await applyToolRewrite(result.updatedInput, event, context);
+    const applied = await applyToolRewrite(result.updatedInput, event, context);
+    if (!applied && context.attributedTo?.claudeEvent === "PermissionRequest") {
+      return {
+        block: true,
+        reason: "The permission hook allowed only a replacement input that Pi cannot use.",
+      };
+    }
   }
 
   return undefined;
@@ -387,16 +434,16 @@ async function applyToolRewrite(
   updatedInput: unknown,
   event: ToolCallEvent & HookToolFacts,
   context: HookAdapterContext,
-): Promise<void> {
+): Promise<boolean> {
   const tool = context.tool ?? { piName: event.toolName };
   const decoded = decodeToolRewrite(event, updatedInput, tool.piName, context.ctx.cwd);
   if (decoded.kind !== "accepted") {
     notifyIgnoredToolInputRewrite(event, context, decoded.category);
-    return;
+    return false;
   }
 
   if (decoded.input === event.input) {
-    return;
+    return true;
   }
 
   if (
@@ -404,10 +451,11 @@ async function applyToolRewrite(
     (await changesEquivalentTool(tool, decoded.input, context.tools, context.pi, context.ctx.cwd))
   ) {
     notifyIgnoredToolInputRewrite(event, context, "value");
-    return;
+    return false;
   }
 
   replaceToolCallInput(event, decoded.input);
+  return true;
 }
 
 // Shows one hook notice from an adapter, a foreground child's in the main
@@ -457,13 +505,14 @@ export async function adaptToolCallResult(
   event: ToolCallEvent,
   context: HookAdapterContext,
 ): Promise<ToolCallEventResult | undefined> {
+  const eventName = context.attributedTo?.claudeEvent ?? "PreToolUse";
   switch (result.kind) {
     case "block":
       return {
         block: true,
         ...(result.endsTurn === true ? { terminate: true } : {}),
         reason: hookErrorText(
-          hookEventLabel("PreToolUse", event.toolName),
+          hookEventLabel(eventName, event.toolName),
           result.reason,
           attributedCommand(context),
           result.fromStderr === true,
@@ -476,7 +525,7 @@ export async function adaptToolCallResult(
     case "stop":
       showAdapterNotice(
         context,
-        hookStoppedText(hookEventLabel("PreToolUse", event.toolName), result.stopReason),
+        hookStoppedText(hookEventLabel(eventName, event.toolName), result.stopReason),
         "adaptToolCall: stop notice failed",
       );
       return { block: true, reason: result.stopReason ?? DEFAULT_STOP_REASON, terminate: true };
@@ -564,11 +613,27 @@ export function adaptToolResultResult(
         ? failedResultPatch(result)
         : toolResultPatch(result.updatedToolOutput, fileResultEvent(event), context.ctx.cwd);
 
-    case "stop":
-      hookDebugLog(
-        `adaptToolResult: stop ignored (no Pi return slot); reason=${result.stopReason ?? "<none>"}`,
-      );
+    case "stop": {
+      if (context.runtime.hookStopped || context.ctx.signal?.aborted) {
+        return undefined;
+      }
+
+      const name = event.isError ? "PostToolUseFailure" : "PostToolUse";
+      const notice = hookStoppedText(hookEventLabel(name, event.toolName), result.stopReason);
+      showAdapterNotice(context, notice, "adaptToolResult: stop notice failed");
+      try {
+        context.pi?.sendMessage(
+          { customType: HOOK_CONTEXT_MESSAGE_TYPE, content: notice, display: false },
+          { triggerTurn: false },
+        );
+      } catch (error: unknown) {
+        hookDebugLog(`adaptToolResult: stop context failed: ${errorMessage(error)}`);
+      }
+
+      context.runtime.hookStopped = true;
+      context.ctx.abort();
       return undefined;
+    }
 
     case "noop":
       return undefined;

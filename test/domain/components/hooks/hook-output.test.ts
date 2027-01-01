@@ -41,6 +41,12 @@ describe("hookOutputStatus", () => {
       output: { hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle: 1 } },
       expected: "invalid",
     },
+    {
+      output: {
+        hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "ask" } },
+      },
+      expected: "invalid",
+    },
     { output: { hookSpecificOutput: { hookEventName: "Unknown" } }, expected: "invalid" },
     { output: { hookSpecificOutput: { hookEventName: "Stop" } }, expected: "wrong-event" },
     {

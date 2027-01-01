@@ -123,6 +123,7 @@ import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
+import { postToolBatch } from "./post-tool-batch.ts";
 import {
   createRoutingStateOperations,
   PLUGIN_HOOK_ORIGIN,
@@ -140,6 +141,7 @@ import {
   agentEndCacheHandler,
   beforeSettleHandlerFor,
   inputResetHandlerFor,
+  prepareChildStops,
   resetSettleState,
   settleHandlerFor,
   type StopLane,
@@ -179,6 +181,7 @@ import type {
   SessionShutdownEvent,
   SessionStartEvent,
   ToolCallEvent,
+  TurnEndEvent,
 } from "../../platform/pi-api.ts";
 import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -251,6 +254,9 @@ const CHILD_EVENT_POLICY = {
   // a child does not hide them.
   SubagentStart: "dispatch",
   SubagentStop: "dispatch",
+  PostToolBatch: "dispatch",
+  Interrupt: "suppress",
+  PermissionRequest: "dispatch",
   // D-RG9-01: Claude Code raises idle_prompt in the main terminal session only.
   Notification: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
@@ -2495,10 +2501,20 @@ async function registerHooksBridgeWith(
   // context is held to that turn's end instead.
   pi.on(
     "turn_end",
-    bindWithMode(() => (event: FollowUpTurnEnd) => {
+    bindWithMode(() => (event: TurnEndEvent, ctx: ExtensionContext) => {
       runPhase.turnEnded(event);
       sendDueFollowUpContext(event, runtime, pi);
-      return Promise.resolve(undefined);
+      // Pi honors terminate only when every call in a batch requested it.
+      // Let the sibling tools finish, then stop before the next model call.
+      if (
+        runtime.hookStopped &&
+        (runtime.nestedHookStopped || event.toolResults.length > 1) &&
+        !ctx.signal?.aborted
+      ) {
+        ctx.abort();
+      }
+
+      return postToolBatch(event, ctx, runtime, pi, opts.executor);
     }),
   );
   // Turn-boundary dispatch: agent_end caches the run's last-assistant
@@ -2521,10 +2537,24 @@ async function registerHooksBridgeWith(
       };
     }),
   );
+  const childStops = prepareChildStops(runtime, capturedGeneration, pi, stopLaneOf, opts.executor);
+  if (runtime.childSession()) {
+    pi.on(
+      "message_end",
+      bindWithMode(() => childStops.prepare),
+    );
+  }
+
   pi.on(
     "agent_before_settle",
     bind((generation) => {
-      const handler = beforeSettleHandlerFor(runtime, generation, pi, opts.executor);
+      const handler = beforeSettleHandlerFor(
+        runtime,
+        generation,
+        pi,
+        opts.executor,
+        childStops.takePrepared,
+      );
       return (event, ctx) => {
         const lane = stopLaneOf(runtime, ctx);
         return lane === undefined ? Promise.resolve(undefined) : handler(event, ctx, lane);
@@ -2539,6 +2569,8 @@ async function registerHooksBridgeWith(
         try {
           await handler(event, ctx);
         } finally {
+          runtime.hookStopped = false;
+          runtime.nestedHookStopped = false;
           runtime.sessionOutput.settled();
         }
       };

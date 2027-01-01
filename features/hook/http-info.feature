@@ -133,7 +133,7 @@ Feature: Hook HTTP info
     Given pi runs with the scripted model
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
-      { "hooks": { "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      { "hooks": { "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"

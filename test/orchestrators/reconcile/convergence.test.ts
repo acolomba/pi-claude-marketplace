@@ -1924,7 +1924,7 @@ const MCP_TOOL_HOOK = {
 };
 /** Pi has no such event, so every implementation drops this hook. */
 const PERMISSION_HOOK = {
-  PermissionRequest: [{ hooks: [{ type: "command", command: "true" }] }],
+  PermissionDenied: [{ hooks: [{ type: "command", command: "true" }] }],
 };
 
 for (const { title, contained, installed, candidate, asks } of [

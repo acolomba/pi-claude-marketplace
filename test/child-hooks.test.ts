@@ -36,7 +36,7 @@ test("D-FCH-02: the entry hands the child's Pi API to the main session's factory
   });
 
   // act
-  await childHooks(pi, slot, {});
+  await childHooks(pi, slot);
 
   // assert
   assert.deepStrictEqual(asked, [true, "child"]);
@@ -57,7 +57,7 @@ for (const { label, attach } of [
     const slot = slotWith(attach);
 
     // act
-    const settled = await Promise.allSettled([childHooks(pi, slot, {})]);
+    const settled = await Promise.allSettled([childHooks(pi, slot)]);
 
     // assert
     assert.deepStrictEqual(settled, [{ status: "fulfilled", value: undefined }]);
@@ -69,53 +69,32 @@ test("FCH-07: the entry ends quietly when no session offers its hooks", async ()
   const pi = childPi();
 
   // act
-  const settled = await Promise.allSettled([childHooks(pi, {}, {})]);
+  const settled = await Promise.allSettled([childHooks(pi, {})]);
 
   // assert
   assert.deepStrictEqual(settled, [{ status: "fulfilled", value: undefined }]);
 });
 
-test("D-FCH-02: the entry asks for no hooks in a pi-subagents background child", async () => {
+test("D-CPL4-04: the entry registers handlers around the hooks in its host process", async () => {
   // arrange
   const pi = childPi();
-  const asked: string[] = [];
-  const slot = slotWith((_childApi, asker) => {
-    asked.push(asker);
+  const log: string[] = [];
+  const slot = slotWith(() => {
+    log.push("hooks");
     return Promise.resolve();
   });
+  offerAgentStarts((childApi) => {
+    assert.strictEqual(childApi, pi);
+    log.push("starts");
+    return () => log.push("last");
+  }, slot);
 
   // act
-  await childHooks(pi, slot, { PI_SUBAGENT_CHILD: "1" });
+  await childHooks(pi, slot);
 
   // assert
-  assert.deepStrictEqual(asked, []);
+  assert.deepStrictEqual(log, ["starts", "hooks", "last"]);
 });
-
-for (const { label, env, order } of [
-  { label: "in Pi's own process, around the hooks", env: {}, order: ["starts", "hooks", "last"] },
-  { label: "in the background, not at all", env: { PI_SUBAGENT_CHILD: "1" }, order: [] },
-]) {
-  test(`D-CPL4-04: the entry registers the handlers of the calls that start agents on a child ${label}`, async () => {
-    // arrange
-    const pi = childPi();
-    const log: string[] = [];
-    const slot = slotWith(() => {
-      log.push("hooks");
-      return Promise.resolve();
-    });
-    offerAgentStarts((childApi) => {
-      assert.strictEqual(childApi, pi);
-      log.push("starts");
-      return () => log.push("last");
-    }, slot);
-
-    // act
-    await childHooks(pi, slot, env);
-
-    // assert
-    assert.deepStrictEqual(log, order);
-  });
-}
 
 test("T-04-16: the entry goes on to the hooks when the handlers cannot be registered", async () => {
   // arrange
@@ -130,7 +109,7 @@ test("T-04-16: the entry goes on to the hooks when the handlers cannot be regist
   }, slot);
 
   // act
-  const settled = await Promise.allSettled([childHooks(pi, slot, {})]);
+  const settled = await Promise.allSettled([childHooks(pi, slot)]);
 
   // assert
   assert.deepStrictEqual(settled, [{ status: "fulfilled", value: undefined }]);

@@ -1,7 +1,6 @@
 Feature: Hook prompt outcomes
 
   A local model checks the user's input and Bash results. A scripted session model records what reaches it.
-  Pi cannot end the turn from tool_result, so a post-tool denial adds feedback and the turn continues (D-RG12-04).
 
   Background:
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
@@ -84,10 +83,48 @@ Feature: Hook prompt outcomes
       | Here is the plan. |
     Then the hooks show the user no messages
 
-  Scenario Outline: A post-tool denial returns the reason and continues in Pi
+  Scenario Outline: A rejected PostToolUse verdict ends the turn by default
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name    | event              | matcher | type   | prompt                    | continue on block   |
       | success | PostToolUse        | Bash    | prompt | Inspect output $ARGUMENTS | <continue on block> |
+      | failure | PostToolUseFailure | Bash    | prompt | Inspect error $ARGUMENTS  |                     |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the prompt hook model "faux/claude-haiku-5-5" plays these steps:
+      | reply                                      |
+      | {"ok":false,"reason":"Review the report."} |
+    Given the scripted model plays these steps:
+      | reply             | tool | arguments                                              |
+      |                   | bash | {"command":"printf saved > status && printf complete"} |
+      | I saw the report. |      |                                                        |
+    When the user prompts "save the report" and a hook stops the run
+    Then the project file "status" has the text "saved" after a tool hook
+    Then the hooks show the user these messages:
+      | severity | text                                                          |
+      | info     | PostToolUse:Bash hook stopped continuation: Review the report. |
+    Then the model receives these calls:
+      | call | role | text            |
+      | 1    | user | save the report |
+    When the user prompts "continue"
+    Then the model receives these calls:
+      | call | role        | text                                                                  |
+      | 2    | user        | save the report                                                       |
+      | 2    | assistant   | tool call bash {"command":"printf saved > status && printf complete"} |
+      | 2    | tool result | bash returned: complete                                               |
+      | 2    | user        | PostToolUse:Bash hook stopped continuation: Review the report.        |
+      | 2    | assistant   |                                                                       |
+      | 2    | user        | continue                                                              |
+
+    Examples:
+      | continue on block |
+      |                   |
+      | false             |
+
+  Scenario: A post-tool denial returns the reason and continues in Pi
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name    | event              | matcher | type   | prompt                    | continue on block   |
+      | success | PostToolUse        | Bash    | prompt | Inspect output $ARGUMENTS | true                |
       | failure | PostToolUseFailure | Bash    | prompt | Inspect error $ARGUMENTS  |                     |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
@@ -113,12 +150,6 @@ Feature: Hook prompt outcomes
     Then the project file "status" has the text "saved" after a tool hook
     Then pi reports a bash success after the prompt hook and replies "I saw the report."
     Then the hooks show the user no messages
-
-    Examples:
-      | continue on block |
-      |                   |
-      | false             |
-      | true              |
 
   Scenario: A failed tool keeps its error before the prompt hook feedback
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
@@ -179,3 +210,24 @@ Feature: Hook prompt outcomes
     Then the project file "status" has the text "saved" after a tool hook
     Then pi reports a bash success after the prompt hook and replies "I saw the report."
     Then the hooks show the user no messages
+
+  Scenario: A PostToolBatch prompt denial ends the turn even with continueOnBlock
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher | type   | prompt           | continue on block |
+      | guard | PostToolBatch |         | prompt | Check $ARGUMENTS | true              |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the prompt hook model "faux/claude-haiku-5-5" plays these steps:
+      | reply                                      |
+      | {"ok":false,"reason":"Review the report."} |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"printf report"} |
+    When the user prompts "run the report" and a hook stops the run
+    Then the hooks show the user these messages:
+      | severity | text                              |
+      | warning  | PostToolBatch: Review the report. |
+    Then the model receives these calls:
+      | call | role | text           |
+      | 1    | user | run the report |

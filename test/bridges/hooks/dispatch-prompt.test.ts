@@ -962,50 +962,72 @@ test("stops an expansion that the judge denies without a reason", async () => {
   assert.deepStrictEqual(result, { kind: "stop", stopReason: "The hook gave no reason." });
 });
 
-for (const claudeEvent of ["PostToolUse", "PostToolUseFailure"] as const) {
-  for (const continueOnBlock of [true, false]) {
-    test(`preserves ${claudeEvent} and appends feedback with continueOnBlock ${continueOnBlock}`, async () => {
-      // arrange
-      const { answer, ctx, pi, runtime } = setup();
-      const entry = {
-        ...ENTRY,
-        claudeEvent,
-        handlerDecl: { type: "prompt", prompt: "Check", continueOnBlock },
-      };
-      const event = {
-        ...EVENT,
-        type: "tool_result",
-        toolName: "bash",
-        content: [{ type: "text", text: "original" }],
-        details: undefined,
-        isError: claudeEvent === "PostToolUseFailure",
-      } satisfies ToolResultEvent;
-      answer.resolve(reply('{"ok":false,"reason":"review","impossible":true}'));
+for (const options of [{}, { continueOnBlock: false }]) {
+  test(`stops after a denied PostToolUse verdict with ${JSON.stringify(options)}`, async () => {
+    // arrange
+    const { answer, ctx, pi, runtime } = setup();
+    const entry = {
+      ...ENTRY,
+      claudeEvent: "PostToolUse",
+      handlerDecl: { type: "prompt", prompt: "Check", ...options },
+    } as const;
+    const event = { ...EVENT, content: [{ type: "text", text: "done" }], isError: false };
+    answer.resolve(reply('{"ok":false,"reason":"review"}'));
 
-      // act
-      const result = await dispatchPromptHook(entry, event, ctx, pi, runtime);
-      const patch = adaptToolResultResult(result, event, {
-        runtime,
-        ctx,
-        pi,
-        attributedTo: entry,
-        tools: { agentTool: () => Promise.resolve(false) },
-      });
+    // act
+    const result = await dispatchPromptHook(entry, event, ctx, pi, runtime);
 
-      // assert
-      assert.deepStrictEqual(result, { kind: "block", reason: "review", fromStderr: true });
-      assert.deepStrictEqual(patch, {
-        content: [
-          { type: "text", text: "original" },
-          {
-            type: "text",
-            text: `${claudeEvent}:Bash hook blocking error from command: "Check": [Check]: review`,
-          },
-        ],
-        isError: claudeEvent === "PostToolUseFailure",
-      });
+    // assert
+    assert.deepStrictEqual(result, { kind: "stop", stopReason: "review" });
+  });
+}
+
+for (const [claudeEvent, continueOnBlock] of [
+  ["PostToolUse", true],
+  ["PostToolUseFailure", true],
+  ["PostToolUseFailure", false],
+] as const) {
+  test(`preserves ${claudeEvent} and appends feedback with continueOnBlock ${continueOnBlock}`, async () => {
+    // arrange
+    const { answer, ctx, pi, runtime } = setup();
+    const entry = {
+      ...ENTRY,
+      claudeEvent,
+      handlerDecl: { type: "prompt", prompt: "Check", continueOnBlock },
+    };
+    const event = {
+      ...EVENT,
+      type: "tool_result",
+      toolName: "bash",
+      content: [{ type: "text", text: "original" }],
+      details: undefined,
+      isError: claudeEvent === "PostToolUseFailure",
+    } satisfies ToolResultEvent;
+    answer.resolve(reply('{"ok":false,"reason":"review","impossible":true}'));
+
+    // act
+    const result = await dispatchPromptHook(entry, event, ctx, pi, runtime);
+    const patch = adaptToolResultResult(result, event, {
+      runtime,
+      ctx,
+      pi,
+      attributedTo: entry,
+      tools: { agentTool: () => Promise.resolve(false) },
     });
-  }
+
+    // assert
+    assert.deepStrictEqual(result, { kind: "block", reason: "review", fromStderr: true });
+    assert.deepStrictEqual(patch, {
+      content: [
+        { type: "text", text: "original" },
+        {
+          type: "text",
+          text: `${claudeEvent}:Bash hook blocking error from command: "Check": [Check]: review`,
+        },
+      ],
+      isError: claudeEvent === "PostToolUseFailure",
+    });
+  });
 }
 
 const STOP_EVENT = { last_assistant_message: "done", stop_hook_active: false };
@@ -1260,4 +1282,16 @@ test("bounds a Stop without an Escape signal at its own deadline", async (t) => 
   // assert
   assert.deepStrictEqual(result, { kind: "noop", failure: { kind: "prompt", cause: "timeout" } });
   assert.strictEqual(calls[0]?.[2]?.signal?.aborted, true);
+});
+
+test("a negative prompt verdict leaves a permission request open", async () => {
+  // arrange
+  const { run, answer } = setup();
+  answer.resolve(reply('{"ok":false,"reason":"ask the user"}'));
+
+  // act
+  const result = await run({ ...ENTRY, claudeEvent: "PermissionRequest" });
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop", succeeded: true });
 });

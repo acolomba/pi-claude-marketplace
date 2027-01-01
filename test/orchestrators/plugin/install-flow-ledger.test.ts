@@ -9574,7 +9574,7 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
 // change to install-outcome.ts / stage.ts -- the subset is inherited from the partition.
 // ───────────────────────────────────────────────────────────────────────────
 
-test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped PermissionRequest event absent, supported PostToolUse group present", async () => {
+test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped PermissionDenied event absent, supported PostToolUse group present", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-phook04-event-"));
     try {
@@ -9586,15 +9586,15 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped P
         marketplaceName: "mp",
         pluginName: "hook-plugin",
         skills: [{ sourceName: "helper-skill" }],
-        // A supported PostToolUse(Edit) group plus a non-bucket-A `PermissionRequest`
+        // A supported PostToolUse(Edit) group plus a non-bucket-A `PermissionDenied`
         // event. The partition keeps the PostToolUse group and drops the whole
-        // PermissionRequest event (event-level drop, D-71-01).
+        // PermissionDenied event (event-level drop, D-71-01).
         hooksJson: {
           hooks: {
             PostToolUse: [
               { matcher: "Edit", hooks: [{ type: "command", command: "echo posttooluse" }] },
             ],
-            PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+            PermissionDenied: [{ hooks: [{ type: "command", command: "echo notification" }] }],
           },
         },
       });
@@ -9614,7 +9614,7 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped P
 
       // assert
       // Read the staged file the bridge wrote and assert the strict-subset
-      // property: the dropped `PermissionRequest` event is ABSENT, the supported
+      // property: the dropped `PermissionDenied` event is ABSENT, the supported
       // `PostToolUse` group is PRESENT (PHOOK-04 / V5 output containment).
       // The bridge stages the bare events map (`parseHooksConfig` unwraps the
       // `{hooks:{...}}` wrapper and returns the filtered subset).
@@ -9622,9 +9622,9 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped P
       const staged = JSON.parse(await readFile(stagedPath, "utf8")) as Record<string, unknown>;
       assert.ok("PostToolUse" in staged, "supported PostToolUse group must be staged");
       assert.equal(
-        "PermissionRequest" in staged,
+        "PermissionDenied" in staged,
         false,
-        "dropped PermissionRequest event must NOT be staged",
+        "dropped PermissionDenied event must NOT be staged",
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -9710,7 +9710,7 @@ test("SEV-01 / SEV-02 / FSTAT-07 / D-71-06: partial-hook install blocks without 
             PostToolUse: [
               { matcher: "Edit", hooks: [{ type: "command", command: "echo posttooluse" }] },
             ],
-            PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+            PermissionDenied: [{ hooks: [{ type: "command", command: "echo notification" }] }],
           },
         },
       });
@@ -9761,7 +9761,7 @@ test("SEV-01 / SEV-02 / FSTAT-07 / D-71-06: partial-hook install blocks without 
 
       // act
       // SEV-01 / D-71-06: with `--partial` the supported components install, the
-      // PermissionRequest event degrades, and the success row reads `(partially-installed)
+      // PermissionDenied event degrades, and the success row reads `(partially-installed)
       // {unsupported hooks}` at info severity with NO summary line (the body
       // begins at the marketplace header, not a `... failed.` / `... attention.`
       // summary). FSTAT-07: the row reads `partially-installed`.

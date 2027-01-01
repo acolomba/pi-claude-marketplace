@@ -3,7 +3,7 @@ Feature: Hook MCP entry tools
   pi-mcp-adapter can give Pi another name of an MCP tool than Claude Code's.
   For a server with an entry in mcp-adapter.json, a hook with Claude Code's
   name still judges the call, once, before the server gets it and after it. A
-  scripted model and stub MCP servers stand in for real ones.
+  scripted model and stub MCP servers stand in for real ones (D-PO5-04).
 
   @adapter-only
   Scenario: A hook with the full name stops a call of a tool of a server with a - in its name that the user configured (D-PO5-04)
@@ -453,3 +453,55 @@ Feature: Hook MCP entry tools
       | event       | session | tool name            | tool use id  | duration ms    | mcp server                              | tool input     | tool response                                                                                                       | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse  | first   | mcp__my-server__echo | {tool use 1} |                | {"name":"my-server","source":"project"} | {"text":"one"} |                                                                                                                     | {project dir} |                 | full        | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first   | mcp__my-server__echo | {tool use 1} | {milliseconds} | {"name":"my-server","source":"project"} | {"text":"one"} | {"content":[{"type":"text","text":"echo:one"}],"structuredContent":{"content":[{"type":"text","text":"echo:one"}]}} | {project dir} |                 | after       | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  @adapter-only
+  Scenario: A failed call inside the mcp proxy runs the failure hook once with the original tool id
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event              | matcher                                 | form   |
+      | full   | PreToolUse         | mcp__plugin_hook-demo_stub-server__echo | script |
+      | failed | PostToolUseFailure | *                                       | script |
+      | after  | PostToolUse        | mcp__plugin_hook-demo_stub-server__echo | script |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks, whose tool calls fail
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model, pi-mcp-adapter, and the environment variable "MCP_DIRECT_TOOLS" set to "__none__"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                      |
+      |       | mcp  | {"tool":"echo","server":"plugin_hook-demo_stub-server_","args":{"text":"one"}} |
+      | Done. |      |                                                                                |
+    When the user prompts "call the stub"
+    Then the hooks record these runs in any order:
+      | event              | session | tool name                               | tool use id  | duration ms    | mcp server                                                | tool input     | error           | is interrupt | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse         | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} |                | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} |                 |              | {project dir} |                 | full      | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostToolUseFailure | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} | {milliseconds} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"one"} | Error: echo:one | false        | {project dir} |                 | failed    | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  @builtin-only
+  Scenario: PermissionRequest receives the configured MCP server's name and scope when PreToolUse asks
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | hook-demo | 1.0.0   |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event             | matcher                                 | form   | output                                                                                                                       |
+      | guard | PreToolUse        | mcp__plugin_hook-demo_stub-server__echo | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"please confirm"}} |
+      | check | PermissionRequest | mcp__plugin_hook-demo_stub-server__echo | script | {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","message":"no echo"}}}              |
+    Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install hook-demo@fixtures --scope user", which did not fail
+    Given a stand-in registers the stub mcp server "stub-server" of the plugin "hook-demo" with pi's built-in mcp
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub-server" of the plugin "hook-demo"
+    Given the scripted model plays these steps:
+      | reply | tool                                    | arguments                                                        |
+      |       | tool_search                             | {"query": "mcp__plugin_hook_demo_stub_server__echo", "limit": 1} |
+      |       | mcp__plugin_hook_demo_stub_server__echo | {"text": "ping"}                                                 |
+      | Done. |                                         |                                                                  |
+    When the user prompts "call the stub"
+    Then the hooks record these runs:
+      | event             | session | tool name                               | tool use id  | mcp server                                                | tool input      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                             | CLAUDE_PLUGIN_DATA                                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | context window                 | model  |
+      | PreToolUse        | first   | mcp__plugin_hook-demo_stub-server__echo | {tool use 1} | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"ping"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   |                                | faux-1 |
+      | PermissionRequest | first   | mcp__plugin_hook-demo_stub-server__echo |              | {"name":"plugin:hook-demo:stub-server","source":"plugin"} | {"text":"ping"} | {project dir} |                 | check     | {project dir}      | {home}/marketplaces/fixtures/plugins/hook-demo | {agent dir}/pi-claude-marketplace/data/fixtures/hook-demo | first                  | first             | 1          | 1                         | {pi pid}   | {"context_window_size":128000} | faux-1 |

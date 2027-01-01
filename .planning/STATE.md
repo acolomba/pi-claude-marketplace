@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 9
-current_phase_name: Stop, Batch, and Permission Hooks
+current_phase: 10
+current_phase_name: Shell Environment and Watch Hooks
 status: ready_to_plan
-stopped_at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
-last_updated: "2027-01-01T17:13:36Z"
+stopped_at: Phase 9 verified on features/gaps14. Phases 10 and 22 can proceed.
+last_updated: "2027-01-01T20:33:40Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 8 passed review and verification."
-state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
+last_activity_desc: "Phase 9 verified with both Cucumber profiles."
+state_head: 8a813b35936a0ba8b34199be337bbe2c7b9ff9bc
 progress:
   total_phases: 24
-  completed_phases: 15
-  total_plans: 107
-  completed_plans: 107
-  percent: 63
+  completed_phases: 16
+  total_plans: 108
+  completed_plans: 108
+  percent: 67
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 8 verified. Phase 9 is next.
+**Current focus:** Phase 9 verified. Phases 10 and 22 are next.
 
 ## Current Position
 
-Phase: 9 — Stop, Batch, and Permission Hooks
+Phase: 10 — Shell Environment and Watch Hooks
 Plan: Not started
 Status: Ready to plan
-Last activity: 2027-01-01 -- Phase 8 passed review and npm run check on features/gaps12.
+Last activity: 2027-01-01 -- Full check passed on features/gaps14.
 
 
 ## Known Snags for the Next Close
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T17:13:36Z
-Stopped at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
+Last session: 2027-01-01T20:33:40Z
+Stopped at: Phase 9 verified on features/gaps14. Phases 10 and 22 can proceed.
 Resume file: None
