@@ -14,3 +14,7 @@ Node v26.15.1. All full and behavioral runs held the shared lock.
 ## Header review follow-up
 
 Commit 6585e71a4 passed check:commit and parity. On Node v26.15.1 the new adapter scenario passed alone (seed 974846) and both archive and hosted refresh files passed (16 scenarios, 188 steps, seed 421554). The full serialized npm run check passed from this clean commit with 583 coverage records, 4,544 adapter scenarios (seed 744756) and 359 builtin scenarios (seed 533207). See tmp/headers-full.log.
+
+## Marketplace precedence follow-up
+
+The commit hook passed for c84c0fe00, a6a69e746, 89265a0c7 and 0786fc16f. Focused adapter scenarios passed for autoupdate, hosted refresh and sparse checkout (57 scenarios, seed 975091) and list (9 scenarios, seed 234137). Earlier full runs exposed stale expectations for bulk writes, local install and enable, and a list fixture that needed to enable the local declaration before disabling it. The final serialized npm run check exited 0 on clean 0786fc16f with Node v26.15.1, 583 coverage records, 4,544 adapter scenarios (seed 269337) and 359 builtin scenarios (seed 924690). See tmp/layers-verified.log.
