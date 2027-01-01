@@ -75,8 +75,12 @@
       ],
       "limits": [
         {
-          "text": "Use the errors command for load diagnostics. Pi keeps no skill usage counts.",
+          "text": "Use the errors command for load diagnostics.",
           "requirement": "PCMD-03"
+        },
+        {
+          "text": "The panel has no skill usage report.",
+          "decision": "D-CPL20-03"
         }
       ],
       "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
@@ -793,8 +797,9 @@
     {
       "id": "cli.plugin.stats",
       "capability": "Opens the panel on a report of how much each skill is used.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "declined",
+      "decision": "D-CPL20-03",
+      "note": "Pi keeps no skill usage counters, even for the current session.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
     },

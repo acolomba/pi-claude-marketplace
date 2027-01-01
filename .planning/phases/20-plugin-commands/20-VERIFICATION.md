@@ -1,8 +1,8 @@
 ---
 phase: 20-plugin-commands
-verified: 2027-01-01T11:47:16Z
-status: gaps_found
-score: 6/8 must-haves verified
+verified: 2027-01-01T11:50:17Z
+status: human_needed
+score: 7/8 must-haves verified
 covered_files:
   - .planning/phases/20-plugin-commands/20-01-PLAN.md
   - .planning/phases/20-plugin-commands/20-01-SUMMARY.md
@@ -121,30 +121,27 @@ covered_files:
   - test/platform/hosted-manifest-fetch.test.ts
   - test/shared/notification-dispatch.test.ts
   - test/shared/notification-grammar.test.ts
-covered_digest: "v5:sha256:4614dee9ea0f90e1a9fc02d5361daf9d595bf15c37881234de25abf63c071f2d"
+covered_digest: "v5:sha256:930ec4e0f578b8a1c1fe03065fa0f4dc41688604d1db298a2da7e1b6670bf8d1"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: { honored: 0, total: 0, not_honored: [] }
 re_verification:
   previous_status: gaps_found
-  previous_score: 4/8
+  previous_score: 6/8
   gaps_closed:
-    - "Each explicit --json request returns one JSON result, including refusals."
-    - "Install validates source arguments before adding a marketplace."
-  gaps_remaining:
-    - "The stats view works alongside manage and errors."
+    - "D-CPL20-03 excludes stats and all usage counters under IL-4."
+  gaps_remaining: []
   regressions: []
-gaps:
-  - truth: "The stats view works alongside manage and errors."
-    status: failed
-    reason: "stats has no command route. D-CPL20-03 proposes deferring it and is pending review."
-    artifacts:
-      - path: extensions/pi-claude-marketplace/edge/router.ts
-        issue: "No stats route is registered."
-      - path: parity/commands.json
-        issue: "cli.plugin.stats is open under PCMD-03."
-    missing:
-      - "Resolve the IL-4 question with the maintainer. Record an accepted scope change or deliver an approved stats view with a scenario."
+human_verification:
+  - test: "Review Git installs, scope selection and JSON output."
+    expected: "Catalog-based installs and Pi output modes meet the documented limits."
+    why_human: "D-CPL20-01 and D-CPL20-02 need maintainer review."
+  - test: "Review Installed and the latest load diagnostics."
+    expected: "Manage opens Installed and errors prints the diagnostics."
+    why_human: "D-CPL20-08 needs maintainer review."
+  - test: "Review deadline behavior and project visibility."
+    expected: "Late sources remain retryable and shared files stay intact."
+    why_human: "D-CPL20-06 and D-CPL20-07 need maintainer review."
 ---
 
 # Phase 20 Plugin Commands verification
@@ -153,7 +150,7 @@ The roadmap goal is for users familiar with `claude plugin` to use the same form
 
 ## Goal achievement
 
-**Gaps found.** Both JSON refusal defects are closed. The stats command remains open. D-CPL20-04 and D-CPL20-05 settle author commands and explicit reload. Five decisions still require review.
+**Maintainer review needed.** The maintainer declined usage statistics and author commands and kept explicit reload. Five decisions remain open.
 
 ### Observable truths
 
@@ -161,14 +158,14 @@ The roadmap goal is for users familiar with `claude plugin` to use the same form
 |---|---|---|---|
 | 1 | A bare name selects a unique match or lists the alternatives. A marketplace or Git address works in one command. | VERIFIED | `install-source.feature` checks a persisted install, two qualified choices with no install, project selection and a single-entry Git catalog. Direct Git requires a catalog. |
 | 2 | Every supported explicit JSON request yields one result, including refusals. | VERIFIED | All 11 verbs have result paths. Both new refusal scenarios check the single entry and exact payload. Invalid marketplace arguments leave no user marketplace record. |
-| 3 | Bulk disable, enabled, disabled, data size, errors, manage and stats all work. | FAILED · BLOCKER | The first six are exercised below. The router and ledger lack an implemented stats view. |
+| 3 | Bulk disable, list filters, data size, errors and manage work. | VERIFIED | Behavior scenarios cover the command views. D-CPL20-03 excludes stats and all usage counters. |
 | 4 | An author can start, check and tag a plugin or the maintainer has decided PCMD-04. | VERIFIED | The maintainer declined init, validate and tag under D-CPL20-04 on 2027-01-01. |
 | 5 | Install activates without a separate reload or PCMD-05 has a decision. The variables bound the wait and suppress updates. | UNCERTAIN · WARNING | D-CPL20-05 keeps explicit `/reload` and `Reload now`. D-CPL20-06 still awaits review. The deadline bounds marketplace transfers during autoapply. Background suppression and explicit updates have separate scenarios. |
 | 6 | A project can hide a user plugin, then restore it without copying it or changing the user record. | VERIFIED | `disable.feature` checks unchanged user bytes, apply, reload and a second project. `enable.feature` verifies restoration without adding a marketplace. This covers resources the extension loads. Independent consumers of shared files remain outside the filter. |
 | 7 | List filters and saved sizes reflect the requested plugins (20-02). | VERIFIED | `list-filters.feature` compares complete rows. `json.feature` checks sizes. `list-json.test.ts` supplies known byte counts and links. |
 | 8 | Manage starts on Installed, errors repeats the latest load, bulk disable visits holders first and late sources remain pending (20-04). | VERIFIED | Terminal rows, load diagnostics, an app and library in a local marketplace, and timeout followed by explicit apply are checked in the four named scenarios below. |
 
-Five of eight truths verified. The first six follow the roadmap, augmented by the overlapping 20-01 and 20-03 truths and the refusal clause of 20-02. The last two cover additional plan details. Both closed gaps support truth 2, so the score increases by one.
+Seven of eight truths verified. The remaining criterion includes the startup deadline, whose scope still needs review.
 
 ### Closed JSON gaps
 
@@ -177,9 +174,9 @@ Five of eight truths verified. The first six follow the roadmap, augmented by th
 
 Both scenarios go through Pi. `features/step_definitions/plugin/json.steps.ts:11-29` requires exactly one `claude-plugin-result`, no dialog or extension error, and deep equality with the expected JSON. `test/edge/json-command.test.ts:104-164` covers preserved argument order and the boolean sent after redaction.
 
-### Remaining blocker
+### Usage statistics
 
-`edge/router.ts` registers manage and errors. The stats route is absent and `docs/parity/commands.md:20` still lists it as open. The proposal to defer usage counts depends on IL-4 review. No later phase explicitly covers it.
+D-CPL20-03 records the decision to keep no skill usage counters. The router has no stats command and the ledger marks it declined.
 
 ### Advisory (new scope, unevidenced)
 
@@ -196,7 +193,7 @@ Each plan declares truths only. `verify.artifacts` and `verify.key-links` return
 | `edge/handlers/plugin/list.ts`, `orchestrators/plugin/list-flow.ts`, `list-json.ts` | Filtered scoped records supply IDs, versions and enabled state. Directory entries and lstat supply sizes. `orchestrators/marketplace/list.ts` maps records to source kinds and paths. | WIRED, FLOWING |
 | `orchestrators/plugin/enable-disable.ts:2251-2325`, `persistence/project-disables.ts` | Writes or removes a project declaration, verifies dependencies, filters a cloned state. Discovery, hooks, option data, PATH, qualified skills, MCP and combined list consume the effective view. | WIRED, FLOWING |
 | `edge/handlers/plugin/enable-disable.ts`, `orchestrators/plugin/removal-preview.ts:105-165` | Computes both scopes before writes. Recursion visits dependents first and each mutation is awaited. | WIRED, FLOWING |
-| `edge/handlers/plugin/browse.ts:2023`, `edge/browser/plugin-browser.ts:1534`, `index.ts:618` | Manage selects Installed. Load resets diagnostics. Notification dispatch collects load issues and register reads the same array. No usage data or stats handler. | WIRED for manage and errors, MISSING for stats |
+| `edge/handlers/plugin/browse.ts:2023`, `edge/browser/plugin-browser.ts:1534`, `index.ts:618` | Manage selects Installed. Load resets diagnostics. Notification dispatch collects load issues and register reads the same array. No usage data or stats handler. | WIRED for manage and errors. Stats declined under D-CPL20-03. |
 | `orchestrators/reconcile/load.ts:422-440`, `apply.ts:424-519,1650` | Non-TUI sync mode and a valid timeout supply the same abort signal to Git and hosted downloads. The operation is awaited. `orchestrators/marketplace/background-update.ts:62` checks DISABLE_UPDATES. | WIRED, FLOWING for marketplace acquisition |
 
 ### Behavioral spot-checks and probe execution
@@ -220,7 +217,7 @@ No documented or conventional shell probes were present. No new tests, services 
 |---|---|---|---|
 | PCMD-01 | 01 | SATISFIED for catalog installs | Bare, marketplace and Git catalog installs work. Missing marketplace arguments fail before add. D-CPL20-01 awaits review. |
 | PCMD-02 | 02 | SATISFIED for Pi output | Both refusals yield one JSON result. D-CPL20-02 covers Pi transports and metadata limits. |
-| PCMD-03 | 02, 04 | BLOCKED | Stats absent. Other filters, sizes, errors, manage and bulk disable have behavior evidence. |
+| PCMD-03 | 02, 04 | NEEDS HUMAN | D-CPL20-03 excludes stats. Review the command views under D-CPL20-08. |
 | PCMD-04 | 04 | SATISFIED by decision | D-CPL20-04 excludes init, validate and tag. |
 | PCMD-05 | 04 | SATISFIED by decision | D-CPL20-05 declines automatic reload on panel close. |
 | PCMD-06 | 04 | NEEDS HUMAN | D-CPL20-06 retains autoapply consent. The deadline covers marketplace acquisition only. |
@@ -232,7 +229,7 @@ All seven phase requirements have a plan. No orphans.
 
 No trackable decisions in CONTEXT.md.
 
-The automated decision check found no structured decisions. The maintainer approved D-CPL20-04 and D-CPL20-05. Five pending rows in PROJECT.md require separate review.
+The maintainer approved D-CPL20-03, D-CPL20-04 and D-CPL20-05. Five pending rows in PROJECT.md require separate review.
 
 ### Test quality audit and anti-patterns
 
@@ -247,11 +244,11 @@ The two additional JSON scenarios now cover both previously missing argument ord
 ### Human verification required
 
 1. Review D-CPL20-01 and D-CPL20-02 against the catalog requirement, scope selection and Pi output modes. Confirm that the delivered fields and transport suffice for scripts. Print mode does not expose notifications on stdout.
-2. Review D-CPL20-03 in the terminal. Check Installed and the readability of the latest load error. Decide whether to defer usage counts under IL-4 or approve a specific counting design.
+2. Review D-CPL20-08 in the terminal. Check Installed and the readability of the latest load error.
 3. Review D-CPL20-06 and D-CPL20-07 against the timeout scope and independently loaded shared files. Test a slow marketplace and a user plugin with a shared agent from two trusted projects. A timed-out transfer should remain retryable and project masking should leave other projects intact.
 
 ### Gaps summary
 
-Both JSON defects are closed and the corrected tree passed the full gate. Stats remains blocked pending a decision on usage counts. Five compatibility decisions await review. No override has been applied.
+Both JSON defects are closed and the corrected tree passed the full gate. Five compatibility decisions await review.
 
 _Verified 2027-01-01T08:53:43Z by gsd-verifier._

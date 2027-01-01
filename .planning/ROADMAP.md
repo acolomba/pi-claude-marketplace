@@ -648,13 +648,13 @@ Plans:
 **Depends on**: Phase 18, Phase 19
 **Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06, PCMD-07
 **Decisions**: D-CPL20-04 declines the author commands (PCMD-04). D-CPL20-05 keeps explicit `/reload` and `Reload now` (PCMD-05).
-**Decision first**: Ask whether a local count of skill starts for `stats` fits IL-4 (X-45).
+D-CPL20-03 declines `stats` and keeps no skill usage counters under IL-4 (X-45).
 **Trial first**: No.
 **Notes**: `install --marketplace` takes every marketplace form of Phase 18, so it comes after that phase. Check first whether `DISABLE_UPDATES` has an effect on plugins upstream (N-15).
 **Success Criteria** (what must be TRUE):
   1. `install <plugin>` finds the plugin in the recorded catalogs and names the matches when there are several. One command installs from a marketplace address or a git address (PCMD-01).
   2. Each command that has `--json` in Claude Code prints one JSON result here (PCMD-02).
-  3. `disable --all`, the enabled, disabled, and data-size views of `list`, and the `errors`, `manage`, and `stats` views work (PCMD-03).
+  3. `disable --all`, the enabled, disabled, and data-size views of `list`, and the `errors` and `manage` views work (PCMD-03). D-CPL20-03 excludes `stats`.
   4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
   5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
   6. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
