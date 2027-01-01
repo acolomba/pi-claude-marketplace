@@ -8,17 +8,19 @@ Node v26.15.1 on features/gaps13. Verify the four plans together, since they sha
 
 | Requirement | Evidence to check |
 | --- | --- |
-| PCMD-01 | install-source, install and install-options, including conflicting names and user versus project sources |
-| PCMD-02 | json, list, list-filters and notification transport tests |
-| PCMD-03 | disable, browse, errors and help. D-CPL20-03 excludes stats and all usage counters. |
+| PCMD-01 | install, install-options and unchanged qualified install handlers |
+| PCMD-02 | usage-errors and existing Pi notification transport tests. PLUGINJSON-01 tracks further work. |
+| PCMD-03 | disable, list-filters, usage-errors and help. Decisions exclude stats, manage and errors. PLUGINSIZE-01 tracks disk usage. |
 | PCMD-04 | D-CPL20-04 declines all three author commands and the validation flags. |
 | PCMD-05 | D-CPL20-05 keeps explicit `/reload` and `Reload now`. See features/plugin/reload.feature and features/plugin/tui/update.feature. |
 | PCMD-06 | autoapply and background-update, Git and hosted catalog cancellation tests |
 | PCMD-07 | enable, disable, apply, list and discovery tests |
 
-The command changes reach more than ten feature files. The focused selection covers the commands above. The full checkpoint covers the other commands, component loaders, and the second MCP profile.
+## Final review results on 2027-01-01
 
-## Results on 2027-01-01
+The maintainer resolved all nine decisions. This run supersedes the earlier results for the removed install forms, output flags and views. The commit hook and parity checks passed. On clean 6f9e41d603dd258802070cdfa5470eaf78bd2ca9 with Node v26.15.1, the focused adapter run passed 347 scenarios (368477). The serialized `npm run check` exited 0. Direct coverage produced 633 records. The adapter passed 5,441 scenarios with five Windows skips (633252). Builtin passed all 399 (569232). See tmp/trim-cucumber.log and tmp/full7.log. Only planning Markdown changed after this run.
+
+## Earlier runs before final maintainer review
 
 The commit hook passed for 1b5781ade, 41f01f48f and 11129285d. All Cucumber runs and full checks held the shared lock. Node v26.15.1 used the CI heap setting of 6144 MiB after an uncached ESLint worker reached the default heap limit.
 

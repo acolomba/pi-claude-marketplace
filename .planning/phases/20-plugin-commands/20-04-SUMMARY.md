@@ -2,20 +2,16 @@
 phase: 20-plugin-commands
 plan: "04"
 subsystem: plugins
-requirements-completed: [PCMD-04, PCMD-05]
+requirements-completed: [PCMD-04, PCMD-05, PCMD-06]
 ---
 
-# Views and headless startup
+# Explicit reload and headless startup
 
-Manage opens Installed. Errors repeats the latest load diagnostics. Bulk disable orders holders first. A synchronous headless autoapply passes a deadline to marketplace acquisition and waits for cleanup.
+D-CPL20-04 excludes authoring commands. D-CPL20-05 keeps `Reload now` and `/reload`. Under D-CPL20-06 synchronous headless startup still requires autoapply consent. The deadline cancels marketplace transfers and waits for cleanup. Later apply can retry pending sources. DISABLE_UPDATES still suppresses background plugin updates and allows explicit updates.
 
 ## Verification
 
-See 20-VALIDATION.md for the combined gate. Focused coverage includes browse, disable, errors, autoapply, help and reconcile/load.
-
-## Remaining work
-
-D-CPL20-04 closes PCMD-04 by declining `init`, `validate` and `tag`. D-CPL20-05 closes PCMD-05 by keeping explicit `/reload` and `Reload now`. D-CPL20-03 excludes `stats` and all usage counters. PCMD-03 and PCMD-06 await review of the command views and the scope of cancellation.
+See the final review results in 20-VALIDATION.md and the evidence in 20-VERIFICATION.md.
 
 ## Threat Flags
 

@@ -190,7 +190,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
 - [x] **Phase 18: Marketplace Sources and Plugin Folders** - Marketplace source fields work. D-CPL18-01 retains the existing plugin folders. (completed 2026-12-30)
 - [x] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight (completed 2026-12-30)
-- [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
+- [x] **Phase 20: Plugin Commands** - Filter plugins, disable all, control project visibility and limit startup transfers
 - [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
 - [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
 - [ ] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
@@ -644,25 +644,23 @@ Plans:
 
 #### Phase 20: Plugin Commands
 
-**Goal**: A user who knows the `claude plugin` commands can use the same forms and flags here.
+**Goal**: Filter installed plugins, control activation across scopes and limit headless marketplace transfers.
 **Depends on**: Phase 18, Phase 19
 **Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06, PCMD-07
-**Decisions**: D-CPL20-04 declines the author commands (PCMD-04). D-CPL20-05 keeps explicit `/reload` and `Reload now` (PCMD-05).
-D-CPL20-03 declines `stats` and keeps no skill usage counters under IL-4 (X-45).
+**Decisions**: D-CPL20-01 through D-CPL20-09 record the maintainer review.
 **Trial first**: No.
-**Notes**: `install --marketplace` takes every marketplace form of Phase 18, so it comes after that phase. Check first whether `DISABLE_UPDATES` has an effect on plugins upstream (N-15).
 **Success Criteria** (what must be TRUE):
-  1. `install <plugin>` finds the plugin in the recorded catalogs and names the matches when there are several. One command installs from a marketplace address or a git address (PCMD-01).
-  2. Each command that has `--json` in Claude Code prints one JSON result here (PCMD-02).
-  3. `disable --all`, the enabled, disabled, and data-size views of `list`, and the `errors` and `manage` views work (PCMD-03). D-CPL20-03 excludes `stats`.
-  4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
-  5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
-  6. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
-**Plans**: 4 plans, build checks passed, awaiting maintainer review
-- [ ] 20-01-PLAN.md — Install from a name or an address
-- [ ] 20-02-PLAN.md — Machine output and inventory
-- [ ] 20-03-PLAN.md — Project overrides
-- [ ] 20-04-PLAN.md — Plugin views and headless startup
+  1. Installation retains the qualified name and separate marketplace add (PCMD-01).
+  2. Pi JSON and RPC modes remain intact. Command JSON and disk size have separate backlog entries (PCMD-02, PCMD-03).
+  3. `disable --all`, `list --enabled` and `list --disabled` work. Decisions exclude manage, errors and stats (PCMD-03).
+  4. The ledger records the decision to exclude init, validate and tag (PCMD-04).
+  5. Reload stays explicit. Headless autoapply stays opt-in and can time out marketplace transfers. DISABLE_UPDATES still stops background updates (PCMD-05, PCMD-06).
+  6. A trusted project can disable and restore a user plugin without changing shared files (PCMD-07).
+**Plans**: 4 plans complete
+- [x] 20-01-PLAN.md — Qualified installs
+- [x] 20-02-PLAN.md — Inventory and bulk disable
+- [x] 20-03-PLAN.md — Project overrides
+- [x] 20-04-PLAN.md — Explicit reload and headless startup
 
 #### Phase 21: MCP Servers
 
@@ -898,7 +896,7 @@ D-CPL20-03 declines `stats` and keeps no skill usage counters under IL-4 (X-45).
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
-| 20. Plugin Commands | 0/4 | In review | - |
+| 20. Plugin Commands | 4/4 | Complete | 2027-01-01 |
 | 21. MCP Servers | 5/5 | PMCP-03 open | - |
 | 22. Workflows | 0/TBD | Not started | - |
 | 23. Monitors and Channels | 0/TBD | Not started | - |

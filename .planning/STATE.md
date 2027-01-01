@@ -5,17 +5,17 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 20 passed the build gate on features/gaps13. Maintainer review is pending. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T13:18:17Z"
+stopped_at: Phase 20 verified on features/gaps13. Phase 8 remains next on the shared roadmap.
+last_updated: "2027-01-01T16:18:29Z"
 last_activity: 2027-01-01
-last_activity_desc: "D-CPL20-03 excludes usage counters. Five Phase 20 decisions remain open."
-state_head: 03311f5083f752ef4594fe3dd6446cf27f58fea0
+last_activity_desc: "Phase 20 passed review and verification."
+state_head: 6f9e41d603dd258802070cdfa5470eaf78bd2ca9
 progress:
   total_phases: 24
-  completed_phases: 12
+  completed_phases: 13
   total_plans: 103
-  completed_plans: 99
-  percent: 50
+  completed_plans: 103
+  percent: 54
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 18 verified. Phase 8 is next.
+**Current focus:** Phase 20 verified. Phase 8 is next.
 
 ## Current Position
 
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2027-01-01 -- Phase 20 passed npm run check on features/gaps13. D-CPL20-03 excludes stats. D-CPL20-04 and D-CPL20-05 close PCMD-04 and PCMD-05. Five compatibility decisions remain open.
+Last activity: 2027-01-01 -- Phase 20 passed review and npm run check on features/gaps13.
 
 
 ## Known Snags for the Next Close

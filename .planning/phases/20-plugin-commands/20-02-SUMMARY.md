@@ -2,20 +2,16 @@
 phase: 20-plugin-commands
 plan: "02"
 subsystem: plugins
-requirements-completed: []
+requirements-completed: [PCMD-02, PCMD-03]
 ---
 
-# Machine output and inventory
+# Inventory and bulk disable
 
-The router captures an explicit JSON request through the command gates and handlers. The selected transport carries one result. Inventory can filter by state and measure data directories without traversing nested links.
+Use `list --enabled` or `list --disabled` for installed plugins. Use `disable --all` without a name, scope or layer. D-CPL20-02 and D-CPL20-09 defer command-level JSON and disk usage separately. Pi keeps its existing JSON and RPC entries. D-CPL20-03 and D-CPL20-08 exclude stats, manage and errors.
 
 ## Verification
 
-See 20-VALIDATION.md for the combined gate. Focused coverage includes json, list, list-filters, json-command and list-json.
-
-## Remaining work
-
-PCMD-02 and PCMD-03 retain ledger limits for the Pi transport, output fields and views.
+See the final review results in 20-VALIDATION.md and the evidence in 20-VERIFICATION.md.
 
 ## Threat Flags
 

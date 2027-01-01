@@ -12,3 +12,7 @@
 | WR-01 | Report preparation failures before the first mutation. Hide raw state read errors. | removal-preview and the bulk disable handler test unreadable state and settings. |
 
 The JSON install and enable handlers also suppress interactive option forms. Restoring a project override checks transitive required dependencies before changing visibility.
+
+## Final maintainer review
+
+The decisions D-CPL20-01 through D-CPL20-09 supersede the original proposals. The final branch excludes install shortcuts, command-level JSON, disk size, manage and errors. Findings about those implementations are historical. The retained startup and scoped controls have the limits recorded in D-CPL20-06 and D-CPL20-07.

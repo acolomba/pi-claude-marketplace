@@ -2,20 +2,16 @@
 phase: 20-plugin-commands
 plan: "01"
 subsystem: plugins
-requirements-completed: []
+requirements-completed: [PCMD-01]
 ---
 
-# Catalog selection
+# Qualified installs
 
-Install searches visible catalogs for a bare plugin name. It lists qualified choices on ambiguity. An explicit marketplace goes through user add before the scoped install. Git repositories need a marketplace catalog.
+D-CPL20-01 keeps the existing install syntax. Add a marketplace separately and supply the qualified plugin name. Review removed the proposed bare-name search, direct Git install and combined marketplace add. The install handler, ledger, option parser and install scenarios match the phase base.
 
 ## Verification
 
-See 20-VALIDATION.md for the combined gate. Focused coverage includes install-source, install, install-options and install-catalog.
-
-## Remaining work
-
-PCMD-01 awaits review of repository and scope semantics.
+See the final review results in 20-VALIDATION.md and the evidence in 20-VERIFICATION.md.
 
 ## Threat Flags
 
