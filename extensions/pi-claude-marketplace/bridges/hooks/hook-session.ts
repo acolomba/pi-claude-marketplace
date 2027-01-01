@@ -108,7 +108,7 @@ export function createHookSession(
   const submissions = new WeakMap<object, string>();
   const pending: { text: string; id: string }[] = [];
   const agents = new Map<string, string>();
-  const writes = new Set<Promise<HookSessionInput>>();
+  const writes = new Map<unknown, Promise<HookSessionInput>>();
 
   async function snapshot(
     ctx: SessionContext,
@@ -206,19 +206,24 @@ export function createHookSession(
         return { promptId: undefined, transcript: "" };
       }
 
-      const write = snapshot(ctx, event, identity, hook);
-      writes.add(write);
-      try {
-        return await write;
-      } finally {
-        writes.delete(write);
+      // Hooks on one event must reach the executor in registration order.
+      // Let them await the same write, even when their checks run in parallel.
+      const pendingWrite = writes.get(event);
+      if (pendingWrite) {
+        return pendingWrite;
       }
+
+      const write = snapshot(ctx, event, identity, hook).finally(() => {
+        writes.delete(event);
+      });
+      writes.set(event, write);
+      return write;
     },
     async close(): Promise<void> {
       state = "closed";
       promptId = undefined;
       pending.length = 0;
-      await Promise.all(writes);
+      await Promise.all(writes.values());
       agents.clear();
       if (directory) {
         const { root, folder } = directory;

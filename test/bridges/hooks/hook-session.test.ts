@@ -246,3 +246,27 @@ test("a blocked or pending input does not replace the prompt of a running tool",
   assert.strictEqual(after.promptId, next.promptId);
   await session.close();
 });
+
+test("parallel handlers share only the pending snapshot of the same event", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "hook-batch-");
+  const session = createHookSession();
+  const ctx = { cwd, sessionManager: SessionManager.inMemory(cwd) };
+  const event = { toolName: "bash" };
+  session.start();
+
+  // act
+  const [first, second, other] = await Promise.all([
+    session.prepare(ctx, event),
+    session.prepare(ctx, event),
+    session.prepare(ctx, { ...event }),
+  ]);
+  const later = await session.prepare(ctx, event);
+  await session.close();
+
+  // assert
+  assert.ok(first.transcript);
+  assert.strictEqual(second, first);
+  assert.notStrictEqual(other, first);
+  assert.notStrictEqual(later, first);
+});
