@@ -1,10 +1,10 @@
 Feature: Plugin TUI marketplace
 
   The page of a marketplace shows what the typed commands act on. Local and Base
-  can both declare a marketplace, and a value that Local does not have comes from
-  Base.
+  can both declare a marketplace. The Local entry replaces Base and uses the
+  marketplace default when it omits autoupdate.
 
-  Scenario: The page of a marketplace shows the autoupdate value that applies
+  Scenario: A Local declaration without autoupdate uses the marketplace default
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -20,10 +20,10 @@ Feature: Plugin TUI marketplace
       Source:      {home}/marketplaces/tools
       Available:   1 plugin
       Installed:   none
-      Autoupdate:  on (set in Base)
+      Autoupdate:  off (default)
       ❯ Browse plugins (1)
       Update marketplace
-      Disable autoupdate
+      Enable autoupdate
       Remove marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
