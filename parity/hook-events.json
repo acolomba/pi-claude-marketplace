@@ -100,8 +100,22 @@
     {
       "id": "hook.event.Interrupt",
       "capability": "Runs a hook when an interrupt, such as the Esc key, ends the turn of the main conversation.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
+      "limits": [
+        {
+          "text": "A stop by another extension looks like a user stop. A permission hook can report a system denial directly.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The abort flag identifies neither the caller nor the reason.",
+            "read": "dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt"
     },
@@ -120,13 +134,10 @@
       "scenarios": [
         "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle",
         "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run that ends in an error",
-        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt"
+        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt",
+        "features/hook/permission-requests.feature :: A Notification hook runs once while a permission question waits for the user"
       ],
       "limits": [
-        {
-          "text": "The type `permission_prompt`, for a question whether a tool may run, runs no hook.",
-          "requirement": "PHEV-12"
-        },
         {
           "text": "The types about a question of an MCP server run no hook: `elicitation_dialog`, `elicitation_url_dialog`, `elicitation_complete`, and `elicitation_response`.",
           "decision": "D-CPL21-04"
@@ -175,8 +186,24 @@
     {
       "id": "hook.event.PermissionRequest",
       "capability": "Runs a hook when Claude Code is about to ask the user for permission to use a tool, and the hook can allow or deny for the user.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments",
+        "features/hook/permission-requests.feature :: A PermissionRequest hook sends its denial to the model",
+        "features/hook/permission-requests.feature :: A PermissionRequest hook can end the turn when it denies a call",
+        "features/hook/permission-requests.feature :: A PermissionRequest hook that exits 2 leaves the original question unanswered"
+      ],
+      "limits": [
+        {
+          "text": "Only the extension's own permission dialog is observable.",
+          "gap": {
+            "package": "pi-mcp-adapter",
+            "version": "7.0.1",
+            "missing": "The broker cannot tell whether a tool needs a prompt before settings and grants are checked.",
+            "read": "tool-approval.ts, requestBrokerApproval and McpToolApprovalRequest"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest"
     },
@@ -227,7 +254,9 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call",
-        "features/hook/post-tool-batch.feature :: A batch hook stops the next model call and shows its reason with <answer>"
+        "features/hook/post-tool-batch.feature :: A batch hook stops the next model call and shows its reason with <answer>",
+        "features/hook/prompt-outcomes.feature :: A PostToolBatch prompt denial ends the turn even with continueOnBlock",
+        "features/hook/agent-outcomes.feature :: A PostToolBatch agent denial ends the turn"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch"

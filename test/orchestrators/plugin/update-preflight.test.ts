@@ -1695,7 +1695,7 @@ test("D-RG14-04: refuses without partial permission a candidate whose MCP tool h
 test("D-RG14-04: refuses without partial permission a candidate that also drops a hook no implementation runs", async (t) => {
   // arrange
   const seed = await seedMcpToolHookCandidate(t, {
-    PermissionRequest: [{ hooks: [{ type: "command", command: "true" }] }],
+    PermissionDenied: [{ hooks: [{ type: "command", command: "true" }] }],
   });
 
   // act

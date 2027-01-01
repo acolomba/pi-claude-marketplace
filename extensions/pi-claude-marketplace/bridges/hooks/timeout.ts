@@ -87,6 +87,8 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   SubagentStart: undefined,
   SubagentStop: undefined,
   PostToolBatch: undefined,
+  Interrupt: 30,
+  PermissionRequest: undefined,
   Notification: undefined,
 };
 

@@ -205,6 +205,7 @@ export type SkillHookChange = {
  */
 export interface HooksRuntime {
   hookStopped: boolean;
+  nestedHookStopped: boolean;
   readonly sessionOutput: SessionOutput;
   readonly hookSession: HookSession;
   readonly backgroundChild: boolean;
@@ -709,6 +710,7 @@ export function createHooksRuntime({
     bashCaptures,
     openCalls,
     hookStopped: false,
+    nestedHookStopped: false,
     sessionOutput: new SessionOutput(),
     isOpen(): boolean {
       return foreground?.isOpen() ?? true;

@@ -13,23 +13,34 @@ import {
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
+async function scriptBatch(world: ScenarioWorld, table: DataTable, reply?: string): Promise<void> {
+  const [header, ...rows] = table.raw();
+  assert.deepStrictEqual(header, ["tool", "arguments"]);
+  const calls = parseScriptTable([[...header, "reply"], ...rows.map((row) => [...row, ""])]).map(
+    (step) => {
+      assert.ok("tool" in step);
+      return step;
+    },
+  );
+  const [first, ...parallel] = calls;
+  assert.ok(first && parallel.length > 0);
+  const steps = [{ ...first, parallel }, ...(reply === undefined ? [] : [{ reply }])];
+  const harness = world.profileHarness();
+  await writeModelScript(harness, steps);
+  assert.deepStrictEqual(await readModelScript(harness), steps);
+}
+
 Given(
   "the scripted model requests these tools in one message and then replies {string}:",
   async function (this: ScenarioWorld, reply: string, table: DataTable) {
-    const [header, ...rows] = table.raw();
-    assert.deepStrictEqual(header, ["tool", "arguments"]);
-    const calls = parseScriptTable([[...header, "reply"], ...rows.map((row) => [...row, ""])]).map(
-      (step) => {
-        assert.ok("tool" in step);
-        return step;
-      },
-    );
-    const [first, ...parallel] = calls;
-    assert.ok(first && parallel.length > 0);
-    const steps = [{ ...first, parallel }, { reply }];
-    const harness = this.profileHarness();
-    await writeModelScript(harness, steps);
-    assert.deepStrictEqual(await readModelScript(harness), steps);
+    await scriptBatch(this, table, reply);
+  },
+);
+
+Given(
+  "the scripted model requests these tools in one message:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    await scriptBatch(this, table);
   },
 );
 

@@ -455,11 +455,11 @@ Plans:
 **Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12, PHRN-13, PHRN-14, PHRN-15
 **Decision first**: None.
 **Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
-**Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
+**Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. D-CPL9-01 preserves pi-mcp-adapter approval. Phase 2 settles which other notification types PHEV-12 covers.
 **Success Criteria** (what must be TRUE):
   1. A `PostToolUse` hook that answers `continue: false` ends the turn, and the user reads its reason (PHIO-05).
   2. A `PostToolBatch` hook runs once after all tool calls of one model message, its context reaches the next model call, and its block stops that call (PHEV-01).
-  3. A `PermissionRequest` hook runs at our `ask` dialog and at the approval of pi-mcp-adapter, and its decision settles the dialog without the user. A `PreToolUse` hook that allows an MCP call keeps that approval from opening (PHEV-02, PHIO-08).
+  3. A `PermissionRequest` hook can answer our `ask` dialog, including a question about an MCP tool. An explicit allow leaves adapter approval unchanged under D-CPL9-01 (PHEV-02, PHIO-08).
   4. A `Notification` hook for `permission_prompt` runs when a permission dialog waits for the user (PHEV-12).
   5. An `Interrupt` hook runs when the user stops a run, and not when a hook ended it (PHEV-09).
   6. A `PermissionDenied` hook runs when a permission rule of pi-subagents lets a model deny a call of a subagent, or the trial names the gap (PHEV-15).

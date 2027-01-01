@@ -32,6 +32,8 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   SubagentStart: "agent_type",
   SubagentStop: "agent_type",
   PostToolBatch: undefined,
+  Interrupt: "source",
+  PermissionRequest: "tool_name",
   Notification: "notification_type",
 };
 

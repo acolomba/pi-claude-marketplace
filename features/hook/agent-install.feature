@@ -857,7 +857,7 @@ Feature: Hook agent install
       """
       { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
         { "type": "command", "command": "printf r >> guarded" }
-      ] }], "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      ] }], "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
@@ -935,7 +935,7 @@ Feature: Hook agent install
       """
       { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
         { "type": "command", "command": "printf r >> guarded" }
-      ] }], "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      ] }], "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"

@@ -66,7 +66,7 @@ function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
     return failure(entry, verdict.cause);
   }
 
-  if (verdict.ok) {
+  if (verdict.ok || entry.claudeEvent === "PermissionRequest") {
     return { kind: "noop", succeeded: true };
   }
 
@@ -82,7 +82,11 @@ function decide(entry: HookInvocation, verdict: HookVerdict): HookExecResult {
     };
   }
 
-  if (entry.claudeEvent === "UserPromptSubmit" || entry.claudeEvent === "UserPromptExpansion") {
+  if (
+    entry.claudeEvent === "UserPromptSubmit" ||
+    entry.claudeEvent === "UserPromptExpansion" ||
+    (entry.claudeEvent === "PostToolUse" && entry.handlerDecl.continueOnBlock !== true)
+  ) {
     return { kind: "stop", stopReason: reason };
   }
 

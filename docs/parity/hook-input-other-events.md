@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (45)
+## Open (37)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -22,20 +22,12 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.InstructionsLoaded.hook_event_name` | Names the event, `InstructionsLoaded`, so that one script can serve several events. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.load_reason` | Says why the file was loaded: `session_start`, `compact`, `nested_traversal`, `path_glob_match`, or `include`. A matcher selects by this value. PHEV-03 covers `session_start` and `compact`. The other three values have their own rows, such as `hook.event.InstructionsLoaded.include`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.memory_type` | Says to whom the instruction file belongs: `User`, `Project`, `Local`, or `Managed`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.Interrupt.hook_event_name` | Names the event, `Interrupt`, so that one script can serve several events. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
-| `hook.input.Interrupt.reason` | Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
-| `hook.input.Interrupt.source` | Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value. Pi can supply only `user`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
-| `hook.input.Interrupt.via` | Says where the interrupt came from: `terminal` for the session's own terminal, or `client` for an app or a service. The field can be missing. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.MessageDisplay.delta` | Holds the new lines of the message since the part before. In a run without a terminal it holds the whole message. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.final` | Is `true` for the last part of a message, so that a script knows that the message is complete. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.hook_event_name` | Names the event, `MessageDisplay`, so that one script can serve several events. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.index` | Counts the parts of one message from 0, so that a script knows the place of this part. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.message_id` | Identifies the message on the screen with a UUID, which stays the same for every part of that message. It is not the message id of the API. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.turn_id` | Identifies the current turn with a UUID, so that a script can keep the messages of one turn together. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.PermissionRequest.hook_event_name` | Names the event, `PermissionRequest`, so that one script can serve several events. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
-| `hook.input.PermissionRequest.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
-| `hook.input.PermissionRequest.tool_input` | Holds the arguments of the call that needs the permission, so that a script can judge it. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
-| `hook.input.PermissionRequest.tool_name` | Names the tool that needs the permission, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PreModelSwitch.cache_ttl` | Says how long the main conversation's prompt cache lives: `5m` or `1h`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.context_tokens` | Counts the tokens that the next request sends to the new model again. The value is 0 before the first answer. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.estimated_cache_write_usd` | Estimates in US dollars what it costs to write the conversation into the prompt cache of the new model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
@@ -57,6 +49,15 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
+
+## Works, with a limit (2)
+
+It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.Interrupt.reason` | Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`. | A stop by another extension looks like a user stop. A permission hook can report a system denial directly. Reason: @earendil-works/pi-coding-agent 1.11.0 lacks this: The abort flag identifies neither the caller nor the reason. (read: dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext)<br>[Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature)<br>[A permission denial that ends the turn runs the system Interrupt hook once](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
+| `hook.input.Interrupt.source` | Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value. | A stop by another extension looks like a user stop. A permission hook can report a system denial directly. Reason: @earendil-works/pi-coding-agent 1.11.0 lacks this: The abort flag identifies neither the caller nor the reason. (read: dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext)<br>[Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature)<br>[A permission denial that ends the turn runs the system Interrupt hook once](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 
 ## Not possible today (6)
 
@@ -118,12 +119,18 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 | `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 
-## Works (6)
+## Works (12)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.input.Interrupt.hook_event_name` | Names the event, `Interrupt`, so that one script can serve several events. | [Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
+| `hook.input.Interrupt.via` | Says where the interrupt came from: `terminal` for the session's own terminal, or `client` for an app or a service. The field can be missing. | [Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
+| `hook.input.PermissionRequest.hook_event_name` | Names the event, `PermissionRequest`, so that one script can serve several events. | [A hook receives the hook event name PermissionRequest and grants permission with new arguments](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
+| `hook.input.PermissionRequest.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. | [PermissionRequest receives the configured MCP server's name and scope when PreToolUse asks](../../features/hook/mcp-entry-tools.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
+| `hook.input.PermissionRequest.tool_input` | Holds the arguments of the call that needs the permission, so that a script can judge it. | [A hook receives the hook event name PermissionRequest and grants permission with new arguments](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
+| `hook.input.PermissionRequest.tool_name` | Names the tool that needs the permission, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name. | [A hook receives the hook event name PermissionRequest and grants permission with new arguments](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PostToolBatch.hook_event_name` | Names the event, `PostToolBatch`, so that one script can serve several events. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PostToolBatch.tool_calls` | Lists every tool call of the batch, so that one run of a script can look at all of them. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PostToolBatch.tool_calls.tool_input` | Holds the arguments of one call in the batch. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |

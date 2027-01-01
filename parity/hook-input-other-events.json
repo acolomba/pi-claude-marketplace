@@ -275,33 +275,64 @@
     {
       "id": "hook.input.Interrupt.hook_event_name",
       "capability": "Names the event, `Interrupt`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
     {
       "id": "hook.input.Interrupt.reason",
       "capability": "Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
+      "limits": [
+        {
+          "text": "A stop by another extension looks like a user stop. A permission hook can report a system denial directly.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The abort flag identifies neither the caller nor the reason.",
+            "read": "dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
     {
       "id": "hook.input.Interrupt.source",
       "capability": "Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-09",
-      "note": "Pi can supply only `user`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
+      "limits": [
+        {
+          "text": "A stop by another extension looks like a user stop. A permission hook can report a system denial directly.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The abort flag identifies neither the caller nor the reason.",
+            "read": "dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
     {
       "id": "hook.input.Interrupt.via",
       "capability": "Says where the interrupt came from: `terminal` for the session's own terminal, or `client` for an app or a service. The field can be missing.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
@@ -452,16 +483,20 @@
     {
       "id": "hook.input.PermissionRequest.hook_event_name",
       "capability": "Names the event, `PermissionRequest`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
     {
       "id": "hook.input.PermissionRequest.mcp_server",
       "capability": "Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-entry-tools.feature :: PermissionRequest receives the configured MCP server's name and scope when PreToolUse asks"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
@@ -477,16 +512,20 @@
     {
       "id": "hook.input.PermissionRequest.tool_input",
       "capability": "Holds the arguments of the call that needs the permission, so that a script can judge it.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
     {
       "id": "hook.input.PermissionRequest.tool_name",
       "capability": "Names the tool that needs the permission, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },

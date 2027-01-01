@@ -3428,3 +3428,32 @@ for (const { title, identity, expected } of [
     assert.deepStrictEqual(ran, expected);
   });
 }
+
+test("Interrupt observes an external abort and skips a hook stop", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("Interrupt", [{ ...stopEntry("watch"), claudeEvent: "Interrupt" }]);
+  const events: unknown[] = [];
+  const settle = settleHandlerFor(
+    runtime,
+    runtime.currentGeneration(),
+    makePi().pi,
+    (_entry, event) => {
+      events.push(event);
+      return Promise.resolve({ kind: "noop" });
+    },
+  );
+  const event = { ...settledEvent, aborted: true };
+
+  // act
+  await settle(event, makeContext().ctx);
+  await settle(event, emptyContext);
+  runtime.hookStopped = true;
+  await settle(event, emptyContext);
+
+  // assert
+  assert.deepStrictEqual(events, [
+    { source: "user", via: "terminal" },
+    { source: "user", via: "client" },
+  ]);
+});

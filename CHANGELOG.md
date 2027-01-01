@@ -4,6 +4,8 @@
 
 - A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run.
 
+  - A post-tool hook can stop the turn. A deferred call stops a headless run before the tool starts.
+  - Hooks can answer the extension's permission questions, report a waiting dialog and observe interruptions.
   - Agent hooks can check a waiting subagent's tool calls and ask it to revise its answer.
   - A `SubagentStop` hook can keep a foreground or background subagent working even when the hook takes longer than one second.
 

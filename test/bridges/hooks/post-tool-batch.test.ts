@@ -213,3 +213,22 @@ for (const skip of ["no hooks", "aborted", "hook stopped", "no assistant", "no r
     assert.equal(runtime.batchInputs.size, 0);
   });
 }
+
+test("keeps a user interrupt when a batch hook returns a late block", async () => {
+  // arrange
+  const { runtime, ctx, pi, sent, notices } = batchHost();
+  const controller = new AbortController();
+  const context = { ...ctx, signal: controller.signal };
+
+  // act
+  await postToolBatch(completedTurn(), context, runtime, pi, () => {
+    controller.abort();
+    return Promise.resolve({ kind: "block", reason: "late block" });
+  });
+
+  // assert
+  assert.equal(controller.signal.aborted, true);
+  assert.equal(runtime.hookStopped, false);
+  assert.deepStrictEqual(notices.entries, []);
+  assert.deepStrictEqual(sent, []);
+});

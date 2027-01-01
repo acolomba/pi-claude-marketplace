@@ -25,6 +25,8 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "SubagentStart",
   "SubagentStop",
   "PostToolBatch",
+  "Interrupt",
+  "PermissionRequest",
   "Notification",
 ];
 
@@ -44,10 +46,17 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   SubagentStart: "subagent-start",
   SubagentStop: "subagent-stop",
   PostToolBatch: "post-tool-batch",
+  Interrupt: "interrupt",
+  PermissionRequest: "permission-request",
   Notification: "notification",
 };
 
-const TOOL_EVENTS: readonly ToolEvent[] = ["PreToolUse", "PostToolUse", "PostToolUseFailure"];
+const TOOL_EVENTS: readonly ToolEvent[] = [
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "PermissionRequest",
+];
 
 /**
  * The exact public export each payload module publishes (D-03, D-06). The
@@ -70,6 +79,8 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   SubagentStart: "translateSubagentStart",
   SubagentStop: "translateSubagentStop",
   PostToolBatch: "translatePostToolBatch",
+  Interrupt: "translateInterrupt",
+  PermissionRequest: "translatePermissionRequest",
   Notification: "translateNotification",
 };
 
@@ -84,7 +95,7 @@ async function loadTranslator(name: DispatchableEvent): Promise<unknown> {
 }
 
 function toolEventFor(event: ToolEvent, toolName: string): unknown {
-  if (event === "PreToolUse") {
+  if (event === "PreToolUse" || event === "PermissionRequest") {
     return {
       type: "tool_call",
       toolCallId: "translator-call",
@@ -121,6 +132,8 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "SubagentStart", exportType: "function" },
     { event: "SubagentStop", exportType: "function" },
     { event: "PostToolBatch", exportType: "function" },
+    { event: "Interrupt", exportType: "function" },
+    { event: "PermissionRequest", exportType: "function" },
     { event: "Notification", exportType: "function" },
   ];
   const expectedAdmission = [
@@ -139,6 +152,8 @@ test("keeps one translator module for every dispatchable event", async () => {
     "SubagentStart",
     "SubagentStop",
     "PostToolBatch",
+    "Interrupt",
+    "PermissionRequest",
     "Notification",
   ];
 
@@ -172,6 +187,8 @@ test("keeps shared built-in and custom tool-name mapping across all tool transla
       input: "mcp__server__tool",
       mapped: "mcp__server__tool",
     },
+    { event: "PermissionRequest", input: "bash", mapped: "Bash" },
+    { event: "PermissionRequest", input: "mcp__server__tool", mapped: "mcp__server__tool" },
   ];
 
   // act
@@ -188,7 +205,7 @@ test("keeps shared built-in and custom tool-name mapping across all tool transla
   assert.deepStrictEqual(mappings, expectedMappings);
 });
 
-test("gives all three plain tool translators the same translated Read input", async () => {
+test("gives all plain tool translators the same translated Read input", async () => {
   const context = {
     sessionId: "input-session",
     transcriptPath: "/sessions/input.jsonl",
@@ -199,7 +216,7 @@ test("gives all three plain tool translators the same translated Read input", as
   for (const event of TOOL_EVENTS) {
     const translate = (await loadTranslator(event)) as Translator;
     const source =
-      event === "PreToolUse"
+      event === "PreToolUse" || event === "PermissionRequest"
         ? {
             type: "tool_call",
             toolCallId: "read-input",

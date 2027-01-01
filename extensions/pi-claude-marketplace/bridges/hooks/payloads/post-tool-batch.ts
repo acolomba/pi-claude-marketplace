@@ -34,6 +34,15 @@ export interface BatchStdin {
   readonly effort?: TranslationContext["effort"];
 }
 
+function batchToolInput(call: BatchCall, cwd: string): unknown {
+  try {
+    return hookToolInputOf(call, cwd, homedir());
+  } catch {
+    // A malformed file URI can fail translation. Keep the other calls in the batch.
+    return call.input;
+  }
+}
+
 /** Sends the final content that Pi gives the model, including any output rewrites. */
 export function translatePostToolBatch(
   event: { readonly tool_calls: readonly BatchCall[] },
@@ -46,7 +55,7 @@ export function translatePostToolBatch(
     hook_event_name: "PostToolBatch",
     tool_calls: event.tool_calls.map((call) => ({
       tool_name: mapPiToClaudeToolName(call.toolName),
-      tool_input: hookToolInputOf(call, ctx.cwd, homedir()),
+      tool_input: batchToolInput(call, ctx.cwd),
       tool_use_id: call.toolCallId,
       tool_response:
         call.content.length === 1 && call.content[0]?.type === "text"

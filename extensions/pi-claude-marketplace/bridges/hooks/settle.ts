@@ -13,8 +13,8 @@
 // `length` ending stays cached for `agent_settled`, which runs StopFailure
 // (observation-only -- the bucket runs but its result is discarded,
 // SFAIL-01, D-PG5-03); `agent_settled` never runs Stop, so one ending runs it
-// at most once. `pending`, `aborted`, `toolUse` and `deferred` dispatch
-// nothing.
+// at most once. External aborts dispatch Interrupt for the main session.
+// Pending, tool use and deferred endings dispatch nothing.
 //
 // As Claude Code does, a Stop continuation sends every blocking
 // reason and every `additionalContext` back in one message, one
@@ -51,6 +51,7 @@ import { openNotificationRun, requireNotificationMode } from "../../shared/notif
 
 import {
   collectBucketOutcomes,
+  dispatchInterrupt,
   failureNotices,
   matcherFiresOnClosedSetValue,
   showHookNotice,
@@ -337,7 +338,7 @@ export function settleHandlerFor(
   pi: ExtensionAPI,
   executor?: HookExecutor,
 ): (event: AgentSettledEvent, ctx: ExtensionContext) => Promise<void> {
-  return async (_event, ctx) => {
+  return async (event, ctx) => {
     if (capturedGeneration !== runtime.currentGeneration()) {
       return;
     }
@@ -359,6 +360,17 @@ export function settleHandlerFor(
     // without an intervening `agent_end` no-ops instead of reprocessing the same
     // (stale) message.
     const last = runtime.takeLastAssistant();
+    if (event.aborted) {
+      if (!runtime.hookStopped && !runtime.childSession()) {
+        dispatchInterrupt(runtime, ctx, pi, executor, {
+          source: "user",
+          via: ctx.mode === "tui" ? "terminal" : "client",
+        });
+      }
+
+      return;
+    }
+
     if (last === undefined) {
       return;
     }

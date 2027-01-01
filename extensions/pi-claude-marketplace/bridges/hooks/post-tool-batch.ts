@@ -75,6 +75,10 @@ export async function postToolBatch(
     () => true,
     executor,
   );
+  if (ctx.signal?.aborted) {
+    return;
+  }
+
   showOutcomeNotices(runtime, ctx, pi, "PostToolBatch", "PostToolBatch", outcomes);
   const warning = blockingMessage(outcomes);
   const context = contextValues(outcomes).join("\n");

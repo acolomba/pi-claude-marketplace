@@ -255,6 +255,8 @@ const CHILD_EVENT_POLICY = {
   SubagentStart: "dispatch",
   SubagentStop: "dispatch",
   PostToolBatch: "dispatch",
+  Interrupt: "suppress",
+  PermissionRequest: "dispatch",
   // D-RG9-01: Claude Code raises idle_prompt in the main terminal session only.
   Notification: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
@@ -2502,6 +2504,16 @@ async function registerHooksBridgeWith(
     bindWithMode(() => (event: TurnEndEvent, ctx: ExtensionContext) => {
       runPhase.turnEnded(event);
       sendDueFollowUpContext(event, runtime, pi);
+      // Pi honors terminate only when every call in a batch requested it.
+      // Let the sibling tools finish, then stop before the next model call.
+      if (
+        runtime.hookStopped &&
+        (runtime.nestedHookStopped || event.toolResults.length > 1) &&
+        !ctx.signal?.aborted
+      ) {
+        ctx.abort();
+      }
+
       return postToolBatch(event, ctx, runtime, pi, opts.executor);
     }),
   );
@@ -2558,6 +2570,7 @@ async function registerHooksBridgeWith(
           await handler(event, ctx);
         } finally {
           runtime.hookStopped = false;
+          runtime.nestedHookStopped = false;
           runtime.sessionOutput.settled();
         }
       };

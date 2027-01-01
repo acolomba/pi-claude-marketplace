@@ -48,7 +48,9 @@ describe("classifyHandler", () => {
       PostModelSwitch: noModel,
       SubagentStart: noModel,
       SubagentStop: every,
-      PostToolBatch: noModel,
+      PostToolBatch: every,
+      Interrupt: noModel,
+      PermissionRequest: { ...noModel, prompt: "runs" },
       Notification: noModel,
     };
 

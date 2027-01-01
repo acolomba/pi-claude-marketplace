@@ -100,8 +100,21 @@
     {
       "id": "hook.notification.permission_prompt",
       "capability": "Runs the hook when a question for permission to use a tool has waited about six seconds for the user.",
-      "state": "open",
-      "requirement": "PHEV-12",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A Notification hook runs once while a permission question waits for the user"
+      ],
+      "limits": [
+        {
+          "text": "Only the extension's own permission dialog is observable.",
+          "gap": {
+            "package": "pi-mcp-adapter",
+            "version": "7.0.1",
+            "missing": "The broker cannot tell whether a tool needs a prompt before settings and grants are checked.",
+            "read": "tool-approval.ts, requestBrokerApproval and McpToolApprovalRequest"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },

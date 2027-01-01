@@ -96,3 +96,42 @@ test("includes child identity and effort when a child runs the batch", () => {
     ],
   });
 });
+
+test("keeps raw arguments for a malformed file URI and translates the next call", () => {
+  // arrange
+  const input = {
+    tool_calls: [
+      {
+        toolCallId: "a",
+        toolName: "read",
+        input: { path: "file:///bad%" },
+        content: [{ type: "text" as const, text: "URI malformed" }],
+      },
+      {
+        toolCallId: "b",
+        toolName: "bash",
+        input: { command: "echo done", timeout: 2 },
+        content: [{ type: "text" as const, text: "done" }],
+      },
+    ],
+  };
+
+  // act
+  const payload = translatePostToolBatch(input, CONTEXT);
+
+  // assert
+  assert.deepStrictEqual(payload.tool_calls, [
+    {
+      tool_name: "Read",
+      tool_input: { path: "file:///bad%" },
+      tool_use_id: "a",
+      tool_response: "URI malformed",
+    },
+    {
+      tool_name: "Bash",
+      tool_input: { command: "echo done", timeout: 2000 },
+      tool_use_id: "b",
+      tool_response: "done",
+    },
+  ]);
+});

@@ -395,8 +395,10 @@
     {
       "id": "hook.if.PermissionRequest",
       "capability": "Reads the `if` rule of a hook on `PermissionRequest`, the event of a question for permission to use a tool.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
     },
@@ -541,23 +543,21 @@
     {
       "id": "hook.matcher.Interrupt",
       "capability": "Selects by the source of the interrupt: `user`, `session`, or `system`.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
     {
       "id": "hook.matcher.Notification",
       "capability": "Selects by the type of the notification, such as `idle_prompt` or `permission_prompt`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt"
-      ],
-      "limits": [
-        {
-          "text": "Only `idle_prompt` runs a hook: the model has finished, and the user has typed nothing since. The other types run no hook.",
-          "requirement": "PHEV-12"
-        }
+        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt",
+        "features/hook/permission-requests.feature :: A Notification hook runs once while a permission question waits for the user"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -581,8 +581,10 @@
     {
       "id": "hook.matcher.PermissionRequest",
       "capability": "Selects by the name of the tool that needs a permission.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

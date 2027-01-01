@@ -32,7 +32,9 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
   PostModelSwitch: NO_MODEL_TYPES,
   SubagentStart: NO_MODEL_TYPES,
   SubagentStop: EVERY_TYPE,
-  PostToolBatch: NO_MODEL_TYPES,
+  PostToolBatch: EVERY_TYPE,
+  Interrupt: NO_MODEL_TYPES,
+  PermissionRequest: [...NO_MODEL_TYPES, "prompt"],
   Notification: NO_MODEL_TYPES,
 };
 

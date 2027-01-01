@@ -71,6 +71,8 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
   SubagentStart: { agent_id: "child", agent_type: "editor" },
   SubagentStop: { agent_id: "child", agent_type: "editor", stop_hook_active: false },
   PostToolBatch: { tool_calls: [TOOL_RESULT] },
+  Interrupt: { source: "user", via: "client" },
+  PermissionRequest: EVENT,
   Notification: { message: "waiting", notification_type: "idle_prompt" },
 };
 
@@ -744,6 +746,8 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   SubagentStart: { kind: "noop" },
   SubagentStop: { kind: "noop" },
   PostToolBatch: { kind: "noop" },
+  Interrupt: { kind: "noop" },
+  PermissionRequest: { kind: "noop" },
   Notification: { kind: "noop" },
 };
 

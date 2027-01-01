@@ -472,3 +472,27 @@ Feature: Hook agent outcomes
       | user      | task Write the notes.                       |
       | assistant | Draft.                                      |
       | user      | Stop hook feedback:\n[agent hook]: Add date |
+
+  Scenario: A PostToolBatch agent denial ends the turn
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher | type  | prompt               | model       | timeout |
+      | check | PostToolBatch |         | agent | [[check]] $ARGUMENTS | faux/faux-1 | 30      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the agent hook "check" on "faux/faux-1" plays these steps:
+      | reply | tool              | arguments                                            |
+      |       | structured_output | {"value":{"ok":false,"reason":"Review the report."}} |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"printf report"} |
+    When the user prompts "run the report" and a hook stops the run
+    Then the hooks show the user these messages:
+      | severity | text                              |
+      | warning  | PostToolBatch: Review the report. |
+    Then the model receives these calls:
+      | call | role | text           |
+      | 1    | user | run the report |

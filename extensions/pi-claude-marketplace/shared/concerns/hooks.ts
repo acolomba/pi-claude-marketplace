@@ -71,6 +71,8 @@ export type ClaudeHookEvent =
   | "SubagentStart"
   | "SubagentStop"
   | "PostToolBatch"
+  | "Interrupt"
+  | "PermissionRequest"
   | "Notification";
 
 /**
@@ -85,7 +87,8 @@ export type ClaudeHookEvent =
  * from `domain/` (the import-direction fence), which is why the literal union
  * is restated here.
  */
-export type HookSummaryToolEvent = "PreToolUse" | "PostToolUse" | "PostToolUseFailure";
+export type HookSummaryToolEvent =
+  "PermissionRequest" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure";
 
 export type HookSummaryEntry =
   | { readonly event: HookSummaryToolEvent; readonly matcher: string }

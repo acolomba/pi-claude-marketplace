@@ -4156,3 +4156,26 @@ for (const line of ["null", "true", "{}", '{"async":false}', "text"]) {
     verify(pi);
   });
 }
+
+test("Interrupt ignores asyncRewake and runs the command in its own dispatch", async (t) => {
+  // arrange
+  const root = await makeCaseRoot(t, "dispatch-interrupt-");
+  const entry = makeEntry(root, {
+    claudeEvent: "Interrupt",
+    command: "touch ran",
+    asyncRewake: true,
+  });
+
+  // act
+  const result = await dispatchHookExec(
+    entry,
+    { source: "user", via: "terminal" },
+    makeContext(root),
+    mock<ExtensionAPI>({ exactParams: true, name: "extension api" }),
+    createHooksRuntime(),
+  );
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "noop" });
+  assert.strictEqual(await readFile(path.join(root, "ran"), "utf8"), "");
+});

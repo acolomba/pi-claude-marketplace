@@ -403,45 +403,52 @@
     {
       "id": "hook.output.PermissionRequest.decision",
       "capability": "Holds the answer of the hook to a permission question, in place of the answer of the user.",
-      "state": "open",
-      "requirement": "PHEV-02",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments",
+        "features/hook/permission-requests.feature :: A PermissionRequest hook sends its denial to the model"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
     {
       "id": "hook.output.PermissionRequest.decision.behavior",
       "capability": "Grants the permission with `allow`, or refuses it with `deny`.",
-      "state": "open",
-      "requirement": "PHEV-02",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments",
+        "features/hook/permission-requests.feature :: A PermissionRequest hook sends its denial to the model"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
     {
       "id": "hook.output.PermissionRequest.decision.interrupt",
       "capability": "Stops Claude after a `deny`, when it is `true`.",
-      "state": "open",
-      "requirement": "PHEV-02",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A PermissionRequest hook can end the turn when it denies a call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
     {
       "id": "hook.output.PermissionRequest.decision.message",
       "capability": "Tells Claude why the permission was denied.",
-      "state": "open",
-      "requirement": "PHEV-02",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A PermissionRequest hook sends its denial to the model"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
     {
       "id": "hook.output.PermissionRequest.decision.updatedInput",
       "capability": "Replaces the whole input of the tool call that the hook allows.",
-      "state": "open",
-      "requirement": "PHEV-02",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
@@ -457,9 +464,10 @@
     {
       "id": "hook.output.PermissionRequest.hookEventName",
       "capability": "Names `PermissionRequest` as the event that the answer is for, beside its `decision`.",
-      "state": "open",
-      "requirement": "PHEV-02",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
@@ -525,9 +533,10 @@
     {
       "id": "hook.output.PostToolUse.continue",
       "capability": "Ends the turn after the tool has run, when it is `false`.",
-      "state": "open",
-      "requirement": "PHIO-05",
-      "note": "The extension reads the field here and only writes a line to the debug log. The turn goes on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-stop.feature :: A PostToolUse hook ends the turn without firing Interrupt"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
@@ -585,9 +594,10 @@
     {
       "id": "hook.output.PostToolUseFailure.continue",
       "capability": "Ends the turn after a tool has failed, when it is `false`.",
-      "state": "open",
-      "requirement": "PHIO-05",
-      "note": "The extension reads the field here and only writes a line to the debug log. The turn goes on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-stop.feature :: A PostToolUseFailure hook ends the turn without firing Interrupt"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
@@ -699,9 +709,9 @@
     {
       "id": "hook.output.PreToolUse.permissionDecision.allow-mcp-approval",
       "capability": "Skips the question whether a tool of an MCP server may run, when the hook answers `allow`.",
-      "state": "open",
-      "requirement": "PHIO-08",
-      "note": "pi-mcp-adapter has such a question of its own, and it still asks the user after an `allow`.",
+      "state": "deferred",
+      "decision": "D-CPL9-01",
+      "note": "An explicit allow leaves adapter approval unchanged.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
     },
@@ -725,9 +735,22 @@
     {
       "id": "hook.output.PreToolUse.permissionDecision.defer",
       "capability": "Puts a tool call off in a run with `-p`: the run ends at the call, and a resumed session asks the hook again.",
-      "state": "open",
-      "requirement": "PHRN-11",
-      "note": "The extension ignores the value and writes a line to the debug log, so the call runs.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/defer.feature :: A headless run stops before the deferred call",
+        "features/hook/defer.feature :: A deferred call ends a headless run even when a sibling tool completes"
+      ],
+      "limits": [
+        {
+          "text": "A headless run stops before the tool runs. Resuming the session cannot replay that call automatically.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "There is no extension API to mark a pending tool call for resumption.",
+            "read": "dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#defer-a-tool-call-for-later"
     },

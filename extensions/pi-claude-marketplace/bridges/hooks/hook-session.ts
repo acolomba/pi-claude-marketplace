@@ -19,6 +19,8 @@ export const TOOL_CONTEXT: ReadonlySet<string> = new Set([
   "PostToolUse",
   "PostToolUseFailure",
   "PostToolBatch",
+  "PermissionRequest",
+  "Interrupt",
   "Stop",
   "StopFailure",
   "SubagentStop",

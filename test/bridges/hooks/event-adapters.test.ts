@@ -679,6 +679,30 @@ describe("adaptToolCallResult", () => {
     });
   }
 
+  for (const mode of ["rpc", "json", "print", "tui"] as const) {
+    test(`PHRN-11: defer leaves the input unchanged in ${mode} and stops only a headless run`, async () => {
+      // arrange
+      const event = bashCall({ command: "inspect" });
+      const context = adapterContext(guardEntry());
+      const ctx =
+        mode === "tui"
+          ? terminalContext(() => assert.fail("unexpected dialog"))
+          : headlessContext(mode);
+
+      // act
+      const result = await adaptToolCallResult(
+        { kind: "mutate", permissionDecision: "defer", updatedInput: { command: "changed" } },
+        event,
+        { ...context, ctx },
+      );
+
+      // assert
+      assert.deepStrictEqual(result, mode === "tui" ? undefined : { block: true, terminate: true });
+      assert.strictEqual(context.runtime.hookStopped, mode !== "tui");
+      assert.deepStrictEqual(event, bashCall({ command: "inspect" }));
+    });
+  }
+
   test("blocks an ask without a reason as Pi's default block", async () => {
     // act
     const adaptation = await adaptToolCallResult(
@@ -721,10 +745,92 @@ describe("adaptToolCallResult", () => {
       assert.deepStrictEqual(event, bashCall(input));
       assert.deepStrictEqual(
         confirm.mock.calls.map((call) => call.arguments),
-        [["PreToolUse:Bash hook asks to allow this call", "please confirm"]],
+        [["PreToolUse:Bash hook asks to allow this call", "please confirm", undefined]],
       );
     });
   }
+
+  test("a key postpones the permission notification and further keys cannot repeat it", async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const onPermissionWait = t.mock.fn();
+    const remove = t.mock.fn();
+    const context = adapterContext(guardEntry());
+    context.runtime.setRoutingBucket("Notification", [
+      { ...guardEntry(), claudeEvent: "Notification" },
+    ]);
+    let type = (_data: string): void => assert.fail("no listener");
+    const signal = new AbortController().signal;
+    const ctx = terminalContext((_title, _message, options) => {
+      assert.strictEqual(options?.signal, signal);
+      t.mock.timers.tick(4000);
+      type("x");
+      t.mock.timers.tick(3000);
+      type("");
+      t.mock.timers.tick(2999);
+      assert.strictEqual(onPermissionWait.mock.callCount(), 0);
+      t.mock.timers.tick(1);
+      type("y");
+      t.mock.timers.tick(6000);
+      return Promise.resolve(true);
+    });
+    Object.assign(ctx, { signal });
+    ctx.ui.onTerminalInput = (listen) => {
+      type = listen;
+      return remove;
+    };
+
+    // act
+    const decision = await adaptToolCallResult(
+      { kind: "mutate", permissionDecision: "ask" },
+      bashCall({ command: "echo original" }),
+      { ...context, ctx, onPermissionWait },
+    );
+
+    // assert
+    assert.strictEqual(decision, undefined);
+    assert.strictEqual(onPermissionWait.mock.callCount(), 1);
+    assert.strictEqual(remove.mock.callCount(), 1);
+  });
+
+  test("a permission stop ends the turn", async () => {
+    // arrange
+    const context = adapterContext({ ...guardEntry(), claudeEvent: "PermissionRequest" });
+
+    // act
+    const decision = await adaptToolCallResult(
+      { kind: "stop", stopReason: "wait" },
+      bashCall({ command: "ls" }),
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, { block: true, reason: "wait", terminate: true });
+  });
+
+  test("blocks the original call if the permission hook only allowed an invalid replacement", async () => {
+    // arrange
+    const event = bashCall({ command: "echo original" });
+    const context = adapterContext({ ...guardEntry(), claudeEvent: "PermissionRequest" });
+
+    // act
+    const decision = await adaptToolCallResult(
+      {
+        kind: "mutate",
+        permissionDecision: "allow",
+        updatedInput: { command: false },
+      },
+      event,
+      context,
+    );
+
+    // assert
+    assert.deepStrictEqual(decision, {
+      block: true,
+      reason: "The permission hook allowed only a replacement input that Pi cannot use.",
+    });
+    assert.deepStrictEqual(event.input, { command: "echo original" });
+  });
 
   test("asks in the terminal with a default question for an ask without a reason", async (t) => {
     // arrange
@@ -741,7 +847,7 @@ describe("adaptToolCallResult", () => {
     assert.strictEqual(adapted, undefined);
     assert.deepStrictEqual(
       confirm.mock.calls.map((call) => call.arguments),
-      [["PreToolUse:Bash hook asks to allow this call", "Allow this tool call?"]],
+      [["PreToolUse:Bash hook asks to allow this call", "Allow this tool call?", undefined]],
     );
   });
 
@@ -764,6 +870,7 @@ describe("adaptToolCallResult", () => {
         [
           "PreToolUse:Bash hook asks to allow this call",
           "please confirm\n\nThis call names no server. It can also reach a tool of another server.",
+          undefined,
         ],
       ],
     );
@@ -1950,55 +2057,66 @@ describe("adaptToolResultResult", () => {
     });
   }
 
-  for (const { name, stopOutcome, diagnostic } of [
-    {
-      name: "its supplied reason",
-      stopOutcome: { kind: "stop", stopReason: "halt requested" } as const,
-      diagnostic:
-        "[hooks] adaptToolResult: stop ignored (no Pi return slot); reason=halt requested",
-    },
-    {
-      name: "an absent reason",
-      stopOutcome: { kind: "stop" } as const,
-      diagnostic: "[hooks] adaptToolResult: stop ignored (no Pi return slot); reason=<none>",
-    },
-  ]) {
-    test(`reports a stopped tool result with ${name}`, (t) => {
+  for (const source of ["user", "first hook"]) {
+    test(`a late tool result leaves a stop from the ${source} alone`, () => {
       // arrange
-      const debugKey = "PI_CLAUDE_MARKETPLACE_DEBUG";
-      const hadDebug = Object.hasOwn(process.env, debugKey);
-      const previousDebug = process.env[debugKey];
-      t.after(() => {
-        if (hadDebug) {
-          process.env[debugKey] = previousDebug;
-        } else {
-          delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-        }
-      });
-      process.env[debugKey] = "1";
-      const consoleErrorSpy = t.mock.method(console, "error", () => undefined);
+      const context = adapterContext(guardEntry());
+      context.runtime.hookStopped = source === "first hook";
       const event = {
         type: "tool_result",
-        toolCallId: "result-stop",
-        toolName: "owner-tool",
+        toolCallId: "late",
+        toolName: "bash",
         input: { command: "inspect" },
-        content: [{ type: "text" as const, text: "original output" }],
+        content: [],
         isError: false,
-        details: { exitCode: 0 },
+        details: undefined,
       } satisfies ToolResultEvent;
+      Object.assign(context.ctx, { signal: source === "user" ? AbortSignal.abort() : undefined });
 
       // act
-      const adaptation = adaptToolResultResult(stopOutcome, event, adapterContext(guardEntry()));
+      const patch = adaptToolResultResult({ kind: "stop" }, event, context);
 
       // assert
-      assert.strictEqual(adaptation, undefined);
-      assert.deepStrictEqual(
-        consoleErrorSpy.mock.calls.map(({ arguments: consoleArguments }) => consoleArguments),
-        [[diagnostic]],
-      );
-      assert.strictEqual(event.isError, false);
+      assert.equal(patch, undefined);
+      assert.equal(context.runtime.hookStopped, source === "first hook");
     });
   }
+
+  test("a failed transcript write cannot undo a tool hook stop", (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+    const context = adapterContext(guardEntry());
+    const event = {
+      type: "tool_result",
+      toolCallId: "stopped",
+      toolName: "bash",
+      input: { command: "inspect" },
+      content: [],
+      isError: false,
+      details: undefined,
+    } satisfies ToolResultEvent;
+    const aborted: boolean[] = [];
+    Object.assign(context.ctx, { abort: () => aborted.push(context.runtime.hookStopped) });
+    const capture = createJsonCapture();
+    Object.assign(context.ctx, { mode: "json" });
+    const pi = {
+      ...capture.entrySink,
+      getAllTools: () => [],
+      getCommands: () => [],
+      sendMessage: () => {
+        throw new Error("closed");
+      },
+    } as unknown as ExtensionAPI;
+
+    // act
+    const patch = adaptToolResultResult({ kind: "stop" }, event, { ...context, pi });
+
+    // assert
+    assert.equal(patch, undefined);
+    assert.deepStrictEqual(aborted, [true]);
+    capture.assertValid();
+    assert.deepStrictEqual(lines, ["[hooks] adaptToolResult: stop context failed: closed"]);
+  });
 });
 
 describe("hookContextPart", () => {
@@ -3516,9 +3634,13 @@ describe("stop notices (D-PG5-13)", () => {
   });
 
   for (const isError of [false, true]) {
-    test(`shows no stop notice for a stopped ${isError ? "PostToolUseFailure" : "PostToolUse"} result`, () => {
+    const name = isError ? "PostToolUseFailure" : "PostToolUse";
+    test(`shows the ${name} stop reason and keeps it for the next prompt`, () => {
       // arrange
       const capture = createJsonCapture();
+      const context = noticeContext(capture);
+      const sent: unknown[] = [];
+      const text = `${name}:Bash hook stopped continuation: halt`;
       const event = {
         type: "tool_result",
         toolCallId: "result-stop",
@@ -3528,17 +3650,30 @@ describe("stop notices (D-PG5-13)", () => {
         isError,
         details: undefined,
       } satisfies ToolResultEvent;
+      const saved = structuredClone(event);
+      Object.assign(context.ctx, {
+        abort: () => sent.push(["abort", context.runtime.hookStopped]),
+      });
+      assert.ok(context.pi);
+      context.pi.sendMessage = (message, options) => {
+        sent.push([message, options]);
+      };
 
       // act
-      const adaptation = adaptToolResultResult(
-        { kind: "stop", stopReason: "halt" },
-        event,
-        noticeContext(capture),
-      );
+      const patch = adaptToolResultResult({ kind: "stop", stopReason: "halt" }, event, context);
 
       // assert
-      assert.strictEqual(adaptation, undefined);
-      assert.deepStrictEqual(capture.entries, []);
+      assert.equal(patch, undefined);
+      assert.deepStrictEqual(event, saved);
+      capture.assertValid();
+      assert.deepStrictEqual(capture.entries, [noticeEntry(text)]);
+      assert.deepStrictEqual(sent, [
+        [
+          { customType: "claude-hook-additional-context", content: text, display: false },
+          { triggerTurn: false },
+        ],
+        ["abort", true],
+      ]);
     });
   }
 
