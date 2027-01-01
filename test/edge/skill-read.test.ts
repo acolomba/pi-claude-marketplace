@@ -718,7 +718,9 @@ function namesOf(claudeName: string | undefined): PluginNamesCache {
   when(() => names.get("/workspace", true))
     .thenResolve({
       aliases: new Map(),
-      skills: new Map(claudeName === undefined ? [] : [["demo-greet", claudeName]]),
+      skills: new Map(
+        claudeName === undefined ? [] : [["demo-greet", { name: claudeName, prefix: "demo" }]],
+      ),
       commands: new Set(),
       commandClaudeNames: new Map(),
       notUserInvocable: new Set(),
@@ -1058,8 +1060,8 @@ test("FMRUN-04: two reads that fork in one tool batch each get their own child's
     .thenResolve({
       aliases: new Map(),
       skills: new Map([
-        ["demo-greet", "demo:greet"],
-        ["demo-wave", "demo:wave"],
+        ["demo-greet", { name: "demo:greet", prefix: "demo" }],
+        ["demo-wave", { name: "demo:wave", prefix: "demo" }],
       ]),
       commands: new Set(),
       commandClaudeNames: new Map(),

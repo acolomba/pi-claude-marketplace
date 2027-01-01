@@ -5,11 +5,13 @@
     {
       "id": "marketplace.behavior.entry-display-fields-win",
       "capability": "Shows the display fields that the marketplace entry sets, such as its description, author, links, and license, over the ones in `plugin.json`, and takes `plugin.json` for each field that the entry leaves out.",
-      "state": "open",
-      "requirement": "PMNF-01",
-      "note": "Today `list`, `search`, and `info` show the description of the entry, and none of them looks in `plugin.json` when the entry has none. The other fields are not shown.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields",
+      "scenarios": [
+        "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install",
+        "features/plugin/list.feature :: List shows the display name and the description of plugin.json when the entry has none"
+      ]
     },
     {
       "id": "marketplace.behavior.entry-is-the-manifest",
@@ -148,12 +150,13 @@
     },
     {
       "id": "marketplace.behavior.strict-that-is-not-a-boolean",
-      "capability": "Leaves out an entry whose `strict` is neither `true` nor `false`, and goes on with the other entries of the catalog.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today such a value is ignored, and the plugin installs as if `strict` were absent.",
+      "capability": "Refuses to install an entry whose `strict` is neither `true` nor `false`, and goes on with the other entries of the catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install"
+      ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "binary:This plugin's marketplace entry is invalid"
     },
     {
       "id": "marketplace.behavior.submodules-of-a-marketplace",
@@ -184,10 +187,13 @@
     {
       "id": "marketplace.entry.category",
       "capability": "Puts the plugin in a group of the catalog, with any word that the author picks.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows it. Claude Code 2.1.358 shows it on no screen."
     },
     {
       "id": "marketplace.entry.defaultEnabled",
@@ -225,36 +231,50 @@
     {
       "id": "marketplace.entry.displayName",
       "capability": "Gives the name that the user sees in place of the plugin's `name`, with spaces and capitals if the author likes.",
-      "state": "open",
-      "requirement": "PMNF-01",
-      "note": "Today `search` finds a plugin by this name and still shows only its `name`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/browse.feature :: Plugins with one display name keep separate installation identities",
+        "features/plugin/info.feature :: The entry's display fields win over plugin.json one by one, before and after the install"
+      ],
+      "note": "The rows of `list`, `search`, and `info` keep the plugin's `name`, because the user types it. The display name stands below it there."
     },
     {
       "id": "marketplace.entry.engines",
       "capability": "Says which versions of Claude Code the plugin works with; on any other version it is not installed, updated, or loaded.",
-      "state": "open",
-      "requirement": "PMNF-03",
-      "note": "Today the field is ignored, so a plugin installs whatever range it names.",
+      "state": "declined",
+      "decision": "D-CPL5-06",
+      "note": "Pi ignores the Claude Code version range. It never searches for an earlier release to satisfy that range.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },
     {
       "id": "marketplace.entry.headers",
       "capability": "Gives the HTTP headers for the download of an `archive` source, for example to reach a private server.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url"
+      ]
     },
     {
       "id": "marketplace.entry.headersHelper",
       "capability": "Names a command that prints the HTTP headers for the download of an `archive` source, for a credential that expires.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Declining a header helper prevents the download",
+        "features/plugin/archive-source.feature :: Every archive headersHelper run asks for fresh approval"
+      ],
+      "limits": [
+        {
+          "text": "A helper requires a new confirmation in the terminal for each individual install or update.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.entry.hooks",
@@ -298,17 +318,12 @@
     {
       "id": "marketplace.entry.name",
       "capability": "Gives the plugin the name that users type before the `@` when they install it, whatever `name` its `plugin.json` holds.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/plugin/install.feature :: Installing a plugin whose name breaks the plugin id rule fails as an invalid manifest",
         "features/plugin/search.feature :: A term matches the name or the description, with case ignored",
-        "features/plugin/install.feature :: A plugin whose plugin.json holds another name keeps the name of its entry"
-      ],
-      "limits": [
-        {
-          "text": "An entry whose name holds a space is not valid in Claude Code. Here `list` shows such a plugin as available, and only the install refuses it.",
-          "requirement": "PLDG-07"
-        }
+        "features/plugin/install.feature :: The components of a plugin carry the name of its plugin.json",
+        "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
@@ -341,20 +356,15 @@
         "features/marketplace/submodules.feature :: Adding a marketplace fetches only the submodule that holds its plugin",
         "features/plugin/git-source.feature :: Installing a plugin from a github source clones its repository from the git host and names its clone transport",
         "features/plugin/git-source.feature :: Installing a plugin from a url source clones its repository from the git host",
-        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host"
+        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host",
+        "features/plugin/npm-source.feature :: Installing a registry plugin leaves its scripts idle",
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy"
       ],
       "limits": [
         {
-          "text": "A plugin from an npm package cannot be installed yet.",
-          "requirement": "PSRK-01"
-        },
-        {
-          "text": "A plugin from a zip file cannot be installed yet.",
-          "requirement": "PSRK-02"
-        },
-        {
-          "text": "A plugin from a command cannot be installed yet.",
-          "requirement": "PSRK-03"
+          "text": "Pi copies the directory into the plugin cache and refuses live links. A session loads the installed copy without running the command.",
+          "decision": "D-CPL17-03"
         }
       ],
       "claudeCode": "2.1.358",
@@ -386,25 +396,25 @@
     {
       "id": "marketplace.entry.tags",
       "capability": "Gives words by which a user can find the plugin in the catalog.",
-      "state": "open",
-      "requirement": "PMNF-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries",
+      "scenarios": [
+        "features/plugin/info.feature :: Info shows the display name, author, links, license, keywords, category, and tags of a plugin"
+      ],
+      "note": "`info` shows them. `search` does not look at them, as in Claude Code 2.1.358."
     },
     {
       "id": "marketplace.entry.version",
       "capability": "Says which version of the plugin the catalog offers, for a plugin whose `plugin.json` names none; users keep the version that they have until this one changes.",
       "state": "shipped-with-limit",
       "scenarios": [
+        "features/plugin/git-source-update.feature :: The version in the marketplace entry holds a git-source plugin whose plugin.json names none",
         "features/plugin/install.feature :: Installing a path-source plugin records the version its plugin.json declares over its entry's",
         "features/skill/root-source-entries.feature :: An update that drops a listed skill removes its staged folder and its record",
         "features/skill/root-source-entries.feature :: An update keeps a skill that the entry stopped listing under the same version"
       ],
       "limits": [
-        {
-          "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PMNF-07"
-        },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
           "requirement": "PLDG-07"
@@ -452,34 +462,48 @@
     {
       "id": "marketplace.field.forceRemoveDeletedPlugins",
       "capability": "Uninstalls a plugin from users' machines after its author took it out of the catalog.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today such a plugin stays installed, and each load warns that the catalog no longer lists it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/catalog-renames.feature :: Applying removes a plugin that a marketplace with forceRemoveDeletedPlugins dropped, and keeps its data folder",
+        "features/plugin/catalog-renames.feature :: A plugin whose catalog entry cannot be read is not removed"
+      ],
+      "limits": [
+        {
+          "text": "A session start lists the removal, and `/claude:plugin apply` makes it. A dependency that no config file names stays until `/claude:plugin prune`.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.metadata.description",
       "capability": "Takes the description of the marketplace from inside `metadata`, a second place for the top-level `description`.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info takes the description and version from metadata when the top level has none"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.metadata.pluginRoot",
       "capability": "Names the folder under which a plugin source of one bare word is looked up, so that `\"formatter\"` can stand for `./plugins/formatter`.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today a source of one bare word makes the plugin unavailable as an unsupported source.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: A source of one bare word installs from the folder that pluginRoot names",
+        "features/marketplace/submodules.feature :: Adding a marketplace fetches the submodule of a plugin that pluginRoot places"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#bare-names-under-pluginroot"
     },
     {
       "id": "marketplace.field.metadata.version",
       "capability": "Takes the version of the catalog from inside `metadata`, a second place for the top-level `version`.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info takes the description and version from metadata when the top level has none"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -503,95 +527,156 @@
     {
       "id": "marketplace.field.owner",
       "capability": "Says who maintains the marketplace, with a name and, if the author wants, an email address and a link. Claude Code requires the field.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "`marketplace info` does not show the owner, and a catalog with no `owner` is accepted.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info shows the description, version, and owner of the catalog",
+        "features/marketplace/add.feature :: Adding a marketplace whose catalog has a wrong field of its own fails as invalid manifest"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.plugins",
       "capability": "Lists the plugins of the marketplace. Each entry is checked on its own, so one bad entry does not stop the others.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "The list itself works. A `name`, `version`, `description`, `defaultEnabled`, or `mcpServers` of a wrong type in one entry still refuses the whole catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: An entry with a wrong field is unavailable as an invalid manifest, and the other plugins still install",
+        "features/plugin/list.feature :: An entry with no usable name is left out, and the other plugins stay"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.field.renames",
       "capability": "Moves users to the new name of a plugin that its author renamed, and marks a plugin that is gone for good.",
-      "state": "open",
-      "requirement": "PMNF-04",
-      "note": "Today a renamed plugin stays installed under its old name, and each load warns that the catalog no longer lists it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/catalog-renames.feature :: Applying moves a renamed plugin to its new name and keeps the old data folder",
+        "features/plugin/catalog-renames.feature :: Applying a rename to null uninstalls the plugin and drops its key",
+        "features/plugin/autoapply.feature :: A load with autoapply moves a renamed plugin to its new name"
+      ],
+      "limits": [
+        {
+          "text": "A session start lists the move, and `/claude:plugin apply` makes it. A plugin that an enabled plugin still needs under its old name stays.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#migrate-users-with-a-renames-map"
     },
     {
       "id": "marketplace.field.version",
       "capability": "Gives the version of the catalog itself.",
-      "state": "open",
-      "requirement": "PMNF-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/info.feature :: Info shows the description, version, and owner of the catalog"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
     {
       "id": "marketplace.source.archive.sha256",
       "capability": "Gives the checksum of the zip file, and a download with another checksum is refused.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/archive-source.feature :: A wrong sha256 checksum leaves no plugin files",
+        "features/plugin/archive-source.feature :: An escaping ZIP entry leaves no plugin files"
+      ]
     },
     {
       "id": "marketplace.source.archive.source",
       "capability": "Marks the source of a plugin as a zip file on the web.",
-      "state": "open",
-      "requirement": "PSRK-02",
-      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/archive-source.feature :: A wrong sha256 checksum leaves no plugin files",
+        "features/plugin/archive-source.feature :: An escaping ZIP entry leaves no plugin files",
+        "features/plugin/archive-source.feature :: A failed archive update keeps the installed skill"
+      ]
     },
     {
       "id": "marketplace.source.archive.url",
       "capability": "Gives the `https` address from which the zip file of the plugin is downloaded.",
-      "state": "open",
-      "requirement": "PSRK-02",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source",
+      "scenarios": [
+        "features/plugin/archive-source.feature :: Installing a checked ZIP sends the entry headers to the archive url",
+        "features/plugin/archive-source.feature :: A wrong sha256 checksum leaves no plugin files",
+        "features/plugin/archive-source.feature :: An escaping ZIP entry leaves no plugin files"
+      ]
     },
     {
       "id": "marketplace.source.command.command",
       "capability": "Gives the shell command that prints the folder of the plugin, which runs only after the user accepts it.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source",
+      "scenarios": [
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy",
+        "features/plugin/command-source.feature :: Declining a command leaves the plugin uninstalled",
+        "features/plugin/command-source.feature :: A command submitted by an automated client cannot approve itself",
+        "features/plugin/command-source.feature :: Changing an approved command asks again",
+        "features/plugin/command-source.feature :: An unchanged producer runs again without a second prompt"
+      ],
+      "limits": [
+        {
+          "text": "Only an individual terminal install or update can run a producer. Pi reuses approval for the exact command, plugin, marketplace and scope root. It does not rerun the producer at startup.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.source.command.mode",
       "capability": "Chooses whether the printed folder is copied, which is the default, or linked and used in place.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#copy-mode-and-link-mode"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#copy-mode-and-link-mode",
+      "scenarios": [
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy",
+        "features/plugin/command-source.feature :: A command cannot install a live link"
+      ],
+      "limits": [
+        {
+          "text": "Pi copies the directory into the plugin cache and refuses live links. A session loads the installed copy without running the command.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.source.command.source",
       "capability": "Marks the source of a plugin as a command on the computer of the user that prints the folder of the plugin.",
-      "state": "open",
-      "requirement": "PSRK-03",
-      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source",
+      "scenarios": [
+        "features/plugin/command-source.feature :: An accepted command installs an independent copy",
+        "features/plugin/command-source.feature :: Declining a command leaves the plugin uninstalled",
+        "features/plugin/command-source.feature :: A command submitted by an automated client cannot approve itself",
+        "features/plugin/command-source.feature :: Changing an approved command asks again",
+        "features/plugin/command-source.feature :: An unchanged producer runs again without a second prompt"
+      ],
+      "limits": [
+        {
+          "text": "Only an individual terminal install or update can run a producer. Pi reuses approval for the exact command, plugin, marketplace and scope root. It does not rerun the producer at startup.",
+          "decision": "D-CPL17-03"
+        }
+      ]
     },
     {
       "id": "marketplace.source.command.timeout",
       "capability": "Says how many seconds the command may take before the install fails; without it, the limit is 60 seconds.",
-      "state": "open",
-      "requirement": "PSRK-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source",
+      "scenarios": [
+        "features/plugin/command-source.feature :: A producer that times out leaves no copy"
+      ]
     },
     {
       "id": "marketplace.source.directory.path",
@@ -617,16 +702,11 @@
     {
       "id": "marketplace.source.file.path",
       "capability": "Names the catalog file on this computer, which Claude Code reads in place.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/marketplace/add.feature :: Adding a marketplace records it in the chosen scope",
-        "features/marketplace/file-source-update.feature :: An external manifest is refreshed from its original file"
-      ],
-      "limits": [
-        {
-          "text": "`/claude:plugin import` leaves out a marketplace whose source in the settings of Claude Code is such a file. The user has to add it by its path.",
-          "requirement": "PSRK-04"
-        }
+        "features/marketplace/file-source-update.feature :: An external manifest is refreshed from its original file",
+        "features/plugin/import.feature :: Import reads the catalog file that the settings name and installs its plugin"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
@@ -634,11 +714,12 @@
     {
       "id": "marketplace.source.file.source",
       "capability": "Marks the source of a marketplace as one catalog file on this computer. Only a marketplace can have this source.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "A source object with this value stands in the settings of Claude Code, and `/claude:plugin import` leaves that marketplace out with a warning. `/claude:plugin marketplace add` with the path of the file adds such a marketplace.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources",
+      "scenarios": [
+        "features/plugin/import.feature :: Import reads the catalog file that the settings name and installs its plugin"
+      ]
     },
     {
       "id": "marketplace.source.git-subdir.path",
@@ -696,11 +777,12 @@
     {
       "id": "marketplace.source.git.path",
       "capability": "Names the place of the catalog file in the git repository of a marketplace, when it is not `.claude-plugin/marketplace.json`.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source, so the catalog must stand at `.claude-plugin/marketplace.json`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Import installs a plugin from a git marketplace with a custom catalog and a sparse checkout"
+      ]
     },
     {
       "id": "marketplace.source.git.ref",
@@ -737,11 +819,12 @@
     {
       "id": "marketplace.source.git.sparsePaths",
       "capability": "Lists the folders of a git repository to check out for a marketplace, so that a large repository costs less.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source and checks out every folder.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Import installs a plugin from a git marketplace with a custom catalog and a sparse checkout"
+      ]
     },
     {
       "id": "marketplace.source.git.url",
@@ -757,11 +840,12 @@
     {
       "id": "marketplace.source.github.path",
       "capability": "Names the place of the catalog file in the GitHub repository of a marketplace, when it is not `.claude-plugin/marketplace.json`. The source of a plugin has no such field.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source, so the catalog must stand at `.claude-plugin/marketplace.json`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Refresh keeps a github marketplace's custom catalog and sparse checkout after import"
+      ]
     },
     {
       "id": "marketplace.source.github.ref",
@@ -819,11 +903,12 @@
     {
       "id": "marketplace.source.github.sparsePaths",
       "capability": "Lists the folders of a GitHub repository to check out for a marketplace, so that a large repository costs less.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source and checks out every folder.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Refresh keeps a github marketplace's custom catalog and sparse checkout after import"
+      ]
     },
     {
       "id": "marketplace.source.hostPattern.hostPattern",
@@ -846,35 +931,46 @@
     {
       "id": "marketplace.source.npm.package",
       "capability": "Names the npm package that holds the plugin, or gives the `https` link of its tarball.",
-      "state": "open",
-      "requirement": "PSRK-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: Installing a registry plugin leaves its scripts idle",
+        "features/plugin/npm-source.feature :: Updating and uninstalling an npm plugin runs no package scripts",
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.npm.registry",
       "capability": "Gives the address of the npm registry for a package that is not on the default one.",
-      "state": "open",
-      "requirement": "PSRK-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.npm.source",
       "capability": "Marks the source of a plugin as a package of npm. Claude Code knows the name for a marketplace too, but it cannot load one from npm.",
-      "state": "open",
-      "requirement": "PSRK-01",
-      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: Installing a registry plugin leaves its scripts idle",
+        "features/plugin/npm-source.feature :: Updating and uninstalling an npm plugin runs no package scripts",
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.npm.version",
       "capability": "Names the version, version range, or tag of the npm package to install; without it, the plugin comes from `latest`.",
-      "state": "open",
-      "requirement": "PSRK-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source",
+      "scenarios": [
+        "features/plugin/npm-source.feature :: A registry selector and an HTTPS tarball install the requested package"
+      ]
     },
     {
       "id": "marketplace.source.pathPattern.pathPattern",
@@ -897,35 +993,42 @@
     {
       "id": "marketplace.source.settings.name",
       "capability": "Gives the name of the marketplace whose catalog is written in the settings file, which must equal the key of its entry.",
-      "state": "open",
-      "requirement": "PSRK-04",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.settings.owner",
       "capability": "Names the maintainer of the catalog that is written in the settings file.",
-      "state": "open",
-      "requirement": "PSRK-04",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.settings.plugins",
       "capability": "Holds the entries of the catalog that is written in the settings file.",
-      "state": "open",
-      "requirement": "PSRK-04",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.settings.source",
       "capability": "Marks a marketplace whose catalog is written in the settings file itself, with no file or repository of its own.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` leaves out a marketplace with this source, with a warning.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.skills-dir.source",
@@ -956,21 +1059,25 @@
     },
     {
       "id": "marketplace.source.url.headers",
-      "capability": "Holds the HTTP headers that are sent with the download of a catalog file, such as a token for a private host.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today the download sends no header from the settings.",
+      "capability": "Supplies headers for the catalog and plugin archives on its origin.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one",
+        "features/plugin/archive-source.feature :: A same-origin archive receives the stored and helper headers of its marketplace"
+      ]
     },
     {
       "id": "marketplace.source.url.headersHelper",
-      "capability": "Names a command that prints the HTTP headers for the download of a catalog file, for a token that expires soon.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today the command does not run.",
+      "capability": "Names a command that receives the catalog URL and known marketplace name and supplies headers for the catalog and same-origin plugin archives.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one",
+        "features/plugin/archive-source.feature :: A same-origin archive receives the stored and helper headers of its marketplace"
+      ]
     },
     {
       "id": "marketplace.source.url.ref",

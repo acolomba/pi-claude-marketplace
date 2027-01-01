@@ -4,6 +4,120 @@ Feature: Plugin install dependencies
   The scenarios run the real extension in a headless Pi and use local
   marketplaces and a local git host in place of published ones.
 
+  Scenario: Promoting a disabled dependency reports the version it loads
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has run "/claude:plugin disable lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 2.0.0   |              |
+    When the user runs "/claude:plugin install lib@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons                                | scope   | version |
+      | tools            | project           | lib@tools | lib  | installed | already installed, dependency promoted | project | 2.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+      | lib@tools | 2.0.0   | true    |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status     | reasons | scope   | version |
+      | tools            | project           | app@tools | app  | disabled   |         | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | installed  |         | project | 2.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:lib-skill | A skill of lib 2.0.0. |
+
+  Scenario: Promoting a disabled git dependency restores its commit after a cache miss
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 1.2.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | lib  | github      | lib        | false  |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has run "/claude:plugin disable lib@tools --scope project"
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 2.0.0   |      |
+    Given the cached clones of git plugins in the project scope are deleted
+    When the user runs "/claude:plugin install lib@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the git-source plugin "lib" installed in the project scope runs revision 1 of its repository
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons                                | scope   | version | clone note | clone url                       |
+      | tools            | project           | lib@tools | lib  | installed | already installed, dependency promoted | project | 1.2.0   | via-https  | https://github.com/acme/lib.git |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+      | lib@tools | 1.2.0   | true    |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status     | reasons | scope   | version |
+      | tools            | project           | app@tools | app  | disabled   |         | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | installed  |         | project | 1.2.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command          | description           |
+      | /skill:lib-skill | A skill of lib 1.2.0. |
+
+  Scenario: Promoting an enabled dependency keeps its staged version
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 2.0.0   |              |
+    When the user runs "/claude:plugin install lib@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status    | reasons                                | scope   | version |
+      | tools            | project           | lib@tools | lib  | installed | already installed, dependency promoted | project | 1.2.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.2.0   | true    |
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status     | reasons | scope   | version |
+      | tools            | project           | app@tools | app  | installed  |         | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | upgradable |         | project | 1.2.0   |
+    Then the staged skills directory of the project scope holds these files:
+      | file               | text                                                                                                                                                                                                                                                                      |
+      | app-skill/         |                                                                                                                                                                                                                                                                           |
+      | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 1.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{home}/marketplaces/tools/plugins/app","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/app"}\n---\n\nVersion 1.0.0.\n |
+      | lib-skill/         |                                                                                                                                                                                                                                                                           |
+      | lib-skill/SKILL.md | ---\nname: lib-skill\ndescription: A skill of lib 1.2.0.\npi-claude-marketplace: {"names":["lib:lib-skill","lib-skill"],"pluginRoot":"{home}/marketplaces/tools/plugins/lib","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/tools/lib"}\n---\n\nVersion 1.2.0.\n |
+
   Scenario: Installing a plugin whose dependency carries a version constraint installs the dependency too
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
@@ -2224,3 +2338,116 @@ Feature: Plugin install dependencies
       | command          | description           |
       | /skill:app-skill | A skill of app 1.0.0. |
       | /skill:lib-skill | A skill of lib 1.0.0. |
+
+  Scenario: A copied manifest supplies a missing dependency declaration
+    Given pi runs with github's requests routed to the git host
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.0.0   |              |
+    Given the marketplace offers a zip whose plugin alone declares a dependency on "lib"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name         | status    | reasons | scope   | version |
+      | fixtures         | project           | app@fixtures | app          | installed |         | project | 1.0.0   |
+      | fixtures         | project           | lib@fixtures | lib@fixtures | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 1.0.0   | true    |
+      | lib@fixtures | 1.0.0   | true    |
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | prune-empty |
+      | severity     | info        |
+      | needs reload | false       |
+      | scope        | project     |
+    When the user runs "/claude:plugin disable lib@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name | status | reasons           | scope   | cause chain                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | lib@fixtures | lib  | failed | dependents remain | project | Disable app@fixtures first, then lib@fixtures. | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id           | version | enabled |
+      | app@fixtures | 1.0.0   | true    |
+      | lib@fixtures | 1.0.0   | true    |
+
+  Scenario: A dependency that needs a shell waits for a separate install
+    Given a local tool produces a plugin with a skill
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace offers "demo" from a command source
+    Given the marketplace adds a local plugin that depends on "demo"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install app@fixtures --scope project" in pi's terminal
+    Then pi refuses the plugin command because "The plugin source command needs your approval."
+    Then the plugin producer has not run
+    Then the project scope has no installed plugins
+    When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
+    Then pi asks to run "node $PRODUCER demo" for "demo@fixtures"
+    When the user accepts the plugin command
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (installed)
+
+      /reload to pick up changes
+      """
+    Then the plugin producer ran once for "demo"
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name          | status    | reasons           | scope   | version |
+      | fixtures         | project           | app@fixtures  | app           | installed |                   | project | 1.0.0   |
+      | fixtures         | project           | demo@fixtures | demo@fixtures | skipped   | already installed | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | app@fixtures  | 1.0.0   | true    |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the plugin producer ran once for "demo"
+
+  Scenario: A dependency with a header helper waits for a separate install
+    Given pi runs with github's requests routed to the git host
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace offers a zip with a header helper
+    Given the marketplace adds a local plugin that depends on "demo"
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install app@fixtures --scope project" in pi's terminal
+    Then pi refuses the plugin command because "The plugin source command needs your approval."
+    Then neither the helper nor the archive host receives a request
+    Then the project scope has no installed plugins
+    When the user types "/claude:plugin install demo@fixtures --scope project" in pi's terminal and presses "Enter"
+    Then pi asks to run the helper for the archive
+    When the user accepts the plugin command
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (installed)
+
+      /reload to pick up changes
+      """
+    Then the archive host receives the helper's credential once
+    When the user runs "/claude:plugin install app@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name          | status    | reasons           | scope   | version |
+      | fixtures         | project           | app@fixtures  | app           | installed |                   | project | 1.0.0   |
+      | fixtures         | project           | demo@fixtures | demo@fixtures | skipped   | already installed | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | app@fixtures  | 1.0.0   | true    |
+      | demo@fixtures | 1.0.0   | true    |
+    Then the archive host receives no second credential

@@ -3,10 +3,14 @@ import { describe, test } from "node:test";
 
 import {
   ensureGitSuffix,
+  isMarketplaceOptions,
+  marketplaceOptions,
+  optionFields,
   gitHubRepositoryOf,
   githubSource,
   isGitHubOwnerRepo,
   parseEntrySource,
+  parseSnapshotSource,
   parsePluginSource,
   pathSource,
   samePlannedSource,
@@ -2454,4 +2458,132 @@ describe("urlPathIdentity", () => {
       assert.equal(identity, expectedIdentity);
     });
   }
+});
+
+describe("parseSnapshotSource", () => {
+  for (const [strict, headersHelper, kind] of [
+    [true, "login", "invalid"],
+    [false, "", "invalid"],
+    [false, "login", "archive"],
+  ] as const) {
+    test(`checks helper "${headersHelper}" under strict ${String(strict)}`, () => {
+      // arrange
+      const entry = {
+        source: { source: "archive", url: "https://example.org" },
+        strict,
+        headersHelper,
+      };
+
+      // act
+      const parsed = parseSnapshotSource(entry);
+
+      // assert
+      assert.strictEqual(parsed?.kind, kind);
+    });
+  }
+
+  for (const [source, expected] of [
+    ["./plugin", undefined],
+    [{ source: "github", repo: "example/a" }, undefined],
+    [
+      { kind: "npm", package: "p" },
+      { kind: "npm", raw: "p", package: "p" },
+    ],
+    [
+      { source: "archive", url: "https://example.org/a.zip" },
+      { kind: "archive", url: "https://example.org/a.zip" },
+    ],
+    [
+      { kind: "archive", url: "https://example.org/a.zip", sha256: "A".repeat(64) },
+      { kind: "archive", url: "https://example.org/a.zip", sha256: "A".repeat(64) },
+    ],
+    [
+      { source: "command", command: " tool " },
+      { kind: "command", command: " tool ", timeout: 60 },
+    ],
+    [
+      { kind: "command", command: "tool", mode: "copy", timeout: 600 },
+      { kind: "command", command: "tool", timeout: 600 },
+    ],
+  ] as const) {
+    test(`reads ${JSON.stringify(source)} without changing its fields`, () => {
+      // arrange
+      const entry = { source };
+
+      // act
+      const parsed = parseSnapshotSource(entry);
+
+      // assert
+      assert.deepStrictEqual(parsed, expected);
+    });
+  }
+
+  for (const source of [
+    { source: "npm" },
+    { source: "npm", package: "p", version: 1 },
+    { source: "npm", package: "p", registry: 42 },
+    { source: "archive" },
+    { source: "archive", url: "http://example.org" },
+    { source: "archive", url: "https://example.org", sha256: "no" },
+    { source: "archive", url: "https://example.org", sha256: 1 },
+    ...["", "a    b", "x".repeat(501), "echo\n", 3].map((command) => ({
+      source: "command",
+      command,
+    })),
+    ...[0, 1.5, 601, "3"].map((timeout) => ({ source: "command", command: "tool", timeout })),
+    { source: "command", command: "tool", mode: "link" },
+  ]) {
+    test(`refuses ${JSON.stringify(source)}`, () => {
+      // arrange
+      const entry = { source };
+
+      // act
+      const parsed = parseSnapshotSource(entry);
+
+      // assert
+      assert.equal(parsed?.kind, "invalid");
+    });
+  }
+});
+
+describe("marketplace options", () => {
+  test("a changed catalog or checkout requires a replacement", () => {
+    const stored = {
+      kind: "github",
+      raw: "acme/tools",
+      path: "more/catalog.json",
+      sparsePaths: ["more"],
+    };
+    assert.equal(samePlannedSource(stored, "acme/tools"), "different");
+    assert.equal(
+      samePlannedSource(stored, "acme/tools", { path: stored.path, sparsePaths: ["more"] }),
+      "same",
+    );
+    assert.equal(
+      samePlannedSource(stored, "acme/tools", { path: stored.path, sparsePaths: ["else"] }),
+      "different",
+    );
+    assert.deepEqual(marketplaceOptions(null), {});
+    assert.deepEqual(optionFields(), {});
+    assert.deepEqual(optionFields({ path: stored.path }), { options: { path: stored.path } });
+    assert.deepEqual(parsePluginSource(stored), { ...stored, owner: "acme", repo: "tools" });
+  });
+  test("invalid checkout fields fail closed", () => {
+    for (const path of ["../bad", "a/../b", "/etc/file", "C:/other", "-flag", "a\\b", "a\nb", ""]) {
+      assert.equal(isMarketplaceOptions({ path }), false, path);
+      assert.throws(
+        () => marketplaceOptions({ sparsePaths: [path] }),
+        /Invalid marketplace options/,
+      );
+    }
+  });
+});
+
+test("bad checkout fields cannot throw during source classification", () => {
+  const raw = "acme/tools";
+  assert.deepEqual(parsePluginSource({ kind: "github", raw, path: "../bad" }), {
+    kind: "unknown",
+    raw,
+    reason: "Invalid marketplace options",
+  });
 });

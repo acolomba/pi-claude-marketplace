@@ -28,6 +28,24 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "installed-with-component-prefix": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "tools",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "alpha",
+          version: "1.0.0",
+          componentPrefix: "kit",
+          componentsResolved: true,
+          components: { skills: ["kit-alpha-skill"] },
+        },
+      },
+    },
+
     "installed-single-scope-with-dependencies": {
       pi: piWithBothLoaded(),
       message: {
@@ -414,6 +432,91 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "available-with-no-effect-fields-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "lint-kit",
+          version: "0.5.0",
+          description: "Checks the style of each file.",
+          notes: ["plugin.json has fields that have no effect here: category, logo, scripts"],
+          componentsResolved: true,
+          components: { skills: ["lint"] },
+        },
+      },
+    },
+
+    // D-CPL5-08: a refused entry gives no version and no component.
+    "unavailable-with-refused-marketplace-entry-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          reasons: ["invalid manifest"],
+          notes: ["malformed marketplace entry: strict: must be boolean"],
+          componentsResolved: false,
+        },
+      },
+    },
+
+    // D-CPL5-02: the note names the code point, and never the name.
+    "unavailable-with-refused-plugin-json-name-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["invalid manifest"],
+          notes: [
+            "refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)",
+          ],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
+    // D-CPL5-08: the note holds no text of the file.
+    "unavailable-with-unparseable-plugin-json-note": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "unavailable",
+          name: "hook-kit",
+          version: "1.0.0",
+          description: "Adds a guard to each prompt.",
+          reasons: ["unparseable"],
+          notes: ["plugin.json is not valid JSON"],
+          componentsResolved: true,
+          components: {
+            skills: ["guard"],
+          },
+        },
+      },
+    },
+
     "state-only-installed-single-scope": {
       pi: piWithBothLoaded(),
       message: {
@@ -430,6 +533,25 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           components: {
             skills: ["alpha-skill"],
           },
+        },
+      },
+    },
+
+    "state-only-installed-renamed": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          name: "alpha",
+          status: "installed",
+          version: "1.0.0",
+          components: { skills: ["alpha-skill"] },
+          componentsResolved: true,
+          reasons: ["not in manifest"],
+          notes: ['Renamed to "beta" in the "mp" marketplace'],
         },
       },
     },
@@ -496,6 +618,26 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
             hooks: [{ event: "Stop" }, { event: "PreToolUse", matcher: "Bash" }],
             skills: ["alpha-skill"],
           },
+        },
+      },
+    },
+
+    "installed-hooks-held-by-another-plugin": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "acme",
+        marketplaceScope: "project",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "acme-tools",
+          version: "1.0.0",
+          componentsResolved: true,
+          components: { hooks: [{ event: "PreToolUse", matcher: "Bash" }] },
+          notes: [
+            'the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need.',
+          ],
         },
       },
     },
@@ -641,6 +783,32 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    "available-with-display-values": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "tools",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "available",
+          name: "alpha",
+          version: "1.0.0",
+          description: "Formats code on every save.",
+          displayName: "Alpha Tools",
+          author: { name: "Ann Author", email: "ann@example.com", url: "https://ann.example/" },
+          homepage: "https://example.com/alpha",
+          repository: "https://github.com/acme/alpha",
+          license: "MIT",
+          keywords: ["format", "style"],
+          category: "development",
+          tags: ["beta", "tools"],
+          componentsResolved: true,
+          components: { skills: ["alpha-skill"] },
+        },
+      },
+    },
+
     // OUT-03 / DFEN-04: the `available-single-scope` row above whose
     // marketplace ENTRY declares `defaultEnabled: false`. The info surface
     // states the fact through the reason brace the row already had, so the two
@@ -754,6 +922,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
         marketplaceDetails: { autoupdate: false },
         plugin: {
           status: "installed",
+          reasons: ["requires config"],
           name: "deploy-kit",
           version: "1.0.0",
           description: "Deployment tools for everyday releases.",
@@ -1137,6 +1306,25 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           // marker is reserved for installed/available external sources).
           componentsResolved: true,
           components: {},
+        },
+      },
+    },
+
+    "missing-plugin-renamed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          name: "alpha",
+          status: "failed",
+          components: {},
+          componentsResolved: true,
+          reasons: ["not in manifest"],
+          notes: ['Renamed to "beta" in the "mp" marketplace'],
         },
       },
     },

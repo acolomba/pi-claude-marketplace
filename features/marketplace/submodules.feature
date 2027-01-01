@@ -351,3 +351,43 @@ Feature: Marketplace submodules
       | marketplace name | marketplace scope | id          | name  | status    | reasons | scope   | version |
       | tools            | project           | alpha@tools | alpha | installed |         | project | 1.0.0   |
     Then the git host receives no request
+
+  Scenario: Adding a marketplace fetches the submodule of a plugin that pluginRoot places
+    Given the git repository "alpha" holds these plugins:
+      | name  | version | path |
+      | alpha | 1.0.0   |      |
+    Given the git repository "big" holds these skills:
+      | name      | description     | path |
+      | big-skill | A skill of big. |      |
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "metadata": { "pluginRoot": "./plugins" },
+        "plugins": [{ "name": "alpha", "source": "alpha" }]
+      }
+      """
+    Given the marketplace "tools" holds the git repository "alpha" as a submodule at "plugins/alpha"
+    Given the marketplace "tools" holds the git repository "big" as a submodule at "vendor/big"
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --scope project"
+    Then the result lists these marketplaces:
+      | name  | scope   | status |
+      | tools | project | added  |
+    Then the git host receives these requests:
+      | method | path                                              | status |
+      | GET    | /acme/tools.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | POST   | /acme/tools.git/git-upload-pack                   | 200    |
+      | GET    | /acme/alpha.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/alpha.git/git-upload-pack                   | 200    |
+      | POST   | /acme/alpha.git/git-upload-pack                   | 200    |
+    When the user runs "/claude:plugin install alpha@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status    | reasons | scope   | version |
+      | tools            | project           | alpha@tools | alpha | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command            | description             |
+      | /skill:alpha-skill | A skill of alpha 1.0.0. |

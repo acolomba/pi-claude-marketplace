@@ -381,6 +381,32 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    "success-hooks-held-by-another-plugin": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "acme",
+            scope: "project",
+            plugins: [
+              {
+                name: "acme-tools",
+                severity: "warning",
+                needsReload: true,
+                dependencies: [],
+                status: "installed",
+                version: "1.0.0",
+                cause: new Error(
+                  'the hooks do not run: "tools" is also the name of core@other [user], and one plugin per name runs its hooks',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // WR-03: a `--partial` install succeeds with one or more components dropped
     // (the resolver's `partially-available` arm) -- the success row is
     // `(partially-installed)`. The partially-available arm still stages the SUPPORTED
@@ -592,6 +618,54 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
                 status: "unavailable",
                 name: "helper",
                 reasons: ["unsupported source"],
+                severity: "error",
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-CPL5-08: the cause names the field and the rule, and never a value of the author.
+    "failure-refused-marketplace-entry": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "unavailable",
+                name: "helper",
+                reasons: ["invalid manifest"],
+                cause: new Error("malformed marketplace entry: strict: must be boolean"),
+                severity: "error",
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    // D-CPL5-02: the cause names the code point, and never the name.
+    "failure-refused-plugin-json-name": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "unavailable",
+                name: "helper",
+                reasons: ["invalid manifest"],
+                cause: new Error(
+                  "refused plugin.json name: must not contain a space, a control character, or a direction character (U+202E)",
+                ),
                 severity: "error",
               },
             ],
@@ -850,6 +924,31 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       } satisfies NotificationMessage,
     },
 
+    "failure-plugin-renamed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "formatter",
+                severity: "error",
+                needsReload: false,
+                reasons: ["not in manifest"],
+                cause: new Error(
+                  'Plugin "formatter" not found in marketplace "official". It is now "code-formatter@official".',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // FIX-03: a declaration in the base layer under a marketplace only the local config
     // declares.
     "failure-marketplace-in-local-layer-only": {
@@ -922,6 +1021,94 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
                 name: "helper",
                 version: "1.0.0",
                 reasons: ["already installed in base layer"],
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "optional-dependency-installed": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "installed",
+                name: "helper@official",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "optional-dependency-left-out": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "skipped",
+                name: "base@official",
+                reasons: ["not in manifest"],
+                severity: "warning",
+                needsReload: false,
+                cause: new Error("app@official lists it as optional", {
+                  cause: new Error('Plugin "base" not found in marketplace "official".'),
+                }),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "optional-dependency-turned-off": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+                cause: new Error(
+                  "left out: helper@official, uninstalled or turned off earlier; install it by name to get it back",
+                ),
               },
             ],
           },

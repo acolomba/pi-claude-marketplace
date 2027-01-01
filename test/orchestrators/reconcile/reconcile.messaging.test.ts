@@ -412,7 +412,7 @@ test("PENDING_CONTEXT declares complete row policies", () => {
   // assert
   assert.deepStrictEqual(policies, {
     "will install": { markers: false, contentReasons: false },
-    "will uninstall": { markers: false, contentReasons: false },
+    "will uninstall": { markers: false, contentReasons: true },
     "will enable": { markers: false, contentReasons: false },
     "will disable": { markers: false, contentReasons: false },
     "will update": { markers: false, contentReasons: true },

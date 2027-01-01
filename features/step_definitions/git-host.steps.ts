@@ -742,3 +742,30 @@ Then(
     assert.deepStrictEqual(await credentialStoreLines(this), []);
   },
 );
+
+Then(
+  "the git host receives these catalog credentials:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const rows = this.requestHeadersOfLastCommand().map(({ path, headers }) => [
+      path,
+      headers.authorization,
+      headers["x-registry"],
+    ]);
+    assert.deepStrictEqual([["path", "authorization", "registry"], ...rows], table.raw());
+  },
+);
+
+Given(
+  "the git host holds its answer for the {git repository}",
+  async function (this: ScenarioWorld, reference: GitRepositoryReference): Promise<void> {
+    await armRepository(this, reference, { kind: "hold" });
+  },
+);
+
+/** The command that waits for the held answer goes on. */
+When(
+  "the git host gives its answer for the {git repository}",
+  function (this: ScenarioWorld, reference: GitRepositoryReference): void {
+    disarmRepository(this, reference);
+  },
+);

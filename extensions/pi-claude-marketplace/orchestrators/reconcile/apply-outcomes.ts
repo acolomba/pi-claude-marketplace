@@ -56,7 +56,11 @@ import {
 } from "./reconcile.messaging.ts";
 
 import type { Dependency } from "../../shared/concerns/soft-dep.ts";
-import type { CloneTransportNote, McpConfigNotice } from "../../shared/notification-types.ts";
+import type {
+  CloneTransportNote,
+  ComponentNames,
+  McpConfigNotice,
+} from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { CloneNoted, GitHubCloneNotes } from "../github-transport.ts";
@@ -82,13 +86,7 @@ export interface OutcomeBase {
 
 export interface PluginOutcomeBase extends OutcomeBase {
   readonly plugin: string;
-  /**
-   * D-NBC-02 / DATA-01: set only by reset, when it reports a run under
-   * `--keep-data`. The row then says `data kept` after its own reasons, as
-   * uninstall's `--keep-data` row does. Present only when true (NREG-01); no
-   * producer under `orchestrators/reconcile/` sets it, so `apply`'s rows never
-   * carry it.
-   */
+  /** Reset with --keep-data and catalog removals preserve the data folder. */
   readonly dataKept?: true;
   /**
    * D-SI-02 / WISO-04: set by `apply`'s uninstall, marketplace remove, and
@@ -169,6 +167,7 @@ export interface PluginInstalledOutcome
       "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
     > {
   readonly kind: "plugin-installed";
+  readonly componentNames?: ComponentNames;
   readonly version?: string;
   readonly dependencies: readonly Dependency[];
   /**
@@ -199,6 +198,8 @@ export interface PluginInstalledOutcome
    */
   readonly postCommitWarnings?: readonly string[];
   readonly stagingWarnings?: readonly StagingWarning[];
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
 }
 
 /**
@@ -231,6 +232,7 @@ export interface PluginBackfilledOutcome
       "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
     > {
   readonly kind: "plugin-backfilled";
+  readonly componentNames?: ComponentNames;
   readonly version?: string;
   /**
    * D-PL1-09: the staging warnings of the materialization behind this row,
@@ -304,7 +306,16 @@ export interface PluginInstallFailedOutcome extends PluginOutcomeBase, CloneNote
 /** Plugin uninstall success outcome. */
 export interface PluginUninstalledOutcome extends PluginOutcomeBase {
   readonly kind: "plugin-uninstalled";
+  readonly reasons?: readonly ContentReason[];
+  readonly cause?: Error;
   readonly version?: string;
+}
+
+/** A catalog removed a config key for a plugin that was never installed. */
+export interface PluginKeyChangedOutcome extends PluginOutcomeBase {
+  readonly kind: "plugin-key-changed";
+  readonly reasons: readonly ContentReason[];
+  readonly cause?: Error;
 }
 
 /** Plugin uninstall failure outcome. */
@@ -356,6 +367,7 @@ export interface PluginUninstallFailedOutcome extends PluginOutcomeBase {
 export interface PluginEnabledOutcome
   extends PluginOutcomeBase, CloneNoted, EnableDegradationSignals {
   readonly kind: "plugin-enabled";
+  readonly componentNames?: ComponentNames;
   readonly version?: string;
   /**
    * D-PL1-09: the staging warnings of the materialization behind this row,
@@ -417,6 +429,8 @@ export interface PluginDisabledOutcome extends PluginOutcomeBase, CloneNoted {
    * foreign file are both still on disk.
    */
   readonly postCommitWarnings?: readonly string[];
+  /** D-CPL5-07: the sentence for the optional dependencies that the user turned off. */
+  readonly leftOut?: string;
 }
 
 /**
@@ -809,6 +823,7 @@ export type PerEntryOutcome =
   | PluginInstalledOutcome
   | PluginBackfilledOutcome
   | PluginInstallFailedOutcome
+  | PluginKeyChangedOutcome
   | PluginUninstalledOutcome
   | PluginUninstallFailedOutcome
   | PluginEnabledOutcome
@@ -1260,12 +1275,21 @@ function stagingDiagnosticOf(outcome: StagingOutcome): StagingDiagnostic {
   };
 }
 
+/** D-CPL5-07: a converged row that says `installed` or `disabled` is an optional dependency's. */
+function convergedVerbOf(status: ReconcileAppliedMsg["status"]): StagingDiagnostic["verb"] {
+  if (status === "installed" || status === "disabled") {
+    return "installed";
+  }
+
+  return status === "failed" ? "update failed" : "updated";
+}
+
 function stagingVerbOf(outcome: StagingOutcome): StagingDiagnostic["verb"] {
   switch (outcome.kind) {
     case "plugin-installed":
       return "installed";
     case "plugin-converged":
-      return outcome.row.status === "failed" ? "update failed" : "updated";
+      return convergedVerbOf(outcome.row.status);
     case "plugin-backfilled":
       return "updated";
     case "plugin-enabled":

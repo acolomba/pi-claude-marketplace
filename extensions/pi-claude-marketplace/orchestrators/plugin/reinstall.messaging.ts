@@ -16,7 +16,7 @@ import {
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 
 import { withCloneNote } from "./install.messaging.ts";
-import { disclosureCause, revisionVersionSlot } from "./update-row.ts";
+import { disclosureCause, revisionVersionSlot, skippedCause } from "./update-row.ts";
 
 import type { NotificationContext, SoftDepStatus } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -235,13 +235,20 @@ export function reinstalledRowFromOutcome(
   // A newly left-out kind is a shortfall the user did not ask for, so it
   // raises the row; a record that was already partial stays `info`.
   const raised =
-    malformed.length > 0 || stale.length > 0 || outcome.partialDegrade?.newlyDegraded === true;
+    outcome.dataCleanupFailed === true ||
+    malformed.length > 0 ||
+    stale.length > 0 ||
+    outcome.partialDegrade?.newlyDegraded === true;
   // D-10-13 / D-18-07: the range that admitted what landed rides the cause
   // line, read through update's own carrier so the two verbs word it alike.
-  const cause = disclosureCause(outcome.constraint);
+  const disclosure = disclosureCause(outcome.constraint);
+  const cause = outcome.dataCleanupFailed
+    ? new Error("Saved data may remain", { cause: disclosure })
+    : disclosure;
   return {
     status: "reinstalled",
     name: outcome.name,
+    ...(outcome.componentNames !== undefined && { componentNames: outcome.componentNames }),
     // WDEP-04: the soft-dep markers come from this list. SEV-01 / COMPSEV-01:
     // the same declared companions decide the severity below.
     dependencies: declaredDependencies(outcome),
@@ -354,12 +361,12 @@ function outcomeToPluginMessage(
  */
 function skippedRowFromOutcome(outcome: ReinstallSkippedOutcome): PluginUpdateSkippedMessage {
   const reasons = outcome.reasons ?? narrowReasons(outcome.notes);
-  const holdsCause = reasons.includes("dependents constrain") && outcome.notes.length > 0;
+  const cause = skippedCause(reasons, outcome.notes, outcome.catalogNote);
   return {
     status: "skipped",
     name: outcome.name,
     reasons,
-    ...(holdsCause && { cause: new Error(outcome.notes.join(" ")) }),
+    ...(cause !== undefined && { cause }),
     // Benign idempotent skip -> info, actionable skip -> warning; never reloads.
     severity: skipSeverity(reasons),
     needsReload: false,

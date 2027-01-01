@@ -3,6 +3,8 @@
 // The facts the dispatcher measures about a tool call and adds to the event
 // the hooks read, and their stdin members (D-PG6-06, D-PG6-07).
 
+import type { ToolResultEvent } from "../../../platform/pi-api.ts";
+
 /**
  * The MCP server of a tool, as Claude Code names it: its config key and where
  * it came from. The bridge names only a plugin's server (D-PG6-07).
@@ -25,6 +27,8 @@ export interface HookToolFacts {
    * a workflow. It adds no stdin member.
    */
   readonly hookAgentCall?: "single" | "launch";
+  /** The verified native call behind a translated hook input (D-CPL6-06). */
+  readonly hookEquivalentCall?: { readonly piName: string; readonly skillName?: string };
   /** HMAT-01: the id of the call's foreground child, from its session header. */
   readonly hookAgentId?: string;
   /** HMAT-01: the milliseconds the child ran, from its last progress update. */
@@ -50,4 +54,9 @@ export function toolFactFields(event: HookToolFacts): {
     ...(event.hookDurationMs === undefined ? {} : { duration_ms: event.hookDurationMs }),
     ...(event.hookMcpServer === undefined ? {} : { mcp_server: event.hookMcpServer }),
   };
+}
+
+/** A Skill hook on a staged read still receives and replaces a file result. */
+export function fileResultEvent(event: ToolResultEvent & HookToolFacts): ToolResultEvent {
+  return event.hookEquivalentCall?.piName === "read" ? { ...event, toolName: "read" } : event;
 }

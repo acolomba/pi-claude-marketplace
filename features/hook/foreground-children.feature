@@ -177,11 +177,11 @@ Feature: Hook foreground children
       Review the files named in the task and report every problem you find.
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name   | event         | matcher |
-      | start  | SubagentStart |         |
-      | before | PreToolUse    | Bash    |
-      | after  | PostToolUse   | Bash    |
-      | stop   | SubagentStop  |         |
+      | name   | event         | matcher | form   | output                                                |
+      | start  | SubagentStart |         |        |                                                       |
+      | before | PreToolUse    | Bash    |        |                                                       |
+      | after  | PostToolUse   | Bash    |        |                                                       |
+      | stop   | SubagentStop  |         | script | {"decision":"block","reason":"Check the references."} |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
@@ -196,6 +196,9 @@ Feature: Hook foreground children
       | event         | session | agent type    | agent id | stop hook active | last assistant message      | cwd           | transcript path | agent transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | SubagentStart | first   | demo:reviewer | second   |                  |                             | {project dir} |                 |                       | start     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | SubagentStop  | first   | demo:reviewer | second   | false            | The notes have no problems. | {project dir} |                 | {child session file}  | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                             |
+      | warning  | SubagentStop:demo:reviewer hook could not block because the subagent had already finished\nCheck the references. |
     Then the model call 4 receives these messages:
       | role        | text                                                                                  |
       | user        | Have the notes reviewed.                                                              |
@@ -422,6 +425,10 @@ Feature: Hook foreground children
       process.stderr.write("still no new files");
       process.exitCode = 2;
       """
+    Given the git repository "ghp" adds this .claude-plugin/plugin.json to the plugin "ghp":
+      """
+      { "name": "ghp", "version": "2.0.0" }
+      """
     Given the scripted model plays these steps:
       | reply                | tool     | arguments                                                    |
       |                      | subagent | {"agent":"delegate","task":"Write the notes.","async":false} |
@@ -432,8 +439,8 @@ Feature: Hook foreground children
     Then pi's print mode exits with code 0 and prints nothing
     Then the user scope holds these git clones:
       | clone  | origin                          | revision         |
-      | plugin | https://github.com/acme/ghp.git | {ghp revision 4} |
-      | plugin | https://github.com/acme/ghp.git | {ghp revision 4} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 5} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 5} |
     When the user prompts "Have the notes written."
     Then the model call 3 receives these messages:
       | role        | text                                                                                                  |

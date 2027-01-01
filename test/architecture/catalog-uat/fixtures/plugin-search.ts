@@ -31,6 +31,7 @@ interface SearchResult {
 }
 
 interface RowExtras {
+  readonly displayName?: string;
   readonly reasons?: readonly ContentReason[];
   readonly description?: string;
 }
@@ -153,6 +154,12 @@ export const PLUGIN_SEARCH_FIXTURES: FixtureMap = {
         ),
       ],
       count: 2,
+    }),
+    "search-display-name": searchFixture({
+      marketplaces: [
+        match("tools", "user", available("deploy", "1.0.0", { displayName: "Review Deployer" })),
+      ],
+      count: 1,
     }),
     "search-nothing-matched": searchFixture({ marketplaces: [], count: 0 }),
     "search-failed-catalog": searchFixture(

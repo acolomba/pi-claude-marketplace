@@ -6,6 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { discoverPluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/discover.ts";
+import { copyManifestBoundary } from "../../../extensions/pi-claude-marketplace/domain/manifest-containment.ts";
 
 for (const { title, firstFile, secondFile, firstBytes, raw, body } of [
   {
@@ -53,6 +54,26 @@ for (const { title, firstFile, secondFile, firstBytes, raw, body } of [
         `agent source "shared" at "${secondPath}" duplicates generated name "pi-claude-marketplace-acme-shared" already produced by agent source "shared" at "${firstPath}"; keeping first discovered source.`,
       ],
     });
+  });
+}
+
+for (const length of [256, 257]) {
+  test(`uses the file name only beyond the limit for a name of ${length} characters`, async (t) => {
+    // arrange
+    const directory = await mkdtemp(path.join(tmpdir(), "agent-name-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const name = "a".repeat(length);
+    const expected = length === 256 ? name : "helper";
+    await writeFile(path.join(directory, "helper.md"), `---\nname: ${name}\n---\nHelp.`);
+
+    // act
+    const discovery = await discoverPluginAgents({ pluginName: "acme", agentsDirs: [directory] });
+
+    // assert
+    assert.deepStrictEqual(
+      discovery.discovered.map((agent) => agent.sourceName),
+      [expected],
+    );
   });
 }
 
@@ -239,7 +260,7 @@ test("rejects an unreadable markdown entry with the filesystem error", async (t)
   );
 });
 
-test("skips a symlinked markdown entry without following its target", async (t) => {
+test("warns when a linked agent leaves its plugin", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(tmpdir(), "agent-discover-symlink-"));
   t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
@@ -261,13 +282,14 @@ test("skips a symlinked markdown entry without following its target", async (t) 
         body: "kept body",
       },
     ],
-    warnings: [],
+    warnings: ['Skipping "linked.md" because its link points outside the plugin directory.'],
   };
 
   // act
   const discovery = await discoverPluginAgents({
     pluginName: "acme",
     agentsDirs: [agentsDirectory],
+    boundary: copyManifestBoundary(agentsDirectory),
   });
 
   // assert
@@ -543,7 +565,7 @@ test("D-CF4-01 finds dotfiles, dot-folders, and an upper-case extension but not 
   assert.deepStrictEqual(discovery, expectedDiscovery);
 });
 
-test("D-CF4-01 skips a symlinked folder without following it", async (t) => {
+test("keeps the namespace of a linked agent folder", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(tmpdir(), "agent-discover-symlink-dir-"));
   t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
@@ -560,6 +582,15 @@ test("D-CF4-01 skips a symlinked folder without following it", async (t) => {
         sourceHash: sha256("Kept.\n"),
         raw: {},
         body: "Kept.\n",
+      },
+      {
+        sourceName: "linked",
+        generatedName: "pi-claude-marketplace-acme-linked-linked",
+        sourcePath: path.join(directory, "outside", "linked.md"),
+        namespace: ["linked"],
+        sourceHash: sha256("Outside.\n"),
+        raw: {},
+        body: "Outside.\n",
       },
     ],
     warnings: [],
@@ -643,7 +674,7 @@ test("D-CF4-01 keeps a declared file's bare name and walks a declared folder", a
   assert.deepStrictEqual(discovery, expectedDiscovery);
 });
 
-test("D-CF4-01 finds no agent at a declared symlink, upper-case file, or missing file", async (t) => {
+test("reads a declared link under its own name and skips upper-case and missing files", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(tmpdir(), "agent-discover-declared-none-"));
   t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
@@ -652,7 +683,19 @@ test("D-CF4-01 finds no agent at a declared symlink, upper-case file, or missing
   await symlink(targetPath, linkPath);
   const upperPath = await writeAgentFile(directory, "custom/UPPER.MD", "Upper.\n");
   const filePath = await writeAgentFile(directory, "plugin.txt", "Plugin.\n");
-  const expectedDiscovery = { discovered: [], warnings: [] };
+  const expectedDiscovery = {
+    discovered: [
+      {
+        sourceName: "link",
+        generatedName: "pi-claude-marketplace-acme-link",
+        sourcePath: targetPath,
+        sourceHash: sha256("Target.\n"),
+        raw: {},
+        body: "Target.\n",
+      },
+    ],
+    warnings: [],
+  };
 
   // act
   const discovery = await discoverPluginAgents({
@@ -934,4 +977,20 @@ test("D-PG7-04 gives a duplicate unparseable agent only its AG-12 warning", asyn
       `"pi-claude-marketplace-acme-broken" already produced by agent source "broken" ` +
       `at "${firstPath}"; keeping first discovered source.`,
   ]);
+});
+
+test("skips an agent whose frontmatter exceeds 64 KB before parsing it", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(tmpdir(), "agent-discover-large-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await writeFile(path.join(directory, "slow.md"), `---\nname: [${"x".repeat(65536)}\n---`);
+
+  // act
+  const discovery = await discoverPluginAgents({ pluginName: "acme", agentsDirs: [directory] });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [],
+    warnings: ['Skipped "slow.md" because its frontmatter exceeds 64 KB.'],
+  });
 });

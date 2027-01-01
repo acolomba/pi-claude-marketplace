@@ -154,6 +154,7 @@ Feature: Marketplace autoupdate
       | source owner            |                           |
       | source repo             |                           |
       | source ref              |                           |
+      | owner name              | features                  |
       | severity                | info                      |
       | needs reload            | false                     |
 
@@ -238,7 +239,7 @@ Feature: Marketplace autoupdate
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
 
-  Scenario: A local declaration without autoupdate takes the setting from the declaration in the base layer
+  Scenario: A local declaration without autoupdate uses the marketplace default even when the base enables it
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
@@ -254,7 +255,7 @@ Feature: Marketplace autoupdate
       | tally success count | 1                |
     Then the result lists these marketplaces:
       | name  | scope   | details autoupdate | details last updated at |
-      | tools | project | true               | {scenario time}         |
+      | tools | project | false              | {scenario time}         |
     Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
       | name  | source                    |
       | tools | {home}/marketplaces/tools |
@@ -317,7 +318,7 @@ Feature: Marketplace autoupdate
       | tools | {home}/marketplaces/tools |
     Then the "claude-plugins.json" file of the project scope does not exist
 
-  Scenario: Enabling autoupdate for every marketplace sets the base config and leaves a local entry without a value to inherit it
+  Scenario: Enabling autoupdate for every marketplace enables both base and local declarations
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "tools" is added to the project scope
@@ -341,8 +342,8 @@ Feature: Marketplace autoupdate
       | tools  | {home}/marketplaces/tools  | true       |
       | extras | {home}/marketplaces/extras | true       |
     Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
-      | name  | source                    |
-      | tools | {home}/marketplaces/tools |
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
 
   Scenario: Enabling autoupdate for every marketplace writes a local entry the base config does not declare
     Given the marketplace "tools" is published as a dir source
@@ -384,7 +385,7 @@ Feature: Marketplace autoupdate
       | tools | {home}/marketplaces/tools |
     Then the "claude-plugins.json" file of the project scope does not exist
 
-  Scenario: Disabling autoupdate for every marketplace sets the base config and leaves a local entry without a value to inherit it
+  Scenario: Disabling autoupdate for every marketplace changes the base and leaves the local default off
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
@@ -412,6 +413,7 @@ Feature: Marketplace autoupdate
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     When the user runs "/claude:plugin marketplace noautoupdate tools --scope project --local"
     Then the result has these fields:
@@ -484,7 +486,7 @@ Feature: Marketplace autoupdate
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | false      |
 
-  Scenario: Enabling autoupdate with --local skips a local entry without a value while the base layer has it on
+  Scenario: Enabling autoupdate with --local writes a local entry without a value while the base layer has it on
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
@@ -495,11 +497,11 @@ Feature: Marketplace autoupdate
       | severity     | info    |
       | needs reload | false   |
     Then the result lists these marketplaces:
-      | name  | scope   | status  | reasons            |
-      | tools | project | skipped | already autoupdate |
+      | name  | scope   | status             |
+      | tools | project | autoupdate enabled |
     Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
-      | name  | source                    |
-      | tools | {home}/marketplaces/tools |
+      | name  | source                    | autoupdate |
+      | tools | {home}/marketplaces/tools | true       |
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
@@ -509,6 +511,7 @@ Feature: Marketplace autoupdate
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the user has run "/claude:plugin marketplace noautoupdate tools --scope project --local"
     When the user runs "/claude:plugin marketplace autoupdate tools --scope project --local"
     Then the result has these fields:
@@ -530,6 +533,7 @@ Feature: Marketplace autoupdate
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the user has run "/claude:plugin marketplace noautoupdate tools --scope project --local"
     When the user runs "/claude:plugin marketplace autoupdate --scope project"
     Then the result has these fields:
@@ -550,7 +554,7 @@ Feature: Marketplace autoupdate
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
 
-  Scenario: Disabling autoupdate with --local fails as invalid manifest when the base config cannot be read
+  Scenario: Disabling autoupdate with --local uses the local default when the base config cannot be read
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
@@ -560,13 +564,12 @@ Feature: Marketplace autoupdate
       """
     When the user runs "/claude:plugin marketplace noautoupdate tools --scope project --local"
     Then the result has these fields:
-      | kind         | cascade                      |
-      | severity     | error                        |
-      | needs reload | false                        |
-      | summary      | Some operations have failed. |
-    Then the result lists these plugins:
-      | marketplace name | marketplace scope | marketplace status | id    | name  | status | reasons          | scope   | cause chain                                                 | cause truncated | leaks | rollback partial |
-      | tools            | project           | failed             | tools | tools | failed | invalid manifest | project | Config file "claude-plugins.json" failed schema validation. | false           |       |                  |
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these marketplaces:
+      | name  | scope   | status  | reasons               |
+      | tools | project | skipped | already no autoupdate |
     Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
       | name  | source                    |
       | tools | {home}/marketplaces/tools |
@@ -579,6 +582,7 @@ Feature: Marketplace autoupdate
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     Given the user has run "/claude:plugin marketplace noautoupdate tools --scope project --local"
     When the user runs "/claude:plugin marketplace list --scope project"
@@ -598,6 +602,7 @@ Feature: Marketplace autoupdate
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     Given the user has run "/claude:plugin marketplace noautoupdate tools --scope project --local"
     When the user runs "/claude:plugin marketplace autoupdate tools --scope project"
@@ -620,6 +625,7 @@ Feature: Marketplace autoupdate
     Given the marketplace "extras" is published as a dir source
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the marketplace "extras" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     Given the user has run "/claude:plugin marketplace autoupdate extras --scope project"

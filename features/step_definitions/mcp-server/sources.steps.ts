@@ -6,10 +6,15 @@
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 
-import { Given } from "@cucumber/cucumber";
+import { Given, Then } from "@cucumber/cucumber";
 
-import { setPublishedEntryMcpServers, withStubServers } from "../../lib/mcp-server-files.ts";
+import {
+  publishMcpBundle,
+  setPublishedEntryMcpServers,
+  withStubServers,
+} from "../../lib/mcp-server-files.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -39,5 +44,47 @@ Given(
       entryMcpServers(await readFile(published.manifestPath, "utf8"), plugin),
       mcpServers,
     );
+  },
+);
+
+Given(
+  "demo declares the bundled stub server at {string}",
+  async function (this: ScenarioWorld, reference: string) {
+    const zip = await publishMcpBundle(this.requirePublished("fixtures"), reference);
+    if (reference !== "./server.mcpb") {
+      assert.strictEqual(reference, "https://github.com/acme/plugins/server.dxt");
+      this.gitHost.serveFile("plugins", "server.dxt", zip);
+    }
+
+    assert.ok(zip.length > 0);
+  },
+);
+
+Given(
+  "demo bundles a stub server whose tag requires a sensitive token",
+  async function (this: ScenarioWorld) {
+    const zip = await publishMcpBundle(this.requirePublished("fixtures"), "./server.mcpb", "tag");
+    assert.ok(zip.length > 0);
+  },
+);
+
+Then(
+  "the bundled server's token {string} stays out of the user adapter file",
+  async function (this: ScenarioWorld, token: string) {
+    const file = await readFile(join(this.scopeRoot("user"), "mcp-adapter.json"), "utf8");
+    assert.ok(file.includes("plugin_demo_stub_"));
+    assert.strictEqual(file.includes(token), false);
+  },
+);
+
+Given(
+  "demo bundles a stub server that requires a token absent from its launch fields",
+  async function (this: ScenarioWorld) {
+    const zip = await publishMcpBundle(
+      this.requirePublished("fixtures"),
+      "./server.mcpb",
+      "unused",
+    );
+    assert.ok(zip.length > 0);
   },
 );

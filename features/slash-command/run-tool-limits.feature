@@ -5,6 +5,50 @@ Feature: Slash command run tool limits
   of a limited tool is refused, and the limit ends with the run. A local marketplace and a scripted
   model stand in for published and real ones.
 
+  Scenario Outline: A limit on an agent holds for a plugin whose plugin.json name has a colon
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"team:demo","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs tests." with this body:
+      """
+      Run the tests.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the runner.
+      disallowed-tools: Agent(team:demo:runner)
+      ---
+
+      Start nothing of the plugin.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments                                                 |
+      |       | subagent | {"agent":"<agent>","task":"Run the tests.","async":false} |
+      | Idle. |          |                                                           |
+    When the user prompts "/team:demo:guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                      |
+      | user        | Start nothing of the plugin.                                                                                              |
+      | assistant   | tool call subagent {"agent":"<agent>","task":"Run the tests.","async":false}                                              |
+      | tool result | subagent failed: Agent type 'team:demo:runner' has been denied by permission rule 'Agent(team:demo:runner)' from command. |
+
+    Examples:
+      | agent                                  |
+      | team:demo:runner                       |
+      | pi-claude-marketplace-team:demo-runner |
+
   Scenario: A command typed or run with run_plugin_command refuses the tool it limits until its run ends
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -283,6 +327,49 @@ Feature: Slash command run tool limits
       | user        | Leave the branch as it is.                                             |
       | assistant   | tool call run_plugin_command {"command":"demo:lint"}                   |
       | tool result | run_plugin_command failed: Skill execution blocked by permission rules |
+  Scenario: A limit on a skill holds for a plugin whose plugin.json name has a colon
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "team:demo", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the draft." with this body:
+      """
+      Review the draft.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      disallowed-tools: Skill(review), Skill(deploy)
+      ---
+
+      Start nothing of the plugin.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool               | arguments                                                                                     |
+      |          | read               | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-review/SKILL.md"} |
+      |          | run_plugin_command | {"command":"team:demo:deploy"}                                                                |
+      | Stopped. |                    |                                                                                               |
+    When the user prompts "/team:demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                         |
+      | user        | Start nothing of the plugin.                                                                                 |
+      | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/team-demo-review/SKILL.md"} |
+      | tool result | read failed: Skill execution blocked by permission rules                                                     |
+      | assistant   | tool call run_plugin_command {"command":"team:demo:deploy"}                                                  |
+      | tool result | run_plugin_command failed: Skill execution blocked by permission rules                                       |
 
   Scenario: A command whose two limits name a project folder with a # refuses a write into it (D-RG17-09)
     Given pi runs in the project subdirectory "docs #1" with the scripted model and these companions:

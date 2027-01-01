@@ -155,6 +155,26 @@ function schema3Config(): ScopeConfig {
 }
 
 describe("readEarlierState", () => {
+  test("keeps optional dependencies the user removed out of the base config", async (t) => {
+    // arrange
+    const stateJsonPath = await stateFile(
+      t,
+      '{"declinedOptionalDependencies":["helper@tools"],"marketplaces":{"tools":{"source":"./tools"}}}',
+    );
+
+    // act
+    const view = await readEarlierState(stateJsonPath);
+
+    // assert
+    assert.deepStrictEqual(view?.declinedOptionalDependencies, ["helper@tools"]);
+    assert.ok(view);
+    assert.deepStrictEqual(configFromEarlierState(view, {}), {
+      schemaVersion: 1,
+      marketplaces: { tools: { source: "./tools" } },
+      plugins: {},
+    });
+  });
+
   test("RST-06 / D-SI-02: reads the 0.23.0 shape in record order, with each workflow name of an enabled record once", async (t) => {
     // arrange
     const stateJsonPath = await stateFile(t, SCHEMA_3_STATE);
@@ -409,6 +429,16 @@ describe("readEarlierState", () => {
     readonly text: string;
     readonly detail: string;
   }> = [
+    {
+      title: "a decline list that is a string",
+      text: '{"declinedOptionalDependencies":"lib@mp"}',
+      detail: "declinedOptionalDependencies is not an array of strings",
+    },
+    {
+      title: "a decline list with a number",
+      text: '{"declinedOptionalDependencies":["lib@mp", 1]}',
+      detail: "declinedOptionalDependencies is not an array of strings",
+    },
     { title: "a top level that is an array", text: `[]`, detail: "the document is not an object" },
     { title: "a top level that is a string", text: `"x"`, detail: "the document is not an object" },
     { title: "a top level that is null", text: `null`, detail: "the document is not an object" },
@@ -730,5 +760,25 @@ describe("configFromEarlierState", () => {
       filePath: configPath,
       config: schema3Config(),
     });
+  });
+});
+
+test("reset keeps checkout choices and header references without copying literal credentials", async (t) => {
+  const tools = { kind: "github", raw: "acme/tools", path: "custom.json", sparsePaths: ["src"] };
+  const remote = {
+    kind: "hosted",
+    raw: "https://example.org/tools.json",
+    useStoredHeaders: true,
+    headers: { Authorization: "never" },
+  };
+  const state = {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { tools: { source: tools }, remote: { source: remote } },
+  };
+  const view = await readEarlierState(await stateFile(t, JSON.stringify(state)));
+  assert.ok(view);
+  assert.deepEqual(configFromEarlierState(view, {})?.marketplaces, {
+    tools: { source: tools.raw, options: { path: "custom.json", sparsePaths: ["src"] } },
+    remote: { source: remote.raw, options: { useStoredHeaders: true } },
   });
 });

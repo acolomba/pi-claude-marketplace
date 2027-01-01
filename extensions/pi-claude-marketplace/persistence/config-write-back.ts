@@ -69,7 +69,7 @@ export async function writeMarketplaceConfigEntry(
   // are responsible for shaping the patch so the merge has a `source`; this
   // cast trusts that contract with the saveConfig schema gate as the safety
   // net.
-  const merged: MarketplaceConfigEntry = { ...existing, ...patch } as MarketplaceConfigEntry;
+  const merged = patchedMarketplace(existing, patch);
   const patched: ScopeConfig = {
     ...current,
     schemaVersion: 1,
@@ -160,15 +160,25 @@ export async function writePluginOptions(
 }
 
 /**
- * AAP-04: write the top-level `autoapply` value. Every other member, and any
- * unknown forward-compat key, is preserved (D-09).
+ * Sets or removes the top-level `autoapply` key. Inherit leaves the file
+ * untouched if it has no setting.
  */
 export async function writeAutoapplyConfig(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
-  autoapply: boolean,
+  autoapply: boolean | "inherit",
 ): Promise<void> {
+  if (autoapply === "inherit") {
+    if (Object.hasOwn(current, "autoapply")) {
+      const patched = { ...current };
+      delete patched.autoapply;
+      await saveConfig(targetConfigPath, patched, scopeRoot);
+    }
+
+    return;
+  }
+
   await saveConfig(targetConfigPath, { ...current, schemaVersion: 1, autoapply }, scopeRoot);
 }
 
@@ -245,7 +255,7 @@ export async function writeBatchedConfigEntries(
   const marketplaceEntries = new Map(Object.entries(current.marketplaces ?? {}));
   for (const [name, patch] of Object.entries(batch.marketplaces ?? {})) {
     const existing = marketplaceEntries.get(name) ?? {};
-    marketplaceEntries.set(name, { ...existing, ...patch } as MarketplaceConfigEntry);
+    marketplaceEntries.set(name, patchedMarketplace(existing, patch));
   }
 
   const marketplaces = Object.fromEntries(marketplaceEntries);
@@ -264,4 +274,62 @@ export async function writeBatchedConfigEntries(
     plugins,
   };
   await saveConfig(targetConfigPath, patched, scopeRoot);
+}
+
+/** D-CPL5-09: a missing destination removes only the old declaration. */
+export interface PluginKeyChange {
+  readonly from: string;
+  readonly to?: string;
+}
+
+/** Preserve order, including the position and value of an existing destination. */
+export function withPluginKeyChanges(
+  config: ScopeConfig,
+  changes: readonly PluginKeyChange[],
+): ScopeConfig {
+  const original = config.plugins ?? {};
+  const bySource = new Map(changes.map((change) => [change.from, change]));
+  const plugins = new Map<string, PluginConfigEntry>();
+  for (const [key, entry] of Object.entries(original)) {
+    const change = bySource.get(key);
+    if (!change) {
+      plugins.set(key, entry);
+    } else if (
+      change.to !== undefined &&
+      !Object.hasOwn(original, change.to) &&
+      !plugins.has(change.to)
+    ) {
+      plugins.set(change.to, entry);
+    }
+  }
+
+  return { ...config, plugins: Object.fromEntries(plugins) };
+}
+
+/** Save every accepted catalog change in this layer together. */
+export async function renamePluginConfigEntries(
+  current: ScopeConfig,
+  targetConfigPath: string,
+  scopeRoot: string,
+  changes: readonly PluginKeyChange[],
+): Promise<void> {
+  await saveConfig(
+    targetConfigPath,
+    { ...withPluginKeyChanges(current, changes), schemaVersion: 1 },
+    scopeRoot,
+  );
+}
+
+/** A replacement source never inherits the previous catalog's helper or checkout. */
+function patchedMarketplace(
+  existing: Partial<MarketplaceConfigEntry>,
+  patch: Partial<MarketplaceConfigEntry>,
+): MarketplaceConfigEntry {
+  const merged = { ...existing, ...patch };
+  if (patch.source !== undefined && patch.options === undefined) {
+    delete merged.options;
+  }
+
+  // saveConfig validates the combined document before writing.
+  return merged as MarketplaceConfigEntry;
 }

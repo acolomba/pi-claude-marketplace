@@ -37,6 +37,7 @@ test("exports the complete import command context", () => {
     rowPolicyStatuses: [
       "installed",
       "partially-installed",
+      "disabled",
       "skipped",
       "failed",
       "unavailable",
@@ -276,6 +277,7 @@ test("IMPORT_CONTEXT declares complete row policies", () => {
   assert.deepStrictEqual(policies, {
     installed: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
     unavailable: { markers: false, contentReasons: true },

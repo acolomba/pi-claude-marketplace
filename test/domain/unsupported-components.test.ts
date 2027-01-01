@@ -106,6 +106,7 @@ test("D-PG10-04: a declared userConfig is not an unsupported kind, so themes alo
       entry: { userConfig: { mode: option } },
       manifest: { userConfig: { mode: option }, themes: "./themes" },
       pluginRoot: "/plugins/alpha",
+      declaresHonoredSettings: false,
       declaresHookModule: false,
       marketplaceName: "third-party",
     },
@@ -126,7 +127,7 @@ test("collectUnsupportedKinds reads direct and experimental declarations in tupl
     channels: null,
     userConfig: false,
   };
-  const manifest = { outputStyles: [], settings: false, binaries: { tool: { sha256: "ab" } } };
+  const manifest = { outputStyles: [], binaries: { tool: { sha256: "ab" } } };
 
   // act
   const kinds = await collectUnsupportedKinds(
@@ -134,6 +135,7 @@ test("collectUnsupportedKinds reads direct and experimental declarations in tupl
       entry,
       manifest,
       pluginRoot: "/plugins/alpha",
+      declaresHonoredSettings: true,
       declaresHookModule: true,
       marketplaceName: "claude-plugins-official",
     },
@@ -173,6 +175,7 @@ test("collectUnsupportedKinds detects every filesystem convention", async () => 
       entry: {},
       manifest: null,
       pluginRoot,
+      declaresHonoredSettings: false,
       declaresHookModule: false,
       marketplaceName: "third-party",
     },
@@ -180,7 +183,7 @@ test("collectUnsupportedKinds detects every filesystem convention", async () => 
   );
 
   // assert
-  assert.deepStrictEqual(kinds, ["lspServers", "monitors", "themes", "outputStyles", "settings"]);
+  assert.deepStrictEqual(kinds, ["lspServers", "monitors", "themes", "outputStyles"]);
 });
 
 const ignoredExperimentalCases = [
@@ -201,6 +204,7 @@ for (const { description, entry } of ignoredExperimentalCases) {
         entry,
         manifest: null,
         pluginRoot: "/plugins/alpha",
+        declaresHonoredSettings: false,
         declaresHookModule: false,
         marketplaceName: "third-party",
       },
@@ -208,7 +212,7 @@ for (const { description, entry } of ignoredExperimentalCases) {
     );
 
     // assert
-    assert.deepStrictEqual(kinds, ["lspServers", "monitors", "settings"]);
+    assert.deepStrictEqual(kinds, ["lspServers", "monitors"]);
   });
 }
 
@@ -223,6 +227,7 @@ test("collectUnsupportedKinds reports mod from the declared hooks module", async
       entry: {},
       manifest: null,
       pluginRoot: "/plugins/alpha",
+      declaresHonoredSettings: false,
       declaresHookModule: true,
       marketplaceName: "third-party",
     },
@@ -244,6 +249,7 @@ test("collectUnsupportedKinds ignores a plugin field named mod", async () => {
       entry: { mod: "./register.ts" },
       manifest: { mod: "./register.ts" },
       pluginRoot: "/plugins/alpha",
+      declaresHonoredSettings: false,
       declaresHookModule: false,
       marketplaceName: "third-party",
     },
@@ -255,6 +261,12 @@ test("collectUnsupportedKinds ignores a plugin field named mod", async () => {
 });
 
 for (const { description, entry, manifest, expectedKinds } of [
+  {
+    description: "no settings from raw entry and manifest fields alone",
+    entry: { settings: { agent: "reviewer" } },
+    manifest: { settings: { agent: "reviewer" } },
+    expectedKinds: [],
+  },
   {
     description: "an entry experimental outputStyles",
     entry: { experimental: { outputStyles: "./styles" } },
@@ -291,6 +303,7 @@ for (const { description, entry, manifest, expectedKinds } of [
         entry,
         manifest,
         pluginRoot: "/plugins/alpha",
+        declaresHonoredSettings: false,
         declaresHookModule: false,
         marketplaceName: "third-party",
       },
@@ -353,7 +366,14 @@ for (const { description, marketplaceName, entry, manifest, expectedKinds } of [
 
     // act
     const kinds = await collectUnsupportedKinds(
-      { entry, manifest, pluginRoot: "/plugins/alpha", declaresHookModule: false, marketplaceName },
+      {
+        entry,
+        manifest,
+        pluginRoot: "/plugins/alpha",
+        declaresHonoredSettings: false,
+        declaresHookModule: false,
+        marketplaceName,
+      },
       () => Promise.resolve(null),
     );
 

@@ -49,10 +49,8 @@
 //    when only the other layer declares the marketplace, and reports it not
 //    added when neither does
 //   unnamed (D-MF-03): each recorded marketplace, in each declaring layer whose
-//    value, own or inherited, differs from the request; with --local,
-//    claude-plugins.local.json only. A local entry without a value inherits
-//    the base entry's value, or the default for its name when the base config
-//    does not declare the marketplace or sets no value (LAYER-09; D-PL8-07)
+//    value differs from the request. With --local, only the local layer.
+//    Each declaration uses the default for its name when the field is absent.
 //   each changed layer gets one batched config write; WR-05: a flip reads and
 //   writes only config, never state.json (SPLIT-01)
 //  accumulate the changed and unchanged names across scopes
@@ -93,6 +91,7 @@ import { withLockedStateTransaction } from "../../transaction/with-state-guard.t
 import { AUTOUPDATE_CONTEXT, NOAUTOUPDATE_CONTEXT } from "./autoupdate.messaging.ts";
 import { crossScopeFlag, marketplaceFailureRows, marketplaceLayerVerdict } from "./shared.ts";
 
+import type { ParsedSource } from "../../domain/source.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -111,8 +110,21 @@ import type { MarketplaceLayerVerdict } from "./shared.ts";
 export type AutoupdateNotifications =
   { readonly mode: "standalone" } | { readonly mode: "orchestrated" };
 
+/** A completed layer write when the other layer could not be saved. */
+export interface PartialAutoupdate {
+  readonly name: string;
+  readonly local: boolean;
+}
+
 /** Inputs to `setMarketplaceAutoupdate`: the notification context, target marketplace, and desired flag. */
 export interface AutoupdateOptions {
+  readonly onPartial?: (write: PartialAutoupdate) => void;
+  /** Only a named browser operation holds a selected source. */
+  readonly accepts?: (
+    source: ParsedSource,
+    root: string,
+    declaration: string | undefined,
+  ) => boolean;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the command's run, or the bootstrap run when bootstrap drives
@@ -130,9 +142,7 @@ export interface AutoupdateOptions {
   readonly cwd: string;
   /**
    * WB-01: when true, target the local config (`claude-plugins.local.json`)
-   * instead of the base config (`claude-plugins.json`). The --local path never
-   * writes the base config, but it reads it for the value a local entry without
-   * one inherits.
+   * instead of the base config (`claude-plugins.json`).
    */
   readonly local?: boolean;
   /**
@@ -167,9 +177,6 @@ interface FlipPlan {
 }
 
 type RefusedVerdict = Extract<MarketplaceLayerVerdict, { kind: "refused" }>;
-
-/** The `autoupdate` value a local entry without one inherits (D-MF-03 / LAYER-09). */
-type InheritedValue = (name: string) => boolean;
 
 /**
  * Leaves the state lock when the layer gate refuses a named flip, carrying the
@@ -297,67 +304,17 @@ async function loadFlipLayer(filePath: string, local: boolean): Promise<FlipLaye
   return { filePath, local, config: cfg.status === "valid" ? cfg.config : { schemaVersion: 1 } };
 }
 
-/**
- * The base entry's current value, or the default for the name when the base
- * config is absent or does not set it (D-PL8-07). An invalid base
- * config fails closed, and only when a local entry without a value asks
- * (CFG-03).
- */
-function inheritFrom(base: ConfigLoadResult): InheritedValue {
-  return (name) => {
-    if (base.status === "invalid") {
-      throw invalidConfigError(path.basename(base.filePath));
-    }
-
-    return effectiveMarketplaceAutoupdate(
-      name,
-      base.status === "valid" ? ownValue(base.config.marketplaces, name)?.autoupdate : undefined,
-    );
-  };
-}
-
-/**
- * After a flip of the base layer, a base config that declares the marketplace
- * holds `enable`; one that does not gives the default for the name (D-PL8-07).
- */
-function inheritAfterFlip(base: FlipLayer, enable: boolean): InheritedValue {
-  return (name) =>
-    ownValue(base.config.marketplaces, name) === undefined
-      ? effectiveMarketplaceAutoupdate(name, undefined)
-      : enable;
-}
-
-/**
- * Whether a layer's `autoupdate` value already matches the request. A base
- * entry without a value reads as the default for its name (MAU-4; D-PL8-07).
- * A local entry without a value has the value it inherits: the base
- * entry's value, or the default for the name when the base config does not
- * declare the marketplace or the base entry has no value (D-MF-03 / LAYER-09).
- * So a flip writes a local value only when it changes the value that applies.
- */
-function layerAlreadySet(
-  layer: FlipLayer,
-  name: string,
-  enable: boolean,
-  inherited: InheritedValue,
-): boolean {
+/** Each declaration defaults independently, including a local override (D-CPL18-05). */
+function layerAlreadySet(layer: FlipLayer, name: string, enable: boolean): boolean {
   const own = ownValue(layer.config.marketplaces, name)?.autoupdate;
-  const applies =
-    layer.local && own === undefined ? inherited(name) : effectiveMarketplaceAutoupdate(name, own);
-  return applies === enable;
+  return effectiveMarketplaceAutoupdate(name, own) === enable;
 }
 
-/**
- * Plans a flip over `names`: a name with no layer gets no row; otherwise it is
- * changed when any of its layers lacks the requested value, the inherited value
- * of a local entry without one included, and each such layer gets the name in
- * its write batch. One row per name, never one per layer.
- */
+/** Batch writes by layer and report one row per marketplace. */
 function planFlip(
   names: readonly string[],
   layersOf: (name: string) => readonly FlipLayer[],
   enable: boolean,
-  inherited: InheritedValue,
 ): FlipPlan {
   const changed: string[] = [];
   const unchanged: string[] = [];
@@ -368,7 +325,7 @@ function planFlip(
       continue;
     }
 
-    const stale = layers.filter((layer) => !layerAlreadySet(layer, name, enable, inherited));
+    const stale = layers.filter((layer) => !layerAlreadySet(layer, name, enable));
     if (stale.length === 0) {
       unchanged.push(name);
       continue;
@@ -389,8 +346,12 @@ function planFlip(
  * leaves the earlier files written; `FlipWriteFailure` names the marketplaces
  * whose every write had landed, so the flip reports them beside the failure.
  */
-async function writeFlipPlan(plan: FlipPlan, scopeRoot: string, enable: boolean): Promise<void> {
-  const written = new Set<FlipLayer>();
+async function writeFlipPlan(
+  plan: FlipPlan,
+  scopeRoot: string,
+  { enable, onPartial }: AutoupdateOptions,
+): Promise<void> {
+  const written = new Map<FlipLayer, readonly string[]>();
   for (const [layer, names] of plan.writes) {
     try {
       // eslint-disable-next-line no-await-in-loop -- at most two layer configs, written one after the other
@@ -401,10 +362,16 @@ async function writeFlipPlan(plan: FlipPlan, scopeRoot: string, enable: boolean)
       const done = plan.changed.filter((name) =>
         [...plan.writes].every(([other, batch]) => written.has(other) || !batch.includes(name)),
       );
+      for (const [previous, saved] of written) {
+        for (const name of saved.filter((key) => names.includes(key))) {
+          onPartial?.({ name, local: previous.local });
+        }
+      }
+
       throw new FlipWriteFailure(done, err as Error);
     }
 
-    written.add(layer);
+    written.set(layer, names);
   }
 }
 
@@ -437,8 +404,7 @@ function requireTargetDeclares(target: FlipLayer, other: ConfigLoadResult, name:
 
 /**
  * Plans a named flip inside the scope lock. Reconcile-driven flips apply no
- * layer rule (WR-09). It reads the other layer once, for the layer gate and,
- * for a local target, for the inherited value.
+ * layer rule (WR-09).
  */
 async function planNamedFlip(
   opts: AutoupdateOptions,
@@ -451,8 +417,20 @@ async function planNamedFlip(
     local ? locations.localConfigJsonPath : locations.baseConfigJsonPath,
     local,
   );
-  if (ownValue(state.marketplaces, name) === undefined) {
+  const record = ownValue(state.marketplaces, name);
+  if (!record) {
     throw new MarketplaceNotFoundError(name, []);
+  }
+
+  if (
+    opts.accepts &&
+    !opts.accepts(
+      record.source as ParsedSource,
+      record.marketplaceRoot,
+      ownValue(target.config.marketplaces, name)?.source,
+    )
+  ) {
+    throw new Error("The marketplace source changed. Select the new source to change autoupdate.");
   }
 
   const other = await loadConfig(
@@ -462,60 +440,25 @@ async function planNamedFlip(
     requireTargetDeclares(target, other, name);
   }
 
-  return planFlip(
-    [name],
-    () => [target],
-    opts.enable,
-    inheritFrom(local ? other : { status: "absent" }),
-  );
+  return planFlip([name], () => [target], opts.enable);
 }
 
-/**
- * The layers an unnamed flip may write and the value a local entry without one
- * inherits. With `--local` only the local layer, loaded first so an invalid
- * local config fails first, and the current base value; otherwise the base
- * layer then the local layer, and the value the base config holds after the
- * flip.
- */
-async function everyFlipLayers(
-  opts: AutoupdateOptions,
-  locations: ScopedLocations,
-): Promise<{ readonly layers: readonly FlipLayer[]; readonly inherited: InheritedValue }> {
-  if (opts.local === true) {
-    const local = await loadFlipLayer(locations.localConfigJsonPath, true);
-    return {
-      layers: [local],
-      inherited: inheritFrom(await loadConfig(locations.baseConfigJsonPath)),
-    };
-  }
-
-  const base = await loadFlipLayer(locations.baseConfigJsonPath, false);
-  const local = await loadFlipLayer(locations.localConfigJsonPath, true);
-  return { layers: [base, local], inherited: inheritAfterFlip(base, opts.enable) };
-}
-
-/**
- * Plans an unnamed flip (D-MF-03): every recorded marketplace, in state order,
- * changes in each layer that declares it. With `--local` only
- * `claude-plugins.local.json` is written; the base config is read for inherited
- * values, and an unreadable base fails the flip only when a local entry without
- * a value needs it (CFG-03). Without `--local` both layers are read, so either
- * one being invalid aborts the flip (CFG-03), and a local entry without a value
- * inherits the value the base config holds after the flip, so only the base
- * entry is written when the base config declares the marketplace. A
- * marketplace that no applicable layer declares gets no row.
- */
+/** Without --local, validate both layers before writing either one. */
 async function planEveryFlip(
   opts: AutoupdateOptions,
   locations: ScopedLocations,
   state: ExtensionState,
 ): Promise<FlipPlan> {
-  const { layers, inherited } = await everyFlipLayers(opts, locations);
+  const layers: FlipLayer[] = [];
+  if (opts.local !== true) {
+    layers.push(await loadFlipLayer(locations.baseConfigJsonPath, false));
+  }
+
+  layers.push(await loadFlipLayer(locations.localConfigJsonPath, true));
   return planFlip(
     Object.keys(state.marketplaces),
     (name) => layers.filter((layer) => ownValue(layer.config.marketplaces, name) !== undefined),
     opts.enable,
-    inherited,
   );
 }
 
@@ -525,8 +468,7 @@ async function planEveryFlip(
  *
  * WR-05: a flip reads and writes only config, never the legacy `autoupdate`
  * field of the state record, and the closure has no tx.save() (SPLIT-01).
- * Only layers whose value differs from the request are written, a local
- * entry's inherited value included, so an idempotent flip leaves every file's
+ * Write only layers whose value differs so an idempotent flip preserves
  * bytes and mtime unchanged (RECON-05).
  *
  * WR-09 / T-56-02-01: orchestrated mode writes nothing, so a reconcile-driven
@@ -541,7 +483,7 @@ async function flipOneScope(opts: AutoupdateOptions, scope: Scope): Promise<Flip
         ? await planEveryFlip(opts, locations, tx.state)
         : await planNamedFlip(opts, locations, tx.state, opts.name);
     if (opts.notifications?.mode !== "orchestrated") {
-      await writeFlipPlan(plan, locations.scopeRoot, opts.enable);
+      await writeFlipPlan(plan, locations.scopeRoot, opts);
     }
 
     return plan;

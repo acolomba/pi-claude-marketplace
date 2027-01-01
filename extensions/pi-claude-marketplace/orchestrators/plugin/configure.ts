@@ -84,12 +84,12 @@ function answerRows(
 export async function configurePlugin(
   request: ConfigurePluginOptions,
   sync?: SyncPluginServers,
-): Promise<void> {
+): Promise<OptionSaveAnswer["kind"]> {
   const { ctx, run, cwd, plugin, marketplace } = request;
   const answer = await savePluginOptions(request, sync);
   if (answer.kind === "not-written") {
     notifyWriteRefusal({ ctx, run }, locationsFor("user", cwd), answer.refusal);
-    return;
+    return answer.kind;
   }
 
   const blocks = answerRows(plugin, answer)
@@ -98,4 +98,5 @@ export async function configurePlugin(
   // One call is one operation, so two rows of one plugin get no tally.
   notifyWithContext(ctx, run, CONFIGURE_CONTEXT, blocks, undefined, "single");
   notifyMcpConfigNotices(ctx, run, answer.kind === "saved" ? answer.notices : []);
+  return answer.kind;
 }

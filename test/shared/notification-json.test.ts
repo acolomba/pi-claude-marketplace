@@ -202,7 +202,7 @@ test("projects complete internal-error facts without undeclared properties", () 
     severity: "error",
     needsReload: true,
     summary: "Command failed unexpectedly.",
-    cause: { causeChain: ["failed", "nested"], truncated: true, stack: "private" },
+    cause: { causeChain: ["failed\x1b", "nested"], truncated: true, stack: "private" },
     stack: "private",
   } as const satisfies CommandErrorPresentation & {
     readonly stack: string;
@@ -226,7 +226,7 @@ test("projects complete internal-error facts without undeclared properties", () 
     severity: "error",
     needsReload: true,
     summary: "Command failed unexpectedly.",
-    cause: { causeChain: ["failed", "nested"], truncated: true },
+    cause: { causeChain: ["failed\\u{1B}", "nested"], truncated: true },
   });
   assert.notStrictEqual(payload.cause, presentation.cause);
 });
@@ -308,6 +308,7 @@ interface ExpectedCause {
 }
 
 interface ExpectedRow {
+  readonly componentNames?: { readonly from: string; readonly to: string };
   readonly status: PluginStatus;
   readonly name: string;
   readonly id: string;
@@ -318,6 +319,7 @@ interface ExpectedRow {
   readonly fromCommit?: string;
   readonly toCommit?: string;
   readonly scope?: Scope;
+  readonly displayName?: string;
   readonly description?: string;
   readonly partial?: boolean;
   readonly hint?: RowHint;
@@ -386,6 +388,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       reasons: [],
       version: "1.0.0",
       scope: "project",
+      displayName: "Alpha",
       description: "Alpha.",
     },
     expected: {
@@ -395,6 +398,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       reasons: [],
       version: "1.0.0",
       scope: "project",
+      displayName: "Alpha",
       description: "Alpha.",
     },
   },
@@ -402,6 +406,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
     row: {
       status: "updated",
       name: "alpha",
+      componentNames: { from: "alpha", to: "tools" },
       severity: "info",
       needsReload: true,
       reasons: [],
@@ -411,6 +416,7 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
     expected: {
       status: "updated",
       name: "alpha",
+      componentNames: { from: "alpha", to: "tools" },
       id: "alpha@mp",
       reasons: [],
       from: "1.0.0",
@@ -508,10 +514,10 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       severity: "error",
       reasons: ["lock held"],
       failure: {
-        cause: { causeChain: ["boom", "root"], truncated: true },
+        cause: { causeChain: ["boom\x1b", "root"], truncated: true },
         leaks: ["leak"],
         rollbackPartial: [
-          { phase: "skills", cause: { causeChain: ["undo"], truncated: false } },
+          { phase: "skills", cause: { causeChain: ["undo\x1b"], truncated: false } },
           { phase: "mcp" },
         ],
       },
@@ -522,10 +528,10 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       id: "alpha@mp",
       reasons: ["lock held"],
       scope: "user",
-      cause: { causeChain: ["boom", "root"], truncated: true },
+      cause: { causeChain: ["boom\\u{1B}", "root"], truncated: true },
       leaks: ["leak"],
       rollbackPartial: [
-        { phase: "skills", cause: { causeChain: ["undo"], truncated: false } },
+        { phase: "skills", cause: { causeChain: ["undo\\u{1B}"], truncated: false } },
         { phase: "mcp" },
       ],
     },
@@ -747,6 +753,49 @@ for (const [status, { row, expected }] of Object.entries(STATUS_CASES)) {
     );
   });
 }
+
+test("a pending name change carries both prefixes", () => {
+  // arrange
+  const row: ResolvedRow = {
+    status: "will update",
+    name: "demo",
+    reasons: [],
+    from: "1.0.0",
+    to: "1.0.0",
+    componentNames: { from: "demo", to: "tools" },
+  };
+  const presentation = presentationOf([{ name: "mp", scope: "user", plugins: [row] }]);
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    payload,
+    expectedInfoPayload([
+      {
+        name: "mp",
+        scope: "user",
+        plugins: [
+          {
+            status: "will update",
+            name: "demo",
+            id: "demo@mp",
+            scope: "user",
+            reasons: [],
+            from: "1.0.0",
+            to: "1.0.0",
+            componentNames: { from: "demo", to: "tools" },
+          },
+        ],
+      },
+    ]),
+  );
+});
 
 test("UPR-02: an updated row with commits carries them whole as fromCommit and toCommit", () => {
   // arrange
@@ -2295,6 +2344,9 @@ test("converts a marketplace-info presentation with every optional field", () =>
       details: { autoupdate: true, lastUpdatedAt: "2026-01-02T03:04:05.000Z" },
       source: { sourceKind: "path", absPath: "/srv/mp" },
       description: "Tools",
+      version: "1.2.0",
+      owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+      leftOutEntries: 2,
       allowedMarketplaces: ["other", "third"],
     },
   } satisfies NotificationPresentation;
@@ -2318,6 +2370,9 @@ test("converts a marketplace-info presentation with every optional field", () =>
     details: { autoupdate: true, lastUpdatedAt: "2026-01-02T03:04:05.000Z" },
     source: { sourceKind: "path", absPath: "/srv/mp" },
     description: "Tools",
+    version: "1.2.0",
+    owner: { name: "Team", email: "a@example.org", url: "https://example.org/" },
+    leftOutEntries: 2,
     allowedMarketplaces: ["other", "third"],
   });
 });
@@ -2464,7 +2519,20 @@ test("converts an unresolved catalogue plugin-info row with no scope and empty r
   const presentation = {
     kind: "plugin-info",
     envelope: infoEnvelope(),
-    message: unresolvedPluginInfo(),
+    message: {
+      ...unresolvedPluginInfo(),
+      plugin: {
+        ...unresolvedPluginInfo().plugin,
+        displayName: "Alpha",
+        author: { name: "Ann" },
+        homepage: "https://example.org/",
+        repository: "https://example.org/src",
+        license: "MIT",
+        keywords: ["lint"],
+        category: "tools",
+        tags: ["beta"],
+      },
+    },
   } satisfies NotificationPresentation;
 
   // act
@@ -2489,6 +2557,14 @@ test("converts an unresolved catalogue plugin-info row with no scope and empty r
       name: "alpha",
       id: "alpha@mp",
       reasons: [],
+      displayName: "Alpha",
+      author: { name: "Ann" },
+      homepage: "https://example.org/",
+      repository: "https://example.org/src",
+      license: "MIT",
+      keywords: ["lint"],
+      category: "tools",
+      tags: ["beta"],
       componentsResolved: false,
     },
   });
@@ -2692,6 +2768,7 @@ test("converts a resolved installed plugin-info row with every component and opt
           { ...REFUSED_OPTION, state: "unreadable" },
         ],
         componentsResolved: true,
+        componentPrefix: "kit",
         components: {
           agents: ["alpha:reviewer"],
           commands: ["alpha:run"],
@@ -2772,6 +2849,7 @@ test("converts a resolved installed plugin-info row with every component and opt
         },
       ],
       componentsResolved: true,
+      componentPrefix: "kit",
       components: {
         agents: ["alpha:reviewer"],
         commands: ["alpha:run"],
@@ -3039,8 +3117,8 @@ for (const { title, cause, expectedCause } of [
   { title: "without a cause", cause: {}, expectedCause: {} },
   {
     title: "with a cause",
-    cause: { cause: { causeChain: ["save failed", "disk full"], truncated: true } },
-    expectedCause: { cause: { causeChain: ["save failed", "disk full"], truncated: true } },
+    cause: { cause: { causeChain: ["save failed\x1b", "disk full"], truncated: true } },
+    expectedCause: { cause: { causeChain: ["save failed\\u{1B}", "disk full"], truncated: true } },
   },
 ] satisfies readonly {
   title: string;
@@ -3348,14 +3426,14 @@ const RAW_CASES: {
     },
   },
   "hook-notice": {
-    surface: { kind: "hook-notice", text: "PreToolUse:Bash says: checked" },
+    surface: { kind: "hook-notice", severity: "error", text: "PreToolUse:Bash hook error: failed" },
     expected: {
       schemaVersion: 1,
       origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
       kind: "hook-notice",
-      severity: "info",
+      severity: "error",
       needsReload: false,
-      text: "PreToolUse:Bash says: checked",
+      text: "PreToolUse:Bash hook error: failed",
     },
   },
   // FMRUN-04: the typed token and the result text, field by field.

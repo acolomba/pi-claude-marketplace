@@ -37,6 +37,7 @@ import {
   type HostedManifestFetchError,
 } from "./errors.ts";
 import { gitHubWireUrl } from "./github-base-url.ts";
+import { redactRequestUrl } from "./redact-credentials.ts";
 
 /**
  * D-PL5-10: the reason of a hosted download that got no usable answer. A
@@ -142,7 +143,11 @@ export function classifyGitFailure(
   }
 
   if (error instanceof HostedManifestHttpError) {
-    return classifyHostedStatus(error.data.statusCode, rule, remoteUrl);
+    return classifyHostedStatus(
+      error.data.statusCode,
+      rule,
+      remoteUrl === undefined ? undefined : redactRequestUrl(remoteUrl),
+    );
   }
 
   const code = (error as NodeJS.ErrnoException).code;

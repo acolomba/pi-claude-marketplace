@@ -184,9 +184,9 @@ Feature: Hook agent install
       | severity     | info                |
       | needs reload | false               |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | marketplace details autoupdate | plugin id     | plugin name | plugin status | plugin reasons | plugin scope | plugin version | plugin components resolved | plugin components skills | plugin components hooks                   | plugin requires                               |
-      | fixtures         | project           | false                          | demo@fixtures | demo        | installed     |                | project      | 1.0.0          | true                       | demo-skill               | [{"event":"PreToolUse","matcher":"Bash"}] | [{"companion":"pi-subagents","missing":true}] |
-      | fixtures         | user              | false                          | demo@fixtures | demo        | installed     |                | user         | 1.0.0          | true                       | demo-skill               | [{"event":"PreToolUse","matcher":"Bash"}] | [{"companion":"pi-subagents","missing":true}] |
+      | marketplace name | marketplace scope | marketplace details autoupdate | plugin id     | plugin name | plugin status | plugin reasons | plugin scope | plugin version | plugin components resolved | plugin components skills | plugin components hooks                   | plugin requires                               | plugin notes                                                                                                                                                       |
+      | fixtures         | project           | false                          | demo@fixtures | demo        | installed     |                | project      | 1.0.0          | true                       | demo-skill               | [{"event":"PreToolUse","matcher":"Bash"}] | [{"companion":"pi-subagents","missing":true}] | the hooks do not run: "demo" is also the name of demo@fixtures [user], and one plugin per name runs its hooks. Disable or uninstall the copy that you do not need. |
+      | fixtures         | user              | false                          | demo@fixtures | demo        | installed     |                | user         | 1.0.0          | true                       | demo-skill               | [{"event":"PreToolUse","matcher":"Bash"}] | [{"companion":"pi-subagents","missing":true}] |                                                                                                                                                                    |
 
   Scenario Outline: Only runnable declarations require the companion
     Given pi runs with the scripted model
@@ -360,7 +360,7 @@ Feature: Hook agent install
     Then the project has no file "blocked"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
     Then the model call 5 receives these messages:
       | role        | text                                                                                                                                                                                                                                             |
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nFollow the rule.\n</skill> |

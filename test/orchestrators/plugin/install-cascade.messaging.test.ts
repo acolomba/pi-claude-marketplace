@@ -5,6 +5,7 @@ import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplac
 import {
   CASCADE_CONTEXT,
   cascadeFailureCause,
+  cascadeFailureReasons,
   composeCascadeFailureMessage,
   composeCascadeMemberRow,
   composeCascadeMemberRows,
@@ -293,7 +294,14 @@ describe("composeCascadeMemberRows", () => {
       scope: "user",
       rootKey: ROOT_KEY,
       rootRow: ROOT_ROW,
-      installed: [member({ key: "linter@tools", version: "3.0.0", reEnabledFromRecord: true })],
+      installed: [
+        member({
+          key: "linter@tools",
+          version: "3.0.0",
+          reEnabledFromRecord: true,
+          componentNames: { from: "old", to: "linter" },
+        }),
+      ],
       alreadyInstalled: [],
       probe: PROBE_BOTH_LOADED,
     });
@@ -308,6 +316,7 @@ describe("composeCascadeMemberRows", () => {
         "● official [user]",
         "  ● helper v1.0.0 (installed)",
         "  ● linter@tools v3.0.0 (installed) {already installed, dependency enabled}",
+        "    component names: old: → linter:",
         "",
         "/reload to pick up changes",
       ].join("\n"),
@@ -2169,4 +2178,114 @@ describe("D-SG-22: clone notes on the cascade's rows", () => {
       ],
     );
   });
+});
+
+test("sorts optional rows among the other cascade members", () => {
+  // arrange
+  const optional = { declined: [], rows: [{ ...ROOT_ROW, name: "guest@tools" }] } as const;
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional,
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => row.name),
+    ["formatter@tools", "guest@tools", "helper"],
+  );
+});
+
+for (const requiredBy of [undefined, "mid@tools"]) {
+  test(`a disabled dependency is attributed to ${requiredBy ?? "the root"}`, () => {
+    // arrange
+    const subject: CascadeFailureSubject = {
+      kind: "constraint",
+      failure: { kind: "dependency-off", key: "lib@tools", requiredBy, unmaterialized: [] },
+    };
+
+    // act
+    const reasons = cascadeFailureReasons(subject, ROOT_KEY);
+    const cause = cascadeFailureCause(subject, ROOT_KEY);
+
+    // assert
+    assert.deepStrictEqual(reasons, [
+      requiredBy === undefined ? "dependency unsatisfied" : "dependency failed",
+    ]);
+    assert.ok(cause.message.includes(`which "${requiredBy ?? ROOT_KEY}" needs, is turned off`));
+  });
+}
+
+test("a removed dependency needs an install before the optional plugin can use it", () => {
+  // arrange
+  const subject: CascadeFailureSubject = {
+    kind: "constraint",
+    failure: {
+      kind: "dependency-removed",
+      key: "lib@tools",
+      requiredBy: ROOT_KEY,
+      unmaterialized: [],
+    },
+  };
+
+  // act
+  const cause = cascadeFailureCause(subject, ROOT_KEY);
+
+  // assert
+  assert.equal(
+    cause.message,
+    'Dependency "lib@tools", which "helper@official" needs, was removed. Install "lib@tools", then install "helper@official" by name.',
+  );
+});
+
+test("left-out notes follow the declaring root, member and moved dependency", () => {
+  // arrange
+  const names = [ROOT_KEY, "formatter@tools", "move@tools"];
+  const declined = names.map((declarer, i) => ({ declarer, key: `opt${i}@tools` }));
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    moved: [{ ...ROOT_ROW, name: "move@tools" }],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional: { rows: [], declined },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => ("cause" in row ? row.cause?.message.split(",")[0] : undefined)),
+    ["left out: opt1@tools", "left out: opt0@tools", "left out: opt2@tools"],
+  );
+});
+
+test("a failed optional read gives only the root row a warning", () => {
+  // arrange
+  const warning = "Optional dependencies could not be checked.";
+
+  // act
+  const rows = composeCascadeMemberRows({
+    scope: "user",
+    rootKey: ROOT_KEY,
+    rootRow: ROOT_ROW,
+    installed: [member({})],
+    alreadyInstalled: [],
+    probe: PROBE_BOTH_LOADED,
+    optional: { rows: [], declined: [], warning },
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => ("cause" in row ? row.cause?.message : undefined)),
+    [undefined, warning],
+  );
 });

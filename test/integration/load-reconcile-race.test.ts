@@ -106,6 +106,7 @@ async function seedPathSourceMarketplace(opts: {
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: opts.marketplace,
+      owner: { name: "fixtures" },
       plugins: [{ name: opts.plugin, source: `./plugins/${opts.plugin}`, version: "1.0.0" }],
     }),
   );

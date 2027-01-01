@@ -162,6 +162,7 @@ const MARKER_POLICY_TABLE = [
       "partially-upgradable": { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
     },
   },
   {
@@ -169,6 +170,7 @@ const MARKER_POLICY_TABLE = [
     markers: {
       installed: { markers: true, contentReasons: true },
       "partially-installed": { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
       skipped: { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
     },
@@ -218,6 +220,7 @@ const MARKER_POLICY_TABLE = [
       failed: { markers: false, contentReasons: true },
       unavailable: { markers: false, contentReasons: true },
       updated: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
     },
   },
   {
@@ -228,6 +231,7 @@ const MARKER_POLICY_TABLE = [
       skipped: { markers: false, contentReasons: true },
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
     },
   },
   {
@@ -250,6 +254,8 @@ const MARKER_POLICY_TABLE = [
     markers: {
       failed: { markers: false, contentReasons: true },
       installed: { markers: true, contentReasons: true },
+      disabled: { markers: false, contentReasons: true },
+      skipped: { markers: false, contentReasons: true },
     },
   },
   {
@@ -260,7 +266,7 @@ const MARKER_POLICY_TABLE = [
     name: "PENDING_CONTEXT (reconcile/reconcile.messaging.ts)",
     markers: {
       "will install": { markers: false, contentReasons: false },
-      "will uninstall": { markers: false, contentReasons: false },
+      "will uninstall": { markers: false, contentReasons: true },
       "will enable": { markers: false, contentReasons: false },
       "will disable": { markers: false, contentReasons: false },
       "will update": { markers: false, contentReasons: true },

@@ -211,6 +211,33 @@ function appliedOutcomeRows(): AppliedOutcomeRows {
         ],
       },
     },
+    "plugin-key-changed": {
+      outcome: {
+        kind: "plugin-key-changed",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "cr",
+        reasons: ["removed from marketplace"],
+      },
+      expected: {
+        kind: "reconcile-applied-cascade",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "skipped",
+                name: "cr",
+                reasons: ["removed from marketplace"],
+                severity: "info",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
     "plugin-uninstalled": {
       outcome: {
         kind: "plugin-uninstalled",
@@ -655,6 +682,57 @@ describe("buildReconcileAppliedCascade", () => {
       );
     });
   }
+
+  test("a changed key carries the catalog cause", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+
+    // act
+    const cascade = buildReconcileAppliedCascade([
+      {
+        kind: "plugin-key-changed",
+        marketplace: "mp",
+        scope: "project",
+        plugin: "gone",
+        reasons: ["removed from marketplace"],
+        cause,
+      },
+    ]);
+
+    // assert
+    assert.partialDeepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      { name: "gone", status: "skipped", cause },
+    ]);
+  });
+  test("an uninstall explains the catalog removal before data retention", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+
+    // act
+    const cascade = buildReconcileAppliedCascade([
+      {
+        kind: "plugin-uninstalled",
+        marketplace: "mp",
+        scope: "project",
+        plugin: "gone",
+        dataKept: true,
+        reasons: ["removed from marketplace"],
+        cause,
+      },
+    ]);
+
+    // assert
+    assert.deepEqual(cascade.marketplaces[0]?.plugins, [
+      {
+        name: "gone",
+        status: "uninstalled",
+        reasons: ["removed from marketplace", "data kept"],
+        cause,
+        severity: "info",
+        needsReload: true,
+      },
+    ]);
+  });
 
   test("WISO-04 / DATA-01: an outcome marked both ways says data kept, then workflow kept", () => {
     // arrange
@@ -3011,6 +3089,38 @@ describe("buildReconcilePendingNotification", () => {
     });
   });
 
+  test("a key alone needs apply, and follows an uninstall with a cause", () => {
+    // arrange
+    const cause = new Error("catalog policy");
+    const reasons = ["removed from marketplace"] as const;
+    const plan = {
+      ...reconcilePlan("project"),
+      keysToChange: [{ marketplace: "mp", from: "old", installed: false, reasons }],
+    };
+
+    // act
+    const needsApply = planListNeedsApply([plan]);
+    const pending = buildReconcilePendingNotification(
+      [
+        {
+          ...plan,
+          pluginsToUninstall: [
+            { marketplace: "mp", plugin: "gone", scope: "project", reasons, cause },
+          ],
+        },
+      ],
+      new Set(),
+      new Map(),
+    );
+
+    // assert
+    assert.equal(needsApply, true);
+    assert.deepEqual(pending.marketplaces[0]?.plugins, [
+      { status: "will uninstall", name: "gone", reasons, cause },
+      { status: "skipped", name: "old", reasons, severity: "info", needsReload: false },
+    ]);
+  });
+
   test("PRN-02: each will-uninstall row names the version its scope recorded", () => {
     // arrange
     const plugin = (
@@ -3042,7 +3152,7 @@ describe("buildReconcilePendingNotification", () => {
       manifestPath: `/marketplaces/${name}/.claude-plugin/marketplace.json`,
       marketplaceRoot: `/marketplaces/${name}`,
       plugins,
-      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     });
     const state: ExtensionState = {
       schemaVersion: STATE_SCHEMA_VERSION,
@@ -3454,6 +3564,48 @@ describe("buildReconcilePendingNotification", () => {
           name: "mp",
           scope: "user",
           plugins: [{ status: "will install", name: "cr" }],
+        },
+      ],
+    });
+  });
+
+  test("a pending move lists the old and new component names without a growth marker", () => {
+    // arrange
+    const move = {
+      scope: "project",
+      marketplace: "mp",
+      plugin: "demo",
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      revisionChanged: false,
+      grew: false,
+      partial: false,
+      componentNames: { from: "demo", to: "tools" },
+    } as const;
+
+    // act
+    const pending = buildReconcilePendingNotification(
+      [reconcilePlan("project")],
+      new Set(),
+      new Map(),
+      { moves: [move], holds: [], declines: [] },
+    );
+
+    // assert
+    assert.deepStrictEqual(pending, {
+      marketplaces: [
+        {
+          name: "mp",
+          scope: "project",
+          plugins: [
+            {
+              status: "will update",
+              name: "demo",
+              from: "1.0.0",
+              to: "1.0.0",
+              componentNames: { from: "demo", to: "tools" },
+            },
+          ],
         },
       ],
     });
@@ -4604,6 +4756,50 @@ describe("D-SG-22: apply's rows and blocks name the transport of each GitHub clo
     ]);
   });
 
+  test("installed and partially installed rows keep the component names an enable or backfill changed", () => {
+    // arrange
+    const componentNames = { from: "demo", to: "tools" };
+    const enable = { kind: "plugin-enabled", ...where, componentNames } as const;
+    const backfill = {
+      kind: "plugin-backfilled",
+      ...where,
+      dependencies: [],
+      componentNames,
+      version: "1.0.0",
+    } as const;
+    const outcomes: readonly PerEntryOutcome[] = [
+      { kind: "plugin-installed", ...where, dependencies: [], componentNames },
+      enable,
+      { ...enable, unsupported: ["hooks"] },
+      { ...backfill, installable: true, unsupported: [] },
+      { ...backfill, installable: false, unsupported: ["hooks"] },
+    ];
+    const row = {
+      name: "demo",
+      componentNames: { from: "demo", to: "tools" },
+      dependencies: [],
+      severity: "info",
+      needsReload: true,
+    };
+
+    // act
+    const cascade = buildReconcileAppliedCascade(outcomes);
+
+    // assert
+    assert.deepStrictEqual(cascade.marketplaces[0]?.plugins, [
+      { ...row, status: "installed" },
+      { ...row, status: "installed" },
+      { ...row, status: "partially-installed", reasons: ["unsupported hooks"] },
+      { ...row, status: "installed", version: "1.0.0", reasons: ["components now supported"] },
+      {
+        ...row,
+        status: "partially-installed",
+        version: "1.0.0",
+        reasons: ["components now supported", "unsupported hooks"],
+      },
+    ]);
+  });
+
   test("a backfill names the clone of its move on both arms", () => {
     // arrange
     const backfill = {
@@ -4698,18 +4894,23 @@ describe("D-SG-22: apply's rows and blocks name the transport of each GitHub clo
 
   test("a held-down record moved and enabled names the clone its enable ran", () => {
     // act
-    const outcome = enabledMoveOutcome(DEMO_MOVE, {
-      kind: "plugin-enabled",
-      ...where,
-      version: "1.1.0",
-      clone: CLONE,
-    });
+    const outcome = enabledMoveOutcome(
+      { ...DEMO_MOVE, componentNames: { from: "demo", to: "planned" } },
+      {
+        kind: "plugin-enabled",
+        ...where,
+        version: "1.1.0",
+        clone: CLONE,
+        componentNames: { from: "demo", to: "actual" },
+      },
+    );
 
     // assert
     assert.deepStrictEqual(outcome.row, {
       status: "updated",
       name: "demo",
       clone: CLONE,
+      componentNames: { from: "demo", to: "actual" },
       scope: "project",
       from: DEMO_MOVE.fromVersion,
       to: DEMO_MOVE.toVersion,
@@ -4821,4 +5022,76 @@ describe("D-SG-31: apply's rows show a git failure's cause", () => {
     assert.ok(outcome !== undefined);
     assert.equal("cause" in outcome.row, false);
   });
+});
+
+test("a scope dependency install returns optional rows by full key and leaves out moves", () => {
+  // arrange
+  const common = { kind: "plugin-converged", scope: "project", marketplace: "mp" } as const;
+  const outcomes: PerEntryOutcome[] = [
+    {
+      ...common,
+      plugin: "app",
+      row: {
+        name: "app",
+        status: "installed",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+    {
+      ...common,
+      plugin: "kit",
+      row: {
+        name: "kit",
+        status: "disabled",
+        reasons: ["installs disabled"],
+        severity: "info",
+        needsReload: false,
+      },
+    },
+    {
+      ...common,
+      plugin: "gone",
+      row: {
+        name: "gone",
+        status: "skipped",
+        reasons: ["not in manifest"],
+        severity: "warning",
+        needsReload: false,
+      },
+    },
+    {
+      ...common,
+      plugin: "broken",
+      row: { name: "broken", status: "failed", reasons: [], severity: "error", needsReload: false },
+    },
+    {
+      ...common,
+      plugin: "move",
+      row: {
+        name: "move",
+        status: "updated",
+        from: "1",
+        to: "2",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    },
+  ];
+
+  // act
+  const rows = dependencyInstallRows(outcomes);
+
+  // assert
+  assert.deepStrictEqual(
+    rows.map((row) => [row.name, row.status]),
+    [
+      ["app@mp", "installed"],
+      ["kit@mp", "disabled"],
+      ["gone@mp", "skipped"],
+      ["broken@mp", "failed"],
+    ],
+  );
 });

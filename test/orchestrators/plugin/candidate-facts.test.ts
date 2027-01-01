@@ -8,8 +8,11 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import { copyManifestBoundary } from "../../../extensions/pi-claude-marketplace/domain/manifest-containment.ts";
 import {
   readCatalogFacts,
+  readRowTexts,
+  rowTextsOf,
   type CatalogFacts,
   type CatalogFactsOptions,
   type PluginFactSource,
@@ -44,7 +47,7 @@ async function directReads(source: PluginFactSource): Promise<CatalogFacts["fact
   const { name, marketplaceRoot } = source.marketplace;
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  await writeFile(manifestPath, JSON.stringify({ name, plugins: [] }));
+  await writeFile(manifestPath, JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }));
   const { factOf } = await readCatalogFacts({
     ...source,
     completionCache: undefined,
@@ -152,12 +155,19 @@ describe("readCatalogFacts from the plugin files", () => {
     const source = await thirdPartySource(testContext);
     await writePluginJson(path.join(source.marketplace.marketplaceRoot, "alpha"), {
       name: "alpha",
+      displayName: "Label",
+      description: "Other",
       version: "2.0.0",
     });
     const factOf = await directReads(source);
 
     // act
-    const fact = await factOf({ name: "alpha", source: "./alpha", version: "1.0.0" });
+    const fact = await factOf({
+      name: "alpha",
+      source: "./alpha",
+      version: "1.0.0",
+      description: "Entry",
+    });
 
     // assert
     assert.deepStrictEqual(fact, {
@@ -165,6 +175,7 @@ describe("readCatalogFacts from the plugin files", () => {
       state: "installable",
       unsupported: [],
       reasons: [],
+      displayName: "Label",
       version: "2.0.0",
     });
   });
@@ -173,7 +184,12 @@ describe("readCatalogFacts from the plugin files", () => {
     // arrange
     const source = await thirdPartySource(testContext);
     const pluginRoot = path.join(source.marketplace.marketplaceRoot, "alpha");
-    await writePluginJson(pluginRoot, { name: "alpha", version: "2.0.0" });
+    await writePluginJson(pluginRoot, {
+      name: "alpha",
+      version: "2.0.0",
+      displayName: "Label",
+      description: "Text",
+    });
     await mkdir(path.join(pluginRoot, "skills"));
     const factOf = await directReads(source);
 
@@ -182,6 +198,8 @@ describe("readCatalogFacts from the plugin files", () => {
       name: "alpha",
       source: "./alpha",
       version: "1.0.0",
+      displayName: "Entry",
+      description: " ",
       lspServers: { alpha: {} },
     });
 
@@ -189,6 +207,7 @@ describe("readCatalogFacts from the plugin files", () => {
     assert.deepStrictEqual(fact, {
       kind: "resolved",
       state: "partially-available",
+      description: "Text",
       unsupported: ["lspServers"],
       reasons: [],
       version: "2.0.0",
@@ -212,11 +231,12 @@ describe("readCatalogFacts from the plugin files", () => {
     });
   });
 
-  test("D-PS-13: the fact of an invalid plugin.json has its reason and no text of the author", async (testContext) => {
+  test("D-PS-13: the fact of an invalid plugin.json has its reason and its display name", async (testContext) => {
     // arrange
     const source = await thirdPartySource(testContext);
     await writePluginJson(path.join(source.marketplace.marketplaceRoot, "alpha"), {
       name: "alpha",
+      displayName: "Tools",
       userConfig: { "not a key": { type: "string", title: "Title", description: "Text" } },
     });
     const factOf = await directReads(source);
@@ -229,6 +249,7 @@ describe("readCatalogFacts from the plugin files", () => {
       kind: "resolved",
       state: "unavailable",
       unsupported: [],
+      displayName: "Tools",
       reasons: ["invalid manifest"],
     });
   });
@@ -563,7 +584,10 @@ async function writeCatalog(
 ): Promise<void> {
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const stagedPath = `${manifestPath}.staged`;
-  await writeFile(stagedPath, JSON.stringify({ name: "tools", plugins }));
+  await writeFile(
+    stagedPath,
+    JSON.stringify({ name: "tools", owner: { name: "fixtures" }, plugins }),
+  );
   await rename(stagedPath, manifestPath);
 }
 
@@ -623,6 +647,45 @@ const GOOD_FACT: PluginFact = {
   version: "1.0.0",
 };
 
+test("D-CPL5-05: the entry wins field by field and other metadata stays out of a row", () => {
+  // arrange
+  const entry = {
+    name: "good",
+    source: "./good",
+    displayName: "Label",
+    description: " ",
+    license: "MIT",
+  };
+
+  // act
+  const result = rowTextsOf(entry, { ...GOOD_FACT, displayName: "Other", description: "Text" });
+  const remote = rowTextsOf(entry, { kind: "cold" });
+  const failed = rowTextsOf(
+    { name: "good", source: "./good", description: "Text" },
+    { kind: "failed", reason: "unreadable" },
+  );
+
+  // assert
+  assert.deepStrictEqual(result, { displayName: "Label", description: "Text" });
+  assert.deepStrictEqual(remote, { displayName: "Label" });
+  assert.deepStrictEqual(failed, { description: "Text" });
+});
+
+test("D-CPL5-05: only an incomplete entry needs the fact for display", async () => {
+  // arrange
+  const entry = { name: "alpha", source: "./alpha", description: "Text", displayName: "Label" };
+
+  // act
+  const complete = await readRowTexts(entry, () => assert.fail("unexpected file read"));
+  const partial = await readRowTexts({ ...entry, displayName: " " }, () =>
+    Promise.resolve({ ...GOOD_FACT, displayName: "Fallback" }),
+  );
+
+  // assert
+  assert.deepStrictEqual(complete, { displayName: "Label", description: "Text" });
+  assert.deepStrictEqual(partial, { displayName: "Fallback", description: "Text" });
+});
+
 const MISSING_FOLDER_FACT: PluginFact = {
   kind: "resolved",
   state: "unavailable",
@@ -631,6 +694,32 @@ const MISSING_FOLDER_FACT: PluginFact = {
 };
 
 describe("readCatalogFacts", () => {
+  for (const cached of [true, false]) {
+    test(`reads rename notes from the catalog with cache enabled: ${cached}`, async (t) => {
+      // arrange
+      const marketplace = await clonedMarketplace(t, []);
+      await writeFile(
+        marketplace.marketplace.manifestPath,
+        JSON.stringify({
+          name: "tools",
+          owner: { name: "fixtures" },
+          plugins: [{ name: "good", source: "./plugins/good" }],
+          renames: { old: "good" },
+        }),
+      );
+
+      // act
+      const { noteOf } = await readCatalogFacts({
+        ...marketplace,
+        completionCache: cached ? createCompletionCache() : undefined,
+      });
+
+      // assert
+      assert.equal(noteOf("old"), 'Renamed to "good" in the "tools" marketplace');
+      assert.equal(noteOf("good"), undefined);
+    });
+  }
+
   test("SCACHE-02: serves a fact it read once after the plugin's folder is gone", async (testContext) => {
     // arrange
     const marketplace = await clonedMarketplace(testContext, [
@@ -791,25 +880,34 @@ describe("readCatalogFacts", () => {
     );
   });
 
-  test("D-PS-14: a version of 257 characters comes from the plugin files on every run", async (testContext) => {
-    // arrange
-    const marketplace = await clonedMarketplace(testContext, [
-      { name: "good", source: "./plugins/good" },
-    ]);
-    const pluginRoot = path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good");
-    const version = "1".repeat(257);
-    await writePluginJson(pluginRoot, { name: "good", version });
-    const completionCache = createCompletionCache();
-    const firstFacts = await readAllFacts(marketplace, completionCache);
-    await writePluginJson(pluginRoot, { name: "good", version: "1.0.0" });
+  for (const [field, length, kept] of [
+    ["version", 257, false],
+    ["displayName", 256, true],
+    ["displayName", 257, false],
+    ["description", 1024, true],
+    ["description", 1025, false],
+  ] as const) {
+    test(`D-PS-14: ${field} of ${length} characters comes from the ${kept ? "cache" : "plugin files"} on the next run`, async (testContext) => {
+      // arrange
+      const marketplace = await clonedMarketplace(testContext, [
+        { name: "good", source: "./plugins/good" },
+      ]);
+      const pluginRoot = path.join(marketplace.marketplace.marketplaceRoot, "plugins", "good");
+      const value = "1".repeat(length);
+      await writePluginJson(pluginRoot, { name: "good", version: "1.0.0", [field]: value });
+      const completionCache = createCompletionCache();
+      const firstFacts = await readAllFacts(marketplace, completionCache);
+      await writePluginJson(pluginRoot, { name: "good", version: "1.0.0" });
 
-    // act
-    const facts = await readAllFacts(marketplace, completionCache);
+      // act
+      const facts = await readAllFacts(marketplace, completionCache);
 
-    // assert
-    assert.deepStrictEqual(firstFacts, [{ ...GOOD_FACT, version }]);
-    assert.deepStrictEqual(facts, [GOOD_FACT]);
-  });
+      // assert
+      const expected = { ...GOOD_FACT, [field]: value };
+      assert.deepStrictEqual(firstFacts, [expected]);
+      assert.deepStrictEqual(facts, [kept ? expected : GOOD_FACT]);
+    });
+  }
 
   test("reads an entry that is not of the loaded catalog from its files", async (testContext) => {
     // arrange
@@ -922,4 +1020,26 @@ describe("readCatalogFacts", () => {
     // assert
     assert.strictEqual(await readFile(cachePath, "utf8"), savedText);
   });
+});
+
+test("reads installed text only from a verified copy", async (t) => {
+  // arrange
+  const { locations } = await thirdPartySource(t);
+  const root = path.join(locations.pluginClonesDir, "snapshot-" + "a".repeat(32));
+  await writePluginJson(root, { description: "From disk", displayName: "Local" });
+  const entry = {
+    name: "alpha",
+    source: { source: "npm", package: "alpha" },
+    displayName: "Catalog",
+  };
+  const boundary = copyManifestBoundary(root);
+  const cold = () => Promise.resolve({ kind: "cold" } as const);
+
+  // act
+  const owned = await readRowTexts(entry, cold, { boundary, ownerRoot: locations.scopeRoot });
+  const refused = await readRowTexts(entry, cold, { boundary, ownerRoot: undefined });
+
+  // assert
+  assert.deepStrictEqual(owned, { displayName: "Catalog", description: "From disk" });
+  assert.deepStrictEqual(refused, { displayName: "Catalog" });
 });

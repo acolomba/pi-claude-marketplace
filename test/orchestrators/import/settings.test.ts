@@ -505,12 +505,12 @@ test("loads nonobject JSON files as empty settings without diagnostics", async (
   });
 });
 
-test("reports malformed base and local JSON in file order with exact wording", async (t) => {
+test("reports invalid settings files in order without quoting header values", async (t) => {
   // arrange
   const configRoot = await makeTempRoot(t, "import-settings-malformed-");
   const basePath = path.join(configRoot, "settings.json");
   const localPath = path.join(configRoot, "settings.local.json");
-  await writeFile(basePath, "{base", "utf8");
+  await writeFile(basePath, '{"headers":{"Authorization":secretToken}}', "utf8");
   await writeFile(localPath, "{local", "utf8");
 
   // act
@@ -534,16 +534,14 @@ test("reports malformed base and local JSON in file order with exact wording", a
         scope: "user",
         code: "malformed-json",
         path: basePath,
-        message:
-          "Ignoring malformed Claude base settings JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+        message: "Ignoring malformed Claude base settings JSON.",
       },
       {
         severity: "warning",
         scope: "user",
         code: "malformed-json",
         path: localPath,
-        message:
-          "Ignoring malformed Claude local settings JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+        message: "Ignoring malformed Claude local settings JSON.",
       },
     ],
   });
@@ -640,8 +638,7 @@ test("reports invalid environment, malformed base, and unreadable local diagnost
         scope: "user",
         code: "malformed-json",
         path: basePath,
-        message:
-          "Ignoring malformed Claude base settings JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+        message: "Ignoring malformed Claude base settings JSON.",
       },
       {
         severity: "warning",

@@ -2,6 +2,7 @@ import { stripVTControlCharacters } from "node:util";
 
 import { isMcpDependency, softDepMarkers } from "./concerns/soft-dep.ts";
 import { hookDebugLog } from "./debug-log.ts";
+import { displayText } from "./display-text.ts";
 import { errorMessage, manualRecoveryLeaks, serializeCauseChain } from "./errors.ts";
 import { mcpConfigNoticeLine } from "./notification-mcp.ts";
 import {
@@ -54,8 +55,8 @@ import type {
  * and the reload and apply trailers from these facts.
  *
  * D-11: `resolveRows` serializes each failed row's cause chain, manual-recovery
- * leaks, and rollback phases here, once, and the remedy cause a realized
- * `disabled`, `uninstalled`, or update `skipped` row carries. No resolved row carries a live
+ * leaks, and rollback phases here, once, and the cause that an `unavailable`
+ * row or a realized `disabled`, `uninstalled`, or update `skipped` row carries. No resolved row carries a live
  * `Error`, so the text strategy formats failure detail without walking one.
  *
  * D-10: each row's hint and the `marketplace-not-added` reason token are chosen
@@ -282,8 +283,9 @@ export interface ResolvedRollbackPhase {
 /**
  * D-11 / PMOD-03: the failure detail of a failed or manual-recovery row, the
  * remedy cause of a realized `disabled`, `uninstalled`, or update `skipped`
- * row, or the constraint disclosure of an `updated` or `reinstalled` row
- * (D-10-13 / D-10-17a).
+ * row, the refusal that an `unavailable` row names (D-CPL5-08), or the
+ * constraint disclosure of an `updated` or `reinstalled` row (D-10-13 /
+ * D-10-17a).
  * `cause` is absent when the row carries no cause. `leaks` names the paths the
  * user must clean up by hand: those of the row's cause, then those of each
  * rollback phase's cause (D-PL6-20). `rollbackPartial` lists the phases whose
@@ -418,9 +420,31 @@ export function resolveRows(
       const named =
         typeof name === "string" ? { ...resolved, name: redactRowName(name) } : resolved;
       const redacted = "clone" in named ? { ...named, clone: redactCloneNote(named.clone) } : named;
-      return policy === undefined ? { ...redacted, missingPolicy: true } : redacted;
+      const cleaned = plainRowTexts(redactComponentNames(redacted));
+      return policy === undefined ? { ...cleaned, missingPolicy: true } : cleaned;
     }),
   }));
+}
+
+function redactComponentNames(row: ResolvedRow): ResolvedRow {
+  if (!("componentNames" in row)) {
+    return row;
+  }
+
+  const { from, to } = row.componentNames;
+  return { ...row, componentNames: { from: redactRowName(from), to: redactRowName(to) } };
+}
+
+const ROW_TEXT_FIELDS = ["displayName", "description", "version", "from", "to"] as const;
+
+/** `row` with its author texts as plain lines (D-CPL5-05). */
+function plainRowTexts(row: ResolvedRow): ResolvedRow {
+  const facts = row as unknown as Readonly<Record<string, unknown>>;
+  const changed = ROW_TEXT_FIELDS.flatMap((field) => {
+    const text = facts[field];
+    return typeof text === "string" ? [[field, displayText(text)] as const] : [];
+  }).filter(([field, text]) => text !== facts[field]);
+  return changed.length === 0 ? row : { ...row, ...Object.fromEntries(changed) };
 }
 
 /**
@@ -521,7 +545,17 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
     return { ...rest, reasons: compose(reasons, undefined), failure: resolveFailure(cause, []) };
   }
 
-  if (row.status === "unavailable" || row.status === "partially-available") {
+  if (row.status === "unavailable") {
+    const { partialHint, reasons, cause, ...rest } = row;
+    return {
+      ...rest,
+      reasons: compose(reasons, undefined),
+      ...hintFor(partialHint, "partial-install"),
+      ...remedyFailure(cause),
+    };
+  }
+
+  if (row.status === "partially-available") {
     const { partialHint, reasons, ...rest } = row;
     return {
       ...rest,
@@ -551,7 +585,11 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
     };
   }
 
-  if (row.status === "uninstalled" || row.status === "configured") {
+  if (
+    row.status === "uninstalled" ||
+    row.status === "will uninstall" ||
+    row.status === "configured"
+  ) {
     const { reasons, cause, ...rest } = row;
     return { ...rest, reasons: compose(reasons, undefined), ...remedyFailure(cause) };
   }
@@ -562,17 +600,13 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
   }
 
   if (
+    row.status === "installed" ||
     row.status === "updated" ||
     row.status === "reinstalled" ||
     row.status === "partially-installed"
   ) {
     const { reasons, dependencies, cause, ...rest } = row;
     return { ...rest, reasons: compose(reasons, dependencies), ...remedyFailure(cause) };
-  }
-
-  if ("dependencies" in row) {
-    const { reasons, dependencies, ...rest } = row;
-    return { ...rest, reasons: compose(reasons, dependencies) };
   }
 
   if ("reasons" in row) {
@@ -584,11 +618,12 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
 }
 
 /**
- * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13 / D-PO1-07: the `failure` member of a
- * realized `disabled`, `uninstalled`, `configured`, `updated`, `reinstalled`, or
- * `partially-installed` row, or of an update `skipped` row, whose producer set a remedy or disclosure
- * `cause`, or no member. Such a cause can name a plugin or a file, which only
- * the cause line may interpolate. A row without one keeps its byte-frozen form.
+ * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13 / D-PO1-07: the `failure` member of a realized
+ * `disabled`, `uninstalled`, `configured`, `updated`, `reinstalled`, or `partially-installed`
+ * row, or of an update `skipped` or an `unavailable` row, whose producer set a
+ * remedy, a refusal, or a disclosure `cause`, or no member. The cause names
+ * plugin identifiers or files, which only the cause line may interpolate. A row without
+ * one keeps its byte-frozen form.
  */
 function remedyFailure(cause: Error | undefined): Pick<ResolvedRowFacts, "failure"> {
   return cause === undefined ? {} : { failure: resolveFailure(cause, []) };
@@ -970,8 +1005,8 @@ function resolveBackgroundUpdate(surface: BackgroundUpdateSurface): BackgroundUp
       scope: plugin.scope,
       ...(plugin.fromVersion === undefined
         ? {}
-        : { fromVersion: redactCredentials(plugin.fromVersion) }),
-      toVersion: redactCredentials(plugin.toVersion),
+        : { fromVersion: redactCredentials(displayText(plugin.fromVersion)) }),
+      toVersion: redactCredentials(displayText(plugin.toVersion)),
     })),
   };
 }

@@ -93,11 +93,12 @@ import {
   shadowedFolderDiscoveryWarnings,
 } from "../../domain/component-paths.ts";
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   UPDATE_IN_PROGRESS_NOTE,
   type ActiveMcpImplementation,
 } from "../../domain/mcp-implementation.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import {
@@ -110,6 +111,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import {
+  type PluginInstallRecord,
   mcpServerConfigsOf,
   replaceCompatibility,
   replaceUserConfig,
@@ -146,10 +148,12 @@ import {
 } from "../workflow-claims.ts";
 
 import { discoverGeneratedNames } from "./discover-names.ts";
+import { hookNameFacts } from "./hook-names.ts";
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { degradeBaselineOf, mcpDependencyOf, newlyDroppedKinds } from "./mcp-verdict.ts";
 import {
   assertNoCrossPluginConflicts,
+  componentNamesMove,
   logHookMatcherMismatches,
   logHookTypeMismatches,
   removePluginRecord,
@@ -157,6 +161,7 @@ import {
   savedHookOptions,
   stagedHooksPath,
 } from "./shared.ts";
+import { replaceSnapshot, retireSnapshot } from "./update-preflight.ts";
 
 import type { PreparedAgentsStaging } from "../../bridges/agents/index.ts";
 import type { PreparedCommandsStaging } from "../../bridges/commands/index.ts";
@@ -252,6 +257,8 @@ export interface ThreePhaseArgsBase {
   readonly env: ClaudeEnv;
   readonly local?: boolean;
   readonly partial?: boolean;
+  /** PBL-07: the offer that the user agreed to (`PreparePluginUpdateOptions`). */
+  readonly shownOffer?: NonNullable<PreparePluginUpdateOptions["shownOffer"]>;
   /**
    * D-P3-11 / D-P3-12: the MCP implementation of the calling run. The
    * preflight asks for `--partial` against its view, and the outcome reports
@@ -488,6 +495,8 @@ async function prepareUpdateHandles(
       cwd,
       marketplaceName: marketplace,
       pluginName: plugin,
+      prefix: componentPrefix(plugin, installable),
+      previousPrefix: componentPrefix(plugin, record),
       servers: installable.mcpServers,
       pluginRoot: installable.pluginRoot,
       pluginData: pluginDataDir,
@@ -544,9 +553,11 @@ async function prepareUpdateAgents(
     locations: args.locations,
     marketplaceName: args.marketplace,
     pluginName: args.plugin,
+    prefix: componentPrefix(args.plugin, installable),
     pluginRoot: installable.pluginRoot,
     pluginDataDir: inputs.pluginDataDir,
     agentsDirs: inputs.agentsDirs,
+    boundary: installable.boundary,
     knownSkills: inputs.skills.result.recorded.map((record) => record.generatedName),
     skillSources: inputs.skills.result.recorded,
     referenceNames: inputs.referenceNames,
@@ -560,7 +571,7 @@ async function prepareUpdateAgents(
       declaredMcpServers: installable.declaredMcpServers,
       // D-PO5-04: the servers that this update writes no entry for.
       memoryServers: memoryServerKeys({
-        pluginName: args.plugin,
+        pluginName: componentPrefix(args.plugin, installable),
         servers: Object.entries(installable.mcpServers),
         options: inputs.options,
         env: args.env,
@@ -829,13 +840,14 @@ async function markUpdateInProgress(
       }
 
       // ST-9: stale-version check. Two git revisions can share a declared
-      // version (D-16-09), so the recorded commit must not have moved either.
+      // version on reinstall (D-16-09, D-CPL5-12), so check the commit too.
       // A same-revision run (every reinstall, D-18-04) moves neither, so the
       // write stamp must not have moved too: the stamp below is what a second
       // process that read the record before this mark then fails on.
       if (
         sRecord.version !== fromVersion ||
         sRecord.resolvedSha !== preflight.record.resolvedSha ||
+        sRecord.snapshot?.key !== preflight.record.snapshot?.key ||
         sRecord.updatedAt !== preflight.record.updatedAt
       ) {
         throw new PluginUpdateConcurrencyError("plugin-updated", plugin, marketplace, {
@@ -921,6 +933,11 @@ function replaceHookFacts(
   if (bridge === "hooks") {
     delete record.agentHook;
     delete record.mcpToolHook;
+    if (installable.hooksValue === undefined) {
+      delete record.commandHook;
+    } else {
+      record.commandHook = hasCommandHook(installable.hooksValue);
+    }
   } else {
     delete record.skillAgentHook;
     delete record.skillMcpToolHook;
@@ -1055,6 +1072,7 @@ function applyPerBridgeResources(
  */
 function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: PluginPreflight): void {
   const { installable, toVersion, resolvedSha } = preflight;
+  delete sRecord.heldSha;
   sRecord.version = toVersion;
   // MREC-01 / D-P3-02: the swap records the neutral verdict for `toVersion`.
   replaceCompatibility(sRecord, {
@@ -1072,6 +1090,13 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
   sRecord.mcpBundle = installable.mcpBundle === true;
 
   sRecord.resolvedSource = installable.pluginRoot;
+  replaceSnapshot(sRecord, preflight.snapshot);
+  if (installable.manifestName === undefined) {
+    delete sRecord.manifestName;
+  } else {
+    sRecord.manifestName = installable.manifestName;
+  }
+
   // PURL-06 / D-78-01: write the git-source commit identity so the
   // post-commit GC and the next update read the swapped sha. Undefined for
   // an unpinned source (no clone to protect). WR-01: also clear a STALE
@@ -1114,6 +1139,7 @@ function applyAllSuccessRecordFields(sRecord: PluginStateRecord, preflight: Plug
  * caller cannot mistake this for a `state finalize failed` outcome.
  */
 async function refreshHooksCacheAfterUpdate(
+  record: PluginInstallRecord,
   args: ThreePhaseArgs,
   installable: MaterializablePlugin,
 ): Promise<void> {
@@ -1124,6 +1150,7 @@ async function refreshHooksCacheAfterUpdate(
     if (installable.hooksValue !== undefined) {
       const optionsOf = await savedHookOptions({ scope: args.scope, cwd: args.cwd });
       await args.hooksRouting.readAndCachePluginHooks({
+        ...hookNameFacts(plugin, record),
         scope: args.scope,
         marketplace,
         plugin,
@@ -1242,7 +1269,7 @@ async function finalizeUpdateRecord(
   // Route visibility follows the state guard's durable auto-save. A failed
   // state write therefore leaves the lifecycle runtime untouched.
   if (allSucceeded) {
-    await refreshHooksCacheAfterUpdate(args, installable);
+    await refreshHooksCacheAfterUpdate(committed, args, installable);
   }
 
   return committed;
@@ -1286,6 +1313,7 @@ async function commitUpdateHooks(
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
     hooksValue: installable.hooksValue,
+    boundary: installable.boundary,
     namedFiles: installable.hooksNamedFiles ?? [],
   });
   // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.
@@ -1905,13 +1933,14 @@ export async function swapPluginUpdate(
   // MOVED -- including to nothing, which is when a path-source record's own
   // clone stops being referenced at all and most needs the sweep. Leaks are
   // swallowed (D-19-01): hygienic cleanup never becomes the primary path.
-  if (preflight.resolvedSha !== preflight.record.resolvedSha) {
-    try {
+  try {
+    await retireSnapshot(args.locations, preflight);
+    if (preflight.resolvedSha !== preflight.record.resolvedSha) {
       await args.cleanupClones(args.locations);
-    } catch (err) {
-      // D-19-01: a GC failure never fails the update; the next pass retries.
-      hookDebugLog(`update: clone GC failed for ${plugin}@${marketplace}: ${errorMessage(err)}`);
     }
+  } catch (err) {
+    // D-19-01: a GC failure never fails the update; the next pass retries.
+    hookDebugLog(`update: clone GC failed for ${plugin}@${marketplace}: ${errorMessage(err)}`);
   }
 
   // Success: WR-04 fields populated for cascade-side RH-5 composition.
@@ -2019,10 +2048,16 @@ export async function swapPluginUpdate(
  */
 export function preflightMove(preflight: PreparedPluginUpdate): RevisionMove {
   const fromCommit = preflight.record.resolvedSha;
+  const componentNames = componentNamesMove(
+    preflight.record,
+    preflight.entry.name,
+    preflight.installable,
+  );
   const toCommit = preflight.resolvedSha;
   return {
     fromVersion: preflight.fromVersion,
     toVersion: preflight.toVersion,
+    ...(componentNames !== undefined && { componentNames }),
     ...(fromCommit !== undefined && { fromCommit }),
     ...(toCommit !== undefined && { toCommit }),
   };

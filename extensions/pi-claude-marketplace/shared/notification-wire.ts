@@ -167,7 +167,12 @@ const REASONS = {
   "workflow folder shared": true,
   "workflow name taken": true,
   "workflow kept": true,
+  // D-CPL5-09
+  "removed from marketplace": true,
+  // D-CPL5-09: the catalog names a successor.
+  renamed: true,
   "invalid options": true,
+  "requires config": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {
@@ -267,6 +272,11 @@ const CAUSE = Type.Object(
   { additionalProperties: false },
 );
 
+const COMPONENT_NAMES = Type.Object(
+  { from: Type.String(), to: Type.String() },
+  { additionalProperties: false },
+);
+
 /**
  * D-SG-22: the transport note of a GitHub clone. `url` is the first attempt's
  * URL in github.com terms (GHB-04); `retries` lists the URL of each later
@@ -307,6 +317,7 @@ const PLUGIN_ROW = Type.Object(
     fromCommit: Type.Optional(Type.String()),
     toCommit: Type.Optional(Type.String()),
     scope: Type.Optional(SCOPE),
+    displayName: Type.Optional(Type.String()),
     description: Type.Optional(Type.String()),
     partial: Type.Optional(Type.Boolean()),
     hint: Type.Optional(ROW_HINT),
@@ -314,6 +325,7 @@ const PLUGIN_ROW = Type.Object(
     leaks: Type.Optional(Type.Array(Type.String())),
     rollbackPartial: Type.Optional(Type.Array(ROLLBACK_PHASE)),
     clone: Type.Optional(CLONE),
+    componentNames: Type.Optional(COMPONENT_NAMES),
   },
   { additionalProperties: false },
 );
@@ -429,6 +441,17 @@ const STRINGS = Type.Array(Type.String());
  * D-04: the marketplace-info body. `source` follows `sourceKind`; a path
  * source carries the absolute path the text form shows (NFR-9).
  */
+const INFO_PERSON = Type.Optional(
+  Type.Object(
+    {
+      name: Type.String(),
+      email: Type.Optional(Type.String()),
+      url: Type.Optional(Type.String()),
+    },
+    { additionalProperties: false },
+  ),
+);
+
 const MARKETPLACE_INFO_FIELDS = {
   name: Type.String(),
   scope: SCOPE,
@@ -453,7 +476,10 @@ const MARKETPLACE_INFO_FIELDS = {
     ),
   ]),
   description: Type.Optional(Type.String()),
+  version: Type.Optional(Type.String()),
+  owner: INFO_PERSON,
   allowedMarketplaces: Type.Optional(STRINGS),
+  leftOutEntries: Type.Optional(Type.Integer({ minimum: 1 })),
 };
 
 /** One `hooks:` entry: a plain event with an optional matcher, or a lenient one. */
@@ -506,6 +532,14 @@ const PLUGIN_INFO_ROW_FIELDS = {
   version: Type.Optional(Type.String()),
   scope: Type.Optional(SCOPE),
   description: Type.Optional(Type.String()),
+  displayName: Type.Optional(Type.String()),
+  author: INFO_PERSON,
+  homepage: Type.Optional(Type.String()),
+  repository: Type.Optional(Type.String()),
+  license: Type.Optional(Type.String()),
+  keywords: Type.Optional(STRINGS),
+  category: Type.Optional(Type.String()),
+  tags: Type.Optional(STRINGS),
   notes: Type.Optional(STRINGS),
   dependencies: Type.Optional(STRINGS),
   options: Type.Optional(Type.Array(PLUGIN_OPTION)),
@@ -544,6 +578,7 @@ const PLUGIN_INFO_ROW = Type.Union([
     {
       ...PLUGIN_INFO_ROW_FIELDS,
       componentsResolved: Type.Literal(true),
+      componentPrefix: Type.Optional(Type.String()),
       components: Type.Object(
         {
           agents: Type.Optional(STRINGS),

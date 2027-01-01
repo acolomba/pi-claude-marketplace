@@ -16,13 +16,18 @@ import type {
 function manifestOf(...sources: readonly unknown[]): string {
   return JSON.stringify({
     name: "tools",
+    owner: { name: "fixtures" },
     plugins: sources.map((source, index) => ({ name: `p${index}`, source })),
   });
 }
 
 /** A manifest whose one plugin is the root, with these other fields. */
 function rootManifestOf(fields: Readonly<Record<string, unknown>> = {}): string {
-  return JSON.stringify({ name: "tools", plugins: [{ name: "root", source: ".", ...fields }] });
+  return JSON.stringify({
+    name: "tools",
+    owner: { name: "fixtures" },
+    plugins: [{ name: "root", source: ".", ...fields }],
+  });
 }
 
 /** Reads of a root plugin that a case expects the rule never to make. */
@@ -148,6 +153,41 @@ async function selectForRoot(
   });
   return { selected, readFiles, searches };
 }
+
+for (const { metadata, source, selection } of [
+  { metadata: { pluginRoot: "./plugins/" }, source: "a", selection: ["plugins/a"] },
+  { metadata: undefined, source: "a", selection: [] },
+  { metadata: { pluginRoot: "../plugins" }, source: "a", selection: [] },
+  { metadata: { pluginRoot: "." }, source: "plugins", selection: ["plugins/a"] },
+  { metadata: { pluginRoot: "plugins" }, source: "./vendor/big", selection: ["vendor/big"] },
+  { metadata: [], source: "a", selection: [] },
+  { metadata: { pluginRoot: 42 }, source: "a", selection: [] },
+]) {
+  test(`selects submodules for ${source} with metadata ${JSON.stringify(metadata)}`, async () => {
+    // arrange
+    const manifest = JSON.stringify({ metadata, plugins: [{ source }] });
+
+    // act
+    const selected = await selectWithoutRoot(CANDIDATES, manifest);
+
+    // assert
+    assert.deepStrictEqual(selected, selection);
+  });
+}
+
+test("a dot source still selects every submodule for a root skill under metadata.pluginRoot", async () => {
+  // arrange
+  const manifest = JSON.stringify({
+    metadata: { pluginRoot: "plugins" },
+    plugins: [{ source: "." }],
+  });
+
+  // act
+  const { selected } = await selectForRoot({ manifest, skill: true });
+
+  // assert
+  assert.strictEqual(selected, "all");
+});
 
 for (const { label, source, selection } of [
   {

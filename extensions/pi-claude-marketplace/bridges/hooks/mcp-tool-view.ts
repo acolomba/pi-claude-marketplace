@@ -73,6 +73,7 @@ function isWorkflowToolName(piName: string): boolean {
 
 /** The dispatch-time view of the tools Pi lists. */
 export interface HookToolView {
+  readonly stagedSkillName?: HookToolViewSources["stagedSkillName"];
   /**
    * D-PO5-04: the keys of the servers that this session registered with
    * pi-mcp-adapter in memory. The set is live.
@@ -196,6 +197,13 @@ function createReadFailureReporter(): (error: unknown) => void {
 
 /** What a view asks beside Pi. */
 export interface HookToolViewSources {
+  readonly stagedSkillName?:
+    | ((request: {
+        readonly commands: ReturnType<ExtensionAPI["getCommands"]>;
+        readonly file: string;
+        readonly cwd: string;
+      }) => string | undefined)
+    | undefined;
   /** Proves pi-subagents' own tools (D-RG4-01). */
   readonly agentSource?: AgentToolSource;
   /** Proves pi-dynamic-workflows' own tools (D-RG5-04). */
@@ -241,6 +249,7 @@ export interface HookToolViewSources {
 export function createHookToolView(
   pi: Pick<ExtensionAPI, "getAllTools" | "getCommands"> | undefined,
   {
+    stagedSkillName,
     agentSource = createAgentToolSource(),
     workflowSource = createWorkflowToolSource(),
     memoryServers = new Set(),
@@ -272,6 +281,7 @@ export function createHookToolView(
 
   return {
     memoryServers,
+    stagedSkillName,
     proxyRuleApplies() {
       if (proxyRule !== undefined) {
         return proxyRule;

@@ -110,3 +110,7 @@ knowledge base itself. The marker keeps it out of the open-session count.
 - **Why not caught:** None (no gate existed for this class). The release's stand-in check reads only the pid files that exist, so a script that had not written one was invisible to it.
 - **Recurrence guard:** The hook gate itself: a Pi without an open gate runs no lifecycle script, so a new Pi launch path that forgets the gate fails visibly. The `rpcChildEnvironment` case "adds the profile's hook gate, not the shell's" in test/architecture/hermetic-git-environment.test.ts. Measured: unfixed 5 of 10 loaded runs failed, fixed 0 of 20 (10 sequential, 10 loaded).
 ---
+
+## pi-browser-readiness — editor echo before the browser appears
+
+On 2026-12-31 the picker architecture suite passed 224 tests. Commit `453b4c2e5` made the driver wait for the requested screen in a complete synchronized frame. A quiet period after an editor echo could previously end the wait too early. Keep the missing-browser timeout check alongside the redraw regression. For delays before dispatch, see [Pi startup latency](pi-startup-latency.md).

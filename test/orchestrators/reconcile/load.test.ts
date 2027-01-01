@@ -133,6 +133,7 @@ async function seedInstalled(
   const root = scope.marketplaceRoot;
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: listed.map((name) => ({
       name,
       version: "1.0.0",
@@ -313,6 +314,37 @@ test("RECON-05 / D-05: a config that matches the records prints nothing and chan
 
   // assert
   assert.deepStrictEqual(notifications, []);
+  assert.deepStrictEqual(await scopeFiles(scope.project), before);
+  verifyBoundary();
+});
+
+test("a load lists new component names and leaves the installed plugin alone", async (t) => {
+  // arrange
+  const scope = await createLoadScope(t, "names");
+  await seedInstalled(scope, scope.project, { demo: {} }, ["demo"]);
+  await writeUnder(
+    scope.project.baseConfigJsonPath,
+    declaring(scope.marketplaceRoot, { "demo@mp": {} }),
+  );
+  await writeUnder(
+    path.join(scope.marketplaceRoot, "plugins", "demo", ".claude-plugin", "plugin.json"),
+    JSON.stringify({ name: "tools", version: "1.0.0" }),
+  );
+  const before = await scopeFiles(scope.project);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await load({ ctx, cwd: scope.cwd });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● mp [project]\n  ● demo v1.0.0 (will update)\n" +
+        "    component names: demo: → tools:\n\nReconcile pending: 1 success" +
+        APPLY_TRAILER,
+    },
+  ]);
   assert.deepStrictEqual(await scopeFiles(scope.project), before);
   verifyBoundary();
 });
@@ -1675,3 +1707,60 @@ test("WISO-05: names the enabled project plugins with workflows from the project
   assert.deepStrictEqual(await scopeFiles(scope.project), before);
   verifyBoundary();
 });
+
+for (const autoapply of [true, false]) {
+  test(`a load with autoapply=${autoapply} leaves both files to the apply step for a disabled rename`, async (t) => {
+    // arrange
+    const scope = await createLoadScope(t, "load-rename");
+    const { marketplaceRoot, project, cwd } = scope;
+    await seedInstalled(scope, project, { hello: { enabled: false } }, ["next"]);
+    await writeUnder(
+      path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+      JSON.stringify({
+        name: "mp",
+        owner: { name: "fixtures" },
+        plugins: [{ name: "next", source: "./plugins/next" }],
+        renames: { hello: "next" },
+      }),
+    );
+    await writeUnder(
+      project.baseConfigJsonPath,
+      declaringAutoapply(marketplaceRoot, { "hello@mp": { enabled: false } }, autoapply),
+    );
+    const local = declaring(marketplaceRoot, { "hello@mp": { enabled: false } });
+    await writeUnder(project.localConfigJsonPath, local);
+    const before = await scopeFiles(project);
+    const { loadReconcile, applied } = recordingLoad();
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(autoapply ? 0 : 1);
+
+    // act
+    await loadReconcile({
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      projectTrusted: true,
+      scopeRoots: DISTINCT,
+      workflowDirs: DISTINCT,
+      hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
+      completionCache: createCompletionCache(),
+    });
+
+    // assert
+    assert.equal(applied.length, autoapply ? 1 : 0);
+    assert.deepEqual(
+      notifications,
+      autoapply
+        ? []
+        : [
+            {
+              message:
+                '● mp [project]\n  ● next (will install)\n  ○ hello v1.0.0 (will uninstall) {renamed}\n    cause: renamed to "next" in the marketplace "mp"\n\nReconcile pending: 2 successes' +
+                APPLY_TRAILER,
+            },
+          ],
+    );
+    assert.deepEqual(await scopeFiles(project), before);
+    assert.equal(await readFile(project.localConfigJsonPath, "utf8"), local);
+    verifyBoundary();
+  });
+}

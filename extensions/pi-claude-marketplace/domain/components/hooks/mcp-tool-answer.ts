@@ -7,8 +7,7 @@
 // texts too, and `(empty result)` stands for an empty list. Only the server's
 // own words may decide, so a text counts only when the server sent it as one.
 
-import Type from "typebox";
-import { Compile } from "typebox/compile";
+import { hookOutputStatus } from "./hook-output.ts";
 
 import type { BucketAEvent } from "../hook-events.ts";
 
@@ -71,39 +70,6 @@ export function mcpAnswerText(result: {
   return known ? joined(parts) : undefined;
 }
 
-const HOOK_OUTPUT_SCHEMA = Type.Object({
-  continue: Type.Optional(Type.Boolean()),
-  suppressOutput: Type.Optional(Type.Boolean()),
-  stopReason: Type.Optional(Type.String()),
-  decision: Type.Optional(Type.Union([Type.Literal("approve"), Type.Literal("block")])),
-  reason: Type.Optional(Type.String()),
-  systemMessage: Type.Optional(Type.String()),
-  terminalSequence: Type.Optional(Type.String()),
-  hookSpecificOutput: Type.Optional(
-    Type.Object({
-      hookEventName: Type.String(),
-      additionalContext: Type.Optional(Type.String()),
-    }),
-  ),
-});
-const HOOK_OUTPUT_VALIDATOR = Compile(HOOK_OUTPUT_SCHEMA);
-
-// What Claude Code checks in `hookSpecificOutput` on `PreToolUse` only.
-const PERMISSION_VALIDATOR = Compile(
-  Type.Object({
-    permissionDecision: Type.Optional(
-      Type.Union([
-        Type.Literal("allow"),
-        Type.Literal("deny"),
-        Type.Literal("ask"),
-        Type.Literal("defer"),
-      ]),
-    ),
-    permissionDecisionReason: Type.Optional(Type.String()),
-    updatedInput: Type.Optional(Type.Object({})),
-  }),
-);
-
 function parsedObject(text: string): object | undefined {
   if (!text.startsWith("{")) {
     return undefined;
@@ -133,22 +99,6 @@ export function hookOutputForm(text: string, event: BucketAEvent): "usable" | "i
     return "none";
   }
 
-  if (!HOOK_OUTPUT_VALIDATOR.Check(output)) {
-    return "invalid";
-  }
-
-  const specific = output.hookSpecificOutput;
-  if (
-    specific !== undefined &&
-    (specific.hookEventName !== event ||
-      (event === "PreToolUse" && !PERMISSION_VALIDATOR.Check(specific)))
-  ) {
-    return "invalid";
-  }
-
-  const fields = Object.keys(output);
-  const decides = fields.some(
-    (field) => field !== "reason" && Object.hasOwn(HOOK_OUTPUT_SCHEMA.properties, field),
-  );
-  return decides || fields.length === 0 ? "usable" : "none";
+  const status = hookOutputStatus(output, event);
+  return status === "wrong-event" ? "invalid" : status;
 }

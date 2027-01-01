@@ -258,7 +258,11 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(userMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: userMarketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "user-catalog", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "user-catalog",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "user-plugin": {
               version: "1.0.0",
@@ -301,7 +305,11 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(projectMarketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot: projectMarketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "project-catalog", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "project-catalog",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "project-plugin": {
               version: "1.0.0",
@@ -826,7 +834,11 @@ function makeScopeState(input: {
         addedFromCwd: input.cwd,
         manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
         marketplaceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: marketplace, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: marketplace,
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: input.plugins,
       },
     },
@@ -968,7 +980,7 @@ async function makeSessionStartFixture(
         scope,
         cwd: projectRoot,
         plugins: {
-          session: makeStoredPlugin({
+          [`session-${scope}`]: makeStoredPlugin({
             root: path.join(root, scope),
             hooks: ["session-hooks"],
             hookEntries: [hookEntry("SessionStart")],
@@ -1251,6 +1263,8 @@ function seedPluginConfig(
     scope,
     marketplace,
     pluginId,
+    prefix: `${scope}-${pluginId}`,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource,
     config,
     ifPredicates,
@@ -1337,6 +1351,8 @@ test("readAndCachePluginHooks reads and parses one case-owned config", async (t)
     scope: "user",
     marketplace: "catalog",
     plugin: "reader",
+    prefix: "reader",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(root, "plugin")),
     hooksJsonPath,
     cwd: root,
@@ -1391,6 +1407,8 @@ test("D-PG10-10 readAndCachePluginHooks gives the entry and each routing entry t
     scope: "user",
     marketplace: "catalog",
     plugin: "optioned",
+    prefix: "optioned",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(root, "plugin")),
     hooksJsonPath,
     cwd: root,
@@ -1434,6 +1452,8 @@ test("runtime-bound routing mutations update only their supplied lifecycle owner
     scope: "user",
     marketplace: "catalog",
     plugin: "owned",
+    prefix: "owned",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(root),
     hooksJsonPath,
     cwd: root,
@@ -1469,6 +1489,8 @@ test("readAndCachePluginHooks leaves the cache unchanged after a read failure", 
     scope: "user",
     marketplace: "catalog",
     plugin: "missing",
+    prefix: "missing",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(root, "plugin")),
     hooksJsonPath: path.join(root, "missing-hooks.json"),
     cwd: root,
@@ -1493,6 +1515,8 @@ test("readAndCachePluginHooks leaves the cache unchanged after a parse failure",
     scope: "user",
     marketplace: "catalog",
     plugin: "invalid",
+    prefix: "invalid",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(root, "plugin")),
     hooksJsonPath,
     cwd: root,
@@ -3359,6 +3383,96 @@ function routedHooks(
   );
 }
 
+test("a session selects one plugin for every event and keeps both plugins and their skill hooks", async (t) => {
+  // arrange
+  const { projectRoot, root } = await makeSessionStartFixture(t, [
+    { event: "PreToolUse", handlers: 1 },
+    { event: "Stop", handlers: 1 },
+  ]);
+  const loc = locationsFor("user", projectRoot);
+  const state = await loadState(loc.extensionRoot);
+  const record = state.marketplaces.catalog?.plugins["session-user"];
+  assert.ok(record);
+  record.manifestName = "session-project";
+  record.installedAt = "2026-10-01T00:00:00.000Z";
+  await saveState(loc.extensionRoot, state);
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
+  }).registerHooksBridge(pi, {
+    cwd: projectRoot,
+    executor: () => Promise.resolve({ kind: "noop" }),
+  });
+  const routing = createHooksRouting(runtime, { readHooksJson });
+  function routes() {
+    return (["PreToolUse", "Stop"] as const).map((event) =>
+      runtime.getRoutingBucket(event).map((entry) => [entry.scope, entry.origin.kind]),
+    );
+  }
+
+  // act
+  await registeredHandler(registrations, "session_start")(
+    { type: "session_start", reason: "startup" },
+    makeContext(projectRoot, root),
+  );
+  for (const scope of ["user", "project"] as const) {
+    routing.startSkillHooks(
+      skillStart({ scope, pluginId: `session-${scope}`, skill: scope, cwd: projectRoot }),
+    );
+  }
+
+  const before = routes();
+  const claims = routing.hookNameClaims();
+  const cached = Array.from(
+    runtime.parsedConfigEntries().values(),
+    ({ scope, prefix, installedAt }) => [scope, prefix, installedAt],
+  ).sort();
+  routing.removePluginConfigFromCache("user", "catalog", "session-user");
+  routing.rebuildRoutingTables();
+
+  // assert
+  assert.deepStrictEqual(
+    new Set(claims),
+    new Set([
+      {
+        scope: "user",
+        key: "session-user@catalog",
+        prefix: "session-project",
+        installedAt: "2026-10-01T00:00:00.000Z",
+      },
+      {
+        scope: "project",
+        key: "session-project@catalog",
+        prefix: "session-project",
+        installedAt: "2026-08-31T10:00:00.000Z",
+      },
+    ]),
+  );
+  assert.deepStrictEqual(cached, [
+    ["project", "session-project", "2026-08-31T10:00:00.000Z"],
+    ["user", "session-project", "2026-10-01T00:00:00.000Z"],
+  ]);
+  assert.deepStrictEqual(before, [
+    [
+      ["user", "plugin"],
+      ["user", "skill"],
+      ["project", "skill"],
+    ],
+    [["user", "plugin"]],
+  ]);
+  assert.deepStrictEqual(routes(), [
+    [
+      ["project", "plugin"],
+      ["project", "skill"],
+    ],
+    [["project", "plugin"]],
+  ]);
+});
+
 test("D-RG10-03: routes a skill's hooks after every plugin's own hooks", () => {
   // arrange
   const runtime = createHooksRuntime();
@@ -4053,6 +4167,8 @@ test(
       scope: "project",
       marketplace: "alpha",
       pluginId: "first",
+      prefix: "first",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(path.join(root, "old", "first")),
       config,
       ifPredicates: new Map(),
@@ -4062,6 +4178,8 @@ test(
       scope: "project",
       marketplace: "beta",
       pluginId: "second",
+      prefix: "second",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(path.join(root, "old", "second")),
       config,
       ifPredicates: new Map(),
@@ -4071,6 +4189,8 @@ test(
       scope: "user",
       marketplace: "alpha",
       pluginId: "first",
+      prefix: "first",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(path.join(root, "user", "first")),
       config,
       ifPredicates: new Map(),
@@ -4287,7 +4407,11 @@ test(
           addedFromCwd: projectRoot,
           manifestPath: path.join(root, "marketplace", ".claude-plugin", "marketplace.json"),
           marketplaceRoot: path.join(root, "marketplace"),
-          lastSuccessfulManifest: JSON.stringify({ name: "stale", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "stale",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "stale-owner": {
               version: "1.0.0",
@@ -4773,6 +4897,8 @@ for (const { title, hydratedCwd, trusted } of [
       scope: "project",
       marketplace: "catalog",
       plugin: "owner-hooks",
+      prefix: "owner-hooks",
+      installedAt: "2026-01-01T00:00:00.000Z",
       resolvedSource: asAbsolutePluginRoot(path.join(fixture.root, "plugins", "owner")),
       hooksJsonPath: fixture.hookPath,
       cwd: fixture.projectRoot,
@@ -4801,6 +4927,8 @@ test("D-LOC-01 readAndCachePluginHooks caches a project config once the hydrate 
     scope: "project",
     marketplace: "catalog",
     plugin: "owner-hooks",
+    prefix: "owner-hooks",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(path.join(fixture.root, "plugins", "owner")),
     hooksJsonPath: fixture.hookPath,
     cwd: fixture.projectRoot,
@@ -5784,6 +5912,39 @@ for (const { relation, dispatchedScopes } of [
     assert.deepStrictEqual(dispatched, dispatchedScopes);
   });
 }
+
+test("a trusted project stops SessionStart hooks in both scopes until the setting is removed", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root, projectRoot } = await makeSessionStartFixture(t);
+  const config = locationsFor("project", projectRoot).localConfigJsonPath;
+  await writeFile(config, '{"disableAllHooks":true}');
+  const dispatched: string[] = [];
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: readStoredServerNames,
+    readSavedOptions: readNoSavedOptions,
+  }).registerHooksBridge(pi, {
+    cwd: projectRoot,
+    executor: (entry) => {
+      dispatched.push(entry.scope);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  const start = registeredHandler(registrations, "session_start");
+
+  // act
+  await start({ type: "session_start", reason: "startup" }, makeContext(projectRoot, root));
+  const disabled = dispatched.slice();
+  await rm(config);
+  await start({ type: "session_start", reason: "new" }, makeContext(projectRoot, root));
+
+  // assert
+  assert.deepStrictEqual(disabled, []);
+  assert.deepStrictEqual(dispatched, ["project", "user"]);
+});
 
 test("ISO-04: a session_start in a project Pi does not trust runs only the user's SessionStart hooks", async (t) => {
   // arrange
@@ -6884,8 +7045,8 @@ async function sessionWithMcpToolHook(
 function commandRuns(source: string): readonly HookRun[] {
   const event = `{"source":"${source}","mcpToolHooks":"left-out"}`;
   return [
-    ["project session", "command", event],
-    ["user session", "command", event],
+    ["project session-project", "command", event],
+    ["user session-user", "command", event],
   ];
 }
 
@@ -6906,7 +7067,7 @@ for (const mode of ["tui", "print", "json", "rpc"] as const) {
       // assert
       assert.deepStrictEqual(runs, [
         ...commandRuns(source),
-        ["project session", "mcp_tool", `{"source":"${source}","mcpToolHooks":"only"}`],
+        ["project session-project", "mcp_tool", `{"source":"${source}","mcpToolHooks":"only"}`],
       ]);
     });
   }
@@ -6976,7 +7137,7 @@ test("D-RG14-05: the owed run of the MCP tool hooks does not depend on the reaso
   // assert
   assert.deepStrictEqual(runs, [
     ...commandRuns("clear"),
-    ["project session", "mcp_tool", '{"source":"clear","mcpToolHooks":"only"}'],
+    ["project session-project", "mcp_tool", '{"source":"clear","mcpToolHooks":"only"}'],
   ]);
 });
 
@@ -7018,7 +7179,7 @@ test("D-RG14-05, HOOKLATESS-D1: a plugin that a load adds to a resumed session r
       "command",
       '{"source":"resume","newPluginsOnly":{},"mcpToolHooks":"left-out"}',
     ],
-    ["project session", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
+    ["project session-project", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
     ["project added", "mcp_tool", '{"source":"resume","mcpToolHooks":"only"}'],
   ]);
 });

@@ -31,8 +31,7 @@
 // records nothing and leaves no checkout, and an update keeps the checkout it
 // had (D-SG-10, D-SG-26). Nothing continues with a warning.
 //
-// Claude Code fetches no submodule for a sparse marketplace. Pi exposes no
-// sparse checkout (`platform/git.ts`), so there is no sparse case here.
+// As in Claude Code, a sparse checkout fetches no submodules.
 //
 // Each git command takes its own D-SG-13 limit. The debug lines name counts
 // and the link note only, and the debug log redacts every line (D-SG-35).
@@ -50,6 +49,7 @@ import { errorMessage, GitCommandError } from "../../shared/errors.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { checkSubmoduleCommits } from "../submodule-check.ts";
 
+import type { MarketplaceCheckoutOptions } from "../../domain/source.ts";
 import type {
   RootPluginFileRead,
   RootPluginReads,
@@ -62,6 +62,7 @@ import type { GitAuthBundle, GitOps } from "./shared.ts";
 export interface MarketplaceSubmoduleStepInput {
   /** The clone the attempt just made. */
   readonly dir: string;
+  readonly source?: MarketplaceCheckoutOptions;
   /** The auth bundle of an HTTPS attempt. */
   readonly auth?: GitAuthBundle;
 }
@@ -78,11 +79,7 @@ interface IndexCandidates {
   readonly links: readonly string[];
 }
 
-/**
- * The one manifest path Pi reads, as `MARKETPLACE_MANIFEST_MARKER` of
- * `clone-swap.ts` names it; that module reaches this one, so it is spelled
- * here.
- */
+/** Default manifest path for a checkout with no custom catalog. */
 const MANIFEST_PATH = ".claude-plugin/marketplace.json";
 
 /** Upstream's ceiling on a manifest read, in bytes (5 MiB). */
@@ -107,14 +104,21 @@ export async function runMarketplaceSubmoduleStep(
   gitOps: GitOps,
   input: MarketplaceSubmoduleStepInput,
 ): Promise<void> {
-  const { dir, auth } = input;
+  const { dir, auth, source } = input;
+  if (source?.sparsePaths !== undefined) {
+    return;
+  }
+
   const recorded = await recordedPaths(gitOps, dir);
   if (recorded !== "unknown" && recorded.length === 0) {
     return;
   }
 
   const index = recorded === "unknown" ? undefined : await indexCandidates(gitOps, dir, recorded);
-  const selection = index === undefined ? "all" : await selectionOf(gitOps, dir, index);
+  const selection =
+    index === undefined
+      ? "all"
+      : await selectionOf(gitOps, dir, index, source?.path ?? MANIFEST_PATH);
   hookDebugLog(
     `marketplace clone: ${index?.submodules.length ?? "an unknown number of"} submodules recorded, fetching ${fetchedCount(selection)}`,
     "git",
@@ -192,8 +196,10 @@ async function selectionOf(
   gitOps: GitOps,
   dir: string,
   index: IndexCandidates,
+  manifestPath: string,
 ): Promise<SubmoduleSelection> {
-  const manifest = index.submodules.length === 0 ? undefined : await manifestText(dir);
+  const manifest =
+    index.submodules.length === 0 ? undefined : await manifestText(dir, manifestPath);
   return selectMarketplaceSubmodules({
     submodules: index.submodules,
     manifest,
@@ -288,8 +294,8 @@ async function holdsEntry(file: string): Promise<boolean> {
 }
 
 /** T-07-24: the text of the clone's manifest, or undefined when it cannot be read safely. */
-async function manifestText(dir: string): Promise<string | undefined> {
-  const read = await guardedRead(dir, MANIFEST_PATH, MANIFEST_READ_LIMIT);
+async function manifestText(dir: string, manifestPath: string): Promise<string | undefined> {
+  const read = await guardedRead(dir, manifestPath, MANIFEST_READ_LIMIT);
   return typeof read === "string" ? undefined : read.text;
 }
 

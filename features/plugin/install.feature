@@ -226,10 +226,48 @@ Feature: Plugin install
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
-  Scenario: A plugin whose plugin.json holds another name keeps the name of its entry
+  Scenario Outline: A source of one bare word installs from the folder that pluginRoot names
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "features" },
+        "metadata": { "pluginRoot": "<plugin root>" },
+        "plugins": [{ "name": "demo", "source": "demo", "version": "1.0.0" }]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install demo@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope   | version |
+      | tools            | project           | demo@tools | demo | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
+    Examples:
+      | plugin root |
+      | plugins     |
+      | ./plugins   |
+      | ./plugins/  |
+
+  Scenario: The components of a plugin carry the name of its plugin.json
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
-      { "name": "other", "version": "1.0.0" }
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the draft." with this body:
+      """
+      Review the draft.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
       """
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result lists these plugins:
@@ -238,10 +276,129 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind   | name             |
+      | skill  | tools-demo-skill |
+      | skill  | tools-review     |
+      | prompt | tools:deploy.md  |
     When the user reloads pi
     Then the session offers these skills:
-      | command           | description            |
-      | /skill:demo-skill | A skill of demo 1.0.0. |
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
+      | /skill:tools-review     | Reviews the draft.     |
+
+  Scenario: Installing a second plugin whose plugin.json has the same name fails while both have a component of one name
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name  | version |
+      | other | 1.0.0   |
+    Given the published plugin "other" of the marketplace "more" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    Given the published plugin "other" of the marketplace "more" has the slash command "deploy" described as "Deploys the build." with this body:
+      """
+      Deploy the build.
+      """
+    Given the marketplace "more" is added to the project scope
+    When the user runs "/claude:plugin install other@more --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name  | status | reasons | scope   | cause chain                                                                        | cause truncated | leaks | rollback partial |
+      | more             | project           | other@more | other | failed |         | project | Cross-plugin name conflict:\n  - command "tools:deploy" already owned by plugin "demo" | false           |       |                  |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
+
+  Scenario Outline: A plugin whose plugin.json name <rule> is refused
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      <plugin.json>
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                        | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | refused plugin.json name: <broken> | false           |       |                  |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | rule                        | plugin.json                | broken                                                                           |
+      | is missing                  | { "version": "1.0.0" }     | must not be missing                                                              |
+      | is no text                  | { "name": 5 }              | must be string                                                                   |
+      | is empty                    | { "name": "" }             | must not be empty                                                                |
+      | holds a space               | { "name": "lint tools" }   | must not contain a space, a control character, or a direction character (U+0020) |
+      | holds a control character   | { "name": "lint\u0085" }   | must not contain a space, a control character, or a direction character (U+0085) |
+      | holds a direction character | { "name": "lint\u202e" }   | must not contain a space, a control character, or a direction character (U+202E) |
+      | is a dot                    | { "name": "." }            | must not be "." or ".."                                                          |
+      | is two dots                 | { "name": ".." }           | must not be "." or ".."                                                          |
+      | holds a slash               | { "name": "acme/lint" }    | must not contain a slash or a backslash                                          |
+      | holds a backslash           | { "name": "acme\\\\lint" } | must not contain a slash or a backslash                                          |
+
+  Scenario Outline: A plugin whose plugin.json has a wrong <field> is refused, and the cause names the field
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", <wrong value> }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          | cause chain                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest | malformed plugin.json: <fault> | false           |       |                  |
+    Then the project scope has no installed plugins
+
+    Examples:
+      | field              | wrong value                     | fault                              |
+      | version            | "version": 5                    | version: must be string            |
+      | settings           | "settings": "dark"              | settings: must be object           |
+      | skills             | "skills": 5                     | skills: Invalid input              |
+      | experimental theme | "experimental": { "themes": 5 } | experimental.themes: Invalid input |
+
+  Scenario: A plugin whose plugin.json has wrong display fields installs as if they were absent
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "displayName": 5,
+        "description": 5,
+        "author": "Ada",
+        "homepage": "example.com",
+        "keywords": "lint",
+        "optionalDependencies": 5
+      }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                           | plugin-info   |
+      | marketplace details autoupdate | false         |
+      | marketplace name               | fixtures      |
+      | marketplace scope              | project       |
+      | needs reload                   | false         |
+      | plugin components resolved     | true          |
+      | plugin components skills       | demo-skill    |
+      | plugin id                      | demo@fixtures |
+      | plugin name                    | demo          |
+      | plugin reasons                 |               |
+      | plugin scope                   | project       |
+      | plugin status                  | installed     |
+      | plugin version                 | 1.0.0         |
+      | severity                       | info          |
 
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:
@@ -607,3 +764,30 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+
+  Scenario: Installing a second plugin with the same plugin.json name says that its hooks do not run
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    When the user runs "/claude:plugin install audit@shared --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name  | status    | reasons | scope   | version | cause chain                                                                                                      | cause truncated | leaks | rollback partial |
+      | shared           | project           | audit@shared | audit | installed |         | project | 1.0.0   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks | false           |       |                  |

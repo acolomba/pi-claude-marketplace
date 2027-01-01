@@ -15,6 +15,7 @@ import { projectContext, quietContext } from "./tool-call-doubles.ts";
 
 import type {
   PathLimit,
+  StartedName,
   ToolLimit,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -57,7 +58,7 @@ function limitOf(rule: string, ctx: ExtensionContext): ToolLimit {
 }
 
 /** The Claude-form names that the `Skill(<name>)` rule `rule` accepts. */
-function skillNamesOf(rule: string): (claudeName: string) => boolean {
+function skillNamesOf(rule: string): (start: StartedName) => boolean {
   const limit = limitOf(rule, quietContext());
   if (limit.kind !== "skill" || limit.names === undefined) {
     throw new Error(`${rule} is no Skill name limit`);
@@ -92,6 +93,10 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
     "Agent(runner)",
     "Agent(demo:review:security)",
     "Agent(demo:../x)",
+    "Agent(:runner)",
+    "Agent(team:demo:runner)",
+    "Agent(demo:b:c:d)",
+    "Agent(demo:my-agent)",
     "Skill",
     "Skill()",
     "Skill(*)",
@@ -118,24 +123,43 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
     { kind: "mcp", rule: "mcp__plugin_demo_srv__pong", server: "plugin_demo_srv", tool: "pong" },
     { kind: "mcp", rule: "mcp__plugin_demo_srv", server: "plugin_demo_srv", tool: undefined },
     { kind: "mcp", rule: "mcp__plugin_demo_srv__*", server: "plugin_demo_srv", tool: undefined },
-    { kind: "agent", rule: "Agent", agentType: undefined, names: [] },
-    { kind: "agent", rule: "Task(*)", agentType: undefined, names: [] },
-    { kind: "agent", rule: "Agent()", agentType: undefined, names: [] },
-    { kind: "agent", rule: "Agent(demo:runner", agentType: undefined, names: [] },
+    { kind: "agent", rule: "Agent", agentType: undefined, fileName: undefined },
+    { kind: "agent", rule: "Task(*)", agentType: undefined, fileName: undefined },
+    { kind: "agent", rule: "Agent()", agentType: undefined, fileName: undefined },
+    { kind: "agent", rule: "Agent(demo:runner", agentType: undefined, fileName: undefined },
     {
       kind: "agent",
       rule: "Agent(demo:runner)",
       agentType: "demo:runner",
-      names: ["demo:runner", "pi-claude-marketplace-demo-runner"],
+      fileName: /^pi-claude-marketplace-demo[:-]runner$/u,
     },
-    { kind: "agent", rule: "Agent(runner)", agentType: "runner", names: ["runner"] },
+    { kind: "agent", rule: "Agent(runner)", agentType: "runner", fileName: undefined },
     {
       kind: "agent",
       rule: "Agent(demo:review:security)",
       agentType: "demo:review:security",
-      names: ["demo:review:security", "pi-claude-marketplace-demo-review-security"],
+      fileName: /^pi-claude-marketplace-demo[:-]review[:-]security$/u,
     },
-    { kind: "agent", rule: "Agent(demo:../x)", agentType: "demo:../x", names: ["demo:../x"] },
+    { kind: "agent", rule: "Agent(demo:../x)", agentType: "demo:../x", fileName: undefined },
+    { kind: "agent", rule: "Agent(:runner)", agentType: ":runner", fileName: undefined },
+    {
+      kind: "agent",
+      rule: "Agent(team:demo:runner)",
+      agentType: "team:demo:runner",
+      fileName: /^pi-claude-marketplace-team[:-]demo[:-]runner$/u,
+    },
+    {
+      kind: "agent",
+      rule: "Agent(demo:b:c:d)",
+      agentType: "demo:b:c:d",
+      fileName: /^pi-claude-marketplace-demo[:-]b[:-]c[:-]d$/u,
+    },
+    {
+      kind: "agent",
+      rule: "Agent(demo:my-agent)",
+      agentType: "demo:my-agent",
+      fileName: /^pi-claude-marketplace-demo[:-]my-agent$/u,
+    },
     { kind: "skill", whole: true },
     { kind: "skill", whole: true },
     { kind: "skill", whole: true },
@@ -165,7 +189,7 @@ const EVERY_TOOL_LIMITS = [
   { kind: "tool", claudeName: "Grep", piName: "grep" },
   { kind: "tool", claudeName: "Glob", piName: "find" },
   { kind: "tool", claudeName: "LS", piName: "ls" },
-  { kind: "agent", rule: "Agent", agentType: undefined, names: [] },
+  { kind: "agent", rule: "Agent", agentType: undefined, fileName: undefined },
   { kind: "skill", whole: true },
   { kind: "workflow" },
   { kind: "mcp", rule: "mcp__*", server: "*", tool: undefined },
@@ -192,7 +216,29 @@ for (const { rules, limits } of [
   });
 }
 
-for (const { rule, claudeName, accepted } of [
+for (const { rule, claudeName, accepted, prefix } of [
+  { rule: "Skill(review)", claudeName: "team:demo:review", prefix: "team:demo", accepted: true },
+  {
+    rule: "Skill(team:demo:review)",
+    claudeName: "team:demo:review",
+    prefix: "team:demo",
+    accepted: true,
+  },
+  {
+    rule: "Skill(team:demo:*)",
+    claudeName: "team:demo:review",
+    prefix: "team:demo",
+    accepted: true,
+  },
+  { rule: "Skill(team:*)", claudeName: "team:demo:review", prefix: "team:demo", accepted: true },
+  {
+    rule: "Skill(demo:review)",
+    claudeName: "team:demo:review",
+    prefix: "team:demo",
+    accepted: false,
+  },
+  { rule: "Skill(web)", claudeName: "demo:build:web", prefix: "demo", accepted: false },
+  { rule: "Skill(deploy)", claudeName: "team:demo:deploy", accepted: true },
   { rule: "Skill(demo:review)", claudeName: "demo:review", accepted: true },
   { rule: "Skill(demo:review)", claudeName: "demo:other", accepted: false },
   { rule: "Skill(demo:review *)", claudeName: "demo:review", accepted: true },
@@ -207,7 +253,7 @@ for (const { rule, claudeName, accepted } of [
     const names = skillNamesOf(rule);
 
     // act
-    const answer = names(claudeName);
+    const answer = names({ name: claudeName, prefix });
 
     // assert
     assert.strictEqual(answer, accepted);
@@ -240,7 +286,7 @@ test("D-RG5-07: reads the inherited rules beside the record's", () => {
   assert.deepStrictEqual(
     { limits: compiled.limits.map(shapeOf), inherited: compiled.inheritedLimits.map(shapeOf) },
     {
-      limits: [{ kind: "agent", rule: "Agent", agentType: undefined, names: [] }],
+      limits: [{ kind: "agent", rule: "Agent", agentType: undefined, fileName: undefined }],
       inherited: [{ kind: "tool", claudeName: "Write", piName: "write" }],
     },
   );
@@ -269,7 +315,7 @@ test("D-RG5-04: reads rules again when they change", () => {
   // assert
   assert.notStrictEqual(second, first);
   assert.deepStrictEqual(second.limits.map(shapeOf), [
-    { kind: "agent", rule: "Agent", agentType: undefined, names: [] },
+    { kind: "agent", rule: "Agent", agentType: undefined, fileName: undefined },
   ]);
 });
 
@@ -343,5 +389,10 @@ test("D-RG5-07: the limit of a run whose limits cannot reach a child is a whole 
   const shape = shapeOf(WHOLE_AGENT_LIMIT);
 
   // assert
-  assert.deepStrictEqual(shape, { kind: "agent", rule: "Agent", agentType: undefined, names: [] });
+  assert.deepStrictEqual(shape, {
+    kind: "agent",
+    rule: "Agent",
+    agentType: undefined,
+    fileName: undefined,
+  });
 });

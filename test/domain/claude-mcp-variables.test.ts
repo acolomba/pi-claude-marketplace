@@ -1895,3 +1895,18 @@ describe("serverOptionKeys", () => {
     });
   }
 });
+
+test("a missing required bundle setting blocks startup without exposing it in the command", () => {
+  // arrange
+  const server = { command: "node", _bundleRequired: ["${user_config.db.color}"] };
+  const options = resolveOptions({
+    "db.color": { type: "string", title: "Color", description: "Color", required: true },
+  });
+
+  // act
+  const block = mcpOptionBlock(server, options, undefined);
+
+  // assert
+  assert.deepStrictEqual(block, { reason: "unset", keys: ["db.color"] });
+  assert.deepStrictEqual(directOptionKeys(server), []);
+});

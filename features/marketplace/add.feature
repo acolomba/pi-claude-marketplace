@@ -720,3 +720,52 @@ Feature: Marketplace add
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | id        | name      | status    | reasons                                         | scope   | version |
       | other            | project           | added              | lib@other | lib@other | installed | dependency installed, requires pi-subagents | project | 1.0.0   |
+
+  Scenario Outline: Adding a marketplace whose catalog has a wrong field of its own fails as invalid manifest
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        <catalog fields>
+        "plugins": [{ "name": "lint", "source": "./plugins/lint", "version": "1.0.0" }]
+      }
+      """
+    When the user runs "/claude:plugin marketplace add {home}/marketplaces/tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | error                               |
+      | needs reload | false                               |
+      | summary      | A marketplace operation has failed. |
+    Then the result lists these marketplaces:
+      | name                      | scope   | status | reasons          |
+      | {home}/marketplaces/tools | project | failed | invalid manifest |
+    Then the "claude-plugins.json" file of the project scope does not exist
+
+    Examples:
+      | catalog fields                                   |
+      | "description": "This catalog names no owner",    |
+      | "owner": { "name": "" },                         |
+      | "owner": { "name": "features" }, "metadata": [], |
+
+  Scenario: Adding a marketplace with --sparse checks out only the selected directories
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" has the file "docs/readme.txt" at its root with this text:
+      """
+      Tools
+      """
+    Given the marketplace "tools" has the file "other/ignored.txt" at its root with this text:
+      """
+      Unrelated
+      """
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --sparse .claude-plugin docs --scope user"
+    Then the result lists these marketplaces:
+      | name  | scope | status |
+      | tools | user  | added  |
+    Then the checkout of the marketplace "tools" in the user scope holds these files:
+      | file                            |
+      | .claude-plugin/marketplace.json |
+      | docs/readme.txt                 |

@@ -43,7 +43,7 @@ export function marketplaceRecord(
     addedFromCwd: sourceRoot,
     manifestPath: path.join(sourceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot: sourceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
     plugins,
   };
 }

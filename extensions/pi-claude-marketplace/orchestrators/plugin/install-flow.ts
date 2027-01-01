@@ -86,6 +86,13 @@ export function createInstallPlugin(
     completionCache,
     INSTALL_PLANNING,
     INSTALL_FILE_CAPABILITIES,
+    createInstallMissingDependencyLedger(
+      transaction,
+      hooksRouting,
+      completionCache,
+      INSTALL_FILE_CAPABILITIES,
+      env,
+    ),
     env,
   );
   return withTransportContext(install, newTransportContext);
@@ -126,4 +133,13 @@ export function createUpdateDependencyResolver(
     completionCache,
     env,
   );
+}
+
+/** Bind the read-only dependency check for a catalog replacement. */
+export function createRenamePreview(
+  transaction: InstallTransaction,
+  hooksRouting: InstallHooksRouting,
+  completionCache: CompletionCache,
+): ReturnType<typeof INSTALL_PLANNING.createRenamePreview> {
+  return INSTALL_PLANNING.createRenamePreview(transaction, hooksRouting, completionCache);
 }

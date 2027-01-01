@@ -77,7 +77,11 @@ function member(locations: ScopedLocations): IndexedRecord {
     source: pathSource("./mp"),
     addedFromCwd: locations.scopeRoot,
     manifestPath: path.join(locations.extensionRoot, "sources", "mp", "marketplace.json"),
-    lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "mp",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     marketplaceRoot: path.join(locations.extensionRoot, "sources", "mp"),
     plugins: { orphan: record },
   };

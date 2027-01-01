@@ -15,15 +15,18 @@
 // as Pi reads both, so no line of the source needs a rule of its own for them.
 
 import { parseFrontmatter } from "../platform/pi-api.ts";
-import { StagedFrontmatterChangedError } from "../shared/errors-bridges.ts";
+import { stripBom } from "../shared/bom.ts";
+import { BridgeStagingError, StagedFrontmatterChangedError } from "../shared/errors-bridges.ts";
 import {
   fillQuotedLine,
   frontmatterBlockEnd,
   repairFrontmatter,
   topLevelNodeSpan,
 } from "../shared/frontmatter-repair.ts";
+import { frontmatterSizeWarning } from "../shared/frontmatter-size.ts";
 
 import { mapToolListText, toolListEntries } from "./tool-list.ts";
+import { spellsTrue } from "./user-invocable.ts";
 
 /** The frontmatter and body Pi's own `parseFrontmatter` yields for a source. */
 export type ParsedSkillFrontmatter = ReturnType<typeof parseFrontmatter>;
@@ -222,6 +225,104 @@ function withNodes(lines: readonly string[], nodes: readonly WrittenNode[]): rea
   }
 
   return written;
+}
+
+const DISABLE_MODEL = "disable-model-invocation";
+/** Pi hides a skill from the model only for a boolean true. */
+function skillFieldValue(key: string, raw: unknown): unknown {
+  return key === DISABLE_MODEL && spellsTrue(raw) ? true : raw;
+}
+
+function writtenField(key: string, raw: unknown): string {
+  try {
+    return JSON.stringify(skillFieldValue(key, raw));
+  } catch (cause: unknown) {
+    throw new BridgeStagingError(`Cannot write the YAML alias in the skill field "${key}".`, {
+      cause,
+    });
+  }
+}
+
+/** When a replacement would lose an anchor, write each parsed field independently. */
+function resolvedSkillBlock(fields: Frontmatter, lines: readonly string[]): string {
+  const written = Object.entries(fields).map(
+    ([key, raw]) => `${JSON.stringify(key)}: ${writtenField(key, raw)}`,
+  );
+  return ["---", ...written, ...lines.slice(frontmatterBlockEnd(lines))].join("\n");
+}
+
+/** A field the skill writer replaces may provide an anchor to any other field. */
+function rewritesAnchor(lines: readonly string[], fields: Frontmatter): boolean {
+  const header = lines.slice(1, frontmatterBlockEnd(lines)).join("\n");
+  if (!header.includes("*") || !header.includes("&")) {
+    return false;
+  }
+
+  return ["name", "description", "pi-claude-marketplace", DISABLE_MODEL].some((key) => {
+    if (!Object.hasOwn(fields, key)) {
+      return false;
+    }
+
+    const span = topLevelNodeSpan(lines, key);
+    return (
+      span === undefined ||
+      lines
+        .slice(span.start, span.end + 1)
+        .join("\n")
+        .includes("&")
+    );
+  });
+}
+
+/** Resolve aliases before a skill loses an anchor. Keep every unaffected line as written. */
+export function resolveSkillRunFields(source: ReadableSkillSource): string {
+  const { content, parsed } = source;
+  const fields = parsed.frontmatter;
+  const lines = content.split("\n");
+  if (rewritesAnchor(lines, fields)) {
+    return resolvedSkillBlock(fields, lines);
+  }
+
+  const raw = fields[DISABLE_MODEL];
+  if (!spellsTrue(raw) || raw === true) {
+    return content;
+  }
+
+  const span = topLevelNodeSpan(lines, DISABLE_MODEL);
+  return span === undefined
+    ? resolvedSkillBlock(fields, lines)
+    : withNodes(lines, [{ ...span, line: `${DISABLE_MODEL}: true` }]).join("\n");
+}
+
+/**
+ * A malformed leading block can expose a second header to CMD-01. Check each
+ * block before parsing it and stop at the first accepted one, so a large body
+ * that merely looks like frontmatter never disqualifies a valid command.
+ */
+export function commandSizeWarning(source: string, file: string): string | undefined {
+  let text = stripBom(source);
+  let parse: (content: string) => unknown = parseSkillSourceFrontmatter;
+  for (;;) {
+    const warning = frontmatterSizeWarning(text, file);
+    if (warning !== undefined || !text.startsWith("---")) {
+      return warning;
+    }
+
+    const normalized = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n");
+    const close = normalized.indexOf("\n---", 3);
+    const after = normalized.indexOf("\n", close + 1);
+    if (close === -1 || after === -1 || !normalized.startsWith("---", after + 1)) {
+      return undefined;
+    }
+
+    try {
+      parse(text);
+      return undefined;
+    } catch {
+      text = normalized.slice(after + 1);
+      parse = parseFrontmatter;
+    }
+  }
 }
 
 /**

@@ -65,7 +65,7 @@ test("exports the complete marketplace update context in declared order", () => 
   const expectedContext = {
     keys: ["Messaging", "rowPolicies"],
     label: "Marketplace update",
-    renderKeys: ["updated", "partially-installed", "skipped", "failed", "installed"],
+    renderKeys: ["updated", "partially-installed", "disabled", "skipped", "failed", "installed"],
   };
 
   // act
@@ -1262,6 +1262,7 @@ test("UPDATE_CONTEXT declares complete row policies", () => {
   assert.deepStrictEqual(policies, {
     updated: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
     installed: { markers: true, contentReasons: true },

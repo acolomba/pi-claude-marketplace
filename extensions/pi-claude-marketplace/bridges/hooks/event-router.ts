@@ -54,6 +54,7 @@ import {
   MATCHER_RULES,
   type BucketAEvent,
 } from "../../domain/components/hook-events.ts";
+import { hookNameHolders } from "../../domain/components/hooks/name-holder.ts";
 import {
   parseHooksConfig,
   parseMatcher,
@@ -61,7 +62,9 @@ import {
   type HooksConfig,
   type ParsedMatcher,
 } from "../../domain/components/hooks.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
+import { loadDisableAllHooks } from "../../persistence/config-merge.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
@@ -114,7 +117,7 @@ import {
   type McpServerEntry,
   type McpServerNamesReader,
 } from "./mcp-server-table.ts";
-import { createHookToolView } from "./mcp-tool-view.ts";
+import { createHookToolView, type HookToolViewSources } from "./mcp-tool-view.ts";
 import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
@@ -125,6 +128,7 @@ import {
   PROMPT_CONTEXT_EVENTS,
   type CacheEntry,
   type HookOrigin,
+  type HooksEntry,
   type PendingPromptContext,
   type PromptContextEvent,
   type RoutingEntry,
@@ -151,6 +155,7 @@ import {
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
+import type { HookNameClaim } from "../../domain/components/hooks/name-holder.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { MarketplaceOrigin } from "../../persistence/option-owner.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
@@ -345,6 +350,8 @@ function readSessionLaunchFacts(
  * orchestrators without losing call-site attribution.
  */
 export interface ReadAndCachePluginHooksOptions {
+  readonly prefix: string;
+  readonly installedAt: string;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly plugin: string;
@@ -397,6 +404,8 @@ async function readAndCachePluginHooksWith(
     scope: opts.scope,
     marketplace: opts.marketplace,
     pluginId: opts.plugin,
+    prefix: opts.prefix,
+    installedAt: opts.installedAt,
     resolvedSource: opts.resolvedSource,
     config: parsed.value,
     ifPredicates: parsed.ifPredicates,
@@ -675,10 +684,16 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
   // Collect every cache entry across both scopes in cross-plugin sort
   // order; declarationIndex is assigned during flatten.
-  const sortedEntries = collectAllCachedPlugins(routingState);
+  const claims = collectAllCachedPlugins(routingState).map((entry) => ({
+    ...hookClaim(entry),
+    entry,
+  }));
+  const holders = hookNameHolders(claims);
 
-  for (const cacheEntry of sortedEntries) {
-    flattenPluginIntoBuckets(cacheEntry, buckets, PLUGIN_HOOK_SOURCE);
+  for (const claim of claims) {
+    if (holders.get(claim.prefix) === claim) {
+      flattenPluginIntoBuckets(claim.entry, buckets, PLUGIN_HOOK_SOURCE);
+    }
   }
 
   // D-RG10-03: a skill's hooks run after every plugin's own hooks.
@@ -696,6 +711,7 @@ function rebuildRoutingTablesWith(routingState: EventRouterRoutingState): void {
 
 /** Route mutation operations bound to one extension-lifecycle runtime. */
 export interface HooksRouting {
+  readonly hookNameClaims: () => readonly HookNameClaim[];
   readonly readAndCachePluginHooks: (opts: ReadAndCachePluginHooksOptions) => Promise<void>;
   readonly removePluginConfigFromCache: (
     scope: Scope,
@@ -729,6 +745,7 @@ export interface HooksRouting {
 export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReader): HooksRouting {
   const routingState = createRoutingStateOperations(runtime);
   return {
+    hookNameClaims: () => Array.from(routingState.parsedConfigEntries().values(), hookClaim),
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
       await readAndCachePluginHooksWith(reader, routingState, opts);
     },
@@ -755,6 +772,11 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
     },
     pluginHookDrops: runtime.pluginHookDrops,
   };
+}
+
+function hookClaim(entry: CacheEntry): HookNameClaim {
+  const { scope, marketplace, pluginId, prefix, installedAt } = entry;
+  return { scope, prefix, installedAt, key: `${pluginId}@${marketplace}` };
 }
 
 /**
@@ -811,7 +833,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
  * stays continuous across every group and event of one plugin.
  */
 function pushGroupHandlers(
-  cacheEntry: CacheEntry,
+  cacheEntry: HooksEntry,
   bucket: RoutingEntry[],
   group: HooksConfig[BucketAEvent] extends readonly (infer G)[] ? G : never,
   position: { readonly claudeEvent: BucketAEvent; readonly groupIndex: number },
@@ -860,7 +882,7 @@ function pushGroupHandlers(
  * plugins' entries into the same bucket.
  */
 function flattenPluginIntoBuckets(
-  cacheEntry: CacheEntry,
+  cacheEntry: HooksEntry,
   buckets: Map<BucketAEvent, RoutingEntry[]>,
   source: HookSource,
 ): void {
@@ -1047,6 +1069,7 @@ export interface HooksFileReader {
  * this bundle; it does not claim a dependency bundle is a kind of file reader.
  */
 export interface HooksHydrationDeps extends HooksFileReader {
+  readonly stagedSkillName?: HookToolViewSources["stagedSkillName"];
   readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
   /** D-PG6-07: the names of a record's MCP servers, from the one reader of them (MREC-01/02). */
   readonly readMcpServerNames: McpServerNamesReader;
@@ -1375,6 +1398,8 @@ function hydrateTargets(store: ScopeStore): RecordedHooksTarget[] {
           scope: loc.scope,
           marketplace: mpName,
           pluginId,
+          prefix: componentPrefix(pluginId, pluginRecord),
+          installedAt: pluginRecord.installedAt,
           resolvedSource: pluginRecord.resolvedSource,
           record: pluginRecord,
           origin: mpRecord,
@@ -1395,6 +1420,8 @@ function hydrateTargets(store: ScopeStore): RecordedHooksTarget[] {
  * corrupted record actually crosses.
  */
 interface HydrateOnePluginTarget {
+  readonly prefix: string;
+  readonly installedAt: string;
   readonly scope: Scope;
   readonly marketplace: string;
   readonly pluginId: string;
@@ -1480,6 +1507,8 @@ async function tryHydrateOnePlugin(
     scope,
     marketplace,
     pluginId,
+    prefix: target.prefix,
+    installedAt: target.installedAt,
     resolvedSource: branded,
     config: result.value,
     ifPredicates: result.ifPredicates,
@@ -2171,6 +2200,7 @@ async function registerHooksBridgeWith(
 
           requireNotificationMode(ctx.mode);
           lastContext = ctx;
+          let hooksDisabled = false;
           try {
             // ISO-04: a shared store is hydrated once, as the user scope, so
             // its project orphans are not reaped under the project label.
@@ -2178,10 +2208,15 @@ async function registerHooksBridgeWith(
             // answer, so it counts for the main session's project only.
             const projectFolder = runtime.projectFolder(ctx.cwd);
             const { kind: roots } = await relate(projectFolder);
+            const trusted = ctx.isProjectTrusted() && roots === "distinct";
+            hooksDisabled = await loadDisableAllHooks(
+              locationsFor("user", projectFolder),
+              trusted ? locationsFor("project", projectFolder) : undefined,
+            );
             await hydrateProjectScopeForCwdWith(
               reader,
               projectFolder,
-              ctx.isProjectTrusted() && roots === "distinct",
+              trusted,
               routingState,
               generationIsCurrent,
             );
@@ -2200,6 +2235,7 @@ async function registerHooksBridgeWith(
             return;
           }
 
+          runtime.setHooksDisabled(hooksDisabled);
           rebuildRoutingTablesWith(routingState);
           if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
             return;
@@ -2255,7 +2291,10 @@ async function registerHooksBridgeWith(
   // D-P5-07: both tool handlers of this generation share one view, so they
   // read the proxy rule's implementation at most once together. Creating the
   // view reads nothing (MSEL-01).
-  const tools = createHookToolView(pi, { memoryServers: opts.memoryServers });
+  const tools = createHookToolView(pi, {
+    memoryServers: opts.memoryServers,
+    stagedSkillName: reader.stagedSkillName,
+  });
   // HEVT-05, HEVT-06: the observer of this generation's foreground children.
   // A child's updates may start it, and its result ends it before the
   // result's PostToolUse hooks run, so the order is Claude Code's.

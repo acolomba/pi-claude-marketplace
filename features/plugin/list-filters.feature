@@ -42,7 +42,7 @@ Feature: Plugin list filters
           { "name": "delta", "source": "./plugins/delta", "version": "1.0.0" },
           { "name": "eps", "source": "./plugins/eps", "version": "1.0.0" },
           { "name": "gamma", "source": "./plugins/gamma", "version": "1.0.0" },
-          { "name": "npmp", "source": { "source": "npm", "package": "npmp" }, "version": "1.0.0" }
+          { "name": "npmp", "source": { "source": "unknown" }, "version": "1.0.0" }
         ]
       }
       """

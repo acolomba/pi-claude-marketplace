@@ -101,6 +101,7 @@ import {
 } from "../../domain/dependency-range.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
+import { componentPrefix } from "../../domain/name.ts";
 import { parseEntrySource } from "../../domain/source.ts";
 import { isPluginDirectoryMarketplace } from "../../domain/version.ts";
 import {
@@ -118,7 +119,7 @@ import { probeDependencyTags } from "./dependency-tag-probe.ts";
 import { ledgerDegradationSignals, runInstallLedger } from "./install-outcome.ts";
 import { probeMarketplaceTags } from "./marketplace-tag-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
-import { applyPartialCascadeFold } from "./shared.ts";
+import { applyPartialCascadeFold, recordedSourcePin } from "./shared.ts";
 
 import type {
   ClosureLookup,
@@ -133,7 +134,7 @@ import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { RemoteTag } from "../../platform/git.ts";
 import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
-import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { ComponentNames, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DiscoveryWarning } from "../../shared/staging-warnings.ts";
 import type { Phase, RollbackPartial, RunPhasesResult } from "../../transaction/phase-ledger.ts";
 import type {
@@ -266,6 +267,15 @@ export type CascadeConstraintFailure =
       readonly detail: string;
     }
   | { readonly kind: "no-matching-tag"; readonly key: string; readonly range: string }
+  /**
+   * D-CPL5-07: the user disabled or removed a dependency of an optional plugin.
+   * Claude Code leaves such an optional dependency out.
+   */
+  | {
+      readonly kind: "dependency-off" | "dependency-removed";
+      readonly key: string;
+      readonly requiredBy: string | undefined;
+    }
   | {
       readonly kind: "tag-listing-failed";
       readonly key: string;
@@ -405,6 +415,9 @@ interface MemberConstraintOptions {
    * and never installed.
    */
   readonly alreadyInstalled: readonly ClosureMember[];
+  /** D-CPL5-07: whether a skipped member that is off fails the cascade. */
+  readonly refuseDisabledDependencies: true | undefined;
+  readonly declinedDependency: InstallCascadeOptions["declinedDependency"];
   readonly tagProbe: CascadeTagProbe;
   readonly tagMemo: CascadeTagMemo;
   /**
@@ -431,6 +444,7 @@ export interface CascadeMemberOutcome extends Pick<
   LedgerDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
+  readonly componentNames?: ComponentNames;
   readonly key: string;
   readonly name: string;
   readonly marketplace: string;
@@ -545,6 +559,13 @@ export interface InstallCascadeOptions {
    * keep EDEP-03's read-through.
    */
   readonly treatDisabledAsWall?: true;
+  /**
+   * D-CPL5-07: refuse the run when a wall of `treatDisabledAsWall` is recorded
+   * and off, instead of installing the root on top of it. Only the install of
+   * an optional dependency sets it.
+   */
+  readonly refuseDisabledDependencies?: true;
+  readonly declinedDependency?: ((key: string) => boolean) | undefined;
   /**
    * UPD-DEP-D1: recorded ENABLED keys a dependency plan moves. The walk reads
    * through each one, from the declarations of the version its move lands
@@ -1162,6 +1183,23 @@ function checkInstalledMember(
 }
 
 /**
+ * D-CPL5-07: an optional dependency is never installed on top of a plugin that
+ * is off, as in Claude Code. The user turned that plugin off, and only the user
+ * turns it on again.
+ */
+function disabledDependencyFailure(
+  options: MemberConstraintOptions,
+  member: ClosureMember,
+): CascadeConstraintFailure | undefined {
+  const recorded = recordOf(options.state, member);
+  return options.refuseDisabledDependencies === true &&
+    recorded !== undefined &&
+    isRecordedButDisabled(recorded)
+    ? { kind: "dependency-off", key: member.key, requiredBy: member.requiredBy }
+    : undefined;
+}
+
+/**
  * RESV-05 over every recorded member -- the enabled ones the walk skipped,
  * the disabled ones it walked, and the ones a plan moves -- none of which
  * needs a query. UPD-DEP-D1: with `moveOutOfRange`, a member whose recorded
@@ -1179,7 +1217,8 @@ function checkRecordedMembers(options: MemberConstraintOptions): {
   );
   let outOfRange = false;
   for (const member of [...options.alreadyInstalled, ...walked]) {
-    const failure = checkInstalledMember(options.state, member);
+    const failure =
+      disabledDependencyFailure(options, member) ?? checkInstalledMember(options.state, member);
     if (failure === undefined) {
       continue;
     }
@@ -1211,6 +1250,32 @@ function checkRecordedMembers(options: MemberConstraintOptions): {
 async function resolveMemberConstraints(
   options: MemberConstraintOptions,
 ): Promise<MemberConstraintResolution> {
+  // Recheck the scope under the lock. A required install can put a declined
+  // plugin back on disk, so only members missing from the scope count here.
+  const declined = options.state.declinedOptionalDependencies;
+  if (options.refuseDisabledDependencies && declined) {
+    const removed = options.closure.find((member) => declined.includes(member.key));
+    if (removed) {
+      return {
+        ok: false,
+        failure: { kind: "dependency-removed", key: removed.key, requiredBy: removed.requiredBy },
+      };
+    }
+  }
+
+  const { declinedDependency } = options;
+  if (declinedDependency) {
+    const refused = [...options.alreadyInstalled, ...options.closure].find((member) =>
+      declinedDependency(member.key),
+    );
+    if (refused) {
+      return {
+        ok: false,
+        failure: { kind: "dependency-off", key: refused.key, requiredBy: refused.requiredBy },
+      };
+    }
+  }
+
   const recorded = checkRecordedMembers(options);
   if (recorded.failure !== undefined) {
     return { ok: false, failure: recorded.failure };
@@ -1263,6 +1328,7 @@ function recordMaterializedMember(
     marketplace: member.marketplace,
     requiredBy: member.requiredBy,
     version: summary.version,
+    ...(summary.componentNames !== undefined && { componentNames: summary.componentNames }),
     ...(summary.resolved.state === "partially-available" && {
       unsupported: [...summary.resolved.unsupported],
     }),
@@ -1396,6 +1462,7 @@ async function unstageMaterializedMember(
   foldUnstageNotices(run.mcpConfigNotices, {
     scope: options.locations.scope,
     plugin: member.name,
+    prefix: componentPrefix(member.name, installed),
     droppedServers: outcome.dropped.mcpServers,
     notices: outcome.mcpConfigNotices ?? [],
   });
@@ -1471,7 +1538,7 @@ function buildReEnableMemberPhase(
         {
           ...options.ledgerOptionsFor(member),
           pinVersionOverride: record.version,
-          ...(record.resolvedVersion !== undefined && { resolvedVersion: record.resolvedVersion }),
+          ...recordedSourcePin(record),
           allowExistingRecord: true,
           partial: !record.compatibility.installable,
           // D-P3-13 / D-MB-06: a re-enabled member re-materializes its kept
@@ -1676,6 +1743,8 @@ async function resolveCascade(
     declared,
     readThrough,
     alreadyInstalled: closure.alreadyInstalled,
+    refuseDisabledDependencies: options.refuseDisabledDependencies,
+    declinedDependency: options.declinedDependency,
     tagProbe: options.tagProbe ?? probeDependencyTags,
     tagMemo: options.tagMemo ?? new Map<string, readonly RemoteTag[]>(),
     marketplaceTagMemo:

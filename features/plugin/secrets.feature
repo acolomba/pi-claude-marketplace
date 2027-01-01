@@ -834,19 +834,37 @@ Feature: Plugin secrets
       | name         | event            | matcher | form | arguments |
       | project-hook | UserPromptSubmit |         | exec | []        |
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
-    Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply |
       | Done. |
+      | Done. |
     When the user prompts "say done"
-    Then the hooks record these runs in any order:
+    Then the hooks record these runs:
       | event            | session | prompt   | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say done | {project dir} |                 | user-hook    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo       | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
-      | UserPromptSubmit | first   | say done | {project dir} |                 | project-hook | {project dir}      | {home}/marketplaces/other/plugins/demo    | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | fast                      |                            | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role | text     |
       | 1    | user | say done |
+    When the user runs "/claude:plugin disable demo@fixtures --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status   | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | disabled |         | user  | 1.0.0   |
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                     | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | project-hook | {project dir}      | {home}/marketplaces/other/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | fast                      | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role      | text     |
+      | 2    | user      | say done |
+      | 2    | assistant | Done.    |
+      | 2    | user      | say done |
 
   Scenario: Two sources with one marketplace name keep their secrets in two entries (D-PO-06)
     Given the marketplace "other" is published as a dir source

@@ -4,9 +4,8 @@
 // of its scope, and which model its plugin gave it. The
 // project scope comes first, and only while it loads (D-LOC-01, D-SI-01).
 //
-// A row keeps no namespace (D-CF4-01), so a row matches a declared name when
-// both its declared name and its generated name are those of the name's
-// namespace. pi-subagents also knows an agent by its generated name.
+// D-CPL5-01: The index stores the whole declared name because the plugin
+// name can contain a colon. pi-subagents also accepts the file name.
 
 import { namesClaudeModel } from "../../domain/claude-model.ts";
 import { declaredAgentName, generatedAgentName } from "../../domain/name.ts";
@@ -60,10 +59,12 @@ export class DroppedRowError extends AgentsIndexUnreadError {
   }
 }
 
-// Whether `row` is the plugin agent with the declared name `agent`, whose
-// namespace is the segments between its first and last `:`. A segment that no
-// name may hold matches no row.
 function rowDeclares(row: AgentsIndexRow, agent: string): boolean {
+  if (row.declaredName !== undefined) {
+    return row.declaredName === agent;
+  }
+
+  // Earlier rows use the entry name. Check the folders against the file name (D-CF4-01).
   const namespace = agent.split(":").slice(1, -1);
   try {
     return (

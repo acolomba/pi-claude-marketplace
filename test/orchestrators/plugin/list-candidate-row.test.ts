@@ -17,6 +17,8 @@ test("composes the complete available candidate projection", () => {
   const fact: PluginFact = {
     kind: "resolved",
     state: "installable",
+    displayName: "Label",
+    description: "Ignored",
     unsupported: [],
     reasons: [],
     version: "1.0.0",
@@ -31,6 +33,7 @@ test("composes the complete available candidate projection", () => {
       status: "available",
       name: "alpha",
       version: "1.0.0",
+      displayName: "Label",
       description: "Alpha plugin.",
     },
     bucket: "available",
@@ -294,3 +297,40 @@ test("composes a bare remote row for a plugin that is not downloaded", () => {
     bucket: "remote",
   });
 });
+
+for (const [status, fact, extra] of [
+  ["remote", { kind: "cold" }, {}],
+  ["unavailable", { kind: "failed", reason: "unreadable" }, { reasons: ["unreadable"] }],
+  ["available", { kind: "resolved", state: "installable", unsupported: [], reasons: [] }, {}],
+  [
+    "partially-available",
+    { kind: "resolved", state: "partially-available", unsupported: ["lspServers"], reasons: [] },
+    { reasons: ["lsp"] },
+  ],
+  [
+    "unavailable",
+    { kind: "resolved", state: "unavailable", unsupported: [], reasons: ["invalid manifest"] },
+    { reasons: ["invalid manifest"] },
+  ],
+] satisfies [string, PluginFact, object][]) {
+  test(`D-CPL5-05: a ${status} row with a ${fact.kind} fact omits blank text and keeps the name`, () => {
+    // arrange
+    const entry = { name: "alpha", source: "./alpha" };
+    const expected = { status, name: "alpha", ...extra };
+    const texts = { displayName: "Label", description: "Body" };
+
+    // act
+    const both = availableRowMessage({ ...entry, ...texts }, fact, undefined);
+    const one = availableRowMessage(
+      { ...entry, displayName: "Label", description: " " },
+      fact,
+      undefined,
+    );
+    const neither = availableRowMessage({ ...entry, description: "" }, fact, undefined);
+
+    // assert
+    assert.deepStrictEqual(both.message, { ...expected, ...texts });
+    assert.deepStrictEqual(one.message, { ...expected, displayName: "Label" });
+    assert.deepStrictEqual(neither.message, expected);
+  });
+}

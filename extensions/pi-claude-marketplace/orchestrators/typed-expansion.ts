@@ -79,7 +79,7 @@ function scopeSource(command: Command): string | undefined {
 /** The Claude-form name of a listed item this extension bridged, or nothing for the user's own. */
 function bridgedName(command: Command, piName: string, names: PluginNames): string | undefined {
   if (command.source === "skill") {
-    return names.skills.get(piName);
+    return names.skills.get(piName)?.name;
   }
 
   return names.commands.has(piName) ? piName : undefined;
@@ -109,7 +109,11 @@ function aliasExpansion(
   names: PluginNames,
 ): TypedExpansion {
   return target.kind === "skill"
-    ? expansion(names.skills.get(target.generatedName) ?? target.generatedName, args, "plugin")
+    ? expansion(
+        names.skills.get(target.generatedName)?.name ?? target.generatedName,
+        args,
+        "plugin",
+      )
     : expansion(target.name, args, "plugin");
 }
 

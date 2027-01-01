@@ -13,17 +13,8 @@
 //      converter's usual warning.
 //   3. A denied tool of a server whose text names an option is excluded from
 //      the adapter form under each name that the tool can have (D-PO5-04).
-//   4. AG-11 per form: the file's form converts through `convertAgent`, so an
-//      explicit `tools:` list that maps to nothing fails the staging; the
-//      other form converts through `convertAgentForm`, and an empty list
-//      leaves that form out of the row. GRANTFORMGAP-01: a switch to the
-//      implementation whose form the row leaves out keeps the agent's file
-//      and row as they are. The index stores no empty form, because this
-//      extension installs no agent with no tools (AG-11). pi-subagents
-//      refuses to launch such an agent, with an error that names the `mcp:`
-//      selectors it cannot resolve, under both implementations. `list` and
-//      `info` mark the plugin for the server the new implementation cannot
-//      run.
+//   4. Both forms keep empty lists. If every tool is unknown in one form,
+//      that form names them so the launch can say why it refused the agent.
 //   5. D-PO5-04: a file that takes the adapter form of an agent that grants a
 //      server without an entry holds the memory form in its place. That form
 //      comes from the stored adapter form (`memory-grants.ts`), and the row
@@ -33,8 +24,9 @@ import { directOptionKeys } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { storedGrantForms } from "../../persistence/agents-index-io.ts";
 
-import { convertAgent, convertAgentForm } from "./convert.ts";
+import { convertAgent } from "./convert.ts";
 import { memoryGrantForm } from "./memory-grants.ts";
+import { stagedOptionBody } from "./option-body.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type {
@@ -52,13 +44,13 @@ export type GrantFormInput = Omit<
 >;
 
 /**
- * MGRT-01 / ANAME-02 / AG-11: converts one agent for the stage. Each form
+ * MGRT-01 / ANAME-02: converts one agent for the stage. Each form
  * maps the declared servers its implementation's profile supports; the
  * adapter form's servers are the ones the mcp phase writes. The file gets the
  * built-in form when the active implementation is built-in and the adapter
  * form otherwise (`none` included). `recorded` always holds the row's
  * `mcpImplementation` and `mcpForms`: the file's form, and the other form
- * whenever it converts, even when its block is the same (RMV-05). `memoryForm`
+ * even when its block is the same (RMV-05). `memoryForm`
  * is there when the file holds that form in place of the adapter form
  * (D-PO5-04).
  */
@@ -75,14 +67,39 @@ export function convertAgentGrantForms(
     grantForms.active === "none" ? "adapter" : grantForms.active;
   const otherForm: McpImplementationId = fileForm === "builtin" ? "adapter" : "builtin";
   const agent = convertAgent(formInput(input, fileForm, grantForms.declaredMcpServers));
-  const other = convertAgentForm(formInput(input, otherForm, grantForms.declaredMcpServers));
+  const other = convertAgent(formInput(input, otherForm, grantForms.declaredMcpServers));
   const held = storedForm(agent);
   const memoryForm =
     fileForm === "adapter" ? memoryGrantForm(held, grantForms.memoryServers) : undefined;
   return {
-    agent,
-    recorded: storedGrantForms(fileForm, held, other === undefined ? undefined : storedForm(other)),
+    agent: bindChildSettings(agent, other, input),
+    recorded: storedGrantForms(fileForm, held, storedForm(other)),
     ...(memoryForm !== undefined && { memoryForm }),
+  };
+}
+
+// The companion sends the selected prompt to both kinds of child, but no
+// file path or agentScope. A grant switch replaces only the frontmatter,
+// so the same body must identify the file for either implementation.
+function bindChildSettings(
+  agent: ConvertedAgent,
+  other: ConvertedAgent,
+  input: GrantFormInput,
+): ConvertedAgent {
+  const fields =
+    /^(?:maxTurns|autoCompactWindow|cacheTtl|numericEffort|qualifiedSkills|deniedMcpServers|memory):/mu;
+  if (!fields.test(agent.frontmatter) && !fields.test(other.frontmatter)) {
+    return agent;
+  }
+
+  const scope = input.projectDir === undefined ? "user" : "project";
+  const marker = `<!-- pi-claude-marketplace:${scope}:${encodeURIComponent(agent.generatedName)} -->`;
+  const template = agent.optionBody?.template ?? agent.fileContent.slice(agent.frontmatter.length);
+  const marked = stagedOptionBody(`\n${marker}\n${template.slice(1)}`, input.options);
+  return {
+    ...agent,
+    fileContent: agent.frontmatter + marked.body,
+    ...(marked.stored !== undefined && { optionBody: marked.stored }),
   };
 }
 

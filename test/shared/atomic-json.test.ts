@@ -370,3 +370,16 @@ test("gives each write of a cache document its own temporary name", async (t) =>
   assert.deepStrictEqual(kept, documents[kept.writer]);
   assert.deepStrictEqual(await readdir(directory), ["cache.json"]);
 });
+
+test("an approval cache is private from creation", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "private-cache-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "approval.json");
+
+  // act
+  await writeCacheJson(filePath, "fingerprint", undefined, 0o600);
+
+  // assert
+  assert.strictEqual((await stat(filePath)).mode & 0o777, 0o600);
+});

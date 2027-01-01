@@ -1,8 +1,17 @@
 import path from "node:path";
 
-import { PathContainmentError, assertPathInside } from "../shared/path-safety.ts";
+import {
+  SymlinkRefusedError,
+  PathContainmentError,
+  assertPathInside,
+} from "../shared/path-safety.ts";
 import { discoveryWarning } from "../shared/staging-warnings.ts";
 
+import {
+  copyManifestBoundary,
+  locateManifestCandidate,
+  type ManifestBoundary,
+} from "./manifest-containment.ts";
 import { forMessage } from "./workflow-script.ts";
 
 import type { DiscoveryWarning } from "../shared/staging-warnings.ts";
@@ -17,6 +26,7 @@ export async function resolveContainedComponentPath(
   pluginRoot: string,
   raw: string,
   label: string,
+  boundary?: ManifestBoundary,
 ): Promise<
   | { readonly ok: true; readonly absolutePath: string }
   | { readonly ok: false; readonly cause: "absolute" | "escape" }
@@ -28,7 +38,10 @@ export async function resolveContainedComponentPath(
   const absolutePath = path.resolve(pluginRoot, raw);
 
   try {
-    await assertPathInside(pluginRoot, absolutePath, label);
+    return {
+      ok: true,
+      absolutePath: await checkedComponentTarget(pluginRoot, absolutePath, label, boundary),
+    };
   } catch (error: unknown) {
     if (error instanceof PathContainmentError) {
       return { ok: false, cause: "escape" };
@@ -36,12 +49,33 @@ export async function resolveContainedComponentPath(
 
     throw error;
   }
+}
 
-  return { ok: true, absolutePath };
+/** Check the declared path first. Only a link can reach a shared marketplace file. */
+export async function checkedComponentTarget(
+  pluginRoot: string,
+  absolutePath: string,
+  label: string,
+  boundary?: ManifestBoundary,
+): Promise<string> {
+  try {
+    await assertPathInside(pluginRoot, absolutePath, label);
+    return absolutePath;
+  } catch (error: unknown) {
+    if (error instanceof SymlinkRefusedError && boundary !== undefined) {
+      const target = await locateManifestCandidate(boundary, absolutePath);
+      if (target.kind === "open") {
+        return target.path;
+      }
+    }
+
+    throw error;
+  }
 }
 
 /** Mutable resolver fields owned by component-path collection. */
 export interface ComponentPathResolution {
+  boundary?: ManifestBoundary;
   supported: string[];
   notes: string[];
   componentPaths: {
@@ -115,8 +149,8 @@ export function refusedListedSkillPathMessages(
   return (refused ?? []).map(refusedListedSkillPathMessage);
 }
 
-// An empty string declares nothing, as `null` does: Claude Code loads
-// a declared path only when the field is truthy (D-CF1-06).
+// D-CPL5-08: catalogs and plugin.json reject null, empty paths and missing ./ prefixes.
+// For direct callers, null and empty strings declare nothing.
 function readPathOrArray(value: unknown): readonly unknown[] {
   if (value === undefined || value === null || value === "") {
     return [];
@@ -146,6 +180,7 @@ async function validateComponentPath(
   kind: ComponentPathKind,
   raw: unknown,
   pluginRoot: string,
+  boundary: ManifestBoundary | undefined,
   subject = `component path for "${kind}"`,
 ): Promise<ComponentPathValidation> {
   if (Array.isArray(raw)) {
@@ -168,6 +203,7 @@ async function validateComponentPath(
     pluginRoot,
     raw,
     `component path "${kind}"`,
+    kind === "workflows" ? undefined : boundary,
   );
   if (!contained.ok && contained.cause === "absolute") {
     return {
@@ -182,7 +218,7 @@ async function validateComponentPath(
   }
 
   // Deduplicate equivalent spellings only after enforcing containment.
-  const relative = path.relative(pluginRoot, contained.absolutePath);
+  const relative = path.relative(pluginRoot, path.resolve(pluginRoot, raw));
   return { ok: true, relative: relative === "" ? "." : relative };
 }
 
@@ -207,7 +243,7 @@ async function addValidatedComponentPath(
   raw: unknown,
   pluginRoot: string,
 ): Promise<boolean> {
-  const validated = await validateComponentPath(kind, raw, pluginRoot);
+  const validated = await validateComponentPath(kind, raw, pluginRoot, resolution.boundary);
 
   if (validated.ok) {
     addComponentPath(resolution, kind, seenPaths, validated.relative);
@@ -383,13 +419,14 @@ function commandMapBodyRefusal(value: Readonly<Record<string, unknown>>): string
  * refuses it. Claude Code refuses the whole manifest for a malformed
  * entry, so every refusal makes the plugin unavailable. A `source` passes the
  * same containment check as a declared path, so an absolute path, an escape,
- * and a link are refused; its key names it in the note.
+ * and an escaping link are refused; its key names it in the note.
  */
 async function validateCommandMapEntry(
   key: string,
   raw: unknown,
   origin: CommandMapEntry["origin"],
   pluginRoot: string,
+  boundary: ManifestBoundary | undefined,
 ): Promise<{ ok: true; entry: CommandMapEntry } | { ok: false; reason: string }> {
   const subject = `command map entry "${key}"`;
   if (!isPlainObject(raw)) {
@@ -410,6 +447,7 @@ async function validateCommandMapEntry(
     "commands",
     raw.source,
     pluginRoot,
+    boundary,
     `source of ${subject}`,
   );
   if (!validated.ok) {
@@ -439,7 +477,13 @@ async function collectCommandMap(
   let dirty = false;
   for (const [key, raw] of Object.entries(map)) {
     // eslint-disable-next-line no-await-in-loop -- the entries keep their declared order
-    const validated = await validateCommandMapEntry(key, raw, origin, pluginRoot);
+    const validated = await validateCommandMapEntry(
+      key,
+      raw,
+      origin,
+      pluginRoot,
+      resolution.boundary,
+    );
     if (validated.ok) {
       entries.push(validated.entry);
     } else {
@@ -454,6 +498,33 @@ async function collectCommandMap(
 /** D-CF3-03: the `source` paths of the collected map entries, in order. */
 function commandMapSources(commandMap: readonly CommandMapEntry[] | undefined): string[] {
   return (commandMap ?? []).flatMap((mapEntry) => ("source" in mapEntry ? [mapEntry.source] : []));
+}
+
+/**
+ * Probe only a checked target. Leave a refused link for discovery to
+ * diagnose when the plugin uses this folder. A declaration that replaces
+ * the folder must still work when the conventional path is a loop.
+ */
+async function hasComponentFolder(
+  resolution: ComponentPathResolution,
+  pluginRoot: string,
+  kind: ComponentPathKind,
+  statKind: StatKindReader,
+): Promise<boolean> {
+  const folder = path.join(pluginRoot, kind);
+  if (kind === "workflows") {
+    return (await statKind(folder)) === "dir";
+  }
+
+  const target = await locateManifestCandidate(
+    resolution.boundary ?? copyManifestBoundary(pluginRoot),
+    folder,
+  );
+  if (target.kind === "open") {
+    return (await statKind(target.path)) === "dir";
+  }
+
+  return target.kind !== "absent";
 }
 
 /**
@@ -483,7 +554,7 @@ async function collectStrictCommandPaths(
   const manifestDeclares = Boolean(manifestRaw);
   const manifestDeclared = readCommandsDeclaration(manifestRaw);
   const entryDeclared = readCommandsDeclaration(entry.commands);
-  const folderExists = (await statKind(path.join(pluginRoot, "commands"))) === "dir";
+  const folderExists = await hasComponentFolder(resolution, pluginRoot, "commands", statKind);
   if (folderExists && !manifestDeclares) {
     addComponentPath(resolution, "commands", seenPaths, "commands");
   }
@@ -578,7 +649,7 @@ async function validateComponentPaths(
   pluginRoot: string,
 ): Promise<readonly ComponentPathValidation[]> {
   const validations = await Promise.all(
-    raws.map((raw) => validateComponentPath(kind, raw, pluginRoot)),
+    raws.map((raw) => validateComponentPath(kind, raw, pluginRoot, resolution.boundary)),
   );
   for (const validated of validations) {
     if (!validated.ok) {
@@ -645,7 +716,10 @@ async function addListedSkillPaths(
     addComponentPath(resolution, "skills", seenPaths, relative);
   }
 
-  if (survivors.includes(".") && (await statKind(path.join(pluginRoot, "skills"))) === "dir") {
+  if (
+    survivors.includes(".") &&
+    (await hasComponentFolder(resolution, pluginRoot, "skills", statKind))
+  ) {
     addComponentPath(resolution, "skills", seenPaths, "skills");
   }
 }
@@ -667,7 +741,7 @@ async function addDeclaredSkillPaths(
     }
   }
 
-  if ((await statKind(path.join(pluginRoot, "skills"))) === "dir") {
+  if (await hasComponentFolder(resolution, pluginRoot, "skills", statKind)) {
     addComponentPath(resolution, "skills", seenPaths, "skills");
   }
 }
@@ -693,7 +767,7 @@ async function collectRootSourceSkillPaths(
   statKind: StatKindReader,
 ): Promise<boolean> {
   const listed = await Promise.all(
-    listedRaws.map((raw) => validateComponentPath("skills", raw, pluginRoot)),
+    listedRaws.map((raw) => validateComponentPath("skills", raw, pluginRoot, resolution.boundary)),
   );
   const malformedListed = listed.flatMap((validated) =>
     !validated.ok && validated.cause === "type" ? [validated.reason] : [],
@@ -723,6 +797,30 @@ async function collectRootSourceSkillPaths(
 
   markSupportedWhenCollected(resolution, "skills");
   return malformedListed.length > 0 || declared.some((validated) => !validated.ok);
+}
+
+async function collectRootSkill(
+  resolution: ComponentPathResolution,
+  pluginRoot: string,
+  statKind: StatKindReader,
+): Promise<boolean> {
+  const boundary = resolution.boundary ?? copyManifestBoundary(pluginRoot);
+  const target = await locateManifestCandidate(boundary, path.join(pluginRoot, "SKILL.md"));
+  if (target.kind === "absent") {
+    return false;
+  }
+
+  if (target.kind !== "open") {
+    resolution.notes.push(`Cannot resolve SKILL.md inside the ${boundary.label}.`);
+    return true;
+  }
+
+  if ((await statKind(target.path)) === "file") {
+    resolution.componentPaths.skills.push(".");
+    resolution.supported.push("skills");
+  }
+
+  return false;
 }
 
 async function collectStrictComponentKind(
@@ -759,12 +857,14 @@ async function collectStrictComponentKind(
     pluginRoot,
   );
 
-  if ((await statKind(path.join(pluginRoot, kind))) === "dir") {
+  if (await hasComponentFolder(resolution, pluginRoot, kind, statKind)) {
     if (conventionalFolderApplies(kind, entryRaw, manifestRaw)) {
       addComponentPath(resolution, kind, seenPaths, kind);
     } else {
       recordShadowedFolder(resolution, kind);
     }
+  } else if (kind === "skills" && entryRaw === undefined && manifestRaw === undefined) {
+    return collectRootSkill(resolution, pluginRoot, statKind);
   }
 
   markSupportedWhenCollected(resolution, kind);

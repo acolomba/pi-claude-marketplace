@@ -25,12 +25,44 @@ function rowOf(
 }
 
 describe("findInstalledAgent", () => {
+  for (const [declaredName, generatedName] of [
+    ["tools:helper", "pi-claude-marketplace-tools-helper"],
+    ["team:demo:helper", "pi-claude-marketplace-team:demo-helper"],
+    ["team:demo:review:helper", "pi-claude-marketplace-team:demo-review-helper"],
+  ] as const) {
+    test(`finds ${declaredName} by its declared name and file name alone`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "installed-agent-prefix-");
+      const locations = locationsFor("user", cwd);
+      const row = {
+        ...plainRow("/agents/helper.md"),
+        plugin: "acme",
+        sourceAgent: "helper",
+        declaredName,
+        generatedName,
+        originalModel: "haiku",
+      };
+      await writeIndex(locations, [row]);
+      const context = { cwd, projectTrusted: true };
+
+      // act
+      const declared = await findInstalledAgent(declaredName, context);
+      const alias = await findInstalledAgent(generatedName, context);
+      const entry = await findInstalledAgent("acme:helper", context);
+
+      // assert
+      assert.deepStrictEqual(declared?.row, row);
+      assert.deepStrictEqual(alias?.row, row);
+      assert.strictEqual(entry, undefined);
+    });
+  }
+
   for (const name of ["demo:plain", PLAIN]) {
     test(`D-CPL4-05: the name ${name} finds the agent of the user scope`, async (t) => {
       // arrange
       const { cwd } = await createHermeticEnvironment(t, "installed-agent-");
       const locations = locationsFor("user", cwd);
-      await writeIndex(locations, [rowOf("/agents/plain.md")]);
+      await writeIndex(locations, [rowOf("/agents/plain.md", { originalModel: "haiku" })]);
 
       // act
       const found = await findInstalledAgent(name, { cwd, projectTrusted: true });
@@ -38,6 +70,7 @@ describe("findInstalledAgent", () => {
       // assert
       assert.strictEqual(found?.row.targetPath, "/agents/plain.md");
       assert.strictEqual(found.locations.agentsDir, locations.agentsDir);
+      assert.deepStrictEqual(agentFileModel(found.row), { kind: "value", value: "haiku" });
     });
   }
 

@@ -5,6 +5,7 @@
 
 import { isDeepStrictEqual } from "node:util";
 
+import { toEquivalentToolInput } from "./tool-input-equivalent.ts";
 import { accepted, toHookToolInput, UNSAFE_KEYS } from "./tool-input.ts";
 
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
@@ -31,16 +32,16 @@ function toAgentToolInput(input: unknown): Record<string, unknown> {
   };
 }
 
-/**
- * The `tool_input` a tool hook receives: Claude Code's `Agent` input for an
- * event that carries the `hookAgentCall` fact (D-RG4-03), and the input
- * `toHookToolInput` gives for every other event.
- */
+/** Gives hooks Claude's input for verified tool calls. Custom tools keep their own fields. */
 export function hookToolInputOf(
   event: { readonly toolName: string; readonly input: unknown } & HookToolFacts,
   cwd: string,
   home: string,
 ): unknown {
+  if (event.hookEquivalentCall !== undefined && record(event.input)) {
+    return toEquivalentToolInput(event.input, event.hookEquivalentCall);
+  }
+
   return event.hookAgentCall === undefined
     ? toHookToolInput(event.toolName, event.input, cwd, home)
     : toAgentToolInput(event.input);

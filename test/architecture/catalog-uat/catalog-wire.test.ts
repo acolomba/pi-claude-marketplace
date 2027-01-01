@@ -309,7 +309,11 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
       },
     ],
   },
-  "hook-notice": { kind: "hook-notice", text: "UserPromptSubmit says: remember the tests" },
+  "hook-notice": {
+    kind: "hook-notice",
+    severity: "info",
+    text: "UserPromptSubmit says: remember the tests",
+  },
   "fork-result": { kind: "fork-result", name: "/skill:demo-fork", text: "Done." },
   "reload-started": { kind: "reload-started" },
   "state-generation-refused": { kind: "state-generation-refused", scope: "user", found: "none" },
@@ -407,7 +411,7 @@ function emitRawSample(ctx: NotificationContext, run: NotificationRun, surface: 
       notifyBackgroundUpdate(ctx, run, surface.plugins);
       return;
     case "hook-notice":
-      notifyHookNotice(ctx, run, surface.text);
+      notifyHookNotice(ctx, run, surface.text, surface.severity);
       return;
     case "fork-result":
       notifyForkResult(ctx, run, surface);
@@ -617,7 +621,7 @@ test("WIRE-02: the retained inventory and separate command error cover every kin
     "usage-info",
     "workflow-folder-shared",
   ]);
-  assert.strictEqual(PRESENTED.length, 418);
+  assert.strictEqual(PRESENTED.length, 461);
 
   for (const payload of payloads) {
     assert.ok(PAYLOAD_VALIDATOR.Check(payload));
@@ -831,7 +835,7 @@ for (const mode of ["json", "rpc"] as const) {
 
     const emittedKeys = emitted.flatMap(({ key, payloads }) => payloads.map(() => key));
     assert.deepStrictEqual(emittedKeys, tupleKeys(EXAMPLES));
-    assert.strictEqual(new Set(emittedKeys).size, 399);
+    assert.strictEqual(new Set(emittedKeys).size, 442);
     assert.deepStrictEqual(
       capture.entries.map(({ customType }) => customType),
       EXAMPLES.map(() => "claude-plugin"),

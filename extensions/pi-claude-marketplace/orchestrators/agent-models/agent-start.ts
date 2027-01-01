@@ -30,7 +30,11 @@
 
 import path from "node:path";
 
-import { createHookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
+import { agentToolRefusal } from "../../bridges/agents/frontmatter.ts";
+import {
+  createHookToolView,
+  SUBAGENT_LAUNCH_TOOL_NAME,
+} from "../../bridges/hooks/mcp-tool-view.ts";
 import {
   resolveAgentModel,
   resolveSubagentModel,
@@ -47,6 +51,7 @@ import {
 import { parseFrontmatter, THINKING_LEVELS } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { noSuchTool } from "../run-settings/mcp-limits.ts";
 import { agentEntries, requestedAgent } from "../run-settings/start-limits.ts";
 
 import { runsAgentFile, runsOutsidePi } from "./agent-file.ts";
@@ -62,6 +67,7 @@ import type {
   ExtensionContext,
   PiModel,
   ToolCallEvent,
+  ToolCallEventResult,
 } from "../../platform/pi-api.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { AgentEntry } from "../run-settings/start-limits.ts";
@@ -189,6 +195,7 @@ interface InstalledAgent {
   readonly name: string;
   readonly generatedName: string;
   readonly model: AgentFileModel;
+  readonly refusal: string | undefined;
 }
 
 // Whether `requested` has the form of a name that the extension gives an agent.
@@ -218,6 +225,7 @@ async function installedAgent(
       name: typeof name === "string" ? name : generatedName,
       generatedName,
       model: agentFileModel(row),
+      refusal: agentToolRefusal(requested, frontmatter),
     };
   } catch (error: unknown) {
     hookDebugLog(`the agent of a call cannot be looked up: ${errorMessage(error)}`, "models");
@@ -408,23 +416,30 @@ async function runningAgent(
   requested: string,
   place: AgentPlace,
   settingsIn: CallSources["settingsIn"],
-): Promise<InstalledAgent | UnreadAgentModel | undefined> {
+): Promise<{ installed?: InstalledAgent; unread?: UnreadAgentModel }> {
   const installed = await installedAgent(requested, place);
-  if (installed === undefined || "reason" in installed) {
-    return installed;
+  if (installed === undefined) {
+    return {};
+  }
+
+  if ("reason" in installed) {
+    return { unread: installed };
   }
 
   const { file, name } = installed;
-  return runsAgentFile(file, requested, name, agentFilesOf(place, settingsIn))
-    ? installed
-    : undefined;
+  return runsAgentFile(file, requested, name, agentFilesOf(place, settingsIn)) ? { installed } : {};
 }
+
+/** What the handler knows about one agent before a call starts. */
+export type AgentModelStartResult =
+  AgentModelStart | UnreadAgentModel | { readonly refusal: string };
 
 async function startOf(
   entry: AgentEntry,
   index: number,
   sources: CallSources,
-): Promise<AgentModelStart | UnreadAgentModel | undefined> {
+  launch: boolean,
+): Promise<AgentModelStartResult | undefined> {
   const requested = requestedAgent(entry);
   if (requested === undefined || requested === "") {
     return undefined;
@@ -433,11 +448,17 @@ async function startOf(
   const { ctx, placeOf, settingsIn } = sources;
   const { fields, model: named } = entry;
   const place = placeOf(fields);
-  const running = await runningAgent(requested, place, settingsIn);
-  const isUnread = running !== undefined && "reason" in running;
-  const installed = isUnread ? undefined : running;
+  const { installed, unread } = await runningAgent(requested, place, settingsIn);
+  if (installed?.refusal !== undefined) {
+    return { refusal: installed.refusal };
+  }
+
+  if (launch) {
+    return undefined;
+  }
+
   if (typeof named !== "string" && installed === undefined) {
-    return isUnread ? running : undefined;
+    return unread;
   }
 
   const agent = installed?.name ?? requested;
@@ -471,14 +492,14 @@ async function startOf(
 export interface AgentStarts {
   /**
    * The agents that the call `event` starts and that get a model from us, and
-   * those of a plugin whose model cannot be looked up. It
+   * those whose model cannot be looked up or whose tools prevent a start. It
    * reads nothing for a call of another tool, and it throws for settings that
    * cannot be read, with which pi-subagents starts nothing.
    */
   readonly read: (
     event: Pick<ToolCallEvent, "toolName" | "input">,
     ctx: AgentStartContext,
-  ) => Promise<readonly (AgentModelStart | UnreadAgentModel)[]>;
+  ) => Promise<readonly AgentModelStartResult[]>;
 }
 
 /**
@@ -497,7 +518,8 @@ export function createAgentStarts(
 ): AgentStarts {
   return {
     read: async ({ toolName, input }, ctx) => {
-      if (toolName !== SUBAGENT_TOOL_NAME || !(await tools.agentTool(toolName))) {
+      const launch = toolName === SUBAGENT_LAUNCH_TOOL_NAME;
+      if ((!launch && toolName !== SUBAGENT_TOOL_NAME) || !(await tools.agentTool(toolName))) {
         return [];
       }
 
@@ -508,7 +530,7 @@ export function createAgentStarts(
         env,
       };
       const starts = await Promise.all(
-        agentEntries(input).map(async (entry, index) => startOf(entry, index, sources)),
+        agentEntries(input).map(async (entry, index) => startOf(entry, index, sources, launch)),
       );
       return starts.filter((start) => start !== undefined);
     },
@@ -565,4 +587,32 @@ export function forkAgentModel(
     hookDebugLog(`the model of a fork is not known: ${errorMessage(error)}`, "models");
     return AS_THE_FILE;
   }
+}
+
+/**
+ * A server deny also covers the adapter's shared gateway. When the call
+ * names no server, the adapter can route it to any server with that tool.
+ */
+export function agentGatewayRefusal(
+  { deniedMcpServers }: Readonly<Record<string, unknown>>,
+  event: Pick<ToolCallEvent, "toolName" | "input">,
+): ToolCallEventResult | undefined {
+  if (event.toolName !== "mcp" || typeof deniedMcpServers !== "string") {
+    return undefined;
+  }
+
+  const { tool, server, action, cancelTask } = event.input as Record<string, unknown>;
+  if (action !== undefined || cancelTask !== undefined || !tool) {
+    return undefined;
+  }
+
+  if (
+    typeof server === "string" &&
+    server !== "" &&
+    !deniedMcpServers.split(",").includes(server)
+  ) {
+    return undefined;
+  }
+
+  return noSuchTool(typeof tool === "string" ? tool : event.toolName);
 }

@@ -48,6 +48,7 @@ import {
 import { descriptionFallback } from "../domain/description-fallback.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
+import { spellsTrue } from "../domain/user-invocable.ts";
 import { parseFrontmatter } from "../platform/pi-api.ts";
 import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -380,7 +381,7 @@ export async function expandStagedCommand(
   }
 
   const { file, scope } = prepared;
-  if (file.frontmatter["disable-model-invocation"] === true) {
+  if (spellsTrue(file.frontmatter["disable-model-invocation"])) {
     return refusal(
       `Command ${request.name} cannot be used with ${toolName} due to disable-model-invocation. Ask the user to run ${request.typed} themselves; it cannot be invoked via ${toolName}. Do not replicate this command's workflow by other means; it is reserved for explicit user invocation.`,
     );
@@ -430,7 +431,7 @@ function textValue(value: unknown): string | undefined {
  * 1,536-character listing cap.
  */
 function listingText(file: CommandFile): string | undefined {
-  if (file.frontmatter["disable-model-invocation"] === true) {
+  if (spellsTrue(file.frontmatter["disable-model-invocation"])) {
     return undefined;
   }
 

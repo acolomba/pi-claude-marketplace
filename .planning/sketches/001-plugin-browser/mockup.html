@@ -1,0 +1,595 @@
+<style>
+  #plugin-browser-sketch { color-scheme: light dark; }
+  #plugin-browser-sketch .study {
+    --pi-bg: light-dark(#faf9f6, #191a1b);
+    --pi-fg: light-dark(#25272a, #e6e5e1);
+    --pi-dim: light-dark(#626466, #a4a6aa);
+    --pi-line: light-dark(#d5d6d7, #414448);
+    --pi-accent: light-dark(#245d82, #99c9e9);
+    --pi-selected: light-dark(#e5edf2, #283b48);
+    --pi-warn: light-dark(#895615, #e4b775);
+    --pi-ok: light-dark(#376445, #9fc7a8);
+    --pi-error: light-dark(#a13442, #e9a0aa);
+    --pi-logo: light-dark(#D40000, #FF5252);
+    color: var(--pi-fg); font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    min-height: 640px; padding-bottom: 16px;
+  }
+  #plugin-browser-sketch .study * { box-sizing: border-box; }
+  #plugin-browser-sketch .study [hidden] { display: none !important; }
+  #plugin-browser-sketch .study button, #plugin-browser-sketch .study input { font: inherit; color: inherit; }
+  #plugin-browser-sketch .study button { background: transparent; border: 0; border-radius: 2px; padding: 6px 9px; text-align: left; transition: background .12s; }
+  #plugin-browser-sketch .study button:hover { background: var(--pi-selected); }
+  #plugin-browser-sketch .study button:disabled { opacity: .5; cursor: not-allowed; }
+  #plugin-browser-sketch .study input[type=text],
+  #plugin-browser-sketch .study input[type=number], #plugin-browser-sketch .study input[type=search] {
+    background: var(--pi-bg); border: 1px solid var(--pi-line); border-radius: 2px; padding: 6px 8px; min-width: 0; max-width: 100%;
+  }
+  #plugin-browser-sketch .choice-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0; }
+  #plugin-browser-sketch .choice-label { flex: 0 0 auto; }
+  #plugin-browser-sketch .choice-options { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; min-width: 0; }
+  #plugin-browser-sketch .study .choice { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+  #plugin-browser-sketch .study .choice input { appearance: none; -webkit-appearance: none; background: transparent; border: 0; border-radius: 0; margin: 0; padding: 0; width: 3ch; min-width: 3ch; height: 1.55em; flex: 0 0 3ch; vertical-align: baseline; }
+  #plugin-browser-sketch .study .choice input::before { content: '[ ]'; white-space: pre; color: var(--pi-dim); }
+  #plugin-browser-sketch .study .choice input:checked::before { content: '[x]'; color: var(--pi-accent); }
+  #plugin-browser-sketch .study .choice input[type=radio]::before { content: '( )'; }
+  #plugin-browser-sketch .study .choice input[type=radio]:checked::before { content: '(x)'; }
+  #plugin-browser-sketch .study .choice input:checked + span { color: var(--pi-accent); }
+  #plugin-browser-sketch .market-picker { margin: 12px 0; }
+  #plugin-browser-sketch .market-picker input { width: 100%; }
+  #plugin-browser-sketch .market-list { border: 1px solid var(--pi-line); margin: 6px 0; }
+  #plugin-browser-sketch [data-paged-list] { position: relative; display: flow-root; padding-right: 12px; }
+  #plugin-browser-sketch .row-list[data-paged-list] { display: grid; }
+  #plugin-browser-sketch .list-scrollbar { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; display: flex; flex-direction: column; }
+  #plugin-browser-sketch .study .scrollbar-arrow { padding: 0; height: 12px; min-height: 12px; line-height: 12px; text-align: center; font-size: 10px; flex-shrink: 0; }
+  #plugin-browser-sketch .scrollbar-track { position: relative; flex: 1; background: var(--pi-line); touch-action: none; }
+  #plugin-browser-sketch .study .scrollbar-thumb { position: absolute; right: 0; width: 12px; min-height: 8px; padding: 0; background: var(--pi-dim); touch-action: none; }
+  #plugin-browser-sketch .study .market-option { display: grid; grid-template-columns: 1ch 3ch minmax(0,1fr); gap: 8px; width: 100%; }
+  #plugin-browser-sketch .market-option[aria-selected=true] .selection-mark { color: var(--pi-accent); }
+  #plugin-browser-sketch .market-cursor { visibility: hidden; }
+  #plugin-browser-sketch .market-option:focus .market-cursor { visibility: visible; }
+  #plugin-browser-sketch .market-option:focus { background: var(--pi-selected); }
+  #plugin-browser-sketch .study h2, #plugin-browser-sketch .study h3 { font: inherit; font-weight: 650; margin: 0; }
+  #plugin-browser-sketch .study p { margin: 6px 0; }
+  #plugin-browser-sketch .study .demo-controls { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; padding: 10px 0 14px; color: var(--pi-dim); }
+  #plugin-browser-sketch .study .demo-controls label { display: flex; align-items: center; gap: 8px; }
+  #plugin-browser-sketch .terminal { position: relative; isolation: isolate; background: var(--pi-bg); border-top: 1px solid var(--pi-line); border-bottom: 1px solid var(--pi-line); padding: 14px 18px; max-width: 100%; min-height: 510px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] { height: var(--terminal-height); min-height: 0; display: flex; flex-direction: column; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] > :not(fieldset) { flex-shrink: 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] > fieldset { flex: 1; min-height: 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body { min-height: 0; padding: 6px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body p { margin: 2px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .notice { padding: 4px 8px; margin: 4px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .choice-row { margin: 4px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .row-list { margin: 4px 0; gap: 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body button:not(.scrollbar-arrow):not(.scrollbar-thumb) { padding: 3px 6px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body input[type=search] { padding: 3px 6px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .market-picker { margin: 4px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .market-list { margin: 2px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .nav { margin-top: 6px; padding-bottom: 6px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .footer { padding-top: 6px; }
+  #plugin-browser-sketch .body.too-small > :not(.fit-warning) { display: none; }
+  #plugin-browser-sketch .fit-warning { padding: 8px 0; }
+  #plugin-browser-sketch .terminal-logo { position: absolute; top: 14px; right: 18px; z-index: 0; margin: 0; padding: 0; font: inherit; width: 8ch; height: 3.6em; display: block; color: var(--pi-logo); pointer-events: none; user-select: none; }
+  #plugin-browser-sketch .terminal > :not(.terminal-logo) { position: relative; z-index: 1; }
+  #plugin-browser-sketch .topline, #plugin-browser-sketch .nav, #plugin-browser-sketch .actions,
+  #plugin-browser-sketch .fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #plugin-browser-sketch .topline { justify-content: space-between; }
+  #plugin-browser-sketch .brand { color: var(--pi-accent); background: var(--pi-bg); }
+  #plugin-browser-sketch .nav { gap: 0; margin: 12px -7px 0; padding-bottom: 10px; border-bottom: 1px solid var(--pi-line); }
+  #plugin-browser-sketch .nav button { background: var(--pi-bg); }
+  #plugin-browser-sketch .nav button[aria-selected=true] { color: var(--pi-bg); background: var(--pi-accent); }
+  #plugin-browser-sketch .body { padding: 15px 0; min-height: 350px; overflow-wrap: anywhere; }
+  #plugin-browser-sketch .muted { color: var(--pi-dim); }
+  #plugin-browser-sketch .warning { color: var(--pi-warn); }
+  #plugin-browser-sketch .success { color: var(--pi-ok); }
+  #plugin-browser-sketch .failure { color: var(--pi-error); }
+  #plugin-browser-sketch .notice { border-left: 2px solid var(--pi-accent); padding: 8px 12px; margin: 10px 0; }
+  #plugin-browser-sketch .notice:empty { display: none; }
+  #plugin-browser-sketch .study .primary { color: var(--pi-accent); font-weight: 650; }
+  #plugin-browser-sketch .study .primary::before { content: '› '; }
+  #plugin-browser-sketch .row-list { display: grid; gap: 3px; margin: 12px 0; }
+  #plugin-browser-sketch .study .plugin-row { display: grid; grid-template-columns: 18px minmax(0,1fr); width: 100%; padding: 8px; }
+  #plugin-browser-sketch .plugin-row:focus-visible { background: var(--pi-selected); }
+  #plugin-browser-sketch .row-main { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  #plugin-browser-sketch .row-main strong { color: var(--pi-accent); font-weight: 550; }
+  #plugin-browser-sketch .row-sub { display: block; color: var(--pi-dim); margin-top: 2px; }
+  #plugin-browser-sketch .searchbar { display: flex; gap: 8px; }
+  #plugin-browser-sketch .searchbar input { flex: 1; width: 1px; }
+  #plugin-browser-sketch .fields { align-items: start; margin: 12px 0; gap: 12px 24px; }
+  #plugin-browser-sketch .fields > label { display: grid; gap: 5px; flex: 1; min-width: 140px; }
+  #plugin-browser-sketch .checks { display: grid; gap: 10px; margin: 12px 0; }
+  #plugin-browser-sketch .checks label { display: flex; gap: 8px; align-items: baseline; }
+  #plugin-browser-sketch .subheading { margin: 16px 0 8px !important; }
+  #plugin-browser-sketch .metadata { display: grid; grid-template-columns: 125px minmax(0,1fr); gap: 5px 12px; margin: 12px 0; }
+  #plugin-browser-sketch .metadata dt { color: var(--pi-dim); }
+  #plugin-browser-sketch .metadata dd { margin: 0; }
+  #plugin-browser-sketch .split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 24px; }
+  #plugin-browser-sketch .split > section + section { border-left: 1px solid var(--pi-line); padding-left: 24px; }
+  #plugin-browser-sketch .path { overflow-wrap: anywhere; color: var(--pi-dim); }
+  #plugin-browser-sketch .footer { border-top: 1px solid var(--pi-line); padding-top: 10px; color: var(--pi-dim); }
+  #plugin-browser-sketch .message-area { border-top: 1px solid var(--pi-line); padding: 10px 0; overflow-wrap: anywhere; }
+  #plugin-browser-sketch .command { border-top: 1px solid var(--pi-line); margin-top: 12px; padding-top: 9px; overflow-wrap: anywhere; }
+  #plugin-browser-sketch .blank { padding: 20px 0; }
+  @media (max-width: 680px) {
+    #plugin-browser-sketch .split { grid-template-columns: minmax(0,1fr); gap: 12px; }
+    #plugin-browser-sketch .split > section + section { border-left: 0; border-top: 1px solid var(--pi-line); padding: 14px 0 0; }
+    #plugin-browser-sketch .terminal { padding: 12px; }
+    #plugin-browser-sketch .terminal-logo { top: 12px; right: 12px; }
+    #plugin-browser-sketch .metadata { grid-template-columns: 95px minmax(0,1fr); }
+  }
+  @media (pointer: coarse) { #plugin-browser-sketch .study button { min-height: 44px; } }
+</style>
+<div id="plugin-browser-sketch" class="viz-carousel" aria-label="Plugin browser installation flows">
+  <section data-variant="Guided" aria-label="Guided installation"><div class="study" id="pi-guided"></div></section>
+  <section data-variant="Inline options" aria-label="Installation options alongside details" hidden><div class="study" id="pi-inline"></div></section>
+</div>
+<script>
+(() => {
+  const tabs = ['Search', 'Installed', 'Marketplaces', 'Changes', 'Messages', 'Settings'];
+  const official = 'claude-plugins-official';
+  const scenarios = ['Official missing', 'Fresh setup', 'Mixed plugins', 'Install failure', 'Pending configuration', 'Many marketplaces', 'Long history'];
+  const esc = value => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const attr = (key, value) => ` ${key}="${esc(value)}"`;
+  const btn = (action, label, data = '', primary = false) => `<button type="button" class="cursor-interaction ${primary ? 'primary' : ''}" data-action="${action}"${data}>${label}</button>`;
+  const row = (action, glyph, title, meta, description, data = '') => `<button type="button" class="plugin-row cursor-interaction" data-row data-action="${action}"${data}><span aria-hidden="true">${glyph}</span><span><span class="row-main"><strong>${esc(title)}</strong><span class="muted">${esc(meta)}</span></span><span class="row-sub">${esc(description)}</span></span></button>`;
+
+  function fixtures() {
+    return [
+      {id:'review-kit', name:'review-kit', market:'team-tools', description:'Review pull requests with skills and specialist agents.', version:'2.4.0', kind:'partial', components:['Skills · 3 supported','Agents · 2 supported','LSP servers · 1 unsupported'], installs:[]},
+      {id:'formatter', name:'formatter', market:'team-tools', description:'Format changed files and run repository checks.', version:'1.6.0', kind:'available', components:['Commands · 2 supported','Hooks · 1 supported'], installs:[{scope:'project', local:false, enabled:true, partial:false}]},
+      {id:'research-tools', name:'research-tools', market:'team-tools', description:'Research helpers from a separate Git source.', version:'1.2.0', kind:'remote', components:[], installs:[]},
+      {id:'language-tools', name:'language-tools', market:'team-tools', description:'Language servers with no supported Pi components.', version:'1.0.0', kind:'unavailable', components:['LSP servers · 2 unsupported'], installs:[]},
+      {id:'commit-commands', name:'commit-commands', market:official, description:'Prepare commits and pull requests.', version:'1.0.0', kind:'available', components:['Commands · 3 supported'], installs:[]},
+      {id:'frontend-design', name:'frontend-design', market:official, description:'Design and build frontend interfaces.', version:'1.0.0', kind:'available', components:['Skills · 1 supported'], installs:[]},
+    ];
+  }
+
+  function mount(id, inline) {
+    const root = document.getElementById(id);
+    let state, generation = 0, messageTimer;
+    const design = {compact:false,rows:32};
+    let fitFrame=0, lastWidth=0, scrollbarDrag=null;
+    function reset(scenario) {
+      generation++;
+      clearTimeout(messageTimer);
+      state = {scenario, tab:'Search', page:'list', selected:null, market:null, query:'', filterOpen:false, viewScopes:Object.fromEntries(tabs.map(tab=>[tab,'all'])), marketFilter:null, marketQuery:'', statuses:[], listPages:{}, plugins:fixtures(), markets: scenario === 'Fresh setup' ? [] : [{name:'team-tools',scope:'project',local:false,source:'./team-marketplace',auto:false}], reload:false, reloadScopes:[], pendingScopes:scenario === 'Pending configuration'?['project']:[], messages:[], failNext:scenario === 'Install failure', busy:false, message:'', lastCommand:'', commandOpen:false, closed:false, autoapply:{}, options:{scope:'project',local:false,partial:false,map:false,keep:false,prune:false}, operation:'install', source:''};
+      if (['Mixed plugins','Pending configuration'].includes(scenario)) state.markets.push({name:official,scope:'user',local:false,source:'anthropics/claude-plugins-official',auto:false});
+      if (scenario === 'Fresh setup') state.plugins.forEach(p => p.installs = []);
+      if (scenario === 'Long history') {
+        state.tab='Messages';
+        state.messages=Array.from({length:105},(_,n)=>({title:`● Sample operation ${n+1} completed.`,scope:n%2?'user':'project'}));
+      }
+      if (scenario === 'Many marketplaces') {
+        for (let n=1;n<=30;n++) {
+          const suffix=String(n).padStart(2,'0'), name=`sample-market-${suffix}`;
+          state.markets.push({name,scope:n%2?'user':'project',local:false,source:`./sample-market-${suffix}`,auto:false});
+          state.plugins.push({id:`sample-tool-${suffix}`,name:`sample-tool-${suffix}`,market:name,description:`Sample plugin from marketplace ${suffix}.`,version:'1.0.0',kind:'available',components:['Skills · 1 supported'],installs:[]});
+        }
+        state.filterOpen=true;
+      }
+      render();
+    }
+    function available() { return state.plugins.filter(p => state.markets.some(m => m.name === p.market)); }
+    function current() { return state.plugins.find(p => p.id === state.selected); }
+    function record(p) { return p.installs.find(i => i.scope === state.options.scope); }
+    function status(p, install) {
+      if (install) return install.enabled ? install.partial ? ['◉','partially installed'] : ['●','installed'] : ['◍','disabled'];
+      return ({available:['○','available'],partial:['⊖','partially available'],remote:['◌','remote'],unavailable:['⊘','unavailable']})[p.kind];
+    }
+    function target() { return `${state.options.scope}${state.options.local ? ' · local override' : ' · base'}`; }
+    function configPath() { return `${state.options.scope === 'user' ? '~/.pi/agent/' : '.pi/'}claude-plugins${state.options.local ? '.local' : ''}.json`; }
+    function hasOfficial() { return state.markets.some(m => m.name === official); }
+    function choices(label, data, key, values, selected) {
+      return `<div class="choice-row" role="group" aria-label="${esc(label)}"><span class="choice-label">${esc(label)}:</span><div class="choice-options">${values.map(([value,text])=>`<label class="choice cursor-interaction"><input type="radio" name="${id}-${data}-${key}" data-${data}="${esc(key)}" value="${esc(value)}"${value===selected?' checked':''}${state.busy?' disabled':''}><span>${esc(text)}</span></label>`).join('')}</div></div>`;
+    }
+    function targetFields(local = true) {
+      return `${choices('Scope','field','scope',[['project','Project (this repository)'],['user','User (all projects)']],state.options.scope)}${local ? choices('Configuration','field','local',[['base','Base'],['local','Local']],state.options.local?'local':'base') : ''}${local ? `<p class="path">${esc(configPath())}</p><p class="muted">${state.options.local ? 'This override stays in the local configuration file.' : state.options.scope === 'project' ? 'The project configuration can be shared with collaborators.' : 'This configuration applies across your projects.'}</p>` : ''}`;
+    }
+    function viewScope() { return state.viewScopes[state.tab]; }
+    function matchesScope(scope) { return viewScope()==='all' || viewScope()===scope; }
+    function scopeFilter() { return choices('Scope','filter','scope',[['all','All'],['project','Project'],['user','User']],viewScope()); }
+    function markReload(scope) { state.reload=true;if(!state.reloadScopes.includes(scope))state.reloadScopes.push(scope); }
+    function paginate(items,key,label,signature) {
+      let page=state.listPages[key];
+      if(!page || page.signature!==signature)page=state.listPages[key]={offset:0,signature,size:1};
+      page.items=items;page.label=label;page.total=items.length;page.count=Math.max(1,Math.ceil(items.length/page.size));
+      page.maxOffset=Math.max(0,items.length-page.size);
+      page.offset=Math.max(0,Math.min(page.offset,page.maxOffset));
+      const start=page.offset, entries=items.slice(start,start+page.size);
+      const position=start===page.maxOffset?page.count:Math.floor(start/page.size)+1;
+      const summary=`<p class="muted" data-page-summary="${key}">${items.length?`${start+1}–${start+entries.length} of ${items.length}`:'0 entries'}</p>`;
+      const controls=page.count>1?`<nav class="actions" aria-label="${label} pages"><button type="button" class="cursor-interaction" data-action="page-prev" data-page-key="${key}"${start===0?' disabled':''}>Previous</button><span role="status">${start%page.size===0||start===page.maxOffset?`Page ${position} of ${page.count}`:`Rows ${start+1}–${start+entries.length} of ${items.length}`}</span><button type="button" class="cursor-interaction" data-action="page-next" data-page-key="${key}"${start===page.maxOffset?' disabled':''}>Next</button><span class="muted">PgUp / PgDn</span></nav>`:'';
+      return {entries,summary,controls,key,start,page};
+    }
+    function renderPage(slice,renderer) {
+      slice.page.renderer=renderer;
+      const rows=slice.entries.map((item,n)=>renderer(item).replace(/^(<\w+)/,`$1 data-page-item="${slice.start+n}"`)).join('');
+      if(slice.page.count<=1)return rows;
+      const size=100*Math.min(slice.page.size,slice.page.total)/slice.page.total, position=slice.start/slice.page.maxOffset;
+      return rows+`<div class="list-scrollbar" data-scrollbar="${slice.key}"><button type="button" class="scrollbar-arrow cursor-interaction" data-action="row-prev" data-page-key="${slice.key}" aria-label="Scroll up one row"${slice.start===0?' disabled':''}>▴</button><div class="scrollbar-track cursor-interaction" data-scroll-track="${slice.key}"><button type="button" class="scrollbar-thumb cursor-interaction" role="scrollbar" aria-label="${slice.page.label} scroll position" aria-orientation="vertical" aria-valuemin="1" aria-valuemax="${slice.page.maxOffset+1}" aria-valuenow="${slice.start+1}" aria-valuetext="Rows ${slice.start+1}–${slice.start+slice.entries.length} of ${slice.page.total}" data-scroll-thumb="${slice.key}" style="height:max(8px,${size}%);top:calc(${position} * (100% - max(8px,${size}%)))"></button></div><button type="button" class="scrollbar-arrow cursor-interaction" data-action="row-next" data-page-key="${slice.key}" aria-label="Scroll down one row"${slice.start===slice.page.maxOffset?' disabled':''}>▾</button></div>`;
+    }
+    function changeListPage(key,step) {
+      if(state.busy || state.closed || state.page!=='list')return;
+      const page=state.listPages[key];if(!page)return;
+      const next=Math.max(0,Math.min(page.maxOffset,page.offset+step*page.size));if(next===page.offset)return;
+      page.offset=next;render();
+      (root.querySelector(`[data-paged-list="${key}"] button`) || root.querySelector(`[data-page-key="${key}"]:not(:disabled)`))?.focus();
+    }
+    function setScrollbarOffset(key,offset) {
+      const page=state.listPages[key];if(!page || state.busy)return;
+      const next=Math.max(0,Math.min(page.maxOffset,offset));
+      if(next!==page.offset){page.offset=next;render();}
+      root.querySelector(`[data-scroll-thumb="${key}"]`)?.focus({preventScroll:true});
+    }
+    function check(field, text) { return `<label class="choice cursor-interaction"><input type="checkbox" data-field="${field}"${state.options[field] ? ' checked' : ''}><span>${text}</span></label>`; }
+    function bootstrap() { return hasOfficial() ? '' : `<div class="notice"><p>The official marketplace is not added.</p>${btn('bootstrap','Add official marketplace', '', true)}<span class="muted"> user scope · downloads catalog</span></div>`; }
+    function selectedMarkets() { return state.markets.filter(m=>state.marketFilter===null || state.marketFilter.includes(m.name)).map(m=>m.name); }
+    function marketplacePicker() {
+      const selected=selectedMarkets(), matches=state.markets.filter(m=>m.name.toLowerCase().includes(state.marketQuery.toLowerCase()));
+      const page=paginate(matches,'market-filter','Marketplace selection',state.marketQuery);
+      return `<section class="market-picker" aria-label="Marketplace filter"><h3>Marketplaces</h3><input type="search" data-market-search aria-label="Find marketplaces" placeholder="Find marketplaces…" value="${esc(state.marketQuery)}"><div class="actions"><span role="status">${selected.length} of ${state.markets.length} selected</span>${btn('markets-all','Select all')}${btn('markets-none','Clear selection')}</div><div class="market-list" data-paged-list="market-filter" role="listbox" aria-label="Marketplaces" aria-multiselectable="true">${renderPage(page,m=>`<button type="button" class="market-option cursor-interaction" role="option" aria-selected="${selected.includes(m.name)}" data-action="toggle-market" data-market-choice="${esc(m.name)}"><span class="market-cursor" aria-hidden="true">›</span><span class="selection-mark" aria-hidden="true">${selected.includes(m.name)?'[x]':'[ ]'}</span><span>${esc(m.name)}</span></button>`)}</div>${matches.length?'':'<p class="muted">No matching marketplaces.</p>'}${page.summary}${page.controls}<p class="muted">↑↓ move · Space toggle · Enter done</p></section>`;
+    }
+    function filters() {
+      return state.filterOpen ? `<section aria-label="Search filters">${scopeFilter()}${marketplacePicker()}<div class="choice-row" role="group" aria-label="Status filters"><span class="choice-label">Status (any):</span><div class="choice-options">${['installed','available','unavailable','partial','remote'].map(v=>`<label class="choice cursor-interaction"><input type="checkbox" data-status="${v}"${state.statuses.includes(v)?' checked':''}><span>${v}</span></label>`).join('')}</div></div></section>` : '';
+    }
+    function listing() {
+      const installed = state.tab === 'Installed';
+      if(state.filterOpen)return `<div class="actions"><h2>Filters</h2>${btn('filters','Done','',true)}</div>${filters()}`;
+      const terms = (state.query.toLowerCase().match(/"[^"]+"|\S+/g) || []).map(s=>s.replace(/^"|"$/g,''));
+      const rows = available().flatMap(p => {
+        const copies = p.installs.length ? p.installs.map(i=>({p,i})) : installed ? [] : [{p,i:null}];
+        return copies.filter(({i})=> {
+          const mp = state.markets.find(m=>m.name===p.market);
+          const scope = i?.scope || mp.scope;
+          const kind = i ? 'installed' : p.kind;
+          return matchesScope(scope) && (state.marketFilter === null || state.marketFilter.includes(p.market)) && (!state.statuses.length || state.statuses.includes(kind) || (state.statuses.includes('partial') && (p.kind === 'partial' || i?.partial))) && terms.every(t=>`${p.name} ${p.description} ${p.market}`.toLowerCase().includes(t));
+        });
+      });
+      const total = rows.length, listKey=installed?'installed':'search';
+      const page=paginate(rows,listKey,'Results',JSON.stringify([state.query,viewScope(),state.marketFilter,state.statuses]));
+      return `${installed ? '' : bootstrap()}<div class="searchbar"><input type="search" data-search aria-label="${installed ? 'Search installed plugins' : 'Search plugins'}" placeholder="Search ${installed ? 'installed ' : ''}plugins…" value="${esc(state.query)}">${btn('filters',state.filterOpen ? 'Hide filters' : 'Filters'+(state.statuses.length || state.marketFilter!==null || viewScope()!=='all' ? ' (active)' : ''))}</div>${filters()}<p class="muted">${total} ${total === 1?'result':'results'} · local catalog</p>${page.summary}<div class="row-list" data-paged-list="${listKey}">${renderPage(page,({p,i})=>{const s=status(p,i); return row('plugin',s[0],p.name,`${p.market}${i ? ` · ${i.scope}${i.local ? ' / local' : ''}` : ''}`,`${s[1]} · ${p.description}`,attr('data-id',p.id)+attr('data-scope',i?.scope || 'project'));}) || `<div class="blank"><h3>${state.markets.length ? 'No matching plugins' : 'No marketplaces yet'}</h3><p class="muted">${state.markets.length ? 'Change your search or filters.' : 'Add the official marketplace above, or add your own source.'}</p>${btn(state.markets.length ? 'clear-filters' : 'add-market',state.markets.length ? 'Clear search and filters' : 'Add another marketplace')}</div>`}</div>${page.controls}${installed ? `<div class="actions">${btn('bulk-update','Update all…')}${btn('bulk-reinstall','Reinstall all…')}${btn('bulk-fetch','Fetch all…')}${btn('prune','Prune unused dependencies…')}</div>` : ''}`;
+    }
+    function pluginSummary(p) {
+      const i = record(p), s = status(p,i);
+      return `<section><h2>${s[0]} ${esc(p.name)}</h2><p>${esc(p.description)}</p><dl class="metadata"><dt>Marketplace</dt><dd>${esc(p.market)}</dd><dt>Marketplace scope</dt><dd>${esc(state.markets.find(m=>m.name===p.market)?.scope || 'not added')}</dd><dt>Version</dt><dd>${p.version}</dd><dt>Status</dt><dd>${s[1]}</dd>${i ? `<dt>Installed in</dt><dd>${i.scope} · ${i.local ? 'local override' : 'base configuration'}</dd>` : ''}</dl><h3 class="subheading">Components</h3>${p.components.map(c=>`<p class="${c.includes('unsupported')?'warning':''}">${esc(c)}</p>`).join('') || '<p class="muted">Fetch this plugin to inspect its components.</p>'}${p.kind === 'partial' ? '<p class="warning">⊖ LSP servers have no Pi equivalent. A partial install omits them.</p>' : ''}${p.kind === 'unavailable' ? '<p class="warning">⊘ This plugin has no supported components to install.</p>' : ''}</section>`;
+    }
+    function installOptions(p) {
+      const permitted = p.kind !== 'partial' || state.options.partial;
+      return `<section aria-label="Installation options"><h3>Installation options</h3>${targetFields()}<div class="checks">${p.kind === 'partial' ? check('partial','Allow partial installation<br><span class="muted">Install the supported skills and agents. Omit the LSP server.</span>') : ''}${check('map','Map agent models<br><span class="muted">Include model mapping in generated agents.</span>')}</div><div class="actions"><button type="button" class="primary cursor-interaction" data-action="confirm-install"${permitted ? '' : ' disabled'}>Install in ${esc(state.options.scope)}</button>${btn('back','Back')}</div>${!permitted ? '<p class="warning">Choose partial installation to continue.</p>' : ''}</section>`;
+    }
+    function detail() {
+      const p = current(), i = record(p);
+      if (state.page === 'install') return `<p class="muted">${esc(state.tab)} / ${esc(p.name)} / Install</p>${installOptions(p)}`;
+      const canInstall = !i && p.kind !== 'unavailable';
+      const actions = i ? `${btn('enable-disable',i.enabled ? 'Disable…' : 'Enable…')}${btn('update','Update…')}${btn('reinstall','Reinstall…')}${btn('uninstall','Uninstall…')}${btn('install-other-scope','Install in another scope…')}` : p.kind === 'remote' ? btn('fetch-info','Fetch and inspect', '', true) : canInstall && !inline ? btn('install','Install…','',true) : '';
+      return `<p class="muted">${esc(state.tab)} / ${esc(p.name)}</p><div class="${inline && canInstall && p.kind !== 'remote' ? 'split' : ''}">${pluginSummary(p)}${inline && canInstall && p.kind !== 'remote' ? installOptions(p) : ''}</div><div class="actions">${actions}${btn('fetch','Fetch plugin…')}${btn('market-for-plugin','View marketplace')}${btn('back','Back to list')}</div>`;
+    }
+    function marketplaceList() {
+      const page=paginate(state.markets.filter(m=>matchesScope(m.scope)),'marketplaces','Marketplaces',viewScope());
+      return `${scopeFilter()}${bootstrap()}<div class="actions">${btn('add-market','Add marketplace…','',true)}${state.markets.length ? btn('refresh-all','Refresh all catalogs…') : ''}</div>${page.summary}<div class="row-list" data-paged-list="marketplaces">${renderPage(page,m=>row('market','●',m.name,`${m.scope}${m.local?' / local':''}`,`${available().filter(p=>p.market===m.name).length} plugins · ${m.auto?'automatic updates on':'automatic updates off'} · ${m.source}`,attr('data-market',m.name))) || '<p class="muted">No marketplaces in the selected scope.</p>'}</div>${page.controls}`;
+    }
+    function marketplaceDetail() {
+      const m=state.markets.find(m=>m.name===state.market);
+      return `<h2>● ${esc(m.name)}</h2><dl class="metadata"><dt>Scope</dt><dd>${m.scope}</dd><dt>Configuration</dt><dd>${m.local?'local override':'base'}</dd><dt>Source</dt><dd>${esc(m.source)}</dd><dt>Automatic updates</dt><dd>${m.auto?'on':'off'}</dd></dl><div class="row-list">${row('browse-market','›','Browse plugins','','Search within this marketplace')}${row('refresh-market','›','Refresh catalog','','Download the latest marketplace catalog')}${row('market-plugins-update','›','Update plugins…','','Update the installed plugins from this marketplace')}${row('market-plugins-fetch','›','Fetch plugins…','','Download plugin sources without installing')}${row('market-plugins-reinstall','›','Reinstall plugins…','','Rebuild installed plugins from this marketplace')}${row('market-auto','›',m.auto?'Turn off automatic updates…':'Turn on automatic updates…','','Choose the configuration layer to change')}${row('remove-market','›','Remove marketplace…','','Review the scope and affected plugins')}</div>${btn('back','Back to marketplaces')}`;
+    }
+    function changes() {
+      const pending=paginate(state.pendingScopes.filter(matchesScope),'pending','Pending changes',viewScope());
+      const reload=paginate(state.reloadScopes.filter(matchesScope),'activation','Activation changes',viewScope());
+      return `<h2>Configuration and activation</h2>${scopeFilter()}<h3 class="subheading">Awaiting application</h3><div data-paged-list="pending">${renderPage(pending,scope=>`<section data-pending-scope="${scope}"><h3 class="subheading">${scope==='project'?'Project':'User'}</h3><p>● commit-commands · will install [${scope}]</p><p class="muted">The configuration declares a plugin that is not installed yet.</p>${btn('apply',`Apply ${scope} changes`,attr('data-scope',scope),true)}</section>`) || '<p class="muted">The configuration matches the installed plugins in the selected scope.</p>'}</div>${pending.controls}<h3 class="subheading">Awaiting reload</h3><div data-paged-list="activation">${renderPage(reload,scope=>`<p data-reload-scope="${scope}">Installed artifacts changed [${scope}]. Reload Pi to activate them.</p>`) || '<p>No activation changes are pending in the selected scope.</p>'}</div>${reload.controls}${btn('reload','Reload now', '', state.reload)}<p class="muted">Reload closes this browser and reloads Pi’s extensions across both scopes.</p>`;
+    }
+    function settings() {
+      const key=target();
+      return `<h2>Settings</h2>${targetFields()}${choices('Autoapply','autoapply','value',[['on','On'],['off','Off']],state.autoapply[key]?'on':'off')}<p class="muted">Apply the declared configuration when the extension loads. This can use the network.</p><h3 class="subheading">Import and recovery</h3><div class="actions">${btn('import','Import Claude configuration…')}${btn('reset','Reset scope…')}${btn('help','Help and icon legend')}</div>`;
+    }
+    function messageList() {
+      const page=paginate(state.messages.map((e,n)=>({e,n})).filter(({e})=>matchesScope(e.scope)).reverse(),'messages','Messages',viewScope());
+      return `<h2>Messages</h2>${scopeFilter()}${page.summary}<div data-paged-list="messages">${renderPage(page,({e,n})=>`<div class="notice" data-message-scope="${e.scope}"><h3 class="${e.title.startsWith('⊘')?'failure':''}">${esc(e.title)} [${e.scope}]</h3>${e.message?`<p>${esc(e.message)}</p>`:''}<div class="actions">${e.effect?btn('retry','Retry',attr('data-index',n)+' data-row',true):''}${btn('dismiss-message','Dismiss',attr('data-index',n)+' data-row')}</div></div>`) || '<p class="muted">No messages in the selected scope.</p>'}</div>${page.controls}<p class="muted">Compatibility limits stay visible in plugin details.</p>`;
+    }
+    function operationForm() {
+      const op=state.operation, p=current();
+      const labels={update:'Update plugin',reinstall:'Reinstall plugin',uninstall:'Uninstall plugin',enable:'Enable plugin',disable:'Disable plugin',fetch:'Fetch plugin',prune:'Prune unused dependencies',reset:'Reset scope',import:'Import Claude configuration','bulk-update':'Update all plugins','bulk-reinstall':'Reinstall all plugins','bulk-fetch':'Fetch all plugins','remove-market':'Remove marketplace','refresh-all':'Refresh all catalogs','market-auto':'Automatic marketplace updates','market-plugins-update':'Update marketplace plugins','market-plugins-fetch':'Fetch marketplace plugins','market-plugins-reinstall':'Reinstall marketplace plugins'};
+      const layer=!['fetch','prune','reset','import','bulk-fetch','refresh-all','market-plugins-fetch'].includes(op);
+      return `<h2>${labels[op] || op}</h2><p>${esc(op.includes('market') ? state.market || '' : op.startsWith('bulk') || ['prune','reset','import','refresh-all'].includes(op) ? 'Scope-wide operation' : p?.name || '')}</p>${targetFields(layer)}${op === 'uninstall' || op === 'reset' ? `<p class="warning">${op === 'reset' ? 'Rebuild this scope from its configuration. Plugin data is deleted unless you keep it.' : 'Remove this installation. Plugin data is deleted unless you keep it.'}</p><div class="checks">${check('keep','Keep plugin data')}${op==='uninstall'?check('prune','Also prune unused dependencies'):''}</div>` : ''}${['update','bulk-update','market-plugins-update'].includes(op) ? `<div class="checks">${check('partial','Allow partial updates')}${check('map','Map agent models')}</div>` : ''}${op==='remove-market'?'<p class="warning">Remove this marketplace and its installed plugins from the selected scope.</p>':''}${op==='prune'?'<p class="muted">Preview: no unused dependency plugins in this sample.</p>':''}${op==='import'?'<p class="muted">Preview: import a sample commit-commands declaration. Review it in Changes before applying.</p>':''}<div class="actions">${btn('confirm-operation',op==='prune'?'Run prune':op==='import'?'Import configuration':'Confirm', '',true)}${btn('back','Cancel')}</div>`;
+    }
+    function content() {
+      if (state.page==='help') return `<h2>Keyboard and status legend</h2><p>← → switch tabs · ↑ ↓ move through rows · Enter open</p><p>/ search · Escape back, then close · Tab move between controls</p><p>[x] selected · [ ] unselected</p><p>In a choice group, arrow keys select one option. Space or Enter toggles the focused choice.</p><p>● installed · ○ available · ⊖ partially available</p><p>◉ partially installed · ◍ disabled · ◌ remote · ⊘ unavailable</p>${btn('back','Back')}`;
+      if (state.page==='operation') return operationForm();
+      if (state.page==='add-market') return `<h2>Add marketplace</h2><label>Source<input type="text" data-source aria-label="Marketplace source" style="display:block;width:100%" placeholder="owner/repo, Git URL, catalog URL, or local path" value="${esc(state.source)}"></label>${targetFields()}<div class="actions">${btn('confirm-market','Add marketplace','',true)}${btn('back','Cancel')}</div>`;
+      if (state.page==='market') return marketplaceDetail();
+      if (['detail','install'].includes(state.page)) return detail();
+      if (state.tab==='Search' || state.tab==='Installed') return listing();
+      return ({Marketplaces:marketplaceList,Changes:changes,Messages:messageList,Settings:settings})[state.tab]();
+    }
+    function fitLists() {
+      const terminal=root.querySelector('[data-fit-viewport]');
+      if(!terminal || !terminal.getBoundingClientRect().width)return false;
+      const body=terminal.querySelector('.body'), fieldset=terminal.querySelector('fieldset');
+      body.classList.remove('too-small');body.querySelector('.fit-warning')?.remove();
+      const lists=[...body.querySelectorAll('[data-paged-list]')].filter(el=>state.listPages[el.dataset.pagedList]?.total);
+      const available=fieldset.getBoundingClientRect().height-body.getBoundingClientRect().height+lists.reduce((sum,el)=>sum+el.getBoundingClientRect().height,0);
+      const measured=lists.map(el=>{
+        const page=state.listPages[el.dataset.pagedList], probe=el.cloneNode(false);
+        probe.removeAttribute('data-paged-list');probe.removeAttribute('role');probe.setAttribute('aria-hidden','true');
+        probe.style.cssText=`position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:${el.getBoundingClientRect().width}px;display:${getComputedStyle(el).display};padding-right:12px`;
+        probe.innerHTML=page.items.map(page.renderer).join('');el.parentElement.append(probe);
+        const gap=parseFloat(getComputedStyle(probe).rowGap)||0;
+        const height=Math.max(32,...[...probe.children].map(child=>{const style=getComputedStyle(child);return child.getBoundingClientRect().height+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0)+gap;}));
+        probe.remove();return {el,page,height};
+      });
+      const minimum=measured.reduce((sum,item)=>sum+item.height,0);
+      if(available<minimum-1 || (!lists.length && body.getBoundingClientRect().height>fieldset.getBoundingClientRect().height+1)) {
+        body.classList.add('too-small');
+        body.insertAdjacentHTML('beforeend',`<div class="fit-warning"><p>Not enough room for this view. Increase the terminal height${state.filterOpen?' or hide filters':''}.</p>${state.filterOpen?btn('filters','Hide filters'):''}</div>`);
+        return false;
+      }
+      let changed=false;
+      for(const {el,page,height} of measured) {
+        const size=Math.min(page.total,Math.max(1,Math.floor((height+(available-minimum)/measured.length)/height)));
+        if(size===page.size)continue;
+        const focused=document.activeElement?.closest('[data-page-item]');
+        const anchor=focused && el.contains(focused)?Number(focused.dataset.pageItem):page.offset;
+        page.size=size;
+        page.offset=Math.max(0,Math.min(page.total-size,Math.min(page.offset,anchor)));
+        if(anchor>=page.offset+size)page.offset=Math.max(0,Math.min(page.total-size,anchor-size+1));
+        changed=true;
+      }
+      return changed;
+    }
+    function scheduleFit() {
+      if(fitFrame)return;
+      fitFrame=requestAnimationFrame(()=>{fitFrame=0;if(root.isConnected && fitLists())render();});
+    }
+    function render(attempt=0) {
+      const active=document.activeElement;
+      const restoreFocus=active && root.contains(active);
+      const radioValue=active?.type==='radio'?`[value="${CSS.escape(active.value)}"]`:'';
+      const item=active?.closest('[data-page-item]'), list=item?.closest('[data-paged-list]');
+      const itemIdentity=list?`[data-paged-list="${list.dataset.pagedList}"] [data-page-item="${item.dataset.pageItem}"]${active===item?'':` [data-action="${active.dataset.action}"]`}`:null;
+      const identity=active && root.contains(active) ? (itemIdentity || (active.dataset.terminalRows?`[data-terminal-rows]${radioValue}`:active.dataset.scrollThumb?`[data-scroll-thumb="${active.dataset.scrollThumb}"]`:active.dataset.marketSearch!==undefined?'[data-market-search]':active.dataset.marketChoice?`[data-market-choice="${CSS.escape(active.dataset.marketChoice)}"]`:active.dataset.search!==undefined?'[data-search]':active.dataset.field?`[data-field="${active.dataset.field}"]${radioValue}`:active.dataset.filter?`[data-filter="${active.dataset.filter}"]${radioValue}`:active.dataset.status?`[data-status="${active.dataset.status}"]`:active.dataset.scenario?`[data-scenario]${radioValue}`:active.dataset.autoapply?`[data-autoapply]${radioValue}`:null)) : null;
+      const marketScroll=root.querySelector('.market-list')?.scrollTop || 0;
+      const position=active?.selectionStart;
+      root.style.fontSize=design.compact?'12px':'13px';
+      root.style.setProperty('--terminal-height',`${design.rows*parseFloat(getComputedStyle(root).lineHeight)}px`);
+      root.innerHTML=`
+        <div class="demo-controls"><span>INTERACTIVE MOCKUP · sample data</span>${choices('Scenario','scenario','value',scenarios.map(s=>[s,s]),state.scenario)}${choices('Terminal rows','terminal-rows','value',[['24','24'],['32','32'],['40','40']],String(design.rows))}</div>
+        <div class="terminal" aria-label="Pi plugin browser"${!state.closed&&state.page==='list'&&state.tab!=='Settings'?' data-fit-viewport':''}>
+          <svg class="terminal-logo" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 12" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true" focusable="false">
+            <rect width="16" height="12"/>
+            <rect x="1" y="1" width="14" height="10" fill="var(--pi-bg)"/>
+            <rect x="4" y="3" width="8" height="4"/>
+            <rect x="2" y="5" width="2" height="2"/>
+            <rect x="12" y="3" width="2" height="2"/>
+            <rect x="5" y="7" width="2" height="3"/>
+            <rect x="9" y="7" width="2" height="3"/>
+            <rect x="6" y="4" width="1" height="1" fill="var(--pi-bg)"/>
+            <rect x="9" y="4" width="1" height="1" fill="var(--pi-bg)"/>
+          </svg>
+          <div class="topline"><h2 class="brand">claude:plugin</h2></div>
+          ${state.closed ? `<div class="body blank"><h3>${state.reloaded?'Pi reloaded (simulated)':'Browser closed'}</h3><p class="muted">${state.reloaded?'The sample plugins are active. Open the browser again when needed.':'Your sample changes are retained.'}</p>${btn('reopen','Open plugin browser','',true)}</div>` : `
+            <nav class="nav" aria-label="Plugin sections" role="tablist">${tabs.map(t=>`<button type="button" class="cursor-interaction" role="tab" id="${id}-${t}" aria-controls="${id}-panel" aria-selected="${state.tab===t}" data-action="tab" data-tab="${t}">${t}${t==='Changes'&&(state.reload||state.pendingScopes.length)?' •':''}${t==='Messages'&&state.messages.length?` (${state.messages.length>100?'100+':state.messages.length})`:''}</button>`).join('')}</nav>
+            ${state.reload ? `<div class="actions notice"><span>Changes need a reload.</span>${btn('reload','Reload now','',true)}</div>` : ''}
+            <fieldset style="border:0;padding:0;margin:0;min-width:0"${state.busy?' disabled':''}><div class="body" id="${id}-panel" role="tabpanel" aria-labelledby="${id}-${state.tab}">${content()}</div></fieldset>
+            <div class="message-area" data-message-area role="status" aria-label="Messages" aria-live="polite" aria-atomic="true" hidden></div>
+            <div class="footer"><span>↑↓ navigate · ←→ tabs / choices · Space toggle · Enter select · / search · Esc ${state.page==='list'?'close':'back'}</span>
+              <div class="actions">${btn('help','? Help')}${btn('command',state.commandOpen?'Hide command':'Show command')}${btn('back',state.page==='list'?'Close browser':'Back')}</div>
+              ${state.commandOpen?`<p class="command">${esc(state.lastCommand || '/claude:plugin browse')}</p>`:''}
+            </div>`}
+        </div>`;
+      for(const el of root.querySelectorAll('[data-paged-list]')) {
+        el.id=`${id}-list-${el.dataset.pagedList}`;
+        el.querySelector('[data-scroll-thumb]')?.setAttribute('aria-controls',el.id);
+      }
+      paintMessage();
+      if(root.querySelector('.market-list')) root.querySelector('.market-list').scrollTop=marketScroll;
+      if(state.busy && restoreFocus) root.querySelector('[role=tab][aria-selected=true]')?.focus();
+      else if(identity) { const el=root.querySelector(identity); if(el) { el.focus(); if(position!==null && position!==undefined && el.type==='search') el.setSelectionRange(position,position); } }
+      else if(restoreFocus) (root.querySelector('.body [data-row]') || root.querySelector('.body input, .body select, .body button') || root.querySelector('[aria-selected=true]'))?.focus();
+      if(attempt<8 && fitLists())render(attempt+1);
+    }
+    function persist() {
+      if(window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{variant:inline?'Inline options':'Guided',screen:state.tab,scenario:state.scenario,lastAction:state.lastCommand},privateContent:null}).catch(()=>{});
+    }
+    function paintMessage() {
+      const area=root.querySelector('[data-message-area]');
+      if(!area)return;
+      const message=state.busy?'Working…':state.message;
+      area.textContent=message;
+      area.hidden=!message;
+      area.classList.toggle('failure',message.startsWith('⊘'));
+      scheduleFit();
+    }
+    function dismissMessage() {
+      if(state.busy)return;
+      clearTimeout(messageTimer);
+      state.message='';
+      paintMessage();
+    }
+    function showMessage(message, details={}) {
+      clearTimeout(messageTimer);
+      state.message=message;
+      if(message)state.messages.push({title:message,scope:state.options.scope,...details});
+      if(message && !state.busy)messageTimer=setTimeout(dismissMessage,10000);
+      paintMessage();
+    }
+    function run(command, title, effect, mayFail=false) {
+      const epoch=generation;
+      const scope=command.match(/--scope (project|user)\b/)?.[1] || (command==='bootstrap'?'user':state.options.scope);
+      state.busy=true; state.lastCommand='/claude:plugin '+command; showMessage(''); render();
+      setTimeout(()=>{
+        if(epoch!==generation) return;
+        state.busy=false;
+        if(mayFail && state.failNext) {
+          state.failNext=false;
+          showMessage('⊘ Download failed. Open Messages to retry.',{message:'The download failed. No installation changed. Retry when the connection is available.',command,effect,scope,operationTitle:title});
+        } else { effect(); showMessage(title,{scope}); }
+        render(); persist();
+      },350);
+    }
+    function switchTab(tab) { state.tab=tab;state.page='list';render();persist(); }
+    function back() {
+      if(state.busy) { state.closed=true;render();return; }
+      if(state.page==='install') state.page='detail';
+      else if(state.page==='operation') state.page=state.operation.includes('market') && state.market ? 'market' : state.selected && !state.operation.startsWith('bulk') && !['prune','reset','import','refresh-all'].includes(state.operation) ? 'detail' : 'list';
+      else if(state.page!=='list') state.page='list';
+      else if(state.filterOpen) state.filterOpen=false;
+      else state.closed=true;
+      render();
+    }
+    function openOperation(operation) { state.operation=operation;state.page='operation';state.options.keep=false;state.options.prune=operation==='uninstall';render(); }
+    function confirmOperation() {
+      const op=state.operation, p=current(), o={...state.options};
+      const local=o.local?' --local':'';
+      const flags=` --scope ${o.scope}`;
+      let verb=op, subject=p?`${p.name}@${p.market}`:'', extra='', effect=()=>{state.page='list';};
+      if(['uninstall','enable','disable','update','reinstall'].includes(op)) {
+        extra=local+(op==='uninstall'?(o.keep?' --keep-data':'')+(o.prune?' --prune':''):'')+(op==='update'?(o.partial?' --partial':'')+(o.map?' --map-model':''):'');
+        effect=()=>{const i=p.installs.find(i=>i.scope===o.scope); if(op==='uninstall')p.installs=p.installs.filter(i=>i.scope!==o.scope);else if(i){i.local=o.local;if(op==='enable'||op==='disable')i.enabled=op==='enable';}if(i)markReload(o.scope);state.page='detail';};
+      } else if(op==='fetch') effect=()=>{if(p.kind==='remote'){p.kind='available';p.components=['Skills · 2 supported'];}state.page='detail';};
+      else if(op.startsWith('bulk')||op.startsWith('market-plugins')) {
+        verb=op.split('-').at(-1);subject=op.startsWith('market')?'@'+state.market:'';extra=verb==='fetch'?'':local+(verb==='update'?(o.partial?' --partial':'')+(o.map?' --map-model':''):'');
+        effect=()=>{available().filter(p=>!subject||p.market===state.market).forEach(p=>{if(verb==='fetch'&&p.kind==='remote'){p.kind='available';p.components=['Skills · 2 supported'];}if(verb!=='fetch'&&p.installs.some(i=>i.scope===o.scope))markReload(o.scope);});state.page='list';};
+      } else if(op==='prune') subject='';
+      else if(op==='reset'){subject='';extra=o.keep?' --keep-data':'';effect=()=>{markReload(o.scope);state.page='list';};}
+      else if(op==='import'){subject='';effect=()=>{if(!state.pendingScopes.includes(o.scope))state.pendingScopes.push(o.scope);state.tab='Changes';state.page='list';};}
+      else if(op==='refresh-all'){verb='marketplace update';subject='';}
+      else if(op==='market-auto'){const m=state.markets.find(m=>m.name===state.market);verb='marketplace '+(m.auto?'noautoupdate':'autoupdate');subject=m.name;extra=local;effect=()=>{m.auto=!m.auto;m.local=o.local;state.page='market';};}
+      else if(op==='remove-market'){verb='marketplace remove';subject=state.market;extra=local;effect=()=>{state.markets=state.markets.filter(m=>!(m.name===subject&&m.scope===o.scope));state.plugins.filter(p=>p.market===subject).forEach(p=>{if(p.installs.some(i=>i.scope===o.scope))markReload(o.scope);p.installs=p.installs.filter(i=>i.scope!==o.scope);});state.tab='Marketplaces';state.page='list';};}
+      run(`${verb}${subject?' '+subject:''}${flags}${extra}`,`${op==='prune'?'No unused dependencies to remove.':'● Operation complete.'} [${o.scope}]`,effect,['update','fetch','bulk-update','bulk-fetch','market-plugins-update','market-plugins-fetch'].includes(op));
+    }
+    for(const eventName of ['keydown','click','input','wheel'])root.addEventListener(eventName,dismissMessage,{capture:true,passive:true});
+    root.addEventListener('pointerdown',event=>{
+      const track=event.target.closest('[data-scroll-track]');if(!track || state.busy)return;
+      event.preventDefault();dismissMessage();
+      const key=track.dataset.scrollTrack, thumb=track.querySelector('[data-scroll-thumb]'), box=thumb.getBoundingClientRect();
+      scrollbarDrag={key,pointerId:event.pointerId,grab:event.target===thumb?(event.clientY-box.top)/box.height:0.5};
+      root.setPointerCapture(event.pointerId);
+      if(event.target!==thumb)moveScrollbar(event.clientY);
+    });
+    function moveScrollbar(clientY) {
+      if(!scrollbarDrag)return;
+      const {key,grab}=scrollbarDrag, track=root.querySelector(`[data-scroll-track="${key}"]`);
+      if(!track)return;
+      const thumb=track.querySelector('[data-scroll-thumb]'), box=track.getBoundingClientRect(), height=thumb.getBoundingClientRect().height;
+      const fraction=Math.max(0,Math.min(1,(clientY-box.top-grab*height)/Math.max(1,box.height-height)));
+      setScrollbarOffset(key,Math.round(fraction*state.listPages[key].maxOffset));
+    }
+    root.addEventListener('pointermove',event=>{if(scrollbarDrag?.pointerId===event.pointerId)moveScrollbar(event.clientY);});
+    for(const eventName of ['pointerup','pointercancel'])root.addEventListener(eventName,event=>{
+      if(scrollbarDrag?.pointerId!==event.pointerId)return;
+      scrollbarDrag=null;if(root.hasPointerCapture(event.pointerId))root.releasePointerCapture(event.pointerId);
+    });
+    root.addEventListener('click',event=>{
+      const button=event.target.closest('[data-action]');if(!button||!root.contains(button))return;
+      const action=button.dataset.action;
+      if(state.busy)return;
+      const p=current();
+      switch(action) {
+        case 'tab': switchTab(button.dataset.tab);return;
+        case 'back': back();return;
+        case 'reopen': state.closed=false;state.reloaded=false;state.page='list';break;
+        case 'help':state.page='help';break;
+        case 'command':state.commandOpen=!state.commandOpen;break;
+        case 'filters':state.filterOpen=!state.filterOpen;break;
+        case 'page-prev':changeListPage(button.dataset.pageKey,-1);return;
+        case 'page-next':changeListPage(button.dataset.pageKey,1);return;
+        case 'row-prev':case 'row-next':{const key=button.dataset.pageKey;setScrollbarOffset(key,state.listPages[key].offset+(action==='row-next'?1:-1));root.querySelector(`[data-scrollbar="${key}"] [data-action="${action}"]:not(:disabled)`)?.focus();return;}
+        case 'clear-filters':state.query='';state.viewScopes[state.tab]='all';state.marketFilter=null;state.marketQuery='';state.statuses=[];break;
+        case 'markets-all':state.marketFilter=null;break;
+        case 'markets-none':state.marketFilter=[];break;
+        case 'toggle-market':{const name=button.dataset.marketChoice, selected=selectedMarkets();state.marketFilter=selected.includes(name)?selected.filter(n=>n!==name):[...selected,name];if(state.marketFilter.length===state.markets.length)state.marketFilter=null;break;}
+        case 'plugin':state.selected=button.dataset.id;state.options={scope:button.dataset.scope,local:false,partial:false,map:false,keep:false,prune:false};{const i=record(current());if(i)state.options.local=i.local;}state.page='detail';break;
+        case 'install':state.page='install';break;
+        case 'install-other-scope':state.options.scope=state.options.scope==='user'?'project':'user';state.options.local=false;state.options.partial=false;state.page='install';break;
+        case 'confirm-install':{
+          if(p.kind==='partial'&&!state.options.partial)return;
+          const o={...state.options}, fromTab=state.tab;
+          run(`install ${p.name}@${p.market} --scope ${o.scope}${o.local?' --local':''}${o.partial?' --partial':''}${o.map?' --map-model':''}`,`${p.kind==='partial'?'◉ Partially installed':'● Installed'} ${p.name} [${o.scope}]. Reload to activate.`,()=>{p.installs=p.installs.filter(i=>i.scope!==o.scope);p.installs.push({scope:o.scope,local:o.local,enabled:true,partial:p.kind==='partial'});state.selected=p.id;state.options=o;state.tab=fromTab;markReload(o.scope);state.page='detail';},true);return;
+        }
+        case 'bootstrap':run('bootstrap','● Added official marketplace [user].',()=>{state.markets.push({name:official,scope:'user',local:false,source:'anthropics/claude-plugins-official',auto:false});},true);return;
+        case 'reload':run('reload','',()=>{state.reload=false;state.reloadScopes=[];state.closed=true;state.reloaded=true;});return;
+        case 'market':state.market=button.dataset.market;state.options.scope=state.markets.find(m=>m.name===state.market).scope;state.page='market';break;
+        case 'market-for-plugin':state.market=p.market;state.options.scope=state.markets.find(m=>m.name===p.market).scope;state.tab='Marketplaces';state.page='market';break;
+        case 'browse-market':state.tab='Search';state.page='list';state.marketFilter=[state.market];state.marketQuery='';state.query='';break;
+        case 'add-market':state.source='';state.page='add-market';break;
+        case 'confirm-market':{
+          const source=state.source.trim();if(!source){showMessage('⊘ Enter a marketplace source.');break;}
+          const name='custom-marketplace';if(state.markets.some(m=>m.name===name)){showMessage('⊘ The sample custom marketplace is already added.');break;}
+          const o={...state.options};run(`marketplace add ${JSON.stringify(source)} --scope ${o.scope}${o.local?' --local':''}`,'● Added custom-marketplace.',()=>{state.markets.push({name,scope:o.scope,local:o.local,source,auto:false});state.tab='Marketplaces';state.page='list';},true);return;
+        }
+        case 'fetch-info':run(`info ${p.name}@${p.market} --scope ${state.options.scope} --fetch`,'● Source fetched. Components are ready to inspect.',()=>{p.kind='available';p.components=['Skills · 2 supported'];},true);return;
+        case 'refresh-market':run(`marketplace update ${state.market} --scope ${state.options.scope}`,'● Marketplace catalog refreshed.',()=>{},true);return;
+        case 'enable-disable':openOperation(record(p)?.enabled?'disable':'enable');return;
+        case 'confirm-operation':confirmOperation();return;
+        case 'apply':{const scope=button.dataset.scope;if(!['project','user'].includes(scope))return;run(`apply --scope ${scope}`,'● Configuration applied. Reload to activate.',()=>{const p=state.plugins.find(p=>p.id==='commit-commands');if(!hasOfficial())state.markets.push({name:official,scope:'user',local:false,source:'anthropics/claude-plugins-official',auto:false});p.installs=p.installs.filter(i=>i.scope!==scope);p.installs.push({scope,local:false,enabled:true,partial:false});state.pendingScopes=state.pendingScopes.filter(s=>s!==scope);markReload(scope);},true);return;}
+        case 'retry':{const n=Number(button.dataset.index), e=state.messages[n];state.messages.splice(n,1);run(e.command,`● Retry complete: ${e.operationTitle || e.title}`,e.effect);return;}
+        case 'dismiss-message':state.messages.splice(Number(button.dataset.index),1);break;
+        default:openOperation(action);return;
+      }
+      render();persist();
+    });
+    root.addEventListener('input',event=>{
+      const el=event.target;
+      if(el.matches('[data-search]')) {state.query=el.value;render();}
+      if(el.matches('[data-market-search]')) {state.marketQuery=el.value;render();root.querySelector('.market-list').scrollTop=0;}
+      if(el.matches('[data-source]'))state.source=el.value;
+    });
+    root.addEventListener('change',event=>{
+      const el=event.target;
+      if(state.busy)return;
+      if(el.matches('[data-terminal-rows]')){design.rows=Number(el.value);render();return;}
+      if(el.matches('[data-scenario]')){reset(el.value);return;}
+      if(el.matches('[data-autoapply]')){const key=target(),on=el.value==='on';run(`autoapply ${on?'on':'off'} --scope ${state.options.scope}${state.options.local?' --local':''}`,`● Autoapply ${on?'on':'off'} [${key}].`,()=>{state.autoapply[key]=on;});return;}
+      if(el.dataset.field){state.options[el.dataset.field]=el.type==='checkbox'?el.checked:el.dataset.field==='local'?el.value==='local':el.value;render();}
+      if(el.dataset.filter==='scope'){state.viewScopes[state.tab]=el.value;render();}
+      if(el.dataset.status){state.statuses=el.checked?[...state.statuses,el.dataset.status]:state.statuses.filter(v=>v!==el.dataset.status);render();}
+      persist();
+    });
+    root.addEventListener('keydown',event=>{
+      if(event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return;
+      if(event.key==='Escape'){event.preventDefault();back();return;}
+      if(event.target.matches('[data-scroll-thumb]') && ['ArrowUp','ArrowDown','PageUp','PageDown','Home','End'].includes(event.key)) {
+        event.preventDefault();const key=event.target.dataset.scrollThumb, page=state.listPages[key];
+        const distance=event.key.startsWith('Page')?page.size:1;
+        setScrollbarOffset(key,event.key==='Home'?0:event.key==='End'?page.maxOffset:page.offset+(['ArrowUp','PageUp'].includes(event.key)?-distance:distance));return;
+      }
+      if(event.target.matches('[data-market-choice],[data-market-search]')) {
+        const options=[...root.querySelectorAll('[data-market-choice]')], index=options.indexOf(event.target);
+        if(event.key==='Enter' && index>=0){event.preventDefault();state.filterOpen=false;render();root.querySelector('[data-action=filters]')?.focus();return;}
+        if(['ArrowUp','ArrowDown','Home','End','PageUp','PageDown'].includes(event.key) && (index>=0 || event.key==='ArrowDown')) {
+          event.preventDefault();
+          const page=state.listPages['market-filter'], current=page.offset+index;
+          const next=event.key==='Home'?0:event.key==='End'?page.total-1:current+(event.key==='ArrowDown'?1:event.key==='ArrowUp'?-1:event.key==='PageDown'?page.size:-page.size);
+          const destination=Math.max(0,Math.min(page.total-1,next));
+          if(event.key==='Home')page.offset=0;
+          else if(event.key==='End')page.offset=page.maxOffset;
+          else if(event.key.startsWith('Page'))page.offset=Math.max(0,Math.min(page.maxOffset,page.offset+(event.key==='PageDown'?page.size:-page.size)));
+          else if(destination<page.offset)page.offset=destination;
+          else if(destination>=page.offset+page.size)page.offset=destination-page.size+1;
+          render();
+          const option=root.querySelectorAll('[data-market-choice]')[destination-page.offset];
+          if(option) {option.focus({preventScroll:true});const list=option.parentElement, item=option.getBoundingClientRect(), box=list.getBoundingClientRect();if(item.bottom>box.bottom)list.scrollTop+=item.bottom-box.bottom;else if(item.top<box.top)list.scrollTop-=box.top-item.top;}
+          return;
+        }
+        if(index>=0 && ['ArrowLeft','ArrowRight'].includes(event.key))return;
+      }
+      if(event.key==='Enter'&&event.target.matches('input[type=radio],input[type=checkbox]')){event.preventDefault();event.target.click();return;}
+      if(['PageUp','PageDown'].includes(event.key)) {
+        const key=event.target.dataset.pageKey || event.target.closest('[data-paged-list]')?.dataset.pagedList || (event.target.matches('[data-search]')?(state.tab==='Installed'?'installed':'search'):null);
+        if(key){event.preventDefault();changeListPage(key,event.key==='PageDown'?1:-1);return;}
+      }
+      if(event.target.matches('input,textarea'))return;
+      if(event.key==='/'&&!state.closed){event.preventDefault();state.tab='Search';state.page='list';render();root.querySelector('[data-search]')?.focus();return;}
+      if(['ArrowLeft','ArrowRight'].includes(event.key)&&!state.closed){event.preventDefault();switchTab(tabs[(tabs.indexOf(state.tab)+(event.key==='ArrowRight'?1:5))%6]);root.querySelector('[aria-selected=true]')?.focus();return;}
+      if(['ArrowUp','ArrowDown'].includes(event.key)){
+        const rows=[...root.querySelectorAll('[data-row]')];if(!rows.length)return;
+        event.preventDefault();const index=rows.indexOf(document.activeElement);rows[index<0?(event.key==='ArrowDown'?0:rows.length-1):(index+(event.key==='ArrowDown'?1:rows.length-1))%rows.length]?.focus();
+      }
+    });
+    reset('Official missing');
+    new ResizeObserver(()=>{const width=root.getBoundingClientRect().width;if(width && width!==lastWidth){lastWidth=width;scheduleFit();}}).observe(root);
+    if(globalThis.Tweak){const tweak=new Tweak({container:root,onChange:render});tweak.addToggle(design,'compact',{label:'Compact terminal text'});}
+  }
+  mount('pi-guided',false);
+  mount('pi-inline',true);
+})();
+</script>
