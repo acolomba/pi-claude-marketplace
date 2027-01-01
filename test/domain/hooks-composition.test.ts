@@ -361,14 +361,14 @@ for (const raw of ["/abs.json", "../x.json", "./sub/../../x.json"]) {
   });
 }
 
-test("HSRC-02 / D-14: refuses a manifest path through a symbolic link, even one that stays inside the plugin", async (t) => {
+test("HSRC-02 / D-14: reads a linked hooks file at its checked target and records the declared path", async (t) => {
   // arrange
   const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "hooks-composition-link-"));
   t.after(() => rm(pluginRoot, { recursive: true, force: true }));
   await writeFile(path.join(pluginRoot, "real.json"), wrapped({ Stop: [commandGroup("echo r")] }));
   await symlink(path.join(pluginRoot, "real.json"), path.join(pluginRoot, "link.json"));
   const files = fileTree({
-    [path.join(pluginRoot, "link.json")]: wrapped({ Stop: [commandGroup("echo r")] }),
+    [path.join(pluginRoot, "real.json")]: wrapped({ Stop: [commandGroup("echo r")] }),
   });
 
   // act
@@ -379,11 +379,16 @@ test("HSRC-02 / D-14: refuses a manifest path through a symbolic link, even one 
 
   // assert
   assert.deepStrictEqual(composed, {
-    ok: false,
-    note: "malformed hooks.json: Path escapes plugin directory: ./link.json (hooks)",
-    refusal: "Path escapes plugin directory: ./link.json (hooks)",
+    ok: true,
+    value: { Stop: [commandGroup("echo r")] },
+    dropped: [],
+    mismatched: [],
+    matcherMismatched: [],
+    declaredEvents: ["Stop"],
+    declaresModule: false,
+    namedFiles: ["link.json"],
   });
-  assert.deepStrictEqual(files.reads, []);
+  assert.deepStrictEqual(files.reads, [path.join(pluginRoot, "real.json")]);
 });
 
 for (const { description, nodes } of [
@@ -452,7 +457,9 @@ test("D-CF5-27: skips a manifest path to hooks/hooks.json that is a symbolic lin
   await mkdir(path.dirname(standardPath));
   await writeFile(path.join(pluginRoot, "real.json"), "");
   await symlink(path.join(pluginRoot, "real.json"), standardPath);
-  const files = fileTree({ [standardPath]: wrapped({ Stop: [commandGroup("echo f")] }) });
+  const files = fileTree({
+    [path.join(pluginRoot, "real.json")]: wrapped({ Stop: [commandGroup("echo f")] }),
+  });
 
   // act
   const composed = await composeHooks(
@@ -471,7 +478,7 @@ test("D-CF5-27: skips a manifest path to hooks/hooks.json that is a symbolic lin
     declaresModule: false,
     namedFiles: [],
   });
-  assert.deepStrictEqual(files.reads, [standardPath]);
+  assert.deepStrictEqual(files.reads, [path.join(pluginRoot, "real.json")]);
 });
 
 test("D-CF5-27 / NFR-10: refuses an absolute manifest path even when it names hooks/hooks.json", async () => {
@@ -1350,4 +1357,48 @@ test("propagates a read failure of hooks/hooks.json unchanged", async () => {
     ),
     (error: unknown) => error === readError,
   );
+});
+
+test("refuses an escaping standard hooks file before reading it", async (t) => {
+  // arrange
+  const root = await mkdtemp(path.join(os.tmpdir(), "escaping-hook-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const pluginRoot = path.join(root, "demo");
+  await mkdir(path.join(pluginRoot, "hooks"), { recursive: true });
+  await writeFile(path.join(root, "outside.json"), "{}");
+  await symlink("../../outside.json", path.join(pluginRoot, "hooks", "hooks.json"));
+  const files = fileTree({});
+
+  // act
+  const result = await composeHooks(
+    { pluginRoot, pluginName: "demo", manifest: null, entry: {} },
+    files,
+  );
+
+  // assert
+  assert.ok(!result.ok);
+  assert.match(result.refusal, /Path escapes plugin directory/);
+  assert.deepStrictEqual(files.reads, []);
+});
+
+test("loads a named file under a linked hooks folder without a standard file", async (t) => {
+  // arrange
+  const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "hook-folder-"));
+  t.after(() => rm(pluginRoot, { recursive: true, force: true }));
+  await mkdir(path.join(pluginRoot, "extra"));
+  await symlink("extra", path.join(pluginRoot, "hooks"), "dir");
+  const file = path.join(pluginRoot, "extra", "named.json");
+  await writeFile(file, "{}");
+  const files = fileTree({ [file]: wrapped({ Stop: [commandGroup("echo check")] }) });
+
+  // act
+  const result = await composeHooks(
+    { pluginRoot, pluginName: "demo", manifest: { hooks: "./hooks/named.json" }, entry: {} },
+    files,
+  );
+
+  // assert
+  assert.ok(result.ok);
+  assert.deepStrictEqual(result.value, { Stop: [commandGroup("echo check")] });
+  assert.deepStrictEqual(files.reads, [file]);
 });

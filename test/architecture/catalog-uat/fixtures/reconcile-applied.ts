@@ -614,6 +614,194 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       },
     },
 
+    "reconcile-plugin-renamed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "failed",
+                name: "deploy-kit",
+                reasons: ["not in manifest"],
+                cause: new Error('Renamed to "deploy-tools" in the "mp" marketplace'),
+                severity: "warning",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    "reconcile-renamed-plugin-needed": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "failed",
+                name: "lib",
+                reasons: ["not in manifest"],
+                cause: new Error(
+                  'Renamed to "libs" in the "mp" marketplace. "app@mp" still needs "lib", so it stays',
+                ),
+                severity: "warning",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+    "reconcile-removed-from-marketplace": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "skipped",
+                name: "old-theme",
+                reasons: ["removed from marketplace"],
+                severity: "info",
+                needsReload: false,
+              },
+              {
+                name: "old-kit",
+                version: "1.0.0",
+                status: "uninstalled",
+                reasons: ["removed from marketplace", "data kept"],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                name: "old-linter",
+                version: "2.0.0",
+                status: "uninstalled",
+                reasons: ["removed from marketplace", "data kept"],
+                severity: "info",
+                needsReload: true,
+                cause: new Error(
+                  'the marketplace "mp" sets "forceRemoveDeletedPlugins" and no longer lists the plugin',
+                ),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reconcile-renamed-plugin-moved": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                name: "deploy-kit",
+                version: "1.0.0",
+                status: "uninstalled",
+                reasons: ["renamed", "data kept"],
+                severity: "info",
+                needsReload: true,
+                cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+              },
+              {
+                name: "deploy-tools",
+                version: "1.1.0",
+                status: "installed",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reconcile-rename-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                name: "deploy-tools",
+                status: "failed",
+                reasons: ["source missing"],
+                severity: "error",
+                needsReload: false,
+                cause: new Error('the plugin "deploy-kit" stays as it is'),
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "reconcile-renamed-key": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                name: "deploy-kit",
+                status: "skipped",
+                reasons: ["renamed"],
+                severity: "info",
+                needsReload: false,
+                cause: new Error('renamed to "deploy-tools" in the marketplace "mp"'),
+              },
+              {
+                name: "deploy-tools",
+                version: "1.1.0",
+                status: "installed",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-PG10-25: an enabled plugin whose install record holds options that do
     // not parse. Its option-dependent parts are refused until the record is written again.
     "reconcile-plugin-options-unreadable": {
@@ -922,6 +1110,34 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       },
     },
 
+    "apply-component-names": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "updated",
+                name: "demo",
+                scope: "project",
+                from: "1.0.0",
+                to: "1.0.0",
+                componentNames: { from: "demo", to: "tools" },
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // D-12: a move a dependent's range does not admit stays put with the row
     // `pending` lists for it.
     "apply-update-held": {
@@ -946,6 +1162,51 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
                 ),
                 severity: "warning",
                 needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
+    "apply-optional-dependency": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        kind: "reconcile-applied-cascade",
+        label: "Reconcile",
+        cardinality: "plural",
+        marketplaces: [
+          {
+            name: "mp",
+            scope: "project",
+            plugins: [
+              {
+                status: "installed",
+                name: "app",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+                reasons: ["dependency installed"],
+              },
+              {
+                status: "skipped",
+                name: "gone",
+                reasons: ["not in manifest"],
+                severity: "warning",
+                needsReload: false,
+                cause: new Error("app@mp lists it as optional", {
+                  cause: new Error('Plugin "gone" not found in marketplace "mp".'),
+                }),
               },
             ],
           },

@@ -36,10 +36,14 @@
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 
-import { errorMessage, isErrnoException, PluginShapeError } from "../shared/errors.ts";
+import { isErrnoException, PluginShapeError } from "../shared/errors.ts";
 import { PathContainmentError, assertPathInside } from "../shared/path-safety.ts";
 import {
+  ENTRY_MALFORMED_NOTE,
   MANIFEST_ESCAPE_NOTE,
+  MANIFEST_MALFORMED_NOTE,
+  MANIFEST_NAME_REFUSED_NOTE,
+  MANIFEST_UNPARSEABLE_NOTE,
   narrowUnsupportedKinds,
   SOURCE_DIR_MISSING_NOTE,
   STRICT_CONFLICT_NOTE_TAIL,
@@ -47,8 +51,7 @@ import {
 } from "../shared/probe-classifiers.ts";
 
 import { collectStrictComponentPaths, type ComponentPathResolution } from "./component-paths.ts";
-import { PLUGIN_MANIFEST_VALIDATOR, type PluginEntry } from "./components/plugin.ts";
-import { parseDeclaredDependencies } from "./dependencies.ts";
+import { manifestFault, type PluginEntry } from "./components/plugin.ts";
 import { resolveHooks, type HooksResolution } from "./hooks-resolution.ts";
 import {
   copyManifestBoundary,
@@ -57,17 +60,26 @@ import {
   type ManifestBoundary,
 } from "./manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
+import { entryFaultOf } from "./manifest.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
-import { assertSafeName, isReservedRecordKey } from "./name.ts";
+import {
+  assertSafeName,
+  componentPrefix,
+  isReservedRecordKey,
+  manifestNameRefusal,
+} from "./name.ts";
+import { pluginDisplay, type PluginDisplay } from "./plugin-display.ts";
+import { readPluginSettings } from "./plugin-settings.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
   parseEntrySource,
+  parseSnapshotSource,
+  type SnapshotSource,
   parsePluginSource,
   type GitHubSource,
   type GitSubdirSource,
   type PathSource,
-  type ParsedSource,
   type UrlSource,
 } from "./source.ts";
 import { collectUnsupportedKinds } from "./unsupported-components.ts";
@@ -140,9 +152,9 @@ function emptyResolution(): PartialResolution {
 // D-64-05: the minimal unavailable arm, for a structural defect or for a
 // plugin with nothing to install. Takes the notes and, for a plugin with
 // nothing to install, its declared hook events (HSRC-05) and whether its
-// entry's hooks form is refused (D-CF5-20), or the reason for a refused
-// hooks source (HSRC-02) or Claude Code's reason for conflicting manifests
-// (D-RG2-03). It never spreads `pluginRoot` / component lists /
+// entry's hooks form is refused (D-CF5-20), or `refusal`: the note that says
+// why a hooks source (HSRC-02), conflicting manifests (D-RG2-03), or an entry
+// (D-CPL5-08) is refused. It can carry author text but never spreads `pluginRoot` / component lists /
 // `componentPaths` / `mcpServers`, so NFR-7 holds by construction.
 function unavailable(
   name: string,
@@ -150,6 +162,7 @@ function unavailable(
   extras?: {
     readonly hooksDeclaredEvents?: string[];
     readonly hooksEntryFormRefused?: true;
+    readonly manifestDisplay?: PluginDisplay;
     readonly refusal?: string;
   },
 ): ResolvedPluginUnavailable {
@@ -164,6 +177,7 @@ function unavailable(
     ...(extras?.hooksEntryFormRefused !== undefined && {
       hooksEntryFormRefused: extras.hooksEntryFormRefused,
     }),
+    ...(extras?.manifestDisplay && { manifestDisplay: extras.manifestDisplay }),
     ...(extras?.refusal !== undefined && { refusal: extras.refusal }),
   };
 }
@@ -173,6 +187,8 @@ function unavailable(
  * preflight stage: `defaultEnabled` (DFEN-03) and `description` (ANAME-06).
  */
 interface PluginMetadata {
+  readonly texts: Pick<ResolvedPluginInstallable, "manifestDisplay">;
+  readonly ownName: Pick<ResolvedPluginInstallable, "manifestName">;
   readonly defaultEnabled: boolean;
   readonly description: string | undefined;
 }
@@ -184,7 +200,7 @@ interface PluginMetadata {
 // discriminated-union return type with no cast.
 function materializableFields(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): Omit<ResolvedPluginInstallable, "state"> {
@@ -192,10 +208,11 @@ function materializableFields(
   return {
     installable: true,
     name,
-    pluginRoot,
+    pluginRoot: boundary.pluginRoot,
     supported: partial.supported,
     unsupported: partial.unsupported,
     notes: partial.notes,
+    boundary,
     componentPaths: partial.componentPaths,
     // D-CF1-06: component-path collection creates the list only to add a kind.
     ...(partial.shadowedFolders !== undefined && { shadowedFolders: partial.shadowedFolders }),
@@ -207,6 +224,7 @@ function materializableFields(
     declaredMcpServers: partial.declaredMcpServers,
     ...(partial.mcpBundle !== undefined && { mcpBundle: partial.mcpBundle }),
     ...(partial.hooksValue !== undefined && { hooksValue: partial.hooksValue }),
+    ...metadata.ownName,
     ...agentHookFlags,
     ...mcpToolHookFlags,
     ...(partial.skillHttpHookHosts !== undefined && {
@@ -234,19 +252,20 @@ function materializableFields(
       droppedMcpServers: partial.droppedMcpServers,
     }),
     defaultEnabled: metadata.defaultEnabled,
+    ...metadata.texts,
     ...(metadata.description !== undefined && { description: metadata.description }),
   };
 }
 
 function installable(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): ResolvedPluginInstallable {
   return {
     state: "installable",
-    ...materializableFields(name, pluginRoot, partial, metadata),
+    ...materializableFields(name, boundary, partial, metadata),
   };
 }
 
@@ -254,52 +273,48 @@ function installable(
 // (including `pluginRoot`); only the `state` tag differs.
 function partiallyAvailable(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   metadata: PluginMetadata,
 ): ResolvedPluginPartiallyAvailable {
   return {
     state: "partially-available",
-    ...materializableFields(name, pluginRoot, partial, metadata),
+    ...materializableFields(name, boundary, partial, metadata),
   };
 }
 
-// PURL-01 / D-77-01: the four installable source kinds return undefined. `path`
-// derives its pluginRoot from marketplaceRoot; `url` / `git-subdir` / `github`
-// derive theirs from the injected `resolveGitPluginRoot` callback. `npm` stays
-// out of scope, and `unknown` is the NFR-12 forward-compat tail. The exhaustive
-// switch keeps this sound: a future ParsedSource kind fails the compile.
-type SupportedParsedSource = PathSource | GitHubSource | UrlSource | GitSubdirSource;
+type SupportedParsedSource =
+  PathSource | GitHubSource | UrlSource | GitSubdirSource | SnapshotSource;
 
 type SourceSupport =
   | { readonly kind: "supported"; readonly source: SupportedParsedSource }
   | { readonly kind: "rejected"; readonly reason: string };
 
 /**
- * The parse failure of an entry's own `dependencies` declaration, or
- * `undefined` when the entry declares none or declares them validly.
- * `domain/manifest.ts::normalizeDependencyEntries` keeps a malformed value on
- * the entry it isolates, so this re-parse is what names the real defect --
- * checked BEFORE source classification runs, so the reported defect names
- * `dependencies`, not `source`.
+ * D-CPL5-08: the note of an entry that the reader of `marketplace.json`
+ * refused, or `undefined`. The rules are in `domain/manifest.ts`, so the
+ * resolver has none of its own.
  */
-function malformedDependenciesReason(entry: PluginEntry): string | undefined {
-  if (!("dependencies" in entry)) {
-    return undefined;
-  }
-
-  const dependencies = parseDeclaredDependencies(entry.dependencies);
-  return dependencies.ok ? undefined : dependencies.reason;
+export function entryDefect(entry: PluginEntry): string | undefined {
+  const fault = isReservedRecordKey(entry.name)
+    ? `plugin name "${entry.name}" is reserved`
+    : entryFaultOf(entry);
+  return fault === undefined ? undefined : `${ENTRY_MALFORMED_NOTE}: ${fault}`;
 }
 
-function classifySourceSupport(parsedSource: ParsedSource): SourceSupport {
+function classifySourceSupport(entry: PluginEntry): SourceSupport {
+  const parsedSource = parseSnapshotSource(entry) ?? parseEntrySource(entry.source);
   switch (parsedSource.kind) {
     case "path":
     case "github":
     case "url":
     case "git-subdir":
-      return { kind: "supported", source: parsedSource };
     case "npm":
+    case "archive":
+    case "command":
+      return { kind: "supported", source: parsedSource };
+    case "invalid":
+      return { kind: "rejected", reason: parsedSource.reason };
     case "hosted":
       return { kind: "rejected", reason: `unsupported source kind: ${parsedSource.kind}` };
     case "unknown":
@@ -355,9 +370,13 @@ async function manifestCandidateIsFile(
   }
 }
 
-/** What one manifest read answers: its parsed manifest, or the structural note. */
+/**
+ * What one manifest read answers: its parsed manifest, or the structural note.
+ * `refusal` stands beside the note of a file that is refused for what it holds (D-CPL5-08).
+ */
 type ManifestRead =
-  { ok: true; manifest: Record<string, unknown> | null } | { ok: false; reason: string };
+  | { ok: true; manifest: Record<string, unknown> | null }
+  | { ok: false; reason: string; refusal?: string; manifest?: Record<string, unknown> };
 
 /**
  * MANF-01 / MANF-02: reads the plugin's own manifest in `MANIFEST_CANDIDATES`
@@ -421,43 +440,37 @@ async function readOpenedManifest(
     return undefined;
   }
 
-  // Stat and read failures (e.g. EACCES) retain their identity for the
-  // outer probe classifier -- only the parse and validation below are a
-  // real "malformed plugin.json".
+  // Stat and read failures (e.g. EACCES) retain their identity for the outer probe classifier.
   const raw = await readFileTextOf(ctx)(manifestPath);
-
+  let parsed: unknown;
   try {
-    const parsed: unknown = JSON.parse(raw);
-
-    if (!PLUGIN_MANIFEST_VALIDATOR.Check(parsed)) {
-      const detail = PLUGIN_MANIFEST_VALIDATOR.Errors(parsed)
-        .slice(0, 1)
-        .map((error) => `${error.instancePath || "(root)"}: ${error.message}`)
-        .join("");
-      return { ok: false, reason: `malformed plugin.json: ${detail}` };
-    }
-
-    const dependencies = parseDeclaredDependencies(parsed.dependencies);
-    if (!dependencies.ok) {
-      return { ok: false, reason: `malformed plugin.json: ${dependencies.reason}` };
-    }
-
-    return { ok: true, manifest: parsed };
-  } catch (err: unknown) {
-    // D-01-08: this catch only ever sees a JSON.parse syntax error. Schema
-    // rejection and an invalid `dependencies` declaration are direct
-    // `return`s above, inside the same `try`, and never land here. All three
-    // origins still end up observably identical to the caller: each
-    // produces the same `malformed plugin.json: ...` reason on the
-    // `unavailable` arm. A rejected stat (manifestCandidateIsFile rethrows
-    // anything but ENOENT / ENOTDIR) or an unreadable file never lands here
-    // either: both propagate above, so the caller's probe classifier can
-    // name the failure class (D-01-09: neither is read as an absence).
-    return {
-      ok: false,
-      reason: `malformed plugin.json: ${errorMessage(err)}`,
-    };
+    parsed = JSON.parse(raw);
+  } catch {
+    // D-CPL5-08: the parser's message quotes the file, so the note does not hold it.
+    return { ok: false, reason: MANIFEST_UNPARSEABLE_NOTE, refusal: MANIFEST_UNPARSEABLE_NOTE };
   }
+
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    const reason = `${MANIFEST_MALFORMED_NOTE}: must be object`;
+    return { ok: false, reason, refusal: reason };
+  }
+
+  const manifest = parsed as Record<string, unknown>;
+  const refusal = refusedManifestNote(manifest);
+  return refusal === undefined
+    ? { ok: true, manifest }
+    : { ok: false, reason: refusal, refusal, manifest };
+}
+
+/** D-CPL5-02 / D-CPL5-08: why a parsed plugin.json refuses its plugin, or `undefined`. */
+function refusedManifestNote(manifest: Readonly<Record<string, unknown>>): string | undefined {
+  const name = manifestNameRefusal(manifest.name);
+  if (name !== undefined) {
+    return `${MANIFEST_NAME_REFUSED_NOTE}: ${name}`;
+  }
+
+  const fault = manifestFault(manifest);
+  return fault === undefined ? undefined : `${MANIFEST_MALFORMED_NOTE}: ${fault}`;
 }
 
 /**
@@ -473,9 +486,9 @@ async function readOpenedManifest(
  * D-101-08: preflight reads manifest metadata before component resolution.
  * A manifest-only `defaultEnabled` never makes a plugin unavailable.
  *
- * Both `typeof` narrows are defense-in-depth, not validation: the entry has
- * already passed PLUGIN_ENTRY_VALIDATOR and the manifest PLUGIN_MANIFEST_VALIDATOR,
- * so only `boolean | undefined` can arrive. They are value tests rather than
+ * Both `typeof` narrows are defense-in-depth, not validation: `entryFault` and
+ * `manifestFault` have refused a value of another type already, so only
+ * `boolean | undefined` can arrive. They are value tests rather than
  * key-presence tests because an explicitly-`undefined` property satisfies
  * `Type.Optional` and must fall through to the next source, and because the
  * manifest side is typed `unknown` and needs the narrow to type-check at all.
@@ -500,7 +513,7 @@ function resolveDefaultEnabled(
 /**
  * ANAME-06: the description written on every MCP server entry of the plugin.
  * The plugin's `plugin.json` value wins over the marketplace entry's, the
- * reverse of DFEN-02's order, because Claude Code names the plugin manifest
+ * reverse of the display order (D-CPL5-05), because Claude Code names the plugin manifest
  * first. An empty string counts as absent at either site. Resolved once, here,
  * beside `defaultEnabled` (DFEN-03). The `typeof` narrow is needed because the
  * manifest side is typed `unknown`.
@@ -544,7 +557,7 @@ type SourcePluginRoot =
  *   structural detail; `not-cached` reports the plugin is not installed.
  *
  * `parsedSource` is pre-narrowed by the caller's `sourceUnsupportedReason` gate,
- * so `npm` / `unknown` never reach here.
+ * so invalid and unknown sources never reach here.
  *
  * D-PL5-32: a hosted catalog has no plugin directory, so the `path` arm of a
  * marketplace whose recorded source is hosted refuses first, before the
@@ -584,6 +597,24 @@ async function deriveSourcePluginRoot(
     }
 
     return { kind: "ok", boundary: inPlaceManifestBoundary(pluginRoot, ctx.marketplaceRoot) };
+  }
+
+  if (
+    parsedSource.kind === "npm" ||
+    parsedSource.kind === "archive" ||
+    parsedSource.kind === "command"
+  ) {
+    if (ctx.resolveSnapshotPluginRoot === undefined) {
+      return {
+        kind: "unavailable",
+        result: unavailable(entry.name, [...partial.notes, "plugin source has not been fetched"]),
+      };
+    }
+
+    return {
+      kind: "ok",
+      boundary: copyManifestBoundary(await ctx.resolveSnapshotPluginRoot(parsedSource)),
+    };
   }
 
   // url | git-subdir | github -- the injected policy owns clone-vs-probe and,
@@ -645,7 +676,7 @@ async function preflightStages(
 ): Promise<
   | {
       kind: "ok";
-      pluginRoot: string;
+      boundary: ManifestBoundary;
       manifest: Record<string, unknown> | null;
       partial: PartialResolution;
       // DFEN-03 / ANAME-06: resolved here, in the preflight stage before
@@ -658,38 +689,17 @@ async function preflightStages(
   // Caller bug if name validation throws -- entry came through PLUGIN_ENTRY_VALIDATOR.
   assertSafeName(entry.name);
 
-  if (isReservedRecordKey(entry.name)) {
+  // Ahead of the PR-2 classification of the source below, because the stub of
+  // a refused entry has an unknown source (D-CPL5-08).
+  const defect = entryDefect(entry);
+  if (defect !== undefined) {
     return {
       kind: "unavailable",
-      result: unavailable(entry.name, [
-        ...partial.notes,
-        `malformed marketplace entry: plugin name "${entry.name}" is reserved`,
-      ]),
+      result: unavailable(entry.name, [...partial.notes, defect], { refusal: defect }),
     };
   }
 
-  // domain/manifest.ts::normalizeDependencyEntries isolates a marketplace
-  // entry whose declared `dependencies` failed to parse before this resolver
-  // ever sees it. Re-parsed first -- ahead of PR-2's source-kind classification
-  // below -- so the reported defect names the field that is actually broken
-  // (`dependencies`) rather than an unrecognized source kind.
-  const dependencyDefect = malformedDependenciesReason(entry);
-  if (dependencyDefect !== undefined) {
-    return {
-      kind: "unavailable",
-      result: unavailable(entry.name, [
-        ...partial.notes,
-        `malformed marketplace entry: ${dependencyDefect}`,
-      ]),
-    };
-  }
-
-  // Classify source. PluginEntry.source is Type.Unknown() per MM-3.
-  const parsedSource: ParsedSource = parseEntrySource(entry.source);
-
-  // PR-2 case 1 / PURL-01: url / git-subdir / github / path are installable;
-  // npm and unknown reject here.
-  const sourceSupport = classifySourceSupport(parsedSource);
+  const sourceSupport = classifySourceSupport(entry);
   if (sourceSupport.kind === "rejected") {
     return {
       kind: "unavailable",
@@ -724,10 +734,15 @@ async function preflightStages(
 
   // PR-2 case 4: malformed plugin.json (best-effort -- absence is OK).
   const manifestResult = await readManifest(ctx, boundary);
+  const display = pluginDisplay(undefined, manifestResult.manifest ?? undefined);
+  const texts = Object.keys(display).length === 0 ? {} : { manifestDisplay: display };
   if (!manifestResult.ok) {
     return {
       kind: "unavailable",
-      result: unavailable(entry.name, [...partial.notes, manifestResult.reason]),
+      result: unavailable(entry.name, [...partial.notes, manifestResult.reason], {
+        ...texts,
+        ...(manifestResult.refusal !== undefined && { refusal: manifestResult.refusal }),
+      }),
     };
   }
 
@@ -735,16 +750,21 @@ async function preflightStages(
   if (conflictNote !== undefined) {
     return {
       kind: "unavailable",
-      result: unavailable(entry.name, [...partial.notes, conflictNote], { refusal: conflictNote }),
+      result: unavailable(entry.name, [...partial.notes, conflictNote], {
+        ...texts,
+        refusal: conflictNote,
+      }),
     };
   }
 
   return {
     kind: "ok",
-    pluginRoot,
+    boundary,
     manifest: manifestResult.manifest,
     partial,
     metadata: {
+      texts,
+      ownName: resolveManifestName(entry, manifestResult.manifest),
       defaultEnabled: resolveDefaultEnabled(entry, manifestResult.manifest),
       description: resolveDescription(entry, manifestResult.manifest),
     },
@@ -761,9 +781,8 @@ const STRICT_CONFLICT_KEYS = ["hooks", "commands", "agents", "skills", "outputSt
 /**
  * HSRC-04 / D-RG2-03: Claude Code's note for an entry with its own
  * `strict: false` that holds a `STRICT_CONFLICT_KEYS` key beside a
- * `plugin.json`, or `undefined`. Only the boolean `false` counts: the entry
- * schema leaves `strict` out, so a value of another type stays ignored and
- * cannot make the whole `marketplace.json` invalid.
+ * `plugin.json`, or `undefined`. An entry with a `strict` of another type
+ * never gets here, because the reader of `marketplace.json` refuses it.
  */
 function strictConflictNote(
   entry: PluginEntry,
@@ -781,16 +800,24 @@ function strictConflictNote(
 async function addUnsupportedKindNotes(
   entry: PluginEntry,
   manifest: Record<string, unknown> | null,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   ctx: ResolveContext,
   partial: PartialResolution,
 ): Promise<boolean> {
+  const settings = await readPluginSettings(boundary, manifest, async (candidate) => {
+    if (!(await manifestCandidateIsFile(ctx, candidate))) {
+      throw Object.assign(new Error("No regular settings file"), { code: "ENOENT" });
+    }
+
+    return readFileTextOf(ctx)(candidate);
+  });
   let dirty = false;
   const kinds = await collectUnsupportedKinds(
     {
       entry,
       manifest,
-      pluginRoot,
+      pluginRoot: boundary.pluginRoot,
+      declaresHonoredSettings: settings !== undefined,
       declaresHookModule: partial.declaresHookModule === true,
       marketplaceName: ctx.marketplaceName,
     },
@@ -828,7 +855,7 @@ function resolveUserConfig(
     return true;
   }
 
-  partial.declaredUserConfig = parsed.schema;
+  partial.declaredUserConfig = { ...partial.declaredUserConfig, ...parsed.schema };
   return false;
 }
 
@@ -847,20 +874,24 @@ export async function resolveStrict(
     return pre.result;
   }
 
-  const { pluginRoot, manifest, partial, metadata } = pre;
-  const dirty = await runStructuralStages({ entry, ctx, pluginRoot, manifest, partial });
+  const { boundary, manifest, partial, metadata } = pre;
+  const { pluginRoot } = boundary;
+  const prefix = componentPrefix(entry.name, metadata.ownName);
+  partial.boundary = boundary;
+  const dirty = await runStructuralStages({ prefix, entry, ctx, pluginRoot, manifest, partial });
   const optionsDirty = resolveUserConfig(entry, manifest, partial);
 
   // Step 9 (PR-3 / PR-4): unsupported components declared explicitly or via
   // Claude Code default locations (.lsp.json, monitors/monitors.json, etc.).
+  // `settings` comes from the honored keys in settings.json or plugin.json.
   // `mod` comes from the hooks stage's `declaresHookModule` fact.
   // `hooks` is not in UNSUPPORTED_COMPONENT_KINDS -- HOOK-01 admission is
   // owned by step 8b. D-64-07: this signal does NOT feed `dirty` (it is
   // not a structural defect); it is read separately via `partial.unsupported`
   // in the decision below.
-  await addUnsupportedKindNotes(entry, manifest, pluginRoot, ctx, partial);
+  await addUnsupportedKindNotes(entry, manifest, boundary, ctx, partial);
 
-  return decideResolution(entry.name, pluginRoot, partial, dirty || optionsDirty, metadata);
+  return decideResolution(entry.name, boundary, partial, dirty || optionsDirty, metadata);
 }
 
 /**
@@ -941,6 +972,7 @@ export function resolutionFor(
  * subset; hooks-config discovery remains the separate shared stage below.
  */
 async function runStructuralStages(args: {
+  readonly prefix: string;
   readonly entry: PluginEntry;
   readonly ctx: ResolveContext;
   readonly pluginRoot: string;
@@ -957,7 +989,11 @@ async function runStructuralStages(args: {
     ),
     await resolveStrictMcp(
       { entry, manifest, pluginRoot, resolution: partial },
-      { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
+      {
+        statKind: statKindOf(ctx),
+        readFileText: readFileTextOf(ctx),
+        resolveMcpBundle: ctx.resolveMcpBundle,
+      },
     ),
     // Step 8b (HOOK-01 / D-57-04, HSRC-01 to HSRC-04): compose
     // `<pluginRoot>/hooks/hooks.json`, each element of the manifest `hooks`
@@ -970,7 +1006,7 @@ async function runStructuralStages(args: {
       { statKind: statKindOf(ctx), readFileText: readFileTextOf(ctx) },
     ),
     await resolveSkillHooks(
-      { entry, pluginRoot, resolution: partial },
+      { prefix: args.prefix, pluginRoot, resolution: partial },
       { readFileText: readFileTextOf(ctx) },
     ),
   );
@@ -1027,26 +1063,26 @@ function unsupportedKindNotes(partial: PartialResolution): string[] {
  */
 function decideResolution(
   name: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   partial: PartialResolution,
   structuralDirty: boolean,
   metadata: PluginMetadata,
 ): ResolvedPlugin {
   if (structuralDirty) {
     const { hooksRefusal } = partial;
-    return unavailable(
-      name,
-      partial.notes,
-      hooksRefusal === undefined ? {} : { refusal: hooksRefusal },
-    );
+    return unavailable(name, partial.notes, {
+      ...metadata.texts,
+      ...(hooksRefusal !== undefined && { refusal: hooksRefusal }),
+    });
   }
 
   if (partial.unsupported.length === 0) {
-    return installable(name, pluginRoot, partial, metadata);
+    return installable(name, boundary, partial, metadata);
   }
 
   if (!hasSupportedComponent(partial)) {
     return unavailable(name, unsupportedKindNotes(partial), {
+      ...metadata.texts,
       ...(partial.hooksDeclaredEvents !== undefined && {
         hooksDeclaredEvents: partial.hooksDeclaredEvents,
       }),
@@ -1056,7 +1092,7 @@ function decideResolution(
     });
   }
 
-  return partiallyAvailable(name, pluginRoot, partial, metadata);
+  return partiallyAvailable(name, boundary, partial, metadata);
 }
 
 /**
@@ -1094,6 +1130,7 @@ export function requireInstallable(
       reasons: resolved.notes,
       partialable: false,
       unsupportedKinds: [],
+      ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
     });
   }
 
@@ -1149,5 +1186,14 @@ export function requirePartialInstallable(
     // (`installable`/`partially-available` return above), which `--partial` cannot help --
     // never partialable.
     partialable: false,
+    ...(resolved.refusal !== undefined && { refusal: resolved.refusal }),
   });
+}
+
+function resolveManifestName(
+  entry: PluginEntry,
+  manifest: Record<string, unknown> | null,
+): Pick<ResolvedPluginInstallable, "manifestName"> {
+  const manifestName = manifest?.name;
+  return typeof manifestName === "string" && manifestName !== entry.name ? { manifestName } : {};
 }

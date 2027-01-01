@@ -28,6 +28,7 @@ import type { GitTestCommitFile } from "../../platform/git-test-repository.ts";
 const COMMIT = "0123456789abcdef0123456789abcdef01234567";
 const PLUGIN_MANIFEST = JSON.stringify({
   name: "tools",
+  owner: { name: "fixtures" },
   plugins: [{ name: "a", source: "./plugins/a" }],
 });
 
@@ -450,7 +451,11 @@ test("D-SG-36, D-SG-39: a submodule commit check that cannot list the filled clo
 });
 
 /** A manifest whose one plugin is the clone root. */
-const ROOT_MANIFEST = JSON.stringify({ name: "tools", plugins: [{ name: "root", source: "./" }] });
+const ROOT_MANIFEST = JSON.stringify({
+  name: "tools",
+  owner: { name: "fixtures" },
+  plugins: [{ name: "root", source: "./" }],
+});
 
 /** The index search a root plugin with no path in the fake's submodules asks. */
 function rootSearchOf(dir: string): {
@@ -937,4 +942,31 @@ test("D-SG-39: on system git, fetches the plugin's submodule and asks the host f
       skipped: [],
     },
   );
+});
+
+test("a sparse checkout never reads or fetches submodules", async (t) => {
+  // arrange
+  const dir = await cloneWith(t, PLUGIN_MANIFEST);
+  const git = gitFor(dir);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir, source: { sparsePaths: ["plugins"] } });
+
+  // assert
+  assert.deepStrictEqual(recordedCalls(git.state.calls), {});
+});
+
+test("the custom catalog selects submodules even when there is no default catalog", async (t) => {
+  // arrange
+  const dir = await cloneWith(t);
+  await writeIn(dir, "catalog/tools.json", PLUGIN_MANIFEST);
+  const git = gitFor(dir);
+
+  // act
+  await runMarketplaceSubmoduleStep(git.gitOps, { dir, source: { path: "catalog/tools.json" } });
+
+  // assert
+  assert.deepStrictEqual(git.state.calls.updateSubmodules, [
+    { dir, lane: "network", select: ["plugins/a"] },
+  ]);
 });

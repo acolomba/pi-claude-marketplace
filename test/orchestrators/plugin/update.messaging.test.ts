@@ -56,6 +56,7 @@ test("exports the complete update command context in declared order", () => {
     renderKeys: [
       "updated",
       "partially-installed",
+      "disabled",
       "skipped",
       "partially-upgradable",
       "failed",
@@ -285,6 +286,7 @@ test("UPDATE_CONTEXT declares complete row policies", () => {
   assert.deepStrictEqual(policies, {
     updated: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     "partially-upgradable": { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },

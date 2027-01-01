@@ -157,7 +157,7 @@ async function seedMarketplace(cwd: string, scope: Scope, name: string): Promise
   const locations = locationsFor(scope, cwd);
   const manifestPath = path.join(locations.extensionRoot, `${name}.json`);
   await mkdir(locations.extensionRoot, { recursive: true });
-  const catalog = JSON.stringify({ name, plugins: [] });
+  const catalog = JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] });
   await writeFile(manifestPath, catalog, "utf8");
   await mergeMarketplaceIntoState(locations.extensionRoot, name, {
     addedFromCwd: cwd,

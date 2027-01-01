@@ -272,6 +272,7 @@ async function layoutMarketplace(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: marketplace.name,
+    owner: { name: "fixtures" },
     plugins: marketplace.plugins
       .filter((plugin) => plugin.inManifest !== false)
       .map((plugin) => ({
@@ -369,7 +370,7 @@ async function seedUrlSourceMarketplace(cwd: string, name: string, raw: string):
         addedFromCwd: cwd,
         manifestPath: manifestPathIn(cwd, name),
         marketplaceRoot: marketplaceRootIn(cwd, name),
-        lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
         plugins: {},
       },
     },
@@ -767,7 +768,7 @@ describe("registerListMarketplacesTool", () => {
       content: [
         {
           type: "text",
-          text: 'Failed to load marketplace list: state.json marketplace "list-mp" has an invalid url source: ftp://***@git.example.com/o/r.git',
+          text: 'Failed to load marketplace list: state.json marketplace "list-mp" has an invalid url source',
         },
       ],
       isError: true,
@@ -879,8 +880,8 @@ const versionCases = [
   },
   {
     marketplace: "available-mp",
-    title: "carries the declared version of an available row",
-    plugin: { name: "alpha", manifestVersion: "3.0.0" },
+    title: "carries the plain version of an available row",
+    plugin: { name: "alpha", manifestVersion: "\x1b[31m3.0.0\n" },
     line: "  [available] alpha  3.0.0",
     row: {
       status: "available",
@@ -1299,6 +1300,15 @@ describe("registerListPluginsTool", () => {
         { value: scope.cwd, reads: 2 },
         1,
       );
+    await writeFile(
+      path.join(pluginRootIn(scope.cwd, "cloned-mp", "alpha"), ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "alpha",
+        version: "1.0.0",
+        displayName: "Alpha Tools",
+        description: "Checks files.",
+      }),
+    );
     const first = registerWithOwnCache();
     const second = registerWithOwnCache();
     const expectedResult = {
@@ -1315,6 +1325,8 @@ describe("registerListPluginsTool", () => {
                 status: "available",
                 name: "alpha",
                 id: "alpha@cloned-mp",
+                displayName: "Alpha Tools",
+                description: "Checks files.",
                 reasons: [],
                 version: "1.0.0",
               },
@@ -1991,7 +2003,7 @@ describe("registerListPluginsTool", () => {
       content: [
         {
           type: "text",
-          text: 'Failed to load plugin list: state.json marketplace "payload-mp" has an invalid url source: ftp://***@git.example.com/o/r.git',
+          text: 'Failed to load plugin list: state.json marketplace "payload-mp" has an invalid url source',
         },
       ],
       isError: true,
@@ -2047,7 +2059,7 @@ describe("registerListPluginsTool", () => {
       content: [
         {
           type: "text",
-          text: 'Failed to load plugin list: state.json marketplace "lookup-mp" has an invalid url source: ftp://***@git.example.com/o/r.git',
+          text: 'Failed to load plugin list: state.json marketplace "lookup-mp" has an invalid url source',
         },
       ],
       isError: true,

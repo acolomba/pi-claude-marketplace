@@ -201,6 +201,8 @@ async function populateRuntimeRoute(
     logPrefix: "uninstall-handler-owner-test",
     marketplace: "alpha",
     plugin,
+    prefix: plugin,
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot(pluginRoot),
     scope: "project",
     options: resolveOptions(undefined),
@@ -277,12 +279,20 @@ async function seedInstalledPlugin(
     addedFromCwd: workspace.cwd,
     manifestPath: alphaManifestPath(workspace),
     marketplaceRoot: path.join(workspace.cwd, "alpha-src"),
-    lastSuccessfulManifest: JSON.stringify({ name: "alpha", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "alpha",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {
       demo: buildInstalledPluginRecord({ version: "1.0.0" }, emptyResources()),
       ...(withOrphanedDependency && {
         dep: buildInstalledPluginRecord(
-          { version: "1.0.0", provenance: "dependency" },
+          {
+            version: "1.0.0",
+            provenance: "dependency",
+            resolvedSource: path.join(workspace.cwd, "alpha-src", "plugins", "dep"),
+          },
           emptyResources(),
         ),
       }),
@@ -363,6 +373,7 @@ async function seedOrphanedDependency(workspace: HermeticWorkspace): Promise<voi
     manifestPath,
     JSON.stringify({
       name: "alpha",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "demo", source: "./plugins/demo" },
         { name: "dep", source: "./plugins/dep" },
@@ -781,6 +792,47 @@ for (const { args, placement } of [
     verifyBoundary();
   });
 }
+
+test("a browser uninstall preview guards only its own invocation", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "browser-uninstall");
+  await seedBothScopes(workspace);
+  await seedLocalLayerDeclaration(workspace.projectRoot);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(2, {
+    value: workspace.cwd,
+    reads: 2,
+  });
+  const uninstall = makeHandlerUnderTest();
+  const args = "demo@alpha --scope project --local";
+
+  // act
+  await uninstall(args, ctx, runWithNothingLoaded(), undefined, {
+    marketplace: "alpha",
+    plugin: "demo",
+    scope: "project",
+    local: true,
+    declared: true,
+    retainedBy: "base",
+    keepData: true,
+    prune: false,
+    pruned: [],
+  });
+  const afterRefusal = await readObservedEffects(workspace);
+  await uninstall(args, ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(afterRefusal, BOTH_RECORDS_INTACT);
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n● alpha [project]\n  ⊘ demo v1.0.0 (failed) {concurrently updated}\n    cause: Uninstall preview changed. Review it again.",
+      severity: "error",
+    },
+    PROJECT_UNINSTALLED,
+  ]);
+  assert.deepStrictEqual(await readObservedEffects(workspace), PROJECT_RECORD_REMOVED);
+  verifyBoundary();
+});
 
 test("refuses a plugin only the local layer declares when the scope-target flag is omitted", async (t) => {
   // arrange

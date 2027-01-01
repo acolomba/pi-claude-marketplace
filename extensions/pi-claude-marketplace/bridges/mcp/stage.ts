@@ -4,7 +4,7 @@
 // replacePreparedMcp, rollbackMcpReplacement. The prepare phase reads the
 // scope's `mcp-adapter.json` with pi-mcp-adapter's grammar and refuses a file
 // it cannot read (AFILE-02). Each plugin server goes under the key Claude
-// Code's tool names use, `generatedMcpServerKey(plugin, server)` (ANAME-01),
+// Code's tool names use, `generatedMcpServerKey(prefix, server)` (ANAME-01),
 // while the record keeps the declared name. It partitions existing entries
 // into ours-vs-theirs by `_piClaudeMarketplace` marker across both server
 // keys, checks every new key against the full definitions in pi-mcp-adapter's
@@ -61,6 +61,7 @@ import {
   readMcpConfigDoc,
   restoredOverrideNames,
   storedChoicesFor,
+  withMovedServerKeys,
   withoutMemoryServers,
   withPluginServersKeepingChoices,
   type McpConfigDoc,
@@ -118,7 +119,6 @@ const mcpReplacementInternals = new WeakMap<
 >();
 
 interface McpCollisionCheck {
-  readonly cwd: string;
   readonly names: readonly string[];
   readonly ours: Readonly<Record<string, unknown>>;
   readonly theirs: Readonly<Record<string, unknown>>;
@@ -189,12 +189,7 @@ function precedenceOf(walk: McpSourceWalk, sourcePath: string): number {
  * spelling that only folds equal to the name is a rename, so the other sources
  * are still walked for the new key.
  */
-async function assertNoMcpCollisions(check: McpCollisionCheck): Promise<void> {
-  if (check.names.length === 0) {
-    return;
-  }
-
-  const walk = await walkMcpSources(check.cwd);
+function assertNoMcpCollisions(walk: McpSourceWalk, check: McpCollisionCheck): void {
   for (const name of check.names) {
     if (
       Object.hasOwn(check.ours, name) &&
@@ -432,6 +427,23 @@ function toolRuleNotices(
   });
 }
 
+/** Include servers that wait for options. The record will lose their old prefix too. */
+function movedServerKeys(input: StageMcpInput): ReadonlyMap<string, string> {
+  const moves = new Map<string, string>();
+  const { prefix, previousPrefix = prefix } = input;
+  if (previousPrefix !== prefix) {
+    for (const server of Object.keys(input.servers)) {
+      const oldKey = generatedMcpServerKey(previousPrefix, server);
+      const newKey = generatedMcpServerKey(prefix, server);
+      if (oldKey !== newKey) {
+        moves.set(oldKey, newKey);
+      }
+    }
+  }
+
+  return moves;
+}
+
 /**
  * ANAME-01: the plugin's servers under their generated keys, in declared
  * order. `safeSet` keeps every key an own property (WR-01).
@@ -441,13 +453,13 @@ function toolRuleNotices(
  * one folded key refuse rather than one shadowing the other.
  */
 function keyedServers(
-  pluginName: string,
+  { pluginName, prefix }: Pick<StageMcpInput, "pluginName" | "prefix">,
   servers: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
   const keyed: Record<string, unknown> = {};
   const earlierByFoldedKey = new Map<string, { readonly declared: string; readonly key: string }>();
   for (const [declared, entry] of Object.entries(servers)) {
-    const key = generatedMcpServerKey(pluginName, declared);
+    const key = generatedMcpServerKey(prefix, declared);
     const earlier = earlierByFoldedKey.get(foldedMcpServerKey(key));
     if (earlier !== undefined) {
       throw new McpServerKeyCollisionError(
@@ -589,7 +601,7 @@ function stagedEntries(
     [...reports].sort(([left], [right]) => declared.indexOf(left) - declared.indexOf(right)),
   );
   const blocked = optionBlockedServers(input);
-  const stamped = withHeldBackEntries(running.stamped, blocked, pluginName);
+  const stamped = withHeldBackEntries(running.stamped, blocked, input.prefix);
   const leavingCaFiles = leavingCaFileServers(config, pluginName, marketplaceName, stamped);
 
   return {
@@ -653,22 +665,29 @@ function stagedEntries(
  * (RMV-03).
  *
  * Throws `McpConfigFileError` when the target cannot be read and there are
- * servers to stage (AFILE-02), and `McpServerCollisionError` when another
+ * servers to stage or rename (AFILE-02), and `McpServerCollisionError` when another
  * source defines a new key in full.
  */
-export async function prepareStageMcpServers(given: StageMcpInput): Promise<PreparedMcpStaging> {
+export async function prepareStageMcpServers(
+  given: StageMcpInput,
+  outgoingPlugin?: string,
+): Promise<PreparedMcpStaging> {
   const input = withFilledOptions(given);
   const { locations, cwd, marketplaceName, pluginName } = input;
   // ANAME-01: entries, collisions and notices use the generated keys; the
   // record keeps the declared names.
-  const keyed = keyedServers(pluginName, input.servers);
+  const keyed = keyedServers(input, input.servers);
   const newKeys = Object.keys(keyed);
 
-  const config = await readTargetConfig(locations.mcpAdapterJsonPath, newKeys.length > 0, {
+  // Refuse an unreadable file before the record loses the old prefix,
+  // even if every server waits for an option.
+  const moves = movedServerKeys(input);
+  const hasWork = newKeys.length > 0 || moves.size > 0;
+  const original = await readTargetConfig(locations.mcpAdapterJsonPath, hasWork, {
     pluginName,
     marketplaceName,
   });
-  if (config instanceof McpConfigFileError) {
+  if (original instanceof McpConfigFileError) {
     // AS-8 / AFILE-02: nothing is written, so the unreadable file keeps its
     // bytes, and the orchestrator tells the user it was left unchanged.
     const leftUnchanged: McpConfigFileNotice = {
@@ -679,21 +698,43 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
     return noopStaging([leftUnchanged]);
   }
 
-  // AFILE-05 / MC-4: any other full definition of a new key refuses.
-  const { ours, theirs } = partitionServers(config, pluginName, marketplaceName);
-  await assertNoMcpCollisions({
-    cwd,
-    names: newKeys,
-    ours,
-    theirs,
-    targetPath: locations.mcpAdapterJsonPath,
-    pluginName,
-    marketplaceName,
-  });
+  const before = partitionServers(original, pluginName, marketplaceName);
+  let config = original;
+  if (hasWork) {
+    const check = {
+      names: newKeys,
+      ours: before.ours,
+      // Uninstall restores only override stubs. Other definitions, including
+      // those in other adapter sources, still own their generated keys.
+      theirs: outgoingPlugin
+        ? Object.fromEntries(
+            Object.entries(before.theirs).filter(
+              ([, entry]) => !isOwnedBy(entry, outgoingPlugin, marketplaceName),
+            ),
+          )
+        : before.theirs,
+      targetPath: locations.mcpAdapterJsonPath,
+      pluginName,
+      marketplaceName,
+    };
+    const walk = await walkMcpSources(cwd);
+    // A moved entry must not make a new key look like a self-replacement.
+    assertNoMcpCollisions(walk, check);
+    config = withMovedServerKeys(original, {
+      pluginName,
+      marketplaceName,
+      moves,
+      definedElsewhere: (key) => otherDeclarers(walk, check, key).length > 0,
+    });
+  }
 
+  const { ours } = partitionServers(config, pluginName, marketplaceName);
   const { options, env } = given;
   const servers = Object.entries(input.servers);
-  const places = serverPlaces(keyed, memoryServerKeys({ pluginName, servers, options, env }));
+  const places = serverPlaces(
+    keyed,
+    memoryServerKeys({ pluginName: input.prefix, servers, options, env }),
+  );
   const { next, isMemoryMove, warnings, notices } = stagedEntries(input, config, keyed, places);
 
   // W-05: callers read `recorded` to populate state.json. `sourcePath`
@@ -720,7 +761,12 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
   // the file; commit returns the result without touching disk. Servers that run
   // from memory are recorded here too (D-PO5-03), unless the stored choice of one
   // of them turns it off, because the file has to say so.
-  if (Object.keys(places.inFile).length === 0 && Object.keys(ours).length === 0 && !isMemoryMove) {
+  if (
+    Object.keys(places.inFile).length === 0 &&
+    Object.keys(ours).length === 0 &&
+    !isMemoryMove &&
+    config === original
+  ) {
     return { kind: "noop", result };
   }
 

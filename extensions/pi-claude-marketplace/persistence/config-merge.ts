@@ -5,13 +5,9 @@
 //
 // The reducer does no I/O. The loaders read each file before the merge. A scope has
 // two layers: the base layer, whose config is `claude-plugins.json`, and the
-// local layer, whose config is `claude-plugins.local.json`. For marketplace and
-// plugin entries alike the override unit is the FIELD (LAYER-09 / D-MF-03): the
-// same key may be declared in both layers, and each field the local entry sets
-// wins over the base entry. So a local marketplace entry without `autoupdate`
-// follows the base value, a local plugin entry without `enabled` keeps the base
-// `enabled`, and an explicit local value is a per-machine override. Unknown
-// fields of both entries survive.
+// local layer, whose config is `claude-plugins.local.json`. A local marketplace declaration replaces
+// the entire base entry, even for the same URL (D-CPL18-05). Plugin entries
+// still merge field by field, with local values winning (D-MF-03).
 //
 // Each `MergedConfigEntry` carries `source: "base" | "local"` so write-back
 // can target the correct physical file without replaying the merge. The
@@ -91,15 +87,12 @@ export function hasInvalidConfigLayer(outcome: ScopeLoadOutcome): boolean {
  * CFG-02 / LAYER-09 / D-MF-03: merges the base layer (`base`) and the local
  * layer (`local`) of one scope.
  *
- * For each key in the union of the two layers' marketplaces, and likewise of
- * their plugins (flat `plugin@marketplace` keys per D-01), the merged entry is
- * `{ entry: { ...base[key], ...local[key] }, source: "local" }` when `local`
- * has the key, and `{ entry: base[key], source: "base" }` otherwise.
+ * A local marketplace supplies its own source, options and autoupdate policy.
+ * Only plugin entries take omitted fields from the base layer.
  *
  * The outer maps are built through a `Map`, and the base entry is read back
  * from it, so a JSON key such as `__proto__` stays an own entry.
  */
-// fallow-ignore-next-line unused-export -- loadMergedScopeConfig below composes it in production, and the planner and config tests build merged configs with it.
 export function mergeScopeConfigs(base: ScopeConfig, local: ScopeConfig): MergedConfig {
   const baseMps = base.marketplaces ?? {};
   const localMps = local.marketplaces ?? {};
@@ -112,8 +105,7 @@ export function mergeScopeConfigs(base: ScopeConfig, local: ScopeConfig): Merged
   }
 
   for (const [key, entry] of Object.entries(localMps)) {
-    const baseEntry = marketplaceEntries.get(key)?.entry;
-    marketplaceEntries.set(key, { entry: { ...baseEntry, ...entry }, source: "local" });
+    marketplaceEntries.set(key, { entry, source: "local" });
   }
 
   const pluginEntries = new Map<string, MergedConfigEntry<PluginConfigEntry>>();
@@ -206,6 +198,27 @@ export async function loadMergedScopeConfig(loc: ScopedLocations): Promise<Scope
   const merged = mergeScopeConfigs(baseConfig, localConfig);
 
   return { merged, base, local };
+}
+
+/** Reads the most specific valid disableAllHooks setting, local before base. */
+export async function loadDisableAllHooks(
+  user: ScopedLocations,
+  trustedProject: ScopedLocations | undefined,
+): Promise<boolean> {
+  const scopes = trustedProject ? [trustedProject, user] : [user];
+  const layers = await Promise.all(
+    scopes.flatMap((scope) => [
+      loadConfig(scope.localConfigJsonPath),
+      loadConfig(scope.baseConfigJsonPath),
+    ]),
+  );
+  for (const layer of layers) {
+    if (layer.status === "valid" && layer.config.disableAllHooks !== undefined) {
+      return layer.config.disableAllHooks;
+    }
+  }
+
+  return false;
 }
 
 /** D-RG11-02: a missing list leaves that setting unrestricted. */

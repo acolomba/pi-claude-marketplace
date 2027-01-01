@@ -73,6 +73,7 @@ export async function seedUnconstrainedTarget(prefix: string): Promise<Unconstra
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "alpha", source: "./plugins/alpha" },
       { name: "beta", source: "./plugins/beta", dependencies: ["gamma"] },

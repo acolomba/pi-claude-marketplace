@@ -2,6 +2,7 @@ Feature: Plugin git source update
 
   An update fetches and installs a git-source plugin's new revision.
   A reinstall uses the cached revision without another request.
+  A record without a manifest name represents an earlier installation.
 
   Scenario: Updating a git-source plugin fetches its new revision
     Given the git repository "ghp" holds these plugins:
@@ -77,7 +78,7 @@ Feature: Plugin git source update
       | /skill:subp-skill | A skill of subp 2.0.0. |
       | /skill:subq-skill | A skill of subq 2.0.0. |
 
-  Scenario: Updating a git-source plugin to a new commit with the same declared version updates it
+  Scenario: Updating a git-source plugin to a new commit with the same declared version keeps the installed commit
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
       | ghp  | 1.0.0   |      |
@@ -94,11 +95,117 @@ Feature: Plugin git source update
     Then the result has these fields:
       | kind         | cascade |
       | severity     | info    |
-      | needs reload | true    |
+      | needs reload | false   |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | from commit    | to commit      | clone note | clone url                       |
-      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | {ghp commit 1} | {ghp commit 2} | via-https  | https://github.com/acme/ghp.git |
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project | via-https  | https://github.com/acme/ghp.git |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
+    Then the project scope holds these git clones:
+      | clone  | origin                          | revision         |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 1} |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 2} |
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+
+  Scenario: The version in the marketplace entry holds a git-source plugin whose plugin.json names none
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" publishes this manifest:
+      """
+      {
+        "name": "gits",
+        "owner": { "name": "features" },
+        "plugins": [
+          { "name": "ghp", "version": "1.0.0", "source": { "source": "github", "repo": "acme/ghp" } }
+        ]
+      }
+      """
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project | via-https  | https://github.com/acme/ghp.git |
     Then the git-source plugin "ghp" installed in the project scope runs revision 2 of its repository
+
+  Scenario: A git-source plugin with no declared version moves with each commit
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git-source plugin "ghp" of the git repository "ghp" declares no version
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from             | to               | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | {ghp revision 2} | {ghp revision 4} | via-https  | https://github.com/acme/ghp.git |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 4 of its repository
+
+  Scenario: A lower declared version moves
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 2.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 2.0.0 | 1.0.0 | via-https  | https://github.com/acme/ghp.git |
+    Then the git-source plugin "ghp" installed in the project scope runs revision 2 of its repository
+
+  Scenario: A disabled git-source plugin keeps its commit while its version stays the same
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the user has run "/claude:plugin disable ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    When the user runs "/claude:plugin update ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons    | scope   | clone note | clone url                       |
+      | gits             | project           | ghp@gits | ghp  | skipped | up-to-date | project | via-https  | https://github.com/acme/ghp.git |
+    When the user runs "/claude:plugin enable ghp@gits --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status    | reasons | scope   | version |
+      | gits             | project           | ghp@gits | ghp  | installed |         | project | 1.0.0   |
+    Then the git host receives no request
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
 
   Scenario: Reinstalling a git-source plugin after a fetch installs the fetched revision with no request
     Given the git repository "ghp" holds these plugins:
@@ -208,6 +315,45 @@ Feature: Plugin git source update
       | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | 2.0.0 |
     Then the git host receives no request
 
+  Scenario: Pending and apply move the components of a git-source plugin with no git request
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path | manifest name |
+      | ghp  | 1.0.0   |      | tools         |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the installation record of the plugin "ghp@gits" in the project scope lacks its "manifestName" member
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status      | reasons | scope   | from  | to    | component names from | component names to |
+      | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | 1.0.0 | ghp                  | tools              |
+    Then the git host receives no request
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | true                                |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+      | summary        | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | gits             | project           | ghp@gits | ghp  | updated |         | project | 1.0.0 | 1.0.0 | ghp                  | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+    Then the git host receives no request
+
   Scenario: Pending previews a git-source plugin whose catalog pins a commit it has not cloned without a request
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
@@ -238,6 +384,52 @@ Feature: Plugin git source update
       | marketplace name | marketplace scope | id       | name | status      | reasons | scope   | from  | to               |
       | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | {ghp revision 2} |
     Then the git host receives no request
+
+  Scenario: Apply that found the same version at a new pin lists it no more
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | true   |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | true   |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind                | cascade           |
+      | severity            | info              |
+      | needs reload        | false             |
+      | needs apply         | true              |
+      | tally label         | Reconcile pending |
+      | tally failures      | 0                 |
+      | tally warnings      | 0                 |
+      | tally success count | 1                 |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id       | name | status      | reasons | scope   | from  | to               |
+      | gits             | project           | ghp@gits | ghp  | will update |         | project | 1.0.0 | {ghp revision 2} |
+    Then the git host receives no request
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the project scope holds these git clones:
+      | clone  | origin                          | revision         |
+      | plugin | https://github.com/acme/ghp.git | {ghp revision 1} |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the git host receives no request
+    Then the git-source plugin "ghp" installed in the project scope runs revision 1 of its repository
 
   Scenario: Apply clones the new pinned commit of a git-source plugin it has not cached
     Given the git repository "ghp" holds these plugins:
@@ -407,3 +599,28 @@ Feature: Plugin git source update
       | kind         | reconcile-pending-empty |
       | severity     | info                    |
       | needs reload | false                   |
+
+  Scenario: An update moves a plugin of the official directory at its listed commit
+    Given the git repository "dirp" holds these plugins:
+      | name | version | path | manifest name |
+      | dirp | 1.0.0   |      | tools         |
+    Given the marketplace "anthropic-plugin-directory" is published by the anthropics organization
+    Given the marketplace "anthropic-plugin-directory" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | dirp | url         | dirp       | true   |
+    Given the marketplace "anthropic-plugin-directory" is added to the project scope
+    Given the user has run "/claude:plugin install dirp@anthropic-plugin-directory --scope project"
+    Given the installation record of the plugin "dirp@anthropic-plugin-directory" in the project scope lacks its "manifestName" member
+    When the user runs "/claude:plugin update dirp@anthropic-plugin-directory --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | true                                |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name           | marketplace scope | id                              | name | status  | reasons | scope   | from                    | to                      | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | anthropic-plugin-directory | project           | dirp@anthropic-plugin-directory | dirp | updated |         | project | 1.0.0-{dirp revision 1} | 1.0.0-{dirp revision 1} | dirp                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-dirp-skill | A skill of dirp 1.0.0. |

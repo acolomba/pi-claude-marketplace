@@ -1,5 +1,6 @@
 import {
   type ContentReason,
+  type PluginDisabledMessage,
   type PluginFailedMessage,
   type PluginInstalledMessage,
   type PluginPartiallyInstalledMessage,
@@ -26,11 +27,13 @@ import type {
   PluginUpdateSkippedOutcome,
 } from "../types.ts";
 
-type UpdateRowStatus = "updated" | "partially-installed" | "skipped" | "failed" | "installed";
+type UpdateRowStatus =
+  "updated" | "partially-installed" | "disabled" | "skipped" | "failed" | "installed";
 export type UpdateRowMsg =
   | PluginInstalledMessage
   | PluginUpdatedMessage
   | PluginPartiallyInstalledMessage
+  | PluginDisabledMessage
   | PluginUpdateSkippedMessage
   | PluginFailedMessage;
 
@@ -40,6 +43,7 @@ export const UPDATE_CONTEXT = {
   rowPolicies: {
     updated: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },
     // UPD-DEP-D1: a dependency an autoupdate installed or enabled for a new version.

@@ -94,8 +94,13 @@ function installableSkillsPlugin(
  * The D-CF2-02 record line a staged `SKILL.md` carries as its last
  * frontmatter line, with its trailing newline.
  */
-function recordLine(names: readonly string[], pluginRoot: string, pluginData: string): string {
-  return `pi-claude-marketplace: ${JSON.stringify({ names, pluginRoot, pluginData })}\n`;
+function recordLine(
+  names: readonly string[],
+  pluginRoot: string,
+  pluginData: string,
+  preload?: false,
+): string {
+  return `pi-claude-marketplace: ${JSON.stringify({ names, pluginRoot, pluginData, preload })}\n`;
 }
 
 /**
@@ -217,6 +222,39 @@ async function stagedSkillWarnings(
 }
 
 describe("prepareStageSkills", () => {
+  test("stores the manifest name and rewrites only references under it", async (t) => {
+    // arrange
+    const paths = await writeSkillFiles(t, {
+      "review/SKILL.md":
+        "---\nname: review\ndescription: Review\n---\n\nUse tools:other or acme:other.\n",
+      "other/SKILL.md": "---\nname: other\ndescription: Other\n---\nOther.\n",
+    });
+    const { locations, scopeRoot, pluginRoot, pluginDataDir, skillsDirectory } = paths;
+
+    // act
+    const prepared = await prepareStageSkills(createRemovalOps(), {
+      locations,
+      cwd: scopeRoot,
+      knownWorkflowNames: [],
+      pluginName: "acme",
+      pluginRoot,
+      pluginDataDir,
+      resolved: {
+        ...installableSkillsPlugin(pluginRoot, [skillsDirectory]),
+        manifestName: "tools",
+      },
+    });
+
+    // assert
+    assert.strictEqual(prepared.kind, "staged");
+    assert.strictEqual(
+      await readFile(path.join(prepared.stagingRoot, "tools-review", "SKILL.md"), "utf8"),
+      "---\nname: tools-review\ndescription: Review\n" +
+        recordLine(["tools:review", "review"], pluginRoot, pluginDataDir) +
+        "---\n\nUse /skill:tools-other or acme:other.\n",
+    );
+  });
+
   test("returns a complete no-op without materializing bridge directories", async (t) => {
     // arrange
     const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
@@ -1271,7 +1309,7 @@ describe("prepareStageSkills", () => {
       form: "whose limit is the alias of its name",
       source: "---\na: &x Read\nname: &x Bash\ndescription: Helps\ndisallowed-tools: *x\n---\n",
       staged:
-        '---\na: &x Read\nname: acme-bash\ndescription: Helps\ndisallowed-tools: "Bash"\n---\n',
+        '---\n"a": "Read"\nname: acme-bash\n"description": "Helps"\n"disallowed-tools": "Bash"\n---\n',
       pluginFolder: "plugin",
     },
     {
@@ -1279,7 +1317,7 @@ describe("prepareStageSkills", () => {
       source:
         "---\na: &x Read\ndescription: &x Bash\nwhen_to_use: Now\ndisallowed-tools: *x\n---\n",
       staged:
-        '---\nname: acme-caller\na: &x Read\ndescription: "Bash Now"\nwhen_to_use: Now\ndisallowed-tools: "Bash"\n---\n',
+        '---\nname: acme-caller\n"a": "Read"\ndescription: "Bash Now"\n"when_to_use": "Now"\n"disallowed-tools": "Bash"\n---\n',
       pluginFolder: "plugin",
     },
     {
@@ -1287,7 +1325,7 @@ describe("prepareStageSkills", () => {
       source:
         "---\nname: caller\ndescription: Helps\na: &x Read\npi-claude-marketplace: &x Bash\ndisallowed-tools: *x\n---\n",
       staged:
-        '---\nname: acme-caller\ndescription: Helps\na: &x Read\ndisallowed-tools: "Bash"\n---\n',
+        '---\nname: acme-caller\n"description": "Helps"\n"a": "Read"\n"disallowed-tools": "Bash"\n---\n',
       pluginFolder: "plugin",
     },
     {
@@ -1295,7 +1333,7 @@ describe("prepareStageSkills", () => {
       source:
         "---\nname: caller\ndescription: &x Bash\nwhen_to_use: Now\ndisallowed-tools: *x\n---\n",
       staged:
-        '---\nname: acme-caller\ndescription: "Bash Now"\nwhen_to_use: Now\ndisallowed-tools: "Bash"\n---\n',
+        '---\nname: acme-caller\ndescription: "Bash Now"\n"when_to_use": "Now"\n"disallowed-tools": "Bash"\n---\n',
       pluginFolder: "plugin",
     },
     {
@@ -1303,7 +1341,7 @@ describe("prepareStageSkills", () => {
       source:
         "---\na: &x acme:helper\nname: &x Explore\ndescription: Helps\ncontext: fork\nagent: *x\n---\n",
       staged:
-        '---\na: &x acme:helper\nname: acme-explore\ndescription: Helps\ncontext: fork\nagent: "Explore"\n---\n',
+        '---\n"a": "acme:helper"\nname: acme-explore\n"description": "Helps"\n"context": "fork"\n"agent": "Explore"\n---\n',
       pluginFolder: "plugin",
     },
     {
@@ -1319,7 +1357,7 @@ describe("prepareStageSkills", () => {
       source:
         "---\nname: caller\ndescription:\n  &x acme:helper\ncontext: fork\nagent: *x\n---\nRun acme:helper.\n",
       staged:
-        "---\nname: acme-caller\ndescription:\n  &x acme:helper\ncontext: fork\nagent: *x\n---\nRun /skill:acme-helper.\n",
+        '---\nname: acme-caller\n"description": "acme:helper"\n"context": "fork"\n"agent": "acme:helper"\n---\nRun /skill:acme-helper.\n',
       pluginFolder: "plugin",
     },
     {
@@ -1369,17 +1407,19 @@ describe("prepareStageSkills", () => {
     });
   }
 
-  test("D-RG17-09 refuses a skill whose agent, in a form that no line can replace, is the alias of its name", async (t) => {
+  test("keeps an explicit agent and nested metadata bound to the original skill name", async (t) => {
     // arrange
     const source =
-      "---\na: &x acme:helper\nname: &x Explore\ndescription: Helps\ncontext: fork\n? agent\n: *x\n---\n";
+      "---\na: &x acme:helper\nname: &x Explore\ndescription: Helps\ncontext: fork\n? agent\n: *x\nmetadata: {label: *x}\n---\n";
 
-    // act & assert
-    await assert.rejects(stageSingleSkill(t, "helper", source), {
-      name: "StagedFrontmatterChangedError",
-      message:
-        'skill "acme-explore" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
-    });
+    // act
+    const { stagedBytes } = await stageSingleSkill(t, "explore", source);
+    const { frontmatter } = parseFrontmatter(stagedBytes);
+
+    // assert
+    assert.strictEqual(frontmatter.name, "acme-explore");
+    assert.strictEqual(frontmatter.agent, "Explore");
+    assert.deepStrictEqual(frontmatter.metadata, { label: "Explore" });
   });
 
   test("D-RG10-02 keeps the names in a skill's hooks as the author wrote them, in the staged field and in the record", async (t) => {
@@ -1587,11 +1627,11 @@ describe("prepareStageSkills", () => {
     const resolved = installableSkillsPlugin(pluginRoot, [skillsDirectory]);
     const expectedEmpty =
       '---\nname: acme-empty\nversion: 1\ndescription: "Plugin skill"\n' +
-      recordLine(["acme:empty", "empty"], pluginRoot, pluginDataDir) +
+      recordLine(["acme:empty", "empty"], pluginRoot, pluginDataDir, false) +
       "---\n";
     const expectedProse =
       '---\nname: acme-prose\nversion: 2\ndescription: "Heading"\n' +
-      recordLine(["acme:prose", "prose"], pluginRoot, pluginDataDir) +
+      recordLine(["acme:prose", "prose"], pluginRoot, pluginDataDir, false) +
       "---\n\n# Heading\n\nFirst prose line.\nSecond prose line.\n\nLater.\n";
     const expectedFoldedDescription = description + " " + "b".repeat(535);
     const expectedFolded =
@@ -1664,7 +1704,7 @@ describe("prepareStageSkills", () => {
       assert.strictEqual(
         stagedBytes,
         expectedFrontmatter +
-          recordLine(["acme:brief", "brief"], pluginRoot, pluginDataDir) +
+          recordLine(["acme:brief", "brief"], pluginRoot, pluginDataDir, false) +
           "---\n" +
           expectedBody,
       );
@@ -2114,7 +2154,7 @@ describe("prepareStageSkills", () => {
     const windowsRoot = "C:\\Users\\case\\plugin";
     const expectedBytes =
       '---\nname: acme-windows\ndescription: "Uses C:\\\\Users\\\\case\\\\plugin."\n' +
-      recordLine(["acme:windows", "windows"], windowsRoot, pluginDataDir) +
+      recordLine(["acme:windows", "windows"], windowsRoot, pluginDataDir, false) +
       "---\nUses C:\\Users\\case\\plugin.\n";
 
     // act
@@ -2439,7 +2479,11 @@ describe("commitPreparedSkills", () => {
       pluginDataDir,
       resolved,
     });
-    const leak = await commitPreparedSkills(createRemovalOps(), prepared);
+    const placed: string[] = [];
+    const leak = await commitPreparedSkills(createRemovalOps(), prepared, (name) =>
+      placed.push(name),
+    );
+    assert.deepEqual(placed, [path.basename(path.dirname(targetFile))]);
     const committedBytes = await readFile(targetFile);
 
     // assert
@@ -2481,7 +2525,10 @@ describe("commitPreparedSkills", () => {
     assert.strictEqual(prepared.kind, "staged");
 
     // act
-    const leak = await commitPreparedSkills(createRemovalOps(), prepared);
+    const owned: string[] = [];
+    const leak = await commitPreparedSkills(createRemovalOps(), prepared, (name) =>
+      owned.push(name),
+    );
     const targetBytes = await readFile(
       path.join(locations.skillsTargetDir, "acme-alpha", "SKILL.md"),
       "utf8",
@@ -2507,6 +2554,7 @@ describe("commitPreparedSkills", () => {
     assert.strictEqual(resourceBytes, "new resource\n");
     assert.strictEqual(previousState, undefined);
     assert.strictEqual(staleState, undefined);
+    assert.deepEqual(owned, ["acme-alpha"]);
     assert.strictEqual(stagingState, undefined);
   });
 
@@ -2812,4 +2860,53 @@ describe("abortPreparedSkills", () => {
     assert.strictEqual(stagingState, undefined);
     assert.strictEqual(targetState, undefined);
   });
+});
+
+test("stages a linked skill file as a new file and leaves its source unchanged", async (t) => {
+  // arrange
+  const paths = await writeSkillFiles(t, { "alpha/ref.md": "Reference." });
+  const target = path.join(paths.pluginRoot, "shared.md");
+  const original = "---\nname: alpha\ndescription: Rules.\n---\nFollow the rules.\n";
+  await writeFile(target, original);
+  await symlink(target, path.join(paths.skillsDirectory, "alpha", "SKILL.md"));
+
+  // act
+  const prepared = await stageWrittenSkills(paths);
+
+  // assert
+  assert.strictEqual(await readFile(target, "utf8"), original);
+  assert.strictEqual(prepared.result.recorded[0]?.skillFile, target);
+  const staged = path.join(prepared.stagingRoot, "acme-alpha", "SKILL.md");
+  assert.match(await readFile(staged, "utf8"), /name: acme-alpha\n/);
+});
+
+test("refuses a link that occupies the skill name when the staged file is created", async (t) => {
+  // arrange
+  const paths = await writeSkillFiles(t, { "alpha/SKILL.md": "Alpha." });
+  const outside = path.join(paths.scopeRoot, "outside.md");
+  await writeFile(outside, "Unchanged.");
+  const write = filesystemPromises.writeFile;
+  const writes = t.mock.method(
+    filesystemPromises,
+    "writeFile",
+    async (...args: Parameters<typeof write>) => {
+      const [file] = args;
+      assert.ok(typeof file === "string");
+      await symlink(outside, file);
+      await write(...args);
+    },
+  );
+  t.after(() => {
+    writes.mock.restore();
+    syncBuiltinESMExports();
+  });
+  syncBuiltinESMExports();
+
+  // act
+  const staging = stageWrittenSkills(paths);
+
+  // assert
+  await assert.rejects(staging, { code: "EEXIST" });
+  assert.strictEqual(await readFile(outside, "utf8"), "Unchanged.");
+  assert.deepStrictEqual(await readdir(paths.locations.skillsStagingDir), []);
 });

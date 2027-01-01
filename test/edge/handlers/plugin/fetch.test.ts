@@ -73,6 +73,10 @@ import {
 } from "../../notification-boundary.ts";
 import { mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
+import type {
+  FetchControl,
+  FetchProgress,
+} from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 interface HermeticWorkspace {
@@ -348,6 +352,32 @@ for (const { args, expectedMessage, label, scope } of [
     verifyBoundary();
   });
 }
+
+test("PBO-02: hands the control of the browser to the fetch and prints the same text", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "followed");
+  await seedBothScopes(workspace);
+  const typed = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+  const followed = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+  const fetchHandler = makeFetchHandler();
+  const events: FetchProgress[] = [];
+  const control: FetchControl = {
+    signal: new AbortController().signal,
+    onProgress(event) {
+      events.push(event);
+    },
+  };
+
+  // act
+  await fetchHandler("@mp", typed.ctx, runWithNothingLoaded());
+  await fetchHandler("@mp", followed.ctx, runWithNothingLoaded(), undefined, control);
+
+  // assert
+  assert.deepStrictEqual(events, [{ kind: "started", sources: [] }]);
+  assert.deepStrictEqual(followed.notifications, typed.notifications);
+  typed.verifyBoundary();
+  followed.verifyBoundary();
+});
 
 test("reports an unknown flag and never reaches the fetch workflow (D-116-06)", async (t) => {
   // arrange

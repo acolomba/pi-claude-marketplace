@@ -22,17 +22,21 @@ import {
 
 import { INSTALL_CONTEXT, withCloneNote } from "./install.messaging.ts";
 import { ledgerHookReasons } from "./shared.ts";
+import { leftOutNote, optionalNote, withRowNote } from "./update-row.ts";
 
 import type { DependencyClosureResult } from "../../domain/dependency-closure.ts";
 import type { SoftDepStatus } from "../../platform/pi-api.ts";
 import type { Dependency, McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type {
+  ComponentNames,
   ContentReason,
+  PluginDisabledMessage,
   PluginFailedMessage,
   PluginInstalledMessage,
   PluginPartiallyInstalledMessage,
   PluginSkippedMessage,
   PluginUpdatedMessage,
+  PluginUpdateSkippedMessage,
 } from "../../shared/notification-types.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -45,6 +49,7 @@ import type {
   Unmaterialized,
 } from "./install-cascade.ts";
 import type { InstallMsg } from "./install.messaging.ts";
+import type { OptionalDependencyRows } from "./optional-dependencies.ts";
 import type { LedgerDegradationSignals } from "./shared.ts";
 
 /**
@@ -110,7 +115,8 @@ type CascadeMemberStatus = InstallMsg["status"] | "skipped" | "updated";
  * install's, so a materialized dependency that staged agents or MCP servers
  * fires the same `{requires pi-...}` marker an ordinary install row does.
  */
-export type CascadeMsg = InstallMsg | PluginSkippedMessage | PluginUpdatedMessage;
+export type CascadeMsg =
+  InstallMsg | PluginUpdateSkippedMessage | PluginSkippedMessage | PluginUpdatedMessage;
 
 /**
  * D-04 / D-05: the cascade's `CommandContext`. The label is install's own --
@@ -137,6 +143,7 @@ export interface CascadeInstalledRow extends Pick<
   LedgerDegradationSignals,
   "orphanRewake" | "hookTypeMismatch" | "hookMatcherMismatch" | "degradedKinds"
 > {
+  readonly componentNames?: ComponentNames;
   readonly key: string;
   readonly version: string;
   /** Unsupported kinds omitted by this member's partial installation. */
@@ -257,6 +264,7 @@ export function composeCascadeMemberRow(
     name: member.key,
     dependencies: stagedDependencies(member),
     version: member.version,
+    ...(member.componentNames !== undefined && { componentNames: member.componentNames }),
     ...(reasons.length > 0 && { reasons }),
     severity:
       malformed.length > 0
@@ -304,7 +312,9 @@ export function composeCascadeMemberRow(
 export function composeCascadeMemberRows(args: {
   readonly scope: Scope;
   readonly rootKey: string;
-  readonly rootRow: InstallMsg;
+  readonly rootRow:
+    PluginInstalledMessage | PluginPartiallyInstalledMessage | PluginDisabledMessage;
+  readonly optional?: Pick<OptionalDependencyRows, "rows" | "declined" | "warning">;
   readonly installed: readonly CascadeInstalledRow[];
   readonly alreadyInstalled: readonly CascadeSkippedMember[];
   readonly probe: SoftDepStatus;
@@ -313,14 +323,32 @@ export function composeCascadeMemberRows(args: {
   /** D-SG-22: the command's clone notes, by `<plugin>@<marketplace>`. */
   readonly notes?: GitHubCloneNotes | undefined;
 }): readonly CascadeMsg[] {
-  const rootRow = withCloneNote(args.rootRow, args.notes, args.rootKey);
-  const rows: CascadeMsg[] = [rootRow, ...(args.moved ?? [])];
+  const { rows: optionalRows, declined } = args.optional ?? { rows: [], declined: [] };
+  const noted = <R extends { readonly cause?: Error }>(row: R, key: string): R =>
+    withRowNote(
+      row,
+      optionalNote(
+        leftOutNote(declined, key),
+        key === args.rootKey ? args.optional?.warning : undefined,
+      ),
+    );
+  const rows: CascadeMsg[] = [
+    withCloneNote(noted(args.rootRow, args.rootKey), args.notes, args.rootKey),
+    ...(args.moved ?? []).map((row) => noted(row, row.name)),
+    ...optionalRows,
+  ];
   for (const member of args.installed) {
     if (member.key === args.rootKey) {
       continue;
     }
 
-    rows.push(withCloneNote(composeCascadeMemberRow(member, args.probe), args.notes, member.key));
+    rows.push(
+      withCloneNote(
+        noted(composeCascadeMemberRow(member, args.probe), member.key),
+        args.notes,
+        member.key,
+      ),
+    );
   }
 
   // UPD-DEP-D1: a dependency moved into range reports its move, not a skip.
@@ -509,6 +537,22 @@ function constraintFailureFacts(
           failure.key,
         ),
       };
+    case "dependency-removed":
+    case "dependency-off": {
+      // The fault is the declarer's: the plugin that is off did nothing wrong.
+      const declarer = failure.requiredBy ?? rootKey;
+      const remedy =
+        failure.kind === "dependency-removed" ? "was removed. Install" : "is turned off. Enable";
+      return {
+        key: declarer,
+        reasons: ["dependency unsatisfied"],
+        cause: new DependencyCascadeError(
+          `Dependency "${failure.key}", which "${declarer}" needs, ${remedy} "${failure.key}", then install "${rootKey}" by name.`,
+          failure.key,
+        ),
+      };
+    }
+
     case "tag-listing-failed":
       return {
         key: failure.key,
@@ -641,6 +685,20 @@ function failureFacts(subject: CascadeFailureSubject, rootKey: string): CascadeF
  */
 export function cascadeFailureCause(subject: CascadeFailureSubject, rootKey: string): Error {
   return failureFacts(subject, rootKey).cause;
+}
+
+/**
+ * D-CPL5-07: the brace of the row of an optional dependency that was left out.
+ * A fault of the dependency itself reads the reasons that its own failed
+ * install reads. A fault of a plugin below it reads `dependency failed`, and the
+ * cause names that plugin.
+ */
+export function cascadeFailureReasons(
+  subject: CascadeFailureSubject,
+  rootKey: string,
+): readonly ContentReason[] {
+  const facts = failureFacts(subject, rootKey);
+  return facts.key === rootKey ? facts.reasons : ["dependency failed"];
 }
 
 /** CAS-01: the members a subject lists as never installed; none when it carries no list. */

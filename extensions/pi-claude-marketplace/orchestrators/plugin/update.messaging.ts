@@ -1,4 +1,5 @@
 import {
+  type PluginDisabledMessage,
   type PluginFailedMessage,
   type PluginInstalledMessage,
   type PluginPartiallyInstalledMessage,
@@ -16,7 +17,13 @@ import type { CommandContext } from "../../shared/notify-context.ts";
  * manual no-`--partial` decline of a partially-upgradable plugin.
  */
 type UpdateStatus =
-  "updated" | "partially-installed" | "skipped" | "partially-upgradable" | "failed" | "installed";
+  | "updated"
+  | "partially-installed"
+  | "disabled"
+  | "skipped"
+  | "partially-upgradable"
+  | "failed"
+  | "installed";
 
 /**
  * update's row message union -- the subset of central plugin shapes whose
@@ -28,6 +35,7 @@ export type UpdateMsg =
   | PluginUpdatedMessage
   | PluginPartiallyInstalledMessage
   | PluginPartiallyUpgradableMessage
+  | PluginDisabledMessage
   | PluginUpdateSkippedMessage
   | PluginFailedMessage;
 
@@ -37,6 +45,7 @@ export const UPDATE_CONTEXT = {
   rowPolicies: {
     updated: { markers: true, contentReasons: true },
     "partially-installed": { markers: true, contentReasons: true },
+    disabled: { markers: false, contentReasons: true },
     skipped: { markers: false, contentReasons: true },
     "partially-upgradable": { markers: false, contentReasons: true },
     failed: { markers: false, contentReasons: true },

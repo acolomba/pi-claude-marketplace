@@ -44,7 +44,7 @@ function marketplaceRecord(
     manifestPath: `/marketplaces/${name}/.claude-plugin/marketplace.json`,
     marketplaceRoot: `/marketplaces/${name}`,
     plugins: { ...plugins },
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   };
 }
 
@@ -866,6 +866,35 @@ describe("planReconcile", () => {
       pluginsToDependencyInstall: [],
       sourceMismatches: [],
     });
+  });
+
+  test("retries only the interrupted replacement among missing disabled declarations", () => {
+    // arrange
+    const merged = mergedConfig(
+      { alias: { source: "acme/marketplace" } },
+      { "next@alias": { enabled: false }, "other@alias": { enabled: false } },
+    );
+    const state = stateWith({
+      marketplace: {
+        ...marketplaceRecord("marketplace", githubSource("acme/marketplace")),
+        pendingReplacements: ["next"],
+      },
+    });
+
+    // act
+    const plan = planReconcile(merged, state, "project");
+
+    // assert
+    assert.deepStrictEqual(plan.pluginsToInstall, [
+      {
+        scope: "project",
+        plugin: "next",
+        marketplace: "marketplace",
+        configSource: "base",
+        retryReplacement: true,
+        disabledKey: "next@alias",
+      },
+    ]);
   });
 
   test("routes enabled missing plugins to install with base and local provenance", () => {

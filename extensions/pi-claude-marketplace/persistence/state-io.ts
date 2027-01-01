@@ -28,8 +28,14 @@ import path from "node:path";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { SNAPSHOT_KEY } from "../domain/clone-key.ts";
 import { UPDATE_IN_PROGRESS_NOTE } from "../domain/mcp-implementation.ts";
-import { githubSource, parsePluginSource, pathSource } from "../domain/source.ts";
+import {
+  marketplaceOptions,
+  githubSource,
+  parsePluginSource,
+  pathSource,
+} from "../domain/source.ts";
 import { parseUserConfig, resolveOptions, type ResolvedOptions } from "../domain/user-config.ts";
 import { withoutTagCommit } from "../domain/version.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
@@ -97,6 +103,17 @@ const PERSISTED_HOOK_ENTRY_SCHEMA = Type.Object({
 const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   version: Type.String(),
   resolvedSource: Type.String(),
+  // D-CPL17-01: the acquisition identity is independent of the path and the installed content.
+  snapshot: Type.Optional(
+    Type.Object(
+      {
+        key: Type.String({ pattern: SNAPSHOT_KEY.source }),
+        revision: Type.String({ pattern: "^hash-[a-f0-9]{12}$" }),
+        identity: Type.String({ pattern: "^[a-f0-9]{64}$" }),
+      },
+      { additionalProperties: false },
+    ),
+  ),
   // D-77-02 / PURL-09: the full 40-hex resolved commit sha for git-source
   // installs. OPTIONAL and additive -- NO schemaVersion bump (mirrors the
   // lastReconciledExtensionVersion precedent), so a record without it loads
@@ -109,12 +126,23 @@ const PLUGIN_INSTALL_RECORD_SCHEMA = Type.Object({
   // carries the tag's commit. OPTIONAL and additive -- NO schemaVersion bump
   // (the resolvedSha precedent). Absent when no range selected a tag.
   resolvedVersion: Type.Optional(Type.String()),
+  // D-CPL5-12: a pin we read but left at the installed version. The offline
+  // planner compares it with the entry, never passing it to git. A move
+  // clears it. Like resolvedSha this is additive, with no schemaVersion bump
+  // (GEN-01).
+  heldSha: Type.Optional(Type.String()),
+  // The installed plugin.json name when it differs from the record key.
+  // Absence means the key. Like resolvedSha, this optional field needs
+  // no schemaVersion bump (GEN-01, D-CPL5-01).
+  manifestName: Type.Optional(Type.String()),
   // D-RG6-07 / HMAT-01: how many staged skills and commands of the plugin
   // fork, so a row names pi-subagents when it is missing. OPTIONAL and
   // additive -- NO schemaVersion bump (the resolvedSha precedent, GEN-01).
   // Absent when none forks. A record written before it has none and shows no
   // fork marker until a reinstall or an update writes it.
   forkCount: Type.Optional(Type.Integer({ minimum: 1 })),
+  // Disable removes the staged copy. The options picker still needs the handler type.
+  commandHook: Type.Optional(Type.Boolean()),
   // The hooks and skills bridges can commit independently. Each records
   // whether its staged files contain a runnable agent hook. The skill flag also
   // records a skill hook whose tool matcher names only `Agent` or `Task`, because
@@ -356,7 +384,7 @@ export function unreadableUserConfigOf(
     return undefined;
   }
 
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   return parsed.kind === "malformed" ? parsed.detail : undefined;
 }
 
@@ -380,7 +408,7 @@ export function recordedOptionsOf(
     return resolveOptions(undefined, saved);
   }
 
-  const parsed = parseUserConfig(record.userConfig);
+  const parsed = parseUserConfig(record.userConfig, "installed");
   if (parsed.kind === "malformed") {
     hookDebugLog(`recorded userConfig ignored: ${parsed.detail}`, "state");
     return { ...resolveOptions({}), unreadable: true };
@@ -452,6 +480,9 @@ const MARKETPLACE_RECORD_SCHEMA = Type.Object({
   // SPLIT-01 / D-12: `autoupdate` field REMOVED from MARKETPLACE_RECORD_SCHEMA.
   // It lives in CONFIG_SCHEMA (per-marketplace config entry) now.
   plugins: Type.Record(Type.String(), PLUGIN_INSTALL_RECORD_SCHEMA),
+  // Retry interrupted moves as declared, even when a bare entry would
+  // otherwise take the replacement's default or a disabled one would be skipped.
+  pendingReplacements: Type.Optional(Type.Array(Type.String())),
 });
 
 /**
@@ -474,6 +505,9 @@ const STATE_SCHEMA = Type.Object({
   // it stays readable, with no migration, so a file that carries it loads and
   // saves byte-stable.
   lastReconciledExtensionVersion: Type.Optional(Type.String()),
+  // D-CPL5-07: keys the user removed while a plugin listed them as optional.
+  // Reset keeps this choice even when it clears every installed plugin.
+  declinedOptionalDependencies: Type.Optional(Type.Array(Type.String())),
   marketplaces: Type.Record(Type.String(), MARKETPLACE_RECORD_SCHEMA),
 });
 
@@ -501,6 +535,29 @@ function firstValidationErrorDetail(first: {
   return `${first.instancePath || "<root>"}: ${first.message}`;
 }
 
+/** Retain the failing root even when a caller reads more than one scope. */
+export class InvalidStateJsonError extends Error {
+  readonly extensionRoot: string;
+
+  constructor(extensionRoot: string, cause: unknown) {
+    super(
+      `state.json at ${stateJsonPathFor(extensionRoot)} is not valid JSON: ${errorMessage(cause)}`,
+      { cause },
+    );
+    this.extensionRoot = extensionRoot;
+  }
+}
+
+/** A list read can load both scopes, even when the caller requests only one. */
+export class InvalidStoredSourceError extends Error {
+  readonly extensionRoot: string;
+
+  constructor(extensionRoot: string, name: string, kind: "url" | "hosted") {
+    super(`state.json marketplace "${name}" has an invalid ${kind} source`);
+    this.extensionRoot = extensionRoot;
+  }
+}
+
 /**
  * MURL-01/MURL-05: revalidate a stored url source through the SAME parser
  * funnel (ST-6) so the .git-canonical url + optional #ref are recomputed.
@@ -510,14 +567,18 @@ function firstValidationErrorDetail(first: {
  * schemes: the stored kind decides, so a url record whose path ends in
  * `.json` stays the git source it names (D-PL5-04).
  */
-function revalidateStoredUrlSource(mpName: string, raw: string): UrlSource | GitHubSource {
+function revalidateStoredUrlSource(
+  extensionRoot: string,
+  mpName: string,
+  raw: string,
+): UrlSource | GitHubSource {
   const parsedSrc = parsePluginSource({ kind: "url", url: raw });
   // D-76-02: an https github.com url parses as `github`, and the record migrates to that kind.
   if (parsedSrc.kind === "url" || parsedSrc.kind === "github") {
     return parsedSrc;
   }
 
-  throw new Error(`state.json marketplace "${mpName}" has an invalid url source: ${raw}`);
+  throw new InvalidStoredSourceError(extensionRoot, mpName, "url");
 }
 
 /**
@@ -525,16 +586,24 @@ function revalidateStoredUrlSource(mpName: string, raw: string): UrlSource | Git
  * funnel, so its fragment-free url is recomputed. Any other parse is a
  * corrupt record.
  */
-function revalidateStoredHostedSource(mpName: string, raw: string): HostedManifestSource {
+function revalidateStoredHostedSource(
+  extensionRoot: string,
+  mpName: string,
+  raw: string,
+): HostedManifestSource {
   const parsedSrc = parsePluginSource(raw);
   if (parsedSrc.kind === "hosted") {
     return parsedSrc;
   }
 
-  throw new Error(`state.json marketplace "${mpName}" has an invalid hosted source: ${raw}`);
+  throw new InvalidStoredSourceError(extensionRoot, mpName, "hosted");
 }
 
-function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): void {
+function normalizeStoredSource(
+  extensionRoot: string,
+  mpName: string,
+  mp: Record<string, unknown>,
+): void {
   const src = mp.source;
 
   if (typeof src !== "object" || src === null) {
@@ -545,11 +614,17 @@ function normalizeStoredSource(mpName: string, mp: Record<string, unknown>): voi
   if (obj.kind === "path" && typeof obj.raw === "string") {
     mp.source = pathSource(obj.raw);
   } else if (obj.kind === "github" && typeof obj.raw === "string") {
-    mp.source = githubSource(obj.raw);
+    mp.source = { ...githubSource(obj.raw), ...marketplaceOptions(obj) };
   } else if (obj.kind === "url" && typeof obj.raw === "string") {
-    mp.source = revalidateStoredUrlSource(mpName, obj.raw);
+    mp.source = {
+      ...revalidateStoredUrlSource(extensionRoot, mpName, obj.raw),
+      ...marketplaceOptions(obj),
+    };
   } else if (obj.kind === "hosted" && typeof obj.raw === "string") {
-    mp.source = revalidateStoredHostedSource(mpName, obj.raw);
+    mp.source = {
+      ...revalidateStoredHostedSource(extensionRoot, mpName, obj.raw),
+      ...marketplaceOptions(obj),
+    };
   } else if (obj.kind !== "unknown") {
     throw new Error(
       `state.json marketplace "${mpName}" has malformed source object (missing kind/raw)`,
@@ -661,9 +736,7 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new Error(`state.json at ${stateJsonPath} is not valid JSON: ${errorMessage(err)}`, {
-      cause: err,
-    });
+    throw new InvalidStateJsonError(extensionRoot, err);
   }
 
   // D-NBC-05: a root that is not an object is unreadable, not another
@@ -686,26 +759,24 @@ export async function loadState(extensionRoot: string): Promise<ExtensionState> 
   if (isPlainObject(marketplaces)) {
     for (const [mpName, mp] of Object.entries(marketplaces)) {
       if (isPlainObject(mp)) {
-        normalizeStoredSource(mpName, mp);
+        normalizeStoredSource(extensionRoot, mpName, mp);
         forgetUnsetOptionKinds(mp.plugins);
       }
     }
   }
 
-  // BFILL-02 / D-68-01 / D-13: thread the optional stamp from the parsed root
-  // onto the rebuilt object. The rebuild keeps { schemaVersion, marketplaces }
-  // and would otherwise SILENTLY DROP this top-level field, so a file that
-  // carries it would lose it on the next save. Only a string is carried
-  // through; a non-string or absent stamp is ignored.
+  // D-13: ignore a malformed legacy reconciliation stamp. A malformed
+  // decline list must fail validation so an update cannot forget a choice.
   const reconciliationStamp = parsed.lastReconciledExtensionVersion;
-  const normalized: unknown =
-    typeof reconciliationStamp === "string"
-      ? {
-          schemaVersion: STATE_SCHEMA_VERSION,
-          lastReconciledExtensionVersion: reconciliationStamp,
-          marketplaces,
-        }
-      : { schemaVersion: STATE_SCHEMA_VERSION, marketplaces };
+  const declined = parsed.declinedOptionalDependencies;
+  const normalized: unknown = {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    ...(typeof reconciliationStamp === "string" && {
+      lastReconciledExtensionVersion: reconciliationStamp,
+    }),
+    ...(declined !== undefined && { declinedOptionalDependencies: declined }),
+    marketplaces,
+  };
 
   assertStateShape(stateJsonPath, normalized);
   return normalized;

@@ -165,6 +165,7 @@ function createPassHalt(isStopped: () => boolean): PassHalt {
 }
 
 interface PassStep {
+  readonly silent: NotificationContext;
   readonly deps: BackgroundPassDeps;
   readonly run: NotificationRun;
   readonly cwd: string;
@@ -215,7 +216,7 @@ async function updateOneMarketplace(step: PassStep, name: string, scope: Scope):
     await deps.runWithAbortSignal(signal, () =>
       deps.updateMarketplace({
         completionCache: deps.completionCache,
-        ctx: SILENT_CONTEXT,
+        ctx: step.silent,
         run: step.run,
         name,
         scope,
@@ -438,10 +439,12 @@ export function createBackgroundPass(
     // missing-dependency step of the pass share, so the pass probes once.
     // Making it reads nothing.
     const transportContext = defaultPluginTransportContext();
-    const updatePlugin = deps.beginPluginUpdateRun({ ctx: SILENT_CONTEXT, run }, transportContext);
+    const silent = { ...SILENT_CONTEXT, isProjectTrusted: () => ctx.isProjectTrusted() };
+    const updatePlugin = deps.beginPluginUpdateRun({ ctx: silent, run }, transportContext);
     const updated: BackgroundUpdatePlugin[] = [];
     const halt = createPassHalt(isStopped);
     const step: PassStep = {
+      silent,
       deps,
       run,
       cwd,

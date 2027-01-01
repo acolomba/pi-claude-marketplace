@@ -253,6 +253,7 @@ Feature: Plugin submodules
     Given the git repository "urlp" holds these plugins:
       | name | version | path |
       | urlp | 1.0.0   |      |
+    Given the git-source plugin "urlp" of the git repository "urlp" declares no version
     Given the git repository "urlp" holds the git repository "toolkit" as a submodule at "skills"
     Given the marketplace "gits" is published as a dir source
     Given the marketplace "gits" offers these plugins from git repositories:
@@ -271,8 +272,8 @@ Feature: Plugin submodules
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from  | to    | from commit     | to commit       |
-      | gits             | project           | urlp@gits | urlp | updated |         | project | 1.0.0 | 1.0.0 | {urlp commit 2} | {urlp commit 3} |
+      | marketplace name | marketplace scope | id        | name | status  | reasons | scope   | from              | to                |
+      | gits             | project           | urlp@gits | urlp | updated |         | project | {urlp revision 3} | {urlp revision 4} |
     Then the git host receives these requests:
       | method | path                                                | status |
       | GET    | /acme/urlp.git/info/refs?service=git-upload-pack    | 200    |

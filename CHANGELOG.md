@@ -2,6 +2,117 @@
 
 ## [Unreleased]
 
+- You can now choose a marketplace catalog path, supply request headers and select directories with `--sparse`. (#418)
+
+  - Sparse checkouts skip submodules.
+  - A local marketplace entry replaces the entire base entry of the same name, including its autoupdate setting.
+  - Pi sends marketplace headers to the catalog and plugin archives on the same origin.
+
+- Plugins can now load MCP servers from local or downloaded bundles and use a helper to set connection headers. (#417)
+
+  - Within each plugin, Pi keeps the first server for each matching URL or local launch.
+
+- The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins. (#413)
+
+  - Type to search a list and press Ctrl+A to move to the start of the line.
+  - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
+  - The browser flags missing or invalid options even when a plugin is disabled. Save your changes in **Configure options** to refresh the warnings.
+  - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
+  - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
+  - If Pi supports only part of a plugin, the browser lists what it leaves out before you choose **Force install**, **Force update** or **Force reinstall**.
+  - When you select several plugins, **Install**, **Update** and **Reinstall** skip partially supported plugins. The **Force** actions include them.
+  - Mark plugins with Space and press `i` to install them together. To remove one from **Selected plugins**, press Space again.
+  - **Install** asks before it overrides a setting that disables a plugin.
+  - In the terminal, `/claude:plugin configure` groups installed plugins by marketplace and opens a form that masks secrets and saves only your edits.
+  - A single install opens the form only if a required option lacks both a saved value and a default.
+  - **Enable plugin** opens the same form for any unset option.
+  - Ctrl+A on the **Installed** list opens **Actions** to update or reinstall several plugins or prune unused dependencies.
+  - **Update now** and **Reinstall** ask again before they leave out parts of a plugin that the form and **Info** missed.
+  - **Reinstall** deletes saved data unless you select **Keep data**, and **Retry** asks again before repeating the deletion.
+  - After **Dry run**, the browser stops if another dependency qualifies for removal. Run **Dry run** again to review it.
+  - **Uninstall** and **Remove marketplace** ask again if another plugin will lose a dependency.
+  - **Messages** warns about omitted components, saved data that Pi cannot delete and retries that repeat a whole command.
+  - **Bootstrap** adds the official Claude Code marketplace, and Ctrl+N on **Marketplaces** lets you add your own.
+  - When you change autoupdate across scopes, **Retry** skips the scopes that succeeded.
+  - If a dependency keeps a marketplace listed, its page names the plugin that needs it.
+  - **Reload now** (Ctrl+R) loads your changes from inside the browser.
+
+- Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
+
+  - The slash menu hides skills and commands with `user-invocable: false`.
+  - Run settings honor YAML aliases and spellings such as `yes` and `off`.
+  - Pi skips skills, commands and agents with more than 64 KB of frontmatter and names each skipped file.
+
+- Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
+
+  - When a `SubagentStop` hook asks a child to continue after it has already finished, Pi warns you and shows the reason.
+  - PowerShell hooks use `-ExecutionPolicy Bypass` by default. Set `CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY=1` to keep the Windows execution policy in force.
+
+- You can now edit plugin options in the terminal with `configure`, its alias `config`, or **Configure options** in the browser. The form masks sensitive values. (#412)
+
+- Plugin hooks now match session events by regular expression and recognize more Pi tools. (#411)
+
+  - Use `Grep(...)` and `Glob(...)` to select search patterns. A bare tool name in `if` now selects only that tool.
+  - An incomplete `if` rule or an MCP server prefix no longer runs a hook. Use the full MCP tool name in `if`.
+  - A read of an installed skill's staged `SKILL.md` now matches only `Skill`. To cover skill invocations and ordinary reads, use `Skill|Read`.
+  - `SendMessage` hooks now receive the recipient in `to`, and `ToolSearch` hooks receive the result limit in `max_results`.
+  - A `TaskStop` hook can now read and change `task_id` when Pi stops one subagent.
+  - To stop all plugin hooks, set `"disableAllHooks": true` in `claude-plugins.json` and run `/reload`.
+
+- Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
+
+  - `omitClaudeMd` skips both instruction files and keeps Git status.
+  - Forks read the agent's user or project notes and report partial work at the turn limit.
+  - Agents can run without tools and preload skills from other plugins.
+
+- You can now install and update plugins from npm packages, HTTPS ZIP archives and commands you approve. (#409)
+
+- The fields of `marketplace.json` and `plugin.json` now follow Claude Code's rules, and diagnostics name the field and the rule that failed. (#408)
+
+  - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.
+  - An installed plugin keeps running if its entry or its `plugin.json` turns invalid. `update` skips it and names the field.
+  - Skills, commands and workflows now use the name in `plugin.json`. Replace old names such as `/acme-tools:deploy` with `/tools:deploy` because the old names stop working.
+  - `update`, `reinstall` and `enable` show the old and new prefixes. Updates warn you to check references, agent memory and MCP settings. Run `/claude:plugin update` to switch an installed plugin to its new names, even at the same version.
+  - When plugins share a name in `plugin.json`, only one runs its hooks. The user scope comes first, then the earliest install. Pi warns at startup when a conflict appears or changes.
+  - `/claude:plugin info` shows which plugin runs its hooks instead. To switch, disable or uninstall the copy you do not need.
+  - As in Claude Code, `update` now waits for a new version when a git plugin declares one. Run `/claude:plugin reinstall` to take a newer commit at the same version.
+  - At startup and on `/reload`, Pi lists plugins that need new component names. `/claude:plugin pending` shows the same list. Run `/claude:plugin apply` to change the names.
+  - Agents now use the name in `plugin.json` too. In settings such as `subagents.agentOverrides`, use `tools:helper` in place of `acme-tools:helper`.
+  - An agent with `memory` starts with no notes after a name change, and the old folder stays in place. To keep the notes, rename that folder.
+  - MCP servers and tools now use the name in `plugin.json`. Use the new names, such as `mcp__plugin_tools_srv__<tool>`, in your hooks, tool limits, agent files and `mcp:` overrides.
+  - Your values in the plugin's own `mcp-adapter.json`, including `disabled`, move to the new server key on update, reinstall or enable.
+  - Change names yourself in Pi's `mcp.json` and in project overrides for user-scope plugins. If you used `/mcp-adapter disable` for a user-scope server, run it again with the new key in that project.
+  - In pi-mcp-adapter, sign in again to renamed servers that use OAuth and approve renamed project servers again.
+  - Pi refuses a second entry for the same plugin if both entries provide a component with the same name.
+  - A `plugin.json` now needs a `name` without spaces, slashes, backslashes, control characters, or direction marks. The names `.` and `..` also prevent installation.
+  - A `plugin.json` with a syntax error now reads `{unparseable}` in `list`, `search`, `info`, `install`, and `update`.
+  - Component paths in catalog entries and `plugin.json` must start with `./`. You can also use `.` for `skills` and an address for an MCP bundle.
+  - Each `agents` path must name a `.md` file. Remove the field to use the default `agents/` folder.
+  - Paths in `hooks`, `mcpServers`, `lspServers` and `monitors` must name `.json` files, except for MCP bundles. The `types` path must end in `.d.ts`.
+  - A catalog entry with an unknown hook event or a `hooks` wrapper now reads `(unavailable) {invalid manifest}`.
+  - `list` and `search` use `plugin.json` for missing display names and descriptions, so the first search after a catalog update takes longer.
+  - `info` now shows a plugin's display name, author, links, license, keywords, category, tags and any distinct component prefix.
+  - `browse` now shows the display name, install key, version, author, description, homepage and repository before you choose an action.
+  - A non-string `description` in `plugin.json` no longer prevents installation.
+  - Pi now follows Claude Code and rejects a marketplace whose `marketplace.json` lacks an `owner` with a `name`. Installed plugins keep running without updates. Pi warns at each start until the author adds the name.
+  - Pi skips entries with no name or a space in the name. The other plugins still install.
+  - If a plugin source is one bare word, Pi looks for it in the folder that `metadata.pluginRoot` names.
+  - `marketplace info` shows the catalog version, who maintains it and how many entries Pi left out.
+  - Descriptions and versions with escape sequences or line breaks now appear on one plain line in the terminal and JSON output.
+  - A `settings.json` without a usable `agent` or `subagentStatusLine` no longer requires `--partial`. If that file was the only reason for a partial install, `reinstall` or the next version removes the partial mark.
+  - Pi ignores `engines.claude-code`. Plugin dependency ranges still apply.
+  - `info` now names fields in `plugin.json` that have no effect, such as a misspelled field.
+  - Pi installs the plugins that `plugin.json` lists under `optionalDependencies` and explains why it skips any it cannot install. You can turn off each one separately.
+  - When you uninstall an optional dependency, Pi remembers your choice in that scope across updates and resets. Install it by name to get it back.
+  - An install by name now turns on a plugin that your config turns off. The next `apply` keeps it on.
+  - If a marketplace renames a plugin, `install`, `update`, `reinstall`, `list` and `info` show the new name. Except for `install`, these commands also report removals.
+  - `/claude:plugin apply` uninstalls plugins that a marketplace removes with `renames` or drops with `forceRemoveDeletedPlugins`. It removes their config keys and keeps their data. Use `pending` to preview the changes.
+  - `/claude:plugin apply` checks a renamed plugin and its required dependencies before changing your config. If those checks fail, the old plugin stays. If installation fails after uninstall, fix the error and run `apply` again.
+  - `/claude:plugin reset` updates your config files when a marketplace renames or removes a plugin.
+  - Renamed plugins stay disabled if you disabled them, and `apply` warns you when an enabled plugin still needs the old name.
+
+- `list`, `search`, and `info` show `{requires config}` when a required option lacks a value or default, even alongside `{invalid options}`. (#407)
+
 - New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin. (#399)
 
   - `install --config KEY=VALUE` sets options while a plugin installs. A refused value does not stop the install.

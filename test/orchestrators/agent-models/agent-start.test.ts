@@ -4,6 +4,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
+  agentGatewayRefusal,
   createAgentStarts,
   forkAgentModel,
   SUBAGENT_MODEL_VARIABLE,
@@ -19,6 +20,7 @@ import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bri
 import type {
   AgentModelFallback,
   AgentModelStart,
+  AgentModelStartResult,
   AgentStartContext,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts";
 import type { AgentFileModel } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/installed-agent.ts";
@@ -136,9 +138,7 @@ function envOf(variable: string | undefined): NodeJS.ProcessEnv {
 }
 
 /** The starts of `read` that get a model. */
-function withModel(
-  read: Awaited<ReturnType<ReturnType<typeof createAgentStarts>["read"]>>,
-): readonly AgentModelStart[] {
+function withModel(read: readonly AgentModelStartResult[]): readonly AgentModelStart[] {
   return read.filter((start) => "model" in start);
 }
 
@@ -181,6 +181,40 @@ async function fallbacksOf(
 const REVIEW = { agent: "demo:reviewer", task: TASK };
 
 describe("createAgentStarts", () => {
+  for (const toolName of ["subagent", "subagent_launch"]) {
+    test(toolName + " refuses unknown tools before choosing a model", async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+      const form = '---\nname: demo:reviewer\ntools: ""\nunknownTools: Bad, Worse\n---\n';
+      await installAgents("user", cwd, [{ ...HAIKU_ROW, ...sameGrantForms(form) }]);
+      const reader = createAgentStarts(PI, { env: {}, tools: toolsThat(true) });
+
+      // act
+      const starts = await reader.read({ toolName, input: REVIEW }, contextOf({ cwd }));
+
+      // assert
+      assert.deepStrictEqual(starts, [
+        { refusal: 'Agent "demo:reviewer" cannot start. Unknown tools: Bad, Worse.' },
+      ]);
+    });
+  }
+
+  test("leaves the model of a workflow child to pi-subagents", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await installAgents("user", cwd, [HAIKU_ROW]);
+    const reader = createAgentStarts(PI, { env: {}, tools: toolsThat(true) });
+
+    // act
+    const starts = await reader.read(
+      { toolName: "subagent_launch", input: REVIEW },
+      contextOf({ cwd }),
+    );
+
+    // assert
+    assert.deepStrictEqual(starts, []);
+  });
+
   for (const { words, row, expected } of [
     { words: "a value that pi does not know", row: UNKNOWN_ROW, expected: [UNKNOWN] },
     {
@@ -544,7 +578,7 @@ describe("createAgentStarts", () => {
 
   for (const { toolName, own } of [
     { toolName: "bash", own: true },
-    { toolName: "subagent_launch", own: true },
+    { toolName: "subagent_launch", own: false },
     { toolName: "subagent", own: false },
   ]) {
     test(`D-RG4-01: a ${toolName} call that is pi-subagents' own ${String(own)} reads nothing`, async () => {
@@ -1365,6 +1399,94 @@ describe("subagentModelVariable", () => {
 
       // assert
       assert.strictEqual(variable, expected);
+    });
+  }
+});
+
+describe("agentGatewayRefusal", () => {
+  const denied = { deniedMcpServers: "plugin_demo_other_,plugin_demo_stub_" };
+  const blocked = { block: true, reason: "Error: No such tool available: echo" };
+  for (const { words, toolName, frontmatter, input, expected } of [
+    {
+      words: "blocks a malformed tool name",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { tool: {} },
+      expected: { block: true, reason: "Error: No such tool available: mcp" },
+    },
+    {
+      words: "refuses a call that names a denied server",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { tool: "echo", server: "plugin_demo_stub_" },
+      expected: blocked,
+    },
+    {
+      words: "refuses a call that names no server",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { tool: "echo" },
+      expected: blocked,
+    },
+    {
+      words: "refuses a call whose server is blank",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { tool: "echo", server: "" },
+      expected: blocked,
+    },
+    {
+      words: "allows another server",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { tool: "echo", server: "plugin_demo_allowed_" },
+      expected: undefined,
+    },
+    {
+      words: "allows a server when the agent denies none",
+      toolName: "mcp",
+      frontmatter: {},
+      input: { tool: "echo", server: "plugin_demo_stub_" },
+      expected: undefined,
+    },
+    {
+      words: "ignores a call of another tool",
+      toolName: "read",
+      frontmatter: denied,
+      input: { tool: "echo" },
+      expected: undefined,
+    },
+    {
+      words: "lets the adapter list its servers",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { action: "list" },
+      expected: undefined,
+    },
+    {
+      words: "lets the adapter cancel a task",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { cancelTask: "123" },
+      expected: undefined,
+    },
+    {
+      words: "lets the adapter search for tools",
+      toolName: "mcp",
+      frontmatter: denied,
+      input: { search: "echo" },
+      expected: undefined,
+    },
+  ]) {
+    test(words, () => {
+      // arrange
+      const event = { toolName, input };
+
+      // act
+      const refusal = agentGatewayRefusal(frontmatter, event);
+
+      // assert
+      assert.deepStrictEqual(refusal, expected);
     });
   }
 });

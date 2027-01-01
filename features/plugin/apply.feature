@@ -222,7 +222,7 @@ Feature: Plugin apply
     Given the marketplace "replacement" is published as a hosted source
     Given the marketplace "replacement" publishes this manifest:
       """
-      { "name": "tools", "plugins": [] }
+      {"owner":{"name":"fixtures"}, "name": "tools", "plugins": [] }
       """
     Given a config in scope project and layer local, with these marketplaces:
       | name  | source                                             | autoupdate |
@@ -1330,6 +1330,38 @@ Feature: Plugin apply
       | severity     | info                    |
       | needs reload | false                   |
 
+  Scenario: Apply keeps a matching installation and reconciles the declared changes
+    Given the marketplace "fixtures" is added to the project scope
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given a config in scope user and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   | false   |
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin apply"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | true                      |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status   | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | disabled |         | user  | 1.0.0   |
+    Then the config and installation record bytes of the project scope are unchanged
+    Then the installation record of the user scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | false   |
+    When the user runs "/claude:plugin apply"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the config and installation record bytes of the project scope are unchanged
+
   Scenario: Apply with nothing to change reports so and changes nothing
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
@@ -1343,6 +1375,35 @@ Feature: Plugin apply
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
     Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Apply moves the components of a plugin to a new plugin.json name
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "tools", "version": "1.0.0" }
+      """
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | true                                |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+      | summary        | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    | component names from | component names to | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.0.0 | demo                 | tools              | Update references to the old names. Check agent memory folders and disabled MCP servers before reloading. | false           |       |                  |
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command                 | description            |
+      | /skill:tools-demo-skill | A skill of demo 1.0.0. |
 
   Scenario: Apply moves a path-source plugin to the version its marketplace now offers
     Given the marketplace "fixtures" is added to the project scope
@@ -2024,3 +2085,38 @@ Feature: Plugin apply
       | drops the connection                                 | network unreachable     | git clone --depth failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                                                        |
       | answers 503                                          | network error           | git clone --depth failed: network, exit code 128, git printed: {git output}, fetched https://{git host}/acme/ghp.git                                                                                                                                                                                                                                                                                                                                                                                                             |
       | requires the user "alice" with the password "secret" | authentication required | git clone --depth failed: https-auth, exit code 128, HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds., git printed: {git output}, fetched https://{git host}/acme/ghp.git |
+
+  Scenario: Applying a second plugin with the same plugin.json name says that its hooks do not run
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | guard | PreToolUse | Bash    |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name  | version |
+      | audit | 1.0.0   |
+    Given the published plugin "audit" of the marketplace "shared" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"demo","version":"1.0.0"}
+      """
+    Given the published plugin "audit" of the marketplace "shared" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | watch | PreToolUse | Bash    |
+    Given the marketplace "shared" is added to the project scope
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   |         |
+      | shared      | audit  |         |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind           | reconcile-applied-cascade           |
+      | severity       | warning                             |
+      | needs reload   | true                                |
+      | summary        | A plugin operation needs attention. |
+      | tally label    | Reconcile                           |
+      | tally failures | 0                                   |
+      | tally warnings | 1                                   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id           | name  | status    | reasons | scope   | version | cause chain                                                                                                      | cause truncated | leaks | rollback partial |
+      | shared           | project           | audit@shared | audit | installed |         | project | 1.0.0   | the hooks do not run: "demo" is also the name of demo@fixtures [project], and one plugin per name runs its hooks | false           |       |                  |

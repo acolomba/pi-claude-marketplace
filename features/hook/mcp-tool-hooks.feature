@@ -140,8 +140,8 @@ Feature: Hook MCP tool hooks
       | 3    | tool result | bash returned: two\n                  |
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                            |
-      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook of the "demo" plugin gave no usable answer, so it didn't check this action. |
-      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.                                                                                     |
+      | error    | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook of the "demo" plugin gave no usable answer, so it didn't check this action. |
+      | error    | PreToolUse:Bash hook error: The MCP tool returned an error.                                                                                     |
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments           |
       | echo | {"text":"echo one"} |
@@ -187,7 +187,7 @@ Feature: Hook MCP tool hooks
       | 2    | tool result | bash returned: done\n                  |
     Then the hooks show the user these messages:
       | severity | text                                                             |
-      | info     | PostToolUse:Bash hook error: MCP server '<server>' not connected |
+      | error    | PostToolUse:Bash hook error: MCP server '<server>' not connected |
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
 
     Examples:
@@ -239,7 +239,7 @@ Feature: Hook MCP tool hooks
     When the user prompts "hello"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                                                                                                                                                           |
-      | info     | UserPromptSubmit operation blocked by hook:\nBlocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
+      | warning  | UserPromptSubmit operation blocked by hook:\nBlocked, and retrying will not help. An MCP tool hook can't run because the input in its definition is nested more than 256 levels deep. Fix or remove that hook.\nThis hook comes from the demo@fixtures plugin. |
     Then the prompt the hook blocked reaches the model in no call
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received no tool call
 
@@ -299,7 +299,9 @@ Feature: Hook MCP tool hooks
       | 2    | user      | finish up                       |
       | 2    | assistant | Done.                           |
       | 2    | user      | Stop hook feedback:\nkeep going |
-    Then the hooks show the user no messages
+    Then the hooks show the user these messages:
+      | severity | text                                     |
+      | warning  | Stop hook reported a problem\nkeep going |
     Then the stop sequence has these counts:
       | run starts | model calls |
       | 1          | 2           |
@@ -394,7 +396,7 @@ Feature: Hook MCP tool hooks
     When the user prompts "/skill:demo-guard"
     Then the hooks show the user these messages:
       | severity | text                                                                                                                       |
-      | info     | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook gave no usable answer, so it didn't check this action. |
+      | error    | PreToolUse:Bash hook error: The MCP tool returned an error.\nA hook gave no usable answer, so it didn't check this action. |
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments           |
       | echo | {"text":"echo one"} |
@@ -542,6 +544,43 @@ Feature: Hook MCP tool hooks
       | 3    | assistant   | tool call bash {"command":"touch blocked"}             |
       | 3    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
     Then the project has no file "blocked"
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments                |
+      | echo | {"text":"touch blocked"} |
+
+  @adapter-only
+  Scenario: An MCP tool hook calls its plugin's server under the name of the plugin.json
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name": "tools", "version": "1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server             | tool | input                            |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:tools:guard | echo | {"text":"${tool_input.command}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                                                                                                         | characters | error | delay seconds |
+      | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}} |            |       |               |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "create the file"
+    Then the model receives these calls:
+      | call | role        | text                                                   |
+      | 1    | user        | create the file                                        |
+      | 2    | user        | create the file                                        |
+      | 2    | assistant   | tool call bash {"command":"touch blocked"}             |
+      | 2    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
+    Then the project has no file "blocked"
+    Then the hooks show the user no messages
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments                |
       | echo | {"text":"touch blocked"} |

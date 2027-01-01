@@ -37,6 +37,56 @@ Feature: Agent invocation
       | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | 3    | tool result | subagent returned: The README has no problems.                                         |
 
+  Scenario: An agent that names a skill by the plugin.json name runs with the content of that skill
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/rules/SKILL.md" with this text:
+      """
+      ---
+      name: rules
+      description: Explains the house rules.
+      ---
+      Read ${CLAUDE_SKILL_DIR}/rules.md before you review.
+      The plugin lives in ${CLAUDE_PLUGIN_ROOT}.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | skills      | body                                       |
+      | reviewer.md | reviewer | Reviews the files it is given. | tools:rules | Follow tools:rules, then review the files. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                            |
+      |                                 | subagent | {"agent":"tools:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                      |
+      | The reviewer found no problems. |          |                                                                      |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-tools-reviewer.md" of the user scope, which reads:
+      """
+      Follow /skill:tools-rules, then review the files.
+
+      Base directory for this skill: {agent dir}/pi-claude-marketplace/resources/skills/tools-rules
+
+      Read {agent dir}/pi-claude-marketplace/resources/skills/tools-rules/rules.md before you review.
+      The plugin lives in {home}/marketplaces/fixtures/plugins/demo.
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                                    |
+      | 1    | user        | Ask the reviewer to check the README.                                                   |
+      | 2    | user        | task Review the README.                                                                 |
+      | 3    | user        | Ask the reviewer to check the README.                                                   |
+      | 3    | assistant   | tool call subagent {"agent":"tools:reviewer","task":"Review the README.","async":false} |
+      | 3    | tool result | subagent returned: The README has no problems.                                          |
+
   Scenario: An agent that preloads a plugin skill runs with the skill's content in its system prompt
     Given pi runs with the scripted model and these companions:
       | companion    |
@@ -429,6 +479,39 @@ Feature: Agent invocation
       | 4    | assistant   | tool call subagent {"agent":"demo:lead","task":"Review the README.","async":false}   |
       | 4    | tool result | subagent returned: The README has no problems.                                       |
 
+  Scenario: An agent keeps its memory in the folder of its plugin.json name
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description            | memory  | body                          |
+      | keeper.md | keeper | Keeps the build notes. | project | Keep notes about the project. |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool     | arguments                                                                                        |
+      |                      | subagent | {"agent":"tools:keeper","task":"Save a note.","async":false}                                     |
+      |                      | write    | {"path":"{project dir}/.pi/agent-memory/tools-keeper/MEMORY.md","content":"The build uses npm."} |
+      | The note is saved.   |          |                                                                                                  |
+      | The keeper answered. |          |                                                                                                  |
+    When the user prompts "Ask the keeper to save a note."
+    Then the agent's model call 2 names the agent memory file "{project dir}/.pi/agent-memory/tools-keeper/MEMORY.md"
+    Then the project directory holds the file ".pi/agent-memory/tools-keeper/MEMORY.md" with the text "The build uses npm."
+    Then the model call 4 receives these messages:
+      | role        | text                                                                            |
+      | user        | Ask the keeper to save a note.                                                  |
+      | assistant   | tool call subagent {"agent":"tools:keeper","task":"Save a note.","async":false} |
+      | tool result | subagent returned: The note is saved.                                           |
+
   Scenario: An agent with project memory saves a note and starts its next run with it
     Given pi runs with the scripted model and these companions:
       | companion    |
@@ -640,6 +723,36 @@ Feature: Agent invocation
       | user        | task Review the README.             |
       | assistant   | tool call bash {"command":"pwd"}    |
       | tool result | bash returned: {project dir}/docs\n |
+
+  Scenario: An agent that a call names by the plugin.json name runs on the model of its file
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                                                  |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task and report every problem you find. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                            |
+      |                                 | subagent | {"agent":"tools:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                      |
+      | The reviewer found no problems. |          |                                                                      |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
 
   Scenario: A call that names a Claude family runs the agent on a model of that family
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
@@ -1467,3 +1580,50 @@ Feature: Agent invocation
       | user        | task Review the README.                                                                                                                                    |
       | assistant   | tool call bash {"command":"if [ $(git rev-parse --git-dir) = $(git rev-parse --git-common-dir) ]; then echo main worktree; else echo linked worktree; fi"} |
       | tool result | bash returned: linked worktree\n                                                                                                                           |
+
+  Scenario Outline: An agent gets git status and skips both instruction files only with omitClaudeMd set to true
+    Given the project is a git repository with one commit
+    Given the user and project instructions read "Keep examples short." and "Build the orange target." and git has an untracked file named "untracked-orange.txt"
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/reviewer.md" with this text:
+      """
+      ---
+      name: reviewer
+      description: Reviews the notes.
+      omitClaudeMd: <omit>
+      ---
+      Review the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               | tool     | arguments                                                          |
+      |                     | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | The notes are fine. |          |                                                                    |
+      | No changes needed.  |          |                                                                    |
+    When the user prompts "Ask the reviewer to check the notes."
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+    Then the system prompt of model call 2 has these counts of the given texts:
+      | text                     | count   |
+      | Keep examples short.     | <files> |
+      | Build the orange target. | <files> |
+      | Current branch: main     | 1       |
+      | ?? untracked-orange.txt  | 1       |
+      | Recent commits:          | 1       |
+
+    Examples:
+      | omit  | files |
+      |       | 1     |
+      | false | 1     |
+      | true  | 0     |

@@ -91,6 +91,7 @@ const BUILTIN_HOST: ResolverHost = {
 function grantSelectors(mcpImplementation: McpImplementationId): string[] {
   const agent = convertAgent({
     pluginName: "demo",
+    prefix: "demo",
     pluginRoot: "/root",
     pluginDataDir: "/data",
     knownSkills: [],
@@ -128,6 +129,7 @@ function excludingAgentLines(mcpImplementation: McpImplementationId): {
 } {
   const agent = convertAgent({
     pluginName: "demo",
+    prefix: "demo",
     pluginRoot: "/root",
     pluginDataDir: "/data",
     options: undefined,

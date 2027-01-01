@@ -52,7 +52,7 @@ const NAMES: PluginNames = {
     ["demo:legacy", { kind: "skill", generatedName: "demo-legacy", menu: NO_MENU }],
     ["demo:fancy", { kind: "command", name: "demo:cmd", menu: NO_MENU }],
   ]),
-  skills: new Map([["demo-status", "demo:status"]]),
+  skills: new Map([["demo-status", { name: "demo:status", prefix: "demo" }]]),
   commands: new Set(["demo:cmd"]),
   commandClaudeNames: new Map(),
   notUserInvocable: new Set(),

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 
-import { fetchHostedManifest } from "../../extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts";
+import {
+  fetchHostedManifest,
+  isDisallowedHost,
+} from "../../extensions/pi-claude-marketplace/platform/hosted-manifest-fetch.ts";
 import {
   HostedManifestFetchError,
   HostedManifestHttpError,
@@ -89,6 +92,48 @@ test("downloads the catalog bytes with one GET that sends no header or credentia
   assert.deepStrictEqual(Object.keys(init ?? {}).sort(), ["redirect", "signal"]);
   assert.strictEqual(init?.redirect, "manual");
   assert.ok(init.signal instanceof AbortSignal);
+});
+
+test("drops all headers once a redirect leaves the origin, even on a return hop", async (t) => {
+  // arrange
+  const requests = serveAnswers(t, [
+    redirect("/inside"),
+    redirect("https://cdn.example/tools.json"),
+    redirect(CATALOG_URL),
+    ok(),
+  ]);
+  const headers = new Headers({ authorization: "Bearer private", "x-key": "value" });
+
+  // act
+  await fetchHostedManifest(CATALOG_URL, headers);
+
+  // assert
+  assert.deepStrictEqual(
+    requests.map(({ init }) => init?.headers),
+    [headers, headers, undefined, undefined],
+  );
+});
+
+test("keeps a reflected credential out of redirect errors and their causes", async (t) => {
+  // arrange
+  serveAnswers(t, [redirect("http://cdn.example/?key=private")]);
+
+  // act & assert
+  await assert.rejects(
+    fetchHostedManifest(CATALOG_URL, new Headers({ "x-key": "private" })),
+    (error: unknown) => {
+      assert.ok(error instanceof HostedManifestFetchError);
+      assert.deepStrictEqual(
+        [error.failure, error.message, error.cause],
+        [
+          "unreadable",
+          "Could not download the marketplace catalog with the configured headers.",
+          undefined,
+        ],
+      );
+      return true;
+    },
+  );
 });
 
 test("returns no bytes for an answer without a body", async (t) => {
@@ -453,4 +498,15 @@ test("refuses a URL with a user name and password before any request and masks t
     ),
   );
   assert.deepStrictEqual(requests, []);
+});
+
+test("the host rule also applies to the first archive URL", () => {
+  // arrange
+  const host = "metadata.google.internal.";
+
+  // act
+  const disallowed = isDisallowedHost(host);
+
+  // assert
+  assert.strictEqual(disallowed, true);
 });

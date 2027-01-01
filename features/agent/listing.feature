@@ -4,6 +4,38 @@ Feature: Agent listing
   Claude Code gives a plugin agent. A scripted model asks pi-subagents for its
   list, and a local marketplace stands in for a published one.
 
+  Scenario: An agent is listed under the name of its plugin's plugin.json
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {"name":"tools","version":"1.0.0"}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "helper" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
+    When the user prompts "List the agents."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                     |
+      | 1    | user        | List the agents.                                                                                                         |
+      | 2    | user        | List the agents.                                                                                                         |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                             |
+      | 2    | tool result | subagent_agents returned: agent tools:helper, aliases pi-claude-marketplace-tools-helper: Reviews the files it is given. |
+
   Scenario: A bridged agent is listed under its plugin name with its alias and description
     Given pi runs with the scripted model and these companions:
       | companion    |
@@ -290,3 +322,35 @@ Feature: Agent listing
       | 2    | user        | Which agents can you use?                                                                                                                                                                                     |
       | 2    | assistant   | tool call subagent_agents {}                                                                                                                                                                                  |
       | 2    | tool result | subagent_agents returned: agent demo:auditor, aliases pi-claude-marketplace-demo-auditor: Audits the build.\nagent demo:reviewer, aliases pi-claude-marketplace-demo-reviewer: Reviews the files it is given. |
+
+  Scenario: Pi lists a shared agent under the name of its link
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
+    Given the marketplace "fixtures" is published as a url source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" has the file "shared/check.md" at its root with this text:
+      """
+      ---
+      description: Reviews the files it is given.
+      ---
+      Review the files.
+      """
+    Given the marketplace "fixtures" has a link at "plugins/demo/agents/helper.md" to "../../../shared/check.md"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                | tool            | arguments |
+      |                      | subagent_agents | {}        |
+      | One agent is listed. |                 |           |
+    When the user prompts "List the agents."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                     |
+      | 1    | user        | List the agents.                                                                                                         |
+      | 2    | user        | List the agents.                                                                                                         |
+      | 2    | assistant   | tool call subagent_agents {}                                                                                             |
+      | 2    | tool result | subagent_agents returned: agent demo:helper, aliases pi-claude-marketplace-demo-helper: Reviews the files it is given.   |

@@ -1,3 +1,7 @@
+import { toUSVString } from "node:util";
+
+import { isMarketplaceOptions, parsePluginSource } from "../../domain/source.ts";
+
 import { extractEnabledPluginRefs } from "./refs.ts";
 
 import type { Scope } from "../../shared/types.ts";
@@ -26,22 +30,57 @@ function unmappableMarketplaceDiagnostic(scope: Scope, marketplace: string): Imp
     scope,
     code: "unmappable-marketplace-source",
     marketplace,
-    message: `Skipping Claude marketplace ${JSON.stringify(marketplace)} because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable).`,
+    message: `Skipping Claude marketplace ${JSON.stringify(marketplace)} because its source is missing, invalid, or unsupported.`,
   };
 }
 
-/**
- * D-76-13: read the nested upstream `{ source: { source: <kind>, ... } }`
- * shape into a source STRING the parser accepts. Marketplace-level url
- * sources support `ref` but NOT `sha` per the upstream docs. The `file`
- * shape (remote marketplace.json URL) and any unrecognized discriminator
- * stay unmappable (return undefined).
- *
- * D-SG-17: upstream's `git` marketplace source (`{ source: "git", url, ref }`)
- * maps as `url` does, so an `ssh://` or scp address that settings declare
- * reaches the add as a config string the git address validator accepts.
- */
-function nestedMarketplaceSource(src: Record<string, unknown>): string | undefined {
+type ImportSource = Pick<PlannedMarketplaceSource, "source" | "options">;
+
+function remoteSource(source: string, src: Record<string, unknown>): ImportSource | undefined {
+  const fields = src.source === "url" ? ["headers", "headersHelper"] : ["path", "sparsePaths"];
+  const options = Object.fromEntries(
+    fields.filter((key) => Object.hasOwn(src, key)).map((key) => [key, src[key]]),
+  );
+  if (Object.keys(options).length === 0) {
+    return { source };
+  }
+
+  if (src.source === "url" && parsePluginSource(source).kind !== "hosted") {
+    return undefined;
+  }
+
+  return isMarketplaceOptions(options) ? { source, options } : undefined;
+}
+
+function settingsSource(
+  marketplace: string,
+  src: Record<string, unknown>,
+): ImportSource | undefined {
+  const { name, owner, plugins } = src;
+  const options = { settings: { name, ...(owner !== undefined && { owner }), plugins } };
+  if (name !== marketplace || !isMarketplaceOptions(options)) {
+    return undefined;
+  }
+
+  return {
+    source: `https://settings.invalid/${encodeURIComponent(toUSVString(marketplace))}.json`,
+    options,
+  };
+}
+
+function catalogFile(path: unknown): ImportSource | undefined {
+  if (typeof path !== "string" || !path) {
+    return undefined;
+  }
+
+  // A relative file such as team/catalog.json must never trigger a GitHub clone.
+  return { source: parsePluginSource(path).kind === "path" ? path : `./${path}` };
+}
+
+function nestedMarketplaceSource(
+  marketplace: string,
+  src: Record<string, unknown>,
+): ImportSource | undefined {
   switch (src.source) {
     case "url":
     case "git": {
@@ -50,21 +89,26 @@ function nestedMarketplaceSource(src: Record<string, unknown>): string | undefin
       }
 
       const refSuffix = typeof src.ref === "string" ? `#${src.ref}` : "";
-      return src.url + refSuffix;
+      return remoteSource(src.url + refSuffix, src);
     }
 
     case "github": {
-      // D-PL5-13: the @ref form folds into a github source with ref.
       if (typeof src.repo !== "string") {
         return undefined;
       }
 
       const refSuffix = typeof src.ref === "string" ? `@${src.ref}` : "";
-      return src.repo + refSuffix;
+      return remoteSource(src.repo + refSuffix, src);
     }
 
+    case "settings":
+      return settingsSource(marketplace, src);
+
+    case "file":
+      return catalogFile(src.path);
+
     case "directory":
-      return typeof src.path === "string" ? src.path : undefined;
+      return typeof src.path === "string" ? { source: src.path } : undefined;
 
     default:
       return undefined;
@@ -78,23 +122,23 @@ function nestedMarketplaceSource(src: Record<string, unknown>): string | undefin
  * the flat shape, while the official docs document only
  * the nested shape.
  */
-function marketplaceSourceFromExtra(entry: unknown): string | undefined {
+function marketplaceSourceFromExtra(marketplace: string, entry: unknown): ImportSource | undefined {
   if (!isPlainObject(entry)) {
     return undefined;
   }
 
   if (typeof entry.directory === "string") {
-    return entry.directory;
+    return { source: entry.directory };
   }
 
   const github = entry.github;
   if (isPlainObject(github) && typeof github.repo === "string") {
-    return github.repo;
+    return { source: github.repo };
   }
 
   const source = entry.source;
   if (isPlainObject(source)) {
-    return nestedMarketplaceSource(source);
+    return nestedMarketplaceSource(marketplace, source);
   }
 
   return undefined;
@@ -115,7 +159,11 @@ function planMarketplaceSources(
   const diagnostics: ImportDiagnostic[] = [];
   const unmappableMarketplaces: string[] = [];
   const seen = new Set<string>();
-  function planOne(marketplace: string, source: string | undefined, fallback = false): void {
+  function planOne(marketplace: string): void {
+    const fallback = marketplace === OFFICIAL_CLAUDE_MARKETPLACE;
+    const source = fallback
+      ? { source: OFFICIAL_CLAUDE_MARKETPLACE_SOURCE }
+      : marketplaceSourceFromExtra(marketplace, extraKnownMarketplaces[marketplace]);
     seen.add(marketplace);
     if (source === undefined) {
       unmappableMarketplaces.push(marketplace);
@@ -126,7 +174,7 @@ function planMarketplaceSources(
     marketplacesToEnsure.push({
       scope,
       marketplace,
-      source,
+      ...source,
       ...(fallback && { sourceIsFallback: true }),
     });
   }
@@ -136,21 +184,12 @@ function planMarketplaceSources(
       continue;
     }
 
-    // IMP-05: the official marketplace takes Claude Code's built-in source, a
-    // fallback (upstream `sourceIsFallback`).
-    const official = ref.marketplace === OFFICIAL_CLAUDE_MARKETPLACE;
-    planOne(
-      ref.marketplace,
-      official
-        ? OFFICIAL_CLAUDE_MARKETPLACE_SOURCE
-        : marketplaceSourceFromExtra(extraKnownMarketplaces[ref.marketplace]),
-      official,
-    );
+    planOne(ref.marketplace);
   }
 
   for (const marketplace of Object.keys(extraKnownMarketplaces)) {
     if (!seen.has(marketplace) && marketplace !== OFFICIAL_CLAUDE_MARKETPLACE) {
-      planOne(marketplace, marketplaceSourceFromExtra(extraKnownMarketplaces[marketplace]));
+      planOne(marketplace);
     }
   }
 
@@ -181,6 +220,7 @@ function scopedPlan(input: ScopedClaudeImportPlanInput): ScopedClaudeImportPlan 
     marketplacesToEnsure: marketplacePlan.marketplacesToEnsure,
     pluginsToInstall,
     skippedPlugins,
+    ...(extracted.turnedOff !== undefined && { pluginsTurnedOff: extracted.turnedOff }),
     diagnostics: [...extracted.diagnostics, ...marketplacePlan.diagnostics],
   };
 }

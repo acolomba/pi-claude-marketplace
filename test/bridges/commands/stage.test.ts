@@ -208,7 +208,7 @@ test("rewrites skill and command references in staged command Markdown", async (
   await mkdir(commandsRoot, { recursive: true });
   await writeFile(
     path.join(commandsRoot, "review.md"),
-    "---\ndescription: Review\n---\nUse acme:helper, then /acme:review.\n",
+    "---\ndescription: Review\n---\nUse tools:helper, then /tools:review or acme:helper.\n",
   );
 
   // act
@@ -218,23 +218,23 @@ test("rewrites skill and command references in staged command Markdown", async (
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data"),
-    resolved: resolvedFor(pluginRoot),
+    resolved: { ...resolvedFor(pluginRoot), manifestName: "tools" },
     referenceNames: {
-      skills: ["acme-helper"],
+      skills: ["tools-helper"],
       skillsByFolderName: new Map(),
-      commands: ["acme:review"],
+      commands: ["tools:review"],
       workflows: [],
     },
   });
   assert.strictEqual(prepared.kind, "staged");
-  const content = await readFile(path.join(prepared.stagingRoot, "acme:review.md"), "utf8");
+  const content = await readFile(path.join(prepared.stagingRoot, "tools:review.md"), "utf8");
 
   // assert
   assert.strictEqual(
     content,
     '---\n"description": "Review"\n' +
-      recordLine(pluginRoot, path.join(locations.scopeRoot, "plugin-data"), "acme:review") +
-      "---\nUse /skill:acme-helper, then /acme:review.\n",
+      recordLine(pluginRoot, path.join(locations.scopeRoot, "plugin-data"), "tools:review") +
+      "---\nUse /skill:tools-helper, then /tools:review or acme:helper.\n",
   );
 });
 
@@ -1044,7 +1044,7 @@ test("names the plugin and generated command when an overlong target cannot be s
   const pluginRoot = await createPluginRoot(t, "commands-long-name-source-");
   const outer = "d".repeat(200);
   const inner = "c".repeat(200);
-  const generatedName = `acme:${outer}:${inner}`;
+  const generatedName = `tools:${outer}:${inner}`;
   const commandsRoot = path.join(pluginRoot, "commands");
   await mkdir(path.join(commandsRoot, outer), { recursive: true });
   await writeFile(path.join(commandsRoot, outer, `${inner}.md`), "long command prompt\n");
@@ -1056,7 +1056,7 @@ test("names the plugin and generated command when an overlong target cannot be s
     pluginName: PLUGIN_NAME,
     pluginRoot,
     pluginDataDir: path.join(locations.scopeRoot, "plugin-data", PLUGIN_NAME),
-    resolved: resolvedFor(pluginRoot),
+    resolved: { ...resolvedFor(pluginRoot), manifestName: "tools" },
   }).then(
     () => undefined,
     (reason: unknown) => reason,
@@ -1207,7 +1207,8 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
     function (this: string, searchString: string, position?: number) {
       if (this === repeatedRemainder && searchString === "---") {
         remainderOpeningChecks += 1;
-        if (remainderOpeningChecks === 2) {
+        // Discovery checks the size and opening. Staging checks size, parses, then strips.
+        if (remainderOpeningChecks === 5) {
           return false;
         }
       }
@@ -1236,7 +1237,7 @@ test("cleans staging when a repeated malformed block reaches the no-opening safe
   // assert
   assert.ok(error instanceof Error);
   assert.strictEqual(error.name, "BridgeStagingError");
-  assert.strictEqual(remainderOpeningChecks, 3);
+  assert.strictEqual(remainderOpeningChecks, 6);
   assert.deepStrictEqual(stagingChildren, []);
 });
 
@@ -1254,7 +1255,8 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
     function (this: string, searchString: string, position?: number) {
       if (this === repeatedRemainder && searchString === "\n---") {
         remainderCloseSearches += 1;
-        if (remainderCloseSearches === 2) {
+        // Skip discovery's close search and Pi's parse to reach the stripping loop.
+        if (remainderCloseSearches === 3) {
           return -1;
         }
       }
@@ -1293,7 +1295,7 @@ test("cleans staging when a repeated malformed block reaches the no-close safegu
   // assert
   assert.ok(error instanceof Error);
   assert.strictEqual(error.name, "BridgeStagingError");
-  assert.strictEqual(remainderCloseSearches, 3);
+  assert.strictEqual(remainderCloseSearches, 4);
   assert.deepStrictEqual(stagingChildren, []);
 });
 

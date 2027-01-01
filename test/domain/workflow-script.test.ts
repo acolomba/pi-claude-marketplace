@@ -531,6 +531,46 @@ export const meta = { name: 'oops'
     assert.strictEqual(verdict.outcome === "skipped" ? verdict.reason : undefined, expectedReason);
   });
 
+  for (const [label, plugin] of [
+    ["a format character", "to\u200bols"],
+    ["a nonbreaking space", "to\u00a0ols"],
+    ["too many letters", "x".repeat(130)],
+  ] as const) {
+    test("explains a workflow refusal when the plugin name contains " + label, () => {
+      // arrange
+      const source = 'export const meta = { name: "hello" };';
+
+      // act
+      const verdict = admitWorkflowScript(plugin, "hello.js", source);
+
+      // assert
+      assert.deepStrictEqual(verdict, {
+        outcome: "refused",
+        fileName: "hello.js",
+        cause: "unsafe-name",
+        reason:
+          "hello.js resolves to an unusable command name: the name of the plugin holds a character that a workflow command cannot hold, or is too long for one",
+      });
+    });
+  }
+
+  test("reports a control character in the script name under a valid plugin prefix", () => {
+    // arrange
+    const source = 'export const meta = { name: "a\\u0001b" };';
+
+    // act
+    const verdict = admitWorkflowScript("tools", "hello.js", source);
+
+    // assert
+    assert.deepStrictEqual(verdict, {
+      outcome: "refused",
+      fileName: "hello.js",
+      cause: "unsafe-name",
+      reason:
+        'hello.js resolves to an unusable command name: Name "tools:a\\u{1}b" must not contain ASCII control characters.',
+    });
+  });
+
   test("refuses an empty string name, which is a declared literal and so not a skip", () => {
     // arrange
     const source = `export const meta = { name: "" };\n`;

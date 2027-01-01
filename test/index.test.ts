@@ -510,6 +510,37 @@ function captured<T>(matcher: { readonly value: T | undefined }): T {
   return matcher.value;
 }
 
+// The runtime registers before either tool limit listener in a detached Pi.
+function expectChildRuntimeListeners(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    return;
+  }
+
+  when(() => {
+    pi.on(
+      "before_agent_start",
+      It.willCapture<EventListener<BeforeAgentStartEvent>>("child start"),
+    );
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("turn_end", It.willCapture<EventListener<TurnEndEvent>>("child turn"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("before_provider_request", It.willCapture<EventListener<unknown>>("child request"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("tool_call", It.willCapture<ToolCallListener>("child gateway"));
+  })
+    .thenReturn()
+    .times(1);
+}
+
 // D-CPL4-04: the handlers of the calls that start agents that come before the
 // hooks bridge. A main session also offers handlers to its children.
 function expectAgentStartListeners(pi: ExtensionAPI): void {
@@ -671,6 +702,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectChildRuntimeListeners(pi);
   const runSettingsEarlyToolCall = It.willCapture<ToolCallListener>(
     "run settings early tool limits",
   );
@@ -1238,7 +1270,11 @@ async function seedBlockingHookPlugin(cwd: string, skills: readonly string[] = [
           addedFromCwd: cwd,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "hooks", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "hooks",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             "hook-owner": {
               version: "1.0.0",
@@ -1313,6 +1349,7 @@ async function seedPluginBinDirectory(resolvedSource: string): Promise<string> {
 /** The catalog `seedEnabledPlugin` writes, also its record's saved baseline (RMV-06). */
 const ENABLED_PLUGIN_CATALOG = JSON.stringify({
   name: "mp",
+  owner: { name: "fixtures" },
   plugins: [{ name: "plug", source: "./plugins/plug" }],
 });
 
@@ -1419,6 +1456,7 @@ async function seedEnabledPluginWithMissingDependency(
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [
       { name: "plug", source: "./plugins/plug", dependencies: ["helper"] },
       { name: "helper", source: "./plugins/helper" },
@@ -1993,7 +2031,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     hydrationConstruction?.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
+      "HOOKS_HYDRATION = { stagedSkillName, loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
       "hydration: HOOKS_HYDRATION",
       "createHooksHydration(hooksRuntime, HOOKS_HYDRATION)",
     ],
@@ -2150,7 +2188,7 @@ async function seedRecordedMcpPlugin(cwd: string): Promise<void> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(extensionRoot, { recursive: true });
   await mkdir(path.dirname(manifestPath), { recursive: true });
-  const catalog = JSON.stringify({ name: "mp", plugins: [] });
+  const catalog = JSON.stringify({ name: "mp", owner: { name: "fixtures" }, plugins: [] });
   await writeFile(manifestPath, catalog, "utf8");
   const hello = buildInstalledPluginRecord(
     { version: "1.0.0" },
@@ -3144,7 +3182,11 @@ async function seedUserOptionPlugin(
           addedFromCwd: agentDir,
           manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
           marketplaceRoot,
-          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          lastSuccessfulManifest: JSON.stringify({
+            name: "mp",
+            owner: { name: "fixtures" },
+            plugins: [],
+          }),
           plugins: {
             plug: {
               ...buildInstalledPluginRecord(

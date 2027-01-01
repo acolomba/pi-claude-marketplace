@@ -19,11 +19,11 @@ import type { ComponentPathResolution } from "./component-paths.ts";
 import type { HooksConfig } from "./components/hooks/schema.ts";
 
 async function skillHooksValue(
-  skillDir: string,
+  skillFile: string,
   readFileText: (file: string) => Promise<string>,
 ): Promise<unknown> {
   try {
-    const source = await readFileText(path.join(skillDir, "SKILL.md"));
+    const source = await readFileText(skillFile);
     const { frontmatter } = parseSkillSourceFrontmatter(stripBom(source)).parsed;
     if (forkFrontmatterOf(frontmatter) !== undefined) {
       return undefined;
@@ -54,19 +54,21 @@ function recordMatcherMismatches(
 /** Dropped skill hooks need consent but never signal a structural defect. */
 export async function resolveSkillHooks(
   args: {
-    readonly entry: { readonly name: string };
+    readonly prefix: string;
     readonly pluginRoot: string;
     readonly resolution: HooksResolution & Pick<ComponentPathResolution, "componentPaths">;
   },
   readers: { readonly readFileText: (file: string) => Promise<string> },
 ): Promise<boolean> {
-  const { entry, pluginRoot, resolution } = args;
+  const { prefix, pluginRoot, resolution } = args;
   const { discovered } = await discoverPluginSkills({
-    pluginName: entry.name,
-    resolved: { pluginRoot, componentPaths: resolution.componentPaths },
+    pluginName: prefix,
+    resolved: { pluginRoot, ...resolution },
   });
   const values = await Promise.all(
-    discovered.map(({ skillDir }) => skillHooksValue(skillDir, readers.readFileText)),
+    discovered.map(({ skillDir, skillFile }) =>
+      skillHooksValue(skillFile ?? path.join(skillDir, "SKILL.md"), readers.readFileText),
+    ),
   );
 
   // Resolution needs the partition only. The runtime compiles the predicates.

@@ -615,6 +615,47 @@ const skippedCases: readonly SkippedCase[] = [
       "● mp [project]\n  ⊘ hello (skipped) {no longer installable}\n\nPlugin update: nothing to update",
   },
   {
+    title:
+      "D-CPL5-08: keeps a targeted decline of an unparseable plugin.json at warning, with its cause",
+    cardinality: "single",
+    outcome: {
+      target: { marketplace: "mp", scope: "project" },
+      outcome: {
+        partition: "skipped",
+        name: "hello",
+        fromVersion: "1.0.0",
+        notes: [],
+        reasons: ["unparseable"],
+        refusal: "plugin.json is not valid JSON",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+      },
+    },
+    expectedMessage:
+      "A plugin operation needs attention.\n\n● mp [project]\n  ⊘ hello v1.0.0 (skipped) {unparseable}\n    cause: plugin.json is not valid JSON",
+    expectedSeverity: "warning",
+  },
+  {
+    title: "D-CPL5-08: keeps a bulk decline of an unparseable plugin.json informational",
+    cardinality: "plural",
+    outcome: {
+      target: { marketplace: "mp", scope: "project" },
+      outcome: {
+        partition: "skipped",
+        name: "hello",
+        fromVersion: "1.0.0",
+        notes: [],
+        reasons: ["unparseable"],
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+      },
+    },
+    expectedMessage:
+      "● mp [project]\n  ⊘ hello v1.0.0 (skipped) {unparseable}\n\nPlugin update: nothing to update",
+  },
+  {
     title: "renders a targeted partial decline with warning severity",
     cardinality: "single",
     outcome: {

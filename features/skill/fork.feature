@@ -4,7 +4,7 @@ Feature: Skill fork
   types it or the model reads its file, and the child's result reaches the conversation. A scripted
   model stands in for a real one, and a local marketplace for a published one.
 
-  Scenario: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
+  Scenario Outline: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation
     Given pi runs with the scripted model and these companions:
       | companion    |
       | pi-subagents |
@@ -18,7 +18,7 @@ Feature: Skill fork
       name: fork
       description: Summarizes the notes.
       context: fork
-      background: false
+      background: <setting>
       ---
 
       Summarize the notes.
@@ -39,6 +39,13 @@ Feature: Skill fork
       | call | role | text                                       |
       | 2    | user | /skill:demo-fork\n\nThe notes are short.   |
       | 2    | user | And then?                                  |
+
+    Examples:
+      | setting |
+      | false   |
+      | No      |
+      | off     |
+      | 0       |
 
   Scenario: A typed skill that forks runs in the session with a notice when pi-subagents is not loaded
     Given pi runs with the scripted model
@@ -1181,7 +1188,7 @@ Feature: Skill fork
       | tool result | write failed: Permission to use Write has been denied.                                                                     |
     Then the hooks show the user these messages:
       | severity | text                                                                    |
-      | info     | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
+      | error    | PreToolUse:Write hook error: Failed with non-blocking status code: boom |
     Then the project has no file "out.txt"
 
   Scenario: A waiting fork that the user detaches goes on under its limits and runs its own end hooks
@@ -1507,10 +1514,12 @@ Feature: Skill fork
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
       """
       ---
-      name: fork
+      license: &agent general-purpose
+      name: &agent Plan
       description: Plans the notes.
       context: fork
-      agent: Plan
+      ? agent
+      : *agent
       background: false
       ---
 
@@ -1522,10 +1531,10 @@ Feature: Skill fork
     Given the scripted model plays these steps:
       | reply                |
       | Planned two notes.   |
-    When the user prompts "/skill:demo-fork"
+    When the user prompts "/skill:demo-plan"
     Then the model receives these calls:
       | call | role | text                                                                                                                     |
-      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nPlan the notes. |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-plan\n\nPlan the notes. |
     Then the agent's model call 1 is offered these of the tools an agent can name:
       | tool  |
       | read  |
@@ -1602,3 +1611,64 @@ Feature: Skill fork
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                        |
       | 1    | user | <skill name="demo-stay" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-stay/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-stay.\n\nFind the notes.\n</skill> |
+
+  Scenario Outline: A fork gets its agent's instructions, git status and saved notes
+    Given the project is a git repository with one commit
+    Given the user and project instructions read "Keep examples short." and "Build the orange target." and git has an untracked file named "untracked-orange.txt"
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/reviewer.md" with this text:
+      """
+      ---
+      name: reviewer
+      description: Reviews the notes.
+      omitClaudeMd: <omit>
+      memory: <memory>
+      ---
+      Review the notes.
+      """
+    Given the agent "demo-reviewer" has the user note "I prefer pine." and the project note "We grow cedar."
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Reviews the notes.
+      context: fork
+      agent: <agent>
+      background: false
+      ---
+
+      Check the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               |
+      | The notes are fine. |
+    When the user prompts "/skill:demo-fork"
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+    Then the system prompt of model call 1 has these counts of the given texts:
+      | text                     | count   |
+      | Keep examples short.     | <files> |
+      | Build the orange target. | <files> |
+      | Current branch: main     | <git>   |
+      | ?? untracked-orange.txt  | <git>   |
+      | Recent commits:          | <git>   |
+      | I prefer pine.           | <user>  |
+      | We grow cedar.           | <repo>  |
+
+    Examples:
+      | agent           | omit  | memory  | files | git | user | repo |
+      | demo:reviewer   | false | project | 1     | 1   | 0    | 1    |
+      | demo:reviewer   | true  | user    | 0     | 1   | 1    | 0    |
+      | general-purpose | false | project | 1     | 1   | 0    | 0    |
+      | Explore         | false | project | 0     | 0   | 0    | 0    |
+      | Plan            | false | project | 0     | 0   | 0    | 0    |

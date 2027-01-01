@@ -103,6 +103,7 @@ async function buildTaggedMarketplace(cwd: string): Promise<{
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "acme",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "formatter", source: "./plugins/formatter" },
         { name: "app", source: "./plugins/app" },
@@ -240,6 +241,7 @@ async function buildTwoTagMarketplace(cwd: string): Promise<{
     path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "acme",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "formatter", source: "./plugins/formatter" },
         { name: "linter", source: "./plugins/linter" },

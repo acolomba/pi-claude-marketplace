@@ -14,6 +14,38 @@ Feature: Plugin shared scope roots
       | name | version |
       | demo | 1.0.0   |
 
+  Scenario Outline: Reset cannot write through a shared root
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the plugin "demo@fixtures" has written the file "notes.txt" with the text "Keep this." to its data directory in the project scope
+    Given the installation record of the project scope is rewritten as release "0.23.0" wrote it
+    Given pi runs with its agent folder at <folder>
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reset <arguments>"
+    Then the command reports these results:
+      | kind                | severity | needs reload | relation |
+      | scope-roots-refused | error    | false        | shared   |
+    Then the files of the project scope are unchanged
+    Then the command result contains no absolute sandbox path
+
+    Examples:
+      | folder                                       | arguments                   |
+      | this project's .pi folder                    | --keep-data                 |
+      | a symbolic link to this project's .pi folder | --scope user --keep-data    |
+      | a symbolic link to this project's .pi folder | --scope project --keep-data |
+
+  Scenario: Reset cannot write through a shared root with a linked parent
+    Given pi runs with its agent folder at this project's .pi folder through a linked parent folder
+    Given the installation record of the project scope is not valid json
+    Given the shared data of the project scope holds the file "notes.txt" with the text "Keep this." before the reset
+    Given the files of the project scope are remembered
+    When the user runs "/claude:plugin reset --scope project --keep-data"
+    Then the command reports these results:
+      | kind                | severity | needs reload | relation |
+      | scope-roots-refused | error    | false        | shared   |
+    Then the files of the project scope are unchanged
+    Then the command result contains no absolute sandbox path
+
   Scenario: Uninstalling from the project scope refuses while this project's .pi folder is the Pi agent folder and changes nothing (ISO-03)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
@@ -54,6 +86,9 @@ Feature: Plugin shared scope roots
       | prune                                     |
       | apply                                     |
       | autoapply on                              |
+      | autoapply inherit                         |
+      | autoapply inherit --scope project --local |
+      | autoapply --local --scope project inherit |
       | import                                    |
       | browse                                    |
       | bootstrap                                 |
@@ -89,17 +124,24 @@ Feature: Plugin shared scope roots
       | scope-roots-refused | error    | false        | shared   |
     Then the files of the project scope are unchanged
 
-  Scenario: Reset refuses a shared store whose records are of another generation, with the scope-roots refusal (ISO-05, GEN-03)
+  Scenario Outline: The command "<command>" refuses a shared store of another generation with the scope-roots refusal (ISO-05, GEN-03)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the installation record of the project scope is rewritten with a schema version this release does not read
     Given pi runs with its agent folder at this project's .pi folder
     Given the files of the project scope are remembered
-    When the user runs "/claude:plugin reset"
+    When the user runs "/claude:plugin <command>"
     Then the command reports these results:
       | kind                | severity | needs reload | relation |
       | scope-roots-refused | error    | false        | shared   |
     Then the files of the project scope are unchanged
+    Then the command result contains no absolute sandbox path
+
+    Examples:
+      | command                                   |
+      | reset                                     |
+      | autoapply inherit                         |
+      | autoapply --local --scope project inherit |
 
   Scenario: Listing a shared store whose records are of another generation warns first, then refuses for the user scope only (ISO-01, GEN-03)
     Given the marketplace "fixtures" is added to the project scope
@@ -206,9 +248,9 @@ Feature: Plugin shared scope roots
     Given the files of the project scope are remembered
     When the user runs "/claude:plugin marketplace info fixtures --scope project"
     Then the command reports these results:
-      | kind               | severity | needs reload | relation | name     | scope | details autoupdate | details last updated at | source kind | source abs path              |
-      | scope-roots-shared | warning  | false        | shared   |          |       |                    |                         |             |                              |
-      | marketplace-info   | info     | false        |          | fixtures | user  | false              | {scenario time}         | path        | {home}/marketplaces/fixtures |
+      | kind               | severity | needs reload | relation | name     | scope | details autoupdate | details last updated at | source kind | source abs path              | owner name |
+      | scope-roots-shared | warning  | false        | shared   |          |       |                    |                         |             |                              |            |
+      | marketplace-info   | info     | false        |          | fixtures | user  | false              | {scenario time}         | path        | {home}/marketplaces/fixtures | features   |
     Then the files of the project scope are unchanged
 
   Scenario: A refused uninstall runs once pi restarts with its own agent folder (ISO-05, D-SI-01)

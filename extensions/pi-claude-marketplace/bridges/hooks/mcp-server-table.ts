@@ -10,6 +10,7 @@ import {
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import {
   builtinMcpServerName,
+  componentPrefix,
   generatedMcpServerKey,
   mcpServerDisplayName,
 } from "../../domain/name.ts";
@@ -66,12 +67,16 @@ export async function mcpServerEntries(
   const records = marketplaces.flatMap((marketplace) =>
     Object.entries(marketplace.plugins)
       .filter(([, record]) => !isRecordedButDisabled(record))
-      .map(([plugin]) => ({ marketplace, plugin })),
+      .map(([plugin, record]) => ({
+        marketplace,
+        plugin,
+        prefix: componentPrefix(plugin, record),
+      })),
   );
   const entries = await Promise.all(
-    records.map(async ({ marketplace, plugin }) =>
+    records.map(async ({ marketplace, plugin, prefix }) =>
       (await readNames(locations, marketplace, plugin)).flatMap(
-        (name) => serverEntry(plugin, name) ?? [],
+        (name) => serverEntry(prefix, name) ?? [],
       ),
     ),
   );

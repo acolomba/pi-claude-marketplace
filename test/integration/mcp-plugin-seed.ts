@@ -86,6 +86,7 @@ export async function seedMcpPlugin(
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   const catalog = JSON.stringify({
     name: "mp",
+    owner: { name: "fixtures" },
     plugins: [{ name: "hello", source: "./plugins/hello", version: "1.0.0" }],
   });
   await writeFile(manifestPath, catalog);

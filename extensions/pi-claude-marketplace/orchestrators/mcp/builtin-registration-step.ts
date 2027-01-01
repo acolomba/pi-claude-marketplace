@@ -72,6 +72,12 @@ import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
 import { isInFailure, walkEnabledRecords } from "./enabled-records.ts";
+import {
+  applyHeaderHelper,
+  headerHelper,
+  resetHeaderHelpers,
+  type HeaderHelper,
+} from "./header-helper.ts";
 
 import type { McpSubstitutionContext } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -96,7 +102,12 @@ interface SessionFacts {
   readonly env: ClaudeEnv;
 }
 
-type Registration = readonly [name: string, config: McpServerConfig, owner: BuiltinServerOwner];
+type Registration = readonly [
+  name: string,
+  config: McpServerConfig,
+  owner: BuiltinServerOwner,
+  helper: HeaderHelper | undefined,
+];
 
 /** The registration that holds a Pi namespace, which a later one of the same name replaces. */
 interface Slot {
@@ -147,6 +158,7 @@ function serverRegistrations(
     scope,
     marketplace,
     plugin,
+    prefix,
     servers,
     pluginRoot,
     pluginData,
@@ -171,14 +183,21 @@ function serverRegistrations(
   return servers
     .filter(({ config }) => BUILTIN_PROFILE.classify(config).kind === "supported")
     .flatMap(({ name, config }): Registration[] => {
-      const serverName = BUILTIN_PROFILE.serverName(plugin, name);
+      const serverName = BUILTIN_PROFILE.serverName(prefix, name);
       const built = builtinServerConfig(config, ctx, description);
       if (built === undefined) {
         debugLog(`MCP server ${serverName} not registered: ${skipCause(config, ctx)}`);
         return [];
       }
 
-      return [[serverName, built, { scope, marketplace, plugin, server: name }]];
+      return [
+        [
+          serverName,
+          built,
+          { scope, marketplace, plugin, server: name },
+          headerHelper(config, pluginRoot, prefix, name),
+        ],
+      ];
     });
 }
 
@@ -271,6 +290,9 @@ async function syncSession({ pi, ctx, snapshot }: BuiltinRegistrationStepInput):
     // neither unregistered nor dropped from the owner map. This reads the
     // owners the last sync noted.
     const retained = retainedOwners(pi, desired.failures);
+    await Promise.all(
+      registrations.map(([, config, , helper]) => applyHeaderHelper(pi, helper, config, "builtin")),
+    );
     syncBuiltinRegistrations(
       pi,
       new Map(registrations.map(([name, config]) => [name, config])),
@@ -295,6 +317,7 @@ async function syncSession({ pi, ctx, snapshot }: BuiltinRegistrationStepInput):
 
 /** D-MB-10: registers the built-in MCP servers at `session_start`. */
 export function builtinRegistrationStep(input: BuiltinRegistrationStepInput): Promise<void> {
+  resetHeaderHelpers(input.pi);
   return syncSession(input);
 }
 

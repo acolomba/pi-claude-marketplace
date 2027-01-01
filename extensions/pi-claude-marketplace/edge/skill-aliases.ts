@@ -117,8 +117,46 @@ function mergeAliasSuggestions(
   };
 }
 
+/**
+ * Pi lists templates before extension commands and skills last. Remove only
+ * the plugin row when another source offers the same name. Pi uses null for
+ * an empty menu.
+ */
+function visibleSuggestions(
+  pi: ExtensionAPI,
+  suggestions: Suggestions,
+  hidden: ReadonlySet<string>,
+): Suggestions {
+  if (suggestions === null || hidden.size === 0) {
+    return suggestions;
+  }
+
+  const skillsEnabled = pi.getSettings().enableSkillCommands !== false;
+  const rows = new Map<string, number>();
+  for (const [index, { value }] of suggestions.items.entries()) {
+    const command = `command:${value}`;
+    if (hidden.has(command) && !rows.has(command)) {
+      rows.set(command, index);
+    }
+
+    if (skillsEnabled && value.startsWith("skill:") && hidden.has(value)) {
+      rows.set(value, index);
+    }
+  }
+
+  const removed = new Set(rows.values());
+  const items = suggestions.items.filter((_, index) => !removed.has(index));
+  return items.length === 0 ? null : { ...suggestions, items };
+}
+
+/** The menu key of an alias target in the plugin name table. */
+function menuKey(target: PluginAliasTarget): string {
+  return target.kind === "skill" ? aliasPiName(target) : `command:${target.name}`;
+}
+
 /** Wraps Pi's suggestions with the skill and command aliases, qualified and bare. */
 function aliasProvider(
+  pi: ExtensionAPI,
   ctx: ExtensionContext,
   current: AutocompleteProvider,
   names: PluginNamesCache,
@@ -129,18 +167,11 @@ function aliasProvider(
       // Pi's own provider also ignores spaces before the slash, and completes a
       // file path instead of a command when `force` is set.
       const typed = (lines[line] ?? "").slice(0, col).trimStart();
-      if (
-        options.force === true ||
-        !typed.startsWith("/") ||
-        typed.startsWith("/skill:") ||
-        typed.includes(" ")
-      ) {
+      if (options.force === true || !typed.startsWith("/") || typed.includes(" ")) {
         return suggestions;
       }
 
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
-      // D-RG8-04: the alias of an item that the user may not type is left
-      // out; Pi's own row of the item stays.
       // ISO-04: a shared store's aliases are the user scope's.
       try {
         const cwd = ctx.cwd;
@@ -148,15 +179,13 @@ function aliasProvider(
           cwd,
           await projectScopeLoads(cwd, ctx.isProjectTrusted()),
         );
-        const offered = [...aliases].filter(
-          ([, target]) => !notUserInvocable.has(aliasPiName(target)),
-        );
-        // D-RG8-04: when the typed text is a refused alias, the menu adds no
-        // alias row, because Enter would run the row of a longer name.
-        const exact = aliases.get(typed.slice(1));
-        return exact !== undefined && notUserInvocable.has(aliasPiName(exact))
-          ? suggestions
-          : mergeAliasSuggestions(typed, suggestions, offered);
+        const visible = visibleSuggestions(pi, suggestions, notUserInvocable);
+        if (typed.startsWith("/skill:")) {
+          return visible;
+        }
+
+        const offered = [...aliases].filter(([, target]) => !notUserInvocable.has(menuKey(target)));
+        return mergeAliasSuggestions(typed, visible, offered);
       } catch (err) {
         hookDebugLog(`alias completion skipped: ${errorMessage(err)}`, "skills");
         return suggestions;
@@ -244,7 +273,7 @@ export function registerSkillAliases(
 
   pi.on("session_start", (_event, ctx) => {
     names.clear();
-    ctx.ui.addAutocompleteProvider((current) => aliasProvider(ctx, current, names));
+    ctx.ui.addAutocompleteProvider((current) => aliasProvider(pi, ctx, current, names));
   });
 
   // D-CF2-05: one path for a `/skill:` token and for every alias the table

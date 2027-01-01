@@ -221,6 +221,7 @@ Feature: Marketplace hosted source
       | source owner            |                                                |
       | source repo             |                                                |
       | source ref              |                                                |
+      | owner name              | features                                       |
       | severity                | info                                           |
       | needs reload            | false                                          |
 
@@ -328,6 +329,7 @@ Feature: Marketplace hosted source
       | source owner            |                                                |
       | source repo             |                                                |
       | source ref              |                                                |
+      | owner name              | features                                       |
       | severity                | info                                           |
       | needs reload            | false                                          |
     Then the git host receives no request

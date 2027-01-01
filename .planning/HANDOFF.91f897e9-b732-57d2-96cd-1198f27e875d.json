@@ -1,0 +1,176 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-28T02:48:53.000Z",
+  "session_id": "91f897e9-b732-57d2-96cd-1198f27e875d",
+  "role": null,
+  "role_id": null,
+  "phase": "5",
+  "phase_name": "Plugin Names, Manifest, and Catalog",
+  "phase_dir": ".planning/phases/05-plugin-names-manifest-and-catalog",
+  "plan": 3,
+  "task": 1,
+  "total_tasks": 27,
+  "status": "paused",
+  "completed_tasks": [
+    {
+      "id": 1,
+      "name": "Build 05-01",
+      "status": "done",
+      "commit": "4c58b17"
+    },
+    {
+      "id": 2,
+      "name": "Build 05-02",
+      "status": "done",
+      "commit": "36c7e6a"
+    }
+  ],
+  "remaining_tasks": [
+    {
+      "id": 3,
+      "name": "Build 05-03",
+      "status": "not_started"
+    },
+    {
+      "id": 4,
+      "name": "Build 05-04",
+      "status": "not_started"
+    },
+    {
+      "id": 5,
+      "name": "Build 05-05",
+      "status": "not_started"
+    },
+    {
+      "id": 6,
+      "name": "Build 05-06",
+      "status": "not_started"
+    },
+    {
+      "id": 7,
+      "name": "Build 05-07",
+      "status": "not_started"
+    },
+    {
+      "id": 8,
+      "name": "Build 05-08",
+      "status": "not_started"
+    },
+    {
+      "id": 9,
+      "name": "Build 05-09",
+      "status": "not_started"
+    },
+    {
+      "id": 10,
+      "name": "Build 05-10",
+      "status": "not_started"
+    },
+    {
+      "id": 11,
+      "name": "Build 05-11",
+      "status": "not_started"
+    },
+    {
+      "id": 12,
+      "name": "Build 05-12",
+      "status": "not_started"
+    },
+    {
+      "id": 13,
+      "name": "Build 05-13",
+      "status": "not_started"
+    },
+    {
+      "id": 14,
+      "name": "Build 05-14",
+      "status": "not_started"
+    },
+    {
+      "id": 15,
+      "name": "Build 05-15",
+      "status": "not_started"
+    },
+    {
+      "id": 16,
+      "name": "Build 05-16",
+      "status": "not_started"
+    },
+    {
+      "id": 17,
+      "name": "Build 05-17",
+      "status": "not_started"
+    },
+    {
+      "id": 18,
+      "name": "Build 05-18",
+      "status": "not_started"
+    },
+    {
+      "id": 19,
+      "name": "Build 05-19",
+      "status": "not_started"
+    },
+    {
+      "id": 20,
+      "name": "Build 05-20 (plan not written yet)",
+      "status": "not_started"
+    },
+    {
+      "id": 21,
+      "name": "Build 05-21 (plan not written yet)",
+      "status": "not_started"
+    },
+    {
+      "id": 22,
+      "name": "Build 05-22",
+      "status": "not_started"
+    },
+    {
+      "id": 23,
+      "name": "Build 05-23",
+      "status": "not_started"
+    },
+    {
+      "id": 24,
+      "name": "Build 05-24",
+      "status": "not_started"
+    },
+    {
+      "id": 25,
+      "name": "Build 05-25",
+      "status": "not_started"
+    },
+    {
+      "id": 26,
+      "name": "Build 05-26",
+      "status": "not_started"
+    },
+    {
+      "id": 27,
+      "name": "Build 05-27",
+      "status": "not_started"
+    }
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {
+      "action": "Look at Q29 to Q37 in tmp/parity-ledger-questionable-decisions.md",
+      "context": "Before the pull request of this phase. The file is not in git.",
+      "blocking": false
+    }
+  ],
+  "decisions": [
+    {
+      "decision": "D-CPL5-01 to D-CPL5-12 in 05-CONTEXT.md",
+      "rationale": "Follow Claude Code 2.1.358",
+      "phase": "5"
+    }
+  ],
+  "uncommitted_files": [
+    "?? .planning/phases/05-plugin-names-manifest-and-catalog/.continue-here.md"
+  ],
+  "next_action": "Build 05-03 in a worktree, and write 05-20 and 05-21 from 05-PLAN-OUTLINE.md and 05-PLAN-NOTES.md",
+  "context_notes": "See .continue-here.md in the phase folder."
+}

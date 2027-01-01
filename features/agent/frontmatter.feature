@@ -55,6 +55,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -126,6 +127,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -163,6 +165,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -198,6 +201,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-plain
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -231,6 +235,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-plain
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -263,6 +268,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -296,6 +302,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -331,6 +338,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-plain
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -356,6 +364,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-plain
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -388,6 +397,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -421,6 +431,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -502,16 +513,16 @@ Feature: Agent frontmatter
       | The agents are listed. |                 |                          |
     When the user prompts "List the agents."
     Then the model call 5 receives these messages:
-      | role        | text                                                                                                                                                                                                                                                                                                               |
-      | user        | List the agents.                                                                                                                                                                                                                                                                                                   |
-      | assistant   | tool call subagent_agents {"agent":"demo:loud"}                                                                                                                                                                                                                                                                    |
-      | tool result | subagent_agents returned: agent demo:loud\npath {agent dir}/agents/pi-claude-marketplace-demo-loud.md\ndescription Thinks at HIGH.\naliases pi-claude-marketplace-demo-loud\nthinking high\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.        |
-      | assistant   | tool call subagent_agents {"agent":"demo:maximal"}                                                                                                                                                                                                                                                                 |
-      | tool result | subagent_agents returned: agent demo:maximal\npath {agent dir}/agents/pi-claude-marketplace-demo-maximal.md\ndescription Thinks at max.\naliases pi-claude-marketplace-demo-maximal\nthinking max\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
-      | assistant   | tool call subagent_agents {"agent":"demo:mid"}                                                                                                                                                                                                                                                                     |
-      | tool result | subagent_agents returned: agent demo:mid\npath {agent dir}/agents/pi-claude-marketplace-demo-mid.md\ndescription Thinks at med.\naliases pi-claude-marketplace-demo-mid\nthinking medium\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.          |
-      | assistant   | tool call subagent_agents {"agent":"demo:numeric"}                                                                                                                                                                                                                                                                 |
-      | tool result | subagent_agents returned: agent demo:numeric\npath {agent dir}/agents/pi-claude-marketplace-demo-numeric.md\ndescription Thinks at 32000.\naliases pi-claude-marketplace-demo-numeric\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.             |
+      | role        | text                                                                                                                                                                                                                                                                                                                                                                           |
+      | user        | List the agents.                                                                                                                                                                                                                                                                                                                                                               |
+      | assistant   | tool call subagent_agents {"agent":"demo:loud"}                                                                                                                                                                                                                                                                                                                                |
+      | tool result | subagent_agents returned: agent demo:loud\npath {agent dir}/agents/pi-claude-marketplace-demo-loud.md\ndescription Thinks at HIGH.\naliases pi-claude-marketplace-demo-loud\nthinking high\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                                                    |
+      | assistant   | tool call subagent_agents {"agent":"demo:maximal"}                                                                                                                                                                                                                                                                                                                             |
+      | tool result | subagent_agents returned: agent demo:maximal\npath {agent dir}/agents/pi-claude-marketplace-demo-maximal.md\ndescription Thinks at max.\naliases pi-claude-marketplace-demo-maximal\nthinking max\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                                             |
+      | assistant   | tool call subagent_agents {"agent":"demo:mid"}                                                                                                                                                                                                                                                                                                                                 |
+      | tool result | subagent_agents returned: agent demo:mid\npath {agent dir}/agents/pi-claude-marketplace-demo-mid.md\ndescription Thinks at med.\naliases pi-claude-marketplace-demo-mid\nthinking medium\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.                                                                      |
+      | assistant   | tool call subagent_agents {"agent":"demo:numeric"}                                                                                                                                                                                                                                                                                                                             |
+      | tool result | subagent_agents returned: agent demo:numeric\npath {agent dir}/agents/pi-claude-marketplace-demo-numeric.md\ndescription Thinks at 32000.\naliases pi-claude-marketplace-demo-numeric\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\n<!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-numeric -->\nAnswer the task. |
 
   Scenario: An agent is listed without a model, whatever model its plugin names
     Given pi runs with the scripted model and these companions:
@@ -672,7 +683,7 @@ Feature: Agent frontmatter
     Then the command reports these results:
       | kind                      | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                                               | lines                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
       | reconcile-applied-cascade | info     | true         | Reconcile   | 0              | 0              | 1                   |                                                      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-      | diagnostic                | warning  | false        |             |                |                |                     | Plugin "demo" [project] updated; 5 staging warnings. | [helper] agent-level `initialPrompt` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observer` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observerMessage` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observeSubagents` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] dropped fields: maxTurns, isolation |
+      | diagnostic                | warning  | false        |             |                |                |                     | Plugin "demo" [project] updated; 5 staging warnings. | [helper] agent-level `initialPrompt` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observer` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observerMessage` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] agent-level `observeSubagents` is not converted -- dropped (Claude Code ignores it for plugin agents too)., [helper] dropped fields: isolation |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons               | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated | requires pi-subagents | project | 1.0.0 | 1.1.0 |
@@ -774,6 +785,7 @@ Feature: Agent frontmatter
       tools: read
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       provenance:
         generatedBy: pi-claude-marketplace
@@ -981,6 +993,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1042,6 +1055,7 @@ Feature: Agent frontmatter
       tools: read
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1077,6 +1091,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-"x"
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -1116,6 +1131,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-"x"
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -1154,6 +1170,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1195,6 +1212,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-"x"
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -1226,6 +1244,7 @@ Feature: Agent frontmatter
       aliases: pi-claude-marketplace-demo-"x"
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       advertise: true
       async: false
@@ -1264,6 +1283,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1483,6 +1503,7 @@ Feature: Agent frontmatter
       allowNestedSubagents: true
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: true
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1517,6 +1538,7 @@ Feature: Agent frontmatter
       tools: grep
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       advertise: true
       provenance:
@@ -1550,6 +1572,7 @@ Feature: Agent frontmatter
       tools: grep,write,edit,read
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       memory:
         scope: user
@@ -1564,6 +1587,7 @@ Feature: Agent frontmatter
         warnings: []
       ---
 
+      <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-keeper -->
       Keep notes about the project.
       """
 
@@ -1586,6 +1610,7 @@ Feature: Agent frontmatter
       tools: grep
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       advertise: true
       provenance:
@@ -1610,6 +1635,7 @@ Feature: Agent frontmatter
       tools: grep
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       advertise: true
       provenance:
@@ -1644,6 +1670,7 @@ Feature: Agent frontmatter
       tools: grep
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       advertise: true
       provenance:
@@ -1676,6 +1703,7 @@ Feature: Agent frontmatter
       tools: grep
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       provenance:
         generatedBy: pi-claude-marketplace
@@ -1718,6 +1746,7 @@ Feature: Agent frontmatter
       tools: write,edit,read
       systemPromptMode: replace
       inheritProjectContext: true
+      inheritGlobalContext: true
       inheritSkills: false
       memory:
         scope: user
@@ -1733,6 +1762,7 @@ Feature: Agent frontmatter
         warnings: []
       ---
 
+      <!-- pi-claude-marketplace:user:pi-claude-marketplace-demo-keeper -->
       Keep notes about the project.
       """
 
@@ -1784,22 +1814,95 @@ Feature: Agent frontmatter
       | 2    | assistant   | tool call subagent_agents {"agent":"demo:waiting"}                                                                                                                                                                                                                                                           |
       | 2    | tool result | subagent_agents returned: agent demo:waiting\npath {agent dir}/agents/pi-claude-marketplace-demo-waiting.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-waiting\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
 
-  Scenario: An install refuses an agent whose tools have no Pi form, where Claude Code runs it with those tools (AG-11)
+  Scenario: An agent with only unknown tools installs and names those tools when asked to run
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description         | tools    | body          |
-      | reader.md | reader | Reads the web page. | WebFetch | Read the web. |
+      | file      | name   | description      | tools           | body             |
+      | reader.md | reader | Reads the notes. | BadTool, NoTool | Answer the task. |
     Given the marketplace "fixtures" is added to the user scope
-    When the user runs "/claude:plugin install demo@fixtures --scope user"
-    Then the result has these fields:
-      | kind         | cascade                        |
-      | severity     | error                          |
-      | needs reload | false                          |
-      | summary      | A plugin operation has failed. |
-    Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons | scope | version | cause chain                                                                                                                                                                                | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed |         | user  | 1.0.0   | Cannot convert agent "reader" in plugin "demo": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: WebFetch; disallowedTools: (none). | false           |       |                  |
-    Then the user scope has no installed plugins
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply              | tool     | arguments                                                 |
+      |                    | subagent | {"agent":"demo:reader","task":"Answer it.","async":false} |
+      | The agent stopped. |          |                                                           |
+    When the user prompts "Ask the agent."
+    Then the model receives these calls:
+      | call | role        | text                                                                               |
+      | 1    | user        | Ask the agent.                                                                     |
+      | 2    | user        | Ask the agent.                                                                     |
+      | 2    | assistant   | tool call subagent {"agent":"demo:reader","task":"Answer it.","async":false}       |
+      | 2    | tool result | subagent failed: Agent "demo:reader" cannot start. Unknown tools: BadTool, NoTool. |
+
+  Scenario Outline: An agent starts without tools when its list is <list>
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description      | tools   | disallowedTools | body             |
+      | reader.md | reader | Reads the notes. | <tools> | <deny>          | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply              | tool     | arguments                                                 |
+      |                    | subagent | {"agent":"demo:reader","task":"Answer it.","async":false} |
+      | The answer.        |          |                                                           |
+      | The agent replied. |          |                                                           |
+    When the user prompts "Ask the agent."
+    Then the agent's model call 2 is offered no tools an agent can name
+    Then the model receives these calls:
+      | call | role        | text                                                                         |
+      | 1    | user        | Ask the agent.                                                               |
+      | 2    | user        | task Answer it.                                                              |
+      | 3    | user        | Ask the agent.                                                               |
+      | 3    | assistant   | tool call subagent {"agent":"demo:reader","task":"Answer it.","async":false} |
+      | 3    | tool result | subagent returned: The answer.                                               |
+
+    Examples:
+      | list                    | tools | deny |
+      | an empty sequence       | []    |      |
+      | an empty string         | ""    |      |
+      | removed by a denial     | Read  | Read |
+
+  Scenario: An agent that grants PowerShell gets the PowerShell tool
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description      | tools      | body             |
+      | reader.md | reader | Reads the notes. | PowerShell | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply              | tool     | arguments                                                 |
+      |                    | subagent | {"agent":"demo:reader","task":"Answer it.","async":false} |
+      | The answer.        |          |                                                           |
+      | The agent replied. |          |                                                           |
+    When the user prompts "Ask the agent."
+    Then the agent's model call 2 is offered these of the tools an agent can name:
+      | tool       |
+      | powershell |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                         |
+      | user        | Ask the agent.                                                               |
+      | assistant   | tool call subagent {"agent":"demo:reader","task":"Answer it.","async":false} |
+      | tool result | subagent returned: The answer.                                               |

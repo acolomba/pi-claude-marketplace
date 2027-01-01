@@ -29,6 +29,7 @@ import { createNotificationBoundary } from "../../edge/notification-boundary.ts"
 import { createGitOpsFake } from "../../platform/git-ops-fake.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { marketplaceRecord } from "../scope-state-seeds.ts";
 
 import { retryTree } from "./scope-tree-inventory.ts";
 
@@ -171,7 +172,11 @@ function addedMarketplaceRecord(cwd: string, marketplaceRoot: string): Marketpla
     addedFromCwd: cwd,
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
-    lastSuccessfulManifest: JSON.stringify({ name: "claude-plugins-official", plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({
+      name: "claude-plugins-official",
+      owner: { name: "fixtures" },
+      plugins: [],
+    }),
     plugins: {},
   };
 }
@@ -442,8 +447,13 @@ test("MPA-01: reports an already added marketplace when already bootstrapped", a
   const { gitOps, clonedUrls } = createBootstrapGitOps();
   const completionCache = createCompletionCache();
 
+  const outcomes: unknown[] = [];
+
   // act
   await bootstrapClaudePlugin({
+    onOutcome: (fact) => {
+      outcomes.push(fact);
+    },
     completionCache,
     ctx,
     run: runWithNothingLoaded(),
@@ -453,6 +463,7 @@ test("MPA-01: reports an already added marketplace when already bootstrapped", a
   });
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: "claude-plugins-official", kind: "unchanged" }]);
   assert.deepStrictEqual(notifications, [
     { message: "● claude-plugins-official [user] (skipped) {already added}" },
   ]);
@@ -494,6 +505,40 @@ test("keeps autoupdate off when the marketplace is added with autoupdate off", a
   verifyBoundary();
 });
 
+test("PBM-03: browser Bootstrap leaves a Local declaration out of Base", async (t) => {
+  // arrange
+  const { cwd, locations } = await createHermeticUserScope(t, "browser-local");
+  await seedAddedMarketplace(locations, cwd, false, locations.localConfigJsonPath);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps, clonedUrls } = createBootstrapGitOps();
+  const dependencies = recordingDependencyInstall({ rows: [], mcpConfigNotices: [] });
+  const outcomes: unknown[] = [];
+
+  // act
+  await bootstrapClaudePlugin({
+    onlyIfAbsent: true,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+    completionCache: createCompletionCache(),
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    gitOps,
+    installMissingDependencies: dependencies.installMissingDependencies,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name: "claude-plugins-official", kind: "unchanged" }]);
+  assert.deepStrictEqual(notifications, [
+    { message: "● claude-plugins-official [user] (skipped) {already added}" },
+  ]);
+  await assert.rejects(readFile(locations.baseConfigJsonPath), { code: "ENOENT" });
+  assert.deepStrictEqual(clonedUrls(), []);
+  assert.deepStrictEqual(dependencies.calls, []);
+  verifyBoundary();
+});
+
 test("LAYER-01: declares a marketplace only the local layer holds in the base layer without a clone", async (t) => {
   // arrange
   const { cwd, locations } = await createHermeticUserScope(t, "local-only");
@@ -504,8 +549,13 @@ test("LAYER-01: declares a marketplace only the local layer holds in the base la
   const { gitOps, clonedUrls } = createBootstrapGitOps();
   const completionCache = createCompletionCache();
 
+  const outcomes: unknown[] = [];
+
   // act
   await bootstrapClaudePlugin({
+    onOutcome: (fact) => {
+      outcomes.push(fact);
+    },
     completionCache,
     ctx,
     run: runWithNothingLoaded(),
@@ -515,6 +565,7 @@ test("LAYER-01: declares a marketplace only the local layer holds in the base la
   });
 
   // assert
+  assert.deepStrictEqual(outcomes, [{ name: "claude-plugins-official", kind: "declared" }]);
   // D-PL8-07: the base layer gets the declaration only, and the local
   // layer's autoupdate value stays as it is.
   assert.deepStrictEqual(notifications, [{ message: "● claude-plugins-official [user] (added)" }]);
@@ -527,6 +578,44 @@ test("LAYER-01: declares a marketplace only the local layer holds in the base la
   assert.strictEqual(await readFile(locations.localConfigJsonPath, "utf8"), seededLocalConfig);
   assert.strictEqual(await readFile(locations.stateJsonPath, "utf8"), seededState);
   assert.deepStrictEqual(clonedUrls(), []);
+  verifyBoundary();
+});
+
+test("PBM-03: typed Bootstrap declares User Base when Project has the official marketplace", async (t) => {
+  // arrange
+  const { cwd, locations } = await createHermeticUserScope(t, "typed-project");
+  const project = locationsFor("project", cwd);
+  const name = "claude-plugins-official";
+  await saveState(project.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { [name]: marketplaceRecord(name, "project", cwd, {}) },
+  });
+  const projectBytes = await readFile(project.stateJsonPath);
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+  const { gitOps, clonedUrls } = createBootstrapGitOps();
+  const outcomes: unknown[] = [];
+
+  // act
+  await bootstrapClaudePlugin({
+    ctx,
+    cwd,
+    run: runWithNothingLoaded(),
+    gitOps,
+    onOutcome(fact) {
+      outcomes.push(fact);
+    },
+    completionCache: createCompletionCache(),
+    installMissingDependencies: noDependencyInstalls,
+  });
+
+  // assert
+  assert.deepStrictEqual(outcomes, [{ name, kind: "added" }]);
+  assert.deepStrictEqual(clonedUrls(), [BOOTSTRAP_REMOTE]);
+  assert.deepStrictEqual(JSON.parse(await readFile(locations.baseConfigJsonPath, "utf8")), {
+    schemaVersion: 1,
+    marketplaces: { [name]: { source: "anthropics/claude-plugins-official" } },
+  });
+  assert.deepStrictEqual(await readFile(project.stateJsonPath), projectBytes);
   verifyBoundary();
 });
 

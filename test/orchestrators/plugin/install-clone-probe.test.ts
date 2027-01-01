@@ -11,6 +11,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   probeInstallClone,
+  rememberedCloneProbe,
   type InstallCloneCacheSeam,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -696,5 +697,51 @@ test("SG-SSH-05: a Windows clone that ssh refuses for its key retries over https
     note: "via-ssh",
     url: "git@github.com:acme/ghp.git",
     retries: ["https://github.com/acme/ghp.git"],
+  });
+});
+
+test("one operation shares a clone or rejection only for the same subject and source pin", async (t) => {
+  // arrange
+  const { locations, root } = await freshLocations(t);
+  const source = {
+    kind: "url",
+    url: "https://example.com/tool",
+    raw: "https://example.com/tool",
+    sha: SHA,
+  } as const;
+  const options = { source, locations, subject: "tool@tools" };
+  const failure = new Error("unreachable");
+  let calls = 0;
+  const probe: typeof probeInstallClone = ({ subject }) => {
+    calls += 1;
+    return subject === "other@tools"
+      ? Promise.reject(failure)
+      : Promise.resolve({
+          result: { kind: "materialized", pluginRoot: root, resolvedSha: SHA },
+          resolvedSha: SHA,
+        });
+  };
+
+  const shared = rememberedCloneProbe(probe);
+  const other = { ...options, subject: "other@tools" };
+
+  // act
+  const first = shared(options);
+  const same = shared({ ...options, source: { ...source } });
+  const changed = shared({ ...options, source: { ...source, sha: "2".repeat(40) } });
+  const fresh = rememberedCloneProbe(probe)(options);
+  const rejected = shared(other);
+  const repeated = shared(other);
+
+  // assert
+  await assert.rejects(rejected, failure);
+  assert.equal(rejected, repeated);
+  assert.equal(first, same);
+  assert.notEqual(first, changed);
+  assert.notEqual(first, fresh);
+  assert.equal(calls, 4);
+  assert.deepStrictEqual(await first, {
+    result: { kind: "materialized", pluginRoot: root, resolvedSha: SHA },
+    resolvedSha: SHA,
   });
 });

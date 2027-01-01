@@ -364,10 +364,10 @@ async function seedMarketplace(opts: SeedMarketplaceOpts): Promise<void> {
   await mkdir(path.join(mpRoot, ".claude-plugin"), { recursive: true });
 
   let manifestPath = path.join(mpRoot, ".claude-plugin", "marketplace.json");
-  const emptyCatalog = JSON.stringify({ name: mpName, plugins: [] });
+  const emptyCatalog = JSON.stringify({ name: mpName, owner: { name: "fixtures" }, plugins: [] });
   let baseline = emptyCatalog;
   if (manifest !== undefined) {
-    baseline = JSON.stringify(manifest);
+    baseline = JSON.stringify({ owner: { name: "fixtures" }, ...(manifest as object) });
     await writeFile(manifestPath, baseline, "utf8");
   }
 
@@ -421,7 +421,11 @@ test("CMC-10: exact zero-row notification ignores an ambient Pi agent directory"
         addedFromCwd: "/ambient-cwd",
         manifestPath: "/ambient-marketplace/.claude-plugin/marketplace.json",
         marketplaceRoot: "/ambient-marketplace",
-        lastSuccessfulManifest: JSON.stringify({ name: "ambient", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "ambient",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {},
       },
     },
@@ -1883,6 +1887,34 @@ test("ENBL-04 / PL-1: --installed filter includes the disabled bucket (a disable
   });
 });
 
+test("names the replacement of an installed plugin from its own catalog", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "new", source: "./new" }],
+        renames: { alpha: "new" },
+      },
+      installed: { alpha: { version: "1.0.0" } },
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await listPlugins({ ctx, run, cwd, scope: "user" });
+
+    // assert
+    assert.match(
+      notifications[0]?.message ?? "",
+      /alpha v1\.0\.0 \(installed\) \{not in manifest\}\n {4}cause: Renamed to "new" in the "mp" marketplace/u,
+    );
+  });
+});
+
 // ENBL-06: disabled-ness (`enabled`) and availability
 // (`compatibility.installable`) are orthogonal axes, so a record whose
 // install-time resolution dropped a component kind is still DISABLED once the
@@ -3232,7 +3264,7 @@ test("D-RG2-01: a plugin whose entry declares hooks in the array form buckets as
       mpName: "mp1",
       manifest: {
         name: "mp1",
-        plugins: [{ name: "hooks-plugin", source: "./hooks-plugin", hooks: ["hooks.json"] }],
+        plugins: [{ name: "hooks-plugin", source: "./hooks-plugin", hooks: ["./hooks.json"] }],
       },
       installablePluginDirs: ["hooks-plugin/skills"],
     });
@@ -4320,7 +4352,11 @@ async function seedFoldedProjectClone(opts: {
         addedFromCwd: opts.cwd,
         manifestPath: opts.manifestPath,
         marketplaceRoot: opts.marketplaceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp1", plugins: [] }),
+        lastSuccessfulManifest: JSON.stringify({
+          name: "mp1",
+          owner: { name: "fixtures" },
+          plugins: [],
+        }),
         plugins: {
           [opts.pluginName]: {
             version: opts.version,
@@ -4470,7 +4506,11 @@ test("plugin list manifest absent: INV-01: a folded row absent from its OWN mani
     // Same root, different manifest file -- and this one loads cleanly while
     // omitting alpha.
     const otherManifestPath = path.join(sharedMpRoot, ".claude-plugin", "other.json");
-    await writeFile(otherManifestPath, JSON.stringify({ name: "mp1", plugins: [] }), "utf8");
+    await writeFile(
+      otherManifestPath,
+      JSON.stringify({ name: "mp1", owner: { name: "fixtures" }, plugins: [] }),
+      "utf8",
+    );
     await seedFoldedProjectClone({
       cwd,
       marketplaceRoot: sharedMpRoot,
@@ -4529,6 +4569,7 @@ test("plugin list manifest absent: D-96-02: a folded row is NOT upgradable when 
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
       }),
       "utf8",
@@ -4581,6 +4622,7 @@ test("plugin list manifest absent: D-96-02: a folded row IS upgradable when its 
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", source: "./alpha", version: "2.0.0" }],
       }),
       "utf8",
@@ -4645,6 +4687,7 @@ test("plugin list manifest absent: D-96-02: a folded row's description comes fro
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [
           {
             name: "alpha",
@@ -4716,6 +4759,7 @@ test("plugin list manifest absent: BOUND-01: a marketplace whose OWN manifest fa
       otherManifestPath,
       JSON.stringify({
         name: "mp1",
+        owner: { name: "fixtures" },
         plugins: [{ name: "alpha", source: "./alpha", version: "1.0.0" }],
       }),
       "utf8",
@@ -4918,10 +4962,74 @@ test("loadPluginListPayload preserves input order for case-tied marketplaces in 
 
 type SelectionInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>>[0];
 
+async function candidateTexts(input: SelectionInput) {
+  return Promise.all(
+    input.candidates.map(async ({ name, installed, display, source }) => {
+      const texts = await display();
+      return {
+        name,
+        installed,
+        description: texts.description,
+        ...texts,
+        ...(source !== undefined && { source }),
+      };
+    }),
+  );
+}
+
+test("D-CPL5-05: only a call to display reads a missing text", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    const scopeRoot = path.join(home, ".pi", "agent");
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot,
+      cwd,
+      mpName: "mp1",
+      manifest: {
+        name: "mp1",
+        plugins: [
+          { name: "alpha", source: "./alpha" },
+          { name: "beta", source: "./beta", displayName: "Label", description: "Text" },
+        ],
+      },
+      installed: {},
+      installablePluginDirs: ["alpha", "beta"],
+    });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    const calls: SelectionInput["candidates"][number][] = [];
+
+    // act
+    await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      select: ({ candidates }) => {
+        calls.push(...candidates);
+        return Promise.resolve(new Set<string>());
+      },
+    });
+    const folder = path.join(scopeRoot, "marketplaces", "mp1", "alpha", ".claude-plugin");
+    await mkdir(folder, { recursive: true });
+    await writeFile(
+      path.join(folder, "plugin.json"),
+      JSON.stringify({ name: "alpha", displayName: "Late" }),
+    );
+    const texts = await Promise.all(calls.map(({ display }) => display()));
+
+    // assert
+    assert.deepStrictEqual(texts, [
+      { displayName: "Late" },
+      { displayName: "Label", description: "Text" },
+    ]);
+    verify(ctx);
+  });
+});
+
 interface SelectionCall {
   readonly pluginScope: Scope;
   readonly mpName: string;
-  readonly candidates: SelectionInput["candidates"];
+  readonly candidates: Awaited<ReturnType<typeof candidateTexts>>;
 }
 
 /** A selection that picks fixed names per plugin scope and records every question. */
@@ -4930,13 +5038,13 @@ function selectionByScope(picks: Readonly<Record<Scope, readonly string[]>>): {
   readonly calls: SelectionCall[];
 } {
   const calls: SelectionCall[] = [];
-  const select = (input: SelectionInput): Promise<ReadonlySet<string>> => {
+  const select = async (input: SelectionInput): Promise<ReadonlySet<string>> => {
     calls.push({
       pluginScope: input.pluginScope,
       mpName: input.mpName,
-      candidates: input.candidates,
+      candidates: await candidateTexts(input),
     });
-    return Promise.resolve(new Set(picks[input.pluginScope]));
+    return new Set(picks[input.pluginScope]);
   };
 
   return { select, calls };
@@ -4985,9 +5093,9 @@ test("SRCH-04 / SPD-01: a selection composes rows only for the selected names, a
         pluginScope: "user",
         mpName: "mp1",
         candidates: [
-          { name: "a", description: undefined, installed: true },
-          { name: "b", description: undefined, installed: false },
-          { name: "c", description: undefined, installed: false },
+          { name: "a", description: undefined, source: "./a", installed: true },
+          { name: "b", description: undefined, source: "./b", installed: false },
+          { name: "c", description: undefined, source: "./c", installed: false },
         ],
       },
     ]);
@@ -5113,12 +5221,12 @@ test("SRCH-04: the fold asks the selection for the project clone's record and th
       {
         pluginScope: "project",
         mpName: "mp1",
-        candidates: [{ name: "alpha", description: undefined, installed: true }],
+        candidates: [{ name: "alpha", description: undefined, source: "./alpha", installed: true }],
       },
       {
         pluginScope: "user",
         mpName: "mp1",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ]);
     verify(ctx);
@@ -5180,7 +5288,7 @@ test("SRCH-05: the fold asks for an unreadable clone catalog with no manifest an
       {
         pluginScope: "user",
         mpName: "mp1",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ]);
     verify(ctx);
@@ -5278,7 +5386,7 @@ test("SRCH-04: an empty selection keeps every marketplace block in order with no
 
 interface CandidateCall {
   readonly pluginScope: Scope;
-  readonly candidates: SelectionInput["candidates"];
+  readonly candidates: Awaited<ReturnType<typeof candidateTexts>>;
 }
 
 /** A selection that answers each call with `answer` and records each call's candidates. */
@@ -5288,9 +5396,9 @@ function recordCandidates(answer: (input: SelectionInput) => readonly string[]):
 } {
   const calls: CandidateCall[] = [];
   return {
-    select: (input) => {
-      calls.push({ pluginScope: input.pluginScope, candidates: input.candidates });
-      return Promise.resolve(new Set(answer(input)));
+    select: async (input) => {
+      calls.push({ pluginScope: input.pluginScope, candidates: await candidateTexts(input) });
+      return new Set(answer(input));
     },
     calls,
   };
@@ -5306,6 +5414,7 @@ async function describeFoldCatalog(home: string): Promise<void> {
     path.join(home, ".pi", "agent", "marketplaces", "mp1", ".claude-plugin", "marketplace.json"),
     JSON.stringify({
       name: "mp1",
+      owner: { name: "fixtures" },
       plugins: [
         { name: "alpha", source: "./alpha", version: "1.0.0", description: "Reviews code" },
         { name: "beta", source: "./beta", version: "2.0.0", description: "Checks style" },
@@ -5315,7 +5424,7 @@ async function describeFoldCatalog(home: string): Promise<void> {
   );
 }
 
-test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, then one candidate per catalog entry not installed, each with the name and description of its row and the display name of its entry when it is text", async () => {
+test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, then one candidate per catalog entry not installed, each with the name and description of its row and the display name of its entry when it has one", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedMarketplace({
@@ -5340,7 +5449,7 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             displayName: "Beta Styler",
             description: "Checks style",
           },
-          { name: "gamma", source: "./gamma", version: "3.0.0", displayName: 1 },
+          { name: "gamma", source: "./gamma", version: "3.0.0" },
         ],
       },
       installed: { alpha: { version: "1.0.0" } },
@@ -5366,15 +5475,17 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             name: "alpha",
             displayName: "Alpha Reviewer",
             description: "Reviews code",
+            source: "./alpha",
             installed: true,
           },
           {
             name: "beta",
             displayName: "Beta Styler",
             description: "Checks style",
+            source: "./beta",
             installed: false,
           },
-          { name: "gamma", description: undefined, installed: false },
+          { name: "gamma", description: undefined, source: "./gamma", installed: false },
         ],
       },
     ]);
@@ -5424,7 +5535,7 @@ test("SRCH-09: an installed record that the loaded catalog does not declare is a
         pluginScope: "project",
         candidates: [
           { name: "zeta", description: undefined, installed: true },
-          { name: "beta", description: "Lints", installed: true },
+          { name: "beta", description: "Lints", source: "./beta", installed: true },
         ],
       },
     ]);
@@ -5432,9 +5543,9 @@ test("SRCH-09: an installed record that the loaded catalog does not declare is a
   });
 });
 
-for (const { cloneManifest, cloneDescription } of [
-  { cloneManifest: "readable", cloneDescription: "Reviews code" },
-  { cloneManifest: "unreadable", cloneDescription: undefined },
+for (const { cloneManifest, declared } of [
+  { cloneManifest: "readable", declared: { description: "Reviews code", source: "./alpha" } },
+  { cloneManifest: "unreadable", declared: { description: undefined } },
 ] as const) {
   test(`SRCH-09: with no filter, the fold's clone call names only the clone's installed records (${cloneManifest} clone catalog), and the user call leaves them out`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -5451,11 +5562,13 @@ for (const { cloneManifest, cloneDescription } of [
       assert.deepStrictEqual(calls, [
         {
           pluginScope: "project",
-          candidates: [{ name: "alpha", description: cloneDescription, installed: true }],
+          candidates: [{ name: "alpha", ...declared, installed: true }],
         },
         {
           pluginScope: "user",
-          candidates: [{ name: "beta", description: "Checks style", installed: false }],
+          candidates: [
+            { name: "beta", description: "Checks style", source: "./beta", installed: false },
+          ],
         },
       ]);
       verify(ctx);
@@ -5484,11 +5597,11 @@ test("SRCH-09: the candidates of each call do not depend on the selection's answ
     const expectedCalls = [
       {
         pluginScope: "project",
-        candidates: [{ name: "alpha", description: undefined, installed: true }],
+        candidates: [{ name: "alpha", description: undefined, source: "./alpha", installed: true }],
       },
       {
         pluginScope: "user",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ];
     assert.deepStrictEqual(nothing.calls, expectedCalls);
@@ -5557,11 +5670,14 @@ for (const { filters, userCandidates } of [
   {
     filters: { available: true },
     userCandidates: [
-      { name: "alpha", description: undefined, installed: false },
-      { name: "beta", description: undefined, installed: false },
+      { name: "alpha", description: undefined, source: "./alpha", installed: false },
+      { name: "beta", description: undefined, source: "./beta", installed: false },
     ],
   },
-  { filters: {}, userCandidates: [{ name: "beta", description: undefined, installed: false }] },
+  {
+    filters: {},
+    userCandidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
+  },
 ] as const) {
   test(`SRCH-10: the user call's candidates name the rows the user block composes under ${JSON.stringify(filters)}`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -5577,7 +5693,9 @@ for (const { filters, userCandidates } of [
       assert.deepStrictEqual(calls, [
         {
           pluginScope: "project",
-          candidates: [{ name: "alpha", description: undefined, installed: true }],
+          candidates: [
+            { name: "alpha", description: undefined, source: "./alpha", installed: true },
+          ],
         },
         { pluginScope: "user", candidates: userCandidates },
       ]);
@@ -6423,6 +6541,7 @@ for (const { catalog, catalogText } of [
     catalog: "with a refused name",
     catalogText: JSON.stringify({
       name: "claude-plugins-v2",
+      owner: { name: "fixtures" },
       plugins: [{ name: "beta", source: "./beta" }],
     }),
   },

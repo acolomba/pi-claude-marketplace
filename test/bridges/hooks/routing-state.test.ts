@@ -93,6 +93,8 @@ test("D-PG10-10 sets and stably reads a complete parsed config with its options"
     scope: "user",
     marketplace: "catalog-alpha",
     pluginId: "plugin-alpha",
+    prefix: "plugin-alpha",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-alpha/plugin-alpha"),
     config: {
       PreToolUse: [
@@ -109,6 +111,8 @@ test("D-PG10-10 sets and stably reads a complete parsed config with its options"
     scope: "user",
     marketplace: "catalog-alpha",
     pluginId: "plugin-alpha",
+    prefix: "plugin-alpha",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-alpha/plugin-alpha"),
     config: {
       PreToolUse: [
@@ -144,6 +148,8 @@ test("overwrites a parsed config under the same cache key", () => {
     scope: "project",
     marketplace: "catalog-beta",
     pluginId: "plugin-beta",
+    prefix: "plugin-beta",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-beta/plugin-beta-v1"),
     config: {
       SessionStart: [
@@ -160,6 +166,8 @@ test("overwrites a parsed config under the same cache key", () => {
     scope: "project",
     marketplace: "catalog-beta",
     pluginId: "plugin-beta",
+    prefix: "plugin-beta",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-beta/plugin-beta-v2"),
     config: {
       SessionEnd: [
@@ -175,6 +183,8 @@ test("overwrites a parsed config under the same cache key", () => {
     scope: "project",
     marketplace: "catalog-beta",
     pluginId: "plugin-beta",
+    prefix: "plugin-beta",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-beta/plugin-beta-v2"),
     config: {
       SessionEnd: [
@@ -204,6 +214,8 @@ test("deletes a parsed config and keeps it absent after a repeated delete", () =
     scope: "user",
     marketplace: "catalog-gamma",
     pluginId: "plugin-gamma",
+    prefix: "plugin-gamma",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-gamma/plugin-gamma"),
     config: {
       PostCompact: [
@@ -497,6 +509,8 @@ test("a fresh runtime starts empty without clearing a populated peer", () => {
     scope: "project",
     marketplace: "catalog-reset",
     pluginId: "plugin-reset",
+    prefix: "plugin-reset",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-reset/plugin-reset"),
     config: {
       PreToolUse: [
@@ -567,6 +581,8 @@ test("binds routing operations to one required runtime instance", () => {
     scope: "project",
     marketplace: "catalog-bound",
     pluginId: "plugin-bound",
+    prefix: "plugin-bound",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-bound/plugin-bound"),
     config: {
       PreToolUse: [
@@ -636,6 +652,8 @@ test("advancing generation preserves the runtime's other routing state", () => {
     scope: "user",
     marketplace: "catalog-preserved",
     pluginId: "plugin-preserved",
+    prefix: "plugin-preserved",
+    installedAt: "2026-01-01T00:00:00.000Z",
     resolvedSource: asAbsolutePluginRoot("/plugins/catalog-preserved/plugin-preserved"),
     config: {},
     ifPredicates: new Map(),

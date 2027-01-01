@@ -52,7 +52,7 @@ Feature: Hook agent failures
     Then the prompt hook models receive no calls
     Then the hooks show the user these messages:
       | severity | text                                                                                                                |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
     Then the agent check logs only "delegate" and keeps its private data out of the parent session
 
     Examples:
@@ -107,6 +107,6 @@ Feature: Hook agent failures
     Then the prompt hook models receive no calls
     Then the hooks show the user these messages:
       | severity | text                                                                                                                |
-      | info     | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
+      | error    | PreToolUse:Bash hook error: demo@fixtures agent hook: The agent request failed. The hook did not check this action. |
     Then the agent check logs only "delegate" and keeps its private data out of the parent session
     Then the agent check asks the model again with the file result

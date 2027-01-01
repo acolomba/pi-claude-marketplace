@@ -140,7 +140,7 @@ async function installedEnvironment(testContext: TestContext): Promise<Installed
       addedFromCwd: environment.cwd,
       manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
       marketplaceRoot,
-      lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+      lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
       plugins: { [plugin]: record },
     }),
     mcpImplementation: "adapter",
@@ -305,6 +305,40 @@ for (const { label, overrides, dependencies } of [
       severity: "info",
       needsReload: false,
     });
+  });
+}
+
+for (const [status, overrides] of [
+  ["installed", {}],
+  ["disabled", { enabled: false }],
+  [
+    "partially-installed",
+    {
+      compatibility: { installable: false, notes: [], supported: [], unsupported: ["lspServers"] },
+    },
+  ],
+] satisfies [string, PluginRecordOverrides][]) {
+  test(`shows the catalog cause on an absent ${status} row`, async (t) => {
+    // arrange
+    const composeInstalledListRow = await loadComposeInstalledListRow();
+    const environment = await installedEnvironment(t);
+    const catalogNote = 'Removed from the "mp" marketplace';
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(pluginRecord(overrides)),
+      lookup: { kind: "absent" },
+      catalogNote,
+    });
+
+    // assert
+    assert.equal(row.status, status);
+    assert.ok("cause" in row);
+    assert.deepEqual(row.cause, new Error(catalogNote));
   });
 }
 
@@ -498,6 +532,23 @@ const COUNT_OPTION = {
 };
 
 for (const { title, userConfig, saved, optionReasons } of [
+  {
+    title: "a required option with no saved value or default",
+    userConfig: {
+      token: { type: "string", title: "Token", description: "The token.", required: true },
+    },
+    saved: { kind: "none" },
+    optionReasons: ["requires config"],
+  },
+  {
+    title: "an invalid saved value and a missing required option",
+    userConfig: {
+      ...COUNT_OPTION,
+      token: { type: "string", title: "Token", description: "The token.", required: true },
+    },
+    saved: { kind: "values", values: new Map([["count", 9]]) },
+    optionReasons: ["invalid options", "requires config"],
+  },
   {
     title: "a saved value that does not fit",
     userConfig: COUNT_OPTION,
@@ -1543,3 +1594,126 @@ for (const { mcpImplementation, verdict } of [
     });
   });
 }
+
+for (const [status, version, partial] of [
+  ["installed", "1.0.0", false],
+  ["disabled", "2.0.0", false],
+  ["upgradable", "2.0.0", false],
+  ["partially-upgradable", "2.0.0", true],
+  ["partially-installed", "1.0.0", false],
+] as const) {
+  test(`D-CPL5-05: a ${status} row reads both texts with one fact`, async (t) => {
+    // arrange
+    const environment = await installedEnvironment(t);
+    const record = pluginRecord({
+      enabled: status !== "disabled",
+      compatibility: {
+        installable: true,
+        notes: [],
+        supported: [],
+        unsupported: status === "partially-installed" ? ["lspServers"] : [],
+      },
+    });
+    const reads: string[] = [];
+
+    // act
+    const row = await composeInstalledListRow({
+      ...environment,
+      saved: { kind: "none" },
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry: { name: "alpha", source: "./alpha" } },
+      factOf: (entry) => {
+        reads.push(entry.name);
+        return Promise.resolve({
+          kind: "resolved",
+          state: partial ? "partially-available" : "installable",
+          version,
+          unsupported: partial ? ["lspServers"] : [],
+          reasons: [],
+          displayName: "Label",
+          description: "Body",
+        });
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      [row.status, row.name, row.displayName, row.description, reads],
+      [status, "alpha", "Label", "Body", ["alpha"]],
+    );
+  });
+}
+
+test("D-CPL5-05: a disabled row with both catalog texts skips the fact", async (t) => {
+  // arrange
+  const environment = await installedEnvironment(t);
+
+  // act
+  const row = await composeInstalledListRow({
+    ...environment,
+    saved: { kind: "none" },
+    pluginName: "alpha",
+    pluginScope: "user",
+    marketplaceScope: "user",
+    marketplace: environment.marketplaceFor(pluginRecord({ enabled: false })),
+    lookup: { kind: "declared", entry: { ...manifestEntry(), displayName: "Label" } },
+    factOf: () => assert.fail("unexpected file read"),
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    [row.status, row.displayName, row.description],
+    ["disabled", "Label", "Alpha plugin."],
+  );
+});
+
+test("fills missing catalog text from the owned snapshot", async (t) => {
+  // arrange
+  const environment = await installedEnvironment(t);
+  const locations = locationsFor("user", environment.cwd);
+  const key = "snapshot-" + "a".repeat(20) + "123456789abc";
+  const root = path.join(locations.pluginClonesDir, key);
+  await mkdir(root, { recursive: true });
+  await writeFile(
+    path.join(root, "plugin.json"),
+    JSON.stringify({ name: "alpha", description: "Installed text", displayName: "Local" }),
+  );
+  const record = {
+    ...pluginRecord(),
+    resolvedSource: root,
+    snapshot: { key, revision: "hash-123456789abc", identity: "a".repeat(64) },
+  };
+  const entry = {
+    name: "alpha",
+    source: { source: "command", command: "echo private" },
+    version: "1.0.0",
+    displayName: "Catalog",
+  };
+
+  // act
+  const row = await composeInstalledListRow(
+    withFacts({
+      ...environment,
+      pluginName: "alpha",
+      pluginScope: "user",
+      marketplaceScope: "user",
+      marketplace: environment.marketplaceFor(record),
+      lookup: { kind: "declared", entry },
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "installed",
+    name: "alpha",
+    dependencies: [],
+    severity: "info",
+    needsReload: false,
+    version: "1.0.0",
+    displayName: "Catalog",
+    description: "Installed text",
+  });
+});

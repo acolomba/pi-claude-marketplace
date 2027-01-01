@@ -196,6 +196,15 @@ void ({ ...unavailableExample, state: "unknown" } satisfies ResolvedPlugin);
 // @ts-expect-error installable and state discriminants must agree.
 void ({ ...unavailableExample, state: "installable" } satisfies ResolvedPlugin);
 void partialExample;
+void ({
+  ...installableExample,
+  manifestDisplay: { displayName: "Label" },
+} satisfies ResolvedPlugin);
+void ({
+  ...unavailableExample,
+  manifestDisplay: { description: "Text" },
+} satisfies ResolvedPlugin);
+
 // MREC-01: a materializable arm may flag a bundle reference, and only as `true`.
 void ({ ...installableExample, mcpBundle: true } satisfies ResolvedPlugin);
 // @ts-expect-error the bundle flag is absent when no bundle was read.

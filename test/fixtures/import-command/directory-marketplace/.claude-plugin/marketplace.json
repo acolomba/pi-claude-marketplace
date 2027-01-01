@@ -1,4 +1,5 @@
 {
+  "owner": { "name": "fixtures" },
   "name": "directory-marketplace",
   "plugins": [
     { "name": "local-plugin", "source": "./plugins/local-plugin", "version": "1.0.0" },

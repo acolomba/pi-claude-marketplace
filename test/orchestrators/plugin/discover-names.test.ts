@@ -117,8 +117,8 @@ test("composes generated names from every bridge in each bridge's declared order
   await writeSkill(skillsDirectory, "zeta-guide");
   await writeSkill(skillsDirectory, "alpha-guide");
   const workflowsDirectory = path.join(pluginRoot, "workflows");
-  await writeWorkflow(workflowsDirectory, "zeta.js", "zeta");
-  await writeWorkflow(workflowsDirectory, "alpha.js", "acme-alpha");
+  await writeWorkflow(workflowsDirectory, "zeta.js", "zeta", agentCall("tools:ghost"));
+  await writeWorkflow(workflowsDirectory, "alpha.js", "tools-alpha");
   // A helper module with no `meta` is not a workflow, so it contributes no name.
   await writeWorkflow(workflowsDirectory, "helper.js");
   const resolved = resolvedPlugin(pluginRoot, {
@@ -129,17 +129,17 @@ test("composes generated names from every bridge in each bridge's declared order
   });
 
   // act
-  const discovered = await discoverGeneratedNames("acme", resolved);
+  const discovered = await discoverGeneratedNames("acme", { ...resolved, manifestName: "tools" });
 
   // assert
   assert.deepStrictEqual(discovered, {
-    agents: ["pi-claude-marketplace-acme-alpha", "pi-claude-marketplace-acme-zeta"],
+    agents: ["pi-claude-marketplace-tools-alpha", "pi-claude-marketplace-tools-zeta"],
     agentsDirs: [agentsDirectory],
-    commands: ["acme:alpha", "acme:zeta"],
-    skills: ["acme-alpha-guide", "acme-zeta-guide"],
+    commands: ["tools:alpha", "tools:zeta"],
+    skills: ["tools-alpha-guide", "tools-zeta-guide"],
     skillsByFolderName: new Map(),
-    workflows: ["acme:alpha", "acme:zeta"],
-    workflowAgentNotes: [],
+    workflows: ["tools:alpha", "tools:zeta"],
+    workflowAgentNotes: [missingAgentNote("zeta.js", "workflows", "tools:ghost")],
   });
 });
 

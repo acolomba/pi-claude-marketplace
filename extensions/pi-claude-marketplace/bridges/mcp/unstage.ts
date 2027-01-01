@@ -207,18 +207,22 @@ function markedOwnersOf(config: McpConfigDoc): readonly McpMarkerOwner[] {
  * passed the AFILE-02 check. A malformed marker member still names its owner,
  * so one malformed marker refuses the whole file before any write.
  */
-async function readCheckedOwners(filePath: string): Promise<readonly McpMarkerOwner[]> {
+async function readCheckedOwners(
+  filePath: string,
+): Promise<{ owners: readonly McpMarkerOwner[]; count: number }> {
   const config = await readToleratedDoc(filePath);
   if (config === undefined) {
-    return [];
+    return { owners: [], count: 0 };
   }
 
   const owners = markedOwnersOf(config);
+  let count = 0;
   for (const owner of owners) {
     assertOwnedMarkersReadable(config, filePath, owner.plugin, owner.marketplace);
+    count += Object.keys(partitionServers(config, owner.plugin, owner.marketplace).ours).length;
   }
 
-  return owners;
+  return { owners, count };
 }
 
 /**
@@ -226,8 +230,8 @@ async function readCheckedOwners(filePath: string): Promise<readonly McpMarkerOw
  * before its first write, with no write, so `reset` can refuse a malformed
  * file before it changes any other file (D-NBC-05).
  */
-export async function checkOwnedMcpServers(locations: ScopedLocations): Promise<void> {
-  await readCheckedOwners(locations.mcpAdapterJsonPath);
+export async function checkOwnedMcpServers(locations: ScopedLocations): Promise<number> {
+  return (await readCheckedOwners(locations.mcpAdapterJsonPath)).count;
 }
 
 /**
@@ -237,14 +241,17 @@ export async function checkOwnedMcpServers(locations: ScopedLocations): Promise<
  * choices (D-08-02, AFILE-06). The legacy `mcp.json` is not read: its marked
  * entries are what earlier releases left.
  */
-export async function unstageAllOwnedMcpServers(locations: ScopedLocations): Promise<{
+export async function unstageAllOwnedMcpServers(
+  locations: ScopedLocations,
+  onRemoved?: (server: string) => void,
+): Promise<{
   readonly removedNames: readonly string[];
   readonly notices: readonly McpConfigNotice[];
 }> {
   const filePath = locations.mcpAdapterJsonPath;
   const removedNames: string[] = [];
   const notices: McpConfigNotice[] = [];
-  for (const { plugin, marketplace } of await readCheckedOwners(filePath)) {
+  for (const { plugin, marketplace } of (await readCheckedOwners(filePath)).owners) {
     // eslint-disable-next-line no-await-in-loop -- each owner's write reads the file the previous write left
     const target = await readUnstageTarget(filePath, plugin, marketplace);
     const owner: UnstageOwner = {
@@ -254,6 +261,10 @@ export async function unstageAllOwnedMcpServers(locations: ScopedLocations): Pro
     };
     // eslint-disable-next-line no-await-in-loop -- each owner's write reads the file the previous write left
     const result = await unstageTarget(target, owner);
+    for (const server of result.removedNames) {
+      onRemoved?.(server);
+    }
+
     removedNames.push(...result.removedNames);
     notices.push(...result.notices);
   }

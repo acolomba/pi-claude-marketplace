@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import {
+  appendCause,
+  leftOutNote,
+  optionalNote,
+  withRowNote,
+  noteCause,
   constraintCauseFor,
+  skippedCause,
   revisionCommits,
   revisionVersionSlot,
   updatedRowFromOutcome,
@@ -209,7 +215,7 @@ test("WDEP-02: an update that declares no workflow carries no host-engine depend
   assert.deepStrictEqual(row.dependencies, []);
 });
 
-test("keeps an empty partial degradation on the updated row", () => {
+test("warns when only the component names change on an updated row", () => {
   // arrange
   const outcome = {
     constraint: undefined,
@@ -217,6 +223,7 @@ test("keeps an empty partial degradation on the updated row", () => {
     declaresMcp: NO_MCP,
     fromVersion: "5.0.0",
     name: "epsilon",
+    componentNames: { from: "old", to: "tools" },
     partialDegrade: { kinds: [], newlyDegraded: true },
     declaresWorkflows: false,
     partition: "updated" as const,
@@ -235,9 +242,13 @@ test("keeps an empty partial degradation on the updated row", () => {
     dependencies: [],
     from: "5.0.0",
     name: "epsilon",
+    componentNames: { from: "old", to: "tools" },
+    cause: new Error(
+      "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+    ),
     needsReload: true,
     scope: "user",
-    severity: "info",
+    severity: "warning",
     status: "updated",
     to: "5.1.0",
   });
@@ -252,6 +263,7 @@ test("preserves orphan, malformed, and dropped reason order on a partial row", (
     degradedKinds: ["command", "skill", "command"] as const,
     fromVersion: "6.0.0",
     name: "zeta",
+    componentNames: { from: "old", to: "tools" },
     orphanRewake: true,
     partialDegrade: {
       kinds: ["hooks", "lspServers", "commands", "hooks"],
@@ -274,6 +286,10 @@ test("preserves orphan, malformed, and dropped reason order on a partial row", (
   assert.deepStrictEqual(row, {
     dependencies: ["agents", { kind: "mcp", runEvery: "adapter" }],
     name: "zeta",
+    componentNames: { from: "old", to: "tools" },
+    cause: new Error(
+      "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+    ),
     needsReload: true,
     reasons: [
       "orphan rewake",
@@ -630,6 +646,29 @@ function skippedOutcome(
   };
 }
 
+for (const [reasons, notes, catalogNote, expected] of [
+  [[], [], "removed", "removed"],
+  [["dependents constrain"], ["held"], "renamed", "renamed"],
+  [["dependents constrain"], ["held"], undefined, "held"],
+] as const) {
+  test(`uses ${expected} for a skipped row with notes ${notes.join()} and catalog note ${catalogNote}`, () => {
+    // arrange
+    const outcome = skippedOutcome({
+      reasons,
+      notes,
+      ...(catalogNote !== undefined && { catalogNote }),
+    });
+
+    // act
+    const cause = skippedCause(reasons, notes, catalogNote);
+    const rowCause = constraintCauseFor(outcome);
+
+    // assert
+    assert.equal(cause?.message, expected);
+    assert.equal(rowCause?.message, expected);
+  });
+}
+
 test("UPDT-02: constraintCauseFor composes an Error from a held outcome's joined notes", () => {
   // arrange
   const outcome = skippedOutcome({
@@ -646,6 +685,21 @@ test("UPDT-02: constraintCauseFor composes an Error from a held outcome's joined
     cause.message,
     'the declared ranges admit no version in common -- required by "alpha@mp"',
   );
+});
+
+test("D-CPL5-08: constraintCauseFor composes an Error from the refusal of a skipped outcome", () => {
+  // arrange
+  const outcome = skippedOutcome({
+    reasons: ["no longer installable"],
+    notes: ['Plugin "hello" is no longer installable: malformed marketplace entry'],
+    refusal: "malformed marketplace entry: strict: must be boolean",
+  });
+
+  // act
+  const cause = constraintCauseFor(outcome);
+
+  // assert
+  assert.deepStrictEqual(cause, new Error("malformed marketplace entry: strict: must be boolean"));
 });
 
 test("constraintCauseFor returns undefined for an outcome not held by the constraint gate", () => {
@@ -1138,4 +1192,139 @@ test("UPR-02 / UPR-03: a partial update at the same version names the moved comm
     status: "partially-installed",
     version: "1.0.0",
   });
+});
+
+test("appends a note to an empty cause or a chain without changing earlier errors", () => {
+  // arrange
+  const first = new Error("first");
+  const pair = new Error("first", { cause: new Error("second") });
+
+  // act
+  const single = appendCause(undefined, "first");
+  const double = appendCause(first, "second");
+  const triple = appendCause(pair, "third");
+
+  // assert
+  assert.deepStrictEqual(single, new Error("first"));
+  assert.deepStrictEqual(double, pair);
+  assert.deepStrictEqual(
+    triple,
+    new Error("first", { cause: new Error("second", { cause: new Error("third") }) }),
+  );
+  assert.deepStrictEqual(first, new Error("first"));
+  assert.deepStrictEqual(pair, new Error("first", { cause: new Error("second") }));
+});
+
+test("noteCause keeps a missing note absent and wraps a present one", () => {
+  // arrange
+  const note = "local copy";
+
+  // act
+  const absent = noteCause(undefined);
+  const present = noteCause(note);
+
+  // assert
+  assert.deepEqual(absent, {});
+  assert.deepEqual(present, { cause: new Error(note) });
+});
+
+for (const partial of [false, true]) {
+  for (const disclosed of [false, true]) {
+    test(`shows the name warning after any constraint (partial ${partial}, disclosure ${disclosed})`, () => {
+      // arrange
+      const outcome = {
+        ...updatedOutcomeOver({ fromVersion: "1", toVersion: "2" }),
+        componentNames: { from: "app", to: "tools" },
+        ...(partial && { partialDegrade: { kinds: ["lsp"], newlyDegraded: false } }),
+        ...(disclosed && { constraint: { disclosure: "Limited", fellBackToCurrentCopy: false } }),
+      };
+      const severity = { partiallyInstalled: "info", updated: "info" } as const;
+
+      // act
+      const row = updatedRowFromOutcome(outcome, "project", severity);
+
+      // assert
+      const note = new Error(
+        "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+      );
+      assert.deepEqual(row.cause, disclosed ? new Error("Limited", { cause: note }) : note);
+    });
+  }
+}
+
+test("a declined optional dependency follows the other notes on its parent's row", () => {
+  // arrange
+  const declined = [
+    { key: "one@mp", declarer: "app@mp" },
+    { key: "one@mp", declarer: "kit@mp" },
+    { key: "two@mp", declarer: "kit@mp" },
+  ];
+  const row = noteCause("name", undefined, "release");
+
+  // act
+  const single = leftOutNote(declined, "app@mp");
+  const noted = withRowNote(row, single);
+
+  // assert
+  assert.strictEqual(
+    single,
+    "left out: one@mp, uninstalled or turned off earlier; install it by name to get it back",
+  );
+  assert.strictEqual(
+    leftOutNote(declined),
+    "left out: one@mp, two@mp, uninstalled or turned off earlier; install them by name to get them back",
+  );
+  assert.strictEqual(
+    leftOutNote([{ key: "bad\nkey", declarer: "app@mp" }]),
+    "left out: 1 other plugin, uninstalled or turned off earlier; install it by name to get it back",
+  );
+  assert.strictEqual(leftOutNote(declined, "other@mp"), undefined);
+  assert.strictEqual(withRowNote(row, undefined), row);
+  assert.strictEqual(noted.cause?.message, "name");
+  const release = noted.cause?.cause;
+  assert.ok(release instanceof Error);
+  assert.strictEqual(release.message, "release");
+  assert.deepStrictEqual(release.cause, new Error(single));
+});
+
+for (const disclosed of [false, true]) {
+  test(`shows declined optional plugins last (earlier notes: ${disclosed})`, () => {
+    // arrange
+    const outcome = {
+      ...updatedOutcomeOver({ fromVersion: "1", toVersion: "2" }),
+      leftOut: "left out: helper@mp",
+      ...(disclosed && {
+        componentNames: { from: "app", to: "tools" },
+        constraint: { disclosure: "Limited", fellBackToCurrentCopy: false },
+      }),
+    };
+
+    // act
+    const row = updatedRowFromOutcome(outcome, "project", {
+      partiallyInstalled: "info",
+      updated: "info",
+    });
+
+    // assert
+    const note = new Error("left out: helper@mp");
+    assert.deepEqual(
+      row.cause,
+      disclosed
+        ? new Error("Limited", {
+            cause: new Error(
+              "Update references to the old names. Check agent memory folders and disabled MCP servers before reloading.",
+              { cause: note },
+            ),
+          })
+        : note,
+    );
+  });
+}
+
+test("joins the optional-read warning after a declined dependency note", () => {
+  // act & assert
+  assert.strictEqual(optionalNote(undefined, undefined), undefined);
+  assert.strictEqual(optionalNote("Left out", undefined), "Left out");
+  assert.strictEqual(optionalNote(undefined, "Could not check."), "Could not check.");
+  assert.strictEqual(optionalNote("Left out", "Could not check."), "Left out. Could not check.");
 });

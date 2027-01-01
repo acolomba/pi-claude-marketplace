@@ -25,24 +25,26 @@
 // Gate placement. This module is listed in `eslint.config.js`'s
 // `NETWORK_SEAMS`: it calls the injected `gitOps` clone and checkout itself.
 
+import path from "node:path";
+
 import { acceptsBlobFilter, isCommitIdRef } from "../../domain/commit-pin.ts";
 import { MarketplaceCommitRefusedError } from "../../shared/errors.ts";
+import { assertPathInside } from "../../shared/path-safety.ts";
 
-import { runMarketplaceSubmoduleStep } from "./submodule-step.ts";
+import {
+  runMarketplaceSubmoduleStep,
+  type MarketplaceSubmoduleStepInput,
+} from "./submodule-step.ts";
 
-import type { GitAuthBundle, GitOps } from "./shared.ts";
+import type { GitOps } from "./shared.ts";
 
 /** The inputs of one marketplace clone attempt. */
-export interface MarketplaceCheckoutInput {
+export interface MarketplaceCheckoutInput extends MarketplaceSubmoduleStepInput {
   readonly gitOps: GitOps;
-  /** The staging directory the clone fills. */
-  readonly dir: string;
   /** The URL this attempt clones from. */
   readonly url: string;
   /** The marketplace source's ref, or undefined for its default branch. */
   readonly ref?: string;
-  /** The auth bundle of an HTTPS attempt. */
-  readonly auth?: GitAuthBundle;
 }
 
 /**
@@ -57,9 +59,13 @@ export interface MarketplaceCheckoutInput {
  * auth bundle, so a failed submodule fill or commit check fails the attempt.
  */
 export async function cloneMarketplaceCheckout(input: MarketplaceCheckoutInput): Promise<void> {
-  const { gitOps, dir, ref, auth } = input;
+  const { gitOps, dir, ref } = input;
   await (ref === undefined || !isCommitIdRef(ref) ? clonePlain(input) : clonePinned(input, ref));
-  await runMarketplaceSubmoduleStep(gitOps, { dir, ...(auth !== undefined && { auth }) });
+  if (input.source?.path !== undefined) {
+    await assertPathInside(dir, path.join(dir, input.source.path), "marketplace catalog");
+  }
+
+  await runMarketplaceSubmoduleStep(gitOps, input);
 }
 
 /** The depth-1 clone of the source's ref, or of the default branch. */
@@ -69,6 +75,7 @@ async function clonePlain(input: MarketplaceCheckoutInput): Promise<void> {
     dir,
     url,
     ...(ref !== undefined && { ref, singleBranch: true }),
+    ...(input.source?.sparsePaths !== undefined && { sparsePaths: input.source.sparsePaths }),
     ...(auth !== undefined && { auth }),
   });
 }
@@ -80,6 +87,7 @@ async function clonePinned(input: MarketplaceCheckoutInput, sha: string): Promis
     dir,
     url,
     commitPin: { blobFilter: acceptsBlobFilter(url) },
+    ...(input.source?.sparsePaths !== undefined && { sparsePaths: input.source.sparsePaths }),
     ...(auth !== undefined && { auth }),
   });
   const checkout = await gitOps.checkoutPinnedCommit({

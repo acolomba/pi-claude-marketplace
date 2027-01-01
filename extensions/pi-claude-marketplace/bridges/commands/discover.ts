@@ -33,25 +33,9 @@
 // SAME entry, since `acme-tools/lint.md` and `tools/lint.md` both name
 // `acme:tools:lint` under D-141-01.
 //
-// Symlink discipline (D-14 / PS-1): refuse symlinked entries -- files AND
-// directories. `Dirent.isSymbolicLink()` is checked before any recursion or
-// read, so a symlinked subdirectory is never followed (it could escape the
-// plugin root). Dotfile-prefixed entries (files and directories) are also
-// skipped; that one IS a divergence, because Claude Code registers
-// `commands/.hidden/secret.md` as `acme:.hidden:secret`. Containment of the
-// commands directory itself is the resolver's job (it called
-// `assertPathInside(pluginRoot, ...)` when populating componentPaths).
-//
-// D-CF3-05: a declared `componentPaths.commands` entry may name a file as
-// well as a directory, as Claude Code loads it. Each entry is
-// classified once with `lstat` before anything reads it. A regular `.md`
-// file whose name does not start with a dot is one command, named from its
-// basename without `.md` (`cmds/sub/x.md` is `<plugin>:x`). A directory is
-// walked as above. Any other file, and a symlink of any kind, is skipped
-// with a warning that names the declared path. A missing entry stays
-// silent. The resolver already refuses a declared path that passes through
-// a link, so the symlink check here guards only a path that changed after
-// resolving, as the walk's PS-1 rule does for the entries it lists.
+// A command path may include dot names and links within the manifest
+// boundary. Use the link for the name and the checked target for reads.
+// D-CF3-05: a declared command file takes its name from its basename.
 //
 // D-CF3-03: after the declared paths, the walk reads the entries of an
 // object-map `commands` declaration (`componentPaths.commandMap`) in declared
@@ -65,10 +49,13 @@
 // the declared paths come first, a declared file wins a name it shares with
 // a map key.
 
-import { lstat, readdir, stat } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 
+import { componentTarget } from "../../domain/component-target.ts";
+import { copyManifestBoundary, type ManifestBoundary } from "../../domain/manifest-containment.ts";
 import { generatedCommandName } from "../../domain/name.ts";
+import { commandSizeWarning } from "../../domain/skill-source-frontmatter.ts";
 import { commandMapKeyRefusal } from "../../shared/command-map-key.ts";
 import { CommandNameError } from "../../shared/errors-bridges.ts";
 import { causeChainTrailer, errorMessage, isErrnoException } from "../../shared/errors.ts";
@@ -124,48 +111,6 @@ function unreadableFileWarning(file: string, base: string, err: unknown): string
 
 function badNameWarning(err: CommandNameError): string {
   return `${err.message} -- ${causeChainTrailer(err)}; skipping file.`;
-}
-
-/**
- * Report a skipped SUBDIRECTORY, and only a subdirectory.
- *
- * A skipped file discards exactly one command and the two policies behind it
- * -- no dotfiles, no symlinks -- are stated in this file's header. A skipped
- * directory discards however many commands the tree below it holds, which
- * the user has no way to count from the install row.
- */
-function warnOnDirectorySkip(
-  warnings: string[],
-  isDirectory: boolean,
-  dir: string,
-  base: string,
-  reason: string,
-): void {
-  if (!isDirectory) {
-    return;
-  }
-
-  warnings.push(
-    `command subdirectory "${relFrom(base, dir)}" in "${base}" ${reason}; skipping subdirectory.`,
-  );
-}
-
-/**
- * Whether a skipped symlink pointed at a directory.
- *
- * The walk never descends into a symlinked directory and never reads one
- * (D-14 / PS-1). The single `stat` here reads metadata to decide whether the
- * skip is worth reporting: a symlinked FILE discards one artifact, and a
- * symlinked DIRECTORY discards however many the tree below it holds. A
- * dangling or unreadable link answers "no" -- nothing was discarded, so
- * there is nothing to report.
- */
-async function symlinkPointsAtDirectory(full: string): Promise<boolean> {
-  try {
-    return (await stat(full)).isDirectory();
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -270,6 +215,7 @@ async function collectCommandFile(args: {
   dir: string;
   entry: Dirent;
   full: string;
+  source: string;
   base: string;
   pluginName: string;
   out: DiscoveredCommand[];
@@ -277,14 +223,11 @@ async function collectCommandFile(args: {
 }): Promise<void> {
   const { dir, entry, full, base, pluginName, out, warnings } = args;
 
-  // The walk already refused this entry when `Dirent.isSymbolicLink()` was
-  // true, so the lstat inside `isPlainMarkdownFile` re-asks a settled
-  // question for commands. What the call decides here is the regular-file
-  // and `.md`-extension test. The agents bridge shares the helper and has
-  // no Dirent-level symlink check, so the lstat is load-bearing there.
   let plain: boolean;
   try {
-    plain = await isPlainMarkdownFile(dir, entry);
+    plain = entry.isSymbolicLink()
+      ? entry.name.endsWith(".md")
+      : await isPlainMarkdownFile(dir, entry);
   } catch (err) {
     if (!isToleratedWalkError(err)) {
       throw err;
@@ -298,7 +241,7 @@ async function collectCommandFile(args: {
     return;
   }
 
-  const sourceName = relFrom(base, full).slice(0, -3); // strip ".md"
+  const sourceName = args.source.slice(0, -3); // strip ".md"
 
   // Per-segment validation (including path-separator rejection) happens
   // inside generatedCommandName, which splits the `/`-separated sourceName
@@ -313,59 +256,50 @@ async function collectCommandFile(args: {
   out.push({ kind: "file", sourceName, generatedName: named.name, commandFile: full });
 }
 
-/**
- * Recursive walk of one `commands` directory. Collects every plain `.md`
- * file (non-symlink, non-dotfile) with `sourceName` set to the file's
- * relative path from `base` minus the `.md` extension, with OS path
- * separators normalized to `/` (e.g. `commands/build/web.md` ->
- * `sourceName` "build/web"). Subdirectories are descended into in sorted
- * order; symlinked and dotfile-prefixed entries are skipped (D-14).
- *
- * An unreadable subdirectory, an unreadable file, and a file whose path
- * does not produce a valid generated name are each skipped and reported on
- * `warnings`. Nothing here aborts the install except an errno that says the
- * read itself is unreliable (see `TOLERATED_WALK_ERRNOS`).
- *
- * Does NOT dedup -- the caller folds the results into its first-wins map.
- */
+/** Walks the checked folder while keeping the names the plugin gave its links. */
 async function walkCommandsDir(
   dir: string,
-  base: string,
   pluginName: string,
   out: DiscoveredCommand[],
   warnings: string[],
+  boundary: ManifestBoundary,
+  prefix = "",
+  parents: readonly string[] = [],
 ): Promise<void> {
+  const base = parents[0] ?? dir;
   const entries = await readWalkEntries(dir, base, warnings);
-
-  // Deterministic ordering for stable warning messages and test assertions.
-  const sorted = [...entries].sort((a, b) => a.name.localeCompare(b.name));
-
-  for (const entry of sorted) {
-    const full = path.join(dir, entry.name);
-
-    // Skip dotfile-prefixed files AND directories (e.g. .hidden.md, .git/).
-    if (entry.name.startsWith(".")) {
-      warnOnDirectorySkip(warnings, entry.isDirectory(), full, base, "is dotfile-prefixed");
-      continue;
+  const ancestors = [...parents, dir];
+  for (const entry of [...entries].sort((a, b) => a.name.localeCompare(b.name))) {
+    const file = path.join(dir, entry.name);
+    const target = entry.isSymbolicLink()
+      ? // eslint-disable-next-line no-await-in-loop -- report skipped links in discovery order
+        await componentTarget(boundary, file, warnings, ancestors)
+      : { path: file, stats: entry };
+    const source = prefix + entry.name;
+    if (target?.stats.isDirectory()) {
+      // eslint-disable-next-line no-await-in-loop -- preserve depth-first order
+      await walkCommandsDir(
+        target.path,
+        pluginName,
+        out,
+        warnings,
+        boundary,
+        source + "/",
+        ancestors,
+      );
+    } else if (target?.stats.isFile()) {
+      // eslint-disable-next-line no-await-in-loop -- preserve first-wins order
+      await collectCommandFile({
+        dir,
+        entry,
+        full: target.path,
+        source,
+        base,
+        pluginName,
+        out,
+        warnings,
+      });
     }
-
-    // D-14 / PS-1: refuse symlinks outright, before recursing or reading.
-    // A symlinked directory could point outside the plugin root; never follow.
-    if (entry.isSymbolicLink()) {
-      // eslint-disable-next-line no-await-in-loop -- appends to the shared output and warnings in name order
-      const pointsAtDir = await symlinkPointsAtDirectory(full);
-      warnOnDirectorySkip(warnings, pointsAtDir, full, base, "is a symlink");
-      continue;
-    }
-
-    if (entry.isDirectory()) {
-      // eslint-disable-next-line no-await-in-loop -- appends to the shared output and warnings in name order
-      await walkCommandsDir(full, base, pluginName, out, warnings);
-      continue;
-    }
-
-    // eslint-disable-next-line no-await-in-loop -- appends to the shared output and warnings in name order
-    await collectCommandFile({ dir, entry, full, base, pluginName, out, warnings });
   }
 }
 
@@ -378,45 +312,12 @@ function declaredPathWarning(declared: string, pluginRoot: string, reason: strin
   return `declared command path "${relFrom(pluginRoot, declared)}" in "${pluginRoot}" ${reason}; skipping path.`;
 }
 
-/**
- * D-CF3-05: why a declared path that is not a directory is not a command
- * file, or `undefined` when it is one: a regular file whose name ends in
- * `.md` and does not start with a dot. A symlink is refused whatever it
- * points at (PS-1).
- */
 function declaredFileRefusal(declared: string, stats: Stats): string | undefined {
-  const name = path.basename(declared);
-  if (stats.isSymbolicLink()) {
-    return "is a symlink";
-  }
-
   if (!stats.isFile()) {
     return "is not a regular file";
   }
 
-  if (name.startsWith(".")) {
-    return "is dotfile-prefixed";
-  }
-
-  return name.endsWith(".md") ? undefined : "is not a markdown file";
-}
-
-/**
- * `lstat` of a declared path, or `undefined` when the path is absent
- * (ENOENT) or a file stands where a parent directory should be (ENOTDIR).
- * Both mean the plugin declares no commands there, as an absent directory
- * always has. Every other errno propagates as an install failure.
- */
-async function lstatDeclaredPath(declared: string): Promise<Stats | undefined> {
-  try {
-    return await lstat(declared);
-  } catch (err) {
-    if (isErrnoException(err) && (err.code === "ENOENT" || err.code === "ENOTDIR")) {
-      return undefined;
-    }
-
-    throw err;
-  }
+  return declared.endsWith(".md") ? undefined : "is not a markdown file";
 }
 
 /**
@@ -427,22 +328,23 @@ async function lstatDeclaredPath(declared: string): Promise<Stats | undefined> {
  */
 async function discoverDeclaredPath(
   declared: string,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   pluginName: string,
   warnings: string[],
 ): Promise<DiscoveredCommand[]> {
   const found: DiscoveredCommand[] = [];
-  const stats = await lstatDeclaredPath(declared);
-  if (stats === undefined) {
+  const { pluginRoot } = boundary;
+  const target = await componentTarget(boundary, declared, warnings);
+  if (target === undefined) {
     return found;
   }
 
-  if (stats.isDirectory()) {
-    await walkCommandsDir(declared, declared, pluginName, found, warnings);
+  if (target.stats.isDirectory()) {
+    await walkCommandsDir(target.path, pluginName, found, warnings, boundary);
     return found;
   }
 
-  const refusal = declaredFileRefusal(declared, stats);
+  const refusal = declaredFileRefusal(declared, target.stats);
   if (refusal !== undefined) {
     warnings.push(declaredPathWarning(declared, pluginRoot, refusal));
     return found;
@@ -455,7 +357,7 @@ async function discoverDeclaredPath(
     return found;
   }
 
-  found.push({ kind: "file", sourceName, generatedName: named.name, commandFile: declared });
+  found.push({ kind: "file", sourceName, generatedName: named.name, commandFile: target.path });
   return found;
 }
 
@@ -493,20 +395,6 @@ function nameMapKey(
   }
 }
 
-/**
- * D-CF3-03: why the file a map entry's `source` names is not a command file,
- * or `undefined` when it is one. A missing file is skipped too, as Claude
- * Code loads the plugin without it.
- */
-function mapSourceRefusal(source: string, stats: Stats | undefined): string | undefined {
-  if (stats === undefined) {
-    return `names "${source}", which does not exist`;
-  }
-
-  const refusal = declaredFileRefusal(source, stats);
-  return refusal === undefined ? undefined : `names "${source}", which ${refusal}`;
-}
-
 /** What one command map entry adds to the discovery. */
 interface MapEntryDiscovery {
   readonly found: readonly DiscoveredCommand[];
@@ -537,15 +425,17 @@ function mapEntryOverrides(mapEntry: CommandMapEntry): { readonly overrides?: Co
  */
 async function discoverMapSource(
   mapEntry: SourceMapEntry,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   pluginName: string,
   warnings: string[],
 ): Promise<MapEntryDiscovery> {
+  const { pluginRoot } = boundary;
   const sourceFile = path.resolve(pluginRoot, mapEntry.source);
-  const stats = await lstatDeclaredPath(sourceFile);
-  if (stats?.isDirectory() === true) {
+  const warningCount = warnings.length;
+  const target = await componentTarget(boundary, sourceFile, warnings);
+  if (target?.stats.isDirectory()) {
     const walked: DiscoveredCommand[] = [];
-    await walkCommandsDir(sourceFile, sourceFile, pluginName, walked, warnings);
+    await walkCommandsDir(target.path, pluginName, walked, warnings, boundary);
     return { found: walked };
   }
 
@@ -555,9 +445,18 @@ async function discoverMapSource(
     return { found: [] };
   }
 
-  const refusal = mapSourceRefusal(relFrom(pluginRoot, sourceFile), stats);
+  const relative = relFrom(pluginRoot, sourceFile);
+  if (target === undefined) {
+    if (warningCount === warnings.length) {
+      warnings.push(mapEntryWarning(mapEntry.key, `names "${relative}", which does not exist`));
+    }
+
+    return { found: [] };
+  }
+
+  const refusal = declaredFileRefusal(sourceFile, target.stats);
   if (refusal !== undefined) {
-    warnings.push(mapEntryWarning(mapEntry.key, refusal));
+    warnings.push(mapEntryWarning(mapEntry.key, `names "${relative}", which ${refusal}`));
     return { found: [] };
   }
 
@@ -565,7 +464,7 @@ async function discoverMapSource(
     kind: "file",
     sourceName: mapEntry.key,
     generatedName: named.name,
-    commandFile: sourceFile,
+    commandFile: target.path,
     ...mapEntryOverrides(mapEntry),
   };
   return { found: [command], key: mapEntry.key };
@@ -660,12 +559,12 @@ function repeatsLoadedFile(
  * generated name found again warns, in the map's wording for a map key
  * (D-07). Only an admitted command claims its source file.
  */
-function admitCommand(
+async function admitCommand(
   state: DiscoveryState,
   command: DiscoveredCommand,
   where: string,
   mapKey: string | undefined,
-): void {
+): Promise<void> {
   if (repeatsLoadedFile(state, command, where, mapKey)) {
     return;
   }
@@ -673,6 +572,20 @@ function admitCommand(
   // D-07 first-wins dedup by generated command name.
   const winner = state.byGenerated.get(command.generatedName);
   if (winner === undefined) {
+    // Staging owns read errors so the ledger can report and roll back a failed command.
+    const text =
+      command.kind === "file"
+        ? await readFile(command.commandFile, "utf8").catch(() => "")
+        : command.content;
+    const warning = commandSizeWarning(
+      text,
+      command.kind === "file" ? path.basename(command.commandFile) : command.sourceName,
+    );
+    if (warning !== undefined) {
+      state.warnings.push(warning);
+      return;
+    }
+
     state.byGenerated.set(command.generatedName, command);
     if (command.kind === "file") {
       state.byFile.set(command.commandFile, command);
@@ -705,6 +618,7 @@ export async function discoverPluginCommands(input: {
   // D-CF3-05, declared command file. Empty array means the plugin has no
   // commands -- return the empty discovered + no warnings.
   const { pluginRoot, componentPaths } = input.resolved;
+  const boundary = input.resolved.boundary ?? copyManifestBoundary(pluginRoot);
   const state: DiscoveryState = { byGenerated: new Map(), byFile: new Map(), warnings: [] };
 
   for (const commandsRel of componentPaths.commands) {
@@ -715,12 +629,13 @@ export async function discoverPluginCommands(input: {
     // eslint-disable-next-line no-await-in-loop -- first-seen path wins the shared dedup sets
     const found = await discoverDeclaredPath(
       commandsDir,
-      pluginRoot,
+      boundary,
       input.pluginName,
       state.warnings,
     );
     for (const command of found) {
-      admitCommand(state, command, commandsDir, undefined);
+      // eslint-disable-next-line no-await-in-loop -- the first command admitted claims the name
+      await admitCommand(state, command, commandsDir, undefined);
     }
   }
 
@@ -728,10 +643,11 @@ export async function discoverPluginCommands(input: {
     const { found, key } =
       "source" in mapEntry
         ? // eslint-disable-next-line no-await-in-loop -- first-seen entry wins the shared dedup sets
-          await discoverMapSource(mapEntry, pluginRoot, input.pluginName, state.warnings)
+          await discoverMapSource(mapEntry, boundary, input.pluginName, state.warnings)
         : discoverMapContent(mapEntry, input.pluginName, state.warnings);
     for (const command of found) {
-      admitCommand(state, command, pluginRoot, key);
+      // eslint-disable-next-line no-await-in-loop -- the first command admitted claims the name
+      await admitCommand(state, command, pluginRoot, key);
     }
   }
 

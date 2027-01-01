@@ -612,6 +612,33 @@ test("forwards the exact direct update request, with nothing of the map-model fl
   ]);
 });
 
+const follower = (): void => undefined;
+
+for (const [title, browser, expected] of [
+  ["the offer that the browser showed", { shownOffer: {} }, { shownOffer: {} }],
+  ["nothing about an offer that the browser left out", {}, {}],
+  ["a follower of its targets", { onProgress: follower }, { onProgress: follower }],
+] as const) {
+  test("PBL-07: gives the update " + title, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "shown-offer");
+    const { ctx } = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+    const calls: unknown[] = [];
+    const updateHandler = makeUpdateHandler((options) => {
+      calls.push(options);
+      return Promise.resolve();
+    });
+    const run = runWithNothingLoaded();
+
+    // act
+    await updateHandler("one@alpha", ctx, run, undefined, browser);
+
+    // assert
+    const target = { kind: "plugin", plugin: "one", marketplace: "alpha" };
+    assert.deepStrictEqual(calls, [{ ctx, run, cwd: workspace.cwd, target, ...expected }]);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // The three target forms. Each excludes something the other two include, so a
 // form that collapsed into another is visible rather than merely unproven. The
@@ -1133,4 +1160,26 @@ for (const mode of ["json", "rpc"] as const) {
       verifyBoundary();
     });
   }
+}
+
+for (const argument of ["", "@alpha", "one@alpha"]) {
+  test(`only a single plugin can carry an update prompt for "${argument}"`, async () => {
+    // arrange
+    const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: "/project", reads: 1 });
+    const targets: unknown[] = [];
+    const confirm = () => Promise.resolve(false);
+    const update = makeUpdateHandler(({ confirmSource }) => {
+      targets.push(confirmSource);
+      return Promise.resolve();
+    }, confirm);
+
+    // act
+    await update(argument, ctx, runWithNothingLoaded());
+
+    // assert
+    assert.deepStrictEqual(targets, [
+      argument === "one@alpha" ? { plugin: "one", marketplace: "alpha", confirm } : undefined,
+    ]);
+    verifyBoundary();
+  });
 }

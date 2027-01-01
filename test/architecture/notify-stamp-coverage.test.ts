@@ -45,6 +45,13 @@ function appliedOutcomes(): readonly PerEntryOutcome[] {
       version: "1.0.0",
     },
     {
+      kind: "plugin-key-changed",
+      scope: "user",
+      marketplace: "fresh-mp",
+      plugin: "old-key",
+      reasons: ["removed from marketplace"],
+    },
+    {
       kind: "plugin-uninstalled",
       marketplace: "fresh-mp",
       plugin: "gone-plugin",
@@ -127,6 +134,14 @@ function appliedOutcomes(): readonly PerEntryOutcome[] {
 
 function pendingPlan(): ReconcilePlan {
   return {
+    keysToChange: [
+      {
+        marketplace: "pending-mp",
+        from: "old",
+        installed: false,
+        reasons: ["removed from marketplace"],
+      },
+    ],
     marketplacesToAdd: [
       {
         configSource: "base",

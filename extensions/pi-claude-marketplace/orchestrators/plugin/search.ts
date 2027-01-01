@@ -6,7 +6,9 @@
 // rows of the plugins it selects, so every row equals the row `list` shows for
 // the same plugin and scope (SROW-02), and the failed catalogs are exactly
 // `list`'s. It asks twice. The first pass ranks every candidate of each
-// catalog itself (D-PS-10) and composes no row. The second composes the rows
+// catalog (D-PS-10). For each entry missing either text it reads the local
+// fact. A current cache keeps these facts in memory for the next pass.
+// The second composes the rows
 // of the chosen hits: only the rows shown when the filters do not depend on
 // plugin files, else every match (SRCH-09, SRCH-10). A catalog names each
 // plugin once (D-PS-16), so a composed row takes the rank of the hit with its
@@ -93,21 +95,30 @@ function selectionKey(scope: Scope, mpName: string): string {
  * installed candidate with no catalog entry matches by its name and its
  * marketplace name (D-PS-11).
  */
-function candidateHits(
+async function candidateHits(
   opts: SearchPluginsOptions,
   mode: SearchMode,
   { pluginScope: scope, mpName: marketplace, candidates }: SelectInput,
-): readonly SearchHit[] {
+): Promise<readonly SearchHit[]> {
   if (opts.scope !== undefined && opts.scope !== scope) {
     return [];
   }
 
-  return candidates
-    .filter(({ installed }) => (installed ? mode.rankInstalled : mode.rankNotInstalled))
-    .flatMap(({ name, displayName, description }) => {
-      const rank = rankMatch(opts.terms, { name, displayName, description, marketplace });
-      return rank === undefined ? [] : [{ name, marketplace, scope, rank }];
-    });
+  const hits: SearchHit[] = [];
+  for (const { name, installed, display } of candidates) {
+    if (installed ? !mode.rankInstalled : !mode.rankNotInstalled) {
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- bound concurrent file reads even for large catalogs
+    const { displayName, description } = await display();
+    const rank = rankMatch(opts.terms, { name, displayName, description, marketplace });
+    if (rank !== undefined) {
+      hits.push({ name, marketplace, scope, rank });
+    }
+  }
+
+  return hits;
 }
 
 /** The first pass: every hit of every call, and no row composed. */
@@ -120,14 +131,14 @@ async function rankAllCandidates(
   const hits: SearchHit[] = [];
   const blocks = await loadRows({
     ...base,
-    select: (input) => {
+    select: async (input) => {
       // One push per hit: spreading a catalog of 130,000 matches into one
       // call overflows the stack.
-      for (const hit of candidateHits(opts, mode, input)) {
+      for (const hit of await candidateHits(opts, mode, input)) {
         hits.push(hit);
       }
 
-      return Promise.resolve(new Set());
+      return new Set<string>();
     },
   });
   return { hits, failed: blocks.filter((block) => block.status === "failed") };

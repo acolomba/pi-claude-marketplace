@@ -146,6 +146,7 @@ async function seedMarketplace(
 
   const manifestText = JSON.stringify({
     name: MARKETPLACE,
+    owner: { name: "fixtures" },
     plugins: pluginNames.map((name) => ({
       name,
       // The ENTRY decides where a constrained member's tags are read from; a
@@ -1064,37 +1065,43 @@ test("AFILE-04 a later member's failure still reports the comments an earlier me
   ]);
 });
 
-test("AVAR-04 a later member's failure drops the variable notice of the server an earlier member's undo removed", async (t) => {
-  // arrange: bar's server references a variable the empty staging environment
-  // lacks, and the requesting plugin is ALREADY recorded, so its own ledger throws after bar
-  // staged and bar's undo then removes the server.
-  const environment = await createHermeticEnvironment(t, "install-cascade-variable-notice-undo-");
-  const state = await seedMarketplace(environment.cwd, ["bar", "foo"], { preinstalled: ["foo"] });
-  const locations = locationsFor("project", environment.cwd);
-  await writeFile(
-    path.join(environment.cwd, MARKETPLACE, "plugins", "bar", ".mcp.json"),
-    JSON.stringify({
-      mcpServers: { "bar-server": { command: "node", args: ["${BAR_SERVER_SITE}"] } },
-    }),
-  );
+for (const manifestName of ["bar", "tools"]) {
+  test(`AVAR-04 a later member's failure drops the variable notice of the server an earlier member's undo removed with ${manifestName} in plugin.json`, async (t) => {
+    // arrange: bar's server references a variable the empty staging environment
+    // lacks, and the requesting plugin is ALREADY recorded, so its own ledger throws after bar
+    // staged and bar's undo then removes the server.
+    const environment = await createHermeticEnvironment(t, "install-cascade-variable-notice-undo-");
+    const state = await seedMarketplace(environment.cwd, ["bar", "foo"], { preinstalled: ["foo"] });
+    const locations = locationsFor("project", environment.cwd);
+    await writeFile(
+      path.join(environment.cwd, MARKETPLACE, "plugins", "bar", ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: manifestName, version: "0.0.1" }),
+    );
+    await writeFile(
+      path.join(environment.cwd, MARKETPLACE, "plugins", "bar", ".mcp.json"),
+      JSON.stringify({
+        mcpServers: { "bar-server": { command: "node", args: ["${BAR_SERVER_SITE}"] } },
+      }),
+    );
 
-  // act
-  const cascade = await runInstallCascade({
-    state,
-    locations,
-    rootKey: `foo@${MARKETPLACE}`,
-    lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
-    ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
-    rootAllowedMarketplaces: new Set<string>(),
-    installedKeys: new Set(),
-    knownMarketplaces: new Set([MARKETPLACE]),
+    // act
+    const cascade = await runInstallCascade({
+      state,
+      locations,
+      rootKey: `foo@${MARKETPLACE}`,
+      lookup: catalog({ [`foo@${MARKETPLACE}`]: [{ name: "bar" }], [`bar@${MARKETPLACE}`]: [] }),
+      ledgerOptionsFor: ledgerOptionsFor(environment.cwd),
+      rootAllowedMarketplaces: new Set<string>(),
+      installedKeys: new Set(),
+      knownMarketplaces: new Set([MARKETPLACE]),
+    });
+
+    // assert
+    assert.strictEqual(cascade.kind, "member-failed");
+    assert.strictEqual(cascade.key, `foo@${MARKETPLACE}`);
+    assert.deepStrictEqual(cascade.mcpConfigNotices, []);
   });
-
-  // assert
-  assert.strictEqual(cascade.kind, "member-failed");
-  assert.strictEqual(cascade.key, `foo@${MARKETPLACE}`);
-  assert.deepStrictEqual(cascade.mcpConfigNotices, []);
-});
+}
 
 test("AFILE-04 a member undo that unstages from a commented mcp-adapter.json reports the notice on member-failed", async (t) => {
   // arrange: bar stages over a comment-free file, then the user's comment
@@ -2399,6 +2406,7 @@ test("TAGS-02 / D-07-07 a path-source member whose marketplace root is not a git
   await mkdir(path.dirname(manifestPath), { recursive: true });
   const manifestText = JSON.stringify({
     name: MARKETPLACE,
+    owner: { name: "fixtures" },
     plugins: [
       { name: "bar", source: "./plugins/bar" },
       { name: "foo", source: "./plugins/foo" },
@@ -3685,10 +3693,13 @@ test("EDEP-03 a re-enabled dependency keeps its provenance at dependency", async
   // arrange
   const environment = await createHermeticEnvironment(t, "install-cascade-reenable-provenance-");
   const { state } = await seedOneDisabledDependency(environment.cwd);
+  const bar = state.marketplaces[MARKETPLACE]?.plugins.bar;
+  assert.ok(bar);
+  bar.manifestName = "old";
   const locations = locationsFor("project", environment.cwd);
 
   // act
-  await runInstallCascade({
+  const cascade = await runInstallCascade({
     state,
     locations,
     rootKey: `foo@${MARKETPLACE}`,
@@ -3700,6 +3711,11 @@ test("EDEP-03 a re-enabled dependency keeps its provenance at dependency", async
   });
 
   // assert: D-04-02 -- only a by-name install promotes; this is not one.
+  assert.strictEqual(cascade.kind, "installed");
+  assert.deepStrictEqual(cascade.members.find((member) => member.name === "bar")?.componentNames, {
+    from: "old",
+    to: "bar",
+  });
   assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.bar?.provenance, "dependency");
 });
 
@@ -5333,4 +5349,96 @@ test("UPD-DEP-D1 / GV-01: a graph walk names a pinned plugin directory record's 
       walked: true,
     },
   ]);
+});
+
+test("an optional plugin cannot bring back a removed dependency under the state lock", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "optional-removed-");
+  const state = await seedMarketplace(cwd, ["foo", "lib"]);
+  const key = `lib@${MARKETPLACE}`;
+  const rootKey = `foo@${MARKETPLACE}`;
+  state.declinedOptionalDependencies = [key];
+
+  // act
+  const result = await runInstallCascade({
+    state,
+    locations: locationsFor("project", cwd),
+    rootKey,
+    lookup: catalog({ [rootKey]: [{ name: "lib" }], [key]: [] }),
+    ledgerOptionsFor: ledgerOptionsFor(cwd),
+    rootAllowedMarketplaces: new Set<string>(),
+    installedKeys: new Set(),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    treatDisabledAsWall: true,
+    refuseDisabledDependencies: true,
+  });
+
+  // assert
+  assert.strictEqual(result.kind, "constraint-failed");
+  assert.strictEqual(result.failure.kind, "dependency-removed");
+  assert.strictEqual(result.failure.key, key);
+  assert.strictEqual(result.failure.requiredBy, rootKey);
+  assert.deepStrictEqual(state.marketplaces[MARKETPLACE]?.plugins, {});
+});
+
+test("an optional root refuses a declined fresh dependency before materializing anything", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "optional-fresh-off-");
+  const state = await seedMarketplace(cwd, ["foo", "lib"]);
+  const key = `lib@${MARKETPLACE}`;
+  const rootKey = `foo@${MARKETPLACE}`;
+  state.declinedOptionalDependencies = ["lib@other"];
+
+  // act
+  const result = await runInstallCascade({
+    state,
+    locations: locationsFor("project", cwd),
+    rootKey,
+    lookup: catalog({ [rootKey]: [{ name: "lib" }], [key]: [] }),
+    ledgerOptionsFor: ledgerOptionsFor(cwd),
+    rootAllowedMarketplaces: new Set<string>(),
+    installedKeys: new Set(),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    treatDisabledAsWall: true,
+    refuseDisabledDependencies: true,
+    declinedDependency: (name) => name === key,
+  });
+
+  // assert
+  assert.strictEqual(result.kind, "constraint-failed");
+  assert.strictEqual(result.failure.kind, "dependency-off");
+  assert.strictEqual(result.failure.key, key);
+  assert.strictEqual(result.failure.requiredBy, rootKey);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.lib, undefined);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.foo, undefined);
+});
+
+test("an optional root refuses a disabled dependency before materializing anything", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "optional-off-");
+  const { state } = await seedOneDisabledDependency(cwd);
+  const key = `bar@${MARKETPLACE}`;
+  const rootKey = `foo@${MARKETPLACE}`;
+
+  // act
+  const result = await runInstallCascade({
+    state,
+    locations: locationsFor("project", cwd),
+    rootKey,
+    lookup: catalog({ [rootKey]: [{ name: "bar" }] }),
+    ledgerOptionsFor: ledgerOptionsFor(cwd),
+    rootAllowedMarketplaces: new Set<string>(),
+    installedKeys: new Set([key]),
+    knownMarketplaces: new Set([MARKETPLACE]),
+    treatDisabledAsWall: true,
+    refuseDisabledDependencies: true,
+    declinedDependency: () => false,
+  });
+
+  // assert
+  assert.strictEqual(result.kind, "constraint-failed");
+  assert.strictEqual(result.failure.kind, "dependency-off");
+  assert.strictEqual(result.failure.key, key);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.bar?.enabled, false);
+  assert.strictEqual(state.marketplaces[MARKETPLACE]?.plugins.foo, undefined);
 });

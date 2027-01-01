@@ -166,6 +166,11 @@ test("NFR-7 + HOOK-01: resolveStrict admits a hook-only plugin (installable: tru
     installable: true,
     name: "hookplug",
     pluginRoot: "/abs/marketplace/hookplug",
+    boundary: {
+      label: "plugin directory and its marketplace directory",
+      pluginRoot: "/abs/marketplace/hookplug",
+      roots: ["/abs/marketplace/hookplug", "/abs/marketplace"],
+    },
     supported: ["hooks"],
     unsupported: [],
     notes: [],

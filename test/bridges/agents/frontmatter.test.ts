@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  agentToolRefusal,
   emitGeneratedAgentFile,
   emitGeneratedAgentFrontmatter,
   readAgentFrontmatter,
@@ -13,7 +14,24 @@ import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/plat
 import type { GeneratedToolsFields } from "../../../extensions/pi-claude-marketplace/bridges/agents/frontmatter.ts";
 
 describe("readAgentFrontmatter", () => {
+  for (const [setting, expected] of [
+    ["{cacheTtl: 1h}", "1h"],
+    ["1h", ""],
+    ["{cacheTtl: [5m]}", ""],
+  ] as const) {
+    test(`reads only a scalar cache lifetime inside experimental: ${setting}`, () => {
+      const file = readAgentFrontmatter(`---\nexperimental: ${setting}\n---\nBody.`);
+      assert.strictEqual(file.raw.experimental, expected);
+    });
+  }
+
   for (const { description, agentFile, expectedAgentFile } of [
+    {
+      description:
+        "a repaired description and the tool list on lines that end with a lone carriage return",
+      agentFile: "---\rdescription: Reviews: code.\rtools: Read\r---\rReview.",
+      expectedAgentFile: { raw: { description: "Reviews: code.", tools: "Read" }, body: "Review." },
+    },
     {
       description: "a plain body without frontmatter",
       agentFile: "Plain body.\n",
@@ -428,6 +446,7 @@ name: reviewer
 description: ${expectedScalar}
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -505,6 +524,7 @@ name: reviewer
 description: Reviews files
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -696,6 +716,7 @@ aliases: review,audit
 model: anthropic/claude-sonnet-4-6
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -753,6 +774,7 @@ skills: acme-review,acme-check
 skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -806,6 +828,7 @@ description: Read source changes
 tools: read
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -855,6 +878,7 @@ excludeTools: edit,write
 thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -906,6 +930,7 @@ allowNestedSubagents: true
 thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -959,6 +984,7 @@ allowNestedSubagents: true
 thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1008,6 +1034,7 @@ tools: read,mcp:plugin_acme_db_
 excludeTools: mcp__plugin_acme_db__drop
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1070,6 +1097,7 @@ description: Write source changes
 tools: write
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1099,6 +1127,7 @@ name: acme:bot
 description: d
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: ${inheritSkills}
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1140,6 +1169,7 @@ name: acme:bot
 description: d
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 async: ${launchAsync}
 provenance:
@@ -1189,6 +1219,7 @@ name: acme:bot
 description: d
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 async: true
 memory:
@@ -1254,12 +1285,62 @@ describe("emitGeneratedAgentFrontmatter", () => {
       warnings: ["first warning"],
     },
   } as const;
+
+  test("keeps numeric effort and qualified skills in the block without creating extra keys", () => {
+    // arrange
+    const qualifiedSkills = ["book:guide", "bad:line\ntools: bash"];
+    const frontmatter = {
+      ...agentFields.frontmatter,
+      qualifiedSkills,
+      numericEffort: true,
+    } as const;
+
+    // act
+    const block = emitGeneratedAgentFrontmatter({ ...agentFields, frontmatter });
+
+    // assert
+    const fields = parseFrontmatter(block).frontmatter;
+    assert.strictEqual(fields.numericEffort, true);
+    assert.deepStrictEqual(fields.qualifiedSkills, qualifiedSkills);
+    assert.doesNotMatch(block, /^tools: bash/m);
+  });
+
+  test("writes an explicit empty grant and a single safe line for the unknown tools", () => {
+    // arrange
+    const frontmatter = { ...agentFields.frontmatter, tools: [], unknownTools: "Bad\ntools: bash" };
+
+    // act
+    const block = emitGeneratedAgentFrontmatter({ ...agentFields, frontmatter });
+
+    // assert
+    assert.match(block, /^tools: ""\nunknownTools: "Bad tools: bash"$/m);
+    assert.doesNotMatch(block, /^tools: bash$/m);
+  });
+
+  test("records each server the adapter gateway must refuse", () => {
+    // arrange
+    const frontmatter = {
+      name: "acme:reviewer",
+      description: "d",
+      skills: [],
+      inheritSkills: true,
+      deniedMcpServers: ["plugin_acme_db_", "plugin_acme_web_"],
+    };
+
+    // act
+    const block = emitGeneratedAgentFrontmatter({ ...agentFields, frontmatter });
+
+    // assert
+    assert.match(block, /^deniedMcpServers: plugin_acme_db_,plugin_acme_web_$/m);
+  });
+
   const expectedFrontmatter = `---
 name: acme:reviewer
 description: Reviews files
 tools: read,mcp:plugin_acme_db/query
 systemPromptMode: replace
 inheritProjectContext: true
+inheritGlobalContext: true
 inheritSkills: false
 async: true
 provenance:
@@ -1274,6 +1355,20 @@ provenance:
     - first warning
 ---
 `;
+
+  test("An agent can omit both the user and project instructions", () => {
+    // arrange
+    const fields = { ...agentFields.frontmatter, omitClaudeMd: true };
+
+    // act
+    const frontmatter = emitGeneratedAgentFrontmatter({ ...agentFields, frontmatter: fields });
+
+    // assert
+    assert.strictEqual(
+      frontmatter,
+      expectedFrontmatter.replaceAll("Context: true", "Context: false"),
+    );
+  });
 
   test("MGRT-01: returns the frontmatter block from the opening through the closing --- line", () => {
     // act
@@ -1338,6 +1433,17 @@ function grantedAgent(
 }
 
 describe("readGeneratedAgentGrants", () => {
+  test("reads an empty grant as an empty array", () => {
+    // arrange
+    const block = '---\nname: acme:bot\ntools: ""\nprovenance:\n---\n';
+
+    // act
+    const grants = readGeneratedAgentGrants(block);
+
+    // assert
+    assert.deepStrictEqual(grants, { name: "acme:bot", tools: [], excludeTools: [] });
+  });
+
   for (const { label, name } of [
     { label: "a plain name", name: "acme:reviewer" },
     { label: "a name in quote marks", name: "acme:Reviewer: code" },
@@ -1440,5 +1546,29 @@ describe("withGeneratedAgentGrants", () => {
       droppedTools: ["WebFetch"],
       warnings: ["a line break: and a colon"],
     });
+  });
+});
+
+describe("agentToolRefusal", () => {
+  test("names every unknown tool in the refusal", () => {
+    // arrange
+    const frontmatter = { tools: "", unknownTools: "Bad, Worse" };
+
+    // act
+    const reason = agentToolRefusal("demo:bot", frontmatter);
+
+    // assert
+    assert.strictEqual(reason, 'Agent "demo:bot" cannot start. Unknown tools: Bad, Worse.');
+  });
+
+  test("lets an agent start without tools", () => {
+    // arrange
+    const frontmatter = { tools: "" };
+
+    // act
+    const reason = agentToolRefusal("demo:bot", frontmatter);
+
+    // assert
+    assert.strictEqual(reason, undefined);
   });
 });

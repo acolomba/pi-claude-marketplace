@@ -80,7 +80,7 @@ function marketplaceRecord(
     plugins: Object.fromEntries(
       Object.entries(plugins).map(([plugin, seed]) => [plugin, pluginRecord(seed)]),
     ),
-    lastSuccessfulManifest: JSON.stringify({ name, plugins: [] }),
+    lastSuccessfulManifest: JSON.stringify({ name, owner: { name: "fixtures" }, plugins: [] }),
   };
 }
 
@@ -102,6 +102,7 @@ function manifestOf(
 ): MarketplaceManifest {
   return {
     name,
+    owner: { name: "fixtures" },
     plugins: Object.entries(entries).map(([plugin, seed]) => ({
       name: plugin,
       source: `./plugins/${plugin}`,

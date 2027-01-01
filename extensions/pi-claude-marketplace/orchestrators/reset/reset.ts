@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -8,7 +10,7 @@ import { runScopeIsolated } from "../reconcile/read-pass.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
 import { RESET_APPLIED_CONTEXT } from "./reset.messaging.ts";
-import { readOtherScopeClaims } from "./sweep.ts";
+import { readOtherScopeClaims, sweepScope } from "./sweep.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, loadState } from "../../persistence/state-io.ts";
@@ -18,17 +20,74 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { PluginTransportContext } from "../github-transport.ts";
 import type { BuiltinRegistrationStepInput } from "../mcp/builtin-registration-step.ts";
-import type { PerEntryOutcome } from "../reconcile/apply-outcomes.ts";
-import type { ScopePassAccumulators } from "../reconcile/read-pass.ts";
+import type { PerEntryOutcome, PluginUninstalledOutcome } from "../reconcile/apply-outcomes.ts";
+import type { RebuildReview, ScopePassAccumulators } from "../reconcile/read-pass.ts";
 import type { ApplyReconcileOptions } from "../reconcile/types.ts";
 import type { EarlierStateView } from "./legacy/earlier-state.ts";
-import type { SweepResult } from "./sweep.ts";
+import type { SweepEffect } from "./sweep-removals.ts";
+import type { SweepResult, SweepReview, SweepSummary } from "./sweep.ts";
 
 type ResetComposition = Parameters<typeof createResetScopes>[0];
 type ResetRunOptions = Parameters<ReturnType<typeof createResetScopes>>[0];
 
+/** All lists the incompatible generations in their sweep order. */
+export interface SelectedScope {
+  readonly scope: Scope;
+  readonly generation?: string;
+}
+
+/** Only scopes with a summary can be confirmed. No credentials or file identities leave Reset. */
+export interface ResetReview {
+  readonly scope?: Scope;
+  readonly keepData: boolean;
+  readonly targets: readonly (SelectedScope & {
+    readonly summary?: SweepSummary;
+    readonly refusedFile?: string;
+  })[];
+}
+
+/** Records changes to one scope through a partial sweep or rebuild. */
+export interface ResetProgress {
+  readonly scope: Scope;
+  readonly effects: Set<SweepEffect>;
+  swept: boolean;
+  rebuildFinished: boolean;
+  reviewNeeded?: boolean;
+}
+
+/** A finished rebuild can have failed rows. A throw can leave earlier changes in place. */
+export interface ResetOutcome {
+  readonly stale: boolean;
+  readonly scopes: readonly Readonly<ResetProgress>[];
+  readonly outcomes: readonly PerEntryOutcome[];
+  readonly notices: readonly McpConfigNotice[];
+}
+
+/** Only a browser call can request a review or return the same review for confirmation. */
+export type ResetRequest =
+  | { readonly kind: "review"; readonly onReview: (review: ResetReview) => void }
+  | {
+      readonly kind: "confirm";
+      readonly review: ResetReview;
+      readonly onOutcome: (outcome: ResetOutcome) => void;
+    };
+
+interface ResetApproval {
+  readonly progress: ResetProgress;
+  readonly expected?: SweepReview;
+}
+
+interface ResetPlan {
+  readonly cwd: string;
+  readonly review: ResetReview;
+  readonly approvals: Map<Scope, ResetApproval>;
+  readonly refusals: PerEntryOutcome[];
+}
+
 /** What every scope of one reset run shares. */
 interface ResetRun {
+  readonly removedLinks: Map<string, string>;
+  readonly plan?: ResetPlan;
   readonly composition: ResetComposition;
   readonly opts: ResetRunOptions;
   readonly accumulators: ScopePassAccumulators;
@@ -167,7 +226,7 @@ function uninstalledRow(
   marketplace: SweptMarketplace,
   plugin: SweptMarketplace["plugins"][number],
   keptWorkflows: ReadonlySet<string>,
-): PerEntryOutcome {
+): PluginUninstalledOutcome {
   const workflowKept = plugin.enabled && plugin.workflows.some((name) => keptWorkflows.has(name));
   return {
     kind: "plugin-uninstalled",
@@ -177,6 +236,23 @@ function uninstalledRow(
     ...(plugin.version === undefined ? {} : { version: plugin.version }),
     ...(workflowKept && { workflowKept }),
   };
+}
+
+function sweptRows(
+  scope: Scope,
+  swept: SweptRecords,
+): ReadonlyMap<string, PluginUninstalledOutcome> {
+  const rows = new Map<string, PluginUninstalledOutcome>();
+  for (const marketplace of swept.view.marketplaces) {
+    for (const plugin of marketplace.plugins) {
+      rows.set(
+        plugin.name + "@" + marketplace.name,
+        uninstalledRow(scope, marketplace, plugin, swept.keptWorkflows),
+      );
+    }
+  }
+
+  return rows;
 }
 
 /** RST-07: the rows the rebuild's own steps leave out, all read against the rows before them. */
@@ -233,8 +309,13 @@ async function dropCompletionCaches(
  * other claimants' workflow names with reset's own reader, as the sweep did, so
  * a record of an earlier release refuses no plugin the sweep removed (RST-06).
  */
-async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
+async function rebuildScope(
+  run: ResetRun,
+  scope: Scope,
+  rows?: ReadonlyMap<string, PluginUninstalledOutcome>,
+): Promise<void> {
   const { opts } = run;
+  const approval = run.plan?.approvals.get(scope);
   await run.composition.rebuildScope(
     {
       ctx: opts.ctx,
@@ -244,6 +325,15 @@ async function rebuildScope(run: ResetRun, scope: Scope): Promise<void> {
       completionCache: opts.completionCache,
       transportContext: run.transportContext,
       readWorkflowClaims: readOtherScopeClaims,
+      ...(approval?.expected && {
+        rebuild: {
+          ...approval.expected.rebuild,
+          onReviewNeeded: () => {
+            approval.progress.reviewNeeded = true;
+          },
+        },
+      }),
+      ...(rows && { sweptPlugins: new Set(rows.keys()) }),
     },
     scope,
     run.accumulators,
@@ -266,17 +356,35 @@ interface SweptScope {
 async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope | undefined> {
   const { composition, opts, accumulators } = run;
   const locations = locationsFor(scope, opts.cwd);
+  const approval = run.plan?.approvals.get(scope);
+  if (run.plan !== undefined && approval?.expected === undefined) {
+    accumulators.outcomes.push(...run.plan.refusals.filter((row) => row.scope === scope));
+    return undefined;
+  }
+
   const result = await composition.sweepScope(locations, {
     cwd: opts.cwd,
     keepData: opts.keepData,
     outcomes: accumulators.outcomes,
     mcpConfigNotices: run.mcpConfigNotices,
+    ...(approval?.expected !== undefined && {
+      review: {
+        kind: "confirm",
+        expected: approval.expected,
+        effects: approval.progress.effects,
+        removedLinks: run.removedLinks,
+      },
+    }),
   });
   if (result === undefined) {
     return undefined;
   }
 
   if (result.kind === "swept") {
+    if (approval !== undefined) {
+      approval.progress.swept = true;
+    }
+
     dropRoutes(opts.hooksRouting, scope, result.view);
     await dropCompletionCaches(opts.completionCache, locations, result.view);
   }
@@ -290,15 +398,37 @@ async function sweepForRebuild(run: ResetRun, scope: Scope): Promise<SweptScope 
  * stops; the records it kept are not the rebuild's, so they get no rows.
  */
 async function rebuildSwept(run: ResetRun, swept: SweptScope): Promise<void> {
-  await rebuildScope(run, swept.scope);
-  if (swept.result.kind !== "swept") {
+  const { result } = swept;
+  const removed =
+    result.kind === "swept" ? { result, rows: sweptRows(swept.scope, result) } : undefined;
+  await rebuildScope(run, swept.scope, removed?.rows);
+  const approval = run.plan?.approvals.get(swept.scope);
+  if (approval !== undefined) {
+    if (approval.progress.reviewNeeded) {
+      reportUnrebuilt(run, [swept]);
+      return;
+    }
+
+    approval.progress.rebuildFinished = true;
+  }
+
+  if (!removed) {
     return;
   }
 
-  const { result } = swept;
+  const { outcomes } = run.accumulators;
+  for (const [index, change] of outcomes.entries()) {
+    if (change.scope === swept.scope && change.kind === "plugin-key-changed") {
+      const row = removed.rows.get(change.plugin + "@" + change.marketplace);
+      if (row) {
+        outcomes[index] = { ...change, ...row };
+      }
+    }
+  }
+
   await runScopeIsolated(swept.scope, run.accumulators.outcomes, async () => {
     const rebuilt = await run.composition.loadState(swept.locations.extensionRoot);
-    pushUnreportedRows(run.accumulators.outcomes, swept.scope, result, rebuilt);
+    pushUnreportedRows(run.accumulators.outcomes, swept.scope, removed.result, rebuilt);
   });
 }
 
@@ -410,17 +540,96 @@ async function resetEachScope(run: ResetRun, scopes: readonly Scope[]): Promise<
 async function scopesToReset(
   read: ResetComposition["loadState"],
   opts: ResetRunOptions,
-): Promise<readonly Scope[]> {
+): Promise<readonly SelectedScope[]> {
   if (opts.scope !== undefined) {
-    return [opts.scope];
+    return [{ scope: opts.scope }];
   }
 
   const others = await otherGenerationScopes(opts.cwd, { read });
   if (others.length === 0) {
-    return SWEEP_ORDER;
+    return SWEEP_ORDER.map((scope) => ({ scope }));
   }
 
-  return SCOPES.filter((scope) => others.some((other) => other.scope === scope));
+  return SCOPES.flatMap((scope) =>
+    others
+      .filter((other) => other.scope === scope)
+      .map(({ found }) => ({ scope, generation: found })),
+  );
+}
+
+async function inspectReset(
+  opts: ResetRunOptions,
+  selection: readonly SelectedScope[],
+): Promise<ResetPlan> {
+  const approvals = new Map<Scope, ResetApproval>();
+  const refusals: PerEntryOutcome[] = [];
+  const targets: ResetReview["targets"][number][] = [];
+  for (const target of selection) {
+    const { scope } = target;
+    const progress: ResetProgress = {
+      scope,
+      effects: new Set(),
+      swept: false,
+      rebuildFinished: false,
+    };
+    approvals.set(scope, { progress });
+    // eslint-disable-next-line no-await-in-loop -- both old scopes recover User first, before Project needs its records
+    await sweepScope(locationsFor(scope, opts.cwd), {
+      cwd: opts.cwd,
+      keepData: opts.keepData,
+      outcomes: refusals,
+      mcpConfigNotices: [],
+      review: {
+        kind: "preview",
+        afterUser: scope === "project" && approvals.get("user")?.expected !== undefined,
+        accept: (expected) => {
+          approvals.set(scope, { expected, progress });
+        },
+      },
+    });
+    const summary = approvals.get(scope)?.expected?.summary;
+    const refusal = refusals.find((row) => row.scope === scope);
+    targets.push({
+      ...target,
+      ...(summary !== undefined && { summary }),
+      ...(refusal?.kind === "invalid-block" && { refusedFile: refusal.basename }),
+    });
+  }
+
+  const review = {
+    ...(opts.scope !== undefined && { scope: opts.scope }),
+    keepData: opts.keepData,
+    targets,
+  };
+  return { cwd: opts.cwd, review, approvals, refusals };
+}
+
+async function prepareReset(
+  opts: ResetRunOptions,
+  selection: readonly SelectedScope[],
+  reviews: WeakMap<ResetReview, ResetPlan>,
+): Promise<ResetPlan | undefined> {
+  const { request } = opts;
+  if (request === undefined) {
+    return undefined;
+  }
+
+  const plan = await inspectReset(opts, selection);
+  if (request.kind === "review") {
+    const review = structuredClone(plan.review);
+    reviews.set(review, plan);
+    request.onReview(review);
+    return undefined;
+  }
+
+  const prior = reviews.get(request.review);
+  reviews.delete(request.review);
+  if (!isDeepStrictEqual(prior, plan)) {
+    request.onOutcome({ stale: true, scopes: [], outcomes: [], notices: [] });
+    return undefined;
+  }
+
+  return plan;
 }
 
 /**
@@ -431,7 +640,8 @@ async function scopesToReset(
  * project scope, through apply's step code; after the last rebuild, or the
  * step that throws, a second built-in MCP resync registers the rebuilt
  * servers. The run reports one cascade labelled `Reset`. The sweep may write
- * the missing `claude-plugins.json` from the records (RST-06); this module writes no
+ * the missing `claude-plugins.json` from the records (RST-06). The rebuild
+ * writes changed catalog keys (D-CPL5-09). This module writes no
  * config file and names no git surface: the rebuild port is its only path to
  * the network (RST-07, D-NBC-03).
  */
@@ -439,19 +649,13 @@ export function createResetScopes(composition: {
   readonly loadState: typeof loadState;
   readonly pi: BuiltinRegistrationStepInput["pi"];
   readonly resyncBuiltin: (input: BuiltinRegistrationStepInput) => Promise<void>;
-  readonly sweepScope: (
-    locations: ScopedLocations,
-    options: {
-      readonly cwd: string;
-      readonly keepData: boolean;
-      readonly outcomes: PerEntryOutcome[];
-      readonly mcpConfigNotices: McpConfigNotice[];
-    },
-  ) => Promise<SweepResult | undefined>;
+  readonly sweepScope: typeof sweepScope;
   readonly rebuildScope: (
     opts: ApplyReconcileOptions & {
       readonly transportContext: PluginTransportContext;
       readonly readWorkflowClaims: typeof readOtherScopeClaims;
+      readonly rebuild?: RebuildReview;
+      readonly sweptPlugins?: ReadonlySet<string>;
     },
     scope: Scope,
     accumulators: ScopePassAccumulators,
@@ -473,10 +677,19 @@ export function createResetScopes(composition: {
   readonly completionCache: ApplyReconcileOptions["completionCache"];
   readonly scope?: Scope;
   readonly keepData: boolean;
+  readonly request?: ResetRequest;
 }) => Promise<void> {
+  const reviews = new WeakMap<ResetReview, ResetPlan>();
   return async function resetScopes(opts): Promise<void> {
-    const scopes = await scopesToReset(composition.loadState, opts);
+    const selection = await scopesToReset(composition.loadState, opts);
+    const plan = await prepareReset(opts, selection, reviews);
+    if (opts.request !== undefined && plan === undefined) {
+      return;
+    }
+
     const run: ResetRun = {
+      removedLinks: new Map<string, string>(),
+      ...(plan !== undefined && { plan }),
       composition,
       opts,
       accumulators: { outcomes: [], mcpLoadStepNotices: [] },
@@ -486,11 +699,22 @@ export function createResetScopes(composition: {
     };
 
     try {
-      await resetEachScope(run, scopes);
+      await resetEachScope(
+        run,
+        selection.map(({ scope }) => scope),
+      );
     } finally {
       // A scope that rebuilt before a later one threw still gets its servers
       // registered; `resyncBuiltin` never throws, so the error stays the one thrown.
       await resyncBuiltin(run);
+      if (opts.request?.kind === "confirm" && plan !== undefined) {
+        opts.request.onOutcome({
+          stale: false,
+          scopes: [...plan.approvals.values()].map(({ progress }) => progress),
+          outcomes: reportedAccumulators(run).outcomes,
+          notices: [...run.mcpConfigNotices, ...run.accumulators.mcpLoadStepNotices],
+        });
+      }
     }
 
     // D-NBC-05: a run with no row at all says so once, as apply does. Reset
