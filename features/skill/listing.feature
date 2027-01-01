@@ -1,7 +1,7 @@
 Feature: Skill listing
 
   A reload lists each bridged skill under its generated name with the
-  description Claude Code gives it. A local marketplace stands in for a published one.
+  description Pi reads from its installed file. A local marketplace stands in for a published one.
 
   Scenario: A reload lists a bridged skill under its generated name with its description
     Given the marketplace "fixtures" is published as a dir source
@@ -122,6 +122,40 @@ Feature: Skill listing
       | command           | description              |
       | /skill:demo-greet | Greets a person by name. |
       | /skill:demo-skill | A skill of demo 1.0.0.   |
+
+  Scenario: Pi lists complete marketplace skill descriptions despite Claude Code budgets and overrides
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "greet" described as "Greets a person by name." with this body:
+      """
+      Say hello.
+      """
+    Given pi runs with the scripted model and the environment variable "SLASH_COMMAND_TOOL_CHAR_BUDGET" set to "1"
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope user and layer local, with this text:
+      """
+      {
+        "skillListingMaxDescChars": 1,
+        "skillListingBudgetFraction": 0.000001,
+        "skillOverrides": { "demo:greet": "off", "demo-skill": "name-only", "demo:skill": "name-only" }
+      }
+      """
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description              |
+      | /skill:demo-greet | Greets a person by name. |
+      | /skill:demo-skill | A skill of demo 1.0.0.   |
+    When the user prompts "Hello."
+    Then the model call 1 lists these skills in its system prompt:
+      | name       | description              | location                                                                     |
+      | demo-greet | Greets a person by name. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-greet/SKILL.md |
+      | demo-skill | A skill of demo 1.0.0.   | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md |
 
   Scenario: Pi names the only skill at the plugin root after the manifest name
     Given the marketplace "fixtures" is published as a dir source

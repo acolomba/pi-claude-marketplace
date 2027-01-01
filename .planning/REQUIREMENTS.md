@@ -108,7 +108,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
 - [x] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
 - [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19, AR-12.
-- [ ] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
+- [x] **PAGT-07**: Plugin agents run only as subagents. A plugin's `agent` setting leaves the main session unchanged. D-CPL16-01 declines main-agent selection and the startup option. Rows: AR-15, AR-16, AR-17, T-01.
 - [ ] **PAGT-08**: An agent with `isolation: worktree`, in its file or in the call that starts it, works in a worktree of its own by Claude Code's rules (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
 
 ### Skills and commands (PSKL)
@@ -119,7 +119,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PSKL-04**: An `@` reference in a body reads a folder, an image, and a PDF file. Rows: BD-17, BD-18.
 - [ ] **PSKL-05**: `ultrathink` raises the effort of the run, and its variable turns that off. Rows: BD-20, BD-21.
 - [x] **PSKL-06**: Discovery finds a `SKILL.md` at the plugin root, dot-named command files, and a linked skill, command, or agent whose target stays inside the plugin or its marketplace (amends SK-5 and D-14). Rows: DN-03, DN-04, DN-05, DN-06, DN-09.
-- [ ] **PSKL-07**: The list of plugin skills that the model sees follows Claude Code's budget and its settings. Rows: DN-17, DN-18, G-23.
+- [x] **PSKL-07**: Pi lists marketplace skills natively. Preserve full descriptions and ignore Claude Code listing budgets and overrides (D-CPL16-03). Rows: DN-17, DN-18, G-23.
 - [ ] **PSKL-08**: A message can start several skills, a repeated start gives a short note, and started skills come back after a compaction. Rows: IN-03, IN-08, IN-09.
 - [x] **PSKL-09**: An item with `user-invocable: false` does not show in the `/` menu (amends D-RG8-04). **[decision]** Rows: SK-09, CM-09.
 - [ ] **PSKL-10**: A fork waits when background tasks are off, offers the plugin's MCP tools, ends with Claude Code's text, and can start another fork. Rows: FK-05, FK-12, FK-13, FK-14.
@@ -184,8 +184,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### New component kinds (PKND)
 
-- [ ] **PKND-01**: A plugin's output styles install, and the user can choose one, see it, and turn it off. A style keeps or replaces the coding instructions as its field says (D-CPL-02). Rows: C-15, C-16, G-24.
-- [ ] **PKND-02**: A style that its plugin forces is on while the plugin is on, and the install says so. Rows: C-17.
+- **PKND-01** (deferred to OUTSTYLE-01, D-CPL16-02). Output style selection and coding instructions. Rows: C-15, C-16, G-24.
+- **PKND-02** (deferred to OUTSTYLE-01, D-CPL16-02). Forced plugin styles. Rows: C-17.
 - [ ] **PKND-03**: A plugin's monitors start with the session or with their skill, their output reaches the model, and they stop with the session (D-CPL-02). Rows: C-04, C-05, C-06.
 - [ ] **PKND-04**: A channel of a plugin can start a turn, only after the user turned that channel on (D-CPL-02). This works under each MCP implementation. Rows: C-07, C-08, C-09.
 
@@ -275,7 +275,7 @@ The roadmap fills this table.
 | PAGT-04 | Phase 14 | Complete |
 | PAGT-05 | Phase 14 | Complete |
 | PAGT-06 | Phase 15 | Pending |
-| PAGT-07 | Phase 16 | Pending |
+| PAGT-07 | Phase 16 | Complete |
 | PAGT-08 | Phase 15 | Pending |
 | PSKL-01 | Phase 11 | Complete |
 | PSKL-02 | Phase 15 | Pending |
@@ -283,7 +283,7 @@ The roadmap fills this table.
 | PSKL-04 | Phase 12 | Pending |
 | PSKL-05 | Phase 12 | Pending |
 | PSKL-06 | Phase 11 | Complete |
-| PSKL-07 | Phase 16 | Pending |
+| PSKL-07 | Phase 16 | Complete |
 | PSKL-08 | Phase 12 | Pending |
 | PSKL-09 | Phase 11 | Complete |
 | PSKL-10 | Phase 15 | Pending |
@@ -327,7 +327,7 @@ The roadmap fills this table.
 | PWFL-03 | Phase 22 | Pending |
 | PWFL-04 | Phase 22 | Pending |
 | PWFL-05 | Phase 22 | Pending |
-| PKND-01 | Phase 16 | Pending |
-| PKND-02 | Phase 16 | Pending |
+| PKND-01 | OUTSTYLE-01 | Deferred |
+| PKND-02 | OUTSTYLE-01 | Deferred |
 | PKND-03 | Phase 23 | Pending |
 | PKND-04 | Phase 23 | Pending |

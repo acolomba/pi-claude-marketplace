@@ -543,6 +543,7 @@ function classifyDeclaredPlugin(
     return;
   }
 
+  const record = ownValue(owner?.plugins, plugin);
   if (enabledExplicitFalse) {
     // WR-05 convergence: the terminal state of a successful disable is
     // exactly "recorded with config `enabled: false`" (ENBL-02 keeps the
@@ -556,8 +557,6 @@ function classifyDeclaredPlugin(
     // is NOT already disabled (artifacts still materialised) needs the action --
     // symmetric with the enable branch's "recorded + enabled" steady state
     // below.
-    const record = ownValue(owner?.plugins, plugin);
-
     if (recorded && record !== undefined && !isRecordedButDisabled(record)) {
       // Declared-disabled but still materialised: drop artifacts without
       // removing the version pin (D-04 / ENBL-02).
@@ -581,7 +580,6 @@ function classifyDeclaredPlugin(
   // consequence-disable is structurally indistinguishable from an ordinary
   // declared-enabled / recorded-disabled divergence, so without it every
   // reload would re-enable a record the same reload then disables again.
-  const record = ownValue(owner?.plugins, plugin);
   if (
     record !== undefined &&
     isRecordedButDisabled(record) &&

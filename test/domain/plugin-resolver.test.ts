@@ -121,7 +121,11 @@ const unsupportedConventionScenarios = [
   },
   { kind: "themes", relativePath: "themes", stat: "dir" },
   { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
-  { kind: "settings", relativePath: "settings.json", stat: { contents: '{"agent":"reviewer"}' } },
+  {
+    kind: "settings",
+    relativePath: "settings.json",
+    stat: { contents: '{"subagentStatusLine":{"type":"command","command":"show"}}' },
+  },
 ] as const;
 
 function expectedBoundary(pluginRoot: string, root = marketplaceRoot) {
@@ -257,18 +261,36 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 function settingsCases(): void {
+  test("the deprecated agent setting has no effect and needs no partial install", async () => {
+    // arrange
+    const root = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [root]: "dir",
+      [path.join(root, "settings.json")]: { contents: '{"agent":"reviewer"}' },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.strictEqual(Object.hasOwn(plugin, "mainAgent"), false);
+    assert.deepStrictEqual(plugin.unsupported, []);
+  });
+
   for (const { withSkills, expectedState } of [
     { withSkills: true, expectedState: "partially-available" },
     { withSkills: false, expectedState: "unavailable" },
   ]) {
-    test(`a manifest agent setting makes the plugin ${expectedState}`, async () => {
+    test(`a manifest subagent status line makes the plugin ${expectedState}`, async () => {
       // arrange
       const root = pathUnderMarketplace("./local");
       const context = resolveContext(marketplaceRoot, {
         [root]: "dir",
         ...(withSkills && { [path.join(root, "skills")]: "dir" }),
         [path.join(root, ".claude-plugin", "plugin.json")]: {
-          contents: '{"name":"p1","settings":{"agent":"reviewer"}}',
+          contents:
+            '{"name":"p1","settings":{"subagentStatusLine":{"type":"command","command":"show"}}}',
         },
       });
 

@@ -175,7 +175,7 @@ function requestedAgents(event: ToolCallEvent): readonly string[] {
     return [REFINE_AGENT];
   }
 
-  return agentEntries(event.input as Fields).flatMap((entry) => requestedAgent(entry) ?? []);
+  return agentEntries(event.input).flatMap((entry) => requestedAgent(entry) ?? []);
 }
 
 // A schedule runs its workflow script later, with no tool call behind it, so

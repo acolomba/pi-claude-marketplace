@@ -6,7 +6,7 @@ Each row is a command, an option, or a view that Claude Code has for plugins and
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (3)
+## Open (2)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -14,7 +14,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | --- | --- | --- | --- |
 | `cli.behavior.local-scope` | Installs a plugin or adds a marketplace for one user in one project only, with `--scope local`. Proposed: declined. Pi has two places for its settings, the user's and the project's, so this extension has two scopes. `--local` writes to a local config file of either scope, which a project need not share. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/install#choose-an-install-scope) |
 | `cli.command.workflows` | Shows the workflow runs of the session and how far each one is, with `/workflows`. This works, and no scenario proves it: `/workflows` lists a run that a plugin's workflow started, with its state. The command belongs to pi-dynamic-workflows, which runs the workflows of a plugin. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/workflows#watch-the-run) |
-| `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | PAGT-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
 
 ## Works, with a limit (17)
 
@@ -69,7 +68,7 @@ The maintainer put this off. It does not count as closed.
 | `cli.plugin.uninstall.json` | Prints the result of an uninstall as one JSON object, which also says whether the plugin's data was kept. Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output. | D-CPL20-02 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result) |
 | `cli.plugin.update.json` | Prints the result of a plugin update as one JSON object with the outcome and a message, so that a script can read it. Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output. | D-CPL20-02 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result) |
 
-## Declined (18)
+## Declined (19)
 
 The maintainer decided against this.
 
@@ -79,6 +78,7 @@ The maintainer decided against this.
 | `cli.behavior.install-from-a-git-address` | Installs the plugin of a git repository from its address in one command, `/plugin install <git address>`, with no marketplace added before. Add the marketplace separately and run `install <plugin>@<marketplace>`. | D-CPL20-01 | [2.1.358](https://code.claude.com/docs/en/plugins/install#install-from-a-git-address) |
 | `cli.behavior.install-with-no-marketplace` | Takes a plugin name with no marketplace in `/plugin install <plugin>` and opens the details of the plugin, where the user can install it. Add the marketplace separately and run `install <plugin>@<marketplace>`. | D-CPL20-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |
 | `cli.behavior.managed-scope` | Updates a plugin that an administrator installed for the whole organization, with `update --scope managed`. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#which-scope-the-command-updates) |
+| `cli.option.agent` | Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`. | D-CPL16-01 | [2.1.358](https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly) |
 | `cli.option.plugin-dir` | Loads a plugin from a folder or a `.zip` file for one session, with no install, so that an author can try it. | D-CPL18-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session) |
 | `cli.option.plugin-url` | Downloads a plugin as a `.zip` file from a web address and loads it for one session, with no install. | D-CPL18-01 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session) |
 | `cli.plugin.errors` | Opens the panel on the list of the errors that happened when plugins loaded. Use the plugin browser to manage installations. Pi shows diagnostics on load. | D-CPL20-08 | [2.1.358](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) |

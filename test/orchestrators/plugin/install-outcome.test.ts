@@ -5975,3 +5975,19 @@ test("records a verified package copy without a Git commit", async (t) => {
   assert.strictEqual(record.version, "1.2.3");
   assert.strictEqual(record.resolvedSha, undefined);
 });
+
+test("ignores the manifest agent setting", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-prompt-");
+  const { state } = await seedPlugin(cwd, {
+    pluginJson: { name: "tools", settings: { agent: "tools:writer" } },
+  });
+
+  // act
+  const result = await runEmptyPluginLedger(state, locationsFor("project", cwd), cwd);
+
+  // assert
+  assert.strictEqual(result.kind, "installed");
+  const record = state.marketplaces.marketplace?.plugins.empty;
+  assert.strictEqual(Object.hasOwn(record ?? {}, "mainAgent"), false);
+});

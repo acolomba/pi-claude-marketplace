@@ -12,10 +12,10 @@ last_activity_desc: "Phase 20 passed review and verification."
 state_head: 6f9e41d603dd258802070cdfa5470eaf78bd2ca9
 progress:
   total_phases: 24
-  completed_phases: 13
-  total_plans: 103
-  completed_plans: 103
-  percent: 54
+  completed_phases: 14
+  total_plans: 106
+  completed_plans: 106
+  percent: 58
 ---
 
 # Project State
@@ -109,6 +109,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
 | 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
 | 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
+| 261231-cx6 | Remove the extension agent flag | 2026-12-31 | f6252378f | complete | [261231-cx6-remove-the-extension-agent-flag](./quick/261231-cx6-remove-the-extension-agent-flag/) |
+| 261231-jm0 | Keep plugin agents as subagents only | 2026-12-31 | 431cb265b | complete | [261231-jm0-keep-plugin-agents-as-subagents-only](./quick/261231-jm0-keep-plugin-agents-as-subagents-only/) |
+| 270101-9jj | Read complete agent activity records while a hook check waits | 2027-01-01 | 4f5a731ee | complete | [270101-9jj-read-complete-agent-activity-records-whi](./quick/270101-9jj-read-complete-agent-activity-records-whi/) |
+| 270101-cqk | Extend copyright notices through 2027 | 2027-01-01 | 4618cbb1e | complete | [270101-cqk-extend-copyright-notices-through-2027](./quick/270101-cqk-extend-copyright-notices-through-2027/) |
 
 ## Operator Next Steps
 
@@ -158,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T01:24:43Z
-Stopped at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
+Last session: 2027-01-01T16:18:29Z
+Stopped at: Phase 20 verified on features/gaps13. Phase 8 remains next on the shared roadmap.
 Resume file: None

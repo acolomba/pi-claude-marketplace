@@ -263,6 +263,12 @@ Pass `<key>=<value>` pairs to save without opening the form. Options you omit ke
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
+#### Plugin agents and skill list
+
+Plugin agents run as subagents through `pi-subagents`. The extension ignores the deprecated `agent` setting in a plugin's `settings.json` or manifest. It leaves the main session's model, instructions and tools unchanged by that setting.
+
+Pi lists plugin skills like other Pi skills. The extension keeps the full description and ignores Claude Code's skill listing budgets and overrides. Reinstall a plugin to restore descriptions shortened by an earlier release.
+
 #### plugin update
 
 Update one installed plugin, every installed plugin from one marketplace, or all installed plugins.
@@ -281,7 +287,7 @@ Limit updates to one scope with `--scope user` or `--scope project`. The flag ca
 ```
 
 > [!NOTE]
-> An agent definition in a plugin can name a model, and the agent then runs on it. A family word such as `opus` means the newest model of that family from the provider of the conversation. If that provider has none, another provider for which you have a key gets the agent's prompt. If the conversation already runs on a model of that family, the agent uses the same one. When the model cannot run, the agent runs on the session's model, with a warning. An agent that `/run`, a workflow, or another extension starts does not get its own model. The option `--map-model` of `install` and `update` has no effect. The section [Model](docs/agents-compatibility.md#model) gives the details. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
+> An agent definition in a plugin can name a model, and the agent then runs on it. A family word such as `opus` means the newest model of that family from the provider of the conversation. If that provider has none, another provider for which you have a key gets the agent's prompt. If the conversation already runs on a model of that family, the agent uses the same one. When the model cannot run, the agent runs on the session's model, with a warning. An agent that `/run`, a workflow, or another extension starts does not get its own model. The option `--map-model` of `install` and `update` has no effect. The section [Model](docs/agents-compatibility.md#model) gives the details. For subagents, a `tools` entry `Agent` or `Task` allows any subagent. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 

@@ -1595,7 +1595,7 @@ describe("prepareStageSkills", () => {
     assert.strictEqual(stagedBytes, expectedBytes);
   });
 
-  test("fills and caps descriptions without changing sibling frontmatter", async (t) => {
+  test("fills descriptions without changing sibling frontmatter", async (t) => {
     // arrange
     const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
       t,
@@ -1633,7 +1633,7 @@ describe("prepareStageSkills", () => {
       '---\nname: acme-prose\nversion: 2\ndescription: "Heading"\n' +
       recordLine(["acme:prose", "prose"], pluginRoot, pluginDataDir, false) +
       "---\n\n# Heading\n\nFirst prose line.\nSecond prose line.\n\nLater.\n";
-    const expectedFoldedDescription = description + " " + "b".repeat(535);
+    const expectedFoldedDescription = description + " " + whenToUse;
     const expectedFolded =
       "---\nname: acme-folded\n" +
       'description: "' +
@@ -1746,10 +1746,10 @@ describe("prepareStageSkills", () => {
     );
   });
 
-  test("WTU-01: folds when_to_use onto the fallback and cuts the result at 1,536", async (t) => {
+  test("WTU-01: keeps all of when_to_use after the fallback description", async (t) => {
     // arrange
     const whenToUse = "w".repeat(1600);
-    const expectedDescription = "First line. " + "w".repeat(1536 - "First line.\n".length);
+    const expectedDescription = "First line. " + whenToUse;
 
     // act
     const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(

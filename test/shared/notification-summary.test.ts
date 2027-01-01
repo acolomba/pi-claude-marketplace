@@ -236,7 +236,7 @@ for (const { name, message, expected } of [
 ] as const) {
   test(name, () => {
     // act & assert
-    assert.equal(shouldEmitReloadHint(message as NotificationMessage), expected);
+    assert.equal(shouldEmitReloadHint(message), expected);
   });
 }
 

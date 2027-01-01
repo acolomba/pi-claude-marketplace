@@ -263,6 +263,12 @@ Pasa pares `<key>=<value>` para guardar sin abrir el formulario. Las opciones qu
 /claude:plugin configure grafana-mcp@claude-plugins-official grafana_url=https://grafana.example.com
 ```
 
+#### Agentes de complementos y lista de habilidades
+
+Los agentes de los complementos se ejecutan como subagentes con `pi-subagents`. La extensión ignora la opción obsoleta `agent` en el archivo `settings.json` o el manifiesto del complemento. Esa opción no cambia el modelo, las instrucciones ni las herramientas de la sesión principal.
+
+Pi muestra las habilidades de los complementos igual que las demás. La extensión conserva la descripción completa e ignora los límites y ajustes de la lista de habilidades de Claude Code. Vuelve a instalar el complemento para recuperar las descripciones que acortó una versión anterior.
+
 #### plugin update
 
 Actualiza un complemento instalado, todos los complementos instalados de un mercado, o todos los complementos instalados.
@@ -281,7 +287,7 @@ Limita las actualizaciones a un ámbito con `--scope user` o `--scope project`. 
 ```
 
 > [!NOTE]
-> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Una entrada `Agent` o `Task` en `tools` permite que un agente inicie cualquier subagente, aunque la entrada nombre tipos de agente, como en `Agent(helper)`. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
+> Una definición de agente en un complemento puede nombrar un modelo, y entonces el agente se ejecuta con él. Una palabra de familia como `opus` significa el modelo más reciente de esa familia que ofrece el proveedor de la conversación. Si ese proveedor no tiene ninguno, otro proveedor para el que tienes una clave recibe el prompt del agente. Si la conversación ya se ejecuta con un modelo de esa familia, el agente usa ese mismo. Cuando el modelo no se puede ejecutar, el agente se ejecuta con el modelo de la sesión, con una advertencia. Un agente que inicia `/run`, un flujo de trabajo u otra extensión no recibe su propio modelo. La opción `--map-model` de `install` y `update` no tiene efecto. La sección [Modelo](docs/agents-compatibility.md#model) da los detalles. Para los subagentes, una entrada `Agent` o `Task` en `tools` permite iniciar cualquier subagente. Para más información, consulta [Personalizar los agentes generados](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 

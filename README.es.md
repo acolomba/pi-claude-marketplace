@@ -155,7 +155,7 @@ También puedes instalar el mismo complemento en ambos ámbitos, el de usuario y
 
 ### Complementos parcialmente disponibles
 
-Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
+Los complementos pueden contener componentes no compatibles: un hook que no se puede mapear, un servidor LSP, un tema, un estilo de respuesta, un servidor MCP que la implementación de MCP que ejecuta Pi no puede ejecutar (pi-mcp-adapter o el MCP integrado de Pi) o un paquete MCP. Para instalar o actualizar parcialmente estos complementos, pasa la opción `--partial`. Esta extensión instala los componentes compatibles e ignora los incompatibles.
 
 Un complemento sin ningún componente compatible no está disponible.
 
@@ -358,4 +358,4 @@ El PRD luego guió a GSD a través de las fases de discusión, planificación e 
 
 La Licencia MIT cubre este proyecto. Para más detalles, lee el archivo [COPYING](COPYING).
 
-Derechos de autor 2026 [Alessandro Colomba](https://github.com/acolomba)
+Derechos de autor 2026-2027 [Alessandro Colomba](https://github.com/acolomba)

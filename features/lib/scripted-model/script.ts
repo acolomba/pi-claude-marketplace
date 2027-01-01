@@ -434,33 +434,38 @@ function records<T>(
   harness: string,
   name: string,
   validator: { Check: (value: unknown) => value is T },
+  polling: boolean,
 ): T[] {
   const file = path.join(harness, name);
   if (!existsSync(file)) {
     return [];
   }
 
-  return readFileSync(file, "utf8")
-    .trimEnd()
-    .split("\n")
-    .map((line) => {
-      const value: unknown = JSON.parse(line);
-      if (!validator.Check(value)) {
-        throw new Error(`invalid record in ${name}`);
-      }
+  // The writer can open a new file or start a row between polls. Only a
+  // newline confirms the row is complete. Final reads still check the tail.
+  const text = readFileSync(file, "utf8");
+  const lines = polling ? text.split("\n").slice(0, -1) : text.trimEnd().split("\n");
+  return lines.map((line) => {
+    const value: unknown = JSON.parse(line);
+    if (!validator.Check(value)) {
+      throw new Error(`invalid record in ${name}`);
+    }
 
-      return value;
-    });
+    return value;
+  });
 }
 
 /** Everything the observer and the child model have seen in this sandbox. */
-export function readAgentActivity(harness: string): {
+export function readAgentActivity(
+  harness: string,
+  mode: "poll" | "final" = "final",
+): {
   bus: Type.Static<ReturnType<typeof BUS_RECORD.Type>>[];
   calls: Type.Static<ReturnType<typeof CHILD_RECORD.Type>>[];
 } {
   return {
-    bus: records(harness, AGENT_BUS, BUS_RECORD),
-    calls: records(harness, AGENT_CALLS, CHILD_RECORD),
+    bus: records(harness, AGENT_BUS, BUS_RECORD, mode === "poll"),
+    calls: records(harness, AGENT_CALLS, CHILD_RECORD, mode === "poll"),
   };
 }
 
