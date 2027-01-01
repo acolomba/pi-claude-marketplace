@@ -811,7 +811,7 @@
       ],
       "limits": [
         {
-          "text": "Pi prints only the final reply when both the hook and the user submit a prompt. RPC waits for the first prompt.",
+          "text": "Pi prints only the final reply when both the hook and the user submit a prompt. RPC waits for the first prompt. With print mode and no positional prompt, the hook runs before newly discovered skills and commands are available.",
           "decision": "D-CPL8-02"
         }
       ]

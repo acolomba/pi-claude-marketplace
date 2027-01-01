@@ -1,7 +1,7 @@
 ---
 phase: "08"
 slug: hook-input-and-session-output
-status: awaiting_review
+status: reviewed
 asvs_level: 1
 created: "2026-12-31"
 ---
@@ -16,4 +16,4 @@ created: "2026-12-31"
 - An explicit print launch can run the startup message without input. Interactive Pi ignores it. One model turn may use tools. A busy preflight keeps the prompt waiting. Pi still reports idle during some authentication and input interception. A delay there beyond ten seconds can overlap the original input. A failed summary cancels compaction. The resource refresh passes no package sources and respects Pi exclusions and project trust.
 - A background launch receives an extension binding only with a compatible runner and matching result hooks. A stale observed stop after reload no longer dispatches. MCP origin metadata grants no tool authority.
 
-D-CPL8-03 remains subject to maintainer review.
+The approved limits under D-CPL8-03 constrain the local snapshot. A preview can include unchanged text.

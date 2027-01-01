@@ -570,7 +570,7 @@
       "limits": [
         {
           "text": "Set CLAUDE_CODE_BASH_EDIT_DIFF=1 in a trusted project. Pi limits the snapshot to 2,000 entries and shows whole-file changes for text up to 8 KiB. See D-CPL8-03.",
-          "requirement": "PHIO-02"
+          "decision": "D-CPL8-03"
         }
       ]
     },
