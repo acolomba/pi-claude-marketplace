@@ -238,7 +238,7 @@ export function markerOwnerOf(value: unknown): McpMarkerOwner | undefined {
 /** Whether `value`'s marker names exactly this plugin and marketplace. */
 export function isOwnedBy(value: unknown, plugin: string, marketplace: string): boolean {
   const m = readMarker(value);
-  return m !== null && m.plugin === plugin && m.marketplace === marketplace;
+  return m?.plugin === plugin && m.marketplace === marketplace;
 }
 
 /** The user override an entry's marker keeps, if the marker is well formed (AFILE-06). */
