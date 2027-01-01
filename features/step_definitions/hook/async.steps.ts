@@ -32,7 +32,13 @@ import {
 import { claudePluginPayloads } from "../../lib/pi-commands.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
 import { expandTokens } from "../../lib/run-tokens.ts";
-import { callMessageRows, modelCallsOf } from "../../lib/scripted-model/script.ts";
+import {
+  callMessageRows,
+  HOOK_SIGNALS,
+  modelCallsOf,
+  readModelScript,
+  writeModelScript,
+} from "../../lib/scripted-model/script.ts";
 import {
   isRunning,
   readLogLengths,
@@ -135,6 +141,37 @@ async function promptToSettle(world: ScenarioWorld, text: string): Promise<SentP
   return sent;
 }
 
+function receivedBothNotices(logs: ReadonlyMap<string, readonly unknown[]>): boolean {
+  const messages = callMessageRows(modelCallsOf(logs));
+  return hasWorkflowNotices(messages.flatMap(([, role, text]) => (role === "user" ? [text] : [])));
+}
+
+// Pause the first notification reply while we check whether Pi batched both
+// notices. Only a separate wake needs another reply. The harness still checks
+// every scripted step and rejects any extra model call.
+async function sendWorkflowPrompt(world: ScenarioWorld, text: string): Promise<SentPrompt> {
+  const harness = world.profileHarness();
+  const script = await readModelScript(harness);
+  const last = script.at(-1);
+  assert.ok(last && "reply" in last);
+  await writeModelScript(harness, [...script.slice(0, -1), { ...last, hold: true }]);
+
+  const sent = await sendPrompt(world, text);
+  const logs = await waitForLogLines(
+    harness,
+    sent.lengths,
+    (lines) => modelCallsOf(lines).length >= script.length,
+    "expected a background workflow notification",
+    ASYNC_STEP_DEADLINE_MS,
+  );
+  if (!receivedBothNotices(logs)) {
+    await writeModelScript(harness, [...script, { reply: "The workflow ended." }]);
+  }
+
+  await writeFile(path.join(harness, HOOK_SIGNALS), '"*"\n', { flag: "wx" });
+  return sent;
+}
+
 /** Sends `text` and keeps the turn once the hooks and the model did the given work. */
 async function promptUntil(
   world: ScenarioWorld,
@@ -142,25 +179,14 @@ async function promptUntil(
   runs: number,
   calls: number | "workflow",
 ): Promise<void> {
-  const { message, lengths, from } = await sendPrompt(world, text);
+  const send = calls === "workflow" ? sendWorkflowPrompt : sendPrompt;
+  const { message, lengths, from } = await send(world, text);
   await waitForLogLines(
     world.profileHarness(),
     lengths,
-    (logs) => {
-      if ((logs.get(HOOK_RUNS_LOG) ?? []).length < runs) {
-        return false;
-      }
-
-      const answered = modelCallsOf(logs);
-      if (calls !== "workflow") {
-        return answered.length >= calls;
-      }
-
-      const messages = callMessageRows(answered);
-      return hasWorkflowNotices(
-        messages.flatMap(([, role, text]) => (role === "user" ? [text] : [])),
-      );
-    },
+    (logs) =>
+      (logs.get(HOOK_RUNS_LOG) ?? []).length >= runs &&
+      (calls === "workflow" ? receivedBothNotices(logs) : modelCallsOf(logs).length >= calls),
     calls === "workflow"
       ? `expected ${runs} hook runs and both background notices`
       : `the hooks did not record ${runs} runs while the model answered ${calls} calls`,
