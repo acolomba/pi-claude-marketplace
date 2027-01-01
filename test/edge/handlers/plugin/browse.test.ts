@@ -1992,7 +1992,7 @@ test("PBM-05: a named flip shows the value from the new configuration", async (t
   await browser.close();
 });
 
-test("a failed refresh after enabling Base cannot turn inheritance into a Local override", async (t) => {
+test("a failed refresh after enabling Base leaves the Local setting unknown", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "flip-refresh");
   await seedMarketplace(cwd, "official");
@@ -2017,7 +2017,7 @@ test("a failed refresh after enabling Base cannot turn inheritance into a Local 
       });
     },
   });
-  browser.press(right, right, enter, down, down, enter, down);
+  browser.press(right, right, enter, down, down, enter, enter, down);
 
   // act
   const page = await browser.choose();
@@ -5674,7 +5674,7 @@ const autoupdateEntries = {
   off: { autoupdate: false },
 };
 
-// What Local says wins. An entry of Local without a value hides nothing (LAYER-09).
+// A Local marketplace replaces Base, including an omitted autoupdate setting (D-CPL18-05).
 for (const { base, local, value } of [
   { base: "absent", local: "absent", value: "default" },
   { base: "absent", local: "unset", value: "default" },
@@ -5685,11 +5685,11 @@ for (const { base, local, value } of [
   { base: "unset", local: "on", value: "on" },
   { base: "unset", local: "off", value: "off" },
   { base: "on", local: "absent", value: "on" },
-  { base: "on", local: "unset", value: "on" },
+  { base: "on", local: "unset", value: "default" },
   { base: "on", local: "on", value: "on" },
   { base: "on", local: "off", value: "off" },
   { base: "off", local: "absent", value: "off" },
-  { base: "off", local: "unset", value: "off" },
+  { base: "off", local: "unset", value: "default" },
   { base: "off", local: "on", value: "on" },
   { base: "off", local: "off", value: "off" },
 ] as const) {
@@ -5714,9 +5714,7 @@ for (const { base, local, value } of [
 
       const declared = { base: base !== "absent", local: local !== "absent" };
       const both = declared.base ? " (Base, Local)" : " (Local)";
-      const origin = local === "unset" ? base : local;
-      const sourceLabel = local === "unset" ? "Base" : "Local";
-      const suffix = origin === "unset" ? " (default)" : " (set in " + sourceLabel + ")";
+      const suffix = local === "unset" ? " (default)" : " (set in Local)";
       const browser = await mount(cwd);
 
       // act
