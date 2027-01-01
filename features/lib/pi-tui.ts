@@ -1,5 +1,5 @@
 /**
- * @fileoverview A bounded real-terminal driver for one production Pi TUI session.
+ * @fileoverview A bounded real-terminal driver for one Pi TUI session.
  *
  * The Python bridge owns only the pseudoterminal. This module owns sandbox
  * validation, the allowlisted environment, terminal output, and process-group
@@ -48,6 +48,8 @@ const PTY_COLUMNS = 120;
  * text its first screen shows; every other caller passes none of them.
  */
 export interface PiTuiOptions {
+  /** Select the isolated browser reference instead of the production extension. */
+  readonly reference?: "browser";
   readonly sandbox: RpcSandbox;
   readonly git: RpcGitEnvironment;
   /** Variables added to the child's environment after the allowlisted ones. */
@@ -173,6 +175,14 @@ export function tuiNoticeTexts(terminalOutput: string): readonly string[] {
   return [...new Set(notices)];
 }
 
+/** Checks that Pi started and finished the latest redraw after the output mark. */
+export function hasTuiFrame(output: string, mark: number): boolean {
+  // A PTY read can end between rows. Pi brackets each redraw with
+  // synchronized output sequences, even when only the cursor changes.
+  const start = output.lastIndexOf("\x1b[?2026h");
+  return start >= mark && output.lastIndexOf("\x1b[?2026l") > start;
+}
+
 /** One Pi TUI whose stdio is a real pseudoterminal. */
 export class PiTuiSession {
   private readonly child: TuiChild;
@@ -180,6 +190,7 @@ export class PiTuiSession {
   private readonly readyText: string;
   private readonly screen: TuiScreen;
   private output = "";
+  private parsedLength = 0;
   private bridgeOutput = "";
   private bridgeReady = false;
   private exited = false;
@@ -202,6 +213,7 @@ export class PiTuiSession {
     child.stdout.on("data", (chunk: string) => {
       this.output += chunk;
       void this.screen.write(chunk).then(() => {
+        this.parsedLength += chunk.length;
         this.changed();
       });
     });
@@ -235,12 +247,20 @@ export class PiTuiSession {
   /** Spawns the bridge after applying the RPC harness's containment checks. */
   static async start(options: PiTuiOptions): Promise<PiTuiSession> {
     const sandbox = await resolveRpcSandbox(options.sandbox);
+    if (options.reference !== undefined && options.arguments?.length) {
+      throw new Error("A reference terminal cannot take additional Pi arguments.");
+    }
+
     await markRadiusIntroShown(sandbox.agentDir);
 
     options.signal?.throwIfAborted();
     const piCommand = [
       process.execPath,
-      ...piArguments("tui", options.extensions),
+      ...piArguments(
+        "tui",
+        options.extensions,
+        options.reference === undefined ? {} : { reference: options.reference },
+      ),
       ...(options.arguments ?? []),
     ];
     const columns = options.columns ?? PTY_COLUMNS;
@@ -289,6 +309,11 @@ export class PiTuiSession {
     };
   }
 
+  /** The Python bridge that owns this terminal. */
+  get bridgePid(): number | undefined {
+    return this.child.pid;
+  }
+
   /** Terminal text with control sequences removed for user-visible assertions. */
   get text(): string {
     return removeTerminalControls(this.output);
@@ -304,8 +329,12 @@ export class PiTuiSession {
     return this.screen.lines();
   }
 
-  /** Resizes the emulator and waits for PTY acknowledgement, not an application redraw. */
-  async resize(columns: number, rows: number): Promise<void> {
+  /** Waits for PTY acknowledgement and, on request, Pi's full redraw at the new size. */
+  async resize(
+    columns: number,
+    rows: number,
+    options: { waitForRedraw?: boolean } = {},
+  ): Promise<void> {
     validateTuiSize(columns, rows);
     const current = await this.screen.snapshot();
     if (current.columns === columns && current.rows === rows) {
@@ -313,6 +342,7 @@ export class PiTuiSession {
     }
 
     await this.screen.resize(columns, rows);
+    const outputMark = this.markOutput();
     const mark = this.bridgeOutput.length;
     this.child.stdin.write(`${JSON.stringify({ type: "resize", columns, rows })}\n`);
     await this.waitFor(
@@ -320,6 +350,16 @@ export class PiTuiSession {
       DEFAULT_READY_MS,
       "PTY resize acknowledgement",
     );
+    if (options.waitForRedraw) {
+      // Pi clears the screen on a size change. A cursor update alone
+      // can come from a render queued before the resize.
+      await this.waitForScreen(
+        (_lines, output) =>
+          hasTuiFrame(output, outputMark) && output.includes("\x1b[2J", outputMark),
+        DEFAULT_READY_MS,
+        "Pi redraw after resize",
+      );
+    }
   }
 
   /** Captures parsed state and the output, input, and resize events that produced it. */
@@ -347,23 +387,32 @@ export class PiTuiSession {
     await this.waitFor(() => this.text.includes(text), timeoutMs, `terminal text ${text}`);
   }
 
-  /** Waits until `condition` holds for the terminal's current screen. */
+  /** Tests the current screen with only the output that the emulator has parsed. */
   async waitForScreen(
-    condition: (lines: readonly string[]) => boolean,
+    condition: (lines: readonly string[], output: string) => boolean,
     timeoutMs: number,
     description: string,
   ): Promise<void> {
-    await this.waitFor(() => condition(this.screenLines()), timeoutMs, description);
+    await this.waitFor(
+      () => condition(this.screenLines(), this.output.slice(0, this.parsedLength)),
+      timeoutMs,
+      description,
+    );
+  }
+
+  /** Types `/reload` and waits until Pi reports the reload done. */
+  async reload(timeoutMs?: number): Promise<void> {
+    const mark = this.markOutput();
+    this.sendLine("/reload");
+    await this.waitForReload(mark, timeoutMs);
   }
 
   /**
-   * Types `/reload` and waits until Pi reports the reload done, which it does
+   * Waits until Pi reports after `mark` that a reload is done, which it does
    * only after the new extensions' `session_start` and `resources_discover`
    * handlers ran.
    */
-  async reload(timeoutMs = DEFAULT_RELOAD_MS): Promise<void> {
-    const mark = this.markOutput();
-    this.sendLine("/reload");
+  async waitForReload(mark: number, timeoutMs = DEFAULT_RELOAD_MS): Promise<void> {
     await this.waitForTextAfter(RELOADED_TEXT, mark, timeoutMs);
   }
 

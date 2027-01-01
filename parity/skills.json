@@ -384,18 +384,19 @@
     {
       "id": "skill.behavior.linked-skill",
       "capability": "Finds a skill behind a symbolic link when the target of the link stays in the plugin or in its marketplace, so two plugins can share one skill.",
-      "state": "open",
-      "requirement": "PSKL-06",
-      "note": "Today every link in a skills folder is skipped with no message. For a plugin from a local folder, Claude Code keeps only the links whose target is inside the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: Pi offers a linked skill from the same marketplace"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
     {
       "id": "skill.behavior.listing-budget",
       "capability": "Keeps the list of skills that the model sees within 1% of the model's context. Descriptions go first, starting with the skills that the user starts least, and every name stays.",
-      "state": "open",
-      "requirement": "PSKL-07",
-      "note": "Today each description has a limit of its own, and the whole list has none.",
+      "state": "declined",
+      "decision": "D-CPL16-03",
+      "note": "Pi lists the full descriptions of model-visible skills. The extension leaves the listing to Pi.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short"
     },
@@ -543,9 +544,10 @@
     {
       "id": "skill.behavior.skill-at-the-plugin-root",
       "capability": "Finds one skill in the `SKILL.md` at the root of a plugin that has no `skills/` folder and no `skills` field.",
-      "state": "open",
-      "requirement": "PSKL-06",
-      "note": "Today such a skill is found only when the manifest names the root in its `skills` field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/listing.feature :: Pi names the only skill at the plugin root after the manifest name"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#skills"
     },

@@ -1,11 +1,18 @@
 /** @fileoverview Replays the local marketplace and browser journeys with visual artifacts. */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { choosePickerRow, currentPickerScreen, openPicker } from "../features/lib/plugin-picker.ts";
+import {
+  pressPickerKey,
+  checkPickerClosed,
+  currentPickerScreen,
+  openPicker,
+  pickerControls,
+  searchField,
+} from "../features/lib/plugin-picker.ts";
 import { captureTui } from "../features/lib/tui-capture.ts";
 import { startTuiFixture } from "../features/lib/tui-fixture.ts";
 import { readTextIfPresent } from "../features/lib/turn-records.ts";
@@ -37,51 +44,90 @@ async function verify(theme) {
     );
     await capture("added-120x40");
     await openPicker(tui, "/claude:plugin browse");
-    assert.deepStrictEqual(
-      currentPickerScreen(tui).rows.map((row) => ({ label: row.label, selected: row.selected })),
-      [{ label: "inspection-tools [project]", selected: true }],
-    );
-    await capture("marketplaces-120x40");
-    await choosePickerRow(tui, "inspection-tools [project]");
+    const formatter = "○ formatter-with-a-long-readable-name";
+    const lint = "○ lint (available)  @inspection-tools  [project]";
+    const key = async (name) => pressPickerKey(tui, name);
+    const screen = () => currentPickerScreen(tui);
+    const scopes = "Scope ^S: (x) All  ( ) Project  ( ) User";
+    const checkControls = async (controls, hint) => {
+      const { events, lines } = await tui.snapshot();
+      assert.deepStrictEqual(pickerControls(lines), [controls]);
+      assert.deepStrictEqual(await searchField(events), { focused: false, text: hint });
+    };
+
+    assert.deepStrictEqual(screen(), [
+      "❯ " + formatter + " (available)  @inspection-tools  [project]",
+      lint,
+      "1\u20132 of 2",
+    ]);
+    await checkControls(scopes + "   Filters ^F   Bootstrap ^B", "Search plugins…");
     await capture("plugins-120x40");
     await tui.resize(80, 24);
-    tui.typeText("\u001b[B");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ [available] lint  ")),
-      20_000,
-      "lint focused after resize",
-    );
-    tui.typeText("\u001b[A");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ [available] formatter-with-a-l  ")),
-      20_000,
-      "formatter focused after resize",
-    );
+    await tui.waitForQuiet(250, 20000);
+    const first = formatter + "  @inspection-tools  [project]";
+    await key("Down");
+    assert.deepStrictEqual(screen(), [first, "❯ " + lint, "1\u20132 of 2"]);
+    await key("Up");
+    assert.deepStrictEqual(screen(), ["❯ " + first, lint, "1\u20132 of 2"]);
     await capture("plugins-80x24");
-    tui.typeText("\u001b[B");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ [available] lint  ")),
-      20_000,
-      "lint focused",
-    );
+    await key("Down");
+    assert.deepStrictEqual(screen(), [first, "❯ " + lint, "1\u20132 of 2"]);
+    await checkControls(scopes + "   Filters ^F   Bootstrap ^B", "Search plugins…");
     await capture("focus-80x24");
-    await choosePickerRow(tui, "[available] lint");
-    await choosePickerRow(tui, "Install");
-    tui.typeText("\u001b[B");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.startsWith("→ Project  ")),
-      20_000,
-      "Project focused",
-    );
+    await key("Enter");
+    assert.deepStrictEqual(screen().slice(-2), ["❯ Install", "Info"]);
+    await key("Enter");
+    assert.deepStrictEqual(screen().slice(-6), [
+      "⚠ Plugins can run code on your computer.",
+      "Install only plugins that you trust.",
+      "Scope: Project (this repository)",
+      "Configuration: (x) Base  ( ) Local",
+      "[ ] Partial (omit unsupported components)",
+      "❯ Install",
+    ]);
     await capture("scope-80x24");
-    await choosePickerRow(tui, "Project");
-    await tui.waitForScreen(
-      (lines) => lines.some((line) => line.trim() === "● lint v2.0.0 (installed)"),
-      20_000,
-      "installed notice",
-    );
+    await key("Enter");
+    assert.deepStrictEqual(screen().slice(-7), [
+      "Disable plugin",
+      "Update now",
+      "Reinstall",
+      "Uninstall",
+      "❯ Info",
+      "✓ Installed lint.",
+      "Changes applied. Reload now ^R",
+    ]);
     await capture("installed-80x24");
-    const projectRoot = path.join(sandbox.cwd, ".pi");
+    await key("Enter");
+    assert.equal(screen()[0], "‹ Info");
+    await key("Escape");
+    assert.ok(screen().includes("❯ Info"));
+    await key("Escape");
+    assert.deepStrictEqual(screen(), [
+      "❯ " + first,
+      "1\u20131 of 1   Changes applied. Reload now ^R",
+    ]);
+    await key("Right");
+    assert.deepStrictEqual(screen(), [
+      "❯ ● lint (installed)  @inspection-tools  [project]",
+      "1\u20131 of 1   Changes applied. Reload now ^R",
+    ]);
+    await checkControls(scopes + "   Actions ^A", "Search installed plugins…");
+    await key("Escape");
+    checkPickerClosed(tui);
+    const mark = tui.markOutput();
+    tui.sendLine("/claude:plugin list --installed");
+    await tui.waitForScreen(
+      (lines) =>
+        lines.some(
+          (line) =>
+            line.includes("lint") &&
+            line.includes("(installed)") &&
+            tui.textAfter(mark).includes(line.trim()),
+        ),
+      20_000,
+      "installed plugins in the editor",
+    );
+    const projectRoot = path.join(await realpath(sandbox.cwd), ".pi");
     const [config, local, state] = await scopeFiles(projectRoot);
     assert.equal(local, undefined);
     assert.deepStrictEqual(JSON.parse(config), {

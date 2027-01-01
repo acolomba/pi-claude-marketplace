@@ -220,9 +220,10 @@
     {
       "id": "hook.behavior.linked-hooks-file",
       "capability": "Follows a symbolic link in the path of a hooks file that `plugin.json` names.",
-      "state": "open",
-      "requirement": "PHRN-05",
-      "note": "The extension follows a link at `hooks/hooks.json` that stays inside the plugin. It refuses a link in any other hooks path.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A named hooks file linked to another plugin in the marketplace runs once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
@@ -471,18 +472,18 @@
     {
       "id": "hook.exit.Elicitation",
       "capability": "Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.ElicitationResult",
       "capability": "Holds back the user's answer when an `ElicitationResult` hook exits with code 2, and tells the MCP server that the user declined.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },

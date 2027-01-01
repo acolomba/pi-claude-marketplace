@@ -109,6 +109,28 @@ const mergeCases = [
     },
   },
   {
+    name: "a local URL cannot inherit the base catalog header command",
+    baseConfig: {
+      marketplaces: {
+        tools: {
+          source: "https://example.org/team.json",
+          options: { headersHelper: "mint" },
+          autoupdate: true,
+        },
+      },
+    },
+    localConfig: { marketplaces: { tools: { source: "https://other.example/team.json" } } },
+    expectedConfig: {
+      marketplaces: {
+        tools: {
+          entry: { source: "https://other.example/team.json" },
+          source: "local",
+        },
+      },
+      plugins: {},
+    },
+  },
+  {
     name: "keeps equal keys once in stable base-first order",
     baseConfig: {
       marketplaces: {
@@ -135,7 +157,7 @@ const mergeCases = [
     expectedConfig: {
       marketplaces: {
         zebra: { entry: { source: "base/zebra" }, source: "base" },
-        shared: { entry: { source: "local/shared", autoupdate: true }, source: "local" },
+        shared: { entry: { source: "local/shared" }, source: "local" },
         alpha: { entry: { source: "base/alpha" }, source: "base" },
         omega: { entry: { source: "local/omega" }, source: "local" },
       },
@@ -166,20 +188,24 @@ const mergeCases = [
     },
   },
   {
-    name: "gives a local marketplace entry without autoupdate the base autoupdate",
+    name: "replaces the whole marketplace even when both URLs match",
     baseConfig: {
       marketplaces: {
-        tools: { source: "./tools", autoupdate: true },
+        tools: {
+          source: "https://example.org/team.json",
+          autoupdate: true,
+          options: { headersHelper: "mint" },
+        },
       },
     },
     localConfig: {
       marketplaces: {
-        tools: { source: "./tools" },
+        tools: { source: "https://example.org/team.json" },
       },
     },
     expectedConfig: {
       marketplaces: {
-        tools: { entry: { source: "./tools", autoupdate: true }, source: "local" },
+        tools: { entry: { source: "https://example.org/team.json" }, source: "local" },
       },
       plugins: {},
     },
@@ -218,7 +244,7 @@ const mergeCases = [
     expectedConfig: {
       marketplaces: {
         tools: {
-          entry: { source: "/home/user/marketplaces/tools", autoupdate: true },
+          entry: { source: "/home/user/marketplaces/tools" },
           source: "local",
         },
       },
@@ -226,7 +252,7 @@ const mergeCases = [
     },
   },
   {
-    name: "keeps the unknown fields of both marketplace entries with the local value winning",
+    name: "keeps only the local marketplace entry and its unknown fields",
     baseConfig: JSON.parse(
       '{"marketplaces":{"tools":{"source":"./tools","channel":"stable","mirror":"base"}}}',
     ) as ScopeConfig,
@@ -234,7 +260,7 @@ const mergeCases = [
       '{"marketplaces":{"tools":{"source":"./tools","mirror":"local","pinned":true}}}',
     ) as ScopeConfig,
     expectedConfig: JSON.parse(
-      '{"marketplaces":{"tools":{"entry":{"source":"./tools","channel":"stable","mirror":"local","pinned":true},"source":"local"}},"plugins":{}}',
+      '{"marketplaces":{"tools":{"entry":{"source":"./tools","mirror":"local","pinned":true},"source":"local"}},"plugins":{}}',
     ) as MergedConfig,
   },
   {
@@ -310,7 +336,7 @@ const mergeCases = [
     ) as ScopeConfig,
     expectedConfig: {
       marketplaces: Object.fromEntries([
-        ["__proto__", { entry: { source: "local/proto", autoupdate: true }, source: "local" }],
+        ["__proto__", { entry: { source: "local/proto" }, source: "local" }],
         [
           "constructor",
           { entry: { source: "base/constructor", autoupdate: true }, source: "local" },
@@ -450,7 +476,7 @@ const loadCases = [
       merged: {
         marketplaces: {
           zebra: { entry: { source: "base/zebra" }, source: "base" },
-          shared: { entry: { source: "local/shared", autoupdate: true }, source: "local" },
+          shared: { entry: { source: "local/shared" }, source: "local" },
           alpha: { entry: { source: "local/alpha" }, source: "local" },
         },
         plugins: {
@@ -736,6 +762,29 @@ const gapCases: readonly GapCase[] = [
 ];
 
 describe("findLayerMarketplaceGaps", () => {
+  test("project overrides can hide a user plugin in either layer without adopting its marketplace", () => {
+    // arrange
+    const base = {
+      marketplaces: { first: { source: "./first" } },
+      plugins: { "one@second": { enabled: false } },
+    };
+    const local = {
+      marketplaces: { second: { source: "./second" } },
+      plugins: { "two@first": { enabled: false }, "three@first": {} },
+    };
+
+    // act
+    const project = findLayerMarketplaceGaps(base, local, "project");
+    const user = findLayerMarketplaceGaps(base, local, "user");
+
+    // assert
+    assert.deepEqual(project, [{ layer: "local", keys: ["three@first"] }]);
+    assert.deepEqual(user, [
+      { layer: "base", keys: ["one@second"] },
+      { layer: "local", keys: ["three@first", "two@first"] },
+    ]);
+  });
+
   test("does not read a marketplace the other layer holds only through Object.prototype", () => {
     // arrange
     const base = JSON.parse('{"marketplaces":{}}') as ScopeConfig;
@@ -744,7 +793,7 @@ describe("findLayerMarketplaceGaps", () => {
     ) as ScopeConfig;
 
     // act
-    const gaps = findLayerMarketplaceGaps(base, local);
+    const gaps = findLayerMarketplaceGaps(base, local, "project");
 
     // assert
     assert.deepStrictEqual(gaps, []);
@@ -756,7 +805,7 @@ describe("findLayerMarketplaceGaps", () => {
     const local = JSON.parse('{"plugins":{"demo@__proto__":{}}}') as ScopeConfig;
 
     // act
-    const gaps = findLayerMarketplaceGaps(base, local);
+    const gaps = findLayerMarketplaceGaps(base, local, "project");
 
     // assert
     assert.deepStrictEqual(gaps, [{ layer: "local", keys: ["demo@__proto__"] }]);
@@ -765,7 +814,7 @@ describe("findLayerMarketplaceGaps", () => {
   for (const { name, base, local, expectedGaps } of gapCases) {
     test(name, () => {
       // act
-      const gaps = findLayerMarketplaceGaps(base, local);
+      const gaps = findLayerMarketplaceGaps(base, local, "project");
 
       // assert
       assert.deepStrictEqual(gaps, expectedGaps);

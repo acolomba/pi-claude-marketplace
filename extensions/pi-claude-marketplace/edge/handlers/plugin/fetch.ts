@@ -22,7 +22,7 @@ import { parseArgs } from "../../args.ts";
 
 import { parsePluginTarget } from "./shared.ts";
 
-import type { FetchTarget } from "../../../orchestrators/plugin/fetch.ts";
+import type { FetchControl, FetchTarget } from "../../../orchestrators/plugin/fetch.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { Scope } from "../../../shared/types.ts";
@@ -80,13 +80,18 @@ function parseFetchTarget(
   return parsed.scope === undefined ? { target } : { target, scope: parsed.scope };
 }
 
+/** The browser passes a control to show and to stop the fetch. A typed command has none. */
+export type FetchHandler = (
+  ...params: [...Parameters<SubcommandHandler>, FetchControl?]
+) => Promise<void>;
+
 /**
  * Factory: returns the async handler, which forwards the router's command run
  * to `fetchPlugins` (D-05). `register.ts` wires this into `SubcommandHandlers`
  * under the `fetch` key.
  */
-export function makeFetchHandler(): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+export function makeFetchHandler(): FetchHandler {
+  return async (args, ctx, run, _view, control): Promise<void> => {
     const parsed = parseFetchTarget(args, ctx, run);
     if (parsed === undefined) {
       return;
@@ -98,6 +103,7 @@ export function makeFetchHandler(): SubcommandHandler {
       cwd: ctx.cwd,
       target: parsed.target,
       ...(parsed.scope !== undefined && { scope: parsed.scope }),
+      ...(control && { control }),
     });
   };
 }

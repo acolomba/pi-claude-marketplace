@@ -393,3 +393,42 @@ test("refuses paths as fixture keys", async (t) => {
     /fixture key/u,
   );
 });
+
+test("polling reads agent activity only through the last newline", async (t) => {
+  // arrange
+  const { harness } = await sandbox(t);
+  const bus = path.join(harness, "agent-hook-bus.jsonl");
+  const calls = path.join(harness, "agent-hook-calls.jsonl");
+  await appendFile(bus, "");
+
+  // act
+  const opened = readAgentActivity(harness, "poll");
+  await appendFile(bus, '{"event":"request"}\n{"event":');
+  await appendFile(calls, '{"model":');
+  const pending = readAgentActivity(harness, "poll");
+  assert.throws(() => readAgentActivity(harness), SyntaxError);
+  await appendFile(bus, '"cancel"}');
+  const beforeNewline = readAgentActivity(harness, "poll");
+  await appendFile(bus, "\n");
+
+  // assert
+  assert.deepStrictEqual(opened, { bus: [], calls: [] });
+  assert.deepStrictEqual(pending, { bus: [{ event: "request" }], calls: [] });
+  assert.deepStrictEqual(beforeNewline, pending);
+  assert.deepStrictEqual(readAgentActivity(harness, "poll"), {
+    bus: [{ event: "request" }, { event: "cancel" }],
+    calls: [],
+  });
+  assert.throws(() => readAgentActivity(harness), SyntaxError);
+});
+
+test("polling rejects corrupt completed agent activity records", async (t) => {
+  // arrange
+  const { harness } = await sandbox(t);
+  await appendFile(path.join(harness, "agent-hook-calls.jsonl"), "{}\n");
+
+  // act and assert
+  assert.throws(() => readAgentActivity(harness, "poll"), /invalid record in agent-hook-calls/u);
+  await appendFile(path.join(harness, "agent-hook-bus.jsonl"), "{\n");
+  assert.throws(() => readAgentActivity(harness, "poll"), SyntaxError);
+});

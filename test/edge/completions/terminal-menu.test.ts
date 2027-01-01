@@ -16,6 +16,7 @@ const AUTOAPPLY_VALUES = {
   items: [
     { label: "on", value: "autoapply on " },
     { label: "off", value: "autoapply off " },
+    { label: "inherit", value: "autoapply inherit " },
   ],
   prefix: "autoapply",
 };

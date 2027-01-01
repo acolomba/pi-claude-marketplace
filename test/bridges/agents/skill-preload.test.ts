@@ -161,13 +161,13 @@ test("inlines a skill whose only description is when_to_use", async (t) => {
   );
 });
 
-test("skips a skill that sets disable-model-invocation to true", async (t) => {
+test("skips a skill that sets disable-model-invocation to ON", async (t) => {
   // arrange
   const root = await createPluginTree(t);
   const rules = await writeSkill(
     root,
     "rules",
-    "---\ndescription: Hidden rules.\ndisable-model-invocation: true\n---\nFollow the rules.\n",
+    "---\ndescription: Hidden rules.\ndisable-model-invocation: ON\n---\nFollow the rules.\n",
   );
 
   // act
@@ -182,13 +182,13 @@ test("skips a skill that sets disable-model-invocation to true", async (t) => {
   );
 });
 
-test("inlines a skill whose disable-model-invocation is the string true", async (t) => {
+test("inlines a skill whose disable-model-invocation is the string false", async (t) => {
   // arrange
   const root = await createPluginTree(t);
   const rules = await writeSkill(
     root,
     "rules",
-    '---\ndescription: Quoted rules.\ndisable-model-invocation: "true"\n---\nFollow the rules.\n',
+    '---\ndescription: Quoted rules.\ndisable-model-invocation: "false"\n---\nFollow the rules.\n',
   );
 
   // act
@@ -463,5 +463,22 @@ test("propagates the read error of a named skill", async (t) => {
   await assert.rejects(readSkillPreloads(preloadInput(root, [missing])), {
     code: "ENOENT",
     path: path.join(root, "skills", "rules", "SKILL.md"),
+  });
+});
+
+test("preloads the checked target of a linked skill file", async (t) => {
+  // arrange
+  const root = await createPluginTree(t);
+  const rules = await writeSkill(root, "rules", "Different source.");
+  const skillFile = path.join(root, "shared.md");
+  await writeFile(skillFile, "---\ndescription: Rules.\n---\nFollow the rules.\n");
+
+  // act
+  const preloads = await readSkillPreloads(preloadInput(root, [{ ...rules, skillFile }]));
+
+  // assert
+  assert.deepStrictEqual(preloads.get("acme-rules"), {
+    kind: "inline",
+    text: `Base directory for this skill: ${TARGET_ROOT}/acme-rules\n\nFollow the rules.`,
   });
 });

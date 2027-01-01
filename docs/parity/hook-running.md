@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (23)
+## Open (20)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -20,10 +20,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.behavior.default-timeout-of-pre-model-switch-and-interrupt` | Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`. PHEV-06 covers `PreModelSwitch`. The part about `Interrupt` waits for PHEV-09. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-prompt-submit-and-model-switch` | Stops a `command`, `http`, or `mcp_tool` hook on `UserPromptSubmit` or `PostModelSwitch` after 30 seconds when the hook sets no `timeout`. This works, and no scenario proves it: a hook on each of the two events with no `timeout` that is stopped after 30 seconds. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.hooks-screen` | Lists the hooks of the session, and where each one comes from, on the `/hooks` screen. Proposed: declined. `/claude:plugin info` lists the event and the matcher of each hook of one plugin. No view lists the hooks of all plugins, or what a hook runs. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#the-/hooks-menu) |
-| `hook.behavior.linked-hooks-file` | Follows a symbolic link in the path of a hooks file that `plugin.json` names. The extension follows a link at `hooks/hooks.json` that stays inside the plugin. It refuses a link in any other hooks path. | PHRN-05 | [2.1.358](https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks) |
 | `hook.exit.ConfigChange` | Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.Elicitation` | Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.ElicitationResult` | Holds back the user's answer when an `ElicitationResult` hook exits with code 2, and tells the MCP server that the user declined. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.FileChanged` | Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.InstructionsLoaded` | Ignores the exit code of an `InstructionsLoaded` hook. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Interrupt` | Ignores the exit code and the output of an `Interrupt` hook, except `terminalSequence`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
@@ -49,7 +46,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.exit.SessionEnd` | Shows the user the stderr of a `SessionEnd` hook that exits with code 2. The session still ends. | When the user quits Pi in the terminal, the stderr is not shown. Reason: PLDG-07<br>[A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting](../../features/hook/session-end.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.SubagentStop` | Keeps the subagent working when a `SubagentStop` hook exits with code 2, and gives it the stderr of the hook. | When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working. Reason: PLDG-09<br>A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer. Reason: PHRN-15<br>[A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
-## Deferred (6)
+## Deferred (8)
 
 The maintainer put this off. It does not count as closed.
 
@@ -57,6 +54,8 @@ The maintainer put this off. It does not count as closed.
 | --- | --- | --- | --- |
 | `hook.exit.CwdChanged` | Shows the stderr of a `CwdChanged` hook that exits with code 2 to the user only. The folder stays changed. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.DirectoryAdded` | Writes the stderr of a `DirectoryAdded` hook that exits with code 2 to the debug log. The folder stays added. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.Elicitation` | Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.ElicitationResult` | Holds back the user's answer when an `ElicitationResult` hook exits with code 2, and tells the MCP server that the user declined. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.TaskCompleted` | Keeps the task open when a `TaskCompleted` hook exits with code 2. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.TaskCreated` | Takes back the new task when a `TaskCreated` hook exits with code 2. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.TeammateIdle` | Keeps the teammate working when a `TeammateIdle` hook exits with code 2. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
@@ -80,7 +79,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (37)
+## Works (38)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -93,6 +92,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.behavior.description-beside-hooks` | Accepts a `description` text beside `hooks` in `hooks/hooks.json`. | [A hooks/hooks.json with a description beside its hooks installs without --partial and its hooks run](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#reference-scripts-by-path) |
 | `hook.behavior.equal-hooks-run-once` | Runs a hook once when the same plugin declares it twice for one event, and keeps the copy of another plugin separate. | [Identical hooks of one plugin run once](../../features/hook/tool-use.feature)<br>[The same hook in two plugins runs once for each plugin](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
 | `hook.behavior.json-deny-at-any-exit-code` | Applies the decision in the JSON output of a hook at an exit code other than 0 too, so a `deny` still blocks the tool call. | [A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-output) |
+| `hook.behavior.linked-hooks-file` | Follows a symbolic link in the path of a hooks file that `plugin.json` names. | [A named hooks file linked to another plugin in the marketplace runs once](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks) |
 | `hook.behavior.matching-hooks-run-in-parallel` | Runs all the hooks that match one event at the same time. | [Matching PreToolUse hooks run in parallel](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
 | `hook.behavior.missing-script-after-a-timeout` | Discards the output and the exit code of a hook that its time limit stopped, so the rule about a missing script does not count for it. | [A timed out prompt hook that reports a missing script shows the timeout](../../features/hook/process.feature)<br>[An async rewake hook that exits 2 after its deadline cannot wake the model](../../features/hook/async.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.missing-script-does-not-block` | Does not read exit code 2 as a block on `Stop` or `UserPromptSubmit` when the hook printed nothing and its stderr says that the script is missing. | [A prompt hook whose script is missing lets the prompt through and shows its error](../../features/hook/failures.feature)<br>[A stop hook whose script is missing lets the run end and shows its error](../../features/hook/failures.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-output) |

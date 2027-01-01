@@ -424,7 +424,7 @@ const AUTH0_PREFIX = /^AUTH0_/i;
 const GIT_CONFIG_KEY_NAME = /^GIT_CONFIG_KEY_[0-9][A-Za-z0-9_]*$/;
 
 // `Fae`: Claude's secret-looking-name heuristic.
-function looksLikeSecretName(name: string): boolean {
+export function looksLikeSecretName(name: string): boolean {
   const normalized = name.replace(AUTH0_PREFIX, "").replaceAll("-", "_");
   return (
     (SECRET_NAME.test(normalized) ||

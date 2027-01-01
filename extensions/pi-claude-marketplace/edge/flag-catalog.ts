@@ -80,6 +80,23 @@ export type CatalogVerb =
   | "marketplace autoupdate"
   | "marketplace noautoupdate";
 
+/**
+ * Verbs that accept no flag at all, not even the global `--scope`. `bootstrap`,
+ * `browse`, `reload` (RELOADCMD-D1), and `marketplace help` reject every
+ * argument; `help` takes one topic name and rejects every flag. `configure` has
+ * no scope to choose, because there is one set of values (D-PO1-07). Suggesting
+ * `--scope` for any of them would offer a token its handler answers with a
+ * usage error.
+ */
+export const NO_FLAG_VERBS: ReadonlySet<CatalogVerb> = new Set([
+  "bootstrap",
+  "browse",
+  "reload",
+  "help",
+  "configure",
+  "marketplace help",
+]);
+
 // The write-target flag, shared by install/update/uninstall/reinstall/enable/
 // disable. It selects the PHYSICAL config file within a scope: the local
 // config `claude-plugins.local.json` instead of the base config
@@ -222,7 +239,11 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
     },
     WRITE_TARGET_FLAG_ENTRY,
   ],
-  list: STATUS_FILTER_FLAG_ENTRIES,
+  list: [
+    ...STATUS_FILTER_FLAG_ENTRIES,
+    { name: "--enabled", description: "Show enabled plugins", parse: true, complete: true },
+    { name: "--disabled", description: "Show disabled plugins", parse: true, complete: true },
+  ],
   info: [
     // FTCH-03: `info --fetch` warms the git-source clone cache, then resolves.
     {
@@ -238,7 +259,10 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   reinstall: [KEEP_DATA_FLAG_ENTRY, WRITE_TARGET_FLAG_ENTRY],
   fetch: [],
   enable: [WRITE_TARGET_FLAG_ENTRY],
-  disable: [WRITE_TARGET_FLAG_ENTRY],
+  disable: [
+    WRITE_TARGET_FLAG_ENTRY,
+    { name: "--all", description: "Disable all enabled plugins", parse: true, complete: true },
+  ],
   configure: [],
   pending: [],
   apply: [],
@@ -258,13 +282,21 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   // the global `--scope`: `browse` and `marketplace help` reject any argument,
   // and `help` reads whatever follows as a topic name. `reload` rejects every
   // argument too (RELOADCMD-D1). They are catalog members so the drift guard
-  // sees them; `NO_FLAG_VERBS` in completions/provider.ts is what keeps
+  // sees them; `NO_FLAG_VERBS` is what keeps
   // `--scope` off their suggestions.
   browse: [],
   reload: [],
   help: [],
   "marketplace help": [],
-  "marketplace add": [WRITE_TARGET_FLAG_ENTRY],
+  "marketplace add": [
+    WRITE_TARGET_FLAG_ENTRY,
+    {
+      name: "--sparse",
+      description: "Check out only the named git directories",
+      parse: true,
+      complete: true,
+    },
+  ],
   "marketplace remove": [WRITE_TARGET_FLAG_ENTRY],
   "marketplace info": [],
   "marketplace list": [],
@@ -345,7 +377,7 @@ export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
  * after the global `--scope` base entry. Every entry carries a description
  * because `FlagEntry` requires one, so no presence test is needed here.
  */
-export function completionFlagEntries(verb: CatalogVerb): { name: string; description?: string }[] {
+export function completionFlagEntries(verb: CatalogVerb): { name: string; description: string }[] {
   return CATALOG[verb]
     .filter((f) => f.complete)
     .map((f) => ({ name: f.name, description: f.description }));

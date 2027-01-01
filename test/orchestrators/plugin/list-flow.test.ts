@@ -4964,9 +4964,15 @@ type SelectionInput = Parameters<NonNullable<PluginListPayloadOptions["select"]>
 
 async function candidateTexts(input: SelectionInput) {
   return Promise.all(
-    input.candidates.map(async ({ name, installed, display }) => {
+    input.candidates.map(async ({ name, installed, display, source }) => {
       const texts = await display();
-      return { name, installed, description: texts.description, ...texts };
+      return {
+        name,
+        installed,
+        description: texts.description,
+        ...texts,
+        ...(source !== undefined && { source }),
+      };
     }),
   );
 }
@@ -5087,9 +5093,9 @@ test("SRCH-04 / SPD-01: a selection composes rows only for the selected names, a
         pluginScope: "user",
         mpName: "mp1",
         candidates: [
-          { name: "a", description: undefined, installed: true },
-          { name: "b", description: undefined, installed: false },
-          { name: "c", description: undefined, installed: false },
+          { name: "a", description: undefined, source: "./a", installed: true },
+          { name: "b", description: undefined, source: "./b", installed: false },
+          { name: "c", description: undefined, source: "./c", installed: false },
         ],
       },
     ]);
@@ -5215,12 +5221,12 @@ test("SRCH-04: the fold asks the selection for the project clone's record and th
       {
         pluginScope: "project",
         mpName: "mp1",
-        candidates: [{ name: "alpha", description: undefined, installed: true }],
+        candidates: [{ name: "alpha", description: undefined, source: "./alpha", installed: true }],
       },
       {
         pluginScope: "user",
         mpName: "mp1",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ]);
     verify(ctx);
@@ -5282,7 +5288,7 @@ test("SRCH-05: the fold asks for an unreadable clone catalog with no manifest an
       {
         pluginScope: "user",
         mpName: "mp1",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ]);
     verify(ctx);
@@ -5469,15 +5475,17 @@ test("SRCH-09 / WR-02 / SMF-01: a block's own call names its installed records, 
             name: "alpha",
             displayName: "Alpha Reviewer",
             description: "Reviews code",
+            source: "./alpha",
             installed: true,
           },
           {
             name: "beta",
             displayName: "Beta Styler",
             description: "Checks style",
+            source: "./beta",
             installed: false,
           },
-          { name: "gamma", description: undefined, installed: false },
+          { name: "gamma", description: undefined, source: "./gamma", installed: false },
         ],
       },
     ]);
@@ -5527,7 +5535,7 @@ test("SRCH-09: an installed record that the loaded catalog does not declare is a
         pluginScope: "project",
         candidates: [
           { name: "zeta", description: undefined, installed: true },
-          { name: "beta", description: "Lints", installed: true },
+          { name: "beta", description: "Lints", source: "./beta", installed: true },
         ],
       },
     ]);
@@ -5535,9 +5543,9 @@ test("SRCH-09: an installed record that the loaded catalog does not declare is a
   });
 });
 
-for (const { cloneManifest, cloneDescription } of [
-  { cloneManifest: "readable", cloneDescription: "Reviews code" },
-  { cloneManifest: "unreadable", cloneDescription: undefined },
+for (const { cloneManifest, declared } of [
+  { cloneManifest: "readable", declared: { description: "Reviews code", source: "./alpha" } },
+  { cloneManifest: "unreadable", declared: { description: undefined } },
 ] as const) {
   test(`SRCH-09: with no filter, the fold's clone call names only the clone's installed records (${cloneManifest} clone catalog), and the user call leaves them out`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -5554,11 +5562,13 @@ for (const { cloneManifest, cloneDescription } of [
       assert.deepStrictEqual(calls, [
         {
           pluginScope: "project",
-          candidates: [{ name: "alpha", description: cloneDescription, installed: true }],
+          candidates: [{ name: "alpha", ...declared, installed: true }],
         },
         {
           pluginScope: "user",
-          candidates: [{ name: "beta", description: "Checks style", installed: false }],
+          candidates: [
+            { name: "beta", description: "Checks style", source: "./beta", installed: false },
+          ],
         },
       ]);
       verify(ctx);
@@ -5587,11 +5597,11 @@ test("SRCH-09: the candidates of each call do not depend on the selection's answ
     const expectedCalls = [
       {
         pluginScope: "project",
-        candidates: [{ name: "alpha", description: undefined, installed: true }],
+        candidates: [{ name: "alpha", description: undefined, source: "./alpha", installed: true }],
       },
       {
         pluginScope: "user",
-        candidates: [{ name: "beta", description: undefined, installed: false }],
+        candidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
       },
     ];
     assert.deepStrictEqual(nothing.calls, expectedCalls);
@@ -5660,11 +5670,14 @@ for (const { filters, userCandidates } of [
   {
     filters: { available: true },
     userCandidates: [
-      { name: "alpha", description: undefined, installed: false },
-      { name: "beta", description: undefined, installed: false },
+      { name: "alpha", description: undefined, source: "./alpha", installed: false },
+      { name: "beta", description: undefined, source: "./beta", installed: false },
     ],
   },
-  { filters: {}, userCandidates: [{ name: "beta", description: undefined, installed: false }] },
+  {
+    filters: {},
+    userCandidates: [{ name: "beta", description: undefined, source: "./beta", installed: false }],
+  },
 ] as const) {
   test(`SRCH-10: the user call's candidates name the rows the user block composes under ${JSON.stringify(filters)}`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
@@ -5680,7 +5693,9 @@ for (const { filters, userCandidates } of [
       assert.deepStrictEqual(calls, [
         {
           pluginScope: "project",
-          candidates: [{ name: "alpha", description: undefined, installed: true }],
+          candidates: [
+            { name: "alpha", description: undefined, source: "./alpha", installed: true },
+          ],
         },
         { pluginScope: "user", candidates: userCandidates },
       ]);
@@ -6669,3 +6684,82 @@ test("SCACHE-01: a folded project row takes its fact from the project scope's cl
     verify(ctx);
   });
 });
+
+test("a project override changes the combined list while the user list keeps its own setting", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "tools",
+      manifest: { name: "tools", plugins: [{ name: "one", source: "./one", version: "1.0.0" }] },
+      installed: { one: { version: "1.0.0" } },
+      installablePluginDirs: ["one"],
+    });
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(
+      project.baseConfigJsonPath,
+      JSON.stringify({ plugins: { "one@tools": { enabled: false } } }),
+    );
+    const { ctx } = makeCtx({ recordTally: true });
+    const { ctx: untrusted } = makeCtx();
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .once();
+    when(() => untrusted.isProjectTrusted())
+      .thenReturn(false)
+      .once();
+    const args = { ctx, cwd, mcpImplementation: "adapter" as const };
+
+    // act
+    const combined = await loadPluginListPayload(args);
+    const user = await loadPluginListPayload({ ...args, scope: "user" });
+    const untrustedView = await loadPluginListPayload({ ...args, ctx: untrusted });
+
+    // assert
+    assert.equal(combined[0]!.plugins[0]!.status, "disabled");
+    assert.equal(user[0]!.plugins[0]!.status, "installed");
+    assert.equal(untrustedView[0]!.plugins[0]!.status, "installed");
+  });
+});
+
+for (const enabled of [true, false]) {
+  test(`the list selects only plugins whose enabled state is ${enabled}`, async (t) => {
+    // arrange
+    const { home, cwd } = await createHermeticEnvironment(t, "filtered-list-");
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp1",
+      manifest: {
+        name: "mp1",
+        plugins: [
+          { name: "alpha", source: "./alpha" },
+          { name: "beta", source: "./beta" },
+        ],
+      },
+      installed: { alpha: { version: "1.0.0", disabled: true }, beta: { version: "1.0.0" } },
+      installablePluginDirs: ["alpha", "beta"],
+    });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "filtered list" });
+
+    // act
+    const rows = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      enabled,
+      disabled: !enabled,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      rows[0]!.plugins.map((row) => row.name),
+      [enabled ? "beta" : "alpha"],
+    );
+    verify(ctx);
+  });
+}

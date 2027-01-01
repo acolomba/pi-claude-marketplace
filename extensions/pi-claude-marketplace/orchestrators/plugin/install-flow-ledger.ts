@@ -69,6 +69,7 @@ import {
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
 import { withCloneNote, withConfigSaveReason } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { optionSourceCheck } from "./option-list.ts";
 import { installOptionalDependencies } from "./optional-dependencies.ts";
 import {
   ledgerHookReasons,
@@ -248,6 +249,8 @@ export interface InstallPluginOptions {
    * The reset rebuild and a rename of a disabled plugin set it (D-CPL5-09).
    */
   readonly honorDeclaredDisabled?: boolean;
+  /** Browser Reset fixes the landing decision at review, even if an edit races the lock. */
+  readonly reviewedDisabled?: boolean;
   /** A replacement can be declared under a marketplace alias. */
   readonly declaredKey?: string;
   /**
@@ -285,6 +288,8 @@ export interface InstallPluginOptions {
    * and no import can set an option.
    */
   readonly optionValues?: InstallOptionValues;
+  /** Captures the root's source under the lock for a later Configure session. */
+  readonly onOptionSource?: (ownsOptions: ReturnType<typeof optionSourceCheck>) => void;
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -715,13 +720,17 @@ function installRun(afterPlan: InstallAfterPlan | undefined): {
  * disable cascade and the row, and writes nothing (RST-07).
  */
 function landingVerdict(
-  opts: Pick<InstallPluginOptions, "applyDefaultEnabled" | "honorDeclaredDisabled">,
+  opts: Pick<
+    InstallPluginOptions,
+    "applyDefaultEnabled" | "honorDeclaredDisabled" | "reviewedDisabled"
+  >,
   declaredEnabled: boolean | undefined,
   defaultEnabled: boolean,
 ): { readonly stampDisabled: boolean; readonly landedDisabled: boolean } {
   const stampDisabled =
     opts.applyDefaultEnabled === true && declaredEnabled === undefined && !defaultEnabled;
-  const declaredDisabled = opts.honorDeclaredDisabled === true && declaredEnabled === false;
+  const declaredDisabled =
+    opts.reviewedDisabled ?? (opts.honorDeclaredDisabled === true && declaredEnabled === false);
   return { stampDisabled, landedDisabled: stampDisabled || declaredDisabled };
 }
 
@@ -737,6 +746,14 @@ function forgetDecline(state: ExtensionState, key: string, orchestrated: boolean
     delete state.declinedOptionalDependencies;
   } else {
     state.declinedOptionalDependencies = remaining;
+  }
+}
+
+/** The root record exists before a repeat install and after a fresh install. */
+function captureOptionSource(opts: InstallPluginOptions, state: ExtensionState): void {
+  const origin = ownValue(state.marketplaces, opts.marketplace);
+  if (origin && ownValue(origin.plugins, opts.plugin)) {
+    opts.onOptionSource?.(optionSourceCheck(origin));
   }
 }
 
@@ -893,6 +910,7 @@ async function installPluginWithTransaction(
           return refusal;
         }
 
+        captureOptionSource(opts, state);
         const declared = await declareInstalledPlugin({
           opts,
           state,
@@ -1038,6 +1056,8 @@ async function installPluginWithTransaction(
         if (installed.kind !== "installed") {
           return installed;
         }
+
+        captureOptionSource(opts, state);
 
         // AFILE-04: the cascade has rewritten the MCP config files, and the
         // config write-back and the state save below can still throw.
@@ -1650,14 +1670,18 @@ export function createInstallLedgerPlugin(
 ): (opts: InstallPluginOptions) => Promise<InstallPluginOutcome> {
   const composition: InstallLedgerComposition = { planning, fileCapabilities, installMissing };
   return (opts) =>
-    withSourceSnapshots(locationsFor(opts.scope, opts.cwd), opts.confirmSource, () =>
-      installPluginWithTransaction(
-        transaction,
-        hooksRouting,
-        completionCache,
-        env,
-        composition,
-        opts,
-      ),
+    withSourceSnapshots(
+      locationsFor(opts.scope, opts.cwd),
+      opts.confirmSource,
+      () =>
+        installPluginWithTransaction(
+          transaction,
+          hooksRouting,
+          completionCache,
+          env,
+          composition,
+          opts,
+        ),
+      { ctx: opts.ctx },
     );
 }

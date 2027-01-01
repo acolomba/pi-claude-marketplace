@@ -79,7 +79,8 @@ async function readClaudeSettingsFile(
   try {
     const parsed: unknown = JSON.parse(raw);
     return { settings: isPlainObject(parsed) ? parsed : {}, diagnostics: [] };
-  } catch (err) {
+  } catch {
+    // JSON.parse can quote part of a secret header in its error message.
     return {
       settings: {},
       diagnostics: [
@@ -88,7 +89,7 @@ async function readClaudeSettingsFile(
           scope,
           code: "malformed-json",
           path: filePath,
-          message: `Ignoring malformed Claude ${kind} settings JSON: ${errorMessage(err)}`,
+          message: `Ignoring malformed Claude ${kind} settings JSON.`,
         },
       ],
     };

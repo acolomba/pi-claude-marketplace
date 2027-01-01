@@ -70,10 +70,11 @@ jobs:
 
       - name: Run fallow audit
         id: fallow
-        uses: fallow-rs/fallow@78d3fa200bb9c467ab301581a550045875a4a0ce # v3.58.0
+        uses: fallow-rs/fallow@e36b983adf074a1382fb1041fa1a40068986a69d # v4.0.1
         with:
           command: audit
-          format: github-annotations
+          version: "4.0.1"
+          annotations: "true"
 
       # The action passes a warn verdict, for example a clone group that the
       # change adds, and a degraded analysis. A warning fails a check here.

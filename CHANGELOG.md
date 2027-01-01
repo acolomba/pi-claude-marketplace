@@ -7,6 +7,59 @@
   - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.
   - A startup hook can send the first message in a headless session. With `pi -p` it can start a paid turn even without a prompt. Interactive Pi ignores that message.
 
+- Filter installed plugins with `list --enabled` or `list --disabled`. Use `disable --all` to turn off enabled plugins in both scopes. (#423)
+
+  - In a trusted project, hide a user plugin with `disable --scope project`. Use `enable --scope project` to restore it. Reload after each change.
+  - When you opt into autoapply, headless startup now limits how long marketplace transfers can run.
+
+- Pi lists full plugin skill descriptions. Reinstall a plugin to restore descriptions shortened by an earlier release. (#422)
+
+  - Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
+  - MCP deny rules now cover ambiguous server and tool names when calls go through the adapter proxy.
+
+- Internal tests now wait for Pi to save plugin options before they check the configuration file. (#419)
+
+- You can now choose a marketplace catalog path, supply request headers and select directories with `--sparse`. (#418)
+
+  - Sparse checkouts skip submodules.
+  - A local marketplace entry replaces the entire base entry of the same name, including its autoupdate setting.
+  - Pi sends marketplace headers to the catalog and plugin archives on the same origin.
+
+- Plugins can now load MCP servers from local or downloaded bundles and use a helper to set connection headers. (#417)
+
+  - Within each plugin, Pi keeps the first server for each matching URL or local launch.
+
+- The `/claude:plugin` browser now stays open while you install, configure, update, reinstall, enable, disable or uninstall plugins. (#413)
+
+  - Type to search a list and press Ctrl+A to move to the start of the line.
+  - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
+  - The browser flags missing or invalid options even when a plugin is disabled. Save your changes in **Configure options** to refresh the warnings.
+  - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
+  - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
+  - If Pi supports only part of a plugin, the browser lists what it leaves out before you choose **Force install**, **Force update** or **Force reinstall**.
+  - When you select several plugins, **Install**, **Update** and **Reinstall** skip partially supported plugins. The **Force** actions include them.
+  - Mark plugins with Space and press `i` to install them together. To remove one from **Selected plugins**, press Space again.
+  - **Install** asks before it overrides a setting that disables a plugin.
+  - In the terminal, `/claude:plugin configure` groups installed plugins by marketplace and opens a form that masks secrets and saves only your edits.
+  - A single install opens the form only if a required option lacks both a saved value and a default.
+  - **Enable plugin** opens the same form for any unset option.
+  - Ctrl+A on the **Installed** list opens **Actions** to update or reinstall several plugins or prune unused dependencies.
+  - **Update now** and **Reinstall** ask again before they leave out parts of a plugin that the form and **Info** missed.
+  - **Reinstall** deletes saved data unless you select **Keep data**, and **Retry** asks again before repeating the deletion.
+  - After **Dry run**, the browser stops if another dependency qualifies for removal. Run **Dry run** again to review it.
+  - **Uninstall** and **Remove marketplace** ask again if another plugin will lose a dependency.
+  - **Messages** warns about omitted components, saved data that Pi cannot delete and retries that repeat a whole command.
+  - **Bootstrap** adds the official Claude Code marketplace, and Ctrl+N on **Marketplaces** lets you add your own.
+  - When you change autoupdate across scopes, **Retry** skips the scopes that succeeded.
+  - If a dependency keeps a marketplace listed, its page names the plugin that needs it.
+  - **Reload now** (Ctrl+R) loads your changes from inside the browser.
+
+- Pi now finds a plugin's root `SKILL.md`, dot-named commands and linked skills, commands, agents and hooks inside the plugin or its marketplace.
+
+  - The slash menu hides skills and commands with `user-invocable: false`.
+  - Run settings honor YAML aliases and spellings such as `yes` and `off`.
+  - Pi skips skills, commands and agents with more than 64 KB of frontmatter and names each skipped file.
+
 - Hook commands follow Claude Code's shell and timeout settings. Pi checks hook answers and reports failures, blocked turns and prompt timeouts.
 
   - When a `SubagentStop` hook asks a child to continue after it has already finished, Pi warns you and shows the reason.

@@ -1209,8 +1209,8 @@ for (const translatorCase of TRANSLATOR_CASES.filter(({ claudeEvent }) =>
           ...translatorCase.eventFields,
           ...identity,
         });
-        assert.strictEqual(Object.hasOwn(recorded as object, "agent_type"), role === "child");
-        assert.strictEqual(Object.hasOwn(recorded as object, "agent_id"), role === "child");
+        assert.strictEqual(Object.hasOwn(recorded, "agent_type"), role === "child");
+        assert.strictEqual(Object.hasOwn(recorded, "agent_id"), role === "child");
         assert.deepStrictEqual(runtime.childIdentityFor("later-session"), {
           kind: role === "child" ? "known" : "main",
           ...(role === "child" ? { agentType: "later-runner", childId: "later-session" } : {}),

@@ -42,6 +42,7 @@ import https from "node:https";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
+import { setTimeout } from "node:timers/promises";
 
 import lockfile from "proper-lockfile";
 import { It, mock, verify, when } from "strong-mock";
@@ -62,6 +63,7 @@ import {
   TOP_LEVEL_SUBCOMMANDS,
 } from "../../extensions/pi-claude-marketplace/edge/router.ts";
 import { createPluginUpdateOperations } from "../../extensions/pi-claude-marketplace/orchestrators/plugin/update-flow.ts";
+import { createApplyReconcile } from "../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
@@ -160,9 +162,9 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
-  "  autoapply [on|off] [--scope user|project] [--local]\n" +
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
@@ -186,9 +188,9 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
-  "  autoapply [on|off] [--scope user|project] [--local]\n" +
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
@@ -217,6 +219,7 @@ interface CommandProbes {
   readonly createRecoveryId?: () => string;
   readonly appendAttempts?: number;
   readonly updatePlugins?: UpdatePluginsFn;
+  readonly applyReconcile?: EdgeDeps["applyReconcile"];
   /** Replaces the plugin-update run and the missing-dependency step of the dependency bag. */
   readonly cascade?: Pick<EdgeDeps, "beginPluginUpdateRun" | "installMissingDependencies">;
   readonly runForeground?: (command: () => Promise<void>) => Promise<void>;
@@ -537,7 +540,11 @@ function registerCommandWithCache(
 
   registerClaudePluginCommand(
     pi,
-    { ...createEdgeDeps(completionCache, importClaudeSettings, gitOps), ...probes.cascade },
+    {
+      ...createEdgeDeps(completionCache, importClaudeSettings, gitOps),
+      ...probes.cascade,
+      ...(probes.applyReconcile && { applyReconcile: probes.applyReconcile }),
+    },
     hooksRouting,
     probes.updatePlugins ??
       createPluginUpdateOperations(hooksRouting, completionCache).updatePlugins,
@@ -1999,6 +2006,71 @@ function reloadingContext(
   };
 }
 
+/** A terminal Pi that opens the browser of a registration and counts the reloads it is asked for. */
+function browserHost(cwd: string, idle: boolean, reload: () => Promise<void>) {
+  type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
+  let reloads = 0;
+  const notices: string[] = [];
+  const theme = {
+    fg: (_color: string, text: string) => text,
+    bold: (text: string) => text,
+    inverse: (text: string) => text,
+  };
+
+  async function open(registration: CommandRegistration) {
+    let mounted!: (view: Awaited<ReturnType<Factory>>) => void;
+    const mounting = new Promise<Awaited<ReturnType<Factory>>>((resolve) => {
+      mounted = resolve;
+    });
+    const custom = (factory: Factory) =>
+      new Promise<null>((resolve, reject) => {
+        const tui = { terminal: { columns: 100, rows: 32 }, requestRender: () => undefined };
+        const done = () => {
+          resolve(null);
+        };
+
+        Promise.resolve(
+          factory(
+            tui as Parameters<Factory>[0],
+            theme as unknown as Parameters<Factory>[1],
+            {} as unknown as Parameters<Factory>[2],
+            done,
+          ),
+        ).then(mounted, reject);
+      });
+    const ctx = {
+      mode: "tui",
+      hasUI: true,
+      cwd,
+      ui: { custom, notify: (message: string) => notices.push(message) },
+      isIdle: () => idle,
+      isProjectTrusted: () => true,
+      reload: () => {
+        reloads++;
+        return reload();
+      },
+    };
+    const command = registration.handler("browse", ctx as unknown as ExtensionCommandContext);
+    const view = await mounting;
+    const screen = () => view.render(100).join("\n");
+    async function press(...keys: string[]) {
+      for (const key of keys) {
+        screen();
+        view.handleInput?.(key);
+        while (/^ {2}(?:Working|\w+ing .+)…/mu.test(screen())) {
+          await setTimeout(5);
+        }
+      }
+
+      return screen();
+    }
+
+    return { command, screen, press };
+  }
+
+  return { open, notices, reloads: () => reloads };
+}
+
 test("RELOADCMD-D1: a registered reload runs Pi's reload after the foreground runner returned", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "reload-rpc");
@@ -2361,8 +2433,10 @@ describe("registerClaudePluginCommand", () => {
     );
     const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
     let forwardedHooksRouting: unknown;
+    let selectedScopes: readonly string[] = [];
     const importClaudeSettings: ImportDelegate = (options) => {
       forwardedHooksRouting = Reflect.get(options, "hooksRouting");
+      selectedScopes = options.selectedScopes;
       return Promise.resolve({
         addedMarketplaces: [],
         changedResources: false,
@@ -2389,6 +2463,7 @@ describe("registerClaudePluginCommand", () => {
     await registration.handler("import --scope project", ctx);
 
     // assert
+    assert.deepStrictEqual(selectedScopes, ["project"]);
     assert.strictEqual(forwardedHooksRouting, hooksRouting);
     assert.deepStrictEqual(notifications, []);
     verifyBoundary();
@@ -2573,6 +2648,75 @@ describe("registerClaudePluginCommand", () => {
     });
   }
 
+  test("a corrupt declaration cannot run Apply through the registration", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "refuse-pending");
+    await seedFactsMarketplace(cwd);
+    const owner = registerCommandUnderTest({
+      runs: 1,
+      applyReconcile: () => assert.fail("Apply ran on an unreadable scope."),
+    });
+    const host = browserHost(cwd, true, () => Promise.resolve());
+
+    // act
+    const browser = await host.open(owner.registration);
+    await writeFile(locationsFor("project", cwd).localConfigJsonPath, '{"private-value": ');
+    const plan = await browser.press("\x1b[C", "\x1b[C", "\x1b[C", "\r");
+    await browser.press("\x03");
+    await browser.command;
+
+    // assert
+    assert.match(plan, /invalid manifest/u);
+    assert.doesNotMatch(plan, /Apply|No pending changes|private-value/u);
+    assert.deepEqual(host.notices, []);
+    owner.verifyRegistrar();
+  });
+
+  test("Pending applies the declared plugin through the registration", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "pending");
+    await seedFactsMarketplace(cwd);
+    const { extensionRoot, scopeRoot } = locationsFor("project", cwd);
+    await writeFile(
+      path.join(scopeRoot, "claude-plugins.json"),
+      JSON.stringify({
+        marketplaces: { "facts-mp": { source: "https://example.com/facts-mp.git" } },
+        plugins: { "plain@facts-mp": {} },
+      }),
+    );
+    const apply = createApplyReconcile({ loadState });
+    const scopes: unknown[] = [];
+    const owner = registerCommandUnderTest({
+      runs: 1,
+      applyReconcile: (options) => {
+        scopes.push([options.scope, ...options.review!.scopes.keys()]);
+        return apply(options);
+      },
+    });
+    const host = browserHost(cwd, true, () => Promise.resolve());
+
+    // act
+    const browser = await host.open(owner.registration);
+    const plan = await browser.press("\x1b[C", "\x1b[C", "\x1b[C");
+    const applied = await browser.press("\r");
+    await browser.press("\x03");
+    await browser.command;
+
+    // assert
+    assert.equal(
+      plan.split("\n").some((line) => line.trim() === "❯ Apply Project changes"),
+      true,
+    );
+    assert.match(applied, /No pending changes\.[\s\S]*Reload now/u);
+    assert.deepEqual(scopes, [["project", "project"]]);
+    assert.equal(
+      (await loadState(extensionRoot)).marketplaces["facts-mp"]!.plugins.plain!.enabled,
+      true,
+    );
+    assert.deepEqual(host.notices, []);
+    owner.verifyRegistrar();
+  });
+
   test("a registered browser leaves the facts of the marketplace it opens (SCACHE-01)", async (t) => {
     // arrange
     const { cwd } = await createHermeticScope(t, "browse-facts");
@@ -2580,7 +2724,21 @@ describe("registerClaudePluginCommand", () => {
     const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
     const ui = mock<ExtensionCommandContext["ui"]>({ exactParams: true, name: "UI" });
     const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
-    const picker = It.willCapture<Parameters<ExtensionCommandContext["ui"]["custom"]>[0]>();
+    type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
+    let open!: (factory: Factory) => void;
+    let close!: () => void;
+    const opened = new Promise<Factory>((resolve) => {
+      open = resolve;
+    });
+    const closed = new Promise<null>((resolve) => {
+      close = () => {
+        resolve(null);
+      };
+    });
+    const picker = It.matches<Factory>((factory) => {
+      open(factory);
+      return true;
+    });
     when(() => ctx.mode)
       .thenReturn("tui")
       .times(3);
@@ -2588,42 +2746,96 @@ describe("registerClaudePluginCommand", () => {
     // working directory, then the browser.
     when(() => ctx.cwd)
       .thenReturn(cwd)
-      .times(4);
+      .times(3);
     when(() => ctx.ui).thenReturn(ui);
-    when(() => ui.custom(picker)).thenResolve(null);
+    type Overlay = NonNullable<Parameters<typeof ui.custom>[1]>;
+    const overlay = It.matches<Overlay>((options) => {
+      assert.equal(typeof options.onHandle, "function");
+      assert.deepStrictEqual(options.overlayOptions, {
+        width: "100%",
+        maxHeight: "100%",
+        anchor: "top-left",
+      });
+      return options.overlay === true;
+    });
+    when(() => ui.custom(picker, overlay)).thenReturn(closed);
 
     // act
-    await registration.handler("browse", ctx);
-    const openPicker = picker.value;
-    assert.ok(openPicker !== undefined);
-    const theme = { fg: (_color: string, text: string) => text, bold: (text: string) => text };
-    // The picker asks for one render when it starts to load the rows and for
-    // another when it has them.
-    await new Promise<void>((resolve) => {
-      let renders = 0;
-      const requestRender = (): void => {
-        renders += 1;
-        if (renders === 2) {
-          resolve();
-        }
-      };
-
-      const browser = openPicker(
-        { requestRender } as Parameters<typeof openPicker>[0],
-        theme as unknown as Parameters<typeof openPicker>[1],
-        {} as unknown as Parameters<typeof openPicker>[2],
-        () => {},
-      );
-      assert.ok(!(browser instanceof Promise));
-      browser.handleInput?.("\r");
-    });
+    const command = registration.handler("browse", ctx);
+    const openPicker = await opened;
+    const theme = {
+      fg: (_color: string, text: string) => text,
+      bold: (text: string) => text,
+      inverse: (text: string) => text,
+    };
+    const browser = await openPicker(
+      { terminal: { columns: 100, rows: 32 }, requestRender: () => undefined } as Parameters<
+        typeof openPicker
+      >[0],
+      theme as unknown as Parameters<typeof openPicker>[1],
+      {} as unknown as Parameters<typeof openPicker>[2],
+      close,
+    );
+    const offers = browser.render(100);
+    browser.handleInput?.("\x1b");
+    await command;
 
     // assert
+    assert.equal(offers[6], "  ❯ [ ] ○ plain (available)  @facts-mp  [project]");
     assert.deepStrictEqual(await readdir(cacheFolder), ["facts-mp.json"]);
     verify(ctx);
     verify(ui);
     verifyRegistrar();
   });
+
+  const refusal =
+    "The session is busy, so plugins were not reloaded. Wait until it is idle, then use Reload now or /reload.";
+  for (const [reply, idle, reload, calls, failure, notices] of [
+    ["refuses", false, () => Promise.resolve(), 0, undefined, [refusal]],
+    ["rejects", true, () => Promise.reject(new Error("no reload")), 1, /no reload/u, []],
+    ["resolves without a new load", true, () => Promise.resolve(), 1, undefined, []],
+  ] as const) {
+    test(`PBO-06: the reload stays due in every browser of its registration when Pi ${reply}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "browse-reload");
+      await seedFactsMarketplace(cwd);
+      const owner = registerCommandUnderTest({ runs: 3 });
+      const other = registerCommandUnderTest({ runs: 1 });
+      const host = browserHost(cwd, idle, reload);
+
+      // act
+      const first = await host.open(owner.registration);
+      const installed = await first.press("\r", "\r", "\r");
+      await first.press("\x03");
+      await first.command;
+      const second = await host.open(owner.registration);
+      const due = second.screen();
+      const reloaded = failure
+        ? assert.rejects(second.command, failure)
+        : assert.doesNotReject(second.command);
+      await second.press("\x12");
+      await reloaded;
+      const third = await host.open(owner.registration);
+      const still = third.screen();
+      await third.press("\x03");
+      await third.command;
+      const fresh = await host.open(other.registration);
+      const none = fresh.screen();
+      await fresh.press("\x03");
+      await fresh.command;
+
+      // assert
+      assert.match(installed, /✓ Installed plain\.[\s\S]*Changes applied\. Reload now \^R/u);
+      assert.match(due, /Changes applied\. Reload now \^R/u);
+      assert.match(still, /Changes applied\. Reload now \^R/u);
+      assert.match(none, /⌕ Search plugins…/u);
+      assert.doesNotMatch(none, /Reload now/u);
+      assert.equal(host.reloads(), calls);
+      assert.deepStrictEqual(host.notices, notices);
+      owner.verifyRegistrar();
+      other.verifyRegistrar();
+    });
+  }
 
   test("runs registered bootstrap through the supplied lifecycle cache and the real add", async (t) => {
     // arrange
@@ -3099,6 +3311,67 @@ test("D-PL2-10: the registered marketplace update runs the supplied missing-depe
   owner.verifyRegistrar();
 });
 
+for (const declaresOptions of [false, true]) {
+  test(
+    declaresOptions
+      ? "typed Enable offers an optional field after its one completion notice"
+      : "typed install and Enable keep their single notices for a plugin without options",
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "enable-options");
+      await seedProjectMarketplace(cwd, "mp");
+      await seedSseMarketplaceTree(cwd, "mp");
+      if (declaresOptions) {
+        const manifest = path.join(cwd, "marketplaces", "mp", "plugins", "plain", ".claude-plugin");
+        await mkdir(manifest);
+        await writeFile(
+          path.join(manifest, "plugin.json"),
+          JSON.stringify({
+            name: "plain",
+            version: "1.0.0",
+            userConfig: { name: { type: "string", title: "Name", description: "Your name." } },
+          }),
+        );
+      }
+
+      const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 3 });
+      const events: string[] = [];
+      const ctx = {
+        mode: "tui",
+        cwd,
+        ui: {
+          notify(message: string) {
+            events.push(message);
+          },
+          custom() {
+            events.push("Configure");
+            return Promise.resolve(null);
+          },
+        },
+      };
+
+      // act
+      await Reflect.apply(registration.handler, undefined, [
+        "install plain@mp --scope project",
+        ctx,
+      ]);
+      await Reflect.apply(registration.handler, undefined, ["disable plain@mp", ctx]);
+      await Reflect.apply(registration.handler, undefined, ["enable plain@mp", ctx]);
+
+      // assert
+      assert.deepStrictEqual(events, [
+        declaresOptions
+          ? "● mp [project]\n  ● plain v1.0.0 (installed)\n\n1 userConfig option not yet set -- run /claude:plugin configure plain@mp KEY=VALUE.\n\n/reload to pick up changes"
+          : "● mp [project]\n  ● plain v1.0.0 (installed)\n\n/reload to pick up changes",
+        "● mp [project]\n  ◍ plain v1.0.0 (disabled)\n\n/reload to pick up changes",
+        "● mp [project]\n  ● plain v1.0.0 (installed)\n\n/reload to pick up changes",
+        ...(declaresOptions ? ["Configure"] : []),
+      ]);
+      verifyRegistrar();
+    },
+  );
+}
+
 test("a registered install drops the cache of its marketplace, and the next completions show the plugin as installed", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "install-completion-owner");
@@ -3143,11 +3416,10 @@ test("a registered install drops the cache of its marketplace, and the next comp
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // ISO-03, GEN-03: the scope-roots check and the generation check read the
-  // working directory, then the handler.
+  // Both gates, the install handler and its options check read the working directory.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(3);
+    .times(4);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(4);
@@ -3263,11 +3535,10 @@ test("one soft-dep snapshot drives both the severity stamp and the markers of a 
   const ctx = mock<ExtensionCommandContext>({ exactParams: true, name: "command context" });
   const ui = mock<NotificationUi>({ exactParams: true, name: "command UI" });
   const notifications: Notification[] = [];
-  // ISO-03, GEN-03: the scope-roots check and the generation check read the
-  // working directory, then the handler.
+  // Both gates, the install handler and its options check read the working directory.
   when(() => ctx.cwd)
     .thenReturn(cwd)
-    .times(3);
+    .times(4);
   when(() => ctx.mode)
     .thenReturn("tui")
     .times(4);
@@ -3854,7 +4125,7 @@ const COMMAND_ARGUMENT_CASES = [
     aliases: ["ls"],
     operand: "official",
     usage:
-      "list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]",
+      "list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--scope user|project]",
   },
   {
     verb: "info",
@@ -3888,7 +4159,7 @@ const COMMAND_ARGUMENT_CASES = [
   {
     verb: "autoapply",
     operand: "on",
-    usage: "autoapply [on|off] [--scope user|project] [--local]",
+    usage: "autoapply [on|off|inherit] [--scope user|project] [--local]",
   },
   {
     verb: "enable",
@@ -3949,7 +4220,7 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "marketplace add",
     aliases: ["market add"],
     operand: "./fixture-marketplace",
-    usage: "marketplace add <source> [--scope user|project] [--local]",
+    usage: "marketplace add <source> [--scope user|project] [--local] [--sparse <paths...>]",
   },
   {
     verb: "marketplace remove",
@@ -4172,7 +4443,7 @@ for (const { verb, aliases = [], operand, usage } of COMMAND_ARGUMENT_CASES.filt
   }
 }
 
-test("only a direct terminal install can ask to run the source", async (t) => {
+test("dismissing the browser leaves source approval to a direct terminal install", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "source-consent");
   const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 4 });
@@ -4202,19 +4473,14 @@ test("only a direct terminal install can ask to run the source", async (t) => {
         prompts.push([title, message]);
         return Promise.resolve(prompts.length === 1);
       },
-      custom: () =>
-        Promise.resolve({
-          action: "install",
-          plugin: "hello",
-          marketplace: "local",
-          scope: "project",
-        }),
+      custom: () => Promise.resolve(null),
     },
   } as unknown as ExtensionCommandContext;
 
   // act
   await registration.handler("install hello@local --scope project", ctx);
   await registration.handler("browse", ctx);
+  assert.equal(notices.length, 1);
   await registration.handler("install hello@local --scope project", { ...ctx, hasUI: false });
   await registration.handler("install hello@local --scope project", ctx);
 
@@ -4223,7 +4489,7 @@ test("only a direct terminal install can ask to run the source", async (t) => {
   const warning = "It runs with your permissions and can access files and the network.";
   assert.deepStrictEqual(prompts, [[title, command + "\n" + warning]]);
   assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\nrun\n");
-  assert.strictEqual(notices.length, 4);
+  assert.strictEqual(notices.length, 3);
   assert.strictEqual(notices.join("").includes(command), false);
   verifyRegistrar();
 });

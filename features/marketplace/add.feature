@@ -750,3 +750,22 @@ Feature: Marketplace add
       | "description": "This catalog names no owner",    |
       | "owner": { "name": "" },                         |
       | "owner": { "name": "features" }, "metadata": [], |
+
+  Scenario: Adding a marketplace with --sparse checks out only the selected directories
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" has the file "docs/readme.txt" at its root with this text:
+      """
+      Tools
+      """
+    Given the marketplace "tools" has the file "other/ignored.txt" at its root with this text:
+      """
+      Unrelated
+      """
+    When the user runs "/claude:plugin marketplace add https://{git host}/acme/tools.git --sparse .claude-plugin docs --scope user"
+    Then the result lists these marketplaces:
+      | name  | scope | status |
+      | tools | user  | added  |
+    Then the checkout of the marketplace "tools" in the user scope holds these files:
+      | file                            |
+      | .claude-plugin/marketplace.json |
+      | docs/readme.txt                 |

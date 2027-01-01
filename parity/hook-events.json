@@ -29,27 +29,27 @@
     {
       "id": "hook.event.Elicitation",
       "capability": "Runs a hook when an MCP server asks the user for input, and the hook can answer, decline, or cancel, so that no dialog appears.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#elicitation"
     },
     {
       "id": "hook.event.Elicitation.builtin-mcp",
       "capability": "Runs the hook for an MCP server that the agent program connects to itself, as Claude Code does with every MCP server.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "On Pi, this is a server of a plugin under Pi's built-in MCP. `hook.event.Elicitation` stands for a server under pi-mcp-adapter.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#elicitation"
     },
     {
       "id": "hook.event.ElicitationResult",
       "capability": "Runs a hook after the user answers an MCP server and before the server gets the answer, and the hook can change or block the answer.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#elicitationresult"
     },
@@ -129,7 +129,7 @@
         },
         {
           "text": "The types about a question of an MCP server run no hook: `elicitation_dialog`, `elicitation_url_dialog`, `elicitation_complete`, and `elicitation_response`.",
-          "requirement": "PHEV-14"
+          "decision": "D-CPL21-04"
         },
         {
           "text": "The types about background sessions and usage limits run no hook: `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_stale`, and `quota_auto_resume_disabled`.",

@@ -25,9 +25,9 @@
     {
       "id": "agent.behavior.agent-types-of-the-main-agent",
       "capability": "Limits the agents that the main conversation can start to the types in `Agent(<type>, <type>)`, when the main conversation itself runs as an agent.",
-      "state": "open",
-      "requirement": "PAGT-07",
-      "note": "On Pi, the main conversation cannot run as an agent yet.",
+      "state": "not-applicable",
+      "decision": "D-CPL16-01",
+      "why": "Plugin agents run only as subagents, so there is no main agent to limit.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned"
     },
@@ -257,8 +257,10 @@
     {
       "id": "agent.behavior.linked-agent",
       "capability": "Loads an agent file that is a symbolic link, when the target stays inside the plugin or its marketplace.",
-      "state": "open",
-      "requirement": "PSKL-06",
+      "state": "shipped",
+      "scenarios": [
+        "features/agent/listing.feature :: Pi lists a shared agent under the name of its link"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },

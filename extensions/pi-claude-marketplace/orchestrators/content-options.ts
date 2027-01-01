@@ -20,6 +20,7 @@ import { homedir } from "node:os";
 
 import { locationsFor } from "../persistence/locations.ts";
 import { optionOwnerOf } from "../persistence/option-owner.ts";
+import { sessionRecords } from "../persistence/project-disables.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { ContentOptionsUnavailableError } from "../shared/errors-bridges.ts";
@@ -155,12 +156,19 @@ export function createContentOptions(deps: ContentOptionsDependencies): ContentO
   }
 
   async function holdScope(
-    { scope, extensionRoot }: ScopedLocations,
+    locations: ScopedLocations,
     known: HeldScope,
     saved: () => Promise<SavedOptions>,
   ): Promise<void> {
+    const { scope, extensionRoot } = locations;
     try {
-      const plugins = enabledPlugins(await deps.loadState(extensionRoot));
+      const plugins = enabledPlugins(
+        await sessionRecords(
+          await deps.loadState(extensionRoot),
+          locations,
+          loadedScopes.length === 2,
+        ),
+      );
       const values = await Promise.all(
         plugins.map(
           async (plugin) =>
@@ -186,7 +194,11 @@ export function createContentOptions(deps: ContentOptionsDependencies): ContentO
 
   async function stateOf(item: ContentItem, extensionRoot: string): Promise<ExtensionState> {
     try {
-      return await deps.loadState(extensionRoot);
+      return await sessionRecords(
+        await deps.loadState(extensionRoot),
+        locationsFor(item.scope, item.cwd),
+        loadedScopes[1]?.cwd === item.cwd,
+      );
     } catch (error) {
       logUnreadable(item.scope, error);
       throw new ContentOptionsUnavailableError(

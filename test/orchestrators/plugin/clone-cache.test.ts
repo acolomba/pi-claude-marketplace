@@ -2634,6 +2634,26 @@ void test("SEED-01/03: same-repository git source kinds seed once in manifest or
   assert.deepEqual(await stagingEntries(locations), []);
 });
 
+void test("a sparse marketplace cannot seed the full mirror of its own repository", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [gitSubdirEntry("subdir", GITHUB_REPO_URL)],
+  });
+  await saveMarketplace(locations, marketplaceRoot, {
+    ...GITHUB_REPO_SOURCE,
+    sparsePaths: [".claude-plugin"],
+  });
+
+  // act
+  await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
+
+  // assert
+  const mirrorRoot = await locations.pluginCloneDir(pluginMirrorKey(GITHUB_REPO_URL));
+  assert.strictEqual(await pathExists(mirrorRoot), false);
+});
+
 void test("SEED-02: a path marketplace derives its canonical URL from the local origin config", async (t) => {
   // arrange
   const locations = await freshLocations(t);

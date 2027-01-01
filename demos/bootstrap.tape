@@ -46,7 +46,7 @@ Wait+Screen@10s /→ claude:plugin/
 Sleep 170ms
 Tab
 Sleep 170ms
-Type "ls"
+Type "list cla"
 Wait+Screen@10s /→ claude-plugins-official/
 Sleep 170ms
 Tab
@@ -108,7 +108,7 @@ Wait+Screen@10s /→ claude:plugin/
 Sleep 170ms
 Tab
 Sleep 170ms
-Type "ls"
+Type "list cla"
 Wait+Screen@10s /→ claude-plugins-official/
 Sleep 170ms
 Tab

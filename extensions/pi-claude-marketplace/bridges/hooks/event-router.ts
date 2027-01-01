@@ -67,6 +67,7 @@ import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plug
 import { loadDisableAllHooks } from "../../persistence/config-merge.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { readProjectDisables } from "../../persistence/project-disables.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import {
   DEFAULT_STATE,
@@ -1584,7 +1585,11 @@ async function hydrateProjectScopeForCwdWith(
   // D-PG6-07: an untrusted project and a state that fails to load name no server.
   routingState.setMcpServers("project", []);
   routingState.setListedHooks("project", undefined);
-  routingState.recordProjectTrust(cwd, projectTrusted);
+  routingState.recordProjectTrust(
+    cwd,
+    projectTrusted,
+    await readProjectDisables(cwd, projectTrusted),
+  );
   if (!projectTrusted) {
     dropProjectSkillHooks(routingState);
     hookDebugLog(`hydrate-project: cwd=${cwd} skipped: Pi does not trust the project`);

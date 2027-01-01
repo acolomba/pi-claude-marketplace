@@ -23,8 +23,7 @@ export const MCP_SERVERS_SCHEMA = Type.Union([
 export const MCP_SERVER_MAP_VALIDATOR = Compile(MCP_SERVER_MAP_SCHEMA);
 
 /**
- * D-CF6-01: only addresses allow surrounding whitespace. The extension cannot unpack
- * bundles or translate their manifests, so it never reads them as server files.
+ * D-CF6-01: only addresses allow surrounding whitespace. Read bundles separately from JSON server files.
  */
 export function isMcpBundle(reference: string): boolean {
   const trimmed = reference.trim();

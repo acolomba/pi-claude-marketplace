@@ -6,6 +6,7 @@
 // function, so an entry and an agent never disagree about a server.
 
 import { mcpOptionBlock, runsFromMemory } from "../../domain/claude-mcp-variables.ts";
+import { remoteHeadersHelper } from "../../domain/mcp-server-features.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
 
@@ -30,15 +31,15 @@ export function memoryServerKeys(input: {
   readonly env: ClaudeEnv;
 }): ReadonlySet<string> {
   const { pluginName, servers, env } = input;
-  if (input.options === undefined) {
-    return new Set();
-  }
-
-  const options = declaredOptions(withAdapterOptionValues(input.options, env));
+  const options =
+    input.options === undefined
+      ? undefined
+      : declaredOptions(withAdapterOptionValues(input.options, env));
   const keys = [...servers]
     .filter(
       ([, config]) =>
-        mcpOptionBlock(config, options, env) === undefined && runsFromMemory(config, options),
+        mcpOptionBlock(config, options, env) === undefined &&
+        (remoteHeadersHelper(config) !== undefined || runsFromMemory(config, options)),
     )
     .map(([name]) => generatedMcpServerKey(pluginName, name));
   return new Set(keys);

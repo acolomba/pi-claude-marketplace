@@ -5,26 +5,29 @@
     {
       "id": "cli.behavior.change-applies-with-no-reload",
       "capability": "Loads the changes that the user made in the plugin panel when the panel closes, so that the user types no reload command.",
-      "state": "open",
-      "requirement": "PCMD-05",
+      "state": "declined",
+      "decision": "D-CPL20-05",
+      "note": "Closing the panel does not reload Pi. Choose `Reload now` in the panel or run `/reload` to load changes.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/install#manage-installed-plugins"
     },
     {
       "id": "cli.behavior.install-from-a-git-address",
       "capability": "Installs the plugin of a git repository from its address in one command, `/plugin install <git address>`, with no marketplace added before.",
-      "state": "open",
-      "requirement": "PCMD-01",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/install#install-from-a-git-address"
+      "source": "https://code.claude.com/docs/en/plugins/install#install-from-a-git-address",
+      "decision": "D-CPL20-01",
+      "note": "Add the marketplace separately and run `install <plugin>@<marketplace>`."
     },
     {
       "id": "cli.behavior.install-with-no-marketplace",
       "capability": "Takes a plugin name with no marketplace in `/plugin install <plugin>` and opens the details of the plugin, where the user can install it.",
-      "state": "open",
-      "requirement": "PCMD-01",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "decision": "D-CPL20-01",
+      "note": "Add the marketplace separately and run `install <plugin>@<marketplace>`."
     },
     {
       "id": "cli.behavior.local-scope",
@@ -48,26 +51,26 @@
       "capability": "Opens a panel in the terminal where the user browses the plugins of the marketplaces, installs one, and turns off, turns on, or uninstalls an installed one.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/plugin/browse.feature :: A bare plugin command opens the terminal picker on both scopes' marketplaces with the plugins each offers and has installed (D-BG-1201)",
-        "features/plugin/browse.feature :: Choosing User (global) in the terminal picker installs the plugin in the user scope (D-BG-1203)",
-        "features/plugin/browse.feature :: Choosing Disable in the terminal picker turns an installed plugin off",
-        "features/plugin/browse.feature :: Choosing Enable in the terminal picker turns a disabled plugin on",
-        "features/plugin/browse.feature :: Choosing Uninstall in the terminal picker uninstalls the plugin",
-        "features/plugin/option-form.feature :: The picker opens the saved options and Escape discards both edits"
+        "features/plugin/tui/browse.feature :: Both commands show the same local offers",
+        "features/plugin/tui/install.feature :: Repeated confirmation installs the plugin once",
+        "features/plugin/tui/installed.feature :: Space changes only the selected installation",
+        "features/plugin/tui/installed.feature :: Enabling a plugin names the dependencies that came back with it",
+        "features/plugin/tui/uninstall.feature :: Removing one installed plugin leaves its other scope intact",
+        "features/plugin/tui/configure.feature :: Disabled details open Configure options for the selected scope"
+      ],
+      "limits": [
+        {
+          "text": "The panel has no Errors tab. Pi shows diagnostics on load.",
+          "decision": "D-CPL20-08"
+        },
+        {
+          "text": "The panel has no skill usage report.",
+          "decision": "D-CPL20-03"
+        }
       ],
       "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
-      "limits": [
-        {
-          "text": "The panel has no view of the installed plugins alone, of load errors, or of the use of each skill.",
-          "requirement": "PCMD-03"
-        },
-        {
-          "text": "The panel starts with the marketplaces and has no search over the plugins of all of them. It cannot update a plugin, and it cannot add, update, or remove a marketplace.",
-          "requirement": "PLDG-07"
-        }
-      ]
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
     },
     {
       "id": "cli.behavior.reload-plugins",
@@ -127,26 +130,26 @@
     {
       "id": "cli.option.agent",
       "capability": "Runs the whole session as one agent, which can be the agent of a plugin, with `--agent`.",
-      "state": "open",
-      "requirement": "PAGT-07",
+      "state": "declined",
+      "decision": "D-CPL16-01",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly"
     },
     {
       "id": "cli.option.plugin-dir",
       "capability": "Loads a plugin from a folder or a `.zip` file for one session, with no install, so that an author can try it.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "cli.option.plugin-url",
       "capability": "Downloads a plugin as a `.zip` file from a web address and loads it for one session, with no install.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#flags-that-load-a-plugin-for-one-session",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "cli.plugin.configure",
@@ -157,21 +160,22 @@
       "scenarios": [
         "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
         "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
-        "features/plugin/option-form.feature :: Enter reveals the next option below a wrapped field"
+        "features/plugin/option-form.feature :: Enter reveals the next option below a wrapped field",
+        "features/plugin/configure.feature :: Choose the disabled plugin under the intended marketplace",
+        "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others",
+        "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
+        "features/plugin/configure.feature :: Configure keeps its noninteractive contracts"
       ],
-      "note": "Moving between fields brings the selection into view. Page Up and Page Down scroll independently (D-CPL19-02)."
+      "note": "In Pi, bare `configure` groups installed plugins by marketplace. Use `configure <plugin>@<marketplace>` to edit one directly or add `KEY=VALUE` pairs to save without opening the form (D-PBT-16)."
     },
     {
       "id": "cli.plugin.configure.json",
       "capability": "Prints the options of a plugin, or the result of saving them, as one JSON object, so that a script can read it.",
-      "state": "shipped",
+      "state": "deferred",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
-      "note": "Use Pi in JSON mode. The extension puts one result in a claude-plugin entry. The slash command takes no --json flag.",
-      "scenarios": [
-        "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
-        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret"
-      ]
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.configure.values-stdin",
@@ -235,18 +239,21 @@
     {
       "id": "cli.plugin.disable.all",
       "capability": "Turns off every enabled plugin with one command, with `--all`.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-disable"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-disable",
+      "scenarios": [
+        "features/plugin/disable.feature :: Disable all keeps both plugins installed and turns them off"
+      ]
     },
     {
       "id": "cli.plugin.disable.json",
       "capability": "Prints the result of a disable as one JSON object, which also says when the plugin was off already.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.disable.scope",
@@ -254,12 +261,13 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/disable.feature :: Disabling in the project scope leaves the user scope unchanged",
-        "features/plugin/disable.feature :: Disabling in the user scope leaves the project scope unchanged"
+        "features/plugin/disable.feature :: Disabling in the user scope leaves the project scope unchanged",
+        "features/plugin/disable.feature :: A project hides a user plugin only in that project"
       ],
       "limits": [
         {
-          "text": "With `--scope project`, the command does nothing for a plugin that is installed only for the user. Claude Code turns the plugin off in that project alone.",
-          "requirement": "PCMD-07"
+          "text": "A trusted project can hide a user plugin at reload and restore it by removing the override. Agents, saved workflows and entries that an MCP client reads directly from user files remain available. A project cannot revive an installation that the user turned off.",
+          "decision": "D-CPL20-07"
         }
       ],
       "note": "The value `local` has the row `cli.behavior.local-scope`. Without the option, the project's copy comes before the user's, as in Claude Code, and no scenario shows that order.",
@@ -286,10 +294,11 @@
     {
       "id": "cli.plugin.enable.json",
       "capability": "Prints the result of an enable as one JSON object, which also says when the plugin was on already.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.enable.scope",
@@ -297,12 +306,13 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/enable.feature :: Enabling in the project scope leaves the user scope unchanged",
-        "features/plugin/enable.feature :: Enabling in the user scope leaves the project scope unchanged"
+        "features/plugin/enable.feature :: Enabling in the user scope leaves the project scope unchanged",
+        "features/plugin/enable.feature :: A project restores a user plugin without adding its marketplace"
       ],
       "limits": [
         {
-          "text": "With `--scope project`, the command does nothing for a plugin that is installed only for the user. Claude Code turns the plugin on in that project alone.",
-          "requirement": "PCMD-07"
+          "text": "A trusted project can hide a user plugin at reload and restore it by removing the override. Agents, saved workflows and entries that an MCP client reads directly from user files remain available. A project cannot revive an installation that the user turned off.",
+          "decision": "D-CPL20-07"
         }
       ],
       "note": "The value `local` has the row `cli.behavior.local-scope`. Without the option, the project's copy comes before the user's, as in Claude Code, and no scenario shows that order.",
@@ -312,10 +322,11 @@
     {
       "id": "cli.plugin.errors",
       "capability": "Opens the panel on the list of the errors that happened when plugins loaded.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "decision": "D-CPL20-08",
+      "note": "Use the plugin browser to manage installations. Pi shows diagnostics on load."
     },
     {
       "id": "cli.plugin.eval",
@@ -346,8 +357,8 @@
     {
       "id": "cli.plugin.init",
       "capability": "Makes the folder of a new plugin with a manifest and, on request, starter files for its components.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-init"
     },
@@ -391,18 +402,20 @@
     {
       "id": "cli.plugin.install.json",
       "capability": "Prints the result of an install as one JSON object with the outcome and a message, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.install.marketplace",
       "capability": "Adds the marketplace at a given source when it is missing and installs the plugin from it, in one command.",
-      "state": "open",
-      "requirement": "PCMD-01",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/install#add-a-marketplace-and-install-in-one-command"
+      "source": "https://code.claude.com/docs/en/plugins/install#add-a-marketplace-and-install-in-one-command",
+      "decision": "D-CPL20-01",
+      "note": "Add the marketplace separately and run `install <plugin>@<marketplace>`."
     },
     {
       "id": "cli.plugin.install.scope",
@@ -458,43 +471,49 @@
     {
       "id": "cli.plugin.list.data-size",
       "capability": "Adds the size of each installed plugin's data folder to the JSON list.",
-      "state": "open",
-      "requirement": "PCMD-03",
-      "note": "In Claude Code, the option works only with `--json`, which waits for PCMD-02.",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list",
+      "decision": "D-CPL20-09",
+      "note": "PLUGINSIZE-01 tracks the size of installed plugin data."
     },
     {
       "id": "cli.plugin.list.disabled",
       "capability": "Lists only the installed plugins that are off.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/list-filters.feature :: The disabled filter keeps only disabled plugins"
+      ]
     },
     {
       "id": "cli.plugin.list.enabled",
       "capability": "Lists only the installed plugins that are on.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/list-filters.feature :: The enabled filter keeps only enabled plugins"
+      ]
     },
     {
       "id": "cli.plugin.list.json",
       "capability": "Prints the installed plugins as a JSON array with the version, the scope, and the state of each one, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-output"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-output",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.manage",
       "capability": "Opens the panel on the list of the installed plugins.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "decision": "D-CPL20-08",
+      "note": "Use the plugin browser to manage installations. Pi shows diagnostics on load."
     },
     {
       "id": "cli.plugin.marketplace.add",
@@ -506,7 +525,8 @@
         "features/marketplace/ssh-source.feature :: Adding a marketplace from a git@host:path address clones it over ssh",
         "features/marketplace/hosted-source.feature :: Adding a hosted marketplace downloads its catalog once",
         "features/marketplace/url-source.feature :: Adding a url marketplace clones it from the git host",
-        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref",
+        "features/marketplace/add.feature :: Adding a marketplace with --sparse checks out only the selected directories"
       ],
       "limits": [
         {
@@ -514,17 +534,17 @@
           "requirement": "PLDG-09"
         }
       ],
-      "note": "The option `--sparse` waits with the rows `marketplace.source.<kind>.sparsePaths`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add"
     },
     {
       "id": "cli.plugin.marketplace.add.json",
       "capability": "Prints the result of adding a marketplace as one JSON object, which also names the marketplace.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.marketplace.add.scope",
@@ -557,10 +577,11 @@
     {
       "id": "cli.plugin.marketplace.list.json",
       "capability": "Prints the added marketplaces as a JSON array with the name, the source, and the folder of each one, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-list"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-list",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.marketplace.remove",
@@ -586,10 +607,11 @@
     {
       "id": "cli.plugin.marketplace.remove.json",
       "capability": "Prints the result of removing a marketplace as one JSON object, which also names the marketplace.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.marketplace.remove.scope",
@@ -624,10 +646,11 @@
     {
       "id": "cli.plugin.marketplace.update.json",
       "capability": "Prints the result of refreshing one named marketplace as one JSON object, which also names the marketplace.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.prune",
@@ -690,16 +713,17 @@
     {
       "id": "cli.plugin.stats",
       "capability": "Opens the panel on a report of how much each skill is used.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "declined",
+      "decision": "D-CPL20-03",
+      "note": "Pi keeps no skill usage counters, even for the current session.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
     },
     {
       "id": "cli.plugin.tag",
       "capability": "Makes the git tag `<name>--v<version>` for a release of a plugin, after a check that the manifest and the marketplace name the same version.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-tag"
     },
@@ -741,10 +765,11 @@
     {
       "id": "cli.plugin.uninstall.json",
       "capability": "Prints the result of an uninstall as one JSON object, which also says whether the plugin's data was kept.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.uninstall.keep-data",
@@ -831,10 +856,11 @@
     {
       "id": "cli.plugin.update.json",
       "capability": "Prints the result of a plugin update as one JSON object with the outcome and a message, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "decision": "D-CPL20-02",
+      "note": "Pi already has JSON and RPC modes. PLUGINJSON-01 tracks command-level output."
     },
     {
       "id": "cli.plugin.update.scope",
@@ -860,32 +886,32 @@
     {
       "id": "cli.plugin.validate",
       "capability": "Checks the manifest of a plugin or a marketplace, or the skills, agents, and commands of a folder, and lists the errors and warnings.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate"
     },
     {
       "id": "cli.plugin.validate.json",
       "capability": "Prints the report of a check as one JSON object, so that a build job can read it.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report"
     },
     {
       "id": "cli.plugin.validate.profile",
       "capability": "Fails the check also when Anthropic's plugin directory would refuse the plugin, with `--profile directory`.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#check-a-plugin-against-anthropics-directory"
     },
     {
       "id": "cli.plugin.validate.strict",
       "capability": "Treats each warning of the check as an error.",
-      "state": "open",
-      "requirement": "PCMD-04",
+      "state": "declined",
+      "decision": "D-CPL20-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-validate"
     }

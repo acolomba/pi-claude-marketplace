@@ -583,8 +583,7 @@ Feature: Hook agent tool
       |                                      | subagent_workflow | {"script":"return await runs.run('review', {agent: 'demo:reviewer', task: 'Review the README.'});"} |
       | The workflow runs in the background. |                   |                                                                                                     |
       | The reviewer did not start.          |                   |                                                                                                     |
-      | The workflow ended.                  |                   |                                                                                                     |
-    When the user prompts "Ask the reviewer to check the README.", and the hooks record 2 runs while the model answers 4 calls
+    When the user prompts "Ask the reviewer to check the README.", and the hooks record 2 runs while the model receives the child and workflow notices
     Then the hooks record these runs:
       | event      | session | tool name         | tool use id  | tool input                                                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreToolUse | first   | subagent_workflow | {tool use 1} | {"script":"return await runs.run('review', {agent: 'demo:reviewer', task: 'Review the README.'});"} | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

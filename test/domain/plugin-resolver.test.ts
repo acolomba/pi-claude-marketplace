@@ -121,8 +121,20 @@ const unsupportedConventionScenarios = [
   },
   { kind: "themes", relativePath: "themes", stat: "dir" },
   { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
-  { kind: "settings", relativePath: "settings.json", stat: { contents: '{"agent":"reviewer"}' } },
+  {
+    kind: "settings",
+    relativePath: "settings.json",
+    stat: { contents: '{"subagentStatusLine":{"type":"command","command":"show"}}' },
+  },
 ] as const;
+
+function expectedBoundary(pluginRoot: string, root = marketplaceRoot) {
+  return {
+    pluginRoot,
+    roots: [pluginRoot, root],
+    label: "plugin directory and its marketplace directory",
+  };
+}
 
 function installableLocal(localRoot: string, description?: string): ResolvedPlugin {
   return {
@@ -130,6 +142,7 @@ function installableLocal(localRoot: string, description?: string): ResolvedPlug
     installable: true,
     name: "p1",
     pluginRoot: localRoot,
+    boundary: expectedBoundary(localRoot),
     supported: [],
     unsupported: [],
     notes: [],
@@ -248,18 +261,36 @@ function defaultEnabledOf(resolved: ResolvedPlugin): boolean | ResolvedPlugin {
 }
 
 function settingsCases(): void {
+  test("the deprecated agent setting has no effect and needs no partial install", async () => {
+    // arrange
+    const root = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [root]: "dir",
+      [path.join(root, "settings.json")]: { contents: '{"agent":"reviewer"}' },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.strictEqual(Object.hasOwn(plugin, "mainAgent"), false);
+    assert.deepStrictEqual(plugin.unsupported, []);
+  });
+
   for (const { withSkills, expectedState } of [
     { withSkills: true, expectedState: "partially-available" },
     { withSkills: false, expectedState: "unavailable" },
   ]) {
-    test(`a manifest agent setting makes the plugin ${expectedState}`, async () => {
+    test(`a manifest subagent status line makes the plugin ${expectedState}`, async () => {
       // arrange
       const root = pathUnderMarketplace("./local");
       const context = resolveContext(marketplaceRoot, {
         [root]: "dir",
         ...(withSkills && { [path.join(root, "skills")]: "dir" }),
         [path.join(root, ".claude-plugin", "plugin.json")]: {
-          contents: '{"name":"p1","settings":{"agent":"reviewer"}}',
+          contents:
+            '{"name":"p1","settings":{"subagentStatusLine":{"type":"command","command":"show"}}}',
         },
       });
 
@@ -739,6 +770,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["hooks"],
       unsupported: [],
       notes: [],
@@ -831,6 +863,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["hooks"],
       unsupported: ["mod"],
       notes: ["contains mod"],
@@ -864,6 +897,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["hooks"],
       unsupported: [],
       notes: [],
@@ -898,6 +932,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["hooks"],
       unsupported: [],
       notes: [],
@@ -980,6 +1015,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -1037,6 +1073,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["skills"],
       unsupported: ["hooks"],
       notes: [],
@@ -1219,6 +1256,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -2187,6 +2225,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: ["mcpServers"],
       notes: [],
@@ -2224,6 +2263,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: ["mcpServers"],
       notes: [],
@@ -2258,6 +2298,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["skills"],
       unsupported: ["mcpServers"],
       notes: [],
@@ -2619,6 +2660,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: pathUnderMarketplace("./local"),
+      boundary: expectedBoundary(pathUnderMarketplace("./local")),
       supported: [],
       unsupported: [],
       notes: [],
@@ -2649,6 +2691,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -2730,6 +2773,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -2826,6 +2870,7 @@ describe("resolveStrict", () => {
         installable: true,
         name: "p1",
         pluginRoot,
+        boundary: expectedBoundary(pluginRoot, mpRoot),
         supported: [],
         unsupported: [],
         notes: [],
@@ -2856,6 +2901,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -2910,6 +2956,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -4493,6 +4540,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: ["lspServers"],
       notes: ["contains lspServers"],
@@ -4525,6 +4573,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: ["lspServers"],
       notes: ["contains lspServers"],
@@ -4655,6 +4704,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -4685,6 +4735,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["skills"],
       unsupported: ["themes"],
       notes: ["contains themes"],
@@ -4735,6 +4786,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: ["skills"],
       unsupported: [],
       notes: [],
@@ -4839,6 +4891,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot, temporaryMarketplace),
       supported: [],
       unsupported: [],
       notes: [],
@@ -4871,6 +4924,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot, temporaryMarketplace),
       supported: [],
       unsupported: [],
       notes: [],
@@ -5031,6 +5085,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: localRoot,
+      boundary: expectedBoundary(localRoot),
       supported: [],
       unsupported: [],
       notes: [],
@@ -5330,6 +5385,7 @@ describe("resolveStrict", () => {
         installable: true,
         name: "p1",
         pluginRoot: demoRoot,
+        boundary: expectedBoundary(demoRoot),
         supported: [],
         unsupported: [],
         notes: [],
@@ -5364,6 +5420,7 @@ describe("resolveStrict", () => {
       installable: true,
       name: "p1",
       pluginRoot: CLONE_ROOT,
+      boundary: { pluginRoot: CLONE_ROOT, roots: [CLONE_ROOT], label: "plugin directory" },
       supported: [],
       unsupported: [],
       notes: [],

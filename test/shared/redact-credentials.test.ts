@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { redactAbsolutePaths } from "../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import {
   redactCredentials,
+  redactRequestUrl,
   redactUrlSpellings,
   safeUrlForm,
 } from "../../extensions/pi-claude-marketplace/shared/redact-credentials.ts";
@@ -392,6 +393,17 @@ describe("redactCredentials", () => {
       assert.strictEqual(redacted, "fetch https://***@host/o/r failed at state.json");
     });
   }
+});
+
+test("redactRequestUrl masks each whole value after a quote in the path", () => {
+  // arrange
+  const url = "https://example.test/a'b/catalog.json?token=demo?private&key=abc=def#part";
+
+  // act
+  const shown = redactRequestUrl(url);
+
+  // assert
+  assert.equal(shown, "https://example.test/a'b/catalog.json?token=***&key=***#part");
 });
 
 describe("redactUrlSpellings", () => {

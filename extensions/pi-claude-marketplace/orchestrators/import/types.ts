@@ -1,3 +1,4 @@
+import type { MarketplaceOptions } from "../../domain/source.ts";
 import type { Scope } from "../../shared/types.ts";
 
 export type ImportDiagnosticCode =
@@ -64,6 +65,7 @@ export interface PlannedMarketplaceSource {
   readonly scope: Scope;
   readonly marketplace: string;
   readonly source: string;
+  readonly options?: MarketplaceOptions;
   /**
    * IMP-05: the official marketplace, planned for an enabled plugin with
    * Claude Code's built-in source (upstream `sourceIsFallback`). Import never

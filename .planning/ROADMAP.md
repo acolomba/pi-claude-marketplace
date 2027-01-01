@@ -6,6 +6,8 @@
 
 ### Completed milestones
 
+- ✅ **plugin-browser-tui** Plugin Browser TUI — completed 2026-12-31 on `features/tui` ([PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413)). All 9 phases and 55 requirements passed. [Roadmap](milestones/plugin-browser-tui-ROADMAP.md), [requirements](milestones/plugin-browser-tui-REQUIREMENTS.md), [audit](milestones/plugin-browser-tui-MILESTONE-AUDIT.md).
+
 - ✅ **foreground-child-hooks** Foreground Child Hooks — completed 2026-12-25 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`); 1 phase, 9 plans, 10/10 requirements. [Archive](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
 - ✅ **runtime-gaps** Claude Code Run-time Parity Gaps — completed 2026-12-24 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`); 17 phases, 166 plans, 45/45 requirements closed (25 in full, 15 with a named limit, 5 not shipped). [Archive](milestones/runtime-gaps-ROADMAP.md), [requirements](milestones/runtime-gaps-REQUIREMENTS.md), [audit](milestones/runtime-gaps-MILESTONE-AUDIT.md).
 - ✅ **scope-isolation** Scope Isolation — completed 2026-12-19 on branch `features/scope-isolation` (PR [#380](https://github.com/acolomba/pi-claude-marketplace/pull/380), merged to main 2026-12-20 as squash `0951267b`); 2 phases, 24 plans, 12/12 requirements. [Archive](milestones/scope-isolation-ROADMAP.md), [requirements](milestones/scope-isolation-REQUIREMENTS.md), [audit](milestones/scope-isolation-MILESTONE-AUDIT.md).
@@ -85,8 +87,7 @@ Shared parts come before the phases that use them:
 - Phase 17 builds the archive reader that unpacks foreign files, the download,
   and the header commands. Phases 18 and 21 use them.
 - Phase 19 builds the saved option values. Phases 21 and 23 use them.
-- Phase 21 builds the client of pi-mcp-adapter's protocol event. Phase 23 uses
-  it.
+- Phase 21 leaves server skills to the clients (D-CPL21-10). Phase 23 cannot assume a shared protocol event client.
 
 | Phase | Requirements | Rows | [trial] | [decision] |
 | --- | --- | --- | --- | --- |
@@ -105,11 +106,11 @@ Shared parts come before the phases that use them:
 | 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13 | 13 | PHEV-08 | - |
 | 14 | PAGT-01..05 | 20 | PAGT-01, PAGT-03 | - |
 | 15 | PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10 | 15 | - | PAGT-08 |
-| 16 | PKND-01, PKND-02, PAGT-07, PSKL-07 | 11 | - | - |
+| 16 | PAGT-07, PSKL-07 | 5 | - | - |
 | 17 | PSRK-01..03 | 6 | - | - |
 | 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
 | 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
-| 20 | PCMD-01..07 | 19 | - | PCMD-04, PCMD-05 |
+| 20 | PCMD-01..07 | 19 | - | - |
 | 21 | PMCP-01..06, PHEV-14 | 40 | PHEV-14 | PMCP-06 |
 | 22 | PWFL-01..04 | 8 | - | PWFL-03 |
 | 23 | PKND-03, PKND-04 | 6 | - | - |
@@ -180,16 +181,16 @@ Only the last slice closes the milestone.
 - [x] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title (completed 2027-01-01)
 - [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
 - [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
-- [ ] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
+- [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
 - [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
-- [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
+- [x] **Phase 16: Plugin Agents and Skill Listings** - Pi keeps control of the main session and skill listings (completed 2026-12-31)
 - [x] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
-- [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
+- [x] **Phase 18: Marketplace Sources and Plugin Folders** - Marketplace source fields work. D-CPL18-01 retains the existing plugin folders. (completed 2026-12-30)
 - [x] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight (completed 2026-12-30)
-- [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
+- [x] **Phase 20: Plugin Commands** - Filter plugins, disable all, control project visibility and limit startup transfers
 - [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
 - [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
 - [ ] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
@@ -494,7 +495,7 @@ Plans:
   2. A plugin whose only skill is a `SKILL.md` at its root installs that skill, and a command file with a dot name becomes a command (PSKL-06).
   3. A linked skill, command, agent, or hooks file works when its target stays inside the plugin or its marketplace. A link that leaves them is refused, and the user learns why (PSKL-06, PHRN-05).
   4. An item with `user-invocable: false` does not show in the `/` menu, and every other row stays, or PSKL-09 is closed with the maintainer's decision ID (PSKL-09).
-**Plans**: TBD
+**Plans**: 1/1 complete (11-01). The maintainer reviewed D-CPL11-01 through D-CPL11-03.
 
 #### Phase 12: Skill Text and Its Shell Commands
 
@@ -564,20 +565,22 @@ Plans:
   5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, and for the file commands and redirections in Bash that Claude Code reads. A symbolic link is treated as Claude Code treats it (PHRN-09, D-CPL-09).
 **Plans**: TBD
 
-#### Phase 16: Output Styles and the Main Agent
+#### Phase 16: Plugin Agents and Skill Listings
 
-**Goal**: An output style or an agent of a plugin can shape the whole session, and the user stays in control of it.
+**Goal**: Pi lists marketplace skills natively. Plugin agents run only as subagents.
 **Depends on**: Phase 5, Phase 14
-**Requirements**: PKND-01, PKND-02, PAGT-07, PSKL-07
-**Decision first**: Ask about the `agent` key of a plugin's `settings.json` (T-01), because it changes every session of the user and Claude Code marks it as deprecated, and about the name of the start option (AR-16).
+**Requirements**: PAGT-07, PSKL-07
+**Decision**: Ignore the plugin's deprecated `agent` default and omit the startup option (D-CPL16-01).
 **Trial first**: No.
-**Notes**: The four requirements change the system prompt in `before_agent_start`, so they share one step that builds it. Themes stay declined (D-CPL-02).
+**Notes**: Output styles are deferred to OUTSTYLE-01 (D-CPL16-02). D-CPL16-03 leaves skill listings to Pi. Themes stay declined (D-CPL-02).
 **Success Criteria** (what must be TRUE):
-  1. After an install, the user lists the output styles of a plugin, chooses one, sees which one is on, and turns it off. The style keeps or replaces the coding instructions as its field says (PKND-01).
-  2. A style that its plugin forces is on while the plugin is enabled, the install says so, and it ends when the plugin is disabled (PKND-02).
-  3. A session that starts as a plugin agent has that agent's instructions, model, and tool limits, and starts no agent type that the agent's `tools` leave out (PAGT-07).
-  4. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
-**Plans**: TBD
+  1. Neither a plugin's root settings nor its manifest can select the main agent. Pi keeps its model, instructions and tools (PAGT-07).
+  2. Pi receives complete marketplace skill descriptions even with Claude Code budget settings (PSKL-07).
+**Plans**: 3/3 complete. See [the verification](phases/16-output-styles-and-the-main-agent/16-VERIFICATION.md).
+
+- [x] 16-01 Output styles deferred to OUTSTYLE-01 after review
+- [x] 16-02 Keep plugin agents as subagents
+- [x] 16-03 Native Pi skill listings
 
 #### Phase 17: Plugin Sources
 
@@ -617,7 +620,9 @@ Plans:
   2. No output shows a request header that holds a secret (PSRK-04).
   3. With the seed folder set, a plugin installs from it without the network, and with the cache folder set, plugins live there, or PSRK-05 has a decision ID for the variable (PSRK-05).
   4. A plugin folder that the user names at the start works for that session and leaves no record, or PSRK-05 has a decision ID for the option (PSRK-05).
-**Plans**: TBD
+**Plans**: 1 plan
+
+- [x] 18-01-PLAN.md — Import and refresh configured catalogs, protect headers and record folder decisions.
 
 #### Phase 19: Plugin Options
 
@@ -643,38 +648,41 @@ Plans:
 
 #### Phase 20: Plugin Commands
 
-**Goal**: A user who knows the `claude plugin` commands can use the same forms and flags here.
+**Goal**: Filter installed plugins, control activation across scopes and limit headless marketplace transfers.
 **Depends on**: Phase 18, Phase 19
 **Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06, PCMD-07
-**Decision first**: PCMD-04 (commands for plugin authors) and PCMD-05 (a change with no `/reload`, which amends NFR-2). Ask too whether a local count of skill starts for `stats` fits IL-4 (X-45).
+**Decisions**: D-CPL20-01 through D-CPL20-09 record the maintainer review.
 **Trial first**: No.
-**Notes**: `install --marketplace` takes every marketplace form of Phase 18, so it comes after that phase. `validate` reuses the rules of Phase 5. Check first whether `DISABLE_UPDATES` has an effect on plugins upstream (N-15).
 **Success Criteria** (what must be TRUE):
-  1. `install <plugin>` finds the plugin in the recorded catalogs and names the matches when there are several. One command installs from a marketplace address or a git address (PCMD-01).
-  2. Each command that has `--json` in Claude Code prints one JSON result here (PCMD-02).
-  3. `disable --all`, the enabled, disabled, and data-size views of `list`, and the `errors`, `manage`, and `stats` views work (PCMD-03).
-  4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
-  5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
-  6. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
-**Plans**: TBD
+  1. Installation retains the qualified name and separate marketplace add (PCMD-01).
+  2. Pi JSON and RPC modes remain intact. Command JSON and disk size have separate backlog entries (PCMD-02, PCMD-03).
+  3. `disable --all`, `list --enabled` and `list --disabled` work. Decisions exclude manage, errors and stats (PCMD-03).
+  4. The ledger records the decision to exclude init, validate and tag (PCMD-04).
+  5. Reload stays explicit. Headless autoapply stays opt-in and can time out marketplace transfers. DISABLE_UPDATES still stops background updates (PCMD-05, PCMD-06).
+  6. A trusted project can disable and restore a user plugin without changing shared files (PCMD-07).
+**Plans**: 4 plans complete
+- [x] 20-01-PLAN.md — Qualified installs
+- [x] 20-02-PLAN.md — Inventory and bulk disable
+- [x] 20-03-PLAN.md — Project overrides
+- [x] 20-04-PLAN.md — Explicit reload and headless startup
 
 #### Phase 21: MCP Servers
 
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
 **Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13, PMCP-14
-**Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
-**Trial first**: PHEV-14. A proxy or transport of ours stands between the MCP client and the server (`01-GAP-REVIEW.md` sections 7 to 9). The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
-**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
+**Decisions**: D-CPL21-08 keeps native tool controls and the ANAME-07 warnings after the plugin trial (PMCP-06). D-CPL21-01 covers HTTPS bundles (P-29, NFR-5). D-CPL21-09 keeps native call and result behavior (PMCP-07 through PMCP-10).
+**Trial first**: PHEV-14. D-CPL21-04 leaves WebSockets and elicitation interception to the upstream clients after the relay trial. D-CPL21-05 runs header helpers at session registration.
+**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. D-CPL21-10 keeps native resource, prompt and task support. PMCP-03 remains open across sources.
 **Success Criteria** (what must be TRUE):
   1. A server with `headersHelper` connects under pi-mcp-adapter and under Pi's built-in MCP, and `docs/mcp-compatibility.md` names the difference (PMCP-01).
-  2. A plugin with a `ws` server, a command with a leading `~`, a bundle in the plugin or at an address, or a server that still names `oauth.xaa` installs, and its tools answer (PMCP-02).
+  2. Run packaged and HTTPS bundles, accept --config for both and tolerate oauth.xaa. Preserve the leading tilde refusal under D-CPL21-11 and D-CPL21-12 (PMCP-02).
   3. A server that the user and a plugin both declare connects once (PMCP-03).
-  4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
-  5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
-  6. An `Elicitation` hook answers a request of a plugin's server, and an `ElicitationResult` hook sees the user's answer, under both MCP implementations (PHEV-14).
-  7. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
-**Plans**: TBD
+  4. Use native resource tools and document the missing mentions and skills under D-CPL21-10 (PMCP-04).
+  5. Document native timeout, environment and tool controls under D-CPL21-08 and D-CPL21-11 (PMCP-05, PMCP-06).
+  6. Keep the existing adapter hook path and record the client limitations under D-CPL21-04 and D-CPL21-06 (PHEV-14).
+  7. Document the native server controls and the deliberate omission of Claude Code server lists under D-CPL21-07 (PMCP-13, PMCP-14).
+**Plans**: 5
 
 #### Phase 22: Workflows
 
@@ -883,17 +891,17 @@ Plans:
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
 | 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
 | 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
-| 11. Skill and Command Discovery | 0/TBD | Not started | - |
+| 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
-| 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
+| 16. Plugin Agents and Skill Listings | 3/3 | Complete    | 2026-12-31 |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
-| 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
+| 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
-| 20. Plugin Commands | 0/TBD | Not started | - |
-| 21. MCP Servers | 0/TBD | Not started | - |
+| 20. Plugin Commands | 4/4 | Complete | 2027-01-01 |
+| 21. MCP Servers | 5/5 | PMCP-03 open | - |
 | 22. Workflows | 0/TBD | Not started | - |
 | 23. Monitors and Channels | 0/TBD | Not started | - |
 | 24. Close | 0/TBD | Not started | - |

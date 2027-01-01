@@ -97,9 +97,11 @@
 // adds keep the marketplace path's rule and probe on every GitHub clone; each
 // add's note rides its outcome.
 
+import { optionFields } from "../../domain/source.ts";
 import { isDeclaredEnabled } from "../../persistence/config-io.ts";
 import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { fetchHostedManifest } from "../../platform/hosted-manifest-fetch.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
@@ -124,7 +126,7 @@ import { withStateGuard } from "../../transaction/with-state-guard.ts";
 import { carriedClone, cloneNoteOf, withOwnCloneNotes } from "../github-transport.ts";
 import { addMarketplace } from "../marketplace/add.ts";
 import { MarketplaceRemoveFailureError, removeMarketplace } from "../marketplace/remove.ts";
-import { defaultPluginTransportContext } from "../marketplace/shared.ts";
+import { defaultPluginTransportContext, runWithGitAbortSignal } from "../marketplace/shared.ts";
 import { collectPluginClonesLocked, withDeferredCloneCollection } from "../plugin/clone-gc.ts";
 import {
   createConvergeOperation,
@@ -177,9 +179,12 @@ import {
   openScopePass,
   readPassForScope,
   readPlainPlanForScope,
+  reviewScope,
   runScopeIsolated,
+  sameRebuildDeclarations,
 } from "./read-pass.ts";
 import { RECONCILE_APPLIED_CONTEXT } from "./reconcile.messaging.ts";
+import { emptyReconcilePlan } from "./types.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -212,12 +217,13 @@ import type {
 } from "./apply-outcomes.ts";
 import type { CascadeStep, ConvergenceCascade, PlannedMove } from "./convergence.ts";
 import type { ScopeSatisfactionVerdict, UnsatisfiedDeclaration } from "./dependency-verdict.ts";
-import type { ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
+import type { RebuildReview, ReconcileStateReader, ScopePassAccumulators } from "./read-pass.ts";
 import type {
   ApplyReconcileOptions,
   DeferredPinRestore,
   PlannedDependencyDisable,
   PlannedDependencyInstall,
+  PlannedMarketplaceAdd,
   PlannedPluginEnable,
   PlannedPluginInstall,
   PlannedPluginUninstall,
@@ -234,6 +240,8 @@ const APPLY_REPORT = { context: RECONCILE_APPLIED_CONTEXT, mcpConfigNotices: [] 
  * each run, so no two runs share one (T-04-48).
  */
 type ApplyRunOptions = ApplyReconcileOptions & {
+  reviewNeeded?: Scope;
+  readonly rebuild?: RebuildReview;
   readonly previewTransports?: Map<string, PluginTransportContext>;
   readonly transportContext: PluginTransportContext;
   /**
@@ -274,8 +282,10 @@ async function applyMarketplaceRemoves(
 ): Promise<void> {
   for (const op of plan.marketplacesToRemove) {
     try {
+      const expected = opts.review?.scopes.get(op.scope)?.removals.get(op.marketplace);
       // eslint-disable-next-line no-await-in-loop -- each remove locks the scope (retries: 0)
       const result = await removeMarketplace({
+        ...(expected && { expected }),
         ctx: opts.ctx,
         run: opts.run,
         name: op.marketplace,
@@ -286,6 +296,10 @@ async function applyMarketplaceRemoves(
         notifications: { mode: "orchestrated" },
       });
       foldRemoveOutcome(result, op.scope, op.marketplace, outcomes);
+      if (expected && result.status === "failed" && result.reason === "concurrently updated") {
+        opts.reviewNeeded = op.scope;
+        return;
+      }
     } catch (err) {
       // AFILE-04: a removal that threw after its plugin cascades rewrote MCP
       // config files carries their notices; its cause is the original throw.
@@ -407,6 +421,45 @@ function foldRemoveOutcome(
   outcomes.push({ kind: "mp-remove-failed", scope, marketplace, reason: result.reason });
 }
 
+function addPlannedMarketplace(
+  opts: ApplyRunOptions,
+  plan: ReconcilePlan,
+  op: PlannedMarketplaceAdd,
+) {
+  const signal = opts.marketplaceSignal;
+  const replacesRecorded = plan.sourceMismatches.some(
+    (mismatch) => mismatch.cause === "source-mismatch" && mismatch.marketplace === op.marketplace,
+  );
+  return addMarketplace({
+    ctx: opts.ctx,
+    run: opts.run,
+    scope: op.scope,
+    cwd: opts.cwd,
+    rawSource: op.source,
+    declaredName: op.marketplace,
+    ...(signal && {
+      hostedManifestFetch: (url: string, headers?: Headers) =>
+        fetchHostedManifest(url, headers, signal),
+    }),
+    ...optionFields(op.options),
+    completionCache: opts.completionCache,
+    notifications: { mode: "orchestrated" },
+    ...(op.configSource === "local" && { local: true }),
+    ...(replacesRecorded && { replaceRecorded: op.marketplace }),
+    ...(opts.gitOps !== undefined && { gitOps: opts.gitOps }),
+  });
+}
+
+function timedOutAdd(op: PlannedMarketplaceAdd): PerEntryOutcome {
+  return {
+    kind: "mp-add-failed",
+    scope: op.scope,
+    marketplace: op.marketplace,
+    reason: "network unreachable",
+    cause: new Error("Marketplace installation timed out."),
+  };
+}
+
 /**
  * RECON-03 note: `addMarketplace` resolves its locations and parses its
  * source with two total functions and then enters one try whose catch routes
@@ -423,23 +476,20 @@ async function applyMarketplaceAdds(
   plan: ReconcilePlan,
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
+  const signal = opts.marketplaceSignal;
   for (const op of plan.marketplacesToAdd) {
-    const replacesRecorded = plan.sourceMismatches.some(
-      (mismatch) => mismatch.cause === "source-mismatch" && mismatch.marketplace === op.marketplace,
-    );
+    if (signal?.aborted) {
+      outcomes.push(timedOutAdd(op));
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- check each add after the preceding commit
+    if (await rebuildChanged(opts, plan.scope)) {
+      return;
+    }
+
     // eslint-disable-next-line no-await-in-loop -- each add locks the scope (retries: 0)
-    const result = await addMarketplace({
-      ctx: opts.ctx,
-      run: opts.run,
-      scope: op.scope,
-      cwd: opts.cwd,
-      rawSource: op.source,
-      completionCache: opts.completionCache,
-      notifications: { mode: "orchestrated" },
-      ...(op.configSource === "local" && { local: true }),
-      ...(replacesRecorded && { replaceRecorded: op.marketplace }),
-      ...(opts.gitOps !== undefined && { gitOps: opts.gitOps }),
-    });
+    const result = await addPlannedMarketplace(opts, plan, op);
     if (result.status === "added") {
       // CR-01: render the row on the name the record was actually created
       // under (`result.name` is the MANIFEST-derived name, which the
@@ -456,6 +506,11 @@ async function applyMarketplaceAdds(
     }
 
     if (result.status === "unchanged") {
+      continue;
+    }
+
+    if (opts.marketplaceSignal?.aborted) {
+      outcomes.push(timedOutAdd(op));
       continue;
     }
 
@@ -704,6 +759,7 @@ async function applyPluginInstalls(
   opts: ApplyRunOptions,
   installs: readonly PlannedPluginInstall[],
   outcomes: PerEntryOutcome[],
+  disabled = false,
 ): Promise<boolean> {
   const installPlugin = createInstallOperation(opts.hooksRouting, opts.completionCache);
   // D-CPL5-07: a plugin that this run installs by name is no optional
@@ -711,6 +767,11 @@ async function applyPluginInstalls(
   const named = new Set(installs.map((op) => pluginKey(op)));
   let installed = false;
   for (const op of installs) {
+    // eslint-disable-next-line no-await-in-loop -- check each root after the preceding commit
+    if (await rebuildChanged(opts, op.scope)) {
+      break;
+    }
+
     const transportContext =
       opts.previewTransports?.get(pluginKey(op)) ?? withOwnCloneNotes(opts.transportContext);
     // eslint-disable-next-line no-await-in-loop -- each install locks the scope (retries: 0)
@@ -741,6 +802,7 @@ async function applyPluginInstalls(
       ...((opts.installAsDeclared === true || op.disabledKey !== undefined) && {
         honorDeclaredDisabled: true,
       }),
+      ...(opts.rebuild && { reviewedDisabled: disabled }),
       // DFEN-05 / D-102-04: address the physical file the declaration lives
       // in, from the merge provenance the planner recorded. Both the
       // precedence read and the stamp follow this selection; a base-file read
@@ -873,6 +935,38 @@ function pushInstallOutcomes(
   return true;
 }
 
+function refreshReview(opts: ApplyRunOptions): RebuildReview | undefined {
+  return opts.rebuild && { ...opts.rebuild, refresh: true };
+}
+
+function requiresReview(
+  opts: ApplyRunOptions,
+  scope: Scope,
+  read: ScopeReadResult,
+  reviewed: boolean,
+): boolean {
+  if (reviewed && !read.plan) {
+    opts.reviewNeeded = scope;
+    return true;
+  }
+
+  return false;
+}
+
+async function rebuildChanged(opts: ApplyRunOptions, scope: Scope): Promise<boolean> {
+  if (
+    opts.rebuild &&
+    !sameRebuildDeclarations(
+      opts.rebuild,
+      await loadMergedScopeConfig(locationsFor(scope, opts.cwd)),
+    )
+  ) {
+    opts.reviewNeeded = scope;
+  }
+
+  return opts.reviewNeeded !== undefined;
+}
+
 /**
  * D-NBC-04 / RST-03: the reset rebuild's install of every plugin the config
  * declares `enabled: false` and the scope does not record, so it comes back
@@ -898,9 +992,9 @@ async function applyDeclaredDisabledInstalls(
 
   let installs: readonly PlannedPluginInstall[] = [];
   await runScopeIsolated(scope, outcomes, async () => {
-    installs = await declaredDisabledInstalls(reader, scope, opts.cwd);
+    installs = await declaredDisabledInstalls(reader, scope, opts);
   });
-  return applyPluginInstalls(opts, installs, outcomes);
+  return applyPluginInstalls(opts, installs, outcomes, true);
 }
 
 /**
@@ -913,10 +1007,16 @@ async function applyDeclaredDisabledInstalls(
 async function declaredDisabledInstalls(
   reader: ReconcileStateReader,
   scope: Scope,
-  cwd: string,
+  opts: ApplyRunOptions,
 ): Promise<readonly PlannedPluginInstall[]> {
-  const locations = locationsFor(scope, cwd);
-  const { merged } = await loadMergedScopeConfig(locations);
+  const locations = locationsFor(scope, opts.cwd);
+  const read = await loadMergedScopeConfig(locations);
+  if (opts.rebuild && !sameRebuildDeclarations(opts.rebuild, read)) {
+    opts.reviewNeeded = scope;
+    return [];
+  }
+
+  const { merged } = read;
   const state = await reader.loadState(locations.extensionRoot);
   const plugins = Object.fromEntries(
     Object.entries(merged.plugins)
@@ -1097,7 +1197,7 @@ async function refreshTogglePlan(
   opts: ApplyRunOptions,
   toggles: TogglePlan,
   outcomes: PerEntryOutcome[],
-): Promise<TogglePlan> {
+): Promise<TogglePlan | undefined> {
   const plan = toggles.plan;
   let fresh: ScopeReadResult = { plan: undefined, invalidOutcomes: [] };
   await runScopeIsolated(plan.scope, outcomes, async () => {
@@ -1106,10 +1206,17 @@ async function refreshTogglePlan(
       plan.scope,
       opts.cwd,
       opts.run.softDeps.mcpImplementation,
+      undefined,
+      opts.review?.scopes,
+      refreshReview(opts),
     );
   });
 
   outcomes.push(...fresh.invalidOutcomes);
+  if (requiresReview(opts, plan.scope, fresh, Boolean(opts.review ?? opts.rebuild))) {
+    return undefined;
+  }
+
   return fresh.plan === undefined
     ? toggles
     : {
@@ -1536,7 +1643,12 @@ async function applyPlan(
   const plan = round1.plan;
   await applyPluginUninstalls(opts, plan, outcomes);
   await applyMarketplaceRemoves(opts, plan, outcomes);
-  await applyMarketplaceAdds(opts, plan, outcomes);
+  if (opts.reviewNeeded) {
+    return round1;
+  }
+
+  const add = () => applyMarketplaceAdds(opts, plan, outcomes);
+  await (opts.marketplaceSignal ? runWithGitAbortSignal(opts.marketplaceSignal, add) : add());
   const installs = await installsAfterAdds(reader, opts, plan, outcomes);
   if (!installs) {
     return undefined;
@@ -1544,10 +1656,18 @@ async function applyPlan(
 
   const installed = await applyPluginInstalls(opts, installs, outcomes);
   const installedDisabled = await applyDeclaredDisabledInstalls(reader, opts, plan.scope, outcomes);
+  if (await rebuildChanged(opts, plan.scope)) {
+    return round1;
+  }
+
   const toggles =
     installed || installedDisabled
       ? await refreshTogglePlan(reader, opts, round1, outcomes)
       : round1;
+  if (!toggles) {
+    return round1;
+  }
+
   await applyToggleSteps(opts, toggles.plan, outcomes);
   const repairedMarketplaces = new Set(plan.marketplacesToAdd.map((op) => op.marketplace));
   outcomes.push(
@@ -1789,9 +1909,10 @@ async function readPlainPlan(
 ): Promise<ScopeReadResult> {
   let fresh: ScopeReadResult = { plan: undefined, invalidOutcomes: [] };
   await runScopeIsolated(scope, rows, async () => {
-    fresh = await readPlainPlanForScope(reader, scope, opts.cwd);
+    fresh = await readPlainPlanForScope(reader, scope, opts.cwd, refreshReview(opts));
   });
   rows.push(...fresh.invalidOutcomes);
+  requiresReview(opts, scope, fresh, Boolean(opts.rebuild));
   return fresh;
 }
 
@@ -2416,6 +2537,20 @@ async function judgeScopeAfterCascade(
     seeded,
   });
   const ops = enabledHolds(after, state, scope).filter((op) => !judged.refused.has(pluginKey(op)));
+  if (opts.review && ops.length) {
+    const current = await reviewScope(
+      { ...emptyReconcilePlan(scope), pluginsToDependencyDisable: ops },
+      state,
+      { marketplaces: {}, plugins: {} },
+      locations,
+    );
+    const accepted = opts.review.scopes.get(scope);
+    if ([...current.targets].some((target) => !accepted?.targets.has(target))) {
+      opts.reviewNeeded = scope;
+      return;
+    }
+  }
+
   addTrailing(ops, judged.refusedInstalls, judged.trailing);
 
   const enabledNow = Object.values(state.marketplaces).flatMap((mp) =>
@@ -2665,13 +2800,42 @@ async function applyReconcileWithReader(
   // IL-2 / RECON-04: the MCP load step's notices, then the single cascade
   // through RECONCILE_APPLIED_CONTEXT. An empty-and-clean pass sends
   // the apply-empty advisory instead (APL-01 / D-08).
-  if (!reportApplyPasses(opts, accumulators, APPLY_REPORT)) {
+  const reported = reportApplyPasses(opts, accumulators, APPLY_REPORT);
+  if (opts.reviewNeeded) {
+    opts.review?.onReviewNeeded(opts.reviewNeeded);
+    return;
+  }
+
+  if (!reported) {
     // AAP-02 / D-07: an autoapply load with nothing to change keeps the load's
     // silence (RECON-05); the advisory answers the command.
     if (opts.run.origin.kind !== "load") {
       notify(opts.ctx, opts.run, { kind: "reconcile-pending-empty", command: "apply" });
     }
   }
+}
+
+/** A stale scope ends the run and asks the caller to review it again. */
+function stopForReview(
+  opts: ApplyRunOptions,
+  scope: Scope,
+  result: ScopeReadResult | undefined,
+): boolean {
+  if (result && !result.reviewNeeded) {
+    return false;
+  }
+
+  if (opts.rebuild) {
+    opts.rebuild.onReviewNeeded();
+    return true;
+  }
+
+  if (opts.review) {
+    opts.reviewNeeded = scope;
+    return true;
+  }
+
+  return false;
 }
 
 /**
@@ -2692,6 +2856,8 @@ async function applyScopes(
     // runs before the plan is applied (`openScopePass`).
     // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
     let readResult = await openScopePass({
+      reviewed: opts.review?.scopes,
+      rebuild: opts.rebuild,
       ...accumulators,
       reader,
       scope,
@@ -2699,6 +2865,10 @@ async function applyScopes(
       mcpImplementation: opts.run.softDeps.mcpImplementation,
       mcpLoadStep: opts.mcpLoadStep,
     });
+    if (stopForReview(opts, scope, readResult)) {
+      return;
+    }
+
     if (readResult === undefined) {
       continue;
     }
@@ -2714,6 +2884,9 @@ async function applyScopes(
         outcomes,
         convergeFailures,
       });
+      if (scoped.reviewNeeded) {
+        opts.reviewNeeded = scoped.reviewNeeded;
+      }
     };
 
     try {
@@ -2732,6 +2905,11 @@ async function applyScopes(
       // eslint-disable-next-line no-await-in-loop -- each scope's pass edits shared hooks routing
       await closeScopePass(scope, readResult, opts.cwd, opts.hooksRouting, outcomes);
       outcomes.push(...unreportedFailures(outcomes, convergeFailures));
+    }
+
+    if (opts.reviewNeeded) {
+      opts.rebuild?.onReviewNeeded();
+      return;
     }
   }
 }
@@ -2759,7 +2937,7 @@ async function applyAndConverge(
     },
     sinks.outcomes,
   );
-  if (!toggles) {
+  if (opts.reviewNeeded || !toggles) {
     return;
   }
 
@@ -2884,6 +3062,7 @@ export function createRebuildScopePass(
   opts: ApplyReconcileOptions & {
     readonly transportContext: PluginTransportContext;
     readonly readWorkflowClaims: typeof otherScopeWorkflowClaims;
+    readonly rebuild?: RebuildReview;
     readonly sweptPlugins?: ReadonlySet<string>;
   },
   scope: Scope,

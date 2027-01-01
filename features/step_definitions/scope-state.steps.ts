@@ -99,7 +99,19 @@ Given(
   async function (this: ScenarioWorld, scope: string) {
     const extensionRoot = path.join(this.scopeRoot(scope), "pi-claude-marketplace");
     const lockFile = path.join(extensionRoot, ".state-lock");
-    this.onRelease(await holdStateLock(extensionRoot, lockFile));
+    const release = await holdStateLock(extensionRoot, lockFile);
+    let released = false;
+    const releaseOnce = async () => {
+      if (released) {
+        return;
+      }
+
+      await release();
+      released = true;
+    };
+
+    this.onRelease(releaseOnce);
+    this.heldStateLocks.set(scope, releaseOnce);
     assert.equal(await isStateLockHeld(extensionRoot, lockFile), true);
   },
 );
@@ -232,6 +244,16 @@ Given(
       "a relative path inside this project, outside its .pi folder",
     );
     assert.notStrictEqual(this.scopeRoot("user"), this.scopeRoot("project"));
+  },
+);
+
+When(
+  "the other process releases the state lock of the {word} scope",
+  async function (this: ScenarioWorld, scope: string) {
+    const release = this.heldStateLocks.get(scope);
+    assert.ok(release, `no step holds the state lock of the ${scope} scope`);
+    await release();
+    this.heldStateLocks.delete(scope);
   },
 );
 

@@ -63,6 +63,7 @@ import {
 } from "../domain/argument-substitution.ts";
 import { forkFrontmatterOf, skillForkTask } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
+import { spellsTrue } from "../domain/user-invocable.ts";
 import { parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
 import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -469,7 +470,7 @@ function trustedReadSkill(
  * with the strict test that Pi's own skill loader uses for the field.
  */
 function modelMayStart(frontmatter: Readonly<Record<string, unknown>>): boolean {
-  return frontmatter["disable-model-invocation"] !== true;
+  return !spellsTrue(frontmatter["disable-model-invocation"]);
 }
 
 /**

@@ -1,0 +1,3741 @@
+<!doctype html>
+<html lang="en" data-visualize-standalone>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com https://persistent.oaistatic.com/plugins/visualize/; style-src 'unsafe-inline' blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com https://persistent.oaistatic.com/plugins/visualize/charts/; img-src blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com; font-src blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com; media-src blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com; worker-src blob:; connect-src blob: data:; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Mockup</title>
+<style>:root{color-scheme:light dark;background:light-dark(rgb(255 255 255), rgb(24 24 24))}html,body{margin:0}body{box-sizing:border-box;padding:1rem;background:inherit}iframe{display:block;width:100%;height:calc(100vh - 2rem);margin:0 auto;border:0}</style>
+
+</head>
+<body>
+<iframe id="codex-visualization" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Mockup" data-srcdoc="&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot; data-visualize-standalone&gt;
+&lt;head&gt;
+&lt;meta charset=&quot;utf-8&quot;&gt;
+&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+&lt;meta name=&quot;referrer&quot; content=&quot;no-referrer&quot;&gt;
+&lt;meta http-equiv=&quot;Content-Security-Policy&quot; content=&quot;default-src &#x27;none&#x27;; script-src &#x27;unsafe-inline&#x27; &#x27;unsafe-eval&#x27; &#x27;wasm-unsafe-eval&#x27; blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com https://persistent.oaistatic.com/plugins/visualize/; style-src &#x27;unsafe-inline&#x27; blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com https://persistent.oaistatic.com/plugins/visualize/charts/; img-src blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com; font-src blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com; media-src blob: data: https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://esm.sh https://fonts.bunny.net https://fonts.googleapis.com https://fonts.gstatic.com https://unpkg.com; worker-src blob:; connect-src blob: data:; frame-src &#x27;none&#x27;; object-src &#x27;none&#x27;; base-uri &#x27;none&#x27;; form-action &#x27;none&#x27;&quot;&gt;
+&lt;title&gt;Mockup&lt;/title&gt;
+&lt;style&gt;:root {
+  color-scheme: light dark;
+  background-color: var(
+    --background,
+    var(--color-background-primary, light-dark(rgb(255 255 255), rgb(24 24 24)))
+  ) !important;
+
+  /* Agent-facing contract; keep in sync with SKILL.md. */
+  --background: var(
+    --color-background-primary,
+    light-dark(rgb(255 255 255), rgb(24 24 24))
+  );
+  --foreground: var(
+    --color-text-primary,
+    light-dark(rgb(26 28 31), rgb(255 255 255))
+  );
+  --card: color-mix(in oklab, var(--foreground) 5%, var(--background));
+  --card-foreground: var(
+    --color-text-primary,
+    light-dark(rgb(26 28 31), rgb(255 255 255))
+  );
+  --popover: var(
+    --color-background-secondary,
+    light-dark(rgb(255 255 255), rgb(45 45 45))
+  );
+  --popover-foreground: var(
+    --color-text-primary,
+    light-dark(rgb(26 28 31), rgb(255 255 255))
+  );
+  --primary: var(
+    --color-text-info,
+    light-dark(rgb(51 156 255), rgb(131 195 255))
+  );
+  --primary-foreground: var(
+    --color-text-inverse,
+    light-dark(rgb(255 255 255), rgb(13 13 13))
+  );
+  --secondary: var(
+    --color-background-secondary,
+    light-dark(rgb(255 255 255 / 96%), rgb(54 54 54 / 96%))
+  );
+  --secondary-foreground: var(
+    --color-text-primary,
+    light-dark(rgb(26 28 31), rgb(255 255 255))
+  );
+  --muted: color-mix(in srgb, var(--foreground) 10%, transparent);
+  --muted-foreground: var(
+    --color-text-secondary,
+    light-dark(rgb(0 0 0 / 60%), rgb(255 255 255 / 49.8%))
+  );
+  --accent: var(
+    --color-background-info,
+    light-dark(rgb(229 242 255), rgb(13 39 63))
+  );
+  --accent-foreground: var(
+    --color-text-info,
+    light-dark(rgb(51 156 255), rgb(131 195 255))
+  );
+  --destructive: var(
+    --color-text-warning,
+    light-dark(rgb(226 85 7), rgb(255 133 73))
+  );
+  --border: var(
+    --color-border-secondary,
+    light-dark(rgb(26 28 31 / 8%), rgb(255 255 255 / 8.2%))
+  );
+  --input: var(
+    --color-border-primary,
+    light-dark(
+      rgb(26 28 31 / 11.8%),
+      color-mix(in oklab, rgb(0 0 0) 10%, transparent)
+    )
+  );
+  --ring: var(
+    --color-ring-primary,
+    light-dark(rgb(51 156 255), rgb(131 195 255 / 76%))
+  );
+  --font-size-base: var(--font-text-md-size, 16px);
+  --blue: light-dark(rgb(51 156 255), rgb(51 156 255));
+  --orange: light-dark(rgb(226 85 7), rgb(251 106 34));
+  --green: light-dark(rgb(0 162 64), rgb(64 201 119));
+  --red: light-dark(rgb(224 46 42), rgb(255 103 100));
+  --purple: light-dark(rgb(146 79 247), rgb(173 123 249));
+  --yellow: light-dark(rgb(255 195 0), rgb(255 210 64));
+  --viz-series-1: light-dark(rgb(51 156 255), rgb(131 195 255));
+  --viz-series-2: light-dark(rgb(243 136 59), rgb(245 154 86));
+  --viz-series-3: light-dark(rgb(93 201 119), rgb(116 213 139));
+  --viz-series-4: light-dark(rgb(235 119 177), rgb(240 143 192));
+  --viz-series-5: light-dark(rgb(155 121 236), rgb(170 145 239));
+  --viz-series-6: light-dark(rgb(58 185 177), rgb(90 203 194));
+
+  /* Internal implementation variables; not part of the agent contract. */
+  /* Keep explicit Plot ranges and sibling HTML keys on the page palette. */
+  --viz-page-series-1: var(--viz-series-1);
+  --viz-page-series-2: var(--viz-series-2);
+  --viz-page-series-3: var(--viz-series-3);
+  --viz-page-series-4: var(--viz-series-4);
+  --viz-page-series-5: var(--viz-series-5);
+  --viz-page-series-6: var(--viz-series-6);
+  --font-sans:
+    -apple-system-body, ui-sans-serif, -apple-system, system-ui, &quot;Segoe UI&quot;,
+    Helvetica, &quot;Apple Color Emoji&quot;, Arial, sans-serif, &quot;Segoe UI Emoji&quot;,
+    &quot;Segoe UI Symbol&quot;;
+  --font-mono:
+    ui-monospace, SFMono-Regular, &quot;SF Mono&quot;, Menlo, Consolas, &quot;Liberation Mono&quot;,
+    monospace;
+  --font-size-normal: max(11px, var(--font-size-base));
+  --font-size-tooltip: calc(var(--font-size-base) - 1px);
+  --font-size-small: max(11px, calc(var(--font-size-base) - 2px));
+  --font-size-h1: calc(var(--font-size-normal) * 1.7142857143);
+  --font-size-h2: calc(var(--font-size-normal) * 1.4285714286);
+  --font-size-h3: calc(var(--font-size-normal) * 1.2857142857);
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --icon-size: 16px;
+  --line-height-normal: calc(var(--font-size-normal) * 1.5);
+  --line-height-tooltip: calc(var(--font-size-tooltip) * 1.4285714286);
+  --line-height-small: calc(var(--font-size-small) + 4px);
+  --corner-shape: round;
+  --radius: var(--border-radius-lg, 8px);
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-2xl: calc(var(--radius) * 2);
+  --radius-full: 9999px;
+  --shadow-sm: 0 1px 2px -1px rgb(0 0 0 / 8%);
+  --checkmark-image: url(&quot;data:image/svg+xml,%3Csvg xmlns=&#x27;http://www.w3.org/2000/svg&#x27; viewBox=&#x27;0 0 17 17&#x27;%3E%3Cpath d=&#x27;M12.8961 3.64101C13.1297 3.41418 13.4984 3.37523 13.7779 3.56581C14.0571 3.75635 14.1554 4.11331 14.0299 4.41347L13.9615 4.53847L7.71151 13.7045C7.59411 13.8767 7.4063 13.9877 7.19881 14.0072C6.99136 14.0267 6.78564 13.9533 6.63826 13.806L2.88826 10.056L2.79842 9.9457C2.6192 9.67407 2.64927 9.30496 2.88826 9.06581C3.12738 8.82669 3.49647 8.79676 3.76815 8.97597L3.8785 9.06581L7.03084 12.2182L12.8053 3.74941L12.8961 3.64101Z&#x27;/%3E%3C/svg%3E&quot;);
+
+  /* Legacy aliases; not part of the current agent contract. */
+  --viz-bg: transparent;
+  --viz-panel: var(--card);
+  --viz-border: var(--border);
+  --viz-text: var(--foreground);
+  --viz-muted: var(--muted-foreground);
+  --viz-accent: var(--primary);
+  --viz-accent-text: var(--primary-foreground);
+  --viz-accent-bg: var(--accent);
+  --viz-font-size: var(--font-size-base);
+  --viz-warning: var(--destructive);
+}
+
+:root[data-theme=&quot;light&quot;] {
+  color-scheme: light;
+}
+
+:root[data-theme=&quot;dark&quot;] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Keep the floating Page header&#x27;s clearance inside the scrolling document. */
+html[data-visualize-page-header] {
+  padding-block-start: var(--page-header-clearance);
+  scroll-padding-block-start: var(--page-header-clearance);
+}
+
+html[data-visualize-page-inline-inset] &gt; body {
+  padding-inline: var(--page-content-inline-inset);
+}
+
+html &gt; body {
+  /* Preserve MCP aliases for older inline renderers without creating :root cycles. */
+  --color-background-primary: var(
+    --background,
+    light-dark(rgb(255 255 255), rgb(24 24 24))
+  );
+  --color-text-primary: var(
+    --foreground,
+    light-dark(rgb(26 28 31), rgb(255 255 255))
+  );
+  --color-border-secondary: var(
+    --border,
+    light-dark(rgb(26 28 31 / 8%), rgb(255 255 255 / 8.2%))
+  );
+
+  margin: 0;
+  padding: var(--visualize-paint-gutter, 0px);
+  color: var(--foreground);
+  background: transparent !important;
+  font-family: var(--font-sans) !important;
+  -webkit-font-smoothing: antialiased;
+  font-size: var(--font-size-base);
+  line-height: calc(var(--font-size-base) * 1.625);
+  font-weight: var(--font-weight-normal);
+}
+
+.cursor-interaction {
+  cursor: var(--cursor-interaction, pointer);
+}
+
+a {
+  color: color-mix(in srgb, var(--viz-accent) 80%, var(--viz-text) 20%);
+  cursor: var(--cursor-interaction, pointer);
+  text-decoration: none;
+  text-underline-offset: 2px;
+  font-weight: inherit;
+}
+
+a:is(:hover, :focus-visible) {
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 0.5px;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p {
+  margin-block: 0;
+}
+p,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+li,
+.table {
+  font-family: var(--font-sans);
+}
+
+h1 {
+  font-size: calc(var(--font-size-base) * 1.5);
+  line-height: 1.3333333333;
+}
+
+h2 {
+  font-size: calc(var(--font-size-base) * 1.25);
+  line-height: 1.4;
+}
+h3 {
+  font-size: calc(var(--font-size-base) * 1.125);
+  line-height: 1.5555555556;
+}
+h4 {
+  font-size: var(--font-size-base);
+  line-height: 1.5;
+}
+h5,
+h6 {
+  font-size: var(--font-size-base);
+  line-height: calc(var(--font-size-base) * 1.625);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+b,
+strong,
+th {
+  font-weight: 600;
+}
+
+code:not(pre code) {
+  display: inline;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  corner-shape: var(--corner-shape);
+  background: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  word-break: break-word;
+}
+pre,
+pre code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.table {
+  width: 100%;
+  color: var(--foreground);
+  font: inherit;
+  text-align: start;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: calc(var(--font-size-base) * 0.875);
+  line-height: calc(var(--font-size-base) * 1.625);
+  font-family: var(--font-sans);
+}
+
+.table :is(th, td) {
+  padding-block: 10px;
+  padding-inline: 0 24px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+  border-bottom-color: color-mix(in srgb, var(--foreground) 5%, transparent);
+}
+.table :is(th, td):not(:last-child) {
+  padding-inline-end: calc(var(--font-size-base) * 1.5);
+}
+
+.table-responsive &gt; .table :is(th, td) {
+  overflow-wrap: break-word;
+}
+
+.table :is(th, td):last-child {
+  padding-inline-end: 0;
+}
+
+.table :is(caption, thead th) {
+  font-weight: 600;
+}
+
+.table thead :is(th, td) {
+  border-bottom-color: var(--border-strong, var(--input));
+  padding-block: calc(var(--font-size-base) / 2);
+  line-height: var(--font-size-base);
+}
+
+.table tbody tr:last-child :is(th, td) {
+  border-bottom: 0;
+}
+.table tbody :is(th, td) {
+  padding-block: calc(var(--font-size-base) * 0.625);
+}
+
+.table.table-sm :is(th, td) {
+  padding-block: 8px;
+}
+
+.table.table-sm :is(th, td):not(:last-child) {
+  padding-inline-end: 16px;
+}
+
+.table :is(.text-end, [align=&quot;right&quot;]) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.table :is(.text-center, [align=&quot;center&quot;]) {
+  text-align: center;
+}
+
+.table .text-nowrap {
+  white-space: nowrap;
+}
+
+#widget {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  background: transparent !important;
+}
+
+.card {
+  min-width: 0;
+  padding: 12px;
+  overflow: hidden;
+  overflow-wrap: break-word;
+  border-radius: var(--radius-2xl);
+  corner-shape: var(--corner-shape);
+  color: var(--card-foreground);
+  background: var(--card);
+}
+
+.widget {
+  min-width: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-lg);
+  corner-shape: var(--corner-shape);
+  box-shadow: 0 0 0 0.5px var(--border-strong, var(--border));
+  color: var(--foreground);
+  background: var(--background);
+}
+
+#widget &gt; :not(.card, .widget, .progress) {
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+[data-codex-dashboard-review-surface]:popover-open {
+  all: initial;
+  position: fixed;
+  inset: 0;
+  cursor: var(--codex-dashboard-review-cursor, crosshair);
+}
+
+/* Also hide previews opened by focus, or still closing as review starts. */
+[data-codex-dashboard-commenting]
+  :is([role=&quot;tooltip&quot;], [data-visualize-tooltip-root]) {
+  display: none !important;
+}
+
+@supports not (top: anchor(top)) {
+  [data-codex-dashboard-annotation-hover] {
+    outline: 2px dashed var(--blue) !important;
+    outline-offset: -2px;
+  }
+}
+
+[data-codex-dashboard-review-overlay]:popover-open,
+[data-codex-dashboard-note-marker] {
+  all: initial;
+}
+
+[data-dashboard-inspection=&quot;available&quot;]:not(:focus-visible) {
+  outline: none;
+}
+
+[data-dashboard-inspection=&quot;current&quot;],
+[data-codex-dashboard-review-overlay]:popover-open {
+  outline: 2px solid var(--blue);
+  outline-offset: min(
+    3px,
+    calc(var(--dashboard-gap, 16px) / 4),
+    calc(var(--visualize-paint-gutter, 5px) - 2px)
+  );
+}
+
+[data-codex-dashboard-review-overlay]:popover-open {
+  position: fixed;
+  position-anchor: auto;
+  left: anchor(left);
+  top: anchor(top);
+  width: anchor-size(width);
+  height: anchor-size(height);
+  position-visibility: anchors-visible;
+  pointer-events: none;
+  /* Annotation targets range from individual table cells to whole blocks. */
+  border-radius: min(var(--radius-2xl), 20%);
+  outline-style: dashed;
+}
+
+[data-codex-dashboard-note-marker] {
+  position: absolute;
+  cursor: var(--codex-dashboard-review-cursor, crosshair);
+  left: 100%;
+  top: 0;
+  transform: translate(-50%, -50%);
+  width: 26px;
+  height: 26px;
+  border-radius: 50% 50% 50% 3px;
+  background: var(--color-background-info-solid, var(--blue));
+  box-shadow:
+    0 0 0 1px white,
+    0 4px 8px -2px rgb(0 0 0 / 16%);
+}
+
+[data-codex-dashboard-note-marker]:enabled {
+  pointer-events: auto;
+}
+
+[data-codex-dashboard-note-marker]:enabled:is(:hover, :focus-visible) {
+  scale: 1.08;
+  transform-origin: bottom left;
+}
+
+[data-dashboard-direct-editing]
+  &gt; :is(experimental-dash-block, dash-block)::part(header) {
+  touch-action: auto;
+  user-select: auto;
+}
+
+/* Outside the dot, contrast against the canvas and mask passing gridlines. */
+.viz-point-label {
+  fill: currentColor;
+  stroke: var(--color-background-primary, var(--background));
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+/* Plot can use the dot&#x27;s outline color as the hover fill, hiding the dot. */
+.viz-scatter-trend &gt; g &gt; [data-plot-highlight=&quot;guide&quot;] + circle[data-plot-highlight=&quot;point&quot;]:last-child,
+.viz-scatter-trend:not(:focus-visible) &gt; g &gt; circle[data-plot-highlight=&quot;point&quot;]:only-child {
+  display: none;
+}
+
+.viz-scatter-trend:focus-visible &gt; g &gt; circle[data-plot-highlight=&quot;point&quot;]:only-child {
+  fill: none;
+  stroke: currentColor;
+}
+
+.tooltip {
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  left: 0;
+  width: max-content;
+  max-width: min(
+    20rem,
+    var(--tooltip-available-width, calc(100vw - 10px)),
+    calc(100vw - 10px)
+  );
+  max-height: min(
+    var(--tooltip-available-height, calc(100vh - 10px)),
+    calc(100vh - 10px)
+  );
+  overflow-wrap: break-word;
+  white-space: normal;
+  pointer-events: none;
+  user-select: none;
+  --tooltip-ink: var(--foreground);
+}
+
+/* Plot scopes --foreground to the chart. Use the host color for its tooltip. */
+.tooltip.viz-readout {
+  --tooltip-ink: var(--color-text-primary);
+}
+
+/* Outrank pinned Plot styles for appearance only. Plot owns placement and overflow. */
+.tooltip,
+body .tooltip.viz-readout {
+  border: 1px solid var(--border);
+  corner-shape: var(--corner-shape);
+  font-family: var(--font-sans);
+  padding: 5px 12px;
+  border-color: color-mix(
+    in oklab,
+    light-dark(var(--primary-foreground), var(--tooltip-ink)) 5%,
+    transparent
+  );
+  border-radius: var(--radius-2xl);
+  color: light-dark(var(--primary-foreground), var(--tooltip-ink));
+  background: light-dark(var(--tooltip-ink), var(--popover));
+  box-shadow: none;
+  letter-spacing: -0.15px;
+  font-size: calc(var(--font-size-base) * 14 / 16);
+  font-size: round(nearest, calc(var(--font-size-base) * 14 / 16), 1px);
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
+}
+
+body .tooltip.viz-readout &gt; strong:only-child {
+  font-weight: inherit;
+}
+
+/* Keep values legible on the inverted surface without dimming series swatches. */
+:root .tooltip.viz-readout &gt; span:has(&gt; b),
+:root .tooltip.viz-readout &gt; span:has(&gt; b) &gt; b,
+:root .tooltip.viz-readout .viz-tooltip-detail {
+  color: inherit;
+}
+
+body .tooltip.viz-readout[data-reading=&quot;single&quot;] &gt; span &gt; .viz-tooltip-label + b,
+body .tooltip.viz-readout :is(.viz-tooltip-label, .viz-tooltip-detail) {
+  opacity: 0.75;
+  font-weight: var(--font-weight-normal);
+}
+
+body .tooltip.viz-readout &gt; span &gt; i {
+  top: 0.5lh;
+  translate: 0 -50%;
+}
+
+.viz-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(max(180px, 24%), 1fr));
+  gap: 10px;
+}
+
+.viz-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.viz-stat-value {
+  font-size: var(--font-size-h2);
+  font-weight: var(--font-weight-medium);
+  line-height: 1.25;
+}
+
+.viz-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+hr {
+  width: 100%;
+  height: 1px;
+  margin-block: 6px;
+  border: 0;
+  background: var(--border);
+}
+
+.nav {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.progress {
+  display: flex;
+  height: 8px;
+  margin-block: calc((var(--line-height-normal, 1.5em) - 8px) / 2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+}
+
+.progress-bar:only-child {
+  border-radius: var(--radius-full);
+}
+
+.progress-bar {
+  height: 100%;
+  flex-shrink: 0;
+  border: 0;
+  background: var(--viz-series-1);
+}
+
+.viz-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  color: color-mix(in srgb, var(--foreground) 40%, var(--muted-foreground));
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  font-family: var(--font-sans);
+  font-size: calc(var(--font-size-base) * 14 / 16);
+  font-size: round(nearest, calc(var(--font-size-base) * 14 / 16), 1px);
+  font-weight: var(--font-weight-normal);
+  line-height: 1;
+}
+
+small,
+.text-small {
+  font-size: var(--font-size-small);
+  line-height: var(--line-height-small);
+}
+
+.text-muted {
+  color: var(--muted-foreground);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.viz-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.viz-controls &gt; .form-label {
+  display: grid;
+  min-width: min(100%, 260px);
+  flex: 1 1 280px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin-bottom: 0;
+}
+
+.viz-controls &gt; .form-label &gt; :is(.form-control, .form-range, .form-select) {
+  grid-column: 1 / -1;
+}
+
+.btn,
+.nav-link,
+.form-check-input,
+.form-control,
+.form-range,
+.form-select {
+  font: inherit;
+}
+
+/* Match inline alignment without overriding a containing flex or grid layout. */
+.btn,
+.nav-link,
+.form-control,
+.form-select,
+.form-range,
+.form-check {
+  vertical-align: middle;
+}
+
+.btn,
+.nav-link {
+  --btn-size: calc(12px + 2 * var(--control-spacing, 12px));
+  appearance: button;
+  display: inline-flex;
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
+  padding: 0 8px;
+  -webkit-app-region: no-drag;
+  border: 1px solid var(--input);
+  corner-shape: var(--corner-shape);
+  cursor: var(--cursor-interaction, pointer);
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-font-smoothing: inherit;
+  font-family: var(--font-sans);
+  height: fit-content;
+  min-height: var(--btn-size);
+  padding-inline: var(--control-spacing, 12px);
+  border-color: transparent;
+  border-radius: var(--radius-full);
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  font-size: calc(var(--font-size-base) * 14 / 16);
+  font-size: round(nearest, calc(var(--font-size-base) * 14 / 16), 1px);
+  font-weight: var(--font-weight-normal);
+  line-height: 18px;
+}
+
+.btn {
+  border-color: var(--border);
+  color: var(--secondary-foreground);
+  background: var(--secondary);
+}
+
+/* Codex Button size=&quot;compact&quot;; appearance stays with the button variant. */
+.btn-sm {
+  --btn-size: 24px;
+  padding-inline: 8px;
+  font-size: calc(var(--font-size-base) * 12 / 16);
+  font-size: round(nearest, calc(var(--font-size-base) * 12 / 16), 1px);
+  line-height: 16px;
+}
+
+.btn:is(.btn-block, .viz-tile) {
+  inline-size: 100%;
+}
+
+.btn.viz-tile {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+a.btn {
+  cursor: var(--cursor-interaction, pointer);
+  text-decoration: none;
+}
+
+.btn:not(:disabled):hover {
+  background: light-dark(
+    color-mix(in srgb, var(--foreground) 5.5%, transparent),
+    color-mix(in srgb, var(--foreground) 8%, transparent)
+  );
+}
+
+.nav-link:not(:disabled):not([aria-disabled=&quot;true&quot;]):hover {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.btn-primary {
+  border-color: var(--border);
+  color: var(--primary-foreground);
+  background: var(--foreground);
+  background-clip: border-box;
+}
+
+.btn-primary .text-muted {
+  color: color-mix(in srgb, var(--primary-foreground) 50%, transparent);
+}
+
+.btn-primary:not(:disabled):hover {
+  background: color-mix(in srgb, var(--foreground) 80%, transparent);
+  background-clip: border-box;
+}
+
+.btn-ghost {
+  border-color: transparent;
+  color: var(--muted-foreground);
+  background: transparent;
+}
+
+.btn-ghost:not(:disabled):hover {
+  color: var(--muted-foreground);
+  background: light-dark(
+    color-mix(in srgb, var(--foreground) 5.5%, transparent),
+    color-mix(in srgb, var(--foreground) 8%, transparent)
+  );
+}
+
+.nav-pills .nav-link {
+  min-width: 0;
+  border-color: transparent;
+  color: var(--muted-foreground);
+  background: transparent;
+}
+
+.nav-justified .nav-link {
+  flex: 1 1 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.nav-pills .nav-link.active {
+  color: var(--foreground);
+  background: var(--muted);
+}
+
+/* Shared preview chrome; product styles stay inside each variant. */
+.viz-dotted-background {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--foreground) 14%, transparent) 0.8px,
+    transparent 0.8px
+  );
+  background-position: center;
+  background-size: 16px 16px;
+}
+
+.viz-carousel {
+  position: relative;
+  min-width: 0;
+}
+
+.viz-carousel:has(&gt; .viz-carousel-controls) {
+  min-height: calc(60px + var(--viz-carousel-picker-height, 0px));
+  padding-bottom: 60px;
+}
+
+.viz-carousel &gt; [data-variant][hidden] {
+  display: none !important;
+}
+
+.viz-carousel &gt; [data-variant] {
+  isolation: isolate;
+}
+
+.viz-carousel-controls {
+  --viz-carousel-hover: light-dark(
+    color-mix(in srgb, var(--foreground) 5.4%, transparent),
+    color-mix(in srgb, var(--foreground) 7.8%, transparent)
+  );
+  position: absolute;
+  z-index: 2;
+  bottom: 8px;
+  left: 50%;
+  display: flex;
+  width: max-content;
+  /* Leave room for the host&#x27;s design-controls launcher at the trailing edge. */
+  max-width: calc(100% - 96px);
+  align-items: center;
+  gap: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-sans);
+  /* Match the settings dropdown chrome independently of the content font size. */
+  font-size: 13px;
+  font-weight: var(--font-weight-normal);
+  line-height: 18px;
+  transform: translateX(-50%);
+  user-select: none;
+}
+
+/* Keep authored mockup button styles out of the shared carousel chrome. */
+.viz-carousel-controls button,
+.viz-carousel-picker &gt; summary {
+  display: flex !important;
+  height: auto !important;
+  min-height: 30px;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px;
+  padding: 0 6px !important;
+  -webkit-app-region: no-drag;
+  border: 0 !important;
+  border-radius: 14px !important;
+  color: inherit !important;
+  background: transparent !important;
+  font: inherit !important;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.viz-carousel-controls &gt; button,
+.viz-carousel-picker &gt; summary {
+  position: relative;
+  isolation: isolate;
+}
+
+.viz-carousel-controls &gt; button {
+  --icon-size: 16px;
+  width: 30px !important;
+  padding: 0 !important;
+}
+
+.viz-carousel-picker &gt; summary {
+  padding-inline: 12px !important;
+}
+
+.viz-carousel-controls .viz-carousel-caret {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  color: inherit;
+  transform: rotate(180deg);
+}
+
+.viz-carousel-controls &gt; button &gt; svg,
+.viz-carousel-controls .viz-carousel-caret,
+.viz-carousel-count {
+  opacity: 0.5;
+}
+
+.viz-carousel-controls &gt; button::before,
+.viz-carousel-picker &gt; summary::before {
+  position: absolute;
+  z-index: -1;
+  inset: 3px;
+  border-radius: 12px;
+  content: &quot;&quot;;
+  pointer-events: none;
+}
+
+.viz-carousel-controls &gt; button:hover::before,
+.viz-carousel-picker &gt; summary:hover::before {
+  background: var(--viz-carousel-hover);
+}
+
+.viz-carousel-controls &gt; button,
+.viz-carousel-controls [data-lucide],
+.viz-carousel-controls .lucide {
+  flex-shrink: 0;
+}
+
+.viz-carousel-picker {
+  min-width: 0;
+}
+
+.viz-carousel-picker &gt; summary {
+  min-width: 0;
+  list-style: none;
+}
+
+.viz-carousel-picker &gt; summary::-webkit-details-marker {
+  display: none;
+}
+
+.viz-carousel-count {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.viz-carousel-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.viz-carousel-options {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 4px);
+  left: 0;
+  display: flex;
+  max-height: 240px;
+  flex-direction: column;
+  gap: 2px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--background);
+  box-shadow: 0 4px 12px light-dark(rgb(0 0 0 / 6%), rgb(0 0 0 / 25%));
+}
+
+.viz-carousel-options &gt; button {
+  border-radius: max(0px, calc(var(--radius-lg) - 5px)) !important;
+  width: 100% !important;
+  min-height: 28px;
+  justify-content: flex-start !important;
+  padding: 4px 8px !important;
+  font-size: var(--font-size-small) !important;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.viz-carousel-options &gt; [aria-current=&quot;true&quot;],
+.viz-carousel-options &gt; button:hover {
+  background: var(--viz-carousel-hover) !important;
+}
+
+.btn:disabled,
+.nav-link:disabled,
+.nav-link[aria-disabled=&quot;true&quot;] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+[data-lucide] {
+  stroke-width: 1.6;
+}
+
+.form-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--foreground);
+}
+
+.form-control {
+  display: block;
+  width: 100%;
+  padding: 0 8px;
+  outline: none;
+  border: 1px solid var(--input);
+  corner-shape: var(--corner-shape);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  height: calc(12px + 2 * var(--control-spacing, 12px));
+  min-height: calc(12px + 2 * var(--control-spacing, 12px));
+  padding-inline: calc(4px + var(--control-spacing, 12px) / 2);
+  border-color: var(--input);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--popover) 96%, transparent);
+  font-size: calc(var(--font-size-base) * 14 / 16);
+  font-size: round(nearest, calc(var(--font-size-base) * 14 / 16), 1px);
+  font-weight: var(--font-weight-normal);
+  line-height: 1.4285714286;
+}
+.form-control:is(
+  [type=&quot;file&quot;],
+  [type=&quot;date&quot;],
+  [type=&quot;datetime-local&quot;],
+  [type=&quot;month&quot;],
+  [type=&quot;week&quot;],
+  [type=&quot;color&quot;]
+) {
+  height: calc(12px + 2 * var(--control-spacing, 12px));
+  min-height: calc(12px + 2 * var(--control-spacing, 12px));
+  line-height: 18px;
+}
+.form-control:is(
+  [type=&quot;date&quot;],
+  [type=&quot;datetime-local&quot;],
+  [type=&quot;month&quot;],
+  [type=&quot;week&quot;]
+) {
+  padding-inline: var(--control-spacing, 12px);
+}
+
+.form-control::placeholder {
+  color: var(--muted-foreground);
+}
+
+.form-control[type=&quot;file&quot;] {
+  overflow: hidden;
+  cursor: var(--cursor-interaction, pointer);
+  padding: 0;
+}
+
+.form-control[type=&quot;file&quot;]::file-selector-button {
+  padding: 0 8px;
+  border: 0;
+  border-right: 1px solid var(--input);
+  color: var(--secondary-foreground);
+  background: var(--secondary);
+  cursor: inherit;
+  font: inherit;
+  min-height: calc(10px + 2 * var(--control-spacing, 12px));
+  padding-inline: var(--control-spacing, 12px);
+  margin-inline-end: var(--control-spacing, 12px);
+}
+
+.form-control[type=&quot;file&quot;]:not(:disabled):hover::file-selector-button {
+  background: color-mix(in srgb, var(--foreground) 6%, var(--secondary));
+}
+
+.form-control-color[type=&quot;color&quot;] {
+  width: 40px;
+  height: calc(12px + 2 * var(--control-spacing, 12px));
+  padding: 3px;
+  cursor: var(--cursor-interaction, pointer);
+}
+
+.form-control-color[type=&quot;color&quot;]::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.form-control-color[type=&quot;color&quot;]::-webkit-color-swatch {
+  border: 0;
+  border-radius: calc(var(--radius-lg) - 4px);
+  corner-shape: var(--corner-shape);
+}
+
+textarea.form-control {
+  height: auto;
+  resize: vertical;
+  min-height: 96px;
+  padding: 8px 10px;
+}
+
+.form-control:focus-visible {
+  border-color: var(--ring);
+  box-shadow: none;
+}
+.form-control:disabled {
+  color: var(--muted-foreground);
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  opacity: 1;
+}
+.form-control[aria-invalid=&quot;true&quot;] {
+  border-color: var(--red);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--red) 20%, transparent);
+}
+
+.form-control:disabled,
+.form-select:disabled {
+  cursor: not-allowed;
+}
+
+.form-select {
+  appearance: none;
+  display: block;
+  width: 100%;
+  height: fit-content;
+  min-height: calc(12px + 2 * var(--control-spacing, 12px));
+  margin: 0;
+  /* The secondary icon role is 14px at compact density and 16px at web density. */
+  --icon-size: calc(10px + var(--control-spacing, 12px) / 2);
+  /* Settings dropdowns retain a 12px inset and a 4px text-to-chevron gap. */
+  padding: 0 calc(16px + var(--icon-size)) 0 12px;
+  outline: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  corner-shape: var(--corner-shape);
+  color: var(--foreground);
+  background-color: var(--secondary);
+  background-image:
+    linear-gradient(
+      45deg,
+      transparent calc(50% - 0.6px),
+      var(--muted-foreground) calc(50% - 0.6px) calc(50% + 0.6px),
+      transparent calc(50% + 0.6px)
+    ),
+    linear-gradient(
+      135deg,
+      transparent calc(50% - 0.6px),
+      var(--muted-foreground) calc(50% - 0.6px) calc(50% + 0.6px),
+      transparent calc(50% + 0.6px)
+    );
+  background-position:
+    calc(100% - 12px - var(--icon-size) / 2) 50%,
+    calc(100% - 12px - var(--icon-size) * 0.18) 50%;
+  background-repeat: no-repeat;
+  background-size: calc(var(--icon-size) * 0.32) calc(var(--icon-size) * 0.32);
+  cursor: var(--cursor-interaction, default);
+  font-size: calc(var(--font-size-base) * 14 / 16);
+  font-size: round(nearest, calc(var(--font-size-base) * 14 / 16), 1px);
+  font-weight: var(--font-weight-normal);
+  line-height: 18px;
+}
+
+.form-select :is(option, optgroup) {
+  color: var(--popover-foreground);
+  background-color: var(--popover);
+}
+
+.form-select :is(option, optgroup):disabled {
+  color: var(--muted-foreground);
+}
+
+.form-select:not(:disabled):hover {
+  background-color: light-dark(
+    color-mix(in srgb, var(--foreground) 5.5%, transparent),
+    color-mix(in srgb, var(--foreground) 8%, transparent)
+  );
+}
+
+.form-select:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.form-select:disabled {
+  opacity: 0.4;
+}
+
+.form-check {
+  display: flex;
+  min-height: calc(12px + 2 * var(--control-spacing, 12px));
+  align-items: center;
+  gap: 6px;
+}
+
+.form-check-input {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  flex: 0 0 auto;
+  margin: 0;
+  border: 1px solid var(--input);
+  color: var(--primary-foreground);
+  background-color: transparent;
+  cursor: var(--cursor-interaction, default);
+  transition:
+    background-color 150ms,
+    border-color 150ms,
+    box-shadow 150ms;
+}
+
+.form-check:not(.form-switch) .form-check-input[type=&quot;checkbox&quot;] {
+  corner-shape: round;
+  box-shadow: var(--shadow-sm);
+  position: relative;
+  width: calc(10px + var(--control-spacing, 12px) / 2);
+  height: calc(10px + var(--control-spacing, 12px) / 2);
+  border-color: var(--border-strong, var(--input));
+  border-radius: calc(var(--radius-sm) / 2);
+  background-color: transparent;
+  color: var(--foreground);
+}
+
+.form-check:not(.form-switch)
+  .form-check-input:not(:disabled):not(:checked):hover {
+  background-color: var(--card);
+}
+
+.form-check:not(.form-switch)
+  .form-check-input[type=&quot;checkbox&quot;]:is(:checked, :indeterminate) {
+  border-color: var(--border-strong, var(--input));
+  background-color: color-mix(in srgb, var(--popover) 96%, transparent);
+}
+
+.form-check:not(.form-switch)
+  .form-check-input[type=&quot;checkbox&quot;]:checked::before {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--primary-foreground);
+  content: &quot;&quot;;
+  mask: var(--checkmark-image) center / 12px 12px no-repeat;
+  background-color: var(--foreground);
+}
+.form-check:not(.form-switch)
+  .form-check-input[type=&quot;checkbox&quot;]:indeterminate::before {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 65%;
+  height: 6.65%;
+  margin: auto;
+  border-radius: var(--radius-full);
+  background: var(--foreground);
+  mask: none;
+  content: &quot;&quot;;
+}
+
+.form-check-input[type=&quot;radio&quot;] {
+  border-radius: var(--radius-full);
+  width: 16px;
+  height: 16px;
+  border: 0;
+  box-shadow: inset 0 0 0 1px var(--input);
+}
+
+.form-check-input[type=&quot;radio&quot;]:checked {
+  border: 0;
+  background: radial-gradient(
+    circle,
+    var(--primary-foreground) 0 3px,
+    var(--foreground) 3px
+  );
+  box-shadow: none;
+}
+
+.form-check:not(.form-switch) .form-check-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.form-check:not(.form-switch) .form-check-input[type=&quot;checkbox&quot;]:focus-visible {
+  border-color: var(--ring);
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.form-check:not(.form-switch) .form-check-input:disabled {
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+.form-check:not(.form-switch) .form-check-input:disabled + .form-check-label {
+  cursor: not-allowed;
+}
+.form-check:not(.form-switch) .form-check-input[type=&quot;radio&quot;]:disabled,
+.form-check:not(.form-switch)
+  .form-check-input[type=&quot;radio&quot;]:disabled
+  + .form-check-label {
+  opacity: 0.5;
+}
+
+.form-switch .form-check-input:disabled,
+.form-switch .form-check-input:disabled + .form-check-label {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.form-check-label {
+  color: var(--foreground);
+  cursor: var(--cursor-interaction, default);
+}
+
+.form-switch .form-check-input {
+  position: relative;
+  width: 32px;
+  height: 20px;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--muted);
+  box-shadow: none;
+  transition: background-color 200ms cubic-bezier(0, 0, 0.2, 1);
+}
+
+.form-switch .form-check-input::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  box-sizing: border-box;
+  border: 1px solid light-dark(var(--primary-foreground), var(--foreground));
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-sm);
+  content: &quot;&quot;;
+  transform: translate(2px, -50%);
+  transition: transform 200ms cubic-bezier(0, 0, 0.2, 1);
+  border-color: #fff;
+  background: #fff;
+}
+
+.form-switch .form-check-input:checked {
+  background: var(--blue);
+}
+
+.form-switch .form-check-input:checked::before {
+  transform: translate(14px, -50%);
+}
+
+.form-switch .form-check-input:focus-visible {
+  box-shadow: 0 0 0 2px var(--ring);
+  outline: none;
+}
+
+.form-range {
+  appearance: none;
+  display: block;
+  width: 100%;
+  flex: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  accent-color: var(--primary);
+  height: calc(12px + 2 * var(--control-spacing, 12px));
+  min-height: calc(12px + 2 * var(--control-spacing, 12px));
+  outline: none;
+  border-radius: var(--radius-full);
+  color: var(--foreground);
+  background: transparent;
+}
+
+.form-range::-webkit-slider-runnable-track {
+  background: var(--form-range-track, var(--border));
+  height: 2px;
+  border-radius: var(--radius-full);
+}
+
+.form-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  margin-top: -9px;
+  border-color: transparent;
+  background: currentColor;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Outline the native track and thumb, preserving the larger input hit area. */
+.form-range:focus-visible::-webkit-slider-runnable-track {
+  outline: 2px auto Highlight;
+  outline-color: -webkit-focus-ring-color;
+}
+
+.form-range::-moz-range-track {
+  background: var(--form-range-track, var(--border));
+  height: 2px;
+  border-radius: var(--radius-full);
+}
+
+.form-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-full);
+  border-color: transparent;
+  background: currentColor;
+  box-shadow: var(--shadow-sm);
+}
+
+.form-range:focus-visible::-moz-range-thumb {
+  outline: 2px solid Highlight;
+  outline-offset: 2px;
+}
+
+.form-range:disabled {
+  opacity: 1;
+  cursor: default;
+}
+
+.btn:not(.btn-primary, .viz-tile):is(
+  [aria-pressed=&quot;true&quot;],
+  [aria-selected=&quot;true&quot;],
+  .is-selected
+) {
+  border-color: transparent;
+  color: var(--primary-foreground);
+  background: var(--blue);
+}
+
+.btn.viz-tile:is([aria-pressed=&quot;true&quot;], [aria-selected=&quot;true&quot;], .is-selected) {
+  border-color: var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.btn:focus-visible,
+.nav-link:focus-visible {
+  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.viz-carousel-controls :is(button, summary):focus-visible {
+  outline: 2px solid var(--ring) !important;
+  outline-offset: 2px !important;
+}
+
+/* Web recipes are the default, including on renderers without inline style queries. */
+@supports (border-radius: if(style(--corner-shape: round): 1px; else: 2px)) {
+  /* Match the host&#x27;s proportional text-sm scale at every text preference. */
+  .tooltip,
+  body .tooltip.viz-readout,
+  .viz-badge,
+  .btn,
+  .nav-link,
+  .form-control,
+  .form-select {
+    font-size: if(
+      style(--corner-shape: round): round(
+          nearest,
+          calc(var(--font-size-base) * 14 / 16),
+          1px
+        );
+        else: round(nearest, calc(var(--font-size-base) * 13 / 14), 1px)
+    );
+  }
+
+  .btn-sm {
+    font-size: if(
+      style(--corner-shape: round): round(
+          nearest,
+          calc(var(--font-size-base) * 12 / 16),
+          1px
+        );
+        else: round(nearest, calc(var(--font-size-base) * 12 / 14), 1px)
+    );
+  }
+
+  .btn,
+  .nav-link,
+  .form-select {
+    border-radius: if(
+      style(--corner-shape: round): var(--radius-full); else: var(--radius-lg)
+    );
+  }
+
+  .form-check:not(.form-switch) .form-check-input[type=&quot;checkbox&quot;] {
+    border-radius: if(
+      style(--corner-shape: round): calc(var(--radius-sm) / 2);
+        else: calc(var(--radius-lg) * 0.4)
+    );
+  }
+
+  .tooltip,
+  body .tooltip.viz-readout {
+    font-weight: if(
+      style(--corner-shape: round): 600; else: var(--font-weight-normal)
+    );
+  }
+}
+
+@media (pointer: coarse) {
+  .viz-carousel:has(&gt; .viz-carousel-controls) {
+    min-height: calc(76px + var(--viz-carousel-picker-height, 0px));
+    padding-bottom: 76px;
+  }
+
+  .btn,
+  .nav-link,
+  .viz-carousel-controls button,
+  .viz-carousel-picker &gt; summary,
+  .form-control,
+  .form-select {
+    --btn-size: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  /* Keep small-screen WebKit from zooming when a text field receives focus. */
+  .form-control,
+  .form-select {
+    font-size: max(16px, calc(var(--font-size-base) * 14 / 16));
+    font-size: max(
+      16px,
+      round(nearest, calc(var(--font-size-base) * 14 / 16), 1px)
+    );
+  }
+  .form-control:is(
+    [type=&quot;file&quot;],
+    [type=&quot;date&quot;],
+    [type=&quot;datetime-local&quot;],
+    [type=&quot;month&quot;],
+    [type=&quot;week&quot;],
+    [type=&quot;time&quot;],
+    [type=&quot;color&quot;]
+  ) {
+    height: 44px;
+    min-height: 44px;
+    font-size: max(16px, calc(var(--font-size-base) * 14 / 16));
+    font-size: max(
+      16px,
+      round(nearest, calc(var(--font-size-base) * 14 / 16), 1px)
+    );
+  }
+
+  .form-control[type=&quot;file&quot;]::file-selector-button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .form-control-color[type=&quot;color&quot;] {
+    width: 44px;
+    height: 44px;
+  }
+
+  .form-control:is(
+    [type=&quot;date&quot;],
+    [type=&quot;datetime-local&quot;],
+    [type=&quot;month&quot;],
+    [type=&quot;time&quot;],
+    [type=&quot;week&quot;]
+  ) {
+    min-width: 0;
+    max-width: 100%;
+    padding-block: 8px;
+  }
+
+  .form-check {
+    min-height: 44px;
+    padding-inline: 15px;
+  }
+
+  .form-check-input {
+    position: relative;
+  }
+
+  .form-check-input::after {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 44px;
+    height: 44px;
+    content: &quot;&quot;;
+    transform: translate(-50%, -50%);
+  }
+
+  .form-check-label {
+    display: inline-flex;
+    min-width: 44px;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .form-range {
+    height: 44px;
+    touch-action: pan-y;
+  }
+}
+
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+svg:where([viewBox], :not([height$=&quot;%&quot;])) {
+  height: auto;
+}
+
+#widget &gt; svg {
+  width: 100%;
+}
+
+/* Model-authored chart rules can otherwise stretch icons after these styles load. */
+svg.lucide {
+  display: block;
+  width: var(--icon-size) !important;
+  height: var(--icon-size) !important;
+  flex: none;
+  margin: 0 !important;
+  stroke-width: 1.6;
+}
+
+.text-warning,
+.text-destructive {
+  color: var(--destructive);
+}
+
+html:where([data-visualize-live]) &gt; body {
+  line-height: var(--font-line-height-base);
+}
+
+:where(html[data-visualize-live]) table,
+:where(html[data-visualize-live]) .table {
+  font: inherit;
+}
+
+:where(html[data-visualize-live]) small,
+:where(html[data-visualize-live]) .text-small {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+:where(html[data-visualize-live]) .table thead :is(th, td) {
+  line-height: inherit;
+}
+
+html&gt;body{padding:0}&lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+&lt;script type=&quot;application/json&quot; id=&quot;codex-visualization-widget-state&quot;&gt;__CODEX_VISUALIZATION_WIDGET_STATE__&lt;/script&gt;
+&lt;script&gt;(() =&gt; {
+  const root = document.documentElement;
+  const mediaQuery = globalThis.matchMedia(&quot;(prefers-color-scheme: dark)&quot;);
+  const apply = Reflect.apply;
+  const isArray = Array.isArray;
+  const hasOwn = Object.hasOwn;
+  const parentWindow = globalThis.parent;
+  const stringify = JSON.stringify;
+  const parse = JSON.parse;
+  const encode = TextEncoder.prototype.encode.bind(new TextEncoder());
+  const initialStateElement = document.getElementById(
+    &quot;codex-visualization-widget-state&quot;,
+  );
+  const initialGlobals = parse(initialStateElement?.textContent ?? &quot;{}&quot;);
+  initialStateElement?.remove();
+  /** @type {Record&lt;string, unknown&gt; | null} */
+  let state = initialGlobals.widgetState ?? null;
+  const statePersistence = initialGlobals.statePersistence ?? &quot;none&quot;;
+  let nextStateRequestId = 0;
+  /** @type {Map&lt;number, { resolve: () =&gt; void; reject: (error: Error) =&gt; void; timeout: ReturnType&lt;typeof globalThis.setTimeout&gt;; serializedState: string }&gt;} */
+  const pendingStateWrites = new Map();
+  const persistenceError = () =&gt;
+    Object.assign(
+      new Error(&quot;The host could not persist the widget state update&quot;),
+      {
+        code: -32000,
+        data: { code: &quot;widget_state_persistence_failed&quot;, retryable: false },
+      },
+    );
+  /**
+   * @param {object} prototype
+   * @param {string} property
+   */
+  const getPrototypeGetter = (prototype, property) =&gt; {
+    // oxlint-disable-next-line typescript/unbound-method -- invoked through captured Reflect.apply
+    const getter = Object.getOwnPropertyDescriptor(prototype, property)?.get;
+    if (getter == null) {
+      throw new Error(`Missing ${property} getter`);
+    }
+    return getter;
+  };
+  const getMessageData = getPrototypeGetter(MessageEvent.prototype, &quot;data&quot;);
+  const getMessagePorts = getPrototypeGetter(MessageEvent.prototype, &quot;ports&quot;);
+  const getMessageSource = getPrototypeGetter(MessageEvent.prototype, &quot;source&quot;);
+  // oxlint-disable-next-line typescript/unbound-method -- captured before the untrusted fragment runs
+  const addHostMessageListener = MessagePort.prototype.addEventListener;
+  // oxlint-disable-next-line typescript/unbound-method -- captured before the untrusted fragment runs
+  const postHostMessage = MessagePort.prototype.postMessage;
+  // oxlint-disable-next-line typescript/unbound-method -- captured before the untrusted fragment runs
+  const startHostPort = MessagePort.prototype.start;
+  // oxlint-disable-next-line typescript/unbound-method -- captured before the untrusted fragment runs
+  const stopMessagePropagation = Event.prototype.stopImmediatePropagation;
+  /** @type {MessagePort | null} */
+  let hostPort = null;
+  const postToHost = (type, payload) =&gt; {
+    if (hostPort != null) {
+      apply(postHostMessage, hostPort, [{ type, ...payload }]);
+    }
+  };
+  // The preview shell owns image writes. Match the Page host&#x27;s one trusted
+  // menu click, then pass only that PNG over a single-use reply port. Capture
+  // the browser methods before the authored fragment can replace them.
+  if (initialGlobals.copyCapability) {
+    // oxlint-disable-next-line typescript/unbound-method -- called with captured Reflect.apply
+    const path = Event.prototype.composedPath;
+    // oxlint-disable-next-line typescript/unbound-method -- called with captured Reflect.apply
+    const matches = Element.prototype.matches;
+    const label = getPrototypeGetter(Node.prototype, &quot;textContent&quot;);
+    const phase = getPrototypeGetter(Event.prototype, &quot;eventPhase&quot;);
+    const now = performance.now.bind(performance);
+    const send = parentWindow.postMessage.bind(parentWindow);
+    const Channel = MessageChannel;
+    let click;
+    globalThis.addEventListener(
+      &quot;click&quot;,
+      (event) =&gt; {
+        if (!event.isTrusted) return;
+        click = undefined;
+        const nodes = apply(path, event, []);
+        for (let i = 0; i &lt; nodes.length; i++) {
+          const node = nodes[i];
+          if (
+            node instanceof Element &amp;&amp;
+            apply(matches, node, [
+              &#x27;[role=&quot;menu&quot;]:popover-open &gt; button[role=&quot;menuitem&quot;][data-dashboard-action=&quot;copyImage&quot;]:enabled:not([aria-disabled=&quot;true&quot;])&#x27;,
+            ]) &amp;&amp;
+            apply(label, node, []) === &quot;Copy as image&quot;
+          ) {
+            click = { event, used: false, expires: now() + 5000 };
+            return;
+          }
+        }
+      },
+      true,
+    );
+    globalThis.addEventListener(
+      &quot;visualization-copy-image&quot;,
+      (event) =&gt; {
+        const current = click;
+        if (
+          !current ||
+          current.used ||
+          !current.event.isTrusted ||
+          !apply(phase, current.event, [])
+        )
+          return;
+        current.used = true;
+        const { port1, port2 } = new Channel();
+        const receipt = new Promise((resolve, reject) =&gt; {
+          const timer = globalThis.setTimeout(() =&gt; {
+            port1.close();
+            resolve(false);
+          }, 5500);
+          port1.onmessage = ({ data }) =&gt; {
+            globalThis.clearTimeout(timer);
+            port1.close();
+            if (data !== true &amp;&amp; current !== click)
+              reject(new Error(&quot;Copy superseded&quot;));
+            else resolve(data === true ? undefined : false);
+          };
+        });
+        // In WebKit only a window message sent during the click, before PNG
+        // encoding or a MessagePort hop, carries the browser&#x27;s user gesture.
+        send(
+          {
+            type: &quot;dashboard-copy-image&quot;,
+            capability: initialGlobals.copyCapability,
+          },
+          &quot;*&quot;,
+          [port2],
+        );
+        event.detail.respondWith(receipt);
+        Promise.resolve(event.detail.png).then(
+          (png) =&gt;
+            port1.postMessage(
+              current === click &amp;&amp; now() &lt;= current.expires ? png : null,
+            ),
+          () =&gt; port1.postMessage(null),
+        );
+      },
+      true,
+    );
+  }
+  const openExternal = ({ href }) =&gt; {
+    if (globalThis.navigator.userActivation?.isActive === true) {
+      postToHost(&quot;open-external&quot;, { href });
+    }
+  };
+  const sendFollowUpMessage = ({ context, prompt, title }) =&gt; {
+    if (globalThis.navigator.userActivation?.isActive === true) {
+      postToHost(&quot;follow-up&quot;, { context, prompt, title });
+    }
+    return Promise.resolve();
+  };
+  /**
+   * @param {Record&lt;string, unknown&gt; | ((previous: Record&lt;string, unknown&gt; | null) =&gt; Record&lt;string, unknown&gt;)} next
+   * @returns {Promise&lt;void&gt;}
+   */
+  const setWidgetState = async (next) =&gt; {
+    const nextState = typeof next === &quot;function&quot; ? next(state) : next;
+    if (
+      nextState == null ||
+      typeof nextState !== &quot;object&quot; ||
+      isArray(nextState)
+    ) {
+      throw new TypeError(&quot;Widget state must be a JSON object&quot;);
+    }
+    const inputState = stringify(
+      nextState,
+      (_key, /** @type {unknown} */ value) =&gt; {
+        if (
+          typeof value === &quot;undefined&quot; ||
+          typeof value === &quot;function&quot; ||
+          typeof value === &quot;symbol&quot; ||
+          (typeof value === &quot;number&quot; &amp;&amp; !Number.isFinite(value))
+        ) {
+          throw new TypeError(&quot;Widget state must be a JSON object&quot;);
+        }
+        return value;
+      },
+    );
+    const parsedState = parse(inputState);
+    if (
+      parsedState == null ||
+      typeof parsedState !== &quot;object&quot; ||
+      isArray(parsedState)
+    ) {
+      throw new TypeError(&quot;Widget state must be a JSON object&quot;);
+    }
+    const storedState = {
+      modelContent: null,
+      privateContent: null,
+      ...parsedState,
+    };
+    const serializedState = stringify(storedState);
+    if (encode(serializedState).length &gt; 16 * 1024) {
+      throw new TypeError(
+        &quot;Widget state must be a JSON object of at most 16 KiB&quot;,
+      );
+    }
+    if (
+      hasOwn(storedState, &quot;imageIds&quot;) &amp;&amp;
+      (!isArray(storedState.imageIds) ||
+        storedState.imageIds.some(
+          (/** @type {unknown} */ id) =&gt; typeof id !== &quot;string&quot;,
+        ))
+    ) {
+      throw new TypeError(&quot;Widget state imageIds must be an array of strings&quot;);
+    }
+    if (storedState.imageIds?.length &gt; 0) {
+      throw Object.assign(
+        new TypeError(&quot;Visualization state does not support image attachments&quot;),
+        { code: -32602, data: { code: &quot;images_unsupported&quot; } },
+      );
+    }
+    state = storedState;
+    globalThis.openai.widgetState = state;
+    globalThis.dispatchEvent(
+      new CustomEvent(&quot;openai:set_globals&quot;, {
+        detail: { globals: { widgetState: state } },
+      }),
+    );
+    if (statePersistence === &quot;none&quot;) {
+      throw persistenceError();
+    }
+    const id = ++nextStateRequestId;
+    return new Promise((resolve, reject) =&gt; {
+      const timeout = globalThis.setTimeout(() =&gt; {
+        pendingStateWrites.delete(id);
+        reject(persistenceError());
+      }, 30_000);
+      pendingStateWrites.set(id, { resolve, reject, timeout, serializedState });
+      postToHost(&quot;widget-state-write&quot;, { id, state: serializedState });
+    });
+  };
+  const bindingElement = document.getElementById(&quot;codex-visualization-bindings&quot;);
+  const mockElement = document.getElementById(&quot;codex-connector-mocks&quot;);
+  const fileElement = document.getElementById(&quot;codex-preview-files&quot;);
+  const connectorGlobals = {};
+  if (bindingElement != null || mockElement != null || fileElement != null) {
+    const bindings = parse(bindingElement?.textContent ?? &quot;{}&quot;);
+    bindingElement?.remove();
+    const values = new Map();
+    for (const [name, binding] of Object.entries(bindings)) {
+      if (binding.type === &quot;json&quot;) values.set(name, structuredClone(binding.value));
+    }
+    const pending = [bindings];
+    while (pending.length) {
+      const object = pending.pop();
+      Object.freeze(object);
+      for (const child of Object.values(object)) {
+        if (child !== null &amp;&amp; typeof child === &quot;object&quot;) pending.push(child);
+      }
+    }
+    const updates = [];
+    if (mockElement != null) {
+      const mocks = Object.entries(parse(mockElement.textContent));
+      mockElement.remove();
+      for (const [name, value] of mocks) {
+        values.set(name, value);
+        updates.push({ name, revision: 1, state: &quot;ready&quot;, value: { type: &quot;json&quot;, value } });
+      }
+    }
+    if (fileElement != null) {
+      const files = parse(fileElement.textContent);
+      fileElement.remove();
+      const blobs = new Map();
+      const urls = [];
+      for (const [name, binding] of Object.entries(bindings)) {
+        if (binding.type !== &quot;file&quot; || !hasOwn(files, binding.path)) continue;
+        const file = files[binding.path];
+        let blob = blobs.get(binding.path);
+        if (blob == null) {
+          const bytes = Uint8Array.fromBase64?.(file.base64) ??
+            Uint8Array.from(atob(file.base64), (char) =&gt; char.charCodeAt(0));
+          blob = new Blob([bytes], { type: file.mimeType });
+          blobs.set(binding.path, blob);
+        }
+        const url = URL.createObjectURL(blob);
+        urls.push(url);
+        values.set(name, { name: file.name, blob, url });
+        updates.push({ name, revision: 1, state: &quot;ready&quot;, value: { type: &quot;file&quot;, ...file } });
+      }
+      globalThis.addEventListener(&quot;pagehide&quot;, (event) =&gt; {
+        // A persisted pagehide can restore this same document and its subscriptions.
+        if (event.persisted) return;
+        for (const url of urls) URL.revokeObjectURL(url);
+        urls.length = 0;
+      });
+    }
+    if (mockElement != null || fileElement != null) connectorGlobals.visualizationData = { updates };
+    connectorGlobals.visualization = {
+      get bindings() {
+        return bindings;
+      },
+      /** @param {string} name @param {(value: unknown) =&gt; void} callback */
+      onData(name, callback) {
+        if (typeof callback !== &quot;function&quot;) {
+          throw new TypeError(&quot;onData requires a callback&quot;);
+        }
+        try {
+          callback(values.get(name));
+        } catch (error) {
+          // oxlint-disable-next-line no-console -- Keep authored callback failures local.
+          console.error(&quot;Live visualization data callback failed&quot;, error);
+        }
+        // A static preview delivers the current value once per subscription.
+        return () =&gt; {};
+      },
+    };
+  }
+  const syncTheme = () =&gt; {
+    const theme = mediaQuery.matches ? &quot;dark&quot; : &quot;light&quot;;
+    root.dataset.theme = theme;
+    globalThis.openai = {
+      ...globalThis.openai,
+      ...connectorGlobals,
+      openExternal,
+      sendFollowUpMessage,
+      setWidgetState,
+      theme,
+      visualizationStyleVariables: {},
+      visualizationTheme: theme,
+      widgetState: state,
+      statePersistence,
+      stateModelContext: &quot;none&quot;,
+    };
+    globalThis.dispatchEvent(
+      new CustomEvent(&quot;openai:set_globals&quot;, {
+        detail: { globals: globalThis.openai },
+      }),
+    );
+  };
+  const sendHeight = () =&gt; {
+    postToHost(&quot;height&quot;, {
+      height: Math.ceil(
+        Math.max(
+          document.body.scrollHeight,
+          document.body.getBoundingClientRect().height,
+        ),
+      ),
+    });
+  };
+
+  globalThis.addEventListener(
+    &quot;message&quot;,
+    (event) =&gt; {
+      const data = apply(getMessageData, event, []);
+      const ports = apply(getMessagePorts, event, []);
+      const source = apply(getMessageSource, event, []);
+      if (
+        hostPort != null ||
+        source !== parentWindow ||
+        typeof data !== &quot;object&quot; ||
+        data?.type !== &quot;codex-visualization-initialize&quot; ||
+        !isArray(ports) ||
+        ports.length !== 1
+      ) {
+        return;
+      }
+      apply(stopMessagePropagation, event, []);
+      const nextHostPort = ports[0];
+      try {
+        apply(addHostMessageListener, nextHostPort, [
+          &quot;message&quot;,
+          (event) =&gt; {
+            const data = apply(getMessageData, event, []);
+            if (typeof data === &quot;object&quot; &amp;&amp; data?.type === &quot;measure&quot;) {
+              sendHeight();
+            } else if (
+              typeof data === &quot;object&quot; &amp;&amp;
+              data?.type === &quot;widget-state-result&quot;
+            ) {
+              /** @type {unknown} */
+              const id = data.id;
+              if (typeof id !== &quot;number&quot;) {
+                return;
+              }
+              const pending = pendingStateWrites.get(id);
+              if (pending != null) {
+                pendingStateWrites.delete(id);
+                globalThis.clearTimeout(pending.timeout);
+                if (data.ok === true) {
+                  pending.resolve();
+                } else {
+                  pending.reject(persistenceError());
+                }
+              }
+            }
+          },
+        ]);
+        apply(startHostPort, nextHostPort, []);
+      } catch {
+        return;
+      }
+      hostPort = nextHostPort;
+      for (const [id, { serializedState }] of pendingStateWrites) {
+        postToHost(&quot;widget-state-write&quot;, { id, state: serializedState });
+      }
+      sendHeight();
+    },
+    { capture: true },
+  );
+  document.currentScript?.remove();
+  mediaQuery.addEventListener(&quot;change&quot;, syncTheme);
+  globalThis.addEventListener(&quot;click&quot;, (event) =&gt; {
+    if (event.defaultPrevented) {
+      return;
+    }
+    let element = null;
+    if (event.target instanceof globalThis.Element) {
+      element = event.target;
+    } else if (event.target instanceof globalThis.Node) {
+      element = event.target.parentElement;
+    }
+    const link = element?.closest(&quot;a[href]&quot;);
+    const href = link?.getAttribute(&quot;href&quot;);
+    if (href == null) {
+      return;
+    }
+    if (href.startsWith(&quot;#&quot;)) {
+      let id;
+      try {
+        id = decodeURIComponent(href.slice(1));
+      } catch {
+        return;
+      }
+      const target = id.length === 0 ? root : document.getElementById(id);
+      if (
+        target == null ||
+        globalThis.navigator.userActivation?.isActive !== true
+      ) {
+        return;
+      }
+      event.preventDefault();
+      postToHost(&quot;scroll-to&quot;, {
+        top: target.getBoundingClientRect().top + globalThis.scrollY,
+      });
+      return;
+    }
+    event.preventDefault();
+    openExternal({ href });
+  });
+  new ResizeObserver(sendHeight).observe(document.body);
+  syncTheme();
+})();
+&lt;/script&gt;
+&lt;style&gt;
+  #plugin-browser-sketch { color-scheme: light dark; }
+  #plugin-browser-sketch .study {
+    --pi-bg: light-dark(#faf9f6, #191a1b);
+    --pi-fg: light-dark(#25272a, #e6e5e1);
+    --pi-dim: light-dark(#626466, #a4a6aa);
+    --pi-line: light-dark(#d5d6d7, #414448);
+    --pi-accent: light-dark(#245d82, #99c9e9);
+    --pi-selected: light-dark(#e5edf2, #283b48);
+    --pi-warn: light-dark(#895615, #e4b775);
+    --pi-ok: light-dark(#376445, #9fc7a8);
+    --pi-error: light-dark(#a13442, #e9a0aa);
+    --pi-logo: light-dark(#D40000, #FF5252);
+    color: var(--pi-fg); font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    min-height: 640px; padding-bottom: 16px;
+  }
+  #plugin-browser-sketch .study * { box-sizing: border-box; }
+  #plugin-browser-sketch .study [hidden] { display: none !important; }
+  #plugin-browser-sketch .study button, #plugin-browser-sketch .study input { font: inherit; color: inherit; }
+  #plugin-browser-sketch .study button { background: transparent; border: 0; border-radius: 2px; padding: 6px 9px; text-align: left; transition: background .12s; }
+  #plugin-browser-sketch .study button:hover { background: var(--pi-selected); }
+  #plugin-browser-sketch .study button:disabled { opacity: .5; cursor: not-allowed; }
+  #plugin-browser-sketch .study input[type=text],
+  #plugin-browser-sketch .study input[type=number], #plugin-browser-sketch .study input[type=search] {
+    background: var(--pi-bg); border: 1px solid var(--pi-line); border-radius: 2px; padding: 6px 8px; min-width: 0; max-width: 100%;
+  }
+  #plugin-browser-sketch .choice-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; margin: 10px 0; }
+  #plugin-browser-sketch .choice-label { flex: 0 0 auto; }
+  #plugin-browser-sketch .choice-options { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 16px; min-width: 0; }
+  #plugin-browser-sketch .study .choice { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; }
+  #plugin-browser-sketch .study .choice input { appearance: none; -webkit-appearance: none; background: transparent; border: 0; border-radius: 0; margin: 0; padding: 0; width: 3ch; min-width: 3ch; height: 1.55em; flex: 0 0 3ch; vertical-align: baseline; }
+  #plugin-browser-sketch .study .choice input::before { content: &#x27;[ ]&#x27;; white-space: pre; color: var(--pi-dim); }
+  #plugin-browser-sketch .study .choice input:checked::before { content: &#x27;[x]&#x27;; color: var(--pi-accent); }
+  #plugin-browser-sketch .study .choice input[type=radio]::before { content: &#x27;( )&#x27;; }
+  #plugin-browser-sketch .study .choice input[type=radio]:checked::before { content: &#x27;(x)&#x27;; }
+  #plugin-browser-sketch .study .choice input:checked + span { color: var(--pi-accent); }
+  #plugin-browser-sketch .market-picker { margin: 12px 0; }
+  #plugin-browser-sketch .market-picker input { width: 100%; }
+  #plugin-browser-sketch .market-list { border: 1px solid var(--pi-line); margin: 6px 0; }
+  #plugin-browser-sketch [data-paged-list] { position: relative; display: flow-root; padding-right: 12px; }
+  #plugin-browser-sketch .row-list[data-paged-list] { display: grid; }
+  #plugin-browser-sketch .list-scrollbar { position: absolute; top: 0; right: 0; bottom: 0; width: 12px; display: flex; flex-direction: column; }
+  #plugin-browser-sketch .study .scrollbar-arrow { padding: 0; height: 12px; min-height: 12px; line-height: 12px; text-align: center; font-size: 10px; flex-shrink: 0; }
+  #plugin-browser-sketch .scrollbar-track { position: relative; flex: 1; background: var(--pi-line); touch-action: none; }
+  #plugin-browser-sketch .study .scrollbar-thumb { position: absolute; right: 0; width: 12px; min-height: 8px; padding: 0; background: var(--pi-dim); touch-action: none; }
+  #plugin-browser-sketch .study .market-option { display: grid; grid-template-columns: 1ch 3ch minmax(0,1fr); gap: 8px; width: 100%; }
+  #plugin-browser-sketch .market-option[aria-selected=true] .selection-mark { color: var(--pi-accent); }
+  #plugin-browser-sketch .market-cursor { visibility: hidden; }
+  #plugin-browser-sketch .market-option:focus .market-cursor { visibility: visible; }
+  #plugin-browser-sketch .market-option:focus { background: var(--pi-selected); }
+  #plugin-browser-sketch .study h2, #plugin-browser-sketch .study h3 { font: inherit; font-weight: 650; margin: 0; }
+  #plugin-browser-sketch .study p { margin: 6px 0; }
+  #plugin-browser-sketch .study .demo-controls { display: flex; gap: 8px 18px; flex-wrap: wrap; align-items: center; padding: 10px 0 14px; color: var(--pi-dim); }
+  #plugin-browser-sketch .study .demo-controls label { display: flex; align-items: center; gap: 8px; }
+  #plugin-browser-sketch .terminal { position: relative; isolation: isolate; background: var(--pi-bg); border-top: 1px solid var(--pi-line); border-bottom: 1px solid var(--pi-line); padding: 14px 18px; max-width: 100%; min-height: 510px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] { height: var(--terminal-height); min-height: 0; display: flex; flex-direction: column; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] &gt; :not(fieldset) { flex-shrink: 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] &gt; fieldset { flex: 1; min-height: 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body { min-height: 0; padding: 6px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body p { margin: 2px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .notice { padding: 4px 8px; margin: 4px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .choice-row { margin: 4px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .row-list { margin: 4px 0; gap: 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body button:not(.scrollbar-arrow):not(.scrollbar-thumb) { padding: 3px 6px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .body input[type=search] { padding: 3px 6px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .market-picker { margin: 4px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .market-list { margin: 2px 0; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .nav { margin-top: 6px; padding-bottom: 6px; }
+  #plugin-browser-sketch .terminal[data-fit-viewport] .footer { padding-top: 6px; }
+  #plugin-browser-sketch .body.too-small &gt; :not(.fit-warning) { display: none; }
+  #plugin-browser-sketch .fit-warning { padding: 8px 0; }
+  #plugin-browser-sketch .terminal-logo { position: absolute; top: 14px; right: 18px; z-index: 0; margin: 0; padding: 0; font: inherit; width: 8ch; height: 3.6em; display: block; color: var(--pi-logo); pointer-events: none; user-select: none; }
+  #plugin-browser-sketch .terminal &gt; :not(.terminal-logo) { position: relative; z-index: 1; }
+  #plugin-browser-sketch .topline, #plugin-browser-sketch .nav, #plugin-browser-sketch .actions,
+  #plugin-browser-sketch .fields { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #plugin-browser-sketch .topline { justify-content: space-between; }
+  #plugin-browser-sketch .brand { color: var(--pi-accent); background: var(--pi-bg); }
+  #plugin-browser-sketch .nav { gap: 0; margin: 12px -7px 0; padding-bottom: 10px; border-bottom: 1px solid var(--pi-line); }
+  #plugin-browser-sketch .nav button { background: var(--pi-bg); }
+  #plugin-browser-sketch .nav button[aria-selected=true] { color: var(--pi-bg); background: var(--pi-accent); }
+  #plugin-browser-sketch .body { padding: 15px 0; min-height: 350px; overflow-wrap: anywhere; }
+  #plugin-browser-sketch .muted { color: var(--pi-dim); }
+  #plugin-browser-sketch .warning { color: var(--pi-warn); }
+  #plugin-browser-sketch .success { color: var(--pi-ok); }
+  #plugin-browser-sketch .failure { color: var(--pi-error); }
+  #plugin-browser-sketch .notice { border-left: 2px solid var(--pi-accent); padding: 8px 12px; margin: 10px 0; }
+  #plugin-browser-sketch .notice:empty { display: none; }
+  #plugin-browser-sketch .study .primary { color: var(--pi-accent); font-weight: 650; }
+  #plugin-browser-sketch .study .primary::before { content: &#x27;› &#x27;; }
+  #plugin-browser-sketch .row-list { display: grid; gap: 3px; margin: 12px 0; }
+  #plugin-browser-sketch .study .plugin-row { display: grid; grid-template-columns: 18px minmax(0,1fr); width: 100%; padding: 8px; }
+  #plugin-browser-sketch .plugin-row:focus-visible { background: var(--pi-selected); }
+  #plugin-browser-sketch .row-main { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+  #plugin-browser-sketch .row-main strong { color: var(--pi-accent); font-weight: 550; }
+  #plugin-browser-sketch .row-sub { display: block; color: var(--pi-dim); margin-top: 2px; }
+  #plugin-browser-sketch .searchbar { display: flex; gap: 8px; }
+  #plugin-browser-sketch .searchbar input { flex: 1; width: 1px; }
+  #plugin-browser-sketch .fields { align-items: start; margin: 12px 0; gap: 12px 24px; }
+  #plugin-browser-sketch .fields &gt; label { display: grid; gap: 5px; flex: 1; min-width: 140px; }
+  #plugin-browser-sketch .checks { display: grid; gap: 10px; margin: 12px 0; }
+  #plugin-browser-sketch .checks label { display: flex; gap: 8px; align-items: baseline; }
+  #plugin-browser-sketch .subheading { margin: 16px 0 8px !important; }
+  #plugin-browser-sketch .metadata { display: grid; grid-template-columns: 125px minmax(0,1fr); gap: 5px 12px; margin: 12px 0; }
+  #plugin-browser-sketch .metadata dt { color: var(--pi-dim); }
+  #plugin-browser-sketch .metadata dd { margin: 0; }
+  #plugin-browser-sketch .split { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 24px; }
+  #plugin-browser-sketch .split &gt; section + section { border-left: 1px solid var(--pi-line); padding-left: 24px; }
+  #plugin-browser-sketch .path { overflow-wrap: anywhere; color: var(--pi-dim); }
+  #plugin-browser-sketch .footer { border-top: 1px solid var(--pi-line); padding-top: 10px; color: var(--pi-dim); }
+  #plugin-browser-sketch .message-area { border-top: 1px solid var(--pi-line); padding: 10px 0; overflow-wrap: anywhere; }
+  #plugin-browser-sketch .command { border-top: 1px solid var(--pi-line); margin-top: 12px; padding-top: 9px; overflow-wrap: anywhere; }
+  #plugin-browser-sketch .blank { padding: 20px 0; }
+  @media (max-width: 680px) {
+    #plugin-browser-sketch .split { grid-template-columns: minmax(0,1fr); gap: 12px; }
+    #plugin-browser-sketch .split &gt; section + section { border-left: 0; border-top: 1px solid var(--pi-line); padding: 14px 0 0; }
+    #plugin-browser-sketch .terminal { padding: 12px; }
+    #plugin-browser-sketch .terminal-logo { top: 12px; right: 12px; }
+    #plugin-browser-sketch .metadata { grid-template-columns: 95px minmax(0,1fr); }
+  }
+  @media (pointer: coarse) { #plugin-browser-sketch .study button { min-height: 44px; } }
+&lt;/style&gt;
+&lt;div id=&quot;plugin-browser-sketch&quot; class=&quot;viz-carousel&quot; aria-label=&quot;Plugin browser installation flows&quot;&gt;
+  &lt;section data-variant=&quot;Guided&quot; aria-label=&quot;Guided installation&quot;&gt;&lt;div class=&quot;study&quot; id=&quot;pi-guided&quot;&gt;&lt;/div&gt;&lt;/section&gt;
+  &lt;section data-variant=&quot;Inline options&quot; aria-label=&quot;Installation options alongside details&quot; hidden&gt;&lt;div class=&quot;study&quot; id=&quot;pi-inline&quot;&gt;&lt;/div&gt;&lt;/section&gt;
+&lt;/div&gt;
+&lt;script&gt;
+(() =&gt; {
+  const tabs = [&#x27;Search&#x27;, &#x27;Installed&#x27;, &#x27;Marketplaces&#x27;, &#x27;Changes&#x27;, &#x27;Messages&#x27;, &#x27;Settings&#x27;];
+  const official = &#x27;claude-plugins-official&#x27;;
+  const scenarios = [&#x27;Official missing&#x27;, &#x27;Fresh setup&#x27;, &#x27;Mixed plugins&#x27;, &#x27;Install failure&#x27;, &#x27;Pending configuration&#x27;, &#x27;Many marketplaces&#x27;, &#x27;Long history&#x27;];
+  const esc = value =&gt; String(value).replace(/[&amp;&lt;&gt;&quot;&#x27;]/g, c =&gt; ({&#x27;&amp;&#x27;:&#x27;&amp;amp;&#x27;,&#x27;&lt;&#x27;:&#x27;&amp;lt;&#x27;,&#x27;&gt;&#x27;:&#x27;&amp;gt;&#x27;,&#x27;&quot;&#x27;:&#x27;&amp;quot;&#x27;,&quot;&#x27;&quot;:&#x27;&amp;#39;&#x27;}[c]));
+  const attr = (key, value) =&gt; ` ${key}=&quot;${esc(value)}&quot;`;
+  const btn = (action, label, data = &#x27;&#x27;, primary = false) =&gt; `&lt;button type=&quot;button&quot; class=&quot;cursor-interaction ${primary ? &#x27;primary&#x27; : &#x27;&#x27;}&quot; data-action=&quot;${action}&quot;${data}&gt;${label}&lt;/button&gt;`;
+  const row = (action, glyph, title, meta, description, data = &#x27;&#x27;) =&gt; `&lt;button type=&quot;button&quot; class=&quot;plugin-row cursor-interaction&quot; data-row data-action=&quot;${action}&quot;${data}&gt;&lt;span aria-hidden=&quot;true&quot;&gt;${glyph}&lt;/span&gt;&lt;span&gt;&lt;span class=&quot;row-main&quot;&gt;&lt;strong&gt;${esc(title)}&lt;/strong&gt;&lt;span class=&quot;muted&quot;&gt;${esc(meta)}&lt;/span&gt;&lt;/span&gt;&lt;span class=&quot;row-sub&quot;&gt;${esc(description)}&lt;/span&gt;&lt;/span&gt;&lt;/button&gt;`;
+
+  function fixtures() {
+    return [
+      {id:&#x27;review-kit&#x27;, name:&#x27;review-kit&#x27;, market:&#x27;team-tools&#x27;, description:&#x27;Review pull requests with skills and specialist agents.&#x27;, version:&#x27;2.4.0&#x27;, kind:&#x27;partial&#x27;, components:[&#x27;Skills · 3 supported&#x27;,&#x27;Agents · 2 supported&#x27;,&#x27;LSP servers · 1 unsupported&#x27;], installs:[]},
+      {id:&#x27;formatter&#x27;, name:&#x27;formatter&#x27;, market:&#x27;team-tools&#x27;, description:&#x27;Format changed files and run repository checks.&#x27;, version:&#x27;1.6.0&#x27;, kind:&#x27;available&#x27;, components:[&#x27;Commands · 2 supported&#x27;,&#x27;Hooks · 1 supported&#x27;], installs:[{scope:&#x27;project&#x27;, local:false, enabled:true, partial:false}]},
+      {id:&#x27;research-tools&#x27;, name:&#x27;research-tools&#x27;, market:&#x27;team-tools&#x27;, description:&#x27;Research helpers from a separate Git source.&#x27;, version:&#x27;1.2.0&#x27;, kind:&#x27;remote&#x27;, components:[], installs:[]},
+      {id:&#x27;language-tools&#x27;, name:&#x27;language-tools&#x27;, market:&#x27;team-tools&#x27;, description:&#x27;Language servers with no supported Pi components.&#x27;, version:&#x27;1.0.0&#x27;, kind:&#x27;unavailable&#x27;, components:[&#x27;LSP servers · 2 unsupported&#x27;], installs:[]},
+      {id:&#x27;commit-commands&#x27;, name:&#x27;commit-commands&#x27;, market:official, description:&#x27;Prepare commits and pull requests.&#x27;, version:&#x27;1.0.0&#x27;, kind:&#x27;available&#x27;, components:[&#x27;Commands · 3 supported&#x27;], installs:[]},
+      {id:&#x27;frontend-design&#x27;, name:&#x27;frontend-design&#x27;, market:official, description:&#x27;Design and build frontend interfaces.&#x27;, version:&#x27;1.0.0&#x27;, kind:&#x27;available&#x27;, components:[&#x27;Skills · 1 supported&#x27;], installs:[]},
+    ];
+  }
+
+  function mount(id, inline) {
+    const root = document.getElementById(id);
+    let state, generation = 0, messageTimer;
+    const design = {compact:false,rows:32};
+    let fitFrame=0, lastWidth=0, scrollbarDrag=null;
+    function reset(scenario) {
+      generation++;
+      clearTimeout(messageTimer);
+      state = {scenario, tab:&#x27;Search&#x27;, page:&#x27;list&#x27;, selected:null, market:null, query:&#x27;&#x27;, filterOpen:false, viewScopes:Object.fromEntries(tabs.map(tab=&gt;[tab,&#x27;all&#x27;])), marketFilter:null, marketQuery:&#x27;&#x27;, statuses:[], listPages:{}, plugins:fixtures(), markets: scenario === &#x27;Fresh setup&#x27; ? [] : [{name:&#x27;team-tools&#x27;,scope:&#x27;project&#x27;,local:false,source:&#x27;./team-marketplace&#x27;,auto:false}], reload:false, reloadScopes:[], pendingScopes:scenario === &#x27;Pending configuration&#x27;?[&#x27;project&#x27;]:[], messages:[], failNext:scenario === &#x27;Install failure&#x27;, busy:false, message:&#x27;&#x27;, lastCommand:&#x27;&#x27;, commandOpen:false, closed:false, autoapply:{}, options:{scope:&#x27;project&#x27;,local:false,partial:false,map:false,keep:false,prune:false}, operation:&#x27;install&#x27;, source:&#x27;&#x27;};
+      if ([&#x27;Mixed plugins&#x27;,&#x27;Pending configuration&#x27;].includes(scenario)) state.markets.push({name:official,scope:&#x27;user&#x27;,local:false,source:&#x27;anthropics/claude-plugins-official&#x27;,auto:false});
+      if (scenario === &#x27;Fresh setup&#x27;) state.plugins.forEach(p =&gt; p.installs = []);
+      if (scenario === &#x27;Long history&#x27;) {
+        state.tab=&#x27;Messages&#x27;;
+        state.messages=Array.from({length:105},(_,n)=&gt;({title:`● Sample operation ${n+1} completed.`,scope:n%2?&#x27;user&#x27;:&#x27;project&#x27;}));
+      }
+      if (scenario === &#x27;Many marketplaces&#x27;) {
+        for (let n=1;n&lt;=30;n++) {
+          const suffix=String(n).padStart(2,&#x27;0&#x27;), name=`sample-market-${suffix}`;
+          state.markets.push({name,scope:n%2?&#x27;user&#x27;:&#x27;project&#x27;,local:false,source:`./sample-market-${suffix}`,auto:false});
+          state.plugins.push({id:`sample-tool-${suffix}`,name:`sample-tool-${suffix}`,market:name,description:`Sample plugin from marketplace ${suffix}.`,version:&#x27;1.0.0&#x27;,kind:&#x27;available&#x27;,components:[&#x27;Skills · 1 supported&#x27;],installs:[]});
+        }
+        state.filterOpen=true;
+      }
+      render();
+    }
+    function available() { return state.plugins.filter(p =&gt; state.markets.some(m =&gt; m.name === p.market)); }
+    function current() { return state.plugins.find(p =&gt; p.id === state.selected); }
+    function record(p) { return p.installs.find(i =&gt; i.scope === state.options.scope); }
+    function status(p, install) {
+      if (install) return install.enabled ? install.partial ? [&#x27;◉&#x27;,&#x27;partially installed&#x27;] : [&#x27;●&#x27;,&#x27;installed&#x27;] : [&#x27;◍&#x27;,&#x27;disabled&#x27;];
+      return ({available:[&#x27;○&#x27;,&#x27;available&#x27;],partial:[&#x27;⊖&#x27;,&#x27;partially available&#x27;],remote:[&#x27;◌&#x27;,&#x27;remote&#x27;],unavailable:[&#x27;⊘&#x27;,&#x27;unavailable&#x27;]})[p.kind];
+    }
+    function target() { return `${state.options.scope}${state.options.local ? &#x27; · local override&#x27; : &#x27; · base&#x27;}`; }
+    function configPath() { return `${state.options.scope === &#x27;user&#x27; ? &#x27;~/.pi/agent/&#x27; : &#x27;.pi/&#x27;}claude-plugins${state.options.local ? &#x27;.local&#x27; : &#x27;&#x27;}.json`; }
+    function hasOfficial() { return state.markets.some(m =&gt; m.name === official); }
+    function choices(label, data, key, values, selected) {
+      return `&lt;div class=&quot;choice-row&quot; role=&quot;group&quot; aria-label=&quot;${esc(label)}&quot;&gt;&lt;span class=&quot;choice-label&quot;&gt;${esc(label)}:&lt;/span&gt;&lt;div class=&quot;choice-options&quot;&gt;${values.map(([value,text])=&gt;`&lt;label class=&quot;choice cursor-interaction&quot;&gt;&lt;input type=&quot;radio&quot; name=&quot;${id}-${data}-${key}&quot; data-${data}=&quot;${esc(key)}&quot; value=&quot;${esc(value)}&quot;${value===selected?&#x27; checked&#x27;:&#x27;&#x27;}${state.busy?&#x27; disabled&#x27;:&#x27;&#x27;}&gt;&lt;span&gt;${esc(text)}&lt;/span&gt;&lt;/label&gt;`).join(&#x27;&#x27;)}&lt;/div&gt;&lt;/div&gt;`;
+    }
+    function targetFields(local = true) {
+      return `${choices(&#x27;Scope&#x27;,&#x27;field&#x27;,&#x27;scope&#x27;,[[&#x27;project&#x27;,&#x27;Project (this repository)&#x27;],[&#x27;user&#x27;,&#x27;User (all projects)&#x27;]],state.options.scope)}${local ? choices(&#x27;Configuration&#x27;,&#x27;field&#x27;,&#x27;local&#x27;,[[&#x27;base&#x27;,&#x27;Base&#x27;],[&#x27;local&#x27;,&#x27;Local&#x27;]],state.options.local?&#x27;local&#x27;:&#x27;base&#x27;) : &#x27;&#x27;}${local ? `&lt;p class=&quot;path&quot;&gt;${esc(configPath())}&lt;/p&gt;&lt;p class=&quot;muted&quot;&gt;${state.options.local ? &#x27;This override stays in the local configuration file.&#x27; : state.options.scope === &#x27;project&#x27; ? &#x27;The project configuration can be shared with collaborators.&#x27; : &#x27;This configuration applies across your projects.&#x27;}&lt;/p&gt;` : &#x27;&#x27;}`;
+    }
+    function viewScope() { return state.viewScopes[state.tab]; }
+    function matchesScope(scope) { return viewScope()===&#x27;all&#x27; || viewScope()===scope; }
+    function scopeFilter() { return choices(&#x27;Scope&#x27;,&#x27;filter&#x27;,&#x27;scope&#x27;,[[&#x27;all&#x27;,&#x27;All&#x27;],[&#x27;project&#x27;,&#x27;Project&#x27;],[&#x27;user&#x27;,&#x27;User&#x27;]],viewScope()); }
+    function markReload(scope) { state.reload=true;if(!state.reloadScopes.includes(scope))state.reloadScopes.push(scope); }
+    function paginate(items,key,label,signature) {
+      let page=state.listPages[key];
+      if(!page || page.signature!==signature)page=state.listPages[key]={offset:0,signature,size:1};
+      page.items=items;page.label=label;page.total=items.length;page.count=Math.max(1,Math.ceil(items.length/page.size));
+      page.maxOffset=Math.max(0,items.length-page.size);
+      page.offset=Math.max(0,Math.min(page.offset,page.maxOffset));
+      const start=page.offset, entries=items.slice(start,start+page.size);
+      const position=start===page.maxOffset?page.count:Math.floor(start/page.size)+1;
+      const summary=`&lt;p class=&quot;muted&quot; data-page-summary=&quot;${key}&quot;&gt;${items.length?`${start+1}–${start+entries.length} of ${items.length}`:&#x27;0 entries&#x27;}&lt;/p&gt;`;
+      const controls=page.count&gt;1?`&lt;nav class=&quot;actions&quot; aria-label=&quot;${label} pages&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;cursor-interaction&quot; data-action=&quot;page-prev&quot; data-page-key=&quot;${key}&quot;${start===0?&#x27; disabled&#x27;:&#x27;&#x27;}&gt;Previous&lt;/button&gt;&lt;span role=&quot;status&quot;&gt;${start%page.size===0||start===page.maxOffset?`Page ${position} of ${page.count}`:`Rows ${start+1}–${start+entries.length} of ${items.length}`}&lt;/span&gt;&lt;button type=&quot;button&quot; class=&quot;cursor-interaction&quot; data-action=&quot;page-next&quot; data-page-key=&quot;${key}&quot;${start===page.maxOffset?&#x27; disabled&#x27;:&#x27;&#x27;}&gt;Next&lt;/button&gt;&lt;span class=&quot;muted&quot;&gt;PgUp / PgDn&lt;/span&gt;&lt;/nav&gt;`:&#x27;&#x27;;
+      return {entries,summary,controls,key,start,page};
+    }
+    function renderPage(slice,renderer) {
+      slice.page.renderer=renderer;
+      const rows=slice.entries.map((item,n)=&gt;renderer(item).replace(/^(&lt;\w+)/,`$1 data-page-item=&quot;${slice.start+n}&quot;`)).join(&#x27;&#x27;);
+      if(slice.page.count&lt;=1)return rows;
+      const size=100*Math.min(slice.page.size,slice.page.total)/slice.page.total, position=slice.start/slice.page.maxOffset;
+      return rows+`&lt;div class=&quot;list-scrollbar&quot; data-scrollbar=&quot;${slice.key}&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;scrollbar-arrow cursor-interaction&quot; data-action=&quot;row-prev&quot; data-page-key=&quot;${slice.key}&quot; aria-label=&quot;Scroll up one row&quot;${slice.start===0?&#x27; disabled&#x27;:&#x27;&#x27;}&gt;▴&lt;/button&gt;&lt;div class=&quot;scrollbar-track cursor-interaction&quot; data-scroll-track=&quot;${slice.key}&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;scrollbar-thumb cursor-interaction&quot; role=&quot;scrollbar&quot; aria-label=&quot;${slice.page.label} scroll position&quot; aria-orientation=&quot;vertical&quot; aria-valuemin=&quot;1&quot; aria-valuemax=&quot;${slice.page.maxOffset+1}&quot; aria-valuenow=&quot;${slice.start+1}&quot; aria-valuetext=&quot;Rows ${slice.start+1}–${slice.start+slice.entries.length} of ${slice.page.total}&quot; data-scroll-thumb=&quot;${slice.key}&quot; style=&quot;height:max(8px,${size}%);top:calc(${position} * (100% - max(8px,${size}%)))&quot;&gt;&lt;/button&gt;&lt;/div&gt;&lt;button type=&quot;button&quot; class=&quot;scrollbar-arrow cursor-interaction&quot; data-action=&quot;row-next&quot; data-page-key=&quot;${slice.key}&quot; aria-label=&quot;Scroll down one row&quot;${slice.start===slice.page.maxOffset?&#x27; disabled&#x27;:&#x27;&#x27;}&gt;▾&lt;/button&gt;&lt;/div&gt;`;
+    }
+    function changeListPage(key,step) {
+      if(state.busy || state.closed || state.page!==&#x27;list&#x27;)return;
+      const page=state.listPages[key];if(!page)return;
+      const next=Math.max(0,Math.min(page.maxOffset,page.offset+step*page.size));if(next===page.offset)return;
+      page.offset=next;render();
+      (root.querySelector(`[data-paged-list=&quot;${key}&quot;] button`) || root.querySelector(`[data-page-key=&quot;${key}&quot;]:not(:disabled)`))?.focus();
+    }
+    function setScrollbarOffset(key,offset) {
+      const page=state.listPages[key];if(!page || state.busy)return;
+      const next=Math.max(0,Math.min(page.maxOffset,offset));
+      if(next!==page.offset){page.offset=next;render();}
+      root.querySelector(`[data-scroll-thumb=&quot;${key}&quot;]`)?.focus({preventScroll:true});
+    }
+    function check(field, text) { return `&lt;label class=&quot;choice cursor-interaction&quot;&gt;&lt;input type=&quot;checkbox&quot; data-field=&quot;${field}&quot;${state.options[field] ? &#x27; checked&#x27; : &#x27;&#x27;}&gt;&lt;span&gt;${text}&lt;/span&gt;&lt;/label&gt;`; }
+    function bootstrap() { return hasOfficial() ? &#x27;&#x27; : `&lt;div class=&quot;notice&quot;&gt;&lt;p&gt;The official marketplace is not added.&lt;/p&gt;${btn(&#x27;bootstrap&#x27;,&#x27;Add official marketplace&#x27;, &#x27;&#x27;, true)}&lt;span class=&quot;muted&quot;&gt; user scope · downloads catalog&lt;/span&gt;&lt;/div&gt;`; }
+    function selectedMarkets() { return state.markets.filter(m=&gt;state.marketFilter===null || state.marketFilter.includes(m.name)).map(m=&gt;m.name); }
+    function marketplacePicker() {
+      const selected=selectedMarkets(), matches=state.markets.filter(m=&gt;m.name.toLowerCase().includes(state.marketQuery.toLowerCase()));
+      const page=paginate(matches,&#x27;market-filter&#x27;,&#x27;Marketplace selection&#x27;,state.marketQuery);
+      return `&lt;section class=&quot;market-picker&quot; aria-label=&quot;Marketplace filter&quot;&gt;&lt;h3&gt;Marketplaces&lt;/h3&gt;&lt;input type=&quot;search&quot; data-market-search aria-label=&quot;Find marketplaces&quot; placeholder=&quot;Find marketplaces…&quot; value=&quot;${esc(state.marketQuery)}&quot;&gt;&lt;div class=&quot;actions&quot;&gt;&lt;span role=&quot;status&quot;&gt;${selected.length} of ${state.markets.length} selected&lt;/span&gt;${btn(&#x27;markets-all&#x27;,&#x27;Select all&#x27;)}${btn(&#x27;markets-none&#x27;,&#x27;Clear selection&#x27;)}&lt;/div&gt;&lt;div class=&quot;market-list&quot; data-paged-list=&quot;market-filter&quot; role=&quot;listbox&quot; aria-label=&quot;Marketplaces&quot; aria-multiselectable=&quot;true&quot;&gt;${renderPage(page,m=&gt;`&lt;button type=&quot;button&quot; class=&quot;market-option cursor-interaction&quot; role=&quot;option&quot; aria-selected=&quot;${selected.includes(m.name)}&quot; data-action=&quot;toggle-market&quot; data-market-choice=&quot;${esc(m.name)}&quot;&gt;&lt;span class=&quot;market-cursor&quot; aria-hidden=&quot;true&quot;&gt;›&lt;/span&gt;&lt;span class=&quot;selection-mark&quot; aria-hidden=&quot;true&quot;&gt;${selected.includes(m.name)?&#x27;[x]&#x27;:&#x27;[ ]&#x27;}&lt;/span&gt;&lt;span&gt;${esc(m.name)}&lt;/span&gt;&lt;/button&gt;`)}&lt;/div&gt;${matches.length?&#x27;&#x27;:&#x27;&lt;p class=&quot;muted&quot;&gt;No matching marketplaces.&lt;/p&gt;&#x27;}${page.summary}${page.controls}&lt;p class=&quot;muted&quot;&gt;↑↓ move · Space toggle · Enter done&lt;/p&gt;&lt;/section&gt;`;
+    }
+    function filters() {
+      return state.filterOpen ? `&lt;section aria-label=&quot;Search filters&quot;&gt;${scopeFilter()}${marketplacePicker()}&lt;div class=&quot;choice-row&quot; role=&quot;group&quot; aria-label=&quot;Status filters&quot;&gt;&lt;span class=&quot;choice-label&quot;&gt;Status (any):&lt;/span&gt;&lt;div class=&quot;choice-options&quot;&gt;${[&#x27;installed&#x27;,&#x27;available&#x27;,&#x27;unavailable&#x27;,&#x27;partial&#x27;,&#x27;remote&#x27;].map(v=&gt;`&lt;label class=&quot;choice cursor-interaction&quot;&gt;&lt;input type=&quot;checkbox&quot; data-status=&quot;${v}&quot;${state.statuses.includes(v)?&#x27; checked&#x27;:&#x27;&#x27;}&gt;&lt;span&gt;${v}&lt;/span&gt;&lt;/label&gt;`).join(&#x27;&#x27;)}&lt;/div&gt;&lt;/div&gt;&lt;/section&gt;` : &#x27;&#x27;;
+    }
+    function listing() {
+      const installed = state.tab === &#x27;Installed&#x27;;
+      if(state.filterOpen)return `&lt;div class=&quot;actions&quot;&gt;&lt;h2&gt;Filters&lt;/h2&gt;${btn(&#x27;filters&#x27;,&#x27;Done&#x27;,&#x27;&#x27;,true)}&lt;/div&gt;${filters()}`;
+      const terms = (state.query.toLowerCase().match(/&quot;[^&quot;]+&quot;|\S+/g) || []).map(s=&gt;s.replace(/^&quot;|&quot;$/g,&#x27;&#x27;));
+      const rows = available().flatMap(p =&gt; {
+        const copies = p.installs.length ? p.installs.map(i=&gt;({p,i})) : installed ? [] : [{p,i:null}];
+        return copies.filter(({i})=&gt; {
+          const mp = state.markets.find(m=&gt;m.name===p.market);
+          const scope = i?.scope || mp.scope;
+          const kind = i ? &#x27;installed&#x27; : p.kind;
+          return matchesScope(scope) &amp;&amp; (state.marketFilter === null || state.marketFilter.includes(p.market)) &amp;&amp; (!state.statuses.length || state.statuses.includes(kind) || (state.statuses.includes(&#x27;partial&#x27;) &amp;&amp; (p.kind === &#x27;partial&#x27; || i?.partial))) &amp;&amp; terms.every(t=&gt;`${p.name} ${p.description} ${p.market}`.toLowerCase().includes(t));
+        });
+      });
+      const total = rows.length, listKey=installed?&#x27;installed&#x27;:&#x27;search&#x27;;
+      const page=paginate(rows,listKey,&#x27;Results&#x27;,JSON.stringify([state.query,viewScope(),state.marketFilter,state.statuses]));
+      return `${installed ? &#x27;&#x27; : bootstrap()}&lt;div class=&quot;searchbar&quot;&gt;&lt;input type=&quot;search&quot; data-search aria-label=&quot;${installed ? &#x27;Search installed plugins&#x27; : &#x27;Search plugins&#x27;}&quot; placeholder=&quot;Search ${installed ? &#x27;installed &#x27; : &#x27;&#x27;}plugins…&quot; value=&quot;${esc(state.query)}&quot;&gt;${btn(&#x27;filters&#x27;,state.filterOpen ? &#x27;Hide filters&#x27; : &#x27;Filters&#x27;+(state.statuses.length || state.marketFilter!==null || viewScope()!==&#x27;all&#x27; ? &#x27; (active)&#x27; : &#x27;&#x27;))}&lt;/div&gt;${filters()}&lt;p class=&quot;muted&quot;&gt;${total} ${total === 1?&#x27;result&#x27;:&#x27;results&#x27;} · local catalog&lt;/p&gt;${page.summary}&lt;div class=&quot;row-list&quot; data-paged-list=&quot;${listKey}&quot;&gt;${renderPage(page,({p,i})=&gt;{const s=status(p,i); return row(&#x27;plugin&#x27;,s[0],p.name,`${p.market}${i ? ` · ${i.scope}${i.local ? &#x27; / local&#x27; : &#x27;&#x27;}` : &#x27;&#x27;}`,`${s[1]} · ${p.description}`,attr(&#x27;data-id&#x27;,p.id)+attr(&#x27;data-scope&#x27;,i?.scope || &#x27;project&#x27;));}) || `&lt;div class=&quot;blank&quot;&gt;&lt;h3&gt;${state.markets.length ? &#x27;No matching plugins&#x27; : &#x27;No marketplaces yet&#x27;}&lt;/h3&gt;&lt;p class=&quot;muted&quot;&gt;${state.markets.length ? &#x27;Change your search or filters.&#x27; : &#x27;Add the official marketplace above, or add your own source.&#x27;}&lt;/p&gt;${btn(state.markets.length ? &#x27;clear-filters&#x27; : &#x27;add-market&#x27;,state.markets.length ? &#x27;Clear search and filters&#x27; : &#x27;Add another marketplace&#x27;)}&lt;/div&gt;`}&lt;/div&gt;${page.controls}${installed ? `&lt;div class=&quot;actions&quot;&gt;${btn(&#x27;bulk-update&#x27;,&#x27;Update all…&#x27;)}${btn(&#x27;bulk-reinstall&#x27;,&#x27;Reinstall all…&#x27;)}${btn(&#x27;bulk-fetch&#x27;,&#x27;Fetch all…&#x27;)}${btn(&#x27;prune&#x27;,&#x27;Prune unused dependencies…&#x27;)}&lt;/div&gt;` : &#x27;&#x27;}`;
+    }
+    function pluginSummary(p) {
+      const i = record(p), s = status(p,i);
+      return `&lt;section&gt;&lt;h2&gt;${s[0]} ${esc(p.name)}&lt;/h2&gt;&lt;p&gt;${esc(p.description)}&lt;/p&gt;&lt;dl class=&quot;metadata&quot;&gt;&lt;dt&gt;Marketplace&lt;/dt&gt;&lt;dd&gt;${esc(p.market)}&lt;/dd&gt;&lt;dt&gt;Marketplace scope&lt;/dt&gt;&lt;dd&gt;${esc(state.markets.find(m=&gt;m.name===p.market)?.scope || &#x27;not added&#x27;)}&lt;/dd&gt;&lt;dt&gt;Version&lt;/dt&gt;&lt;dd&gt;${p.version}&lt;/dd&gt;&lt;dt&gt;Status&lt;/dt&gt;&lt;dd&gt;${s[1]}&lt;/dd&gt;${i ? `&lt;dt&gt;Installed in&lt;/dt&gt;&lt;dd&gt;${i.scope} · ${i.local ? &#x27;local override&#x27; : &#x27;base configuration&#x27;}&lt;/dd&gt;` : &#x27;&#x27;}&lt;/dl&gt;&lt;h3 class=&quot;subheading&quot;&gt;Components&lt;/h3&gt;${p.components.map(c=&gt;`&lt;p class=&quot;${c.includes(&#x27;unsupported&#x27;)?&#x27;warning&#x27;:&#x27;&#x27;}&quot;&gt;${esc(c)}&lt;/p&gt;`).join(&#x27;&#x27;) || &#x27;&lt;p class=&quot;muted&quot;&gt;Fetch this plugin to inspect its components.&lt;/p&gt;&#x27;}${p.kind === &#x27;partial&#x27; ? &#x27;&lt;p class=&quot;warning&quot;&gt;⊖ LSP servers have no Pi equivalent. A partial install omits them.&lt;/p&gt;&#x27; : &#x27;&#x27;}${p.kind === &#x27;unavailable&#x27; ? &#x27;&lt;p class=&quot;warning&quot;&gt;⊘ This plugin has no supported components to install.&lt;/p&gt;&#x27; : &#x27;&#x27;}&lt;/section&gt;`;
+    }
+    function installOptions(p) {
+      const permitted = p.kind !== &#x27;partial&#x27; || state.options.partial;
+      return `&lt;section aria-label=&quot;Installation options&quot;&gt;&lt;h3&gt;Installation options&lt;/h3&gt;${targetFields()}&lt;div class=&quot;checks&quot;&gt;${p.kind === &#x27;partial&#x27; ? check(&#x27;partial&#x27;,&#x27;Allow partial installation&lt;br&gt;&lt;span class=&quot;muted&quot;&gt;Install the supported skills and agents. Omit the LSP server.&lt;/span&gt;&#x27;) : &#x27;&#x27;}${check(&#x27;map&#x27;,&#x27;Map agent models&lt;br&gt;&lt;span class=&quot;muted&quot;&gt;Include model mapping in generated agents.&lt;/span&gt;&#x27;)}&lt;/div&gt;&lt;div class=&quot;actions&quot;&gt;&lt;button type=&quot;button&quot; class=&quot;primary cursor-interaction&quot; data-action=&quot;confirm-install&quot;${permitted ? &#x27;&#x27; : &#x27; disabled&#x27;}&gt;Install in ${esc(state.options.scope)}&lt;/button&gt;${btn(&#x27;back&#x27;,&#x27;Back&#x27;)}&lt;/div&gt;${!permitted ? &#x27;&lt;p class=&quot;warning&quot;&gt;Choose partial installation to continue.&lt;/p&gt;&#x27; : &#x27;&#x27;}&lt;/section&gt;`;
+    }
+    function detail() {
+      const p = current(), i = record(p);
+      if (state.page === &#x27;install&#x27;) return `&lt;p class=&quot;muted&quot;&gt;${esc(state.tab)} / ${esc(p.name)} / Install&lt;/p&gt;${installOptions(p)}`;
+      const canInstall = !i &amp;&amp; p.kind !== &#x27;unavailable&#x27;;
+      const actions = i ? `${btn(&#x27;enable-disable&#x27;,i.enabled ? &#x27;Disable…&#x27; : &#x27;Enable…&#x27;)}${btn(&#x27;update&#x27;,&#x27;Update…&#x27;)}${btn(&#x27;reinstall&#x27;,&#x27;Reinstall…&#x27;)}${btn(&#x27;uninstall&#x27;,&#x27;Uninstall…&#x27;)}${btn(&#x27;install-other-scope&#x27;,&#x27;Install in another scope…&#x27;)}` : p.kind === &#x27;remote&#x27; ? btn(&#x27;fetch-info&#x27;,&#x27;Fetch and inspect&#x27;, &#x27;&#x27;, true) : canInstall &amp;&amp; !inline ? btn(&#x27;install&#x27;,&#x27;Install…&#x27;,&#x27;&#x27;,true) : &#x27;&#x27;;
+      return `&lt;p class=&quot;muted&quot;&gt;${esc(state.tab)} / ${esc(p.name)}&lt;/p&gt;&lt;div class=&quot;${inline &amp;&amp; canInstall &amp;&amp; p.kind !== &#x27;remote&#x27; ? &#x27;split&#x27; : &#x27;&#x27;}&quot;&gt;${pluginSummary(p)}${inline &amp;&amp; canInstall &amp;&amp; p.kind !== &#x27;remote&#x27; ? installOptions(p) : &#x27;&#x27;}&lt;/div&gt;&lt;div class=&quot;actions&quot;&gt;${actions}${btn(&#x27;fetch&#x27;,&#x27;Fetch plugin…&#x27;)}${btn(&#x27;market-for-plugin&#x27;,&#x27;View marketplace&#x27;)}${btn(&#x27;back&#x27;,&#x27;Back to list&#x27;)}&lt;/div&gt;`;
+    }
+    function marketplaceList() {
+      const page=paginate(state.markets.filter(m=&gt;matchesScope(m.scope)),&#x27;marketplaces&#x27;,&#x27;Marketplaces&#x27;,viewScope());
+      return `${scopeFilter()}${bootstrap()}&lt;div class=&quot;actions&quot;&gt;${btn(&#x27;add-market&#x27;,&#x27;Add marketplace…&#x27;,&#x27;&#x27;,true)}${state.markets.length ? btn(&#x27;refresh-all&#x27;,&#x27;Refresh all catalogs…&#x27;) : &#x27;&#x27;}&lt;/div&gt;${page.summary}&lt;div class=&quot;row-list&quot; data-paged-list=&quot;marketplaces&quot;&gt;${renderPage(page,m=&gt;row(&#x27;market&#x27;,&#x27;●&#x27;,m.name,`${m.scope}${m.local?&#x27; / local&#x27;:&#x27;&#x27;}`,`${available().filter(p=&gt;p.market===m.name).length} plugins · ${m.auto?&#x27;automatic updates on&#x27;:&#x27;automatic updates off&#x27;} · ${m.source}`,attr(&#x27;data-market&#x27;,m.name))) || &#x27;&lt;p class=&quot;muted&quot;&gt;No marketplaces in the selected scope.&lt;/p&gt;&#x27;}&lt;/div&gt;${page.controls}`;
+    }
+    function marketplaceDetail() {
+      const m=state.markets.find(m=&gt;m.name===state.market);
+      return `&lt;h2&gt;● ${esc(m.name)}&lt;/h2&gt;&lt;dl class=&quot;metadata&quot;&gt;&lt;dt&gt;Scope&lt;/dt&gt;&lt;dd&gt;${m.scope}&lt;/dd&gt;&lt;dt&gt;Configuration&lt;/dt&gt;&lt;dd&gt;${m.local?&#x27;local override&#x27;:&#x27;base&#x27;}&lt;/dd&gt;&lt;dt&gt;Source&lt;/dt&gt;&lt;dd&gt;${esc(m.source)}&lt;/dd&gt;&lt;dt&gt;Automatic updates&lt;/dt&gt;&lt;dd&gt;${m.auto?&#x27;on&#x27;:&#x27;off&#x27;}&lt;/dd&gt;&lt;/dl&gt;&lt;div class=&quot;row-list&quot;&gt;${row(&#x27;browse-market&#x27;,&#x27;›&#x27;,&#x27;Browse plugins&#x27;,&#x27;&#x27;,&#x27;Search within this marketplace&#x27;)}${row(&#x27;refresh-market&#x27;,&#x27;›&#x27;,&#x27;Refresh catalog&#x27;,&#x27;&#x27;,&#x27;Download the latest marketplace catalog&#x27;)}${row(&#x27;market-plugins-update&#x27;,&#x27;›&#x27;,&#x27;Update plugins…&#x27;,&#x27;&#x27;,&#x27;Update the installed plugins from this marketplace&#x27;)}${row(&#x27;market-plugins-fetch&#x27;,&#x27;›&#x27;,&#x27;Fetch plugins…&#x27;,&#x27;&#x27;,&#x27;Download plugin sources without installing&#x27;)}${row(&#x27;market-plugins-reinstall&#x27;,&#x27;›&#x27;,&#x27;Reinstall plugins…&#x27;,&#x27;&#x27;,&#x27;Rebuild installed plugins from this marketplace&#x27;)}${row(&#x27;market-auto&#x27;,&#x27;›&#x27;,m.auto?&#x27;Turn off automatic updates…&#x27;:&#x27;Turn on automatic updates…&#x27;,&#x27;&#x27;,&#x27;Choose the configuration layer to change&#x27;)}${row(&#x27;remove-market&#x27;,&#x27;›&#x27;,&#x27;Remove marketplace…&#x27;,&#x27;&#x27;,&#x27;Review the scope and affected plugins&#x27;)}&lt;/div&gt;${btn(&#x27;back&#x27;,&#x27;Back to marketplaces&#x27;)}`;
+    }
+    function changes() {
+      const pending=paginate(state.pendingScopes.filter(matchesScope),&#x27;pending&#x27;,&#x27;Pending changes&#x27;,viewScope());
+      const reload=paginate(state.reloadScopes.filter(matchesScope),&#x27;activation&#x27;,&#x27;Activation changes&#x27;,viewScope());
+      return `&lt;h2&gt;Configuration and activation&lt;/h2&gt;${scopeFilter()}&lt;h3 class=&quot;subheading&quot;&gt;Awaiting application&lt;/h3&gt;&lt;div data-paged-list=&quot;pending&quot;&gt;${renderPage(pending,scope=&gt;`&lt;section data-pending-scope=&quot;${scope}&quot;&gt;&lt;h3 class=&quot;subheading&quot;&gt;${scope===&#x27;project&#x27;?&#x27;Project&#x27;:&#x27;User&#x27;}&lt;/h3&gt;&lt;p&gt;● commit-commands · will install [${scope}]&lt;/p&gt;&lt;p class=&quot;muted&quot;&gt;The configuration declares a plugin that is not installed yet.&lt;/p&gt;${btn(&#x27;apply&#x27;,`Apply ${scope} changes`,attr(&#x27;data-scope&#x27;,scope),true)}&lt;/section&gt;`) || &#x27;&lt;p class=&quot;muted&quot;&gt;The configuration matches the installed plugins in the selected scope.&lt;/p&gt;&#x27;}&lt;/div&gt;${pending.controls}&lt;h3 class=&quot;subheading&quot;&gt;Awaiting reload&lt;/h3&gt;&lt;div data-paged-list=&quot;activation&quot;&gt;${renderPage(reload,scope=&gt;`&lt;p data-reload-scope=&quot;${scope}&quot;&gt;Installed artifacts changed [${scope}]. Reload Pi to activate them.&lt;/p&gt;`) || &#x27;&lt;p&gt;No activation changes are pending in the selected scope.&lt;/p&gt;&#x27;}&lt;/div&gt;${reload.controls}${btn(&#x27;reload&#x27;,&#x27;Reload now&#x27;, &#x27;&#x27;, state.reload)}&lt;p class=&quot;muted&quot;&gt;Reload closes this browser and reloads Pi’s extensions across both scopes.&lt;/p&gt;`;
+    }
+    function settings() {
+      const key=target();
+      return `&lt;h2&gt;Settings&lt;/h2&gt;${targetFields()}${choices(&#x27;Autoapply&#x27;,&#x27;autoapply&#x27;,&#x27;value&#x27;,[[&#x27;on&#x27;,&#x27;On&#x27;],[&#x27;off&#x27;,&#x27;Off&#x27;]],state.autoapply[key]?&#x27;on&#x27;:&#x27;off&#x27;)}&lt;p class=&quot;muted&quot;&gt;Apply the declared configuration when the extension loads. This can use the network.&lt;/p&gt;&lt;h3 class=&quot;subheading&quot;&gt;Import and recovery&lt;/h3&gt;&lt;div class=&quot;actions&quot;&gt;${btn(&#x27;import&#x27;,&#x27;Import Claude configuration…&#x27;)}${btn(&#x27;reset&#x27;,&#x27;Reset scope…&#x27;)}${btn(&#x27;help&#x27;,&#x27;Help and icon legend&#x27;)}&lt;/div&gt;`;
+    }
+    function messageList() {
+      const page=paginate(state.messages.map((e,n)=&gt;({e,n})).filter(({e})=&gt;matchesScope(e.scope)).reverse(),&#x27;messages&#x27;,&#x27;Messages&#x27;,viewScope());
+      return `&lt;h2&gt;Messages&lt;/h2&gt;${scopeFilter()}${page.summary}&lt;div data-paged-list=&quot;messages&quot;&gt;${renderPage(page,({e,n})=&gt;`&lt;div class=&quot;notice&quot; data-message-scope=&quot;${e.scope}&quot;&gt;&lt;h3 class=&quot;${e.title.startsWith(&#x27;⊘&#x27;)?&#x27;failure&#x27;:&#x27;&#x27;}&quot;&gt;${esc(e.title)} [${e.scope}]&lt;/h3&gt;${e.message?`&lt;p&gt;${esc(e.message)}&lt;/p&gt;`:&#x27;&#x27;}&lt;div class=&quot;actions&quot;&gt;${e.effect?btn(&#x27;retry&#x27;,&#x27;Retry&#x27;,attr(&#x27;data-index&#x27;,n)+&#x27; data-row&#x27;,true):&#x27;&#x27;}${btn(&#x27;dismiss-message&#x27;,&#x27;Dismiss&#x27;,attr(&#x27;data-index&#x27;,n)+&#x27; data-row&#x27;)}&lt;/div&gt;&lt;/div&gt;`) || &#x27;&lt;p class=&quot;muted&quot;&gt;No messages in the selected scope.&lt;/p&gt;&#x27;}&lt;/div&gt;${page.controls}&lt;p class=&quot;muted&quot;&gt;Compatibility limits stay visible in plugin details.&lt;/p&gt;`;
+    }
+    function operationForm() {
+      const op=state.operation, p=current();
+      const labels={update:&#x27;Update plugin&#x27;,reinstall:&#x27;Reinstall plugin&#x27;,uninstall:&#x27;Uninstall plugin&#x27;,enable:&#x27;Enable plugin&#x27;,disable:&#x27;Disable plugin&#x27;,fetch:&#x27;Fetch plugin&#x27;,prune:&#x27;Prune unused dependencies&#x27;,reset:&#x27;Reset scope&#x27;,import:&#x27;Import Claude configuration&#x27;,&#x27;bulk-update&#x27;:&#x27;Update all plugins&#x27;,&#x27;bulk-reinstall&#x27;:&#x27;Reinstall all plugins&#x27;,&#x27;bulk-fetch&#x27;:&#x27;Fetch all plugins&#x27;,&#x27;remove-market&#x27;:&#x27;Remove marketplace&#x27;,&#x27;refresh-all&#x27;:&#x27;Refresh all catalogs&#x27;,&#x27;market-auto&#x27;:&#x27;Automatic marketplace updates&#x27;,&#x27;market-plugins-update&#x27;:&#x27;Update marketplace plugins&#x27;,&#x27;market-plugins-fetch&#x27;:&#x27;Fetch marketplace plugins&#x27;,&#x27;market-plugins-reinstall&#x27;:&#x27;Reinstall marketplace plugins&#x27;};
+      const layer=![&#x27;fetch&#x27;,&#x27;prune&#x27;,&#x27;reset&#x27;,&#x27;import&#x27;,&#x27;bulk-fetch&#x27;,&#x27;refresh-all&#x27;,&#x27;market-plugins-fetch&#x27;].includes(op);
+      return `&lt;h2&gt;${labels[op] || op}&lt;/h2&gt;&lt;p&gt;${esc(op.includes(&#x27;market&#x27;) ? state.market || &#x27;&#x27; : op.startsWith(&#x27;bulk&#x27;) || [&#x27;prune&#x27;,&#x27;reset&#x27;,&#x27;import&#x27;,&#x27;refresh-all&#x27;].includes(op) ? &#x27;Scope-wide operation&#x27; : p?.name || &#x27;&#x27;)}&lt;/p&gt;${targetFields(layer)}${op === &#x27;uninstall&#x27; || op === &#x27;reset&#x27; ? `&lt;p class=&quot;warning&quot;&gt;${op === &#x27;reset&#x27; ? &#x27;Rebuild this scope from its configuration. Plugin data is deleted unless you keep it.&#x27; : &#x27;Remove this installation. Plugin data is deleted unless you keep it.&#x27;}&lt;/p&gt;&lt;div class=&quot;checks&quot;&gt;${check(&#x27;keep&#x27;,&#x27;Keep plugin data&#x27;)}${op===&#x27;uninstall&#x27;?check(&#x27;prune&#x27;,&#x27;Also prune unused dependencies&#x27;):&#x27;&#x27;}&lt;/div&gt;` : &#x27;&#x27;}${[&#x27;update&#x27;,&#x27;bulk-update&#x27;,&#x27;market-plugins-update&#x27;].includes(op) ? `&lt;div class=&quot;checks&quot;&gt;${check(&#x27;partial&#x27;,&#x27;Allow partial updates&#x27;)}${check(&#x27;map&#x27;,&#x27;Map agent models&#x27;)}&lt;/div&gt;` : &#x27;&#x27;}${op===&#x27;remove-market&#x27;?&#x27;&lt;p class=&quot;warning&quot;&gt;Remove this marketplace and its installed plugins from the selected scope.&lt;/p&gt;&#x27;:&#x27;&#x27;}${op===&#x27;prune&#x27;?&#x27;&lt;p class=&quot;muted&quot;&gt;Preview: no unused dependency plugins in this sample.&lt;/p&gt;&#x27;:&#x27;&#x27;}${op===&#x27;import&#x27;?&#x27;&lt;p class=&quot;muted&quot;&gt;Preview: import a sample commit-commands declaration. Review it in Changes before applying.&lt;/p&gt;&#x27;:&#x27;&#x27;}&lt;div class=&quot;actions&quot;&gt;${btn(&#x27;confirm-operation&#x27;,op===&#x27;prune&#x27;?&#x27;Run prune&#x27;:op===&#x27;import&#x27;?&#x27;Import configuration&#x27;:&#x27;Confirm&#x27;, &#x27;&#x27;,true)}${btn(&#x27;back&#x27;,&#x27;Cancel&#x27;)}&lt;/div&gt;`;
+    }
+    function content() {
+      if (state.page===&#x27;help&#x27;) return `&lt;h2&gt;Keyboard and status legend&lt;/h2&gt;&lt;p&gt;← → switch tabs · ↑ ↓ move through rows · Enter open&lt;/p&gt;&lt;p&gt;/ search · Escape back, then close · Tab move between controls&lt;/p&gt;&lt;p&gt;[x] selected · [ ] unselected&lt;/p&gt;&lt;p&gt;In a choice group, arrow keys select one option. Space or Enter toggles the focused choice.&lt;/p&gt;&lt;p&gt;● installed · ○ available · ⊖ partially available&lt;/p&gt;&lt;p&gt;◉ partially installed · ◍ disabled · ◌ remote · ⊘ unavailable&lt;/p&gt;${btn(&#x27;back&#x27;,&#x27;Back&#x27;)}`;
+      if (state.page===&#x27;operation&#x27;) return operationForm();
+      if (state.page===&#x27;add-market&#x27;) return `&lt;h2&gt;Add marketplace&lt;/h2&gt;&lt;label&gt;Source&lt;input type=&quot;text&quot; data-source aria-label=&quot;Marketplace source&quot; style=&quot;display:block;width:100%&quot; placeholder=&quot;owner/repo, Git URL, catalog URL, or local path&quot; value=&quot;${esc(state.source)}&quot;&gt;&lt;/label&gt;${targetFields()}&lt;div class=&quot;actions&quot;&gt;${btn(&#x27;confirm-market&#x27;,&#x27;Add marketplace&#x27;,&#x27;&#x27;,true)}${btn(&#x27;back&#x27;,&#x27;Cancel&#x27;)}&lt;/div&gt;`;
+      if (state.page===&#x27;market&#x27;) return marketplaceDetail();
+      if ([&#x27;detail&#x27;,&#x27;install&#x27;].includes(state.page)) return detail();
+      if (state.tab===&#x27;Search&#x27; || state.tab===&#x27;Installed&#x27;) return listing();
+      return ({Marketplaces:marketplaceList,Changes:changes,Messages:messageList,Settings:settings})[state.tab]();
+    }
+    function fitLists() {
+      const terminal=root.querySelector(&#x27;[data-fit-viewport]&#x27;);
+      if(!terminal || !terminal.getBoundingClientRect().width)return false;
+      const body=terminal.querySelector(&#x27;.body&#x27;), fieldset=terminal.querySelector(&#x27;fieldset&#x27;);
+      body.classList.remove(&#x27;too-small&#x27;);body.querySelector(&#x27;.fit-warning&#x27;)?.remove();
+      const lists=[...body.querySelectorAll(&#x27;[data-paged-list]&#x27;)].filter(el=&gt;state.listPages[el.dataset.pagedList]?.total);
+      const available=fieldset.getBoundingClientRect().height-body.getBoundingClientRect().height+lists.reduce((sum,el)=&gt;sum+el.getBoundingClientRect().height,0);
+      const measured=lists.map(el=&gt;{
+        const page=state.listPages[el.dataset.pagedList], probe=el.cloneNode(false);
+        probe.removeAttribute(&#x27;data-paged-list&#x27;);probe.removeAttribute(&#x27;role&#x27;);probe.setAttribute(&#x27;aria-hidden&#x27;,&#x27;true&#x27;);
+        probe.style.cssText=`position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:${el.getBoundingClientRect().width}px;display:${getComputedStyle(el).display};padding-right:12px`;
+        probe.innerHTML=page.items.map(page.renderer).join(&#x27;&#x27;);el.parentElement.append(probe);
+        const gap=parseFloat(getComputedStyle(probe).rowGap)||0;
+        const height=Math.max(32,...[...probe.children].map(child=&gt;{const style=getComputedStyle(child);return child.getBoundingClientRect().height+(parseFloat(style.marginTop)||0)+(parseFloat(style.marginBottom)||0)+gap;}));
+        probe.remove();return {el,page,height};
+      });
+      const minimum=measured.reduce((sum,item)=&gt;sum+item.height,0);
+      if(available&lt;minimum-1 || (!lists.length &amp;&amp; body.getBoundingClientRect().height&gt;fieldset.getBoundingClientRect().height+1)) {
+        body.classList.add(&#x27;too-small&#x27;);
+        body.insertAdjacentHTML(&#x27;beforeend&#x27;,`&lt;div class=&quot;fit-warning&quot;&gt;&lt;p&gt;Not enough room for this view. Increase the terminal height${state.filterOpen?&#x27; or hide filters&#x27;:&#x27;&#x27;}.&lt;/p&gt;${state.filterOpen?btn(&#x27;filters&#x27;,&#x27;Hide filters&#x27;):&#x27;&#x27;}&lt;/div&gt;`);
+        return false;
+      }
+      let changed=false;
+      for(const {el,page,height} of measured) {
+        const size=Math.min(page.total,Math.max(1,Math.floor((height+(available-minimum)/measured.length)/height)));
+        if(size===page.size)continue;
+        const focused=document.activeElement?.closest(&#x27;[data-page-item]&#x27;);
+        const anchor=focused &amp;&amp; el.contains(focused)?Number(focused.dataset.pageItem):page.offset;
+        page.size=size;
+        page.offset=Math.max(0,Math.min(page.total-size,Math.min(page.offset,anchor)));
+        if(anchor&gt;=page.offset+size)page.offset=Math.max(0,Math.min(page.total-size,anchor-size+1));
+        changed=true;
+      }
+      return changed;
+    }
+    function scheduleFit() {
+      if(fitFrame)return;
+      fitFrame=requestAnimationFrame(()=&gt;{fitFrame=0;if(root.isConnected &amp;&amp; fitLists())render();});
+    }
+    function render(attempt=0) {
+      const active=document.activeElement;
+      const restoreFocus=active &amp;&amp; root.contains(active);
+      const radioValue=active?.type===&#x27;radio&#x27;?`[value=&quot;${CSS.escape(active.value)}&quot;]`:&#x27;&#x27;;
+      const item=active?.closest(&#x27;[data-page-item]&#x27;), list=item?.closest(&#x27;[data-paged-list]&#x27;);
+      const itemIdentity=list?`[data-paged-list=&quot;${list.dataset.pagedList}&quot;] [data-page-item=&quot;${item.dataset.pageItem}&quot;]${active===item?&#x27;&#x27;:` [data-action=&quot;${active.dataset.action}&quot;]`}`:null;
+      const identity=active &amp;&amp; root.contains(active) ? (itemIdentity || (active.dataset.terminalRows?`[data-terminal-rows]${radioValue}`:active.dataset.scrollThumb?`[data-scroll-thumb=&quot;${active.dataset.scrollThumb}&quot;]`:active.dataset.marketSearch!==undefined?&#x27;[data-market-search]&#x27;:active.dataset.marketChoice?`[data-market-choice=&quot;${CSS.escape(active.dataset.marketChoice)}&quot;]`:active.dataset.search!==undefined?&#x27;[data-search]&#x27;:active.dataset.field?`[data-field=&quot;${active.dataset.field}&quot;]${radioValue}`:active.dataset.filter?`[data-filter=&quot;${active.dataset.filter}&quot;]${radioValue}`:active.dataset.status?`[data-status=&quot;${active.dataset.status}&quot;]`:active.dataset.scenario?`[data-scenario]${radioValue}`:active.dataset.autoapply?`[data-autoapply]${radioValue}`:null)) : null;
+      const marketScroll=root.querySelector(&#x27;.market-list&#x27;)?.scrollTop || 0;
+      const position=active?.selectionStart;
+      root.style.fontSize=design.compact?&#x27;12px&#x27;:&#x27;13px&#x27;;
+      root.style.setProperty(&#x27;--terminal-height&#x27;,`${design.rows*parseFloat(getComputedStyle(root).lineHeight)}px`);
+      root.innerHTML=`
+        &lt;div class=&quot;demo-controls&quot;&gt;&lt;span&gt;INTERACTIVE MOCKUP · sample data&lt;/span&gt;${choices(&#x27;Scenario&#x27;,&#x27;scenario&#x27;,&#x27;value&#x27;,scenarios.map(s=&gt;[s,s]),state.scenario)}${choices(&#x27;Terminal rows&#x27;,&#x27;terminal-rows&#x27;,&#x27;value&#x27;,[[&#x27;24&#x27;,&#x27;24&#x27;],[&#x27;32&#x27;,&#x27;32&#x27;],[&#x27;40&#x27;,&#x27;40&#x27;]],String(design.rows))}&lt;/div&gt;
+        &lt;div class=&quot;terminal&quot; aria-label=&quot;Pi plugin browser&quot;${!state.closed&amp;&amp;state.page===&#x27;list&#x27;&amp;&amp;state.tab!==&#x27;Settings&#x27;?&#x27; data-fit-viewport&#x27;:&#x27;&#x27;}&gt;
+          &lt;svg class=&quot;terminal-logo&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 16 12&quot; shape-rendering=&quot;crispEdges&quot; fill=&quot;currentColor&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;
+            &lt;rect width=&quot;16&quot; height=&quot;12&quot;/&gt;
+            &lt;rect x=&quot;1&quot; y=&quot;1&quot; width=&quot;14&quot; height=&quot;10&quot; fill=&quot;var(--pi-bg)&quot;/&gt;
+            &lt;rect x=&quot;4&quot; y=&quot;3&quot; width=&quot;8&quot; height=&quot;4&quot;/&gt;
+            &lt;rect x=&quot;2&quot; y=&quot;5&quot; width=&quot;2&quot; height=&quot;2&quot;/&gt;
+            &lt;rect x=&quot;12&quot; y=&quot;3&quot; width=&quot;2&quot; height=&quot;2&quot;/&gt;
+            &lt;rect x=&quot;5&quot; y=&quot;7&quot; width=&quot;2&quot; height=&quot;3&quot;/&gt;
+            &lt;rect x=&quot;9&quot; y=&quot;7&quot; width=&quot;2&quot; height=&quot;3&quot;/&gt;
+            &lt;rect x=&quot;6&quot; y=&quot;4&quot; width=&quot;1&quot; height=&quot;1&quot; fill=&quot;var(--pi-bg)&quot;/&gt;
+            &lt;rect x=&quot;9&quot; y=&quot;4&quot; width=&quot;1&quot; height=&quot;1&quot; fill=&quot;var(--pi-bg)&quot;/&gt;
+          &lt;/svg&gt;
+          &lt;div class=&quot;topline&quot;&gt;&lt;h2 class=&quot;brand&quot;&gt;claude:plugin&lt;/h2&gt;&lt;/div&gt;
+          ${state.closed ? `&lt;div class=&quot;body blank&quot;&gt;&lt;h3&gt;${state.reloaded?&#x27;Pi reloaded (simulated)&#x27;:&#x27;Browser closed&#x27;}&lt;/h3&gt;&lt;p class=&quot;muted&quot;&gt;${state.reloaded?&#x27;The sample plugins are active. Open the browser again when needed.&#x27;:&#x27;Your sample changes are retained.&#x27;}&lt;/p&gt;${btn(&#x27;reopen&#x27;,&#x27;Open plugin browser&#x27;,&#x27;&#x27;,true)}&lt;/div&gt;` : `
+            &lt;nav class=&quot;nav&quot; aria-label=&quot;Plugin sections&quot; role=&quot;tablist&quot;&gt;${tabs.map(t=&gt;`&lt;button type=&quot;button&quot; class=&quot;cursor-interaction&quot; role=&quot;tab&quot; id=&quot;${id}-${t}&quot; aria-controls=&quot;${id}-panel&quot; aria-selected=&quot;${state.tab===t}&quot; data-action=&quot;tab&quot; data-tab=&quot;${t}&quot;&gt;${t}${t===&#x27;Changes&#x27;&amp;&amp;(state.reload||state.pendingScopes.length)?&#x27; •&#x27;:&#x27;&#x27;}${t===&#x27;Messages&#x27;&amp;&amp;state.messages.length?` (${state.messages.length&gt;100?&#x27;100+&#x27;:state.messages.length})`:&#x27;&#x27;}&lt;/button&gt;`).join(&#x27;&#x27;)}&lt;/nav&gt;
+            ${state.reload ? `&lt;div class=&quot;actions notice&quot;&gt;&lt;span&gt;Changes need a reload.&lt;/span&gt;${btn(&#x27;reload&#x27;,&#x27;Reload now&#x27;,&#x27;&#x27;,true)}&lt;/div&gt;` : &#x27;&#x27;}
+            &lt;fieldset style=&quot;border:0;padding:0;margin:0;min-width:0&quot;${state.busy?&#x27; disabled&#x27;:&#x27;&#x27;}&gt;&lt;div class=&quot;body&quot; id=&quot;${id}-panel&quot; role=&quot;tabpanel&quot; aria-labelledby=&quot;${id}-${state.tab}&quot;&gt;${content()}&lt;/div&gt;&lt;/fieldset&gt;
+            &lt;div class=&quot;message-area&quot; data-message-area role=&quot;status&quot; aria-label=&quot;Messages&quot; aria-live=&quot;polite&quot; aria-atomic=&quot;true&quot; hidden&gt;&lt;/div&gt;
+            &lt;div class=&quot;footer&quot;&gt;&lt;span&gt;↑↓ navigate · ←→ tabs / choices · Space toggle · Enter select · / search · Esc ${state.page===&#x27;list&#x27;?&#x27;close&#x27;:&#x27;back&#x27;}&lt;/span&gt;
+              &lt;div class=&quot;actions&quot;&gt;${btn(&#x27;help&#x27;,&#x27;? Help&#x27;)}${btn(&#x27;command&#x27;,state.commandOpen?&#x27;Hide command&#x27;:&#x27;Show command&#x27;)}${btn(&#x27;back&#x27;,state.page===&#x27;list&#x27;?&#x27;Close browser&#x27;:&#x27;Back&#x27;)}&lt;/div&gt;
+              ${state.commandOpen?`&lt;p class=&quot;command&quot;&gt;${esc(state.lastCommand || &#x27;/claude:plugin browse&#x27;)}&lt;/p&gt;`:&#x27;&#x27;}
+            &lt;/div&gt;`}
+        &lt;/div&gt;`;
+      for(const el of root.querySelectorAll(&#x27;[data-paged-list]&#x27;)) {
+        el.id=`${id}-list-${el.dataset.pagedList}`;
+        el.querySelector(&#x27;[data-scroll-thumb]&#x27;)?.setAttribute(&#x27;aria-controls&#x27;,el.id);
+      }
+      paintMessage();
+      if(root.querySelector(&#x27;.market-list&#x27;)) root.querySelector(&#x27;.market-list&#x27;).scrollTop=marketScroll;
+      if(state.busy &amp;&amp; restoreFocus) root.querySelector(&#x27;[role=tab][aria-selected=true]&#x27;)?.focus();
+      else if(identity) { const el=root.querySelector(identity); if(el) { el.focus(); if(position!==null &amp;&amp; position!==undefined &amp;&amp; el.type===&#x27;search&#x27;) el.setSelectionRange(position,position); } }
+      else if(restoreFocus) (root.querySelector(&#x27;.body [data-row]&#x27;) || root.querySelector(&#x27;.body input, .body select, .body button&#x27;) || root.querySelector(&#x27;[aria-selected=true]&#x27;))?.focus();
+      if(attempt&lt;8 &amp;&amp; fitLists())render(attempt+1);
+    }
+    function persist() {
+      if(window.openai?.setWidgetState) window.openai.setWidgetState({modelContent:{variant:inline?&#x27;Inline options&#x27;:&#x27;Guided&#x27;,screen:state.tab,scenario:state.scenario,lastAction:state.lastCommand},privateContent:null}).catch(()=&gt;{});
+    }
+    function paintMessage() {
+      const area=root.querySelector(&#x27;[data-message-area]&#x27;);
+      if(!area)return;
+      const message=state.busy?&#x27;Working…&#x27;:state.message;
+      area.textContent=message;
+      area.hidden=!message;
+      area.classList.toggle(&#x27;failure&#x27;,message.startsWith(&#x27;⊘&#x27;));
+      scheduleFit();
+    }
+    function dismissMessage() {
+      if(state.busy)return;
+      clearTimeout(messageTimer);
+      state.message=&#x27;&#x27;;
+      paintMessage();
+    }
+    function showMessage(message, details={}) {
+      clearTimeout(messageTimer);
+      state.message=message;
+      if(message)state.messages.push({title:message,scope:state.options.scope,...details});
+      if(message &amp;&amp; !state.busy)messageTimer=setTimeout(dismissMessage,10000);
+      paintMessage();
+    }
+    function run(command, title, effect, mayFail=false) {
+      const epoch=generation;
+      const scope=command.match(/--scope (project|user)\b/)?.[1] || (command===&#x27;bootstrap&#x27;?&#x27;user&#x27;:state.options.scope);
+      state.busy=true; state.lastCommand=&#x27;/claude:plugin &#x27;+command; showMessage(&#x27;&#x27;); render();
+      setTimeout(()=&gt;{
+        if(epoch!==generation) return;
+        state.busy=false;
+        if(mayFail &amp;&amp; state.failNext) {
+          state.failNext=false;
+          showMessage(&#x27;⊘ Download failed. Open Messages to retry.&#x27;,{message:&#x27;The download failed. No installation changed. Retry when the connection is available.&#x27;,command,effect,scope,operationTitle:title});
+        } else { effect(); showMessage(title,{scope}); }
+        render(); persist();
+      },350);
+    }
+    function switchTab(tab) { state.tab=tab;state.page=&#x27;list&#x27;;render();persist(); }
+    function back() {
+      if(state.busy) { state.closed=true;render();return; }
+      if(state.page===&#x27;install&#x27;) state.page=&#x27;detail&#x27;;
+      else if(state.page===&#x27;operation&#x27;) state.page=state.operation.includes(&#x27;market&#x27;) &amp;&amp; state.market ? &#x27;market&#x27; : state.selected &amp;&amp; !state.operation.startsWith(&#x27;bulk&#x27;) &amp;&amp; ![&#x27;prune&#x27;,&#x27;reset&#x27;,&#x27;import&#x27;,&#x27;refresh-all&#x27;].includes(state.operation) ? &#x27;detail&#x27; : &#x27;list&#x27;;
+      else if(state.page!==&#x27;list&#x27;) state.page=&#x27;list&#x27;;
+      else if(state.filterOpen) state.filterOpen=false;
+      else state.closed=true;
+      render();
+    }
+    function openOperation(operation) { state.operation=operation;state.page=&#x27;operation&#x27;;state.options.keep=false;state.options.prune=operation===&#x27;uninstall&#x27;;render(); }
+    function confirmOperation() {
+      const op=state.operation, p=current(), o={...state.options};
+      const local=o.local?&#x27; --local&#x27;:&#x27;&#x27;;
+      const flags=` --scope ${o.scope}`;
+      let verb=op, subject=p?`${p.name}@${p.market}`:&#x27;&#x27;, extra=&#x27;&#x27;, effect=()=&gt;{state.page=&#x27;list&#x27;;};
+      if([&#x27;uninstall&#x27;,&#x27;enable&#x27;,&#x27;disable&#x27;,&#x27;update&#x27;,&#x27;reinstall&#x27;].includes(op)) {
+        extra=local+(op===&#x27;uninstall&#x27;?(o.keep?&#x27; --keep-data&#x27;:&#x27;&#x27;)+(o.prune?&#x27; --prune&#x27;:&#x27;&#x27;):&#x27;&#x27;)+(op===&#x27;update&#x27;?(o.partial?&#x27; --partial&#x27;:&#x27;&#x27;)+(o.map?&#x27; --map-model&#x27;:&#x27;&#x27;):&#x27;&#x27;);
+        effect=()=&gt;{const i=p.installs.find(i=&gt;i.scope===o.scope); if(op===&#x27;uninstall&#x27;)p.installs=p.installs.filter(i=&gt;i.scope!==o.scope);else if(i){i.local=o.local;if(op===&#x27;enable&#x27;||op===&#x27;disable&#x27;)i.enabled=op===&#x27;enable&#x27;;}if(i)markReload(o.scope);state.page=&#x27;detail&#x27;;};
+      } else if(op===&#x27;fetch&#x27;) effect=()=&gt;{if(p.kind===&#x27;remote&#x27;){p.kind=&#x27;available&#x27;;p.components=[&#x27;Skills · 2 supported&#x27;];}state.page=&#x27;detail&#x27;;};
+      else if(op.startsWith(&#x27;bulk&#x27;)||op.startsWith(&#x27;market-plugins&#x27;)) {
+        verb=op.split(&#x27;-&#x27;).at(-1);subject=op.startsWith(&#x27;market&#x27;)?&#x27;@&#x27;+state.market:&#x27;&#x27;;extra=verb===&#x27;fetch&#x27;?&#x27;&#x27;:local+(verb===&#x27;update&#x27;?(o.partial?&#x27; --partial&#x27;:&#x27;&#x27;)+(o.map?&#x27; --map-model&#x27;:&#x27;&#x27;):&#x27;&#x27;);
+        effect=()=&gt;{available().filter(p=&gt;!subject||p.market===state.market).forEach(p=&gt;{if(verb===&#x27;fetch&#x27;&amp;&amp;p.kind===&#x27;remote&#x27;){p.kind=&#x27;available&#x27;;p.components=[&#x27;Skills · 2 supported&#x27;];}if(verb!==&#x27;fetch&#x27;&amp;&amp;p.installs.some(i=&gt;i.scope===o.scope))markReload(o.scope);});state.page=&#x27;list&#x27;;};
+      } else if(op===&#x27;prune&#x27;) subject=&#x27;&#x27;;
+      else if(op===&#x27;reset&#x27;){subject=&#x27;&#x27;;extra=o.keep?&#x27; --keep-data&#x27;:&#x27;&#x27;;effect=()=&gt;{markReload(o.scope);state.page=&#x27;list&#x27;;};}
+      else if(op===&#x27;import&#x27;){subject=&#x27;&#x27;;effect=()=&gt;{if(!state.pendingScopes.includes(o.scope))state.pendingScopes.push(o.scope);state.tab=&#x27;Changes&#x27;;state.page=&#x27;list&#x27;;};}
+      else if(op===&#x27;refresh-all&#x27;){verb=&#x27;marketplace update&#x27;;subject=&#x27;&#x27;;}
+      else if(op===&#x27;market-auto&#x27;){const m=state.markets.find(m=&gt;m.name===state.market);verb=&#x27;marketplace &#x27;+(m.auto?&#x27;noautoupdate&#x27;:&#x27;autoupdate&#x27;);subject=m.name;extra=local;effect=()=&gt;{m.auto=!m.auto;m.local=o.local;state.page=&#x27;market&#x27;;};}
+      else if(op===&#x27;remove-market&#x27;){verb=&#x27;marketplace remove&#x27;;subject=state.market;extra=local;effect=()=&gt;{state.markets=state.markets.filter(m=&gt;!(m.name===subject&amp;&amp;m.scope===o.scope));state.plugins.filter(p=&gt;p.market===subject).forEach(p=&gt;{if(p.installs.some(i=&gt;i.scope===o.scope))markReload(o.scope);p.installs=p.installs.filter(i=&gt;i.scope!==o.scope);});state.tab=&#x27;Marketplaces&#x27;;state.page=&#x27;list&#x27;;};}
+      run(`${verb}${subject?&#x27; &#x27;+subject:&#x27;&#x27;}${flags}${extra}`,`${op===&#x27;prune&#x27;?&#x27;No unused dependencies to remove.&#x27;:&#x27;● Operation complete.&#x27;} [${o.scope}]`,effect,[&#x27;update&#x27;,&#x27;fetch&#x27;,&#x27;bulk-update&#x27;,&#x27;bulk-fetch&#x27;,&#x27;market-plugins-update&#x27;,&#x27;market-plugins-fetch&#x27;].includes(op));
+    }
+    for(const eventName of [&#x27;keydown&#x27;,&#x27;click&#x27;,&#x27;input&#x27;,&#x27;wheel&#x27;])root.addEventListener(eventName,dismissMessage,{capture:true,passive:true});
+    root.addEventListener(&#x27;pointerdown&#x27;,event=&gt;{
+      const track=event.target.closest(&#x27;[data-scroll-track]&#x27;);if(!track || state.busy)return;
+      event.preventDefault();dismissMessage();
+      const key=track.dataset.scrollTrack, thumb=track.querySelector(&#x27;[data-scroll-thumb]&#x27;), box=thumb.getBoundingClientRect();
+      scrollbarDrag={key,pointerId:event.pointerId,grab:event.target===thumb?(event.clientY-box.top)/box.height:0.5};
+      root.setPointerCapture(event.pointerId);
+      if(event.target!==thumb)moveScrollbar(event.clientY);
+    });
+    function moveScrollbar(clientY) {
+      if(!scrollbarDrag)return;
+      const {key,grab}=scrollbarDrag, track=root.querySelector(`[data-scroll-track=&quot;${key}&quot;]`);
+      if(!track)return;
+      const thumb=track.querySelector(&#x27;[data-scroll-thumb]&#x27;), box=track.getBoundingClientRect(), height=thumb.getBoundingClientRect().height;
+      const fraction=Math.max(0,Math.min(1,(clientY-box.top-grab*height)/Math.max(1,box.height-height)));
+      setScrollbarOffset(key,Math.round(fraction*state.listPages[key].maxOffset));
+    }
+    root.addEventListener(&#x27;pointermove&#x27;,event=&gt;{if(scrollbarDrag?.pointerId===event.pointerId)moveScrollbar(event.clientY);});
+    for(const eventName of [&#x27;pointerup&#x27;,&#x27;pointercancel&#x27;])root.addEventListener(eventName,event=&gt;{
+      if(scrollbarDrag?.pointerId!==event.pointerId)return;
+      scrollbarDrag=null;if(root.hasPointerCapture(event.pointerId))root.releasePointerCapture(event.pointerId);
+    });
+    root.addEventListener(&#x27;click&#x27;,event=&gt;{
+      const button=event.target.closest(&#x27;[data-action]&#x27;);if(!button||!root.contains(button))return;
+      const action=button.dataset.action;
+      if(state.busy)return;
+      const p=current();
+      switch(action) {
+        case &#x27;tab&#x27;: switchTab(button.dataset.tab);return;
+        case &#x27;back&#x27;: back();return;
+        case &#x27;reopen&#x27;: state.closed=false;state.reloaded=false;state.page=&#x27;list&#x27;;break;
+        case &#x27;help&#x27;:state.page=&#x27;help&#x27;;break;
+        case &#x27;command&#x27;:state.commandOpen=!state.commandOpen;break;
+        case &#x27;filters&#x27;:state.filterOpen=!state.filterOpen;break;
+        case &#x27;page-prev&#x27;:changeListPage(button.dataset.pageKey,-1);return;
+        case &#x27;page-next&#x27;:changeListPage(button.dataset.pageKey,1);return;
+        case &#x27;row-prev&#x27;:case &#x27;row-next&#x27;:{const key=button.dataset.pageKey;setScrollbarOffset(key,state.listPages[key].offset+(action===&#x27;row-next&#x27;?1:-1));root.querySelector(`[data-scrollbar=&quot;${key}&quot;] [data-action=&quot;${action}&quot;]:not(:disabled)`)?.focus();return;}
+        case &#x27;clear-filters&#x27;:state.query=&#x27;&#x27;;state.viewScopes[state.tab]=&#x27;all&#x27;;state.marketFilter=null;state.marketQuery=&#x27;&#x27;;state.statuses=[];break;
+        case &#x27;markets-all&#x27;:state.marketFilter=null;break;
+        case &#x27;markets-none&#x27;:state.marketFilter=[];break;
+        case &#x27;toggle-market&#x27;:{const name=button.dataset.marketChoice, selected=selectedMarkets();state.marketFilter=selected.includes(name)?selected.filter(n=&gt;n!==name):[...selected,name];if(state.marketFilter.length===state.markets.length)state.marketFilter=null;break;}
+        case &#x27;plugin&#x27;:state.selected=button.dataset.id;state.options={scope:button.dataset.scope,local:false,partial:false,map:false,keep:false,prune:false};{const i=record(current());if(i)state.options.local=i.local;}state.page=&#x27;detail&#x27;;break;
+        case &#x27;install&#x27;:state.page=&#x27;install&#x27;;break;
+        case &#x27;install-other-scope&#x27;:state.options.scope=state.options.scope===&#x27;user&#x27;?&#x27;project&#x27;:&#x27;user&#x27;;state.options.local=false;state.options.partial=false;state.page=&#x27;install&#x27;;break;
+        case &#x27;confirm-install&#x27;:{
+          if(p.kind===&#x27;partial&#x27;&amp;&amp;!state.options.partial)return;
+          const o={...state.options}, fromTab=state.tab;
+          run(`install ${p.name}@${p.market} --scope ${o.scope}${o.local?&#x27; --local&#x27;:&#x27;&#x27;}${o.partial?&#x27; --partial&#x27;:&#x27;&#x27;}${o.map?&#x27; --map-model&#x27;:&#x27;&#x27;}`,`${p.kind===&#x27;partial&#x27;?&#x27;◉ Partially installed&#x27;:&#x27;● Installed&#x27;} ${p.name} [${o.scope}]. Reload to activate.`,()=&gt;{p.installs=p.installs.filter(i=&gt;i.scope!==o.scope);p.installs.push({scope:o.scope,local:o.local,enabled:true,partial:p.kind===&#x27;partial&#x27;});state.selected=p.id;state.options=o;state.tab=fromTab;markReload(o.scope);state.page=&#x27;detail&#x27;;},true);return;
+        }
+        case &#x27;bootstrap&#x27;:run(&#x27;bootstrap&#x27;,&#x27;● Added official marketplace [user].&#x27;,()=&gt;{state.markets.push({name:official,scope:&#x27;user&#x27;,local:false,source:&#x27;anthropics/claude-plugins-official&#x27;,auto:false});},true);return;
+        case &#x27;reload&#x27;:run(&#x27;reload&#x27;,&#x27;&#x27;,()=&gt;{state.reload=false;state.reloadScopes=[];state.closed=true;state.reloaded=true;});return;
+        case &#x27;market&#x27;:state.market=button.dataset.market;state.options.scope=state.markets.find(m=&gt;m.name===state.market).scope;state.page=&#x27;market&#x27;;break;
+        case &#x27;market-for-plugin&#x27;:state.market=p.market;state.options.scope=state.markets.find(m=&gt;m.name===p.market).scope;state.tab=&#x27;Marketplaces&#x27;;state.page=&#x27;market&#x27;;break;
+        case &#x27;browse-market&#x27;:state.tab=&#x27;Search&#x27;;state.page=&#x27;list&#x27;;state.marketFilter=[state.market];state.marketQuery=&#x27;&#x27;;state.query=&#x27;&#x27;;break;
+        case &#x27;add-market&#x27;:state.source=&#x27;&#x27;;state.page=&#x27;add-market&#x27;;break;
+        case &#x27;confirm-market&#x27;:{
+          const source=state.source.trim();if(!source){showMessage(&#x27;⊘ Enter a marketplace source.&#x27;);break;}
+          const name=&#x27;custom-marketplace&#x27;;if(state.markets.some(m=&gt;m.name===name)){showMessage(&#x27;⊘ The sample custom marketplace is already added.&#x27;);break;}
+          const o={...state.options};run(`marketplace add ${JSON.stringify(source)} --scope ${o.scope}${o.local?&#x27; --local&#x27;:&#x27;&#x27;}`,&#x27;● Added custom-marketplace.&#x27;,()=&gt;{state.markets.push({name,scope:o.scope,local:o.local,source,auto:false});state.tab=&#x27;Marketplaces&#x27;;state.page=&#x27;list&#x27;;},true);return;
+        }
+        case &#x27;fetch-info&#x27;:run(`info ${p.name}@${p.market} --scope ${state.options.scope} --fetch`,&#x27;● Source fetched. Components are ready to inspect.&#x27;,()=&gt;{p.kind=&#x27;available&#x27;;p.components=[&#x27;Skills · 2 supported&#x27;];},true);return;
+        case &#x27;refresh-market&#x27;:run(`marketplace update ${state.market} --scope ${state.options.scope}`,&#x27;● Marketplace catalog refreshed.&#x27;,()=&gt;{},true);return;
+        case &#x27;enable-disable&#x27;:openOperation(record(p)?.enabled?&#x27;disable&#x27;:&#x27;enable&#x27;);return;
+        case &#x27;confirm-operation&#x27;:confirmOperation();return;
+        case &#x27;apply&#x27;:{const scope=button.dataset.scope;if(![&#x27;project&#x27;,&#x27;user&#x27;].includes(scope))return;run(`apply --scope ${scope}`,&#x27;● Configuration applied. Reload to activate.&#x27;,()=&gt;{const p=state.plugins.find(p=&gt;p.id===&#x27;commit-commands&#x27;);if(!hasOfficial())state.markets.push({name:official,scope:&#x27;user&#x27;,local:false,source:&#x27;anthropics/claude-plugins-official&#x27;,auto:false});p.installs=p.installs.filter(i=&gt;i.scope!==scope);p.installs.push({scope,local:false,enabled:true,partial:false});state.pendingScopes=state.pendingScopes.filter(s=&gt;s!==scope);markReload(scope);},true);return;}
+        case &#x27;retry&#x27;:{const n=Number(button.dataset.index), e=state.messages[n];state.messages.splice(n,1);run(e.command,`● Retry complete: ${e.operationTitle || e.title}`,e.effect);return;}
+        case &#x27;dismiss-message&#x27;:state.messages.splice(Number(button.dataset.index),1);break;
+        default:openOperation(action);return;
+      }
+      render();persist();
+    });
+    root.addEventListener(&#x27;input&#x27;,event=&gt;{
+      const el=event.target;
+      if(el.matches(&#x27;[data-search]&#x27;)) {state.query=el.value;render();}
+      if(el.matches(&#x27;[data-market-search]&#x27;)) {state.marketQuery=el.value;render();root.querySelector(&#x27;.market-list&#x27;).scrollTop=0;}
+      if(el.matches(&#x27;[data-source]&#x27;))state.source=el.value;
+    });
+    root.addEventListener(&#x27;change&#x27;,event=&gt;{
+      const el=event.target;
+      if(state.busy)return;
+      if(el.matches(&#x27;[data-terminal-rows]&#x27;)){design.rows=Number(el.value);render();return;}
+      if(el.matches(&#x27;[data-scenario]&#x27;)){reset(el.value);return;}
+      if(el.matches(&#x27;[data-autoapply]&#x27;)){const key=target(),on=el.value===&#x27;on&#x27;;run(`autoapply ${on?&#x27;on&#x27;:&#x27;off&#x27;} --scope ${state.options.scope}${state.options.local?&#x27; --local&#x27;:&#x27;&#x27;}`,`● Autoapply ${on?&#x27;on&#x27;:&#x27;off&#x27;} [${key}].`,()=&gt;{state.autoapply[key]=on;});return;}
+      if(el.dataset.field){state.options[el.dataset.field]=el.type===&#x27;checkbox&#x27;?el.checked:el.dataset.field===&#x27;local&#x27;?el.value===&#x27;local&#x27;:el.value;render();}
+      if(el.dataset.filter===&#x27;scope&#x27;){state.viewScopes[state.tab]=el.value;render();}
+      if(el.dataset.status){state.statuses=el.checked?[...state.statuses,el.dataset.status]:state.statuses.filter(v=&gt;v!==el.dataset.status);render();}
+      persist();
+    });
+    root.addEventListener(&#x27;keydown&#x27;,event=&gt;{
+      if(event.altKey||event.metaKey||event.ctrlKey||event.shiftKey)return;
+      if(event.key===&#x27;Escape&#x27;){event.preventDefault();back();return;}
+      if(event.target.matches(&#x27;[data-scroll-thumb]&#x27;) &amp;&amp; [&#x27;ArrowUp&#x27;,&#x27;ArrowDown&#x27;,&#x27;PageUp&#x27;,&#x27;PageDown&#x27;,&#x27;Home&#x27;,&#x27;End&#x27;].includes(event.key)) {
+        event.preventDefault();const key=event.target.dataset.scrollThumb, page=state.listPages[key];
+        const distance=event.key.startsWith(&#x27;Page&#x27;)?page.size:1;
+        setScrollbarOffset(key,event.key===&#x27;Home&#x27;?0:event.key===&#x27;End&#x27;?page.maxOffset:page.offset+([&#x27;ArrowUp&#x27;,&#x27;PageUp&#x27;].includes(event.key)?-distance:distance));return;
+      }
+      if(event.target.matches(&#x27;[data-market-choice],[data-market-search]&#x27;)) {
+        const options=[...root.querySelectorAll(&#x27;[data-market-choice]&#x27;)], index=options.indexOf(event.target);
+        if(event.key===&#x27;Enter&#x27; &amp;&amp; index&gt;=0){event.preventDefault();state.filterOpen=false;render();root.querySelector(&#x27;[data-action=filters]&#x27;)?.focus();return;}
+        if([&#x27;ArrowUp&#x27;,&#x27;ArrowDown&#x27;,&#x27;Home&#x27;,&#x27;End&#x27;,&#x27;PageUp&#x27;,&#x27;PageDown&#x27;].includes(event.key) &amp;&amp; (index&gt;=0 || event.key===&#x27;ArrowDown&#x27;)) {
+          event.preventDefault();
+          const page=state.listPages[&#x27;market-filter&#x27;], current=page.offset+index;
+          const next=event.key===&#x27;Home&#x27;?0:event.key===&#x27;End&#x27;?page.total-1:current+(event.key===&#x27;ArrowDown&#x27;?1:event.key===&#x27;ArrowUp&#x27;?-1:event.key===&#x27;PageDown&#x27;?page.size:-page.size);
+          const destination=Math.max(0,Math.min(page.total-1,next));
+          if(event.key===&#x27;Home&#x27;)page.offset=0;
+          else if(event.key===&#x27;End&#x27;)page.offset=page.maxOffset;
+          else if(event.key.startsWith(&#x27;Page&#x27;))page.offset=Math.max(0,Math.min(page.maxOffset,page.offset+(event.key===&#x27;PageDown&#x27;?page.size:-page.size)));
+          else if(destination&lt;page.offset)page.offset=destination;
+          else if(destination&gt;=page.offset+page.size)page.offset=destination-page.size+1;
+          render();
+          const option=root.querySelectorAll(&#x27;[data-market-choice]&#x27;)[destination-page.offset];
+          if(option) {option.focus({preventScroll:true});const list=option.parentElement, item=option.getBoundingClientRect(), box=list.getBoundingClientRect();if(item.bottom&gt;box.bottom)list.scrollTop+=item.bottom-box.bottom;else if(item.top&lt;box.top)list.scrollTop-=box.top-item.top;}
+          return;
+        }
+        if(index&gt;=0 &amp;&amp; [&#x27;ArrowLeft&#x27;,&#x27;ArrowRight&#x27;].includes(event.key))return;
+      }
+      if(event.key===&#x27;Enter&#x27;&amp;&amp;event.target.matches(&#x27;input[type=radio],input[type=checkbox]&#x27;)){event.preventDefault();event.target.click();return;}
+      if([&#x27;PageUp&#x27;,&#x27;PageDown&#x27;].includes(event.key)) {
+        const key=event.target.dataset.pageKey || event.target.closest(&#x27;[data-paged-list]&#x27;)?.dataset.pagedList || (event.target.matches(&#x27;[data-search]&#x27;)?(state.tab===&#x27;Installed&#x27;?&#x27;installed&#x27;:&#x27;search&#x27;):null);
+        if(key){event.preventDefault();changeListPage(key,event.key===&#x27;PageDown&#x27;?1:-1);return;}
+      }
+      if(event.target.matches(&#x27;input,textarea&#x27;))return;
+      if(event.key===&#x27;/&#x27;&amp;&amp;!state.closed){event.preventDefault();state.tab=&#x27;Search&#x27;;state.page=&#x27;list&#x27;;render();root.querySelector(&#x27;[data-search]&#x27;)?.focus();return;}
+      if([&#x27;ArrowLeft&#x27;,&#x27;ArrowRight&#x27;].includes(event.key)&amp;&amp;!state.closed){event.preventDefault();switchTab(tabs[(tabs.indexOf(state.tab)+(event.key===&#x27;ArrowRight&#x27;?1:5))%6]);root.querySelector(&#x27;[aria-selected=true]&#x27;)?.focus();return;}
+      if([&#x27;ArrowUp&#x27;,&#x27;ArrowDown&#x27;].includes(event.key)){
+        const rows=[...root.querySelectorAll(&#x27;[data-row]&#x27;)];if(!rows.length)return;
+        event.preventDefault();const index=rows.indexOf(document.activeElement);rows[index&lt;0?(event.key===&#x27;ArrowDown&#x27;?0:rows.length-1):(index+(event.key===&#x27;ArrowDown&#x27;?1:rows.length-1))%rows.length]?.focus();
+      }
+    });
+    reset(&#x27;Official missing&#x27;);
+    new ResizeObserver(()=&gt;{const width=root.getBoundingClientRect().width;if(width &amp;&amp; width!==lastWidth){lastWidth=width;scheduleFit();}}).observe(root);
+    if(globalThis.Tweak){const tweak=new Tweak({container:root,onChange:render});tweak.addToggle(design,&#x27;compact&#x27;,{label:&#x27;Compact terminal text&#x27;});}
+  }
+  mount(&#x27;pi-guided&#x27;,false);
+  mount(&#x27;pi-inline&#x27;,true);
+})();
+&lt;/script&gt;
+
+&lt;script&gt;
+(() =&gt; {
+  let positioningReady = window.FloatingUIDOM
+    ? Promise.resolve(window.FloatingUIDOM)
+    : null;
+  const loadScript = (src) =&gt; new Promise((resolve, reject) =&gt; {
+    const script = document.createElement(&quot;script&quot;);
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = () =&gt; {
+      script.remove();
+      reject(new Error(&quot;Could not load tooltip positioning&quot;));
+    };
+    document.head.appendChild(script);
+  });
+  const loadPositioning = async () =&gt; {
+    const domUrl = &quot;https://unpkg.com/@floating-ui/dom@1.7.4/dist/floating-ui.dom.umd.min.js&quot;;
+    const preload = document.createElement(&quot;link&quot;);
+    preload.rel = &quot;preload&quot;;
+    preload.as = &quot;script&quot;;
+    preload.href = domUrl;
+    document.head.appendChild(preload);
+    try {
+      if (window.FloatingUICore == null) {
+        await loadScript(&quot;https://unpkg.com/@floating-ui/core@1.7.3/dist/floating-ui.core.umd.min.js&quot;);
+      }
+      await loadScript(domUrl);
+      return window.FloatingUIDOM;
+    } finally {
+      preload.remove();
+    }
+  };
+  const getPositioning = () =&gt; positioningReady ??= loadPositioning().catch((error) =&gt; {
+    positioningReady = null;
+    throw error;
+  });
+  const tooltipPlacements = new Set([&quot;top&quot;, &quot;right&quot;, &quot;bottom&quot;, &quot;left&quot;]);
+  const tooltipId = `codex-visualization-tooltip-${
+    window.crypto?.randomUUID?.() ?? Date.now().toString(36)
+  }`;
+  const tooltipGap = 5;
+  let activeTrigger = null;
+  let tooltip = null;
+  let autoUpdateCleanup = null;
+  let positionRequest = 0;
+  let lastPointerWasTouch = false;
+  let pinnedByTouch = false;
+
+  const getTrigger = (event) =&gt; {
+    for (const target of event.composedPath()) {
+      if (target?.nodeType === Node.ELEMENT_NODE) {
+        const trigger = target.closest(&quot;[data-tooltip]&quot;);
+        if (trigger) return trigger;
+      }
+    }
+    return null;
+  };
+  const containsTarget = (trigger, target) =&gt;
+    target?.nodeType != null &amp;&amp; trigger.contains(target);
+  const getContent = (trigger) =&gt;
+    trigger.getAttribute(&quot;data-tooltip&quot;)?.trim() ?? &quot;&quot;;
+  const getPlacement = (trigger) =&gt; {
+    const placement = trigger.getAttribute(&quot;data-tooltip-placement&quot;);
+    return tooltipPlacements.has(placement) ? placement : &quot;top&quot;;
+  };
+  const getTooltip = () =&gt; {
+    if (tooltip == null) {
+      tooltip = document.createElement(&quot;div&quot;);
+      tooltip.id = tooltipId;
+      tooltip.className = &quot;tooltip&quot;;
+      tooltip.setAttribute(&quot;role&quot;, &quot;tooltip&quot;);
+    }
+    return tooltip;
+  };
+  const setDescribedBy = (trigger, described) =&gt; {
+    const ids = new Set(
+      (trigger.getAttribute(&quot;aria-describedby&quot;) ?? &quot;&quot;)
+        .split(/\s+/)
+        .filter(Boolean),
+    );
+    if (described) {
+      ids.add(tooltipId);
+    } else {
+      ids.delete(tooltipId);
+    }
+    if (ids.size === 0) {
+      trigger.removeAttribute(&quot;aria-describedby&quot;);
+    } else {
+      trigger.setAttribute(&quot;aria-describedby&quot;, [...ids].join(&quot; &quot;));
+    }
+  };
+  const closeTooltip = () =&gt; {
+    pinnedByTouch = false;
+    positionRequest += 1;
+    autoUpdateCleanup?.();
+    autoUpdateCleanup = null;
+    if (activeTrigger == null) {
+      return;
+    }
+    setDescribedBy(activeTrigger, false);
+    activeTrigger = null;
+    tooltip?.remove();
+  };
+  const updatePosition = (trigger, floating, { computePosition, flip, offset, shift, size }) =&gt; {
+    const request = ++positionRequest;
+    void computePosition(trigger, floating, {
+      middleware: [
+        offset(tooltipGap),
+        flip({ padding: tooltipGap }),
+        shift({ padding: tooltipGap }),
+        size({
+          padding: tooltipGap,
+          apply({ availableHeight, availableWidth, elements }) {
+            elements.floating.style.setProperty(
+              &quot;--tooltip-available-width&quot;,
+              `${Math.max(0, availableWidth)}px`,
+            );
+            elements.floating.style.setProperty(
+              &quot;--tooltip-available-height&quot;,
+              `${Math.max(0, availableHeight)}px`,
+            );
+          },
+        }),
+      ],
+      placement: getPlacement(trigger),
+      strategy: &quot;fixed&quot;,
+    })
+      .then(({ x, y }) =&gt; {
+        if (activeTrigger !== trigger || request !== positionRequest) {
+          return;
+        }
+        const scale = window.devicePixelRatio || 1;
+        floating.style.transform = `translate(${Math.round(x * scale) / scale}px, ${Math.round(y * scale) / scale}px)`;
+        floating.style.visibility = &quot;visible&quot;;
+      })
+      .catch(() =&gt; {
+        if (activeTrigger === trigger &amp;&amp; request === positionRequest) {
+          closeTooltip();
+        }
+      });
+  };
+  const openTooltip = (trigger) =&gt; {
+    const content = getContent(trigger);
+    if (!trigger.isConnected || content.length === 0) {
+      return;
+    }
+    if (activeTrigger === trigger) {
+      return;
+    }
+    closeTooltip();
+    const floating = getTooltip();
+    floating.textContent = content;
+    floating.style.visibility = &quot;hidden&quot;;
+    floating.style.transform = &quot;translate(0, 0)&quot;;
+    document.body.appendChild(floating);
+    activeTrigger = trigger;
+    setDescribedBy(trigger, true);
+    const request = positionRequest;
+    void getPositioning().then((positioning) =&gt; {
+      if (request !== positionRequest || !trigger.isConnected) return;
+      autoUpdateCleanup = positioning.autoUpdate(trigger, floating, () =&gt; {
+        updatePosition(trigger, floating, positioning);
+      });
+    }).catch(() =&gt; {
+      if (request === positionRequest) closeTooltip();
+    });
+  };
+  const handlePointerOpen = (event) =&gt; {
+    if (event.pointerType === &quot;touch&quot;) {
+      return;
+    }
+    const trigger = getTrigger(event);
+    if (trigger == null || containsTarget(trigger, event.relatedTarget)) {
+      return;
+    }
+    openTooltip(trigger);
+  };
+  const handlePointer = (event) =&gt; {
+    lastPointerWasTouch =
+      event.type === &quot;pointerdown&quot; &amp;&amp; event.pointerType === &quot;touch&quot;;
+  };
+  const handleTouchClick = (event) =&gt; {
+    const isTouch = event.pointerType === &quot;touch&quot; || lastPointerWasTouch;
+    lastPointerWasTouch = false;
+    if (!isTouch || event.detail === 0) {
+      return;
+    }
+    const trigger = getTrigger(event);
+    if (
+      trigger == null ||
+      !trigger.isConnected ||
+      getContent(trigger).length === 0 ||
+      (pinnedByTouch &amp;&amp; activeTrigger === trigger)
+    ) {
+      if (pinnedByTouch) {
+        closeTooltip();
+      }
+      return;
+    }
+    openTooltip(trigger);
+    pinnedByTouch = activeTrigger === trigger;
+    window.setTimeout(() =&gt; {
+      if (activeTrigger === trigger &amp;&amp; !trigger.isConnected) {
+        closeTooltip();
+      }
+    }, 0);
+  };
+  const handleLeave = (event) =&gt; {
+    if (pinnedByTouch) {
+      return;
+    }
+    const trigger = getTrigger(event);
+    if (trigger == null || containsTarget(trigger, event.relatedTarget)) {
+      return;
+    }
+    if (activeTrigger === trigger) {
+      closeTooltip();
+    }
+  };
+  const handleFocusIn = (event) =&gt; {
+    const trigger = getTrigger(event);
+    if (trigger?.matches(&quot;:focus-visible&quot;)) {
+      openTooltip(trigger);
+    }
+  };
+  const handleKeyDown = (event) =&gt; {
+    if (event.key === &quot;Escape&quot;) {
+      closeTooltip();
+    }
+  };
+  const handleContextMenu = (event) =&gt; {
+    lastPointerWasTouch = false;
+    const trigger = getTrigger(event);
+    if (activeTrigger === trigger) {
+      closeTooltip();
+    }
+  };
+  const handlers = {
+    pointerover: handlePointerOpen,
+    pointerdown: handlePointer,
+    pointercancel: handlePointer,
+    click: handleTouchClick,
+    pointerout: handleLeave,
+    focusin: handleFocusIn,
+    focusout: handleLeave,
+    keydown: handleKeyDown,
+    contextmenu: handleContextMenu,
+  };
+  const roots = new Map();
+  const handledEvents = new WeakSet();
+  const handleEvent = (event) =&gt; {
+    if (handledEvents.has(event)) return;
+    handledEvents.add(event);
+    handlers[event.type](event);
+  };
+  // Pinned Plot versions center plain text on dots, even when it covers
+  // the whole mark. Match by position because Plot sorts dots by radius.
+  const placePointLabels = (group) =&gt; {
+    const dots = group.previousElementSibling;
+    if (
+      !dots?.matches(&#x27;g[aria-label=&quot;dot&quot;]&#x27;) ||
+      group.getAttribute(&quot;transform&quot;) !== dots.getAttribute(&quot;transform&quot;) ||
+      getComputedStyle(group).textAnchor !== &quot;middle&quot;
+    ) return;
+
+    const radii = new Map();
+    for (const dot of dots.querySelectorAll(&quot;circle&quot;)) {
+      const center = `translate(${dot.getAttribute(&quot;cx&quot;)},${dot.getAttribute(&quot;cy&quot;)})`;
+      radii.set(center, Math.max(radii.get(center) ?? 0, dot.r.baseVal.value));
+    }
+    // Plot uses 0.32em for a single, vertically centered line. Keep other
+    // alignments and labels that fit, and measure all labels before moving any.
+    const offsets = [];
+    for (const label of group.querySelectorAll(&#x27;text[y=&quot;0.32em&quot;]:not([dy])&#x27;)) {
+      const r = radii.get(label.getAttribute(&quot;transform&quot;));
+      if (!r) continue;
+      const box = label.getBBox();
+      if (!box.width || Math.hypot(box.width, box.height) &lt;= 2 * r) continue;
+      const clearance = r + 3;
+      const y = label.transform.baseVal.getItem(0).matrix.f;
+      const top = y &gt;= clearance + box.height
+        ? -clearance - box.height
+        : clearance;
+      offsets.push([label, top - box.y]);
+    }
+    for (const [label, offset] of offsets) {
+      label.setAttribute(&quot;dy&quot;, offset);
+      label.classList.add(&quot;viz-point-label&quot;);
+    }
+  };
+  const discover = (element) =&gt; {
+    if (element.shadowRoot) listen(element.shadowRoot);
+    if (element.hasAttribute(&quot;data-plot-auto-ink&quot;)) placePointLabels(element);
+    // A guide alone identifies the selected value on a single trend line.
+    if (element.matches(&#x27;g[aria-label=&quot;line&quot;] &gt; path:only-child&#x27;)) {
+      const plot = element.parentElement.parentElement;
+      if (
+        plot?.querySelector(&#x27;:scope &gt; g[aria-label=&quot;dot&quot;]&#x27;) &amp;&amp;
+        plot.querySelectorAll(&#x27;:scope &gt; g:is([aria-label=&quot;line&quot;], [aria-label=&quot;area&quot;])&#x27;)
+          .length === 1
+      ) plot.classList.add(&quot;viz-scatter-trend&quot;);
+    }
+    if (element.matches(&#x27;.viz-scatter-trend &gt; g &gt; line[data-plot-highlight=&quot;guide&quot;]&#x27;)) {
+      // Paint the guide behind the dots so it doesn&#x27;t bisect them.
+      const group = element.parentElement;
+      const dots = group.parentElement.querySelector(&#x27;:scope &gt; g[aria-label=&quot;dot&quot;]&#x27;);
+      if (dots?.compareDocumentPosition(group) &amp; Node.DOCUMENT_POSITION_FOLLOWING) {
+        dots.before(group);
+      }
+    }
+    if (!positioningReady &amp;&amp; element.hasAttribute(&quot;data-tooltip&quot;)) {
+      // Start loading before the first hover. openTooltip retries on failure.
+      void getPositioning().catch(() =&gt; {});
+    }
+  };
+  const discoverRoots = (node) =&gt; {
+    if (node.nodeType === Node.ELEMENT_NODE) discover(node);
+    for (const element of node.querySelectorAll(&quot;*&quot;)) discover(element);
+  };
+  const listen = (root) =&gt; {
+    if (roots.has(root)) return;
+    for (const type of Object.keys(handlers)) root.addEventListener(type, handleEvent);
+    const observer = new window.MutationObserver((records) =&gt; {
+      for (const { type, target, addedNodes } of records) {
+        // A filter can change a metric while its Info button keeps focus.
+        if (type === &quot;attributes&quot; &amp;&amp; target === activeTrigger) {
+          const content = getContent(activeTrigger);
+          if (content) getTooltip().textContent = content;
+          else closeTooltip();
+        }
+        for (const node of addedNodes) {
+          if (node.nodeType === Node.ELEMENT_NODE) discoverRoots(node);
+        }
+      }
+      for (const [root, cleanup] of roots) {
+        if (root.host &amp;&amp; !root.host.isConnected) {
+          cleanup();
+          roots.delete(root);
+        }
+      }
+      if (activeTrigger &amp;&amp; !activeTrigger.isConnected) closeTooltip();
+    });
+    observer.observe(root, { childList: true, subtree: true, attributeFilter: [&quot;data-tooltip&quot;] });
+    roots.set(root, () =&gt; {
+      observer.disconnect();
+      for (const type of Object.keys(handlers)) root.removeEventListener(type, handleEvent);
+    });
+    discoverRoots(root);
+  };
+  const destroy = () =&gt; {
+    closeTooltip();
+    lastPointerWasTouch = false;
+    for (const cleanup of roots.values()) cleanup();
+    roots.clear();
+    tooltip = null;
+  };
+
+  // Events between children of one shadow root never reach the document.
+  listen(document);
+  // Back/forward cache restores this same document with its current listeners.
+  window.addEventListener(&quot;pagehide&quot;, (event) =&gt; {
+    if (!event.persisted) destroy();
+  });
+})();
+&lt;/script&gt;
+&lt;script id=&quot;codex-visualization-tabs&quot;&gt;
+(() =&gt; {
+  const selector = &#x27;.nav[role=&quot;tablist&quot;] [role=&quot;tab&quot;]&#x27;;
+  const disabled = &#x27;:disabled,[aria-disabled=&quot;true&quot;]&#x27;;
+  const selectTab = (selected) =&gt; {
+    const panelId = selected.getAttribute(&quot;aria-controls&quot;);
+    for (const tab of selected.closest(&#x27;[role=&quot;tablist&quot;]&#x27;).querySelectorAll(&#x27;[role=&quot;tab&quot;]&#x27;)) {
+      const active = tab === selected;
+      tab.classList.toggle(&quot;active&quot;, active);
+      tab.setAttribute(&quot;aria-selected&quot;, String(active));
+      const id = tab.getAttribute(&quot;aria-controls&quot;);
+      const panel = id &amp;&amp; document.getElementById(id);
+      if (panel != null) {
+        panel.hidden = id !== panelId;
+        if (!panel.hidden &amp;&amp; selected.id) {
+          panel.setAttribute(&quot;aria-labelledby&quot;, selected.id);
+        }
+      }
+    }
+  };
+  const interact = (event) =&gt; {
+    const tab = event.target?.closest?.(selector);
+    if (event.defaultPrevented || tab == null || tab.matches(disabled)) {
+      return;
+    }
+    if (event.type === &quot;click&quot;) {
+      selectTab(tab);
+      return;
+    }
+    const tabs = Array.from(
+      tab.closest(&#x27;[role=&quot;tablist&quot;]&#x27;).querySelectorAll(&#x27;[role=&quot;tab&quot;]&#x27;),
+    ).filter((candidate) =&gt; !candidate.matches(disabled));
+    const current = tabs.indexOf(tab);
+    let next;
+    if (event.key === &quot;ArrowRight&quot; || event.key === &quot;ArrowDown&quot;) {
+      next = (current + 1) % tabs.length;
+    } else if (event.key === &quot;ArrowLeft&quot; || event.key === &quot;ArrowUp&quot;) {
+      next = (current + tabs.length - 1) % tabs.length;
+    } else if (event.key === &quot;Home&quot;) {
+      next = 0;
+    } else if (event.key === &quot;End&quot;) {
+      next = tabs.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    tabs[next].focus();
+    selectTab(tabs[next]);
+  };
+
+  for (const list of document.querySelectorAll(&#x27;.nav[role=&quot;tablist&quot;]&#x27;)) {
+    const selected =
+      list.querySelector(&#x27;[role=&quot;tab&quot;][aria-selected=&quot;true&quot;]&#x27;) ??
+      list.querySelector(&#x27;[role=&quot;tab&quot;].active&#x27;) ??
+      list.querySelector(&#x27;[role=&quot;tab&quot;]&#x27;);
+    if (selected != null) {
+      selectTab(selected);
+    }
+  }
+  document.addEventListener(&quot;click&quot;, interact);
+  document.addEventListener(&quot;keydown&quot;, interact);
+  window.addEventListener(&quot;pagehide&quot;, (event) =&gt; {
+    if (event.persisted) return;
+    document.removeEventListener(&quot;click&quot;, interact);
+    document.removeEventListener(&quot;keydown&quot;, interact);
+  });
+})();
+&lt;/script&gt;
+&lt;script id=&quot;codex-visualization-carousel&quot;&gt;
+  (() =&gt; {
+    for (const root of document.querySelectorAll(&quot;.viz-carousel&quot;)) {
+      const panels = Array.from(
+        root.querySelectorAll(&quot;:scope &gt; [data-variant]&quot;),
+      );
+      if (panels.length === 0) {
+        continue;
+      }
+      root.setAttribute(&quot;role&quot;, &quot;group&quot;);
+      panels.forEach((panel, index) =&gt; {
+        panel.hidden = index !== 0;
+        panel.setAttribute(&quot;role&quot;, &quot;group&quot;);
+        if (!panel.hasAttribute(&quot;aria-label&quot;)) {
+          panel.setAttribute(&quot;aria-label&quot;, panel.dataset.variant);
+        }
+      });
+      root.dataset.activeVariant = panels[0].dataset.variant;
+      if (panels.length === 1) {
+        continue;
+      }
+
+      const controls = document.createElement(&quot;div&quot;);
+      controls.className = &quot;viz-carousel-controls&quot;;
+      // Portable copy of the settings dropdown&#x27;s legacy glyph; no 14px icon-package preset matches it.
+      // https://github.com/openai/openai/blob/master/codex/codex-apps/webview/src/icons/chevron.svg
+      controls.innerHTML = `
+      &lt;button type=&quot;button&quot; class=&quot;viz-carousel-previous cursor-interaction&quot;&gt;&lt;i data-lucide=&quot;chevron-left&quot; aria-hidden=&quot;true&quot;&gt;&lt;/i&gt;&lt;/button&gt;
+      &lt;details class=&quot;viz-carousel-picker&quot;&gt;
+        &lt;summary class=&quot;cursor-interaction&quot;&gt;
+          &lt;span class=&quot;viz-carousel-count tabular-nums&quot;&gt;&lt;/span&gt;
+          &lt;span class=&quot;viz-carousel-name&quot;&gt;&lt;/span&gt;
+          &lt;svg class=&quot;viz-carousel-caret&quot; width=&quot;14&quot; height=&quot;14&quot; viewBox=&quot;0 0 20 21&quot; fill=&quot;none&quot; aria-hidden=&quot;true&quot; focusable=&quot;false&quot;&gt;
+            &lt;path d=&quot;M15.2793 7.71101C15.539 7.45131 15.961 7.45131 16.2207 7.71101C16.4804 7.97071 16.4804 8.39272 16.2207 8.65242L10.4707 14.4024C10.211 14.6621 9.78902 14.6621 9.52932 14.4024L3.77932 8.65242L3.69436 8.54792C3.52385 8.28979 3.55205 7.93828 3.77932 7.71101C4.00659 7.48374 4.3581 7.45554 4.61623 7.62605L4.72073 7.71101L10 12.9903L15.2793 7.71101Z&quot; fill=&quot;currentColor&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;0.6&quot; /&gt;
+          &lt;/svg&gt;
+        &lt;/summary&gt;
+        &lt;div class=&quot;viz-carousel-options&quot;&gt;&lt;/div&gt;
+      &lt;/details&gt;
+      &lt;button type=&quot;button&quot; class=&quot;viz-carousel-next cursor-interaction&quot;&gt;&lt;i data-lucide=&quot;chevron-right&quot; aria-hidden=&quot;true&quot;&gt;&lt;/i&gt;&lt;/button&gt;`;
+      const previous = controls.querySelector(&quot;.viz-carousel-previous&quot;);
+      const next = controls.querySelector(&quot;.viz-carousel-next&quot;);
+      const picker = controls.querySelector(&quot;.viz-carousel-picker&quot;);
+      const summary = picker.querySelector(&quot;summary&quot;);
+      const count = controls.querySelector(&quot;.viz-carousel-count&quot;);
+      const name = controls.querySelector(&quot;.viz-carousel-name&quot;);
+      const options = controls.querySelector(&quot;.viz-carousel-options&quot;);
+      const status = document.createElement(&quot;span&quot;);
+      status.className = &quot;sr-only&quot;;
+      status.setAttribute(&quot;role&quot;, &quot;status&quot;);
+      status.setAttribute(&quot;aria-live&quot;, &quot;polite&quot;);
+      status.setAttribute(&quot;aria-atomic&quot;, &quot;true&quot;);
+      previous.setAttribute(
+        &quot;aria-label&quot;,
+        root.dataset.previousLabel ?? &quot;Previous variant&quot;,
+      );
+      next.setAttribute(&quot;aria-label&quot;, root.dataset.nextLabel ?? &quot;Next variant&quot;);
+
+      let active = 0;
+      let mousePointerId = null;
+      let summaryPointerHandled = false;
+      summary.addEventListener(&quot;pointerdown&quot;, (event) =&gt; {
+        summaryPointerHandled =
+          event.pointerType === &quot;mouse&quot; &amp;&amp; event.button === 0 &amp;&amp; !event.ctrlKey;
+        if (!summaryPointerHandled) {
+          return;
+        }
+        event.preventDefault();
+        summary.focus({ preventScroll: true });
+        picker.open = !picker.open;
+        mousePointerId = picker.open ? event.pointerId : null;
+      });
+      summary.addEventListener(&quot;click&quot;, (event) =&gt; {
+        if (summaryPointerHandled &amp;&amp; event.detail &gt; 0) {
+          event.preventDefault();
+        }
+      });
+      const choices = panels.map((panel, index) =&gt; {
+        const choice = document.createElement(&quot;button&quot;);
+        choice.type = &quot;button&quot;;
+        choice.className = &quot;cursor-interaction&quot;;
+        choice.textContent = panel.dataset.variant;
+        choice.addEventListener(&quot;click&quot;, () =&gt; {
+          select(index);
+          summary.focus();
+        });
+        choice.addEventListener(&quot;pointerup&quot;, (event) =&gt; {
+          if (
+            picker.open &amp;&amp;
+            event.pointerType === &quot;mouse&quot; &amp;&amp;
+            event.button === 0 &amp;&amp;
+            event.pointerId === mousePointerId
+          ) {
+            choice.click();
+          }
+        });
+        options.appendChild(choice);
+        return choice;
+      });
+      const select = (index) =&gt; {
+        const changed = active !== index;
+        active = index;
+        panels.forEach((panel, position) =&gt; {
+          panel.hidden = position !== active;
+          choices[position].setAttribute(
+            &quot;aria-current&quot;,
+            String(position === active),
+          );
+        });
+        root.dataset.activeVariant = panels[active].dataset.variant;
+        count.textContent = `${active + 1} / ${panels.length}`;
+        name.textContent = panels[active].dataset.variant;
+        picker.open = false;
+        mousePointerId = null;
+        if (changed) {
+          status.textContent = `${count.textContent}: ${name.textContent}`;
+        }
+      };
+      previous.addEventListener(&quot;click&quot;, () =&gt;
+        select((active + panels.length - 1) % panels.length),
+      );
+      next.addEventListener(&quot;click&quot;, () =&gt;
+        select((active + 1) % panels.length),
+      );
+      picker.addEventListener(&quot;keydown&quot;, (event) =&gt; {
+        if (event.key === &quot;Escape&quot; &amp;&amp; picker.open) {
+          event.preventDefault();
+          picker.open = false;
+          mousePointerId = null;
+          summary.focus();
+          return;
+        }
+        if (event.altKey || event.ctrlKey || event.metaKey) {
+          return;
+        }
+        const index = choices.indexOf(document.activeElement);
+        let nextIndex;
+        if (event.key === &quot;ArrowDown&quot;) {
+          nextIndex = index &lt; 0 ? active : (index + 1) % choices.length;
+        } else if (event.key === &quot;ArrowUp&quot;) {
+          nextIndex = index &lt; 0 ? active : (index + choices.length - 1) % choices.length;
+        } else if (picker.open &amp;&amp; event.key === &quot;Home&quot;) {
+          nextIndex = 0;
+        } else if (picker.open &amp;&amp; event.key === &quot;End&quot;) {
+          nextIndex = choices.length - 1;
+        } else {
+          return;
+        }
+        event.preventDefault();
+        picker.open = true;
+        choices[nextIndex].focus();
+      });
+      picker.addEventListener(&quot;focusout&quot;, (event) =&gt; {
+        if (!picker.contains(event.relatedTarget)) {
+          picker.open = false;
+          mousePointerId = null;
+        }
+      });
+      const dismiss = (event) =&gt; {
+        if (!summary.contains(event.target)) {
+          mousePointerId = null;
+        }
+        if (!picker.contains(event.target)) {
+          picker.open = false;
+        }
+      };
+      const endPointerSelection = () =&gt; {
+        mousePointerId = null;
+      };
+      const sizePicker = () =&gt; {
+        root.style.setProperty(
+          &quot;--viz-carousel-picker-height&quot;,
+          `${picker.open ? options.offsetHeight : 0}px`,
+        );
+      };
+      picker.addEventListener(&quot;toggle&quot;, sizePicker);
+      window.addEventListener(&quot;resize&quot;, sizePicker);
+      document.addEventListener(&quot;pointerdown&quot;, dismiss);
+      document.addEventListener(&quot;pointerup&quot;, endPointerSelection);
+      document.addEventListener(&quot;pointercancel&quot;, endPointerSelection);
+      window.addEventListener(&quot;blur&quot;, endPointerSelection);
+      window.addEventListener(&quot;pagehide&quot;, (event) =&gt; {
+        if (event.persisted) return;
+        document.removeEventListener(&quot;pointerdown&quot;, dismiss);
+        document.removeEventListener(&quot;pointerup&quot;, endPointerSelection);
+        document.removeEventListener(&quot;pointercancel&quot;, endPointerSelection);
+        window.removeEventListener(&quot;blur&quot;, endPointerSelection);
+        window.removeEventListener(&quot;resize&quot;, sizePicker);
+      });
+      root.append(controls, status);
+      select(0);
+    }
+  })();
+&lt;/script&gt;
+&lt;script id=&quot;codex-visualization-lucide&quot; async src=&quot;https://unpkg.com/lucide@1.17.0/dist/umd/lucide.js&quot;&gt;&lt;/script&gt;
+&lt;script&gt;
+(() =&gt; {
+  const initialize = () =&gt; {
+    globalThis.lucide?.createIcons({ attrs: { width: 16, height: 16 } });
+  };
+  if (globalThis.lucide != null) {
+    initialize();
+    return;
+  }
+  document
+    .getElementById(&quot;codex-visualization-lucide&quot;)
+    ?.addEventListener(&quot;load&quot;, initialize, { once: true });
+})();
+&lt;/script&gt;
+
+&lt;/body&gt;
+&lt;/html&gt;
+"></iframe>
+
+<script>(() => {
+  const frame = document.getElementById("codex-visualization");
+  if (!(frame instanceof HTMLIFrameElement)) {
+    return;
+  }
+  const isShare = document.documentElement.classList.contains(
+    "visualization-share-root",
+  );
+  let viewportHeight = globalThis.innerHeight;
+  let sizeFingerprint = null;
+  let sizeWriteTimeout;
+  let lastSize = null;
+  let pendingSize = null;
+  const storageKey = `codex:visualization-widget-state-v2:${JSON.stringify([
+    globalThis.location.pathname,
+    globalThis.location.search,
+  ])}`;
+  const sizeStorageKey = `${storageKey}:share-size-v1`;
+  const parseState = (serializedState) => {
+    if (
+      typeof serializedState !== "string" ||
+      new TextEncoder().encode(serializedState).length > 16 * 1024
+    ) {
+      throw new TypeError(
+        "Widget state must be a JSON object of at most 16 KiB",
+      );
+    }
+    /** @type {unknown} */
+    const state = JSON.parse(serializedState);
+    if (
+      state == null ||
+      typeof state !== "object" ||
+      Array.isArray(state) ||
+      ("imageIds" in state &&
+        (!Array.isArray(state.imageIds) || state.imageIds.length > 0))
+    ) {
+      throw new TypeError("Widget state must be a JSON object");
+    }
+    const storedState = { modelContent: null, privateContent: null, ...state };
+    const canonicalState = JSON.stringify(
+      storedState,
+      (_key, /** @type {unknown} */ value) => {
+        if (typeof value === "number" && !Number.isFinite(value)) {
+          throw new TypeError("Widget state must contain finite numbers");
+        }
+        return value;
+      },
+    );
+    if (new TextEncoder().encode(canonicalState).length > 16 * 1024) {
+      throw new TypeError(
+        "Widget state must be a JSON object of at most 16 KiB",
+      );
+    }
+    return storedState;
+  };
+  let storage = null;
+  let state = null;
+  try {
+    const localStorage = globalThis.localStorage;
+    const probeKey = `${storageKey}:probe`;
+    localStorage.setItem(probeKey, "1");
+    localStorage.removeItem(probeKey);
+    storage = localStorage;
+    const savedState = storage.getItem(storageKey);
+    if (savedState != null) {
+      try {
+        state = parseState(savedState);
+      } catch {
+        // Invalid saved state does not disable future writes.
+      }
+    }
+  } catch {
+    storage = null;
+  }
+  const persistSize = () => {
+    globalThis.clearTimeout(sizeWriteTimeout);
+    if (pendingSize == null) {
+      return;
+    }
+    try {
+      storage?.setItem(sizeStorageKey, pendingSize);
+    } catch {
+      // A denied or full cache must not affect the visualization.
+    }
+    pendingSize = null;
+  };
+  if (isShare) {
+    globalThis.addEventListener("pagehide", persistSize);
+  }
+  // The frame bootstrap removes this capability before running the fragment.
+  // A navigated frame or an ordinary message cannot authorize clipboard access.
+  const copyCapability = frame.hasAttribute("data-dashboard-copy")
+    ? globalThis.crypto?.randomUUID?.()
+    : undefined;
+  if (copyCapability) {
+    globalThis.addEventListener("message", async (event) => {
+      if (
+        event.source !== frame.contentWindow ||
+        event.origin !== "null" ||
+        event.data?.type !== "dashboard-copy-image" ||
+        event.data.capability !== copyCapability ||
+        event.ports.length !== 1
+      )
+        return;
+      const [reply] = event.ports;
+      const active = () =>
+        document.hasFocus() &&
+        document.activeElement === frame &&
+        globalThis.navigator.userActivation?.isActive;
+      let timeout;
+      let copied = false;
+      try {
+        if (!active()) throw new Error("Copy requires a click");
+        // Give write() the promise during the gesture. Bound the bytes just
+        // like the Page host. The browser decodes and sanitizes image/png.
+        const png = new Promise((resolve, reject) => {
+          timeout = globalThis.setTimeout(
+            () => reject(new Error("Copy expired")),
+            5000,
+          );
+          reply.onmessage = ({ data }) => {
+            if (
+              active() &&
+              data instanceof Blob &&
+              data.type === "image/png" &&
+              data.size > 0 &&
+              data.size <= 16 * 1024 * 1024
+            )
+              resolve(data);
+            else reject(new Error("Image unavailable"));
+          };
+        });
+        // Denied writes may never read the promise.
+        void png.catch(() => {});
+        await navigator.clipboard.write([
+          new ClipboardItem({ "image/png": png }),
+        ]);
+        copied = true;
+      } catch {
+        return;
+      } finally {
+        globalThis.clearTimeout(timeout);
+        reply.postMessage(copied);
+        reply.close();
+      }
+      // The guest supplies the picture. Report the write in trusted host UI.
+      const status = document.createElement("div");
+      status.setAttribute("role", "status");
+      status.style.cssText =
+        "position:fixed;bottom:16px;left:50%;transform:translateX(-50%);padding:8px 12px;border-radius:12px;background:CanvasText;color:Canvas;font:14px system-ui";
+      document.body.append(status);
+      status.textContent = "Chart image copied";
+      globalThis.setTimeout(() => status.remove(), 2400);
+    });
+  }
+  const initialGlobals = {
+    copyCapability,
+    widgetState: state,
+    statePersistence: storage == null ? "none" : "local",
+  };
+
+  const channel = new MessageChannel();
+  channel.port1.addEventListener("message", (event) => {
+    const data = event.data;
+    if (typeof data !== "object" || data == null) {
+      return;
+    }
+    if (data.type === "widget-state-write") {
+      if (!Number.isSafeInteger(data.id) || data.id <= 0) {
+        return;
+      }
+      let ok = false;
+      try {
+        if (storage != null) {
+          const state = parseState(data.state);
+          storage.setItem(storageKey, JSON.stringify(state));
+          ok = true;
+        }
+      } catch {
+        // Storage denial, quota limits, and invalid state return a failed receipt.
+      }
+      channel.port1.postMessage({
+        type: "widget-state-result",
+        id: data.id,
+        ok,
+      });
+      return;
+    }
+    if (data.type === "height") {
+      const height = data.height;
+      if (
+        typeof height !== "number" ||
+        !Number.isFinite(height) ||
+        height < 0
+      ) {
+        return;
+      }
+      if (height <= 10_000) {
+        const width = isShare && storage != null ? frame.clientWidth : null;
+        frame.style.height = Math.ceil(height) + "px";
+        if (isShare && storage != null) {
+          const size = JSON.stringify({
+            fingerprint: sizeFingerprint,
+            width,
+            viewportHeight: globalThis.innerHeight,
+            dark: globalThis.matchMedia("(prefers-color-scheme: dark)").matches,
+            scale: globalThis.devicePixelRatio,
+            height: Math.ceil(height),
+          });
+          if (size !== lastSize) {
+            lastSize = size;
+            pendingSize = size;
+            globalThis.clearTimeout(sizeWriteTimeout);
+            sizeWriteTimeout = globalThis.setTimeout(persistSize, 100);
+          }
+        }
+      }
+      if (isShare) {
+        // Keep unusually tall content accessible without accepting an unbounded height.
+        if (height > 10_000 && Number.parseFloat(frame.style.height) === 0) {
+          frame.style.removeProperty("height");
+        }
+        frame.scrolling = height > 10_000 ? "auto" : "no";
+        document.documentElement.classList.add("visualization-share-ready");
+      }
+      return;
+    }
+    if (data.type === "scroll-to") {
+      const top = data.top;
+      if (
+        typeof top === "number" &&
+        Number.isFinite(top) &&
+        top >= 0 &&
+        globalThis.navigator.userActivation?.isActive === true
+      ) {
+        globalThis.scrollTo({
+          top: Math.ceil(
+            globalThis.scrollY + frame.getBoundingClientRect().top + top,
+          ),
+        });
+      }
+      return;
+    }
+    if (data.type === "open-external") {
+      const rawHref = data.href;
+      if (typeof rawHref !== "string") {
+        return;
+      }
+      let href;
+      try {
+        const url = new URL(rawHref, document.baseURI);
+        if (url.protocol !== "https:") {
+          return;
+        }
+        href = url.href;
+      } catch {
+        return;
+      }
+      if (globalThis.navigator.userActivation?.isActive === true) {
+        const anchor = document.createElement("a");
+        anchor.href = href;
+        anchor.rel = "noopener noreferrer";
+        anchor.target = "_blank";
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      }
+      return;
+    }
+    if (data.type === "follow-up") {
+      const prompt = data.prompt;
+      if (
+        typeof prompt !== "string" ||
+        globalThis.navigator.userActivation?.isActive !== true
+      ) {
+        return;
+      }
+      const title = data.title;
+      globalThis.prompt(typeof title === "string" ? title : prompt, prompt);
+    }
+  });
+  channel.port1.start();
+  const srcdoc = frame.dataset.srcdoc;
+  if (srcdoc == null) {
+    return;
+  }
+  globalThis.addEventListener("resize", () => {
+    const height = Number.parseFloat(frame.style.height);
+    if (!isShare && (!Number.isFinite(height) || height <= viewportHeight)) {
+      frame.style.removeProperty("height");
+    }
+    viewportHeight = globalThis.innerHeight;
+    channel.port1.postMessage({ type: "measure" });
+  });
+  frame.addEventListener(
+    "load",
+    () => {
+      frame.contentWindow?.postMessage(
+        { type: "codex-visualization-initialize" },
+        "*",
+        [channel.port2],
+      );
+    },
+    { once: true },
+  );
+  // Match the trusted bootstrap element, not the same text in an authored title.
+  const frameHtml = srcdoc.replace(
+    '<script type="application/json" id="codex-visualization-widget-state">__CODEX_VISUALIZATION_WIDGET_STATE__<\/script>',
+    () =>
+      '<script type="application/json" id="codex-visualization-widget-state">' +
+      JSON.stringify(initialGlobals).replaceAll("<", "\\u003c") +
+      "<\/script>",
+  );
+  if (isShare && storage != null) {
+    // Fingerprint the rendered document, including restored widget state, without
+    // storing its content. This is a layout cache, not a security identity.
+    let hash = 5381;
+    for (let index = 0; index < frameHtml.length; index += 1) {
+      hash = (hash * 33 + frameHtml.charCodeAt(index)) % 4_294_967_296;
+    }
+    sizeFingerprint = hash.toString(36);
+    try {
+      const size = JSON.parse(storage.getItem(sizeStorageKey) ?? "null");
+      if (
+        size?.fingerprint === sizeFingerprint &&
+        size.width === frame.clientWidth &&
+        size.viewportHeight === globalThis.innerHeight &&
+        size.dark ===
+          globalThis.matchMedia("(prefers-color-scheme: dark)").matches &&
+        size.scale === globalThis.devicePixelRatio &&
+        typeof size.height === "number" &&
+        Number.isFinite(size.height) &&
+        size.height >= 0 &&
+        size.height <= 10_000
+      ) {
+        frame.style.height = size.height + "px";
+      }
+    } catch {
+      // Ignore missing or invalid cache entries and measure the live frame.
+    }
+  }
+  frame.srcdoc = frameHtml;
+  delete frame.dataset.srcdoc;
+})();
+</script>
+</body>
+</html>

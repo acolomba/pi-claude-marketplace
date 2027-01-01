@@ -582,6 +582,41 @@ async function exists(target: string): Promise<boolean> {
 }
 
 describe("clone", () => {
+  for (const pinned of [false, true]) {
+    test(`checks out just the chosen cone of a ${pinned ? "commit-pinned" : "shallow"} clone`, async (t) => {
+      // arrange
+      const remote = await createGitTestRepository(t, { boundary: "local" });
+      const sha = await remote.commit(
+        [
+          { filepath: "plugins/a/file", contents: "included" },
+          { filepath: "plugins/b/file", contents: "excluded" },
+        ],
+        "two plugins",
+      );
+      const systemGit = await hermeticGitProcess(t);
+      const dir = await cloneTarget(t);
+
+      // act
+      await clone(
+        {
+          dir,
+          url: `file://${remote.dir}`,
+          sparsePaths: ["plugins/a"],
+          ...(pinned && { commitPin: { blobFilter: false } }),
+        },
+        systemGit,
+      );
+      if (pinned) {
+        assert.deepStrictEqual(await readdir(dir), [".git"]);
+        await checkoutPinnedCommit({ dir, sha }, systemGit);
+      }
+
+      // assert
+      assert.deepStrictEqual(await readdir(path.join(dir, "plugins")), ["a"]);
+      assert.strictEqual(await readFile(path.join(dir, "plugins/a/file"), "utf8"), "included");
+    });
+  }
+
   test("SG-TRN-02, C5: clones a branch at depth 1 and records the URL it was given", async (t) => {
     // arrange
     const remote = await advertisingRemote(t);

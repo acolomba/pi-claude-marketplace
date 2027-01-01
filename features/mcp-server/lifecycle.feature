@@ -408,7 +408,7 @@ Feature: MCP server lifecycle
   Scenario: A request timeout the user wrote for a plugin server survives an update (PG-MCP-01, D-PG1-11)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v1"]},"plain":{"command":"pi-features-absent-mcp-server","args":["v1"]}}}
+      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v1"]},"plain":{"command":"pi-features-absent-plain-server","args":["v1"]}}}
       """
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has set the request timeout of the mcp server "plugin_demo_kept_" to 45000 ms in the mcp-adapter.json file of the user scope
@@ -417,7 +417,7 @@ Feature: MCP server lifecycle
       | demo | 1.1.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v2"]},"plain":{"command":"pi-features-absent-mcp-server","args":["v2"]}}}
+      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v2"]},"plain":{"command":"pi-features-absent-plain-server","args":["v2"]}}}
       """
     When the user has run "/claude:plugin update demo@fixtures --scope user", which did not fail
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
@@ -448,7 +448,7 @@ Feature: MCP server lifecycle
             }
           },
           "plugin_demo_plain_": {
-            "command": "pi-features-absent-mcp-server",
+            "command": "pi-features-absent-plain-server",
             "args": [
               "v2"
             ],
@@ -950,7 +950,7 @@ Feature: MCP server lifecycle
   Scenario: A lifecycle and an openUi the user wrote for a plugin server survive an update (PG-MCP-06, PG-SEC-03, D-PG9-03)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v1"]},"plain":{"command":"pi-features-absent-mcp-server","args":["v1"]}}}
+      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v1"]},"plain":{"command":"pi-features-absent-plain-server","args":["v1"]}}}
       """
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written these fields on the mcp server "plugin_demo_kept_" in the mcp-adapter.json file of the user scope:
@@ -962,7 +962,7 @@ Feature: MCP server lifecycle
       | demo | 1.1.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v2"]},"plain":{"command":"pi-features-absent-mcp-server","args":["v2"]}}}
+      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v2"]},"plain":{"command":"pi-features-absent-plain-server","args":["v2"]}}}
       """
     When the user has run "/claude:plugin update demo@fixtures --scope user", which did not fail
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
@@ -992,7 +992,7 @@ Feature: MCP server lifecycle
             }
           },
           "plugin_demo_plain_": {
-            "command": "pi-features-absent-mcp-server",
+            "command": "pi-features-absent-plain-server",
             "args": [
               "v2"
             ],
@@ -1024,7 +1024,7 @@ Feature: MCP server lifecycle
   Scenario: An idleTimeout the user wrote for a stdio plugin server survives an update in place of the lifecycle default (PG-MCP-06, D-PG9-15)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v1"]},"plain":{"command":"pi-features-absent-mcp-server","args":["v1"]}}}
+      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v1"]},"plain":{"command":"pi-features-absent-plain-server","args":["v1"]}}}
       """
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written these fields on the mcp server "plugin_demo_kept_" in the mcp-adapter.json file of the user scope:
@@ -1036,7 +1036,7 @@ Feature: MCP server lifecycle
       | demo | 1.1.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v2"]},"plain":{"command":"pi-features-absent-mcp-server","args":["v2"]}}}
+      {"mcpServers":{"kept":{"command":"pi-features-absent-mcp-server","args":["v2"]},"plain":{"command":"pi-features-absent-plain-server","args":["v2"]}}}
       """
     When the user has run "/claude:plugin update demo@fixtures --scope user", which did not fail
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
@@ -1067,7 +1067,7 @@ Feature: MCP server lifecycle
             }
           },
           "plugin_demo_plain_": {
-            "command": "pi-features-absent-mcp-server",
+            "command": "pi-features-absent-plain-server",
             "args": [
               "v2"
             ],

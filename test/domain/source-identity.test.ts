@@ -307,3 +307,17 @@ describe("sourceIdentityOf", () => {
     });
   }
 });
+
+test("custom catalog paths and embedded catalogs separate plugin options", () => {
+  const github = { kind: "github", owner: "acme", repo: "tools", raw: "acme/tools" } as const;
+  assert.equal(
+    sourceIdentityOf({ ...github, path: "other.json" }, ""),
+    "github.com/acme/tools#catalog=" + shown("other.json"),
+  );
+  const settings = { name: "acme", plugins: [] };
+  const url = "https://settings.invalid/acme.json";
+  assert.equal(
+    sourceIdentityOf({ kind: "hosted", url, raw: url, settings }, ""),
+    "settings:" + shown(JSON.stringify(settings)),
+  );
+});

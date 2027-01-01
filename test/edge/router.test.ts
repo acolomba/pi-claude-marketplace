@@ -147,9 +147,9 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
-  "  autoapply [on|off] [--scope user|project] [--local]\n" +
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
@@ -174,9 +174,9 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  pending [--scope user|project]\n" +
   "  apply [--scope user|project]\n" +
   "  reset [--scope user|project] [--keep-data]\n" +
-  "  autoapply [on|off] [--scope user|project] [--local]\n" +
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
@@ -381,7 +381,7 @@ const MARKETPLACE_DISPATCH: readonly DispatchRow[] = [
 
 const EXPECTED_MARKETPLACE_USAGE =
   "Usage: /claude:plugin marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...\n" +
-  "  add <source> [--scope user|project] [--local]\n" +
+  "  add <source> [--scope user|project] [--local] [--sparse <paths...>]\n" +
   "  remove <name> [--scope user|project] [--local]   (alias: rm)\n" +
   "  list [--scope user|project]                      (alias: ls)\n" +
   "  info <name> [--scope user|project]\n" +
@@ -578,7 +578,7 @@ for (const { verb, expectedUsage } of [
   {
     verb: "add",
     expectedUsage:
-      "Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local]",
+      "Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local] [--sparse <paths...>]",
   },
   {
     verb: "remove",

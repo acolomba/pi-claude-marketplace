@@ -1,8 +1,15 @@
 import { lstat, readdir } from "node:fs/promises";
 import path from "node:path";
 
-import { loadState } from "../persistence/state-io.ts";
+import { readProjectDisables } from "../persistence/project-disables.ts";
+import {
+  isRecordedButDisabled,
+  loadState,
+  type PluginInstallRecord,
+} from "../persistence/state-io.ts";
 import { AggregateResourcesDiscoverError, StateGenerationError } from "../shared/errors.ts";
+
+import { recordedPlugins } from "./skill-hooks.ts";
 
 import type { ScopedLocations } from "../persistence/locations.ts";
 import type { ResourcesDiscoverFailure } from "../shared/errors.ts";
@@ -35,7 +42,8 @@ export async function aggregateDiscoveredResources(
 
   for (const locations of scopes) {
     // eslint-disable-next-line no-await-in-loop -- two scopes, one state.json read each
-    if (!(await offersStagedResources(locations))) {
+    const hidden = await hiddenResources(locations, projectLocations);
+    if (!hidden) {
       continue;
     }
 
@@ -46,6 +54,7 @@ export async function aggregateDiscoveredResources(
       locations.skillsTargetDir,
       readSkillPaths,
       skillPaths,
+      hidden,
       failures,
     );
     // eslint-disable-next-line no-await-in-loop -- two scopes, one prompts-dir read each
@@ -55,6 +64,7 @@ export async function aggregateDiscoveredResources(
       locations.promptsTargetDir,
       readPromptPaths,
       promptPaths,
+      hidden,
       failures,
     );
   }
@@ -76,13 +86,36 @@ export async function aggregateDiscoveredResources(
 // working, so they stay offered until a reset rebuilds the scope. The snapshot
 // writes nothing (APL-D1), and the catch keeps the refusal inside discovery
 // (NFR-2).
-async function offersStagedResources(locations: ScopedLocations): Promise<boolean> {
+async function hiddenResources(
+  locations: ScopedLocations,
+  project: ScopedLocations | undefined,
+): Promise<ReadonlySet<string> | undefined> {
+  const hidden = new Set<string>();
   try {
-    await loadState(locations.extensionRoot);
-    return true;
+    const state = await loadState(locations.extensionRoot);
+    if (!project || locations.scope !== "user") {
+      return hidden;
+    }
+
+    const disabled = await readProjectDisables(project.cwd, true);
+    for (const { pluginId, marketplace, plugin } of recordedPlugins<PluginInstallRecord>(state)) {
+      if (isRecordedButDisabled(plugin) || !disabled.has(`${pluginId}@${marketplace}`)) {
+        continue;
+      }
+
+      for (const skill of plugin.resources.skills) {
+        hidden.add(path.join(locations.skillsTargetDir, skill));
+      }
+
+      for (const prompt of plugin.resources.prompts) {
+        hidden.add(path.join(locations.promptsTargetDir, prompt + ".md"));
+      }
+    }
   } catch (error: unknown) {
-    return error instanceof StateGenerationError;
+    return error instanceof StateGenerationError ? hidden : undefined;
   }
+
+  return hidden;
 }
 
 async function collectForKind(
@@ -91,10 +124,11 @@ async function collectForKind(
   dir: string,
   reader: (dir: string) => Promise<readonly string[]>,
   output: string[],
+  hidden: ReadonlySet<string>,
   failures: ResourcesDiscoverFailure[],
 ): Promise<void> {
   try {
-    output.push(...(await reader(dir)));
+    output.push(...(await reader(dir)).filter((file) => !hidden.has(file)));
   } catch (cause) {
     const code = (cause as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {

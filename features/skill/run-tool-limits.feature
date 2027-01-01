@@ -1914,3 +1914,43 @@ Feature: Skill run tool limits
       | Task                 | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Permission to use Agent has been denied.                                                       |
       | Skill(demo:deploy)   | run_plugin_command | {"command":"demo:deploy"}                                     | Skill execution blocked by permission rules                                                    |
       | Skill(demo:deploy *) | run_plugin_command | {"command":"demo:deploy","args":"staging"}                    | Skill execution blocked by permission rules                                                    |
+
+  @adapter-only
+  Scenario Outline: The rule <rule> refuses <tool> on <server> through the MCP gateway (D-CPL16-04)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | limitdemo | 1.0.0   |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__plugin_limitdemo_<rule>
+      ---
+
+      Leave the stub alone.
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the stub mcp server "<server>" for its hooks with tool "<tool>"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install limitdemo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "<server>" of the plugin "limitdemo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                      |
+      |       | mcp  | {"tool":"<tool>","server":"plugin_limitdemo_<server>_","args":{"text":"ping"}} |
+      | Done. |      |                                                                                |
+    When the user prompts "/skill:limitdemo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                     |
+      | user        | <skill name="limitdemo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call mcp {"tool":"<tool>","server":"plugin_limitdemo_<server>_","args":{"text":"ping"}}                                                                                                                                                             |
+      | tool result | mcp failed: Error: No such tool available: <tool>                                                                                                                                                                                                        |
+
+    Examples:
+      | rule              | server      | tool        |
+      | stub__files__*    | stub        | files__read |
+      | stub__*           | stub__files | read        |
+      | stub              | stub__files | read        |
+      | stub__files       | stub__files | read        |
+      | stub__files__read | stub__files | read        |

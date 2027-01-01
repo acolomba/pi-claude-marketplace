@@ -188,7 +188,7 @@ A later load of a main session reaps a child's journal only when the child's pro
 
 A hook on an event that the bridge does not support is never dropped silently. If the plugin has at least one supported component (a supported hook, a skill, a command, an agent, a workflow, or an MCP server that an MCP implementation runs), it reports `(partially-available)` with the reason `{unsupported hooks}`, and `plugin info` lists the hook as `<event> (unsupported)`. You install such a plugin with `--partial`, and its supported hooks then run (D-CF5-19). A plugin with no supported component reports `(unavailable)` with the same reason, and `--partial` does not install it (D-NSC-01).
 
-`UserPromptExpansion` groups install with no `--partial`. A plugin that you installed with an earlier release dropped those groups at install, so its `UserPromptExpansion` hooks do not run. After the upgrade, run `/claude:plugin reset` once, then `/reload` (see [Upgrading](../README.md#reset)). Reset installs each declared plugin again with this release, so the groups install (RST-03). Reset deletes the data of each plugin unless you add `--keep-data` (RST-04). Until you run reset, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses (GEN-03). A load does not restore the groups (D-PG6-21).
+`UserPromptExpansion` groups install with no `--partial`. A plugin that you installed with an earlier release dropped those groups at install, so its `UserPromptExpansion` hooks do not run. After the upgrade, run `/claude:plugin reset` once, then `/reload` (see [Upgrading](../README.commands.md#reset)). Reset installs each declared plugin again with this release, so the groups install (RST-03). Reset deletes the data of each plugin unless you add `--keep-data` (RST-04). Until you run reset, every `/claude:plugin` command except `reset`, `help`, and `reload` refuses (GEN-03). A load does not restore the groups (D-PG6-21).
 
 `Notification` groups install with no `--partial` too (D-RG9-03). If an earlier release installed the plugin, its `Notification` hooks do not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
@@ -1265,6 +1265,8 @@ The scenarios cover [checks and duplicates](../features/hook/agent-hooks.feature
 
 ## MCP tool hooks
 
+The extension uses pi-mcp-adapter for these calls. The adapter returns a failure code without the server's error text. A timeout stops the hook from waiting and discards any late answer. The server can keep working because the adapter accepts no cancellation signal on this call (D-CPL21-06).
+
 An `mcp_tool` hook calls one tool of a configured MCP server. If pi-mcp-adapter has not connected that server yet, the call connects it, which can start a local process or open a remote connection. Pi reads the tool's answer as it reads the output of a command hook. Before you install a plugin, read its `mcp_tool` hooks. The server gets what the hook's `input` names, such as your prompts, tool inputs and file contents. The server's answer can also change the input of a tool call, so a server can change the command that runs. The server can be remote. It can also be one of your own servers, because a hook can name any server that pi-mcp-adapter knows. Nothing asks you before the call, unless you set `approveTools` in pi-mcp-adapter.
 
 The hook needs pi-mcp-adapter. Without it, the action goes on unchecked, also with `onFailure: "block"`, and no notice appears. The marker `{requires pi-mcp-adapter}` on the plugin's row is your warning. Under Pi's built-in MCP the hook never runs.
@@ -1433,7 +1435,7 @@ The extension always stages the hook. The plugin's row depends on the MCP implem
 | Pi's built-in MCP     | refused without `--partial` | `(partially-installed) {unsupported hooks, requires pi-mcp-adapter}` |
 | none                  | no `--partial`              | `(installed) {requires pi-mcp-adapter}`                              |
 
-Under Pi's built-in MCP, `info` adds the note `mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension`. The hook type is not built yet there (`hook.type.mcp_tool.builtin-mcp`). A disabled plugin gets no note.
+Under Pi's built-in MCP, `info` adds the note `mcp_tool hooks do not run: Pi's built-in MCP has no call for an extension`. D-CPL21-06 defers it until the client supports that call. A disabled plugin gets no note.
 
 If you add pi-mcp-adapter and restart Pi, the staged hook runs. You need no plugin command. pi-mcp-adapter turns Pi's built-in MCP off in your settings. If you remove the adapter, turn the built-in MCP on again, or no MCP server runs.
 
@@ -1460,7 +1462,7 @@ None of the three requests is sent.
 
 These come from Pi:
 
-- Under Pi's built-in MCP the hook does not run, because Pi's built-in MCP has no call for an extension today. Not built yet (`hook.type.mcp_tool.builtin-mcp`). No request to Pi exists (D-RG-02).
+- Under Pi's built-in MCP the hook does not run, because Pi's built-in MCP has no call for an extension today. D-CPL21-06 defers it until the client provides that call. No request to Pi exists (D-RG-02).
 - When Pi loads the adapter first, `SessionEnd` reads as not connected. Not decided yet (`hook.type.mcp_tool`). When Pi loads it last, the call also runs as Pi exits, where Claude Code makes none.
 
 These are project decisions:
@@ -1764,13 +1766,13 @@ Nothing removes a duplicate hook when the sources merge. The run-time dedupe sta
 
 If the plugin has no `plugin.json`, the entry is the manifest. When the entry's object names an event, the entry's hooks are the plugin's hooks, and the hooks of `hooks/hooks.json` do not run. The bridge still reads and checks `hooks/hooks.json`, so a broken file still counts. When the entry has no `hooks`, or `hooks: {}`, the hooks of `hooks/hooks.json` run.
 
-An inline object is the event map itself, with no `hooks` wrapper. The default `hooks/hooks.json` also accepts a bare event map (D-CPL6-02). A separately named file needs a `hooks` wrapper around its events. It can also hold `description` and `modules`. A hook path must start with `./` and end in `.json`. Otherwise the plugin is `(unavailable)` with `{invalid manifest}`. The path must also stay inside the plugin root. A manifest path that names `hooks/hooks.json` is skipped, because that file loads on its own (D-CF5-27). The path is compared as written, so the skip holds when `hooks/hooks.json` or the `hooks` folder is a symbolic link inside the plugin. Another file that the manifest names twice loads once. In both cases a debug line holds Claude Code's text, and the plugin stays installable.
+An inline object is the event map itself, with no `hooks` wrapper. The default `hooks/hooks.json` also accepts a bare event map (D-CPL6-02). A separately named file needs a `hooks` wrapper around its events. It can also hold `description` and `modules`. A hook path must start with `./` and end in `.json`. Otherwise the plugin is `(unavailable)` with `{invalid manifest}`. The path must stay inside the plugin root. A symbolic link can point to another file in the plugin. For a plugin read in place, it can also point to a shared file in the marketplace (D-CPL11-01). A manifest path that names `hooks/hooks.json` is skipped, because that file loads on its own (D-CF5-27). The path is compared as written, so the skip holds when `hooks/hooks.json` or the `hooks` folder is a symbolic link inside the plugin. Another file that the manifest names twice loads once. In both cases a debug line holds Claude Code's text, and the plugin stays installable.
 
 Each of these makes the plugin `(unavailable)` with `{unsupported hooks}`, and no hook of it runs (D-RG2-02, D-CPL6-02):
 
 - A named file that is missing, that is not valid JSON, that is not an object, or that has no `hooks` or `modules` key.
 - An inline object or a file that fails the hook schema.
-- A path that leaves the plugin root or contains a symbolic link.
+- A path that leaves the plugin root or follows a link outside the allowed folders.
 
 Claude Code loads the other sources of such a plugin, and it follows a symbolic link. `plugin info` shows the reason as the first `note:` line, a refused install shows it as its `cause:` line (D-CPL5-08), and the reason names the source. For a path in `plugin.json` that is refused or not found, it is Claude Code's reason, for example `Path not found: ./extra/hooks.json (hooks)`. For a file that such a path names and that is not valid JSON, is not an object, has no `hooks` or `modules` key, or fails the hook schema, it is the path as the manifest writes it, then the reason, for example `./extra/hooks.json: Stop: must be array`. An inline object is named as Claude Code names it: `hooks.<index>` for an element of the manifest array, `hooks` for a lone manifest object, and `marketplace entry hooks` for the entry's object, followed by the failed place, for example `hooks.1.SessionStart: must be array`. A broken `hooks/hooks.json` gives a reason that starts with `hooks.json`, for example `hooks.json failed schema validation: Stop: must be array`. The bridge checks each named file again when it writes the staged copy (NFR-10).
 
@@ -1886,7 +1888,7 @@ The bridge picks one of seven responses when a plugin declares a hook feature th
 - a handler type that is none of Claude Code's five
 - the path or array form of a marketplace entry `hooks` field, which is not read (D-CF5-20, as D-RG2-01 narrows it)
 
-**Structural unavailable** -- a structurally malformed `hooks.json` (invalid JSON, or a schema failure such as a `type: "command"` handler missing its `command`) resolves `(unavailable)` and none of the plugin's hooks install. A handler of a known type without its required field makes the file malformed too: `command` for `command`, `url` for `http`, `server` and `tool` for `mcp_tool`, and `prompt` for `prompt` and `agent`, as Claude Code requires them. An `mcp_tool` hook whose `input` is not an object does the same (D-RG14-05). A plugin installed before this release with such a hook reads `(unavailable)` the next time `info`, `update`, or `apply` reads its hooks file (D-RG1-02). A hook source in `plugin.json` or in the marketplace entry that fails in the same way, or a hooks path that leaves the plugin root or has a symbolic link in it, makes the plugin `(unavailable)` too (D-RG2-02). See [Hook sources](#hook-sources). This is a distinct arm from the partial-partition drop above: its reason brace is sourced through `narrowResolverNotes`, not the `narrowUnsupportedKinds` path the partial drop uses.
+**Structural unavailable** -- a structurally malformed `hooks.json` (invalid JSON, or a schema failure such as a `type: "command"` handler missing its `command`) resolves `(unavailable)` and none of the plugin's hooks install. A handler of a known type without its required field makes the file malformed too: `command` for `command`, `url` for `http`, `server` and `tool` for `mcp_tool`, and `prompt` for `prompt` and `agent`, as Claude Code requires them. An `mcp_tool` hook whose `input` is not an object does the same (D-RG14-05). A plugin installed before this release with such a hook reads `(unavailable)` the next time `info`, `update`, or `apply` reads its hooks file (D-RG1-02). A hook source in `plugin.json` or in the marketplace entry that fails in the same way, or a hooks path that escapes the allowed folders, makes the plugin `(unavailable)` too (D-RG2-02). See [Hook sources](#hook-sources). This is a distinct arm from the partial-partition drop above: its reason brace is sourced through `narrowResolverNotes`, not the `narrowUnsupportedKinds` path the partial drop uses.
 
 **MCP implementation** -- an `mcp_tool` hook always stays staged, and the active MCP implementation decides its row. pi-mcp-adapter runs the hook. Under Pi's built-in MCP the plugin reports `{unsupported hooks, requires pi-mcp-adapter}` and needs `--partial`. With no implementation it reports `{requires pi-mcp-adapter}` and installs without `--partial`. See [Installing under each MCP implementation](#installing-under-each-mcp-implementation) (D-RG14-04).
 
@@ -1938,7 +1940,7 @@ These parts of a plugin work after the reinstall and the reload:
 
 `/claude:plugin update` repairs a plugin only when it installs a new version, because an update to the same version changes nothing. At the same version, `/claude:plugin apply` repairs a plugin only when the earlier install left out a whole kind of component, such as all of its hooks. If the plugin already runs one hook, `apply` does not see that another one is missing. The reinstall skips a disabled plugin, which gets its hooks when you enable it.
 
-If Pi shows a warning at its start that asks for `/claude:plugin reset`, that is a different case, and `reinstall` refuses until you run the reset. See [Reset](../README.md#reset).
+If Pi shows a warning at its start that asks for `/claude:plugin reset`, that is a different case, and `reinstall` refuses until you run the reset. See [Reset](../README.commands.md#reset).
 
 ## Further reading
 

@@ -55,12 +55,18 @@ function placeOf({ marketplaceRoot, manifestPath }: MarketplaceOrigin): string {
 
 /** Gives the owner of the saved option values of `plugin` in the marketplace of a record. */
 export function optionOwnerOf(plugin: string, marketplace: MarketplaceOrigin): OptionOwner {
+  return optionOwnersOf(marketplace)(plugin);
+}
+
+/** Snapshot the source once, even when a local path is a link that can change. */
+export function optionOwnersOf(marketplace: MarketplaceOrigin): (plugin: string) => OptionOwner {
   const { name } = marketplace;
   const source = parsePluginSource(marketplace.source);
   const place = source.kind === "path" ? placeOf(marketplace) : "";
-  return {
+  const identity = sourceIdentityOf(source, place);
+  return (plugin) => ({
     id: `${plugin}@${name}`,
-    key: `${plugin}@${sourceIdentityOf(source, place)}`,
+    key: `${plugin}@${identity}`,
     marketplace: name,
-  };
+  });
 }

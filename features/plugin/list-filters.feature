@@ -197,3 +197,18 @@ Feature: Plugin list filters
       | tools            | project           | gamma@tools | gamma | partially-available | unsupported component |         | 1.0.0   |
       | tools            | project           | ghp@tools   | ghp   | remote              |                       |         |         |
       | tools            | project           | npmp@tools  | npmp  | unavailable         | unsupported source    |         | 1.0.0   |
+
+  Scenario: The enabled filter keeps only enabled plugins
+    When the user runs "/claude:plugin list --enabled"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status              | reasons               | scope   | version |
+      | extras           | user              | kilo@extras | kilo  | installed           |                       | user    | 1.0.0   |
+      | tools            | project           | alpha@tools | alpha | upgradable          |                       | project | 1.0.0   |
+      | tools            | project           | delta@tools | delta | partially-installed | unsupported component | project | 1.0.0   |
+
+  Scenario: The disabled filter keeps only disabled plugins
+    When the user runs "/claude:plugin list --disabled"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id          | name  | status              | reasons               | scope   | version |
+      | extras           | user              |             |       |                     |                       |         |         |
+      | tools            | project           | eps@tools   | eps   | disabled            |                       | project | 1.0.0   |

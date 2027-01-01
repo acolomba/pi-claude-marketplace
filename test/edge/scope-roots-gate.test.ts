@@ -85,6 +85,7 @@ function commandIdsOf(...classes: readonly CommandClass[]): CommandId[] {
 }
 
 interface GatedRoute {
+  readonly writeIntent?: true;
   readonly commandId: CommandId;
   readonly args: string;
 }
@@ -110,8 +111,11 @@ const WRITING_ROUTES: readonly GatedRoute[] = [
   { commandId: "plugin info", args: '"--fetch" demo@fixtures' },
   { commandId: "plugin autoapply", args: "on" },
   { commandId: "plugin autoapply", args: "off --scope user" },
+  { commandId: "plugin autoapply", args: "inherit" },
+  { commandId: "plugin autoapply", args: "--local --scope project inherit" },
   { commandId: "plugin configure", args: "demo@fixtures mode=slow" },
   { commandId: "plugin configure", args: "demo@fixtures mode" },
+  { commandId: "plugin configure", args: "", writeIntent: true },
 ];
 
 const REFUSAL = {
@@ -135,11 +139,15 @@ const RELATIONS = {
 
 const USER_VIEW: ScopeReadView = { scope: "user" };
 
-function handlerRoute({ commandId, args }: GatedRoute): SelectedCommandRoute {
-  return { commandId, handler: () => Promise.resolve(), args };
+function handlerRoute(route: GatedRoute): SelectedCommandRoute {
+  return { ...route, handler: () => Promise.resolve() };
 }
 
-function describeRoute({ commandId, args }: GatedRoute): string {
+function describeRoute({ commandId, args, writeIntent }: GatedRoute): string {
+  if (writeIntent) {
+    return "Configure form Save";
+  }
+
   return args === "" ? commandId : `${commandId} ${args}`;
 }
 

@@ -5,13 +5,9 @@
 //
 // The reducer does no I/O. The loaders read each file before the merge. A scope has
 // two layers: the base layer, whose config is `claude-plugins.json`, and the
-// local layer, whose config is `claude-plugins.local.json`. For marketplace and
-// plugin entries alike the override unit is the FIELD (LAYER-09 / D-MF-03): the
-// same key may be declared in both layers, and each field the local entry sets
-// wins over the base entry. So a local marketplace entry without `autoupdate`
-// follows the base value, a local plugin entry without `enabled` keeps the base
-// `enabled`, and an explicit local value is a per-machine override. Unknown
-// fields of both entries survive.
+// local layer, whose config is `claude-plugins.local.json`. A local marketplace declaration replaces
+// the entire base entry, even for the same URL (D-CPL18-05). Plugin entries
+// still merge field by field, with local values winning (D-MF-03).
 //
 // Each `MergedConfigEntry` carries `source: "base" | "local"` so write-back
 // can target the correct physical file without replaying the merge. The
@@ -35,6 +31,7 @@ import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 
 import {
+  isDeclaredEnabled,
   loadConfig,
   type ConfigLoadResult,
   type MarketplaceConfigEntry,
@@ -91,10 +88,8 @@ export function hasInvalidConfigLayer(outcome: ScopeLoadOutcome): boolean {
  * CFG-02 / LAYER-09 / D-MF-03: merges the base layer (`base`) and the local
  * layer (`local`) of one scope.
  *
- * For each key in the union of the two layers' marketplaces, and likewise of
- * their plugins (flat `plugin@marketplace` keys per D-01), the merged entry is
- * `{ entry: { ...base[key], ...local[key] }, source: "local" }` when `local`
- * has the key, and `{ entry: base[key], source: "base" }` otherwise.
+ * A local marketplace supplies its own source, options and autoupdate policy.
+ * Only plugin entries take omitted fields from the base layer.
  *
  * The outer maps are built through a `Map`, and the base entry is read back
  * from it, so a JSON key such as `__proto__` stays an own entry.
@@ -111,8 +106,7 @@ export function mergeScopeConfigs(base: ScopeConfig, local: ScopeConfig): Merged
   }
 
   for (const [key, entry] of Object.entries(localMps)) {
-    const baseEntry = marketplaceEntries.get(key)?.entry;
-    marketplaceEntries.set(key, { entry: { ...baseEntry, ...entry }, source: "local" });
+    marketplaceEntries.set(key, { entry, source: "local" });
   }
 
   const pluginEntries = new Map<string, MergedConfigEntry<PluginConfigEntry>>();
@@ -143,11 +137,16 @@ export interface LayerMarketplaceGap {
 // The keys `own` declares whose marketplace `own` does not declare while
 // `other` does. A key is split on its last `@`; a key with no plugin or no
 // marketplace part is left to the planner's malformed-key diagnostic.
-function gapKeys(own: ScopeConfig, other: ScopeConfig): string[] {
+function gapKeys(own: ScopeConfig, other: ScopeConfig, scope: Scope): string[] {
   const ownMarketplaces = own.marketplaces ?? {};
   const otherMarketplaces = other.marketplaces ?? {};
-  return Object.keys(own.plugins ?? {})
-    .filter((key) => {
+  return Object.entries(own.plugins ?? {})
+    .filter(([key, entry]) => {
+      // A project override can hide a user plugin without installing it.
+      if (scope === "project" && !isDeclaredEnabled(entry)) {
+        return false;
+      }
+
       const at = key.lastIndexOf("@");
       const marketplace = key.slice(at + 1);
       return (
@@ -157,23 +156,24 @@ function gapKeys(own: ScopeConfig, other: ScopeConfig): string[] {
         Object.hasOwn(otherMarketplaces, marketplace)
       );
     })
+    .map(([key]) => key)
     .sort((a, b) => a.localeCompare(b));
 }
 
 /**
  * LAYER-06 / D-MF-03: a layer must declare the marketplace of every plugin it
- * declares. Returns, base layer first, each layer that declares a plugin
- * whose marketplace only the other layer declares, with those keys sorted. A
- * marketplace that no layer declares is not reported here: the planner reports
- * it on its own row as a dangling reference (D-16 above).
+ * declares, except for project overrides that turn a plugin off. Returns each
+ * layer with its sorted keys, base layer first. The planner handles references
+ * to a marketplace that neither layer declares (D-16).
  */
 export function findLayerMarketplaceGaps(
   base: ScopeConfig,
   local: ScopeConfig,
+  scope: Scope,
 ): readonly LayerMarketplaceGap[] {
   const gaps: LayerMarketplaceGap[] = [
-    { layer: "base", keys: gapKeys(base, local) },
-    { layer: "local", keys: gapKeys(local, base) },
+    { layer: "base", keys: gapKeys(base, local, scope) },
+    { layer: "local", keys: gapKeys(local, base, scope) },
   ];
   return gaps.filter((gap) => gap.keys.length > 0);
 }

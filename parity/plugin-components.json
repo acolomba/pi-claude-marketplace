@@ -5,32 +5,32 @@
     {
       "id": "frontmatter.style.description",
       "capability": "Describes an output style in the list from which the user chooses one.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
     {
       "id": "frontmatter.style.force-for-plugin",
       "capability": "Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose.",
-      "state": "open",
-      "requirement": "PKND-02",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
     {
       "id": "frontmatter.style.keep-coding-instructions",
       "capability": "Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
     {
       "id": "frontmatter.style.name",
       "capability": "Names an output style. Without it, the name of the file is the name of the style.",
-      "state": "open",
-      "requirement": "PKND-01",
+      "state": "declined",
+      "decision": "D-CPL16-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
     },
@@ -41,7 +41,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
-        "features/mcp-server/options.feature :: A plugin option reaches an argument of a stdio server (PG-CORE-03)"
+        "features/mcp-server/options.feature :: A plugin option reaches an argument of a stdio server (PG-CORE-03)",
+        "features/plugin/install-options.feature :: Typed install checks defaulted requirements before opening Configure"
       ],
       "note": "Hooks read the default here too. Claude Code gives a hook only the values that the user saved (D-PG10-19).",
       "claudeCode": "2.1.358",
@@ -54,7 +55,8 @@
       "scenarios": [
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -66,7 +68,9 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)"
+        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)",
+        "features/plugin/configure.feature :: Save names the first invalid option until corrected",
+        "features/plugin/configure.feature :: The form shows the state of each option and explains a saved invalid number"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -78,7 +82,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)"
+        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)",
+        "features/plugin/configure.feature :: Save names the first invalid option until corrected"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -90,10 +95,11 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
-        "features/plugin/configure.feature :: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)"
+        "features/plugin/configure.feature :: Configure saves paths without changing a saved list"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
+      "note": "The form and typed commands save one text. To save a list, enter a JSON array in the user file. Editing another field leaves the list intact."
     },
     {
       "id": "manifest.userConfig.options",
@@ -103,7 +109,8 @@
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/install-options.feature :: Typed install checks a required choice and boolean with no default"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#limit-a-field-to-fixed-options"
@@ -115,7 +122,9 @@
       "scenarios": [
         "features/plugin/options.feature :: A plugin with an unset required option and a theme is partial for the theme alone (D-PO3-01)",
         "features/plugin/options.feature :: A plugin with a required option that has no value installs without --partial (D-PO3-01)",
-        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/tui/configure.feature :: A detail install asks for a missing required value",
+        "features/plugin/install-options.feature :: Escape keeps a completed typed install and saves no drafts"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
@@ -129,14 +138,17 @@
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration",
       "scenarios": [
         "features/plugin/secrets.feature :: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)",
-        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/configure.feature :: Replacing a secret exposes no characters",
+        "features/plugin/tui/configure.feature :: Disabled details open Configure options for the selected scope"
       ],
       "limits": [
         {
           "text": "Pi keeps secrets in the user's claude-plugins.secrets.json with mode 0600. It uses no system keychain.",
           "decision": "D-PO-01"
         }
-      ]
+      ],
+      "note": "The form masks every character. Leave the replacement blank to keep the saved secret. A typed command can stay in Pi's input history."
     },
     {
       "id": "manifest.userConfig.title",
@@ -145,7 +157,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A plugin whose option has no title is unavailable (PG-CORE-03, D-PG10-20)",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -158,7 +171,9 @@
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/configure.feature :: Direct Configure edits one value and keeps the others",
+        "features/plugin/install-options.feature :: Typed install checks a required choice and boolean with no default"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -170,7 +185,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/configure.feature :: Only explicit selector changes are saved"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -182,7 +198,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/configure.feature :: Configure saves paths without changing a saved list"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -194,7 +211,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/configure.feature :: Configure saves paths without changing a saved list"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -206,7 +224,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice"
+        "features/plugin/option-form.feature :: Configure saves paths, a number, a switch and a choice",
+        "features/plugin/configure.feature :: Save names the first invalid option until corrected"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -218,7 +237,8 @@
       "scenarios": [
         "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/plugin/configure.feature :: Configure saves each kind of value as its JSON type (D-PO1-02)",
-        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region"
+        "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
+        "features/plugin/tui/configure.feature :: Optional-only detail install goes straight to Configure options"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
@@ -379,7 +399,12 @@
       "source": "https://code.claude.com/docs/en/plugins/components#when-the-configuration-dialog-appears",
       "scenarios": [
         "features/plugin/option-form.feature :: Install masks the required token and saves it apart from the region",
-        "features/plugin/option-form.feature :: Canceling the optional region keeps the plugin enabled and its token intact"
+        "features/plugin/option-form.feature :: Canceling the optional region keeps the plugin enabled and its token intact",
+        "features/plugin/tui/configure.feature :: A detail install asks for a missing required value",
+        "features/plugin/tui/configure.feature :: Optional-only detail install goes straight to Configure options",
+        "features/plugin/tui/configure.feature :: Explicit Enable asks even for an unset optional default",
+        "features/plugin/tui/configure.feature :: Marked installation never opens Configure",
+        "features/plugin/tui/configure.feature :: Space enables without a form"
       ]
     },
     {
@@ -434,7 +459,7 @@
       "limits": [
         {
           "text": "A server whose command or argument would start with `~` because of an option is left out, and the install says so.",
-          "requirement": "PMCP-02"
+          "decision": "D-CPL21-11"
         },
         {
           "text": "An option inside the default of a variable, as in `${NAME:-${user_config.<key>}}`, is not replaced.",
@@ -460,10 +485,19 @@
     {
       "id": "plugin.behavior.options-of-an-mcp-bundle",
       "capability": "Asks for the settings that a bundled MCP server declares in its own `user_config`, and does not start the server while a required one has no value.",
-      "state": "open",
-      "requirement": "PMCP-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: A bundled server receives its saved token from <key>",
+        "features/mcp-server/sources.feature :: An unset bundle requirement prevents startup even when no launch field uses it"
+      ],
+      "limits": [
+        {
+          "text": "Install accepts --config for a downloaded bundle as well as for a local one. Claude Code limits this flag to local bundles.",
+          "decision": "D-CPL21-12"
+        }
+      ]
     },
     {
       "id": "plugin.behavior.options-refused-in-a-shell-hook",

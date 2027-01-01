@@ -737,6 +737,17 @@ describe("planReconcile", () => {
     });
   });
 
+  test("a project can hide a user plugin without declaring its marketplace", () => {
+    // arrange
+    const merged = mergedConfig({}, { "demo@catalog": { enabled: false } });
+
+    // act
+    const plan = planReconcile(merged, stateWith(), "project");
+
+    // assert
+    assert.deepEqual(plan, emptyReconcilePlan("project"));
+  });
+
   test("routes dangling enabled and disabled declarations to diagnostics before action buckets", () => {
     // arrange
     const merged = mergedConfig(

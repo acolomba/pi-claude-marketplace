@@ -1485,6 +1485,73 @@ test("D-10-15 / D-18-07: a reinstall that landed the marketplace's current copy 
   });
 });
 
+test("D-10-13: a reinstall a dependent's range admitted names the range on its cause line", () => {
+  // arrange
+  const disclosure = 'constrained to the combined range (^1.0.0) -- required by "app@tools"';
+  const outcome: ReinstallReinstalledOutcome = {
+    partition: "reinstalled",
+    resourcesChanged: true,
+    name: "lib",
+    marketplace: "tools",
+    scope: "project",
+    version: "1.0.0",
+    fromVersion: "1.0.0",
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+    constraint: { disclosure, fellBackToCurrentCopy: false },
+  };
+
+  // act
+  const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
+
+  // assert
+  assert.deepStrictEqual(row, {
+    status: "reinstalled",
+    name: "lib",
+    dependencies: [],
+    version: "1.0.0",
+    cause: new Error(disclosure),
+    severity: "info",
+    needsReload: true,
+  });
+});
+
+test("A saved data warning keeps the constraint that chose the new version", () => {
+  // arrange
+  const disclosure = 'constrained to ^1.0.0 -- required by "app@tools"';
+  const outcome: ReinstallReinstalledOutcome = {
+    partition: "reinstalled",
+    resourcesChanged: true,
+    name: "lib",
+    marketplace: "tools",
+    scope: "project",
+    version: "1.1.0",
+    fromVersion: "1.0.0",
+    stagedAgentNames: [],
+    stagedMcpServerNames: [],
+    declaresAgents: false,
+    declaresMcp: false,
+    declaresWorkflows: false,
+    dataCleanupFailed: true,
+    constraint: { disclosure, fellBackToCurrentCopy: false },
+  };
+
+  // act
+  const row = reinstalledRowFromOutcome(outcome, undefined, runWithNothingLoaded().softDeps);
+
+  // assert
+  assert.equal(row.status, "reinstalled");
+  assert.equal(row.severity, "warning");
+  assert.equal(row.needsReload, true);
+  assert.deepStrictEqual(
+    row.cause,
+    new Error("Saved data may remain", { cause: new Error(disclosure) }),
+  );
+});
+
 test("REINSTALL_CONTEXT declares complete row policies", () => {
   // arrange
   const expectedPolicies = {

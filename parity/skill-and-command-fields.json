@@ -15,18 +15,20 @@
     {
       "id": "command.behavior.disable-model-invocation-true-words",
       "capability": "Reads `yes`, `on`, and `1` in the `disable-model-invocation` of a command like `true`, in small or capital letters.",
-      "state": "open",
-      "requirement": "PSKL-01",
-      "note": "Today only `true` counts. With another word, the model can still start the command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The tool refuses a command that only the user may run"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
     {
       "id": "command.behavior.dot-named-command",
       "capability": "Finds a command file or a folder of commands also when its name starts with a dot, such as `commands/.release.md`.",
-      "state": "open",
-      "requirement": "PSKL-06",
-      "note": "Today such a file or folder is skipped. The page does not name this case.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/listing.feature :: Pi offers commands whose file or folder starts with a dot"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#commands"
     },
@@ -44,9 +46,10 @@
     {
       "id": "command.behavior.linked-command",
       "capability": "Finds a command behind a symbolic link when the target of the link stays in the plugin or in its marketplace, so two plugins can share one command.",
-      "state": "open",
-      "requirement": "PSKL-06",
-      "note": "Today every link in a commands folder is skipped.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/listing.feature :: Pi offers a shared command under the name of its link"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
@@ -75,9 +78,10 @@
     {
       "id": "command.behavior.user-invocable-hides-the-menu-item",
       "capability": "Leaves a command with `user-invocable: false` out of the `/` menu, because the user cannot start it.",
-      "state": "open",
-      "requirement": "PSKL-09",
-      "note": "A typed start is refused today, and the menu of Pi still shows the command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/aliases.feature :: Pi's terminal menu hides the template and alias of a command the user may not type"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -173,7 +177,6 @@
         "features/slash-command/model-runs.feature :: The tool refuses a command that only the user may run",
         "features/slash-command/model-runs.feature :: The model is offered a tool that lists the described commands"
       ],
-      "note": "The other words for true do not work yet: the row `command.behavior.disable-model-invocation-true-words`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -321,7 +324,6 @@
           "requirement": "PLDG-09"
         }
       ],
-      "note": "Pi still shows the command in its menu: the row `command.behavior.user-invocable-hides-the-menu-item`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -435,7 +437,7 @@
         "features/skill/frontmatter.feature :: A skill that disables model invocation runs on its slash command and is left out of the model's skill list",
         "features/skill/model-reads.feature :: A skill that neither the user nor the model may start is refused when typed, and a model that reads its file gets the file as written and starts nothing"
       ],
-      "note": "The model can still read the file of the skill, and that starts nothing. The other words for true do not work yet: the row `skill.behavior.disable-model-invocation-true-words`.",
+      "note": "The model can still read the file of the skill, and that starts nothing.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -595,7 +597,6 @@
           "requirement": "PLDG-09"
         }
       ],
-      "note": "Pi still shows its own item of the skill in the menu: the row `skill.behavior.user-invocable-hides-the-menu-item`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -612,18 +613,20 @@
     {
       "id": "skill.behavior.background-false-words",
       "capability": "Reads `no`, `off`, and `0` in the `background` of a skill or command like `false`, in small or capital letters.",
-      "state": "open",
-      "requirement": "PSKL-01",
-      "note": "Today only `false` and `no` count. With `off`, `0`, or `No`, the fork runs in the background.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill that forks with background false runs its body in a pi-subagents child and puts the result in the conversation"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
     {
       "id": "skill.behavior.disable-model-invocation-true-words",
       "capability": "Reads `yes`, `on`, and `1` in the `disable-model-invocation` of a skill like `true`, in small or capital letters.",
-      "state": "open",
-      "requirement": "PSKL-01",
-      "note": "Today only `true` counts. With another word, the model can still start the skill.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/frontmatter.feature :: A skill that disables model invocation with yes stays out of the model's list"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -639,9 +642,10 @@
     {
       "id": "skill.behavior.frontmatter-size-limit",
       "capability": "Does not load a skill, a command, or an agent of a plugin whose frontmatter is larger than 64 KB, and tells the user which file it is.",
-      "state": "open",
-      "requirement": "PSKL-01",
-      "note": "Today the size is not checked.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/frontmatter.feature :: Installing a skill with more than 64 kb of frontmatter names the skipped file"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/changelog#2-1-340"
     },
@@ -699,18 +703,21 @@
     {
       "id": "skill.behavior.user-invocable-hides-the-menu-item",
       "capability": "Leaves a skill with `user-invocable: false` out of the `/` menu, because the user cannot start it.",
-      "state": "open",
-      "requirement": "PSKL-09",
-      "note": "A typed start is refused today, and the menu of Pi still shows its own item `/skill:<name>`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/aliases.feature :: Pi's terminal menu hides a skill the user may not type after the skill prefix",
+        "features/skill/aliases.feature :: Pi's terminal menu leaves out the alias of a skill the user may not type"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
     {
       "id": "skill.behavior.yaml-alias-in-a-run-field",
       "capability": "Reads a YAML alias in a field such as `model`, `effort`, or `context` as the value that the author marked with an anchor.",
-      "state": "open",
-      "requirement": "PSKL-01",
-      "note": "Today the install writes the line `name` again. So an alias of the value of `name` can give another field a wrong value, with no message. `disallowed-tools` and `agent` are checked.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-effort.feature :: A skill keeps the effort it takes from a yaml alias of its original name"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },

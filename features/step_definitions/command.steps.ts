@@ -205,10 +205,10 @@ When(
     const tui = await this.startTuiSession();
     const mark = tui.markOutput();
     tui.sendLine(expandTokens(command, this.tokens));
-    // A startup warning can match the first line of the reload result.
-    // Wait for Pi to finish the requested reload before reading that notice.
     if (command === "/claude:plugin reload") {
-      await tui.waitForTextAfter("Reloaded keybindings", mark, TERMINAL_COMMAND_MS);
+      // Pi can be quiet for longer than the pause below before the reload is
+      // done, and the screen then still shows the warnings of the start.
+      await tui.waitForReload(mark);
     }
 
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
@@ -252,7 +252,7 @@ When(
 When(
   "the user resizes pi's terminal to {int} columns and {int} rows",
   async function (this: ScenarioWorld, columns: number, rows: number) {
-    await this.requireTuiSession().resize(columns, rows);
+    await this.requireTuiSession().resize(columns, rows, { waitForRedraw: true });
   },
 );
 
@@ -334,13 +334,28 @@ Then(
   },
 );
 
-Then("the result has these fields:", function (this: ScenarioWorld, table: DataTable) {
+function compareFields(world: ScenarioWorld, table: DataTable, read = (value?: string) => value) {
   const stated = table.raw().map(([name]) => String(name));
-  const fields = envelopeFields(this.lastResult(), this.tokens);
-  const rows = namesLike(stated, new Set(fields.keys())).map((name) => [name, fields.get(name)]);
-  assert.deepStrictEqual(rows, table.raw());
-  this.markResultsCompared();
+  const fields = envelopeFields(world.lastResult(), world.tokens);
+  const names = namesLike(stated, new Set(fields.keys()));
+  assert.deepStrictEqual(
+    names.map((name) => [name, read(fields.get(name))]),
+    table.raw(),
+  );
+  world.markResultsCompared();
+}
+
+Then("the result has these fields:", function (this: ScenarioWorld, table: DataTable) {
+  compareFields(this, table);
 });
+
+// Each MCP implementation registers a server under a name of its own.
+Then(
+  "the result has these fields, apart from the registered server names:",
+  function (this: ScenarioWorld, table: DataTable) {
+    compareFields(this, table, (value) => value?.replaceAll(/"registeredName":"[^"]*",?/gu, ""));
+  },
+);
 
 Then("the result lists these plugins:", function (this: ScenarioWorld, table: DataTable) {
   const [stated = []] = table.raw();
@@ -465,9 +480,15 @@ Then(
     const screen = (): string[] =>
       tui.screenLines().map((line) => projectTokens("", line, this.tokens));
     await tui.waitForScreen(
-      () => screen().some((line) => line.trim() === anchor.trim()),
+      () => {
+        const lines = screen();
+        return (
+          lines.some((line) => line.trim() === anchor.trim()) &&
+          terminalNotice(lines, anchor) === expected
+        );
+      },
       TERMINAL_COMMAND_MS,
-      `the notice ${anchor}`,
+      `the notice ${expected}`,
     );
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
     assert.strictEqual(terminalNotice(screen(), anchor), expected);

@@ -130,7 +130,12 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parseEntrySource, type ParsedSource, type PathSource } from "../../domain/source.ts";
+import {
+  marketplaceOptions,
+  parseEntrySource,
+  type ParsedSource,
+  type PathSource,
+} from "../../domain/source.ts";
 import {
   declaredOptions,
   ownedOptions,
@@ -141,6 +146,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
+import { mcpBundleReader } from "../../platform/mcp-bundle.ts";
 import {
   WorkflowsUnstageRefusedError,
   WorkflowTargetOccupiedError,
@@ -757,7 +763,7 @@ async function addTargetScopeMarketplace(
   const added = await recordAsInstallFailure(record, {
     state,
     locations,
-    source: parseAddableSource(rawSource),
+    source: parseAddableSource(rawSource, undefined, marketplaceOptions(sourceRecord.source)),
     cwd: opts.cwd,
     removalOps: opts.removalOps,
     ...(notes !== undefined && { cloneNotes: underMarketplaceName(notes, marketplace) }),
@@ -923,6 +929,7 @@ async function preflightInstallResolve(
     marketplaceRoot: targetMp.marketplaceRoot,
     marketplaceName: marketplace,
     marketplaceSource: targetMp.source,
+    resolveMcpBundle: mcpBundleReader(locations),
     resolveSnapshotPluginRoot: async (source) => {
       const prepared = await prepareSnapshot({
         locations,
@@ -1702,6 +1709,7 @@ async function runInstallLedgerBody(
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginDataDir: installCtx.pluginDataDir,
         agentsDirs: installCtx.agentsDirs,
+        boundary: installCtx.resolved.boundary,
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
@@ -1785,6 +1793,7 @@ async function runInstallLedgerBody(
         pluginName: installCtx.plugin,
         pluginRoot: installCtx.resolved.pluginRoot,
         hooksValue,
+        boundary: installCtx.resolved.boundary,
         namedFiles: installCtx.resolved.hooksNamedFiles ?? [],
       });
       installCtx.hooksFileWritten = true;

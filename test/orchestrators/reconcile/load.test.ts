@@ -1764,3 +1764,35 @@ for (const autoapply of [true, false]) {
     verifyBoundary();
   });
 }
+
+for (const [mode, timeout, limited] of [
+  ["json", "100", true],
+  ["tui", "100", false],
+  ["print", "0", false],
+  ["rpc", "2147483648", false],
+] as const) {
+  test(
+    "autoapply in " +
+      mode +
+      " with timeout " +
+      timeout +
+      (limited ? " sets a marketplace deadline" : " has no deadline"),
+    async (t) => {
+      // arrange
+      const scope = await createHelloScope(t, "sync", true);
+      const { loadReconcile: loadPlugins, applied } = recordingLoad({
+        CLAUDE_CODE_SYNC_PLUGIN_INSTALL: "1",
+        CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS: timeout,
+      });
+      const { ctx } = createNotificationBoundary(0);
+      const options = trustedLoadOptions({ ...ctx, mode }, scope.cwd);
+
+      // act
+      await loadPlugins(options);
+
+      // assert
+      assert.equal(applied.length, 1);
+      assert.equal(applied[0]?.marketplaceSignal instanceof AbortSignal, limited);
+    },
+  );
+}

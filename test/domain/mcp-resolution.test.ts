@@ -480,7 +480,7 @@ test("D-CF6-01: keeps Claude Code's object order for integer-like server names a
     "/plugins/alpha/.mcp.json": {
       contents: JSON.stringify({
         b: { type: "ws", url: "wss://mcp.example.com/ws" },
-        "10": { command: "node" },
+        "10": { command: "python" },
       }),
     },
   });
@@ -1628,4 +1628,92 @@ test("MREC-01 / D-CF6-01: declares supported and blocked servers in merge order,
     ["live", { type: "ws", url: "wss://mcp.example.com/ws" }],
     ["last", { command: "python" }],
   ]);
+});
+
+test("merges a contained bundle and an HTTPS bundle in declaration order", async () => {
+  // arrange
+  const resolution = emptyResolution();
+  const sources: string[] = [];
+  const url = "https://plugins.example/db.dxt";
+  const manifest = { mcpServers: ["./db.mcpb", url] };
+
+  // act
+  const dirty = await resolveStrictMcp(
+    { entry: {}, manifest, pluginRoot: "/plugins/demo", resolution },
+    {
+      ...mcpFiles({}),
+      resolveMcpBundle: (source) => {
+        sources.push(source);
+        return Promise.resolve({ servers: { db: { command: source } }, options: {} });
+      },
+    },
+  );
+
+  // assert
+  assert.strictEqual(dirty, false);
+  assert.deepStrictEqual(sources, ["/plugins/demo/db.mcpb", url]);
+  assert.deepStrictEqual(resolution.mcpServers, { db: { command: url } });
+  assert.deepStrictEqual(resolution.unsupported, []);
+});
+
+test("ignores a bundle whose setting schema is invalid", async () => {
+  // arrange
+  const resolution = emptyResolution();
+
+  // act
+  await resolveStrictMcp(
+    { entry: { mcpServers: "./db.mcpb" }, manifest: null, pluginRoot: "/plugins/demo", resolution },
+    {
+      ...mcpFiles({}),
+      resolveMcpBundle: () =>
+        Promise.resolve({ servers: { db: { command: "node" } }, options: { "db.key": false } }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(resolution.mcpServers, {});
+  assert.deepStrictEqual(resolution.unsupported, ["mcpServers"]);
+});
+
+test("keeps the qualified options of a bundle", async () => {
+  // arrange
+  const resolution: McpResolution = emptyResolution();
+  const options = { "db.color": { type: "string", title: "Color", description: "Label color" } };
+
+  // act
+  await resolveStrictMcp(
+    { entry: { mcpServers: "./db.mcpb" }, manifest: null, pluginRoot: "/plugins/demo", resolution },
+    {
+      ...mcpFiles({}),
+      resolveMcpBundle: () => Promise.resolve({ servers: { db: { command: "node" } }, options }),
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(resolution.declaredUserConfig, options);
+});
+
+test("the first URL or stdio launch wins after name replacement (PMCP-03)", async () => {
+  const resolution = emptyResolution();
+  const first = { command: "node", args: ["one"], env: { A: "1", B: "2" } };
+  const web = { type: "http", url: "https://example.org" };
+  const distinct = {
+    first,
+    web,
+    differentArgs: { ...first, args: ["two"] },
+    differentEnv: { ...first, env: { A: "2", B: "1" } },
+  };
+  const manifest = {
+    mcpServers: {
+      ...distinct,
+      alias: { ...web, headers: { "X-Test": "second" } },
+      copy: { ...first, env: { B: "2", A: "1" } },
+    },
+  };
+  await resolveStrictMcp(
+    { entry: {}, manifest, pluginRoot: "/plugins/alpha", resolution },
+    mcpFiles({ "/plugins/alpha/.mcp.json": { contents: JSON.stringify({ first: web }) } }),
+  );
+  assert.deepEqual(resolution.mcpServers, distinct);
+  assert.deepEqual(resolution.declaredMcpServers, distinct);
 });

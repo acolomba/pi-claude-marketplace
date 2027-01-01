@@ -2100,3 +2100,21 @@ test("excludes only the time a prompt overlaps each prepared call", () => {
     [70, 40],
   );
 });
+
+test("a project hides user hooks until the next project loads", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const user = { ...routingEntry("demo", 0), scope: "user" as const };
+  const project = routingEntry("demo", 1);
+  const other = { ...user, marketplace: "other" };
+  runtime.setRoutingBucket("PreToolUse", [user, project, other]);
+
+  // act
+  runtime.recordProjectTrust("/one", true, new Set(["demo@catalog"]));
+  const hidden = runtime.getRoutingBucket("PreToolUse");
+  runtime.recordProjectTrust("/two", false);
+
+  // assert
+  assert.deepEqual(hidden, [project, other]);
+  assert.deepEqual(runtime.getRoutingBucket("PreToolUse"), [user, project, other]);
+});

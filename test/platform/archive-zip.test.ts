@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { materializeArchive } from "../../extensions/pi-claude-marketplace/platform/archive-zip.ts";
+import {
+  extractMcpBundle,
+  materializeArchive,
+} from "../../extensions/pi-claude-marketplace/platform/archive-zip.ts";
 import { pluginArchive } from "../../features/lib/plugin-archive.ts";
 
 const REQUEST = { url: "https://plugins.example/plugin.zip" };
@@ -165,3 +168,17 @@ for (const limits of [
     await assert.rejects(materializeArchive(REQUEST, work, tree, undefined, limits), INVALID);
   });
 }
+
+test("a bundle keeps its own manifest at the archive root", async (t) => {
+  // arrange
+  const zip = pluginArchive([{ name: "manifest.json", text: PLUGIN }]);
+  const { work, tree } = await stage(t, zip);
+  const file = join(work, "server.mcpb");
+  await writeFile(file, zip);
+
+  // act
+  await extractMcpBundle(file, tree);
+
+  // assert
+  assert.strictEqual(await readFile(join(tree, "manifest.json"), "utf8"), PLUGIN);
+});

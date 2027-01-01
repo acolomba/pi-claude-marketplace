@@ -6,17 +6,15 @@ Each row is a field of an agent file, a tool that an agent can have, or somethin
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (11)
+## Open (9)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `agent.behavior.agent-that-inherits-the-conversation` | Lets the model start an agent as a fork, which begins with the conversation so far in place of an empty one. This works when Pi saves the session, and no scenario proves it: a scenario would have to compare the messages of a fork of a plugin's agent, and pi-subagents puts pages of its own text into them. It also has a limit: the fork follows the instructions of the agent that the call names and can use only that agent's tools, where a fork of Claude Code keeps those of the conversation. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents) |
-| `agent.behavior.agent-types-of-the-main-agent` | Limits the agents that the main conversation can start to the types in `Agent(<type>, <type>)`, when the main conversation itself runs as an agent. On Pi, the main conversation cannot run as an agent yet. | PAGT-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned) |
 | `agent.behavior.built-in-names-in-a-call` | Has the agents `general-purpose`, `Explore`, and `Plan`, which the model can start by these names when the text of a plugin asks for it. A skill or command that forks can already name these agents. | PAGT-06 | [2.1.358](https://code.claude.com/docs/en/sub-agents#built-in-subagents) |
 | `agent.behavior.continue-a-finished-agent` | Lets the model send a message to an agent that has finished, which goes on with all that it did before. This works with the tool `subagent_resume` of pi-subagents, and no scenario proves it: a scenario would have to give the tool the id of the run, which is a new random value each time. It also has a limit: the model can name the agent only by that id, and PAGT-06 covers the names. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/sub-agents#resume-subagents) |
-| `agent.behavior.linked-agent` | Loads an agent file that is a symbolic link, when the target stays inside the plugin or its marketplace. | PSKL-06 | [2.1.358](https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks) |
 | `agent.behavior.model-sees-the-agents` | Shows the model the name and the description of each agent before it starts one, so that it can choose an agent by itself. Today the model has to ask pi-subagents for the list with the tool `subagent_agents`. | PAGT-06 | [2.1.358](https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation) |
 | `agent.behavior.name-in-the-call` | Lets the call that starts an agent give it a name, which later messages to the agent can use. | PAGT-06 | [2.1.358](https://code.claude.com/docs/en/sub-agents#subagent-names) |
 | `agent.behavior.project-context-files` | Gives an agent the context files of the project, such as its `CLAUDE.md` and `AGENTS.md`, beside its own system prompt. This works, and no scenario proves it: a scenario would have to put a context file into the project and find its text in what the agent's model gets. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup) |
@@ -59,12 +57,13 @@ The maintainer put this off. It does not count as closed.
 | `agent.tool.WebSearch` | Gives an agent whose `tools` names `WebSearch` the tool that searches the web. Pi has no such tool, so the name is dropped from the list. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/tools-reference#websearch-tool-behavior) |
 | `frontmatter.agent.memory.local` | Gives the agent a folder for notes about this project that stay out of the project's repository, with `memory: local`. The install warns and drops this field until pi-subagents supports local memory. | D-CPL14-01 | [2.1.358](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory) |
 
-## Not applicable (11)
+## Not applicable (12)
 
 This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `agent.behavior.agent-types-of-the-main-agent` | Limits the agents that the main conversation can start to the types in `Agent(<type>, <type>)`, when the main conversation itself runs as an agent. | Plugin agents run only as subagents, so there is no main agent to limit.<br>D-CPL16-01 | [2.1.358](https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned) |
 | `agent.behavior.built-in-names-of-claude-code` | Has the agents `claude`, `statusline-setup`, `claude-code-guide`, and `web-fetch` for work on Claude Code itself. | These agents serve the screens, the documentation, and the web tool of Claude Code, and a plugin has no reason to start them on Pi.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#built-in-subagents) |
 | `agent.tool.AskUserQuestion` | Gives this tool, which asks the user a question with answers to choose from, to the main conversation and never to an agent. | An agent has the tool in neither program. The row of the tool itself is about the main conversation.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#available-tools) |
 | `agent.tool.Workflow` | Gives this tool, which runs a workflow, to the main conversation and never to an agent, also when `tools` names it. | An agent whose `tools` names it does not get it here either. An agent without a `tools` list that runs in the background is offered the workflow engine's own tools.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/sub-agents#available-tools) |
@@ -77,7 +76,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `frontmatter.agent.observerMessage` | Is ignored in the agent of a plugin. In other agents, it is the message for the agent that watches this one, a part of Claude Code that is not documented. | Claude Code ignores the field too, and its documentation does not name it. The install says so.<br>D-CPL-07 | 2.1.358 (`binary:observerMessage`) |
 | `frontmatter.agent.permissionMode` | Is ignored in the agent of a plugin. In an agent of the user or the project, it sets which actions the agent may take without a question to the user. | Claude Code ignores the field too, and the install says so. Pi has no permission modes.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents) |
 
-## Works (33)
+## Works (34)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -93,6 +92,7 @@ It works, and the behavioral scenarios of the row run it.
 | `agent.behavior.git-status` | Gives an agent a short report of the git status of the project when it starts. | [An agent gets git status and skips both instruction files only with omitClaudeMd set to true](../../features/agent/invocation.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup) |
 | `agent.behavior.global-context-file` | Gives an agent the user's own context file, `~/.claude/CLAUDE.md`, beside the files of the project. Pi reads the global instructions from its agent folder. | [An agent gets git status and skips both instruction files only with omitClaudeMd set to true](../../features/agent/invocation.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#what-loads-at-startup) |
 | `agent.behavior.limit-of-preloaded-skills` | Puts at most the first 32 skills of the field `skills` into the context of an agent. | [The agent preloads the 32nd skill and ignores the 33rd](../../features/agent/source-fields.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#preload-skills-into-subagents) |
+| `agent.behavior.linked-agent` | Loads an agent file that is a symbolic link, when the target stays inside the plugin or its marketplace. | [Pi lists a shared agent under the name of its link](../../features/agent/listing.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks) |
 | `agent.behavior.lone-carriage-returns` | Reads the fields of an agent file whose lines end with single carriage returns, also when a value has to be repaired first because it is not valid YAML. | [Repair keeps an agent's tool list when lone carriage returns end its lines](../../features/agent/source-fields.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#write-subagent-files) |
 | `agent.behavior.long-name` | Names an agent after its file when its `name` has more than 256 characters. | [An agent whose name exceeds 256 characters takes its file name](../../features/agent/source-fields.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents) |
 | `agent.behavior.model-starts-an-agent` | Lets the model start the agent of a plugin by its name, `<plugin>:<agent>`, with a task that the model writes. The agent of a project's plugin starts only when Pi trusts the project (D-PG10-01). | [A foreground agent run starts a child whose system prompt is the agent body](../../features/agent/invocation.feature)<br>[A same-name agent runs the body of the plugin that names it](../../features/agent/invocation.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation) |

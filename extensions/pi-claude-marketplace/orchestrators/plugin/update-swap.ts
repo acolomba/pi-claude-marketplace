@@ -257,6 +257,8 @@ export interface ThreePhaseArgsBase {
   readonly env: ClaudeEnv;
   readonly local?: boolean;
   readonly partial?: boolean;
+  /** PBL-07: the offer that the user agreed to (`PreparePluginUpdateOptions`). */
+  readonly shownOffer?: NonNullable<PreparePluginUpdateOptions["shownOffer"]>;
   /**
    * D-P3-11 / D-P3-12: the MCP implementation of the calling run. The
    * preflight asks for `--partial` against its view, and the outcome reports
@@ -555,6 +557,7 @@ async function prepareUpdateAgents(
     pluginRoot: installable.pluginRoot,
     pluginDataDir: inputs.pluginDataDir,
     agentsDirs: inputs.agentsDirs,
+    boundary: installable.boundary,
     knownSkills: inputs.skills.result.recorded.map((record) => record.generatedName),
     skillSources: inputs.skills.result.recorded,
     referenceNames: inputs.referenceNames,
@@ -1310,6 +1313,7 @@ async function commitUpdateHooks(
     pluginName: args.plugin,
     pluginRoot: installable.pluginRoot,
     hooksValue: installable.hooksValue,
+    boundary: installable.boundary,
     namedFiles: installable.hooksNamedFiles ?? [],
   });
   // D-100-02 / ENBL-11: `hooksValue` is the supported subset already.

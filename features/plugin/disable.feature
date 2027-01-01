@@ -11,6 +11,46 @@ Feature: Plugin disable
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
 
+  Scenario: A local project override hides a user plugin when the base config declares the marketplace
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project --local"
+    When the user runs "/claude:plugin pending --scope project"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id            | enabled |
+      | demo@fixtures | false   |
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: A project hides a user plugin only in that project
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin disable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | disabled  |         | project | 1.0.0   |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            | enabled |
+      | demo@fixtures | false   |
+    When the user runs "/claude:plugin apply --scope project"
+    Then the project scope has no installed plugins
+    When the user reloads pi
+    Then the session offers no skills
+    When the user starts a new pi session in another project
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
   Scenario: Disabling with --local a plugin only the base layer declares fails as plugin in base layer only
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user runs "/claude:plugin disable demo@fixtures --scope project --local"
@@ -283,3 +323,46 @@ Feature: Plugin disable
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.2.0   | true    |
+
+  Scenario: Disable all keeps both plugins installed and turns them off
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+      | app  | 2.0.0   |
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install app@fixtures --scope project"
+    When the user runs "/claude:plugin disable --all"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status   | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | disabled |         | project | 1.0.0   |
+      | fixtures         | project           | app@fixtures  | app  | disabled |         | project | 2.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | app@fixtures  | 2.0.0   | false   |
+      | demo@fixtures | 1.0.0   | false   |
+
+  Scenario: Disable all also turns off a dependency from a local marketplace
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    When the user runs "/claude:plugin disable -a"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id        | name | status   | reasons | scope   | version |
+      | tools            | project           | app@tools | app  | disabled |         | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | disabled |         | project | 1.2.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+      | lib@tools | 1.2.0   | false   |

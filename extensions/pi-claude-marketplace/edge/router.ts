@@ -161,7 +161,7 @@ interface MarketplaceVerbSignature {
 }
 
 const MARKETPLACE_VERB_SIGNATURES = {
-  add: { args: "<source> [--scope user|project] [--local]" },
+  add: { args: "<source> [--scope user|project] [--local] [--sparse <paths...>]" },
   remove: { alias: "rm", args: "<name> [--scope user|project] [--local]" },
   list: { alias: "ls", args: "[--scope user|project]" },
   info: { args: "<name> [--scope user|project]" },
@@ -197,9 +197,9 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  pending [--scope user|project]",
   "  apply [--scope user|project]",
   "  reset [--scope user|project] [--keep-data]",
-  "  autoapply [on|off] [--scope user|project] [--local]",
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]",
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)",
   "  import [--scope user|project]",
   "  browse",

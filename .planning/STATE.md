@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 8
-current_phase_name: Hook Input and Session Output
-status: complete
-stopped_at: Phase 8 verified on features/gaps12. Stopped after Phase 8.
-last_updated: "2027-01-01T17:13:36.782Z"
+current_phase: 9
+current_phase_name: Stop, Batch, and Permission Hooks
+status: ready_to_plan
+stopped_at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
+last_updated: "2027-01-01T17:13:36Z"
 last_activity: 2027-01-01
-last_activity_desc: Phase 8 passed the full check and all seven requirements.
-state_head: cf948fe6b8614f9fe8cd658085e6673ed85cf2e9
+last_activity_desc: "Phase 8 passed review and verification."
+state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
 progress:
   total_phases: 24
-  completed_phases: 11
-  total_plans: 93
-  completed_plans: 93
-  percent: 46
+  completed_phases: 15
+  total_plans: 107
+  completed_plans: 107
+  percent: 63
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 8 hook input and session output.
+**Current focus:** Phase 8 verified. Phase 9 is next.
 
 ## Current Position
 
-Phase: 8 — Hook Input and Session Output
-Plan: 08-01
-Status: Complete and verified
-Last activity: 2027-01-01 — Phase 8 passed the full check and all seven requirements.
+Phase: 9 — Stop, Batch, and Permission Hooks
+Plan: Not started
+Status: Ready to plan
+Last activity: 2027-01-01 -- Phase 8 passed review and npm run check on features/gaps12.
 
 
 ## Known Snags for the Next Close
@@ -72,6 +72,7 @@ Last activity: 2027-01-01 — Phase 8 passed the full check and all seven requir
 
 | Phase | State | Resume |
 |-------|-------|--------|
+| 21 | verification_deferred_gaps | $gsd-plan-phase 21 --gaps |
 
 ## Known Risk Worth Revisiting
 
@@ -86,6 +87,7 @@ earlier milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 | Category       | Item                                                                                                                                                                                          | Status          | Deferred At          | Milestone |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- | -------------------- | --------- |
+| debug_sessions | pi-startup-latency | investigating | 2026-12-31 | plugin-browser-tui |
 | verification_override | Phase 01 (identical scope roots): `human_needed`; letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 | verification_override | Phase 02 (shared workflow directories): `human_needed`; hard-link refusal on Android or AFS and letter case on macOS or Windows not tested; also predates `7583380a` | acknowledged | 2026-12-19 | scope-isolation |
 
@@ -106,8 +108,15 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 82 | Track native agent identity in AGTIDENT-01 and trim preload guidance | 2026-12-30 | be87e98a8 | — | — |
 | 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
 | 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
+| 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
+| 261231-cx6 | Remove the extension agent flag | 2026-12-31 | f6252378f | complete | [261231-cx6-remove-the-extension-agent-flag](./quick/261231-cx6-remove-the-extension-agent-flag/) |
+| 261231-jm0 | Keep plugin agents as subagents only | 2026-12-31 | 431cb265b | complete | [261231-jm0-keep-plugin-agents-as-subagents-only](./quick/261231-jm0-keep-plugin-agents-as-subagents-only/) |
+| 270101-9jj | Read complete agent activity records while a hook check waits | 2027-01-01 | 4f5a731ee | complete | [270101-9jj-read-complete-agent-activity-records-whi](./quick/270101-9jj-read-complete-agent-activity-records-whi/) |
+| 270101-cqk | Extend copyright notices through 2027 | 2027-01-01 | 4618cbb1e | complete | [270101-cqk-extend-copyright-notices-through-2027](./quick/270101-cqk-extend-copyright-notices-through-2027/) |
 
 ## Operator Next Steps
+
+- Continue the [Pi startup investigation](debug/pi-startup-latency.md) on the next affected host.
 
 - Review the decision rows of runtime-gaps and foreground-child-hooks that
   still say "pending the maintainer's review" or "the maintainer has not
@@ -133,6 +142,8 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
+- The [Plugin Browser TUI milestone](milestones/plugin-browser-tui-MILESTONE-AUDIT.md) closed on 2026-12-31 with all 55 requirements verified. [PR #413](https://github.com/acolomba/pi-claude-marketplace/pull/413) carries the browser and its archive.
+
 - 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
   requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
   names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
@@ -151,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T17:13:36.782Z
-Stopped at: Phase 8 verified on features/gaps12. Stopped after Phase 8.
+Last session: 2027-01-01T17:13:36Z
+Stopped at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
 Resume file: None

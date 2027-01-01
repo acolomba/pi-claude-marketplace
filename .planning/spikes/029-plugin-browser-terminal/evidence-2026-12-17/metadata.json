@@ -1,0 +1,79 @@
+{
+  "date": "2026-12-17",
+  "initialCandidateSha": "3bb36d59bff5a0489841f49e44cca36104d7b875",
+  "candidateState": "parent uncommitted fixes at capture",
+  "sourcesSha256": {
+    "terminal.mjs": "683b914022319f741cb761e2a80dc8fd453ae409fd3382d886e1b81460e94c64",
+    "support.mjs": "501cb1186303c32d2d9427724a04927171ea8933c73b2e428c642cbe76a8a1bf"
+  },
+  "claudeVersion": "2.1.348",
+  "claudeRenderer": "fullscreen observed /tui",
+  "rendering": "saved real PTY output replayed with disableStdin; not native Ghostty",
+  "font": "Menlo, monospace",
+  "fontSize": 14,
+  "themeBackground": "#16181c",
+  "dimensions": {
+    "columns": 80,
+    "rows": 24
+  },
+  "playwrightChromiumRevision": 1259,
+  "fixture": "Claude local45 plugins, offline sandbox; candidate synthetic31 catalog",
+  "inputs": {
+    "claude": [
+      {
+        "kind": "resize",
+        "columns": 100,
+        "rows": 32
+      },
+      {
+        "kind": "input",
+        "text": "\u001b[A\r"
+      },
+      {
+        "kind": "input",
+        "text": "/tui\r"
+      },
+      {
+        "kind": "resize",
+        "columns": 80,
+        "rows": 24
+      },
+      {
+        "kind": "input",
+        "text": "/plugin\r"
+      },
+      {
+        "kind": "input",
+        "text": "\u001b[<35;76;15M"
+      },
+      {
+        "kind": "input",
+        "text": "/study-45"
+      },
+      {
+        "kind": "input",
+        "text": "\u001b"
+      },
+      {
+        "kind": "input",
+        "text": "\u001b"
+      },
+      {
+        "kind": "input",
+        "text": "\r"
+      }
+    ],
+    "candidate": [
+      {
+        "kind": "resize",
+        "columns": 80,
+        "rows": 24
+      },
+      {
+        "kind": "input",
+        "text": "\r"
+      }
+    ]
+  },
+  "finalCandidateArtifacts": "/private/tmp/alignment-review-20261217-final"
+}

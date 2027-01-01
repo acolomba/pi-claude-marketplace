@@ -852,6 +852,7 @@ test("runs every update through one silent load run", async (t) => {
   assert.deepStrictEqual(updatedTargets(calls), ["alpha [project]", "gamma [user]"]);
   for (const call of calls) {
     assert.strictEqual(call.ctx, notification.ctx);
+    assert.strictEqual(call.ctx.isProjectTrusted?.(), true);
     assert.strictEqual(call.run, notification.run);
     assert.strictEqual(call.completionCache, deps.completionCache);
   }

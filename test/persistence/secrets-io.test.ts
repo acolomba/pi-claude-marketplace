@@ -7,6 +7,8 @@ import { describe, test } from "node:test";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadSecretsFile,
+  marketplaceHeaders,
+  writeMarketplaceHeaders,
   writePluginSecrets,
 } from "../../extensions/pi-claude-marketplace/persistence/secrets-io.ts";
 import { SymlinkRefusedError } from "../../extensions/pi-claude-marketplace/shared/path-safety.ts";
@@ -303,5 +305,33 @@ describe("writePluginSecrets", () => {
 
     // assert
     assert.strictEqual(await readFile(target, "utf8"), "outside");
+  });
+});
+
+describe("marketplace headers", () => {
+  test("only the same scope and catalog can reuse imported headers", async (t) => {
+    const { cwd } = await createHermeticEnvironment(t, "catalog-headers-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    const url = "https://example.com/tools.json";
+    const source = { kind: "hosted", url, raw: url } as const;
+    const secured = { ...source, useStoredHeaders: true };
+    const headers = { Authorization: SECRET };
+    assert.deepEqual(await marketplaceHeaders(source, user), {});
+    await assert.rejects(marketplaceHeaders(secured, project), /unavailable/);
+    await writeMarketplaceHeaders(project, new Map([[url, headers]]));
+    await writeMarketplaceHeaders(user, new Map([[url, { Authorization: "other" }]]));
+    assert.deepEqual(await marketplaceHeaders(secured, project), headers);
+    assert.deepEqual(await marketplaceHeaders(secured, user), { Authorization: "other" });
+    await assert.rejects(
+      marketplaceHeaders({ ...secured, url: url + "?other" }, project),
+      /unavailable/,
+    );
+  });
+  test("a malformed file cannot be overwritten with imported headers", async (t) => {
+    const { cwd } = await createHermeticEnvironment(t, "catalog-unreadable-");
+    const user = locationsFor("user", cwd);
+    await writeFile(user.secretsJsonPath, "{");
+    await assert.rejects(writeMarketplaceHeaders(user, new Map()), /cannot be read/);
   });
 });

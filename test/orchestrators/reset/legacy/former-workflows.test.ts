@@ -10,7 +10,10 @@ import { access, lstat, mkdir, readdir, readFile, symlink, writeFile } from "nod
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { removeFormerWorkflows } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/former-workflows.ts";
+import {
+  formerWorkflowArtifactPath,
+  removeFormerWorkflows,
+} from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/former-workflows.ts";
 import { workflowProjectKey } from "../../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/workflow-project-key.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { SymlinkRefusedError } from "../../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
@@ -65,6 +68,18 @@ async function exists(target: string): Promise<boolean> {
     () => false,
   );
 }
+
+test("review resolves a project envelope without creating the former directory", async (t) => {
+  // arrange
+  const { formerDirectory, locations } = await createFormerScope(t, "review");
+
+  // act
+  const target = await formerWorkflowArtifactPath(locations, "demo");
+
+  // assert
+  assert.strictEqual(target, path.join(formerDirectory, "demo.json"));
+  assert.strictEqual(await exists(formerDirectory), false);
+});
 
 test("RST-05: removes the named envelopes and keeps the user's own workflow", async (t) => {
   // arrange

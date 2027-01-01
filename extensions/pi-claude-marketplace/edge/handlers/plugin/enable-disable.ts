@@ -14,17 +14,23 @@
 // flags via `notifyUsageError`.
 
 import { createEnableOperation } from "../../../orchestrators/plugin/operations.ts";
+import { disableTargets } from "../../../orchestrators/plugin/removal-preview.ts";
 import { errorMessage, rethrowInvalidGitHubBaseUrl } from "../../../shared/errors.ts";
-import { notify } from "../../../shared/notification-dispatch.ts";
+import {
+  notify,
+  notifyUsageInfo,
+  notifyUsageError,
+} from "../../../shared/notification-dispatch.ts";
+import { tokenizeArgs } from "../../args.ts";
 // Shared scanner; see edge/handlers/shared.ts.
 import { extractLocalFlag } from "../shared.ts";
 
-import { editPluginOptions } from "./edit-options.ts";
 import { parseRequiredPluginMarketplaceRef } from "./shared.ts";
 
 import type { EnableDisableHooksRouting } from "../../../orchestrators/plugin/enable-disable.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
+import type { OptionSession, runOptionSession } from "./option-session.ts";
 
 function usageFor(enable: boolean): string {
   return enable
@@ -39,11 +45,51 @@ function usageFor(enable: boolean): string {
 export function makeEnableDisableHandler(
   enable: boolean,
   hooksRouting: EnableDisableHooksRouting,
+  openOptions?: typeof runOptionSession,
   completionCache?: CompletionCache,
 ): SubcommandHandler {
   const usage = usageFor(enable);
   const setPluginEnabled = createEnableOperation(hooksRouting, completionCache);
+  const disableAll: SubcommandHandler = async (_args, ctx, run) => {
+    const cwd = ctx.cwd;
+    let targets;
+    try {
+      targets = (
+        await Promise.all([disableTargets(cwd, "project"), disableTargets(cwd, "user")])
+      ).flat();
+    } catch (error) {
+      rethrowInvalidGitHubBaseUrl(error);
+      notifyUsageError(ctx, run, {
+        message: errorMessage(error),
+        usage: "Usage: /claude:plugin disable --all",
+      });
+      return;
+    }
+
+    if (!targets.length) {
+      notifyUsageInfo(ctx, run, "No enabled plugins.");
+    }
+
+    for (const target of targets) {
+      // eslint-disable-next-line no-await-in-loop -- a holder must finish before its dependency
+      await setPluginEnabled({ ctx, run, cwd, enable: false, ...target });
+    }
+  };
+
   return async (args, ctx, run): Promise<void> => {
+    const tokens = tokenizeArgs(args);
+    if (!enable && tokens.some(({ value }) => value === "--all" || value === "-a")) {
+      if (tokens.length !== 1) {
+        notifyUsageError(ctx, run, {
+          message: "Use --all without a plugin, scope or layer.",
+          usage: "Usage: /claude:plugin disable --all",
+        });
+        return;
+      }
+
+      return disableAll(args, ctx, run);
+    }
+
     const localFlag = extractLocalFlag(args, { ctx, run, usage });
     if (localFlag === undefined) {
       return;
@@ -56,16 +102,19 @@ export function makeEnableDisableHandler(
       return;
     }
 
+    let session: OptionSession | undefined;
     try {
       const cwd = ctx.cwd;
       await setPluginEnabled({
         ctx,
         run,
         cwd,
-        onEnabled: (scope) => editPluginOptions(ctx, run, { ...parsed, scope }, "enable", cwd),
         marketplace: parsed.marketplace,
         plugin: parsed.plugin,
         enable,
+        onEnabled(scope, ownsOptions) {
+          session = { ctx, run, origin: "enable", target: { ...parsed, scope }, ownsOptions };
+        },
         ...(parsed.scope !== undefined && { scope: parsed.scope }),
         ...(localFlag.local && { local: true }),
       });
@@ -97,6 +146,11 @@ export function makeEnableDisableHandler(
           },
         ],
       });
+      return;
+    }
+
+    if (session && openOptions && ctx.mode === "tui") {
+      await openOptions(session);
     }
   };
 }

@@ -38,6 +38,7 @@ import {
   holdsConfigFlag,
   isConfigFlag,
   LIMIT_FLAG,
+  NO_FLAG_VERBS,
   parseFlagNames,
   passThroughFlagNames,
   PRUNE_FLAG,
@@ -89,6 +90,17 @@ const EXPECTED_CATALOG_VERBS = [
   "marketplace noautoupdate",
 ] as const;
 
+test("only commands that reject scope are exempt from the global flag", () => {
+  // arrange
+  const expected = ["bootstrap", "browse", "configure", "help", "marketplace help", "reload"];
+
+  // act
+  const unscoped = [...NO_FLAG_VERBS].sort();
+
+  // assert
+  assert.deepStrictEqual(unscoped, expected);
+});
+
 test("completionFlagEntries returns the completable entries in catalog declaration order", () => {
   // arrange
   const expectedEntries = [
@@ -97,6 +109,8 @@ test("completionFlagEntries returns the completable entries in catalog declarati
     { name: "--unavailable", description: "Show unavailable plugins" },
     { name: "--partial", description: "Show partially available plugins" },
     { name: "--remote", description: "Show remote plugins" },
+    { name: "--enabled", description: "Show enabled plugins" },
+    { name: "--disabled", description: "Show disabled plugins" },
   ];
 
   // act

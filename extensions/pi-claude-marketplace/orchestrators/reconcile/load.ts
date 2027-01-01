@@ -419,6 +419,24 @@ export function createLoadReconcile(
 
     const skipped = await warnOtherGenerations(reader, opts, SCOPES);
     await warnWorkflowFolderShared(opts, skipped, readPlacing);
+    const timeout = Number(env.CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS);
+    if (
+      env.CLAUDE_CODE_SYNC_PLUGIN_INSTALL === "1" &&
+      Number.isInteger(timeout) &&
+      timeout > 0 &&
+      timeout <= 2_147_483_647 &&
+      opts.ctx.mode !== "tui"
+    ) {
+      await loadReconcileWithReader(
+        reader,
+        (request) =>
+          applyReconcile({ ...request, marketplaceSignal: AbortSignal.timeout(timeout) }),
+        opts,
+        skipped,
+      );
+      return;
+    }
+
     await loadReconcileWithReader(reader, applyReconcile, opts, skipped);
   };
 }

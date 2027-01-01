@@ -70,16 +70,9 @@ function isHeaders(headers: unknown): headers is Record<string, string> {
   );
 }
 
-/** Runs an approved archive helper without passing it the user's credentials. */
-export async function helperHeaders(
-  request: ShellRequest & {
-    readonly agentDir: string;
-    readonly plugin: string;
-    readonly url: string;
-  },
-): Promise<Record<string, string>> {
+function scrubbedEnvironment(request: ShellRequest): NodeJS.ProcessEnv {
   const filtered = withoutRemovedVariables(request.env, request.launcher.host.platform);
-  const env = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(filtered).filter(
       ([name, value]) =>
         !/token|credential|secret|pass(?:word|wd|file)|key|auth|cookie|proxy|^CLAUDE_CODE_PLUGIN_/iu.test(
@@ -89,8 +82,34 @@ export async function helperHeaders(
         !/^[a-z][a-z0-9+.-]*:\/\/[^/\s]*@/iu.test(value ?? ""),
     ),
   );
-  env.CLAUDE_CODE_PLUGIN_NAME = request.plugin;
-  env.CLAUDE_CODE_PLUGIN_ARCHIVE_URL = request.url;
+}
+
+/** Only a helper declared in user settings inherits the user's credentials. */
+export async function helperHeaders(
+  request: ShellRequest & { readonly agentDir: string } & (
+      | { readonly plugin: string; readonly url: string }
+      | {
+          readonly marketplaceScope: "user" | "project";
+          readonly marketplaceName: string | undefined;
+          readonly marketplaceUrl: string;
+        }
+    ),
+): Promise<Record<string, string>> {
+  const env =
+    "marketplaceScope" in request && request.marketplaceScope === "user"
+      ? { ...request.env }
+      : scrubbedEnvironment(request);
+  if ("plugin" in request) {
+    env.CLAUDE_CODE_PLUGIN_NAME = request.plugin;
+    env.CLAUDE_CODE_PLUGIN_ARCHIVE_URL = request.url;
+  } else {
+    env.CLAUDE_CODE_MARKETPLACE_URL = request.marketplaceUrl;
+    if (request.marketplaceName === undefined) {
+      delete env.CLAUDE_CODE_MARKETPLACE_NAME;
+    } else {
+      env.CLAUDE_CODE_MARKETPLACE_NAME = request.marketplaceName;
+    }
+  }
 
   const output = await runShell({ ...request, env }, request.agentDir, 10000);
   let headers: unknown;
@@ -106,4 +125,26 @@ export async function helperHeaders(
   }
 
   return headers;
+}
+
+/** D-CPL21-05. Failure leaves the static headers in place. Never log command output. */
+export async function mcpHelperHeaders(
+  request: ShellRequest & {
+    readonly pluginRoot: string;
+    readonly name: string;
+    readonly url: string;
+  },
+): Promise<Record<string, string>> {
+  const env = withoutRemovedVariables(request.env, request.launcher.host.platform);
+  delete env.CLAUDE_PLUGIN_DATA;
+  env.CLAUDE_PLUGIN_ROOT = request.pluginRoot;
+  env.CLAUDE_CODE_MCP_SERVER_NAME = request.name;
+  env.CLAUDE_CODE_MCP_SERVER_URL = request.url;
+  try {
+    const output = await runShell({ ...request, env }, request.pluginRoot, 10000);
+    const headers: unknown = JSON.parse(output);
+    return isHeaders(headers) ? Object.fromEntries(new Headers(headers)) : {};
+  } catch {
+    return {};
+  }
 }

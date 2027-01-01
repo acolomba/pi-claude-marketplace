@@ -12,7 +12,12 @@ import { test } from "node:test";
 import lockfile from "proper-lockfile";
 
 import {
+  listPluginOptions,
+  type OptionSelection,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
+import {
   installedPlugins,
+  optionPreview,
   savePluginOptions,
   type OptionSaveAnswer,
   type OptionSaveRequest,
@@ -22,8 +27,10 @@ import {
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { optionOwnerOf } from "../../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import {
   marketplaceRecord,
   pluginRecord,
@@ -76,6 +83,31 @@ async function createTree(t: TestContext, label: string): Promise<Tree> {
  * name `CLAUDE_PLUGIN_OPTION_MODE`, `=`, and the null byte, it has 131,072 bytes.
  */
 const LONGEST_WORD = `${"漢".repeat(43_681)}ab`;
+
+test("previews a shared option against both rules and the files that hold it", () => {
+  // arrange
+  const mode = { type: "string", title: "Mode", description: "The mode." } as const;
+  const preview = optionPreview(
+    [
+      { scope: "project", options: { mode } },
+      { scope: "user", options: { mode: { ...mode, options: ["slow", "fast"] } } },
+    ],
+    { kind: "values", values: new Map([["mode", "slow"]]) },
+  );
+
+  // act
+  const reasons = ["fast", "other", "", LONGEST_WORD + "z"].map((text) =>
+    preview({ key: "mode", text }),
+  );
+
+  // assert
+  assert.deepStrictEqual(reasons, [
+    undefined,
+    "mode must be one of: slow, fast",
+    'mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json.',
+    "mode is too long for an environment variable (over 128 KB).",
+  ]);
+});
 
 /**
  * Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`,
@@ -965,6 +997,128 @@ for (const { label, scopes, pairs, scope, sentences } of [
 
 const SECRET = "dummy-value-7";
 
+test("saves one edit without rewriting a list, an invalid number or a secret", async (t) => {
+  // arrange
+  const tree = await createTree(t, "untouched");
+  await seedDemo(tree.project, { ...OPTIONS, tags: { ...OPTIONS.mode, multiple: true } });
+  const options = { tags: ["one", "two"], count: 55 };
+  await writeUserConfig(tree, { ...DECLARED, pluginConfigs: { [DEMO.key]: { options } } });
+  const original = await writeSecrets(tree, { token: SECRET, other: "kept" });
+  const { expectedFingerprint } = await openProject(tree);
+
+  // act
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [{ key: "mode", text: "fast" }]),
+    scope: "project",
+    expectedFingerprint,
+  });
+
+  // assert
+  assert.strictEqual(answer.kind, "saved");
+  assert.deepStrictEqual(await storedJson(tree.user.baseConfigJsonPath), {
+    ...DECLARED,
+    pluginConfigs: {
+      [DEMO.key]: {
+        marketplace: "catalog",
+        options: { tags: ["one", "two"], count: 55, mode: "fast" },
+      },
+    },
+  });
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), original);
+});
+
+test("keeps a masked replacement in the secrets file when only the file marks it", async (t) => {
+  // arrange
+  const tree = await createTree(t, "store-secret");
+  await seedDemo(tree.project, OPTIONS);
+  const config = await writeUserConfig(tree, DECLARED);
+  await writeSecrets(tree, { mode: SECRET });
+  const { expectedFingerprint } = await openProject(tree);
+
+  // act
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [{ key: "mode", text: "replacement" }]),
+    scope: "project",
+    expectedFingerprint,
+  });
+
+  // assert
+  assert.strictEqual(answer.kind, "saved");
+  assert.deepStrictEqual(
+    await storedJson(tree.user.secretsJsonPath),
+    savedSecrets({ mode: "replacement" }),
+  );
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), config);
+});
+
+test("hides the choices of a key that the other scope marks sensitive", async (t) => {
+  // arrange
+  const tree = await createTree(t, "choices");
+  await seedDemo(tree.project, {
+    mode: { ...OPTIONS.mode, options: [SECRET, "two"], default: SECRET },
+  });
+  await seedDemo(tree.user, { mode: OPTIONS.token });
+  const config = await writeUserConfig(tree, DECLARED);
+  const { expectedFingerprint, preview } = await openProject(tree);
+  const pair = { key: "mode", text: "three" };
+
+  // act
+  const reason = preview(pair);
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [pair]),
+    scope: "project",
+    expectedFingerprint,
+  });
+
+  // assert
+  assert.strictEqual(reason, "mode must match a listed choice.");
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "project",
+    reason: "invalid options",
+    sentences: [reason],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), config);
+  assert.strictEqual(await storedJson(tree.user.secretsJsonPath), undefined);
+});
+
+test("explains an invalid protected number without repeating it", async (t) => {
+  // arrange
+  const tree = await createTree(t, "number");
+  await seedDemo(tree.project, OPTIONS);
+  await writeSecrets(tree, { count: "3" });
+  const { preview } = await openProject(tree);
+
+  // act
+  const reason = preview({ key: "count", text: "123456" });
+
+  // assert
+  assert.strictEqual(reason, "count: It takes a number between 1 and 5.");
+});
+
+test("refuses an editor request without its original scope", async (t) => {
+  // arrange
+  const tree = await createTree(t, "scope");
+  await seedDemo(tree.project, OPTIONS);
+  const config = await writeUserConfig(tree, DECLARED);
+  const { expectedFingerprint } = await openProject(tree);
+
+  // act
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [{ key: "count", text: "1" }]),
+    expectedFingerprint,
+  });
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "project",
+    reason: "source mismatch",
+    sentences: ["The installation or its options changed. Open Configure again."],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), config);
+});
+
 /** The content of a secrets file that a save wrote, with `options` for the plugin of `owner`. */
 function savedSecrets(options: unknown, owner: OptionOwner = DEMO): unknown {
   return { pluginSecrets: { [owner.key]: { marketplace: "catalog", options } } };
@@ -1198,6 +1352,128 @@ async function storedValues(tree: Tree): Promise<{ config: unknown; secrets: unk
 
 /** Another folder whose marketplace has the name `catalog` too. */
 const SECOND_SOURCE = "/sources/second";
+
+async function openProject(tree: Tree): Promise<OptionSelection> {
+  const { ctx, verifyBoundary } = createNotificationBoundary(0);
+  let selection: OptionSelection | undefined;
+  await listPluginOptions({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    target: { plugin: "demo", marketplace: "catalog" },
+    scopes: ["project", "user"],
+    interactive: async ([entry]) => {
+      selection = await entry?.open("project");
+    },
+  });
+  verifyBoundary();
+  assert.ok(selection);
+  return selection;
+}
+
+test("a named lookup selects only the requested marketplace after a rename", async (t) => {
+  // arrange
+  const tree = await createTree(t, "named");
+  const source = "/sources/catalog";
+  const demo = { ...pluginRecord(`${source}/demo`, true), userConfig: OPTIONS };
+  const state = stateFor("user", source, { demo });
+  state.marketplaces["old"] = marketplaceRecord("old", "user", source, { demo });
+  await seedState(tree.user.extensionRoot, state);
+
+  // act
+  const matches = await installedPlugins(requestFor(tree, []), ["user"]);
+
+  // assert
+  assert.deepStrictEqual(
+    matches.map(({ owner }) => owner),
+    [DEMO],
+  );
+});
+
+test("a change in sensitivity under the old marketplace name stops a project save", async (t) => {
+  // arrange
+  const tree = await createTree(t, "renamed");
+  await seedDemo(tree.project, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+  const source = "/sources/catalog";
+  const demo = { ...pluginRecord(`${source}/demo`, true), userConfig: OPTIONS };
+  const old = marketplaceRecord("old", "user", source, { demo });
+  const state = { ...stateFor("user", source, {}), marketplaces: { old } };
+  await seedState(tree.user.extensionRoot, state);
+  const { expectedFingerprint } = await openProject(tree);
+  old.plugins["demo"] = { ...demo, userConfig: { ...OPTIONS, mode: OPTIONS.token } };
+  await seedState(tree.user.extensionRoot, state);
+  const before = await storedValues(tree);
+
+  // act
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [{ key: "mode", text: "slow" }]),
+    scope: "project",
+    expectedFingerprint,
+  });
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "project",
+    reason: "source mismatch",
+    sentences: ["The installation or its options changed. Open Configure again."],
+  });
+  assert.deepStrictEqual(await storedValues(tree), before);
+});
+
+for (const { label, change } of [
+  {
+    label: "a replacement source",
+    change: (tree: Tree) => seedDemo(tree.project, OPTIONS, { source: SECOND_SOURCE }),
+  },
+  {
+    label: "a changed rule",
+    change: (tree: Tree) =>
+      seedDemo(tree.project, { ...OPTIONS, count: { ...OPTIONS.count, max: 7 } }),
+  },
+  {
+    label: "a removed key",
+    change: (tree: Tree) => seedDemo(tree.project, { mode: OPTIONS.mode }),
+  },
+  {
+    label: "a new declaration in the other scope",
+    change: (tree: Tree) => seedDemo(tree.user, OPTIONS),
+  },
+  { label: "a new secret", change: (tree: Tree) => writeSecrets(tree, { mode: SECRET }) },
+  {
+    label: "a change in sensitivity",
+    change: (tree: Tree) =>
+      seedDemo(tree.project, { ...OPTIONS, mode: { ...OPTIONS.mode, sensitive: true } }),
+  },
+]) {
+  test(`rejects a draft after ${label} without writing either file`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "stale");
+    await seedDemo(tree.project, OPTIONS);
+    await writeUserConfig(tree, DECLARED);
+    const { expectedFingerprint } = await openProject(tree);
+    await change(tree);
+    const before = await storedValues(tree);
+
+    // act
+    const answer = await savePluginOptions({
+      ...requestFor(tree, [{ key: "mode", text: "slow" }]),
+      scope: "project",
+      expectedFingerprint,
+    });
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope: "project",
+      reason: "source mismatch",
+      sentences: ["The installation or its options changed. Open Configure again."],
+    });
+    assert.deepStrictEqual(await storedValues(tree), before);
+  });
+}
+
 const SECOND_DEMO = optionOwnerOf("demo", {
   ...CATALOG,
   marketplaceRoot: SECOND_SOURCE,
@@ -2042,3 +2318,35 @@ for (const [label, option, kind] of [
     });
   });
 }
+
+test("a bare option key identifies the only bundle that declares it", async (t) => {
+  // arrange
+  const tree = await createTree(t, "one-bundle");
+  await seedDemo(tree.user, { "db.mode": OPTIONS.mode });
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  const answer = await save(tree, [{ key: "mode", text: "slow" }]);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+  // assert
+  assert.strictEqual(answer.kind, "saved");
+  assert.deepStrictEqual(written, {
+    ...DECLARED,
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { "db.mode": "slow" } } },
+  });
+});
+
+test("an ambiguous bare option does not configure either bundle", async (t) => {
+  // arrange
+  const tree = await createTree(t, "two-bundles");
+  await seedDemo(tree.user, { "db.mode": OPTIONS.mode, "api.mode": OPTIONS.mode });
+  const before = await writeUserConfig(tree, DECLARED);
+
+  // act
+  const answer = await save(tree, [{ key: "mode", text: "slow" }]);
+
+  // assert
+  assert.strictEqual(answer.kind, "refused");
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});

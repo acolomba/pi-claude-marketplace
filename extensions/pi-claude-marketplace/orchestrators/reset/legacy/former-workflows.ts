@@ -33,11 +33,12 @@ function formerWorkflowsSavedDir(engineHomeDir: string, locations: ScopedLocatio
  * `<savedDir>/<generatedName>.json`, after `assertSafeName` and an
  * `assertPathInside` walk from the engine's home (NFR-10).
  */
-async function formerWorkflowArtifactPath(
-  engineHomeDir: string,
-  savedDir: string,
+export async function formerWorkflowArtifactPath(
+  locations: ScopedLocations,
   generatedName: string,
 ): Promise<string> {
+  const engineHomeDir = workflowHomeDir();
+  const savedDir = formerWorkflowsSavedDir(engineHomeDir, locations);
   assertSafeName(generatedName, `formerWorkflowArtifactPath workflow name "${generatedName}"`);
   const candidate = path.join(savedDir, `${generatedName}.json`);
   await assertPathInside(engineHomeDir, candidate, `formerWorkflowArtifactPath(${generatedName})`);
@@ -59,12 +60,10 @@ export async function removeFormerWorkflows(
     return undefined;
   }
 
-  const engineHomeDir = workflowHomeDir();
-  const savedDir = formerWorkflowsSavedDir(engineHomeDir, locations);
   for (const name of names) {
     try {
       // eslint-disable-next-line no-await-in-loop -- D-NBC-05: the sweep stops at the first failure
-      const target = await formerWorkflowArtifactPath(engineHomeDir, savedDir, name);
+      const target = await formerWorkflowArtifactPath(locations, name);
       // eslint-disable-next-line no-await-in-loop -- D-NBC-05: the sweep stops at the first failure
       await rm(target, { force: true });
     } catch (error: unknown) {

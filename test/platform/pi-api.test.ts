@@ -4,7 +4,6 @@ import { describe, test } from "node:test";
 import {
   compact as peerCompact,
   DefaultPackageManager as PeerDefaultPackageManager,
-  DynamicBorder as peerDynamicBorder,
   getAgentDir as peerGetAgentDir,
   parseArgs as peerParseArgs,
   parseFrontmatter as peerParseFrontmatter,
@@ -15,7 +14,6 @@ import { mock, verify, when } from "strong-mock";
 import {
   compact,
   DefaultPackageManager,
-  DynamicBorder,
   getAgentDir,
   parsePiArgs,
   parseFrontmatter,
@@ -459,19 +457,6 @@ test("exposes Pi's compactor, resource selection and settings manager", () => {
 
   // assert
   assert.deepStrictEqual(boundary, expected);
-});
-
-describe("DynamicBorder", () => {
-  test("re-exports the peer binding", () => {
-    // arrange
-    const expectedDynamicBorder = peerDynamicBorder;
-
-    // act
-    const boundaryDynamicBorder = DynamicBorder;
-
-    // assert
-    assert.strictEqual(boundaryDynamicBorder, expectedDynamicBorder);
-  });
 });
 
 describe("readToolReturns", () => {

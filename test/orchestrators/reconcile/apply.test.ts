@@ -78,6 +78,7 @@ import {
   reportApplyPasses,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply.ts";
 import { buildScopeSatisfactionVerdict } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/dependency-verdict.ts";
+import { composePendingReport } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/pending.ts";
 import { planReconcile } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/plan.ts";
 import { RECONCILE_APPLIED_CONTEXT } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { emptyReconcilePlan } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
@@ -123,6 +124,7 @@ import type {
 import type {
   ApplyReconcileOptions,
   McpLoadStep,
+  PendingReview,
   ReconcilePlan,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
 import type {
@@ -967,7 +969,291 @@ test("apply.ts exposes the reconcile factories and no composed value", async () 
   ]);
 });
 
+async function previewApply(cwd: string, scopes: readonly Scope[]) {
+  const reviewed = new Map<Scope, PendingReview>();
+  const refused: Scope[] = [];
+  await composePendingReport({
+    cwd,
+    scopes,
+    mcpImplementation: "adapter",
+    onReview: (scope, review) => {
+      reviewed.set(scope, review);
+    },
+  });
+  return {
+    refused,
+    review: {
+      scopes: reviewed,
+      onReviewNeeded: (scope: Scope) => {
+        refused.push(scope);
+      },
+    },
+  };
+}
+
 describe("applyReconcile", () => {
+  test("requests review when a final dependency check would disable another plugin", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "late-dependency",
+      { hello: {} },
+      { "hello@mp": {} },
+      { hello: {} },
+    );
+    const { review, refused } = await previewApply(cwd, ["project"]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+
+    // act
+    await applyReconcile({
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      review,
+      scope: "project",
+      mcpLoadStep: () =>
+        writeUnder(
+          path.join(cwd, "mp-src/plugins/hello/.claude-plugin/plugin.json"),
+          JSON.stringify({ name: "hello", version: "1.0.0", dependencies: ["lost"] }),
+        ),
+    });
+
+    // assert
+    assert.deepStrictEqual(await recordStates(project, ["hello"]), [["1.0.0", true, false]]);
+    assert.deepStrictEqual(refused, ["project"]);
+    assert.deepStrictEqual(notifications, []);
+    verifyBoundary();
+  });
+
+  for (const { fault, change, reason } of [
+    {
+      fault: "missing Base",
+      change: (project: ScopedLocations) => rm(project.baseConfigJsonPath),
+      reason: "not found",
+    },
+    {
+      fault: "corrupt Local",
+      change: (project: ScopedLocations) => writeUnder(project.localConfigJsonPath, "{"),
+      reason: "invalid manifest",
+    },
+    {
+      fault: "a held lock",
+      change: (project: ScopedLocations) => mkdir(path.join(project.extensionRoot, ".state-lock")),
+      reason: "lock held",
+    },
+  ]) {
+    test(`a reviewed Apply with ${fault} reports the failure without running the MCP step`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedDeclaredScope(
+        t,
+        "review-fault",
+        { hello: {} },
+        { "hello@mp": { enabled: false } },
+        { hello: {} },
+      );
+      const { review, refused } = await previewApply(cwd, ["project"]);
+      const before = await readFile(project.stateJsonPath);
+      await change(project);
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+      const inputs: Scope[] = [];
+
+      // act
+      await applyReconcile({
+        ctx,
+        cwd,
+        run: runWithNothingLoaded(),
+        scope: "project",
+        review,
+        mcpLoadStep: ({ scope }) => {
+          inputs.push(scope);
+          return Promise.resolve();
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(await readFile(project.stateJsonPath), before);
+      assert.deepStrictEqual(inputs, []);
+      assert.deepStrictEqual(refused, ["project"]);
+      assert.deepStrictEqual(
+        notifications.map(({ severity, message }) => [severity, message.includes(`{${reason}}`)]),
+        [["error", true]],
+      );
+      verifyBoundary();
+    });
+  }
+
+  test("a new marketplace member stops removal under the child lock", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(t, "late-market", { hello: {} }, {});
+    await writeUnder(project.baseConfigJsonPath, configBytes({}));
+    const { review, refused } = await previewApply(cwd, ["project"]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      review,
+      scope: "project",
+      mcpLoadStep: async () => {
+        const state = await loadState(project.extensionRoot);
+        state.marketplaces["mp"]!.plugins["hello"] = pluginRecord({
+          pluginRoot: path.join(cwd, "mp-src/plugins/hello"),
+        });
+        await seedState(project, state);
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(await recordStates(project, ["hello"]), [["1.0.0", true, false]]);
+    assert.deepStrictEqual(refused, ["project"]);
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A marketplace operation has failed.\n\n⊘ mp [project] (failed) {concurrently updated}\n\nReconcile: 1 failure",
+        severity: "error",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("a fresh disable after an install requires review and keeps the install", async (t) => {
+    // arrange
+    const { cwd, project } = await seedDeclaredScope(
+      t,
+      "replan-review",
+      { hello: {}, new: { skill: "clean" } },
+      { "hello@mp": {}, "new@mp": {} },
+      { hello: {} },
+    );
+    const { review, refused } = await previewApply(cwd, ["project"]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await applyReconcile({
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      review,
+      scope: "project",
+      mcpLoadStep: () =>
+        writeUnder(
+          project.baseConfigJsonPath,
+          configBytes({
+            marketplaces: { mp: { source: path.join(cwd, "mp-src") } },
+            plugins: { "hello@mp": { enabled: false }, "new@mp": {} },
+          }),
+        ),
+    });
+
+    // assert
+    assert.deepStrictEqual(await recordStates(project, ["hello", "new"]), [
+      ["1.0.0", true, false],
+      ["1.0.0", true, false],
+    ]);
+    assert.deepStrictEqual(refused, ["project"]);
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ● new v1.0.0 (installed)\n\nReconcile: 1 success\n\n/reload to pick up changes",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  test("reports the committed Project disable when User expands after the preview", async (t) => {
+    // arrange
+    const { cwd, project, baseBytes } = await seedDeclaredScope(
+      t,
+      "second-scope",
+      { hello: {} },
+      { "hello@mp": { enabled: false } },
+      { hello: {} },
+    );
+    const user = locationsFor("user", cwd);
+    const state = await loadState(project.extensionRoot);
+    state.marketplaces["mp"]!.scope = "user";
+    await seedState(user, state);
+    await writeUnder(user.baseConfigJsonPath, baseBytes);
+    const before = await readFile(user.stateJsonPath);
+    const { review, refused } = await previewApply(cwd, ["project", "user"]);
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+    const steps: Scope[] = [];
+
+    // act
+    await applyReconcile({
+      ctx,
+      cwd,
+      run: runWithNothingLoaded(),
+      review,
+      mcpLoadStep: async ({ scope }) => {
+        steps.push(scope);
+        await writeUnder(user.baseConfigJsonPath, configBytes({}));
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(await recordStates(project, ["hello"]), [["1.0.0", false, false]]);
+    assert.deepStrictEqual(await readFile(user.stateJsonPath), before);
+    assert.deepStrictEqual(refused, ["user"]);
+    assert.deepStrictEqual(steps, ["project"]);
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n  ◍ hello v1.0.0 (disabled)\n\nReconcile: 1 success\n\n/reload to pick up changes",
+      },
+    ]);
+    verifyBoundary();
+  });
+
+  for (const { change, plugins } of [
+    {
+      change: "a different disable at the same count",
+      plugins: { "a@mp": {}, "b@mp": { enabled: false } },
+    },
+    { change: "another uninstall", plugins: { "a@mp": { enabled: false } } },
+  ]) {
+    test(`stops before the MCP step when the scope now requests ${change}`, async (t) => {
+      // arrange
+      const { cwd, project } = await seedDeclaredScope(
+        t,
+        "reviewed",
+        { a: {}, b: {} },
+        { "a@mp": { enabled: false }, "b@mp": {} },
+        { a: {}, b: {} },
+      );
+      const { review, refused } = await previewApply(cwd, ["project"]);
+      const before = await readFile(project.stateJsonPath);
+      await writeUnder(
+        project.baseConfigJsonPath,
+        configBytes({ marketplaces: { mp: { source: path.join(cwd, "mp-src") } }, plugins }),
+      );
+      const steps: Scope[] = [];
+      const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+
+      // act
+      await applyReconcile({
+        ctx,
+        cwd,
+        run: runWithNothingLoaded(),
+        scope: "project",
+        review,
+        mcpLoadStep: ({ scope }) => {
+          steps.push(scope);
+          return Promise.resolve();
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(await readFile(project.stateJsonPath), before);
+      assert.deepStrictEqual(refused, ["project"]);
+      assert.deepStrictEqual(steps, []);
+      assert.deepStrictEqual(notifications, []);
+      verifyBoundary();
+    });
+  }
+
   test("WR-05 / D-08: leaves a scope with neither a state file nor a config untouched and reports nothing to change", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "pristine");
@@ -12619,7 +12905,12 @@ function rebuildProjectScope(cwd: string): Promise<ScopePassAccumulators> {
  * returns what it collected. The boundary states no emission, so any notify
  * fails the case.
  */
-async function rebuildOneScope(cwd: string, scope: Scope): Promise<ScopePassAccumulators> {
+async function rebuildOneScope(
+  cwd: string,
+  scope: Scope,
+  rebuild?: Parameters<ReturnType<typeof createRebuildScopePass>>[0]["rebuild"],
+  completionCache = createCompletionCache(),
+): Promise<ScopePassAccumulators> {
   const accumulators = rebuildAccumulators();
   const { ctx, verifyBoundary } = createNotificationBoundary(0);
   const rebuildScope = createRebuildScopePass({ loadState });
@@ -12629,12 +12920,13 @@ async function rebuildOneScope(cwd: string, scope: Scope): Promise<ScopePassAccu
       run: runWithNothingLoaded(),
       cwd,
       gitOps: createOfflineGitOps().gitOps,
-      completionCache: createCompletionCache(),
+      completionCache,
       hooksRouting: createHooksRouting(createHooksRuntime(), { readHooksJson }),
       transportContext: countingTransportContext({ count: 0 }, () =>
         Promise.reject(new Error(PROBE_REFUSED)),
       ),
       readWorkflowClaims: claimsNothing,
+      ...(rebuild && { rebuild }),
     },
     scope,
     accumulators,
@@ -12650,6 +12942,86 @@ const RESET_LABELLED_CONTEXT = {
 };
 
 describe("createRebuildScopePass", () => {
+  for (const change of [
+    "another marketplace",
+    "new disabled",
+    "disable before install",
+    "enable after install",
+    "unchanged",
+  ]) {
+    test("a reviewed rebuild checks declarations after each commit: " + change, async (t) => {
+      // arrange
+      const { cwd, project } = await createHermeticScopes(t, "rebuild-drift");
+      const { marketplaceRoot } = await writeMarketplaceSource(cwd, "mp-src", "mp", {
+        app: { skill: "clean" },
+      });
+      const marketplaces = {
+        mp: { source: marketplaceRoot },
+        ...(change === "another marketplace" && { second: { source: path.join(cwd, "absent") } }),
+      };
+      const before: Record<string, { enabled: boolean }> =
+        change === "new disabled" || change === "another marketplace"
+          ? {}
+          : { "app@mp": { enabled: change === "disable before install" } };
+      await writeUnder(project.baseConfigJsonPath, configBytes({ marketplaces, plugins: before }));
+      let reviews = 0;
+      let commits = 0;
+      const completionCache = {
+        ...createCompletionCache(),
+        dropMarketplaceCache: async () => {
+          commits += 1;
+          const enable = change === "enable after install";
+          if (change !== "unchanged" && commits === (enable ? 2 : 1)) {
+            await writeUnder(
+              enable ? project.localConfigJsonPath : project.baseConfigJsonPath,
+              configBytes({ marketplaces, plugins: { "app@mp": { enabled: enable } } }),
+            );
+          }
+        },
+      };
+      const rebuild = {
+        base: await loadConfig(project.baseConfigJsonPath),
+        local: await loadConfig(project.localConfigJsonPath),
+        onReviewNeeded: () => {
+          reviews += 1;
+        },
+      };
+
+      // act
+      const result = await rebuildOneScope(cwd, "project", rebuild, completionCache);
+
+      // assert
+      const landed = change === "enable after install" || change === "unchanged";
+      assert.deepStrictEqual(
+        result.outcomes.map(({ kind }) => kind),
+        landed ? ["mp-added", "plugin-disabled"] : ["mp-added"],
+      );
+      assert.equal(reviews, change === "unchanged" ? 0 : 1);
+      assert.equal((await recordFor(project, "mp", "app"))?.enabled, landed ? false : undefined);
+    });
+  }
+
+  test("requests another review when a declaration appears after the sweep", async (t) => {
+    // arrange
+    const { cwd, project } = await createHermeticScopes(t, "rebuild-changed");
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(project.baseConfigJsonPath, "{}");
+    let calls = 0;
+
+    // act
+    const result = await rebuildOneScope(cwd, "project", {
+      base: { status: "absent" },
+      local: { status: "absent" },
+      onReviewNeeded: () => {
+        calls += 1;
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(result, { outcomes: [], mcpLoadStepNotices: [] });
+    assert.equal(calls, 1);
+  });
+
   test("the rebuild stops before disabled installs if only the base rename succeeds", async (t) => {
     // arrange
     const { cwd, project } = await createHermeticScopes(t, "rebuild-local-failure");
@@ -13669,3 +14041,92 @@ for (const mode of ["dependency", "move"] as const) {
     );
   });
 }
+
+test("a headless timeout leaves the next marketplace pending", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "deadline");
+  const local = await writeMarketplaceSource(cwd, "local-src", "local-mp", {});
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({ marketplaces: { "local-mp": { source: local.marketplaceRoot } } }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    marketplaceSignal: AbortSignal.abort(),
+  });
+
+  // assert
+  assert.deepStrictEqual((await loadState(project.extensionRoot)).marketplaces, {});
+  assert.match(notifications[0]?.message ?? "", /Marketplace installation timed out/u);
+  verifyBoundary();
+});
+
+test("a synchronous load shares its deadline with the hosted marketplace download", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "hosted-deadline");
+  const url = "https://catalog.example/marketplace.json";
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({ marketplaces: { tools: { source: url } } }),
+  );
+  const deadline = new AbortController();
+  const fetchSpy = t.mock.method(globalThis, "fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ name: "tools", owner: { name: "test" }, plugins: [] })),
+    ),
+  );
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    marketplaceSignal: deadline.signal,
+  });
+  deadline.abort();
+
+  // assert
+  assert.equal(fetchSpy.mock.calls[0]?.arguments[1]?.signal?.aborted, true);
+  assert.deepStrictEqual(Object.keys((await loadState(project.extensionRoot)).marketplaces), [
+    "tools",
+  ]);
+  verifyBoundary();
+});
+
+test("timing out during the download reports the same deadline as a pending add", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "during-download");
+  const url = "https://catalog.example/marketplace.json";
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({ marketplaces: { tools: { source: url } } }),
+  );
+  const deadline = new AbortController();
+  t.mock.method(globalThis, "fetch", () => {
+    deadline.abort();
+    return Promise.reject(new Error("cancelled transfer"));
+  });
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    marketplaceSignal: deadline.signal,
+  });
+
+  // assert
+  assert.deepStrictEqual((await loadState(project.extensionRoot)).marketplaces, {});
+  assert.match(notifications[0]?.message ?? "", /Marketplace installation timed out/u);
+  verifyBoundary();
+});

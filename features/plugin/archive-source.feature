@@ -7,6 +7,34 @@ Feature: Plugin archive source
     Given pi runs with github's requests routed to the git host
     Given the marketplace "fixtures" is published as a dir source
 
+  Scenario: A same-origin archive receives the stored and helper headers of its marketplace
+    Given the registry hosts a catalog and a plugin zip on the same origin
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": {
+              "source": "url",
+              "url": "https://registry.example/acme/tools/marketplace.json",
+              "headers": { "Authorization": "old", "X-Registry": "stored-marker" },
+              "headersHelper": "test \"$CLAUDE_CODE_MARKETPLACE_NAME\" = tools && test \"$CLAUDE_CODE_MARKETPLACE_URL\" = https://registry.example/acme/tools/marketplace.json && echo '{\"authorization\":\"Bearer private-marker\"}'"
+            }
+          }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin import --scope user"
+    When the user runs "/claude:plugin install demo@tools --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status    | reasons | scope | version |
+      | tools            | user              | demo@tools | demo | installed |         | user  | 1.0.0   |
+    Then the git host receives these catalog credentials:
+      | path                   | authorization         | registry      |
+      | /acme/plugins/demo.zip | Bearer private-marker | stored-marker |
+    Then no result of the command contains "private-marker"
+    Then no result of the command contains "stored-marker"
+
   Scenario: Installing a checked ZIP sends the entry headers to the archive url
     Given the marketplace offers a checked zip with entry headers for authorization, the plugin name, cookies and forwarding
     Given the marketplace "fixtures" is added to the project scope

@@ -27,13 +27,22 @@ Feature: Plugin browse fixed choice
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user chooses "fixtures [user]" in the plugin picker
-    When the user chooses "[installed] demo" in the plugin picker
-    Then the plugin picker shows the screen "Action: demo @ fixtures" with these rows:
-      | label             | description                          |
-      | Uninstall         | uninstall demo@fixtures --scope user |
-      | Disable           | disable demo@fixtures --scope user   |
-      | Info              | info demo@fixtures --scope user      |
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ demo
+      Status:       ● installed
+      Marketplace:  fixtures
+      Scope:        user
+      Version:      1.0.0
+      Components: Skills, Hooks
+      ❯ Disable plugin
+      Update now
+      Reinstall
+      Uninstall
+      Install in Project scope
+      Info
+      """
 
   Scenario: The picker offers configuration for a fixed choice with a command hook
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
@@ -43,11 +52,20 @@ Feature: Plugin browse fixed choice
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user chooses "fixtures [user]" in the plugin picker
-    When the user chooses "[installed] demo" in the plugin picker
-    Then the plugin picker shows the screen "Action: demo @ fixtures" with these rows:
-      | label             | description                          |
-      | Uninstall         | uninstall demo@fixtures --scope user |
-      | Disable           | disable demo@fixtures --scope user   |
-      | Configure options | configure demo@fixtures              |
-      | Info              | info demo@fixtures --scope user      |
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ demo
+      Status:       ● installed
+      Marketplace:  fixtures
+      Scope:        user
+      Version:      1.0.0
+      Components: Skills, Hooks
+      ❯ Disable plugin
+      Update now
+      Reinstall
+      Uninstall
+      Configure options
+      Install in Project scope
+      Info
+      """

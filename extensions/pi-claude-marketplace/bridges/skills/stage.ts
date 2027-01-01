@@ -37,6 +37,7 @@ import {
   fillSkillSource,
   mapLimitsAndAgent,
   parseSkillSourceFrontmatter,
+  resolveSkillRunFields,
   withoutLoneCr,
 } from "../../domain/skill-source-frontmatter.ts";
 import { rewriteMarkdownReferences, rewriteSourceReferences } from "../../domain/skill-tokens.ts";
@@ -55,7 +56,6 @@ import {
   foldWhenToUse,
   setDescriptionScalar,
   synthesizeUnparseableSkill,
-  truncate1536,
 } from "./frontmatter-degrade.ts";
 import { rewriteFrontmatterName } from "./rewrite-frontmatter.ts";
 import {
@@ -94,14 +94,12 @@ type SkillText = Pick<ReadableSkillSource, "content" | "quotedLines">;
  *     fallback is never empty, so Pi, which drops a skill whose `description`
  *     is empty, still loads the skill.
  *   - WTU-01: a non-empty `when_to_use` is folded in after a single `\n`.
- *   - WTU-02 / D-86-05: the combined text is hard-cut at 1,536 code units
- *     (never Pi's 1,024 warning threshold).
+ *   - D-CPL16-03: leave the full description for Pi to list.
  * The value is written back through `setDescriptionScalar` (full node-span
  * replace + safe double-quoted scalar), so a `>-`/`|` block-scalar source
  * `description` cannot be corrupted (the SKILL-03 class). Its line joins the
- * quoted lines, so SK-4 fills the value once and then escapes it (AG-8). The
- * cap is applied before that, because the WTU-02 listing budget measures the
- * authored text. NREG-01: when the filled value equals the source `description`
+ * quoted lines, so SK-4 fills the value once and then escapes it (AG-8).
+ * NREG-01: when the filled value equals the source `description`
  * AND no `when_to_use` was folded, the frontmatter is left byte-identical (no
  * re-emit).
  */
@@ -118,8 +116,7 @@ function augmentSkillDescription(
 
   const base =
     sourceDescription === "" ? descriptionFallback(parsed.body, "Plugin skill") : sourceDescription;
-  const folded = foldWhenToUse(base, whenToUse === "" ? undefined : whenToUse);
-  const authored = truncate1536(folded);
+  const authored = foldWhenToUse(base, whenToUse === "" ? undefined : whenToUse);
   if (fill(authored) === sourceDescription) {
     return source;
   }
@@ -306,6 +303,7 @@ async function stageSkill(
   // symlink inside the source tree is preserved as a symlink rather than
   // resolved (which could escape the source tree). errorOnExist=true is a
   // belt-and-braces guard; randomUUID ensures the staging dir is fresh.
+  const sourceFile = path.join(skill.skillDir, "SKILL.md");
   await cp(skill.skillDir, stagedDir, {
     recursive: true,
     dereference: false,
@@ -324,7 +322,7 @@ async function stageSkill(
   // rewrite, the augment and the staged bytes in agreement.
   // The line writers below split on LF alone, so each lone CR becomes one here.
   const source = parseSkillSource(
-    withoutLoneCr(stripBom(await readFile(skillMdPath, "utf8"))),
+    withoutLoneCr(stripBom(await readFile(skill.skillFile ?? sourceFile, "utf8"))),
     skill.generatedName,
   );
   const { parsed } = source;
@@ -341,12 +339,13 @@ async function stageSkill(
       rewriteMarkdownReferences(content, pluginName, context.referenceNames),
       stagedFileDir,
     );
-  let staged: SkillText = parseSkillSourceFrontmatter(
+  const rewritten = parseSkillSourceFrontmatter(
     rewriteSiblingPaths(
       rewriteSourceReferences(source.content, pluginName, context.referenceNames),
       stagedDir,
     ),
   );
+  let staged: SkillText = { ...rewritten, content: resolveSkillRunFields(rewritten) };
   const fill = (text: string): string => substituteClaudeVars(text, skillVars);
 
   // The parseable (gate-1 RETURN) arm applies the SK-3 name rewrite, then
@@ -407,7 +406,10 @@ async function stageSkill(
       ) && { preload: false }),
     ...rawHooks,
   });
-  await writeFile(skillMdPath, content, "utf8");
+  // Look up the staged name on disk so even a case variant on a
+  // case-insensitive volume is removed. Never write through a copied link.
+  await rm(skillMdPath, { force: true });
+  await writeFile(skillMdPath, content, { encoding: "utf8", flag: "wx" });
   await rewriteSupportingMarkdown(stagedDir, skillMdPath, rewriteMarkdown);
 
   // PARSE-02 / D-86-04: re-parse the STAGED bytes as a Pi-acceptability
@@ -496,6 +498,7 @@ export async function prepareStageSkills(
     resolved.pluginRoot,
     resolved.componentPaths.commands,
     resolved.componentPaths.commandMap,
+    resolved.boundary,
   );
   const stagingRoot = path.join(locations.skillsStagingDir, randomUUID());
   await mkdir(stagingRoot, { recursive: true });
@@ -542,6 +545,7 @@ export async function prepareStageSkills(
       recorded.push({
         generatedName: skill.generatedName,
         sourcePath: skill.skillDir,
+        ...(skill.skillFile !== undefined && { skillFile: skill.skillFile }),
         targetPath: staged.targetDir,
       });
     }

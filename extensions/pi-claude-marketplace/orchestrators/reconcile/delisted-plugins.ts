@@ -267,6 +267,10 @@ export async function reportRefusedMarketplaces(
   }
 }
 
+function delistedCause(note: string, plugin: string, holder: string | undefined): Error {
+  return new Error(holder ? `${note}. "${holder}" still needs "${plugin}", so it stays` : note);
+}
+
 /**
  * Pushes one `{not in manifest}` warning for every enabled record in `state`
  * (the read-pass snapshot) whose loaded manifest does not list it, unless this
@@ -298,16 +302,13 @@ export async function reportDelistedPlugins(
         const note =
           catalogFateNote(catalogFate(document, plugin), marketplace.name) ??
           `Plugin "${plugin}" not found in marketplace "${marketplace.name}"`;
-        const holder = change?.neededBy;
         outcomes.push({
           kind: "plugin-declarer-unreadable",
           scope,
           marketplace: marketplace.name,
           plugin,
           reason: "not in manifest",
-          cause: new Error(
-            holder ? `${note}. "${holder}" still needs "${plugin}", so it stays` : note,
-          ),
+          cause: delistedCause(note, plugin, change?.neededBy),
         });
       }
     }

@@ -93,7 +93,7 @@ import {
   resolvePendingForceInstalls,
   type PendingInstallCandidate,
 } from "./notify.ts";
-import { planChangedConfig } from "./read-pass.ts";
+import { declaredConfig, planChangedConfig, reviewScope } from "./read-pass.ts";
 import {
   composeLayerMarketplaceCause,
   composeMissingBaseConfigCause,
@@ -118,9 +118,10 @@ import type {
   PlannedMove,
 } from "./convergence.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
-import type { PlannedPluginInstall, ReconcilePlan } from "./types.ts";
+import type { PendingReview, PlannedPluginInstall, ReconcilePlan } from "./types.ts";
 
 export interface PendingReconcileOptions {
+  readonly onReview?: (scope: Scope, review: PendingReview) => void;
   readonly ctx: NotificationContext;
   /** D-05: the command's run; both pending notifications render from its snapshot. */
   readonly run: NotificationRun;
@@ -224,7 +225,7 @@ function layerMarketplaceGapBlocks(
 ): MarketplaceRows<PendingMsg>[] {
   const local = outcome.local.status === "valid" ? outcome.local.config : {};
   const base = outcome.base.status === "valid" ? outcome.base.config : {};
-  return findLayerMarketplaceGaps(base, local).map((gap) =>
+  return findLayerMarketplaceGaps(base, local, scope).map((gap) =>
     buildLayerGapBlock(
       scope,
       gap.layer === "base" ? loc.baseConfigJsonPath : loc.localConfigJsonPath,
@@ -375,6 +376,7 @@ async function refusedCopyRows(
  * implementation, so a switch alone plans nothing (D-P3-15).
  */
 export async function composePendingReport(opts: {
+  readonly onReview?: PendingReconcileOptions["onReview"];
   readonly cwd: string;
   readonly scopes: readonly Scope[];
   readonly mcpImplementation: ActiveMcpImplementation;
@@ -515,6 +517,10 @@ export async function composePendingReport(opts: {
     refusedCopies.push(...(await refusedCopyRows(scope, state, loc, cascade)));
     // WR-02: a held-down record `apply` moves and then enables lists one row.
     const scopePlan = withCatalogChanges(settled.preview, changes, { merged: view.merged, state });
+    const local = declaredConfig(outcome.local);
+    // eslint-disable-next-line no-await-in-loop -- each scope owns its settled snapshot
+    opts.onReview?.(scope, await reviewScope(scopePlan, state, local, loc));
+
     plans.push(scopePlan);
     // WR-07 / D-PL2-02: the moves `apply` defers to after its
     // missing-dependency install are listed there, with the enables that wait
@@ -684,6 +690,7 @@ export async function pendingReconcile(opts: PendingReconcileOptions): Promise<v
   // explicit scope only.
   const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
   const report = await composePendingReport({
+    onReview: opts.onReview,
     cwd: opts.cwd,
     scopes,
     mcpImplementation: opts.run.softDeps.mcpImplementation,
