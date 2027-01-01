@@ -5,3 +5,5 @@
 - SK-12. mcp-limits currently assumes plugin server names. Check raw names on direct, gateway and proxy calls without weakening ownership checks. SK-17 needs a workflow trial.
 - FK-12 and FK-14 need companion trials. A waiting child lacks ambient extensions. A background completion notification belongs to pi-subagents. Check its supported APIs before considering a second message or any change to Pi.
 - PHRN-09. The Stop prompt trial in docs/research/claude-skill-hooks.md distinguishes skill and plugin lifetimes. Same-message calls and path filtering remain separate evidence obligations.
+
+The installed Claude Code 2.1.332 binary maps the background switch to H.bool(), which parses with De. It trims and folds case, then accepts 1, true, yes and on. docs/research/claude-forked-skills.md records the waiting contract for 1. Test explicit background true to rule out a change to the default alone.
