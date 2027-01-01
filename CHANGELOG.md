@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` to make Pi wait for forked plugin skills and commands.
+
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)
 
   - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.

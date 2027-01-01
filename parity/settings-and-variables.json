@@ -59,9 +59,10 @@
     {
       "id": "env.var.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS",
       "capability": "Turns off work in the background, so each skill or command that runs in a subagent is waited for.",
-      "state": "open",
-      "requirement": "PSKL-10",
-      "note": "Nothing reads the variable today.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/fork.feature :: A typed skill waits for its fork when CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is set to 1"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
