@@ -133,7 +133,51 @@ test("MHK-02: a proxy-shaped call while the adapter's proxy rule does not apply 
 const LONG_TOOL_RULE = `mcp__plugin_demo_srv__${"long_tool_name_".repeat(5)}`;
 const NO_SUCH_PONG = { block: true, reason: "Error: No such tool available: pong" };
 
+for (const { rule, server, tool, blocked } of [
+  { rule: "mcp__srv__echo", server: "srv", tool: "echo", blocked: true },
+  { rule: "mcp__srv__echo", server: "srv", tool: "pong", blocked: false },
+  { rule: "mcp__srv__echo", server: "spare", tool: "echo", blocked: false },
+  { rule: "mcp__srv", server: "srv", tool: "pong", blocked: true },
+  { rule: "mcp__srv", server: "srv2", tool: "pong", blocked: false },
+  { rule: "mcp__srv__*", server: "srv", tool: "pong", blocked: true },
+  { rule: "mcp__srv__*", server: "spare", tool: "pong", blocked: false },
+  { rule: "mcp__srv__files__*", server: "srv", tool: "files__read", blocked: true },
+  { rule: "mcp__srv__files__*", server: "srv", tool: "files", blocked: false },
+  { rule: "mcp__srv__files", server: "srv", tool: "files__read", blocked: false },
+]) {
+  for (const call of [toolCall("mcp", { server, tool }), toolCall(`mcp__${server}`, { tool })]) {
+    test(`The limit ${rule} ${blocked ? "refuses" : "passes"} ${tool} on ${server} through ${call.toolName}`, () => {
+      // arrange
+      const pi = listingPi(call.toolName);
+      const view = proxyView(true);
+
+      // act
+      const refusal = mcpRefusal(pi, view, limitsOf([rule]), call, noSuchTool);
+
+      // assert
+      assert.deepStrictEqual(
+        refusal,
+        blocked ? { block: true, reason: `Error: No such tool available: ${tool}` } : undefined,
+      );
+      verify(pi);
+      verify(view);
+    });
+  }
+}
+
 for (const { rule, toolName, input, refusal } of [
+  {
+    rule: "mcp__srv__files__read",
+    toolName: "mcp",
+    input: { server: "srv__files", tool: "read" },
+    refusal: { block: true, reason: "Error: No such tool available: read" },
+  },
+  {
+    rule: "mcp__srv__files",
+    toolName: "mcp",
+    input: { server: "srv__files", tool: "read" },
+    refusal: { block: true, reason: "Error: No such tool available: read" },
+  },
   { rule: ADAPTER_PONG, toolName: "mcp", input: { tool: "pong" }, refusal: NO_SUCH_PONG },
   {
     rule: ADAPTER_PONG,
@@ -823,6 +867,140 @@ function toolOf(name: string, command: PiCommand): PiTool {
 
 const NO_SUCH_SRV_ECHO = { block: true, reason: "Error: No such tool available: srv_echo" };
 
+for (const { rule, name } of [
+  ...["mcp__srv__echo", "mcp__srv", "mcp__srv__*"].flatMap((rule) => [
+    { rule, name: "srv_echo" },
+    { rule, name: "mcp__srv_echo" },
+  ]),
+  { rule: "mcp__srv__srv_echo", name: "srv_echo" },
+  { rule: "mcp__srv__files.read", name: "srv_files_read" },
+  { rule: "mcp__srv__files__read", name: "srv__files_read" },
+  { rule: "mcp__srv__files__read", name: "mcp__srv__files_read" },
+  { rule: "mcp__srv__files__*", name: "srv_files__read" },
+  { rule: "mcp__srv__files__*", name: "mcp__srv_files__read" },
+  { rule: "mcp__srv__files__*", name: "srv__files_read" },
+  { rule: "mcp__srv__files", name: "srv__files_read" },
+  {
+    rule: `mcp__srv__files__${"long_tool_name_".repeat(5)}`,
+    name: "srv__files_long_tool_name_long_tool_name_long_tool_name_810287b1",
+  },
+  {
+    rule: `mcp__srv__files__${"long_tool_name_".repeat(5)}`,
+    name: "mcp__srv__files_long_tool_name_long_tool_name_long_tool_7231d52e",
+  },
+  {
+    rule: `mcp__${"a".repeat(62)}__*`,
+    name: `${"a".repeat(55)}_ab13c79b`,
+  },
+  {
+    rule: `mcp__${"a".repeat(62)}`,
+    name: `mcp__${"a".repeat(50)}_7f63a932`,
+  },
+  {
+    rule: `mcp__srv__${"long_tool_name_".repeat(5)}`,
+    name: "srv_long_tool_name_long_tool_name_long_tool_name_long_t_29df3617",
+  },
+  {
+    rule: `mcp__srv__${"long_tool_name_".repeat(5)}`,
+    name: "mcp__srv_long_tool_name_long_tool_name_long_tool_name_l_93b4b769",
+  },
+]) {
+  test(`The limit ${rule} refuses the adapter's direct tool ${name}`, () => {
+    // arrange
+    const pi = piWith([toolOf(name, adapterCommand())], []);
+    const call = toolCall(name, { text: "ping" });
+    const view = name.startsWith("mcp__") ? placingView(name, adapterTool(name)) : quietView();
+
+    // act
+    const refusal = mcpRefusal(pi, view, limitsOf([rule]), call, noSuchTool);
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: `Error: No such tool available: ${name}`,
+    });
+    verify(view);
+  });
+}
+
+for (const { rule, name, namespace } of [
+  { rule: "mcp__srv__files__*", name: "srv_files" },
+  { rule: "mcp__srv__files__*", name: "srv_files2__read" },
+  { rule: "mcp__plugin_demo", name: "mcp__plugin_demo_srv__ping" },
+  { rule: "mcp__srv", name: "mcp__srv_files_read", namespace: "mcp__srv_files" },
+  { rule: "mcp__srv__files_read", name: "mcp__srv_files_read", namespace: "mcp__srv_files" },
+]) {
+  test(`The limit ${rule} passes the adapter's tool ${name}`, () => {
+    // arrange
+    const pi = piWith([toolOf(name, adapterCommand())], []);
+    const identity = namespace
+      ? { ...adapterTool(name), adapterNamespace: namespace }
+      : adapterTool(name);
+    const view = name.startsWith("mcp__") ? placingView(name, identity) : quietView();
+
+    // act
+    const refusal = mcpRefusal(pi, view, limitsOf([rule]), toolCall(name, {}), noSuchTool);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+for (const call of memoryCalls("ping").slice(0, 2)) {
+  test(`The limit mcp__plugin_demo passes the known server's ${call.toolName}`, () => {
+    // arrange
+    const pi = piWith([toolOf(call.toolName, adapterCommand())], []);
+    const view = memoryView(call.toolName);
+
+    // act
+    const refusal = mcpRefusal(pi, view, limitsOf(["mcp__plugin_demo"]), call, noSuchTool);
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
+test("A direct tool named like a namespace proxy stays limited when its input names another tool", () => {
+  // arrange
+  const name = "mcp__srv_echo";
+  const pi = piWith([toolOf(name, adapterCommand())], []);
+  const call = toolCall(name, { tool: "other" });
+  const view = placingView(name, adapterTool(name));
+
+  // act
+  const refusal = mcpRefusal(pi, view, limitsOf(["mcp__srv__echo"]), call, noSuchTool);
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    block: true,
+    reason: "Error: No such tool available: mcp__srv_echo",
+  });
+  verify(view);
+});
+
+for (const name of ["srv_echo", "mcp__srv_echo"]) {
+  test(`A limit on the user's server passes another extension's ${name}`, () => {
+    // arrange
+    const pi = piWith([toolInfo(name)], [adapterCommand()]);
+    const view = name === "srv_echo" ? quietView() : placingView(name, adapterTool(name));
+
+    // act
+    const refusal = mcpRefusal(
+      pi,
+      view,
+      limitsOf(["mcp__srv__echo"]),
+      toolCall(name, {}),
+      noSuchTool,
+    );
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    verify(view);
+  });
+}
+
 for (const { label, toolName, tools, commands, refusal } of [
   {
     label: "a tool whose source path is that of the mcp-adapter command",
@@ -912,7 +1090,9 @@ for (const { label, tool, refusal } of [
 for (const { rule, call } of [
   { rule: "mcp__*", call: toolCall("mcp", { action: "status" }) },
   { rule: "mcp__*__echo", call: toolCall("srv_echo", { text: "ping" }) },
-  { rule: "mcp__srv", call: toolCall("srv_echo", { text: "ping" }) },
+  { rule: "mcp__srv", call: toolCall("srv2_echo", { text: "ping" }) },
+  { rule: "mcp__srv__echo", call: toolCall("srv_pong", { text: "ping" }) },
+  { rule: "mcp__srv__echo", call: toolCall("spare_echo", { text: "ping" }) },
 ]) {
   test(`D-RG17-06: the limit ${rule} passes a ${call.toolName} call of ${JSON.stringify(call.input)} and reads nothing from Pi`, () => {
     // arrange

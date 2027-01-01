@@ -1,9 +1,9 @@
 Feature: Skill run tool limits
 
-  Protects the tools that a typed skill's disallowed-tools frontmatter limits during the run it
-  starts: a call of a limited tool is refused, the tool stays offered, the limit ends with the run,
-  and a background child that the run starts inherits it. A local marketplace, a scripted model, and
-  a Pi started as a pi-subagents background child stand in for published, real, and launched ones.
+  A skill's disallowed-tools limits last for its run and pass to background children.
+  Limited tools stay listed, including those on the user's MCP servers (OWNSERVERLIMIT-01).
+  A local marketplace, a scripted model, stub servers and a Pi child stand in for a
+  published marketplace, a real model, the user's servers and a background child.
 
   Scenario: A skill that limits Write has its write call refused while write stays offered
     Given pi runs with the scripted model
@@ -1954,3 +1954,96 @@ Feature: Skill run tool limits
       | stub              | stub__files | read        |
       | stub__files       | stub__files | read        |
       | stub__files__read | stub__files | read        |
+
+  @adapter-only
+  Scenario: A skill refuses a direct tool of the user's MCP server
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__srv__echo
+      ---
+
+      Leave the stub alone.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has configured the hooks' stub mcp server "srv" in the mcp-adapter.json file of the user scope
+    Given the user has written these fields on the mcp server "srv" in the mcp-adapter.json file of the user scope:
+      """
+      { "directTools": true }
+      """
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "srv" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool     | arguments       |
+      |       | srv_echo | {"text":"ping"} |
+      | Done. |          |                 |
+      |       | srv_echo | {"text":"ping"} |
+      | Done. |          |                 |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 1 is offered the tool "srv_echo"
+    Then the last model call receives this failed tool result:
+      """
+      Error: No such tool available: srv_echo
+      """
+    Then the hooks' stub mcp server "srv" of the plugin "user" has received no tool call
+    When the user prompts "Call it again."
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                      |
+      | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
+      | tool result | srv_echo failed: Error: No such tool available: srv_echo                                                                                                                                                                                  |
+      | assistant   | Done.                                                                                                                                                                                                                                     |
+      | user        | Call it again.                                                                                                                                                                                                                            |
+      | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
+      | tool result | srv_echo returned: echo:ping                                                                                                                                                                                                              |
+    Then the hooks' stub mcp server "srv" of the plugin "user" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"ping"} |
+
+  @adapter-only
+  Scenario: A skill refuses a named tool through the user's MCP gateway
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__srv__echo
+      ---
+
+      Leave the stub alone.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has configured the hooks' stub mcp server "srv" in the mcp-adapter.json file of the user scope
+    Given the user has configured the hooks' stub mcp server "spare" in the mcp-adapter.json file of the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "srv" of the plugin "user"
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "spare" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                               |
+      |       | mcp  | {"tool":"echo","server":"srv","args":{"text":"ping"}}   |
+      |       | mcp  | {"tool":"echo","server":"spare","args":{"text":"ping"}} |
+      | Done. |      |                                                         |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                                                                                                      |
+      | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call mcp {"tool":"echo","server":"srv","args":{"text":"ping"}}                                                                                                                                                                       |
+      | tool result | mcp failed: Error: No such tool available: echo                                                                                                                                                                                           |
+      | assistant   | tool call mcp {"tool":"echo","server":"spare","args":{"text":"ping"}}                                                                                                                                                                     |
+      | tool result | mcp returned: echo:ping                                                                                                                                                                                                                   |
+    Then the hooks' stub mcp server "srv" of the plugin "user" has received no tool call
+    Then the hooks' stub mcp server "spare" of the plugin "user" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"ping"} |

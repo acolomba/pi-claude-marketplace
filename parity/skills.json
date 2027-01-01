@@ -637,9 +637,11 @@
     {
       "id": "skill.behavior.stop-prompt-hook-ends-after-a-success",
       "capability": "Removes a `prompt` hook that a skill sets on `Stop` after its first success, also when the hook has no `once` field.",
-      "state": "open",
-      "requirement": "PHRN-09",
-      "note": "The page does not say this. It comes from runs of Claude Code. Today the hook stays and checks each stop.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill Stop prompt hook without once stops checking after the first success"
+      ],
+      "note": "Claude Code trial o1 in docs/research/claude-skill-hooks.md establishes the default when once is absent (D-CPL15-01).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
     },

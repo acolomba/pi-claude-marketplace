@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Skill and command tool limits now check user-configured MCP servers and follow symbolic links in file paths. Pi opens files after the check, so a link can still change before use.
+
+- A skill's `Stop` prompt hook now stops checking after a successful answer even when the skill omits `once`. Starting the skill again restores the check.
+
 - Set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` to make Pi wait for forked plugin skills and commands.
 
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)

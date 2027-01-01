@@ -6,7 +6,7 @@ Each row is a rule for how a skill is found, named, started, filled with its val
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (18)
+## Open (17)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -28,7 +28,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `skill.behavior.shell-command-in-a-start-by-the-model` | Runs the `!` commands in the text of a skill or command also when the model starts it. Today the model gets these commands as text. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#inject-dynamic-context) |
 | `skill.behavior.shell-output-with-stderr` | Mixes the standard error of a `!` command into its standard output, in the order in which the command writes them. Today the whole error text stands after the output. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#how-injected-commands-run) |
 | `skill.behavior.skills-after-a-compaction` | Puts the skills that the session started back into the conversation after a compaction, with up to 5,000 tokens for each and 25,000 for all. The hooks of a started skill go on after a compaction today. Its text does not come back. | PSKL-08 | [2.1.358](https://code.claude.com/docs/en/skills#skill-content-lifecycle) |
-| `skill.behavior.stop-prompt-hook-ends-after-a-success` | Removes a `prompt` hook that a skill sets on `Stop` after its first success, also when the hook has no `once` field. The page does not say this. It comes from runs of Claude Code. Today the hook stays and checks each stop. | PHRN-09 | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents) |
 | `skill.behavior.ultrathink` | Asks the model for deeper thinking in one run when a prompt or the text of a skill holds the word `ultrathink`. | PSKL-05 | [2.1.358](https://code.claude.com/docs/en/model-config#use-ultrathink-for-one-off-deep-reasoning) |
 
 ## Works, with a limit (10)
@@ -76,7 +75,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `skill.behavior.scheduled-task-starts-a-skill` | Starts a skill at the time that a scheduled task of the user names. | The user sets up the schedule, and a skill holds nothing about it. Pi has no scheduler.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/scheduled-tasks) |
 | `skill.behavior.skill-doctor` | Shows the user what each skill costs in context and how often it is used, with the command `/skill-doctor`. | This is a command of Claude Code about the setup of the user, and a plugin adds nothing to it.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/skills#find-unused-skills) |
 
-## Works (27)
+## Works (28)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -108,4 +107,5 @@ It works, and the behavioral scenarios of the row run it.
 | `skill.behavior.skills-folder` | Finds each skill of a plugin as `skills/<folder>/SKILL.md` and offers it to the user and to the model. | [A reload lists a bridged skill under its generated name with its description](../../features/skill/listing.feature)<br>[A skill that disables model invocation runs on its slash command and is left out of the model's skill list](../../features/skill/frontmatter.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/components#skills) |
 | `skill.behavior.start-of-a-fork-by-the-model` | Lets the model start a skill or command that runs in a fork. The model gets the result, or a line that says that the fork runs in the background. | [The model's read of a skill that forks with background false gets the child's result in place of the file](../../features/skill/fork.feature)<br>[The model's read of a skill that forks in the background gets Claude Code's launch text](../../features/skill/fork.feature)<br>[The model's run\_plugin\_command call for a command that forks waits for the child and gets its result](../../features/slash-command/fork.feature) | [2.1.358](https://code.claude.com/docs/en/skills#run-skills-in-a-subagent) |
 | `skill.behavior.start-over-rpc` | Starts a skill by its name when another program sends the line, as with the Agent SDK. | [Invoking a skill through its plugin-qualified name over RPC sends the same skill block](../../features/skill/invocation.feature) | [2.1.358](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill) |
+| `skill.behavior.stop-prompt-hook-ends-after-a-success` | Removes a `prompt` hook that a skill sets on `Stop` after its first success, also when the hook has no `once` field. Claude Code trial o1 in docs/research/claude-skill-hooks.md establishes the default when once is absent (D-CPL15-01). | [A skill Stop prompt hook without once stops checking after the first success](../../features/skill/hooks.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents) |
 | `skill.behavior.two-items-with-one-bare-name` | Starts the first of two skills or two commands of one plugin when the user types a bare name that both have. | [A bare frontmatter name two skills share goes to the first skill](../../features/skill/aliases.feature)<br>[A bare frontmatter name two commands share goes to the first command](../../features/slash-command/aliases.feature) | [2.1.358](https://code.claude.com/docs/en/skills#how-a-skill-gets-its-command-name) |
