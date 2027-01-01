@@ -1,7 +1,7 @@
 ---
 phase: 12
 slug: skill-text-and-its-shell-commands
-status: draft
+status: partial
 nyquist_compliant: false
 wave_0_complete: false
 ---
@@ -17,3 +17,5 @@ wave_0_complete: false
 | PSKL-08 | invocation and session context | Verify six names, repeat behavior and compaction after review. |
 
 Run each changed pair with npm run test:coverage:direct. Lock every focused Cucumber profile run and npm run check on Marbles with the shared full-cucumber.lock. Require clean commits, review and all gates before handoff.
+
+See 12-VERIFICATION.md for the independent checks at fdc5b5fa. Recheck the combined tree after the held plans land.

@@ -20,6 +20,10 @@ progress:
 
 # Project State
 
+## Parallel Phase 12 checkpoint
+
+On features/gaps16, fdc5b5fa passed the full check for independent skill text and shell output changes. All five requirements remain open. Resume from 12-VERIFICATION.md after checking Phase 10 and the maintainer decisions.
+
 ## Project Reference
 
 See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 to #394)

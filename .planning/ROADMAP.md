@@ -511,7 +511,7 @@ Plans:
   3. `@folder` gives a listing, `@image` gives the image, and `@pdf` gives its text (PSKL-04).
   4. `ultrathink` raises the effort for that run only, and its variable turns that off (PSKL-05).
   5. One message starts several skills, a repeated start gives a short note, and started skills are back after a compaction (PSKL-08).
-**Plans**: TBD
+**Plans**: 9 plans. Independent work in 12-01 through 12-04 passed checks with PowerShell ordering still open. Plans 12-05 through 12-09 await Phase 10 or maintainer decisions. See 12-VERIFICATION.md.
 
 #### Phase 13: Model, Message, and Worktree Hooks
 
