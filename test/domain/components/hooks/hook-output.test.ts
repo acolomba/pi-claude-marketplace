@@ -7,6 +7,23 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/hook-output.ts";
 
 describe("hookOutputStatus", () => {
+  for (const { fields, expected } of [
+    { fields: { worktreePath: "/work/topic" }, expected: "usable" },
+    { fields: { worktreePath: true }, expected: "invalid" },
+    { fields: {}, expected: "invalid" },
+  ]) {
+    test(`reads ${JSON.stringify(fields)} as ${expected} for WorktreeCreate`, () => {
+      // arrange
+      const output = { hookSpecificOutput: { hookEventName: "WorktreeCreate", ...fields } };
+
+      // act
+      const status = hookOutputStatus(output, "WorktreeCreate");
+
+      // assert
+      assert.strictEqual(status, expected);
+    });
+  }
+
   for (const { output, expected } of [
     { output: {}, expected: "usable" },
     { output: { reason: "alone" }, expected: "none" },

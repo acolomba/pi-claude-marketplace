@@ -11,6 +11,7 @@ import {
   agentGatewayRefusal,
   createAgentStarts,
   forkAgentModel,
+  localPluginAgent,
   SUBAGENT_MODEL_VARIABLE,
   subagentModelVariable,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts";
@@ -183,6 +184,135 @@ async function fallbacksOf(
 }
 
 const REVIEW = { agent: "demo:reviewer", task: TASK };
+
+describe("localPluginAgent", () => {
+  const pinned = { "demo:reviewer": { machine: "other" } };
+  const byProvider = { faux: pinned };
+
+  for (const { words, user, project, trusted = true, expected } of [
+    { words: "accepts a local plugin agent", expected: true },
+    { words: "rejects a user machine pin", user: { agentOverrides: pinned }, expected: false },
+    {
+      words: "rejects a project machine pin",
+      project: { agentOverrides: pinned },
+      expected: false,
+    },
+    {
+      words: "ignores a pin in an untrusted project",
+      project: { agentOverrides: pinned },
+      trusted: false,
+      expected: true,
+    },
+    {
+      words: "rejects a pin for one provider",
+      user: { agentOverridesByProvider: byProvider },
+      expected: false,
+    },
+    {
+      words: "keeps a pin on a different agent separate",
+      user: { agentOverrides: { writer: { machine: "other" } } },
+      expected: true,
+    },
+    {
+      words: "accepts an explicit removal of a machine pin",
+      user: { agentOverrides: { "demo:reviewer": { machine: false } } },
+      expected: true,
+    },
+    {
+      words: "rejects a disabled plugin agent",
+      project: { agentOverrides: { "demo:reviewer": { disabled: true } } },
+      expected: false,
+    },
+    { words: "rejects malformed overrides", user: { agentOverrides: [] }, expected: false },
+  ]) {
+    test(words, async (t) => {
+      // arrange
+      const { cwd, agentDir } = await createHermeticEnvironment(t, "agent-placement-");
+      await installAgents("user", cwd, [NO_MODEL_ROW]);
+      const folder = path.join(cwd, ".pi");
+      await mkdir(folder);
+      await writeFile(path.join(agentDir, "settings.json"), JSON.stringify({ subagents: user }));
+      await writeFile(path.join(folder, "settings.json"), JSON.stringify({ subagents: project }));
+      const child = path.join(cwd, "child");
+      await mkdir(child);
+      const expectedFile = expected ? path.join(agentDir, "agents", `${GENERATED}.md`) : undefined;
+
+      // act
+      const local = await localPluginAgent(REVIEW.agent, child, trusted);
+
+      // assert
+      assert.strictEqual(local, expectedFile);
+    });
+  }
+
+  for (const line of ["machine: other", "runner: { type: external-cli }", "package: team"]) {
+    test(`rejects an installed file that sets ${line}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "agent-placement-");
+      await installAgents("project", cwd, [NO_MODEL_ROW]);
+      const file = path.join(locationsFor("project", cwd).agentsDir, `${GENERATED}.md`);
+      await writeFile(file, REVIEWER_FILE.replace("description:", `${line}\ndescription:`));
+
+      // act
+      const local = await localPluginAgent(REVIEW.agent, cwd, true);
+
+      // assert
+      assert.strictEqual(local, undefined);
+    });
+  }
+
+  test("rejects a project file that takes the place of the installed user agent", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-placement-");
+    await installAgents("user", cwd, [NO_MODEL_ROW]);
+    const folder = path.join(cwd, ".pi", "agents");
+    await mkdir(folder, { recursive: true });
+    await writeFile(path.join(folder, "shadow.md"), REVIEWER_FILE);
+
+    // act
+    const local = await localPluginAgent(REVIEW.agent, cwd, true);
+
+    // assert
+    assert.strictEqual(local, undefined);
+  });
+
+  test("rejects an agent whose plugin names only unknown tools", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-placement-");
+    const form = '---\nname: demo:reviewer\ntools: ""\nunknownTools: Bad\n---\n';
+    await installAgents("project", cwd, [{ ...NO_MODEL_ROW, ...sameGrantForms(form) }]);
+
+    // act
+    const local = await localPluginAgent(REVIEW.agent, cwd, true);
+
+    // assert
+    assert.strictEqual(local, undefined);
+  });
+
+  test("rejects a name missing from the plugin index", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-placement-");
+
+    // act
+    const local = await localPluginAgent(REVIEW.agent, cwd, true);
+
+    // assert
+    assert.strictEqual(local, undefined);
+  });
+
+  test("rejects an installed agent when settings cannot be read", async (t) => {
+    // arrange
+    const { cwd, agentDir } = await createHermeticEnvironment(t, "agent-placement-");
+    await installAgents("user", cwd, [NO_MODEL_ROW]);
+    await writeFile(path.join(agentDir, "settings.json"), "{");
+
+    // act
+    const local = await localPluginAgent(REVIEW.agent, cwd, true);
+
+    // assert
+    assert.strictEqual(local, undefined);
+  });
+});
 
 describe("createAgentStarts", () => {
   for (const toolName of ["subagent", "subagent_launch"]) {

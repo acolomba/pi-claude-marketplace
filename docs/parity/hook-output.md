@@ -6,7 +6,7 @@ Each row is one field that a hook can answer with, for one event or for every ev
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (29)
+## Open (27)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -39,8 +39,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.output.PreToolUse.permissionDecision.defer` | Puts a tool call off in a run with `-p`: the run ends at the call, and a resumed session asks the hook again. The extension ignores the value and writes a line to the debug log, so the call runs. | PHRN-11 | [2.1.358](https://code.claude.com/docs/en/hooks#defer-a-tool-call-for-later) |
 | `hook.output.SessionStart.watchPaths` | Names the files that the `FileChanged` hooks watch in this session. The extension does not read the field, and the event `FileChanged` does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) |
 | `hook.output.Setup.hookEventName` | Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away. The event does not run yet. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
-| `hook.output.WorktreeCreate.hookEventName` | Names `WorktreeCreate` as the event that the answer is for, beside its `worktreePath`. The event does not run yet. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
-| `hook.output.WorktreeCreate.worktreePath` | Names the folder of the worktree that the hook has made. A command hook prints the path in place of this field. The event does not run yet. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
 
 ## Works, with a limit (16)
 
@@ -92,7 +90,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `hook.output.PreToolUse.permissionDisplay` | Gives the words that a desktop program shows on its permission card for the call. | Claude Code keeps the field for its own desktop program, and no documentation offers it to a plugin.<br>D-CPL-07 | 2.1.358 (`binary:permissionDisplay`) |
 | `hook.output.Setup.additionalContext` | Is accepted from a `Setup` hook, and Claude Code throws the text away. | The field does nothing in Claude Code.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
 
-## Works (37)
+## Works (39)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -133,5 +131,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.output.UserPromptExpansion.hookEventName` | Names `UserPromptExpansion` as the event that the answer is for, beside a field such as `suppressOriginalPrompt`. | [An expansion hook's context reaches the model after the expanded command](../../features/hook/prompt-expansion.feature)<br>[An expansion hook that blocks with suppressOriginalPrompt leaves the typed command out of the notice](../../features/hook/prompt-expansion.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptexpansion-decision-control) |
 | `hook.output.UserPromptSubmit.hookEventName` | Names `UserPromptSubmit` as the event that the answer is for, beside its `additionalContext`. | [A prompt hook's additional context reaches the model beside the prompt](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control) |
 | `hook.output.UserPromptSubmit.sessionTitle` | Names the session, for example after the content of the prompt. | [A prompt hook renames the session for the following prompt](../../features/hook/session-display.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control) |
+| `hook.output.WorktreeCreate.hookEventName` | Names `WorktreeCreate` as the event that the answer is for, beside its `worktreePath`. | [An HTTP WorktreeCreate hook chooses the folder for a subagent](../../features/hook/worktree-create.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
+| `hook.output.WorktreeCreate.worktreePath` | Names the folder of the worktree that the hook has made. A command hook prints the path in place of this field. | [An HTTP WorktreeCreate hook chooses the folder for a subagent](../../features/hook/worktree-create.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
 | `hook.output.async.async` | Moves a running hook to the background, when the hook prints `{"async": true}` as its first line. Claude goes on without waiting for it. | [A hook moves to the background on its first line and finishes after its asyncTimeout](../../features/hook/async.feature) | 2.1.358 (`sdk.d.ts#AsyncHookJSONOutput`) |
 | `hook.output.async.asyncTimeout` | Accepts a timeout in milliseconds on the first line. The hook can finish after that time. | [A hook moves to the background on its first line and finishes after its asyncTimeout](../../features/hook/async.feature) | 2.1.358 (`sdk.d.ts#AsyncHookJSONOutput`) |

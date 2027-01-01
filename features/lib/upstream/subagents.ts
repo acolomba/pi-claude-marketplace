@@ -218,6 +218,7 @@ function projectRun(text: string): string | undefined {
 // PreToolUse hook's block, and a tool limit of the run (D-RG5-03).
 const OWN_REFUSAL_PATTERNS: readonly RegExp[] = [
   /^PreToolUse:\S+ hook error: /u,
+  /^WorktreeCreate hook error: /u,
   /^Agent ".+" cannot start\. Unknown tools: /u,
   /^Permission to use Agent has been denied\.$/u,
   /^Agent type '[^']+' has been denied by permission rule '[^']+' from command\.$/u,

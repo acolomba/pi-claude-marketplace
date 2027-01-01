@@ -988,6 +988,11 @@ async function loadExtension(
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
   expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
   expectLastAgentStartListener(pi);
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("worktree creation"));
+  })
+    .thenReturn()
+    .times(1);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 

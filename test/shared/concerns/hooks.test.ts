@@ -21,6 +21,7 @@ void ([
   "StopFailure",
   "UserPromptExpansion",
   "PostModelSwitch",
+  "WorktreeCreate",
   "SubagentStart",
   "SubagentStop",
   "Notification",

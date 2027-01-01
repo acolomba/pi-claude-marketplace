@@ -77,6 +77,8 @@ const POST_TOOL_VALIDATOR = Compile(
   Type.Object({ classifierContext: Type.Optional(Type.String()) }),
 );
 
+const WORKTREE_VALIDATOR = Compile(Type.Object({ worktreePath: Type.String() }));
+
 const START_VALIDATOR = Compile(
   Type.Object({
     sessionTitle: Type.Optional(Type.String()),
@@ -107,6 +109,8 @@ function validOutput(output: unknown): output is Type.Static<typeof HOOK_OUTPUT_
       return EXPANSION_VALIDATOR.Check(specific);
     case "SessionStart":
       return START_VALIDATOR.Check(specific);
+    case "WorktreeCreate":
+      return WORKTREE_VALIDATOR.Check(specific);
     default:
       return OUTPUT_EVENTS.has(specific.hookEventName);
   }

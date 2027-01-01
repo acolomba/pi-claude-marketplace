@@ -68,6 +68,7 @@ export type ClaudeHookEvent =
   | "StopFailure"
   | "UserPromptExpansion"
   | "PostModelSwitch"
+  | "WorktreeCreate"
   | "SubagentStart"
   | "SubagentStop"
   | "Notification";

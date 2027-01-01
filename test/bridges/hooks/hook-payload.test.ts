@@ -204,6 +204,13 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
     },
   },
   {
+    claudeEvent: "WorktreeCreate",
+    diagnosedOmissions: ["name"],
+    benignOmission: "agent",
+    envelope: () => ({ name: "review", agent: "demo:reviewer" }),
+    payloadFields: { name: "review" },
+  },
+  {
     claudeEvent: "Notification",
     diagnosedOmissions: ["message", "notification_type"],
     // D-RG9-02: a title is never part of the event's stdin.

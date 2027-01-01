@@ -83,7 +83,7 @@ These scenarios show it. The first group is in [`features/hook/foreground-childr
 
 ### Which events run in a child
 
-In a child, the three tool events, `StopFailure`, `SubagentStart`, and `SubagentStop` run hooks. The other events belong to the main session, so a child does not run them (D-PG3-04, D-RG4-04). Claude Code also runs plugin tool hooks for the tool calls of a subagent, runs `StopFailure` in a failed subagent, and runs `Stop` only for the main agent.
+In a child, the three tool events, `StopFailure`, `SubagentStart`, and `SubagentStop` run hooks. A background child can also run `WorktreeCreate`. The other events belong to the main session, so a child does not run them (D-PG3-04, D-RG4-04). Claude Code also runs plugin tool hooks for the tool calls of a subagent, runs `StopFailure` in a failed subagent, and runs `Stop` only for the main agent.
 
 | Event                 | Main session                                  | pi-subagents child                                        |
 | --------------------- | --------------------------------------------- | --------------------------------------------------------- |
@@ -98,6 +98,7 @@ In a child, the three tool events, `StopFailure`, `SubagentStart`, and `Subagent
 | `Stop`                | runs                                          | does not run. The child runs `SubagentStop` in its place  |
 | `StopFailure`         | runs                                          | runs, with the child identity                             |
 | `UserPromptExpansion` | runs                                          | does not run                                              |
+| `WorktreeCreate`      | runs for a verified local plugin agent        | runs in a background child only                           |
 | `SubagentStart`       | runs only for a child that it observes        | runs at the child's first run start                       |
 | `SubagentStop`        | runs only for a child that it observes        | runs where a main session runs `Stop`                     |
 | `PostModelSwitch`     | runs                                          | does not run                                              |
@@ -177,7 +178,8 @@ A later load of a main session reaps a child's journal only when the child's pro
 | `PostModelSwitch`                       | ✓           | ⚠   | runs on Pi's `model_select` event and on a resume. The matcher selects on Claude Code's name of the model. See [PostModelSwitch](#postmodelswitch) (D-RG3-01 to D-RG3-05)                                                                                                                                     |
 | `PreModelSwitch`                        | ✓           | ✗   | not built yet (`hook.event.PreModelSwitch`). Pi's `model_select` event comes after the change, but it names the previous model. Reported as unsupported (D-CF5-19)                                                                                                                                            |
 | `Elicitation`, `ElicitationResult`      | ✓           | ✗   | not built yet (`hook.event.Elicitation`, `hook.event.ElicitationResult`). pi-mcp-adapter lets a server ask the user for input                                                                                                                                                                                 |
-| `WorktreeCreate`, `WorktreeRemove`      | ✓           | ✗   | not built yet (`hook.event.WorktreeCreate`, `hook.event.WorktreeRemove`). pi-subagents makes the worktrees of its children                                                                                                                                                                                    |
+| `WorktreeCreate`                        | ✓           | ⚠   | [Direct subagent calls](#worktreecreate) with `worktree: true`                                                                                                                                                                                                                                                |
+| `WorktreeRemove`                        | ✓           | ✗   | Pi has no worktree session to remove (D-CPL-06)                                                                                                                                                                                                                                                               |
 | `TeammateIdle`                          | ✓           | ✗   | not built yet (`hook.event.TeammateIdle`). Pi has no agent teams, so the teams come first                                                                                                                                                                                                                     |
 | `TaskCreated`, `TaskCompleted`          | ✓           | ✗   | left for later with the task tools. Reason: a project decision (D-CPL-03)                                                                                                                                                                                                                                     |
 | `ConfigChange`                          | ✓           | ✗   | not built yet (`hook.event.ConfigChange`), so the hook cannot stop the reload after a change                                                                                                                                                                                                                  |
@@ -406,6 +408,14 @@ If an earlier release installed the plugin, its `PostModelSwitch` hooks do not r
 The scenarios in [`features/hook/model-switch.feature`](../features/hook/model-switch.feature) prove each source, the resume, the cost fields, the matcher, each answer, and the install report. The [name tests](../test/domain/components/hooks/claude-model-names.test.ts) cover all 289 model ids of the research appendix.
 
 `PreModelSwitch` does not run. Pi's `model_select` event comes after the change, but it names the previous model, so an extension can put that model back. Not built yet (`hook.event.PreModelSwitch`). A plugin that declares it reports `(partially-available)` with `{unsupported hooks}`.
+
+### WorktreeCreate
+
+When a direct local `subagent` call requests `worktree: true`, the hook chooses the child's folder. Without a hook, pi-subagents handles the request as usual. A `PreToolUse` refusal stops the call before the worktree hook runs.
+
+The hook receives a generated `name`. Create the directory and print its path on the last nonblank line of command output. An HTTP hook returns `hookSpecificOutput` with `hookEventName` set to `WorktreeCreate` and the path in `worktreePath`. Relative paths start at the project folder.
+
+A nonzero exit, missing path or inaccessible directory stops the child. The hook owns the folder. Pi passes it to pi-subagents as the child's working directory, so the companion skips its own git worktree setup and cleanup. Only verified local plugin agents qualify. A background Pi child can also request one. A foreground child in the same process and workflow children still use the companion's worktree handling.
 
 ### Subagent hooks
 
@@ -681,11 +691,11 @@ The events that the bridge does not run stand in three groups. The id at the end
 - `Setup` -- an extension can add a command-line flag to Pi (`hook.event.Setup`).
 - `Elicitation` -- pi-mcp-adapter lets a server ask the user for input (`hook.event.Elicitation`). A server under Pi's built-in MCP has a row of its own (`hook.event.Elicitation.builtin-mcp`).
 - `ElicitationResult` -- it follows `Elicitation` (`hook.event.ElicitationResult`).
-- `WorktreeCreate` -- pi-subagents makes the worktrees of its children (`hook.event.WorktreeCreate`). The worktree of a workflow's agent has a row of its own (`hook.event.WorktreeCreate.workflow`).
+- `WorktreeCreate` for a workflow agent remains open (`hook.event.WorktreeCreate.workflow`).
 
 **Not decided yet** -- each of these events reports a feature of Claude Code that Pi lacks, and someone must decide whether it comes:
 
-- `WorktreeRemove` -- it needs `WorktreeCreate` first (`hook.event.WorktreeRemove`).
+- `WorktreeRemove` -- Pi has no worktree session to remove (`hook.event.WorktreeRemove`).
 - `CwdChanged` -- the working folder of a Pi session does not change today (`hook.event.CwdChanged`).
 - `DirectoryAdded` -- Pi has no command that adds a folder, but an extension can register one (`hook.event.DirectoryAdded`).
 - `TeammateIdle` -- Pi has no agent teams, so the teams come first (`hook.event.TeammateIdle`).
@@ -903,7 +913,7 @@ An `if` rule and a matcher select only calls that reach the hook. `PreToolUse` d
 
 ## Handler types
 
-Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the 15 events that this bridge admits, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, and Claude Code 2.1.348 for `Notification`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
+Claude Code knows five handler types, and each hook event takes some of them. The table follows Claude Code 2.1.346 for 12 of the events that this bridge admits, Claude Code 2.1.347 for `SubagentStart` and `SubagentStop`, Claude Code 2.1.348 for `Notification` and the [hooks reference](https://code.claude.com/docs/en/hooks#worktreecreate) for `WorktreeCreate`. [`docs/research/claude-hook-handler-types.md`](research/claude-hook-handler-types.md) holds the evidence and the table for each event, except `WorktreeCreate` and `Notification`, whose evidence is in [`docs/research/claude-idle-notification.md`](research/claude-idle-notification.md).
 
 | Type       | Required field   | Events that take it in Claude Code                                                                                   | Pi  | Notes                                                                 |
 | ---------- | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --- | --------------------------------------------------------------------- |
@@ -1017,9 +1027,9 @@ Pi sends no ambient credentials. A username and password in the URL supply Basic
 
 ### When HTTP hooks run
 
-Of the 15 events the bridge admits, 14 accept plugin HTTP hooks. `SessionStart` sends nothing. It gives `{hook type mismatch}` without requiring `--partial`. [Skill hooks](#skill-hooks) also exclude `SubagentStart`, `SubagentStop` and `Notification`. Only the main terminal session sends the idle notification.
+Every admitted event except `SessionStart` accepts plugin HTTP hooks. `SessionStart` sends nothing. It gives `{hook type mismatch}` without requiring `--partial`. [Skill hooks](#skill-hooks) also exclude `SubagentStart`, `SubagentStop` and `Notification`. Only the main terminal session sends the idle notification.
 
-The same policy applies in terminal, print, JSON and RPC modes (D-RG11-01). A [child](#hooks-in-pi-subagents-children), in the background or in Pi's own process, runs only the three tool events, `StopFailure`, `SubagentStart` and `SubagentStop`.
+The same policy applies in terminal, print, JSON and RPC modes (D-RG11-01). A [child](#hooks-in-pi-subagents-children), in the background or in Pi's own process, runs only the three tool events, `StopFailure`, `SubagentStart` and `SubagentStop`. A background child can also run `WorktreeCreate`.
 
 `list`, `info` without `--fetch`, `uninstall`, `marketplace remove` and a load without `autoapply` stay offline. A restored model on resume sends no `PostModelSwitch`. An explicit change can send one. Only a main session that ran a real turn can send `SessionEnd`. An untouched session, plugin commands alone and `/reload` send no exit request.
 
@@ -1029,13 +1039,13 @@ HTTP hooks wait for the reply even with `async: true`. A plugin's own HTTP hook 
 
 HTTP hooks default to 600 seconds. `UserPromptSubmit` and `PostModelSwitch` default to 30 seconds. Set `timeout` in seconds. All `SessionEnd` hooks share a default limit of 1.5 seconds. Pi cancels the request at the deadline and discards late replies.
 
-| Response or failure                                                       | Effect in Pi                                                                                                                           |
-| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Empty or whitespace 2xx, including 204, or `{}`                           | Success without a decision.                                                                                                            |
-| 2xx JSON object, even with `text/plain`                                   | The event reads the same decision fields as a command hook. `systemMessage` goes to the user. `additionalContext` can reach the model. |
-| 2xx with other text, an array, a scalar, `null` or an invalid hook answer | `Invalid HTTP hook response`. Pi does not echo the body in the error.                                                                  |
-| Other status, including a redirect                                        | `HTTP <status> from <url>`. Pi ignores the body, follows no redirect and never retries.                                                |
-| Policy refusal, connection or TLS error, oversized reply or timeout       | Failure without a verdict. Pi limits response text as for command stdout. A timeout gives `Hook cancelled`.                            |
+| Response or failure                                                       | Effect in Pi                                                                                                                                                               |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Empty or whitespace 2xx, including 204, or `{}`                           | Success without a decision.                                                                                                                                                |
+| 2xx JSON object, even with `text/plain`                                   | The event reads the same decision fields as a command hook. `systemMessage` goes to the user. WorktreeCreate reads only the path. `additionalContext` can reach the model. |
+| 2xx with other text, an array, a scalar, `null` or an invalid hook answer | `Invalid HTTP hook response`. Pi does not echo the body in the error.                                                                                                      |
+| Other status, including a redirect                                        | `HTTP <status> from <url>`. Pi ignores the body, follows no redirect and never retries.                                                                                    |
+| Policy refusal, connection or TLS error, oversized reply or timeout       | Failure without a verdict. Pi limits response text as for command stdout. A timeout gives `Hook cancelled`.                                                                |
 
 A connection or TLS error that has an error code shows it, for example `HTTP hook request failed (ECONNREFUSED)`. Pi never shows the text of the error, which can hold a URL or a secret. Without a code, the notice is `HTTP hook request failed`, and the debug log adds the class of the error. `socket hang up` is an exception: it has an error code, but the notice keeps the fixed text `socket hang up`.
 

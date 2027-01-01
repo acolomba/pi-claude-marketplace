@@ -1418,6 +1418,7 @@ export type CompositeDispatchEvent = Exclude<
   | "PostToolUseFailure"
   | "Stop"
   | "StopFailure"
+  | "WorktreeCreate"
   | "PostModelSwitch"
   | "SubagentStart"
   | "SubagentStop"

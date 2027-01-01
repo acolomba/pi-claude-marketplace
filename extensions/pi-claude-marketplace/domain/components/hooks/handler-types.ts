@@ -38,6 +38,7 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
   StopFailure: NO_MODEL_TYPES,
   UserPromptExpansion: EVERY_TYPE,
   PostModelSwitch: NO_MODEL_TYPES,
+  WorktreeCreate: NO_MODEL_TYPES,
   SubagentStart: NO_MODEL_TYPES,
   SubagentStop: EVERY_TYPE,
   Notification: NO_MODEL_TYPES,

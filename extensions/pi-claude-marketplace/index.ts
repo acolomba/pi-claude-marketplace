@@ -33,6 +33,7 @@ import {
   skillReadFillPorts,
 } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
+import { localPluginAgent } from "./orchestrators/agent-models/agent-start.ts";
 import { invokeStagedCommand } from "./orchestrators/command-invocation.ts";
 import { createContentStartDependencies } from "./orchestrators/content-fill.ts";
 import { createContentOptions } from "./orchestrators/content-options.ts";
@@ -927,6 +928,7 @@ export default async function claudeMarketplaceExtension(
   }
 
   registerLastOfAgentCalls();
+  hooksBridge.registerWorktrees(localPluginAgent);
 
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
   // refuses every tool call until this mark says that the whole extension

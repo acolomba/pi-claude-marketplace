@@ -84,6 +84,7 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   StopFailure: undefined,
   UserPromptExpansion: undefined,
   PostModelSwitch: 30,
+  WorktreeCreate: undefined,
   SubagentStart: undefined,
   SubagentStop: undefined,
   Notification: undefined,

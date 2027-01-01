@@ -28,6 +28,7 @@ import { translateSubagentStart } from "./payloads/subagent-start.ts";
 import { translateSubagentStop } from "./payloads/subagent-stop.ts";
 import { translateUserPromptExpansion } from "./payloads/user-prompt-expansion.ts";
 import { translateUserPromptSubmit } from "./payloads/user-prompt-submit.ts";
+import { translateWorktreeCreate } from "./payloads/worktree-create.ts";
 
 import type { DispatchableEvent } from "../../domain/components/hook-events.ts";
 import type { TranslationContext } from "./translation-context.ts";
@@ -55,6 +56,7 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   StopFailure: translateStopFailure,
   UserPromptExpansion: translateUserPromptExpansion,
   PostModelSwitch: translatePostModelSwitch,
+  WorktreeCreate: translateWorktreeCreate,
   SubagentStart: translateSubagentStart,
   SubagentStop: translateSubagentStop,
   Notification: translateNotification,
@@ -84,6 +86,7 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   StopFailure: [],
   UserPromptExpansion: ["command_name", "command_args"],
   PostModelSwitch: ["to_model", "source"],
+  WorktreeCreate: ["name"],
   SubagentStart: ["agent_id", "agent_type"],
   SubagentStop: ["agent_id", "agent_type", "stop_hook_active"],
   Notification: ["message", "notification_type"],

@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (20)
+## Open (19)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -31,7 +31,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.exit.PreModelSwitch` | Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreSkillShellCommand` | Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.WorktreeCreate` | Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Works, with a limit (6)
 
@@ -79,7 +78,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (38)
+## Works (39)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -123,3 +122,4 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.exit.SubagentStart` | Shows the user the stderr of a `SubagentStart` hook that exits with code 2. The subagent still starts, and its model does not get the text. | [A SubagentStart hook that exits 2 shows its error to the user only, and the subagent starts](../../features/hook/messages.feature)<br>[A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.UserPromptExpansion` | Blocks the command that the user typed when a `UserPromptExpansion` hook exits with code 2. | [An expansion hook with the matcher demo:deploy blocks the typed command](../../features/hook/prompt-expansion.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.UserPromptSubmit` | Blocks the prompt when a `UserPromptSubmit` hook exits with code 2, and shows the user the stderr of the hook. | [A blocked prompt shows the user why and does not reach the model](../../features/hook/messages.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.WorktreeCreate` | Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0. | [A failed WorktreeCreate hook stops the subagent](../../features/hook/worktree-create.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |

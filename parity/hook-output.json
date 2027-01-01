@@ -1045,20 +1045,22 @@
     {
       "id": "hook.output.WorktreeCreate.hookEventName",
       "capability": "Names `WorktreeCreate` as the event that the answer is for, beside its `worktreePath`.",
-      "state": "open",
-      "requirement": "PHEV-11",
-      "note": "The event does not run yet.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-output"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-output",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: An HTTP WorktreeCreate hook chooses the folder for a subagent"
+      ]
     },
     {
       "id": "hook.output.WorktreeCreate.worktreePath",
       "capability": "Names the folder of the worktree that the hook has made. A command hook prints the path in place of this field.",
-      "state": "open",
-      "requirement": "PHEV-11",
-      "note": "The event does not run yet.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-output"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-output",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: An HTTP WorktreeCreate hook chooses the folder for a subagent"
+      ]
     },
     {
       "id": "hook.output.async.async",

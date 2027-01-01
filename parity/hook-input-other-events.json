@@ -1,6 +1,6 @@
 {
   "title": "Hook input of the other events",
-  "about": "Each row is a field that an event gives its hooks. The extension does not run these events yet.",
+  "about": "Each row is a field that an event gives its hooks.",
   "rows": [
     {
       "id": "hook.input.ConfigChange.file_path",
@@ -771,18 +771,22 @@
     {
       "id": "hook.input.WorktreeCreate.hook_event_name",
       "capability": "Names the event, `WorktreeCreate`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-input"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-input",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: A WorktreeCreate hook chooses the folder for a subagent"
+      ]
     },
     {
       "id": "hook.input.WorktreeCreate.name",
       "capability": "Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-input"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-input",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: A WorktreeCreate hook chooses the folder for a subagent"
+      ]
     },
     {
       "id": "hook.input.WorktreeRemove.hook_event_name",

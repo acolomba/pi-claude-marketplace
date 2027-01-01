@@ -765,10 +765,12 @@
     {
       "id": "hook.exit.WorktreeCreate",
       "capability": "Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: A failed WorktreeCreate hook stops the subagent"
+      ]
     },
     {
       "id": "hook.exit.WorktreeRemove",

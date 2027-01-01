@@ -62,7 +62,7 @@ const UNENROLLED_DEPENDENCIES: AssertNever<UnenrolledDependency>[] = [];
 // `requires pi-mcp-adapter` marker.
 const ADAPTER_MCP: McpDependency = { kind: "mcp", runEvery: "adapter" };
 
-test("SCN-F025: BUCKET_A_EVENTS is the closed 15-entry admitted-event set", () => {
+test("SCN-F025: BUCKET_A_EVENTS is the closed 16-entry admitted-event set", () => {
   // TOOL-02: the admission set opened at 8 events, the closed set
   // `checkMatcherSupportability` reads to decide whether a plugin-declared hook
   // event is admitted at all.
@@ -75,7 +75,7 @@ test("SCN-F025: BUCKET_A_EVENTS is the closed 15-entry admitted-event set", () =
   // HEVT-09: +1 for `Notification` (14 -> 15).
 
   // arrange
-  const expectedEventCount = 15;
+  const expectedEventCount = 16;
 
   // act
   const admittedEvents = BUCKET_A_EVENTS;
