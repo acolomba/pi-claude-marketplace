@@ -502,16 +502,16 @@ Plans:
 **Goal**: The text that a skill or command puts in front of the model is the text that Claude Code gives, and a hook can stop each `!` command in it.
 **Depends on**: Phase 10, Phase 11
 **Requirements**: PHEV-07, PSKL-03, PSKL-04, PSKL-05, PSKL-08
-**Decision first**: Ask about two rows that lean in part on the `Skill` tool, which D-CPL-03 defers: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). The maintainer picks a route without the tool or defers the row. PSKL-04 also amends D-PG11-06.
+**Decision first**: D-CPL12-01 approves explicit command calls only for two rows that lean in part on the deferred `Skill` tool: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). The maintainer picks a route without the tool or defers the row. PSKL-04 also amends D-PG11-06.
 **Trial first**: No.
 **Notes**: `platform/prompt-shell.ts` runs each `!` command, so the hook and the output rules change one place. OH-36 says that Claude Code never applies `updatedInput` of `PreSkillShellCommand` and stops the command instead. Pin that before the plan, because PHEV-07 says "change or stop".
 **Success Criteria** (what must be TRUE):
   1. A `PreSkillShellCommand` hook runs before each `!` command of a skill or command, knows who started it, and can stop it with a reason (PHEV-07).
   2. A `!` command gives mixed output, a file and a preview for a long output, and no failure for a search with no match. One setting turns these commands off (PSKL-03).
   3. `@folder` gives a listing, `@image` gives the image, and `@pdf` gives its text (PSKL-04).
-  4. `ultrathink` raises the effort for that run only, and its variable turns that off (PSKL-05).
+  4. `ultrathink` asks for deeper reasoning in installed plugin text only. Its variable turns that off. Pi effort stays unchanged (PSKL-05, D-CPL12-02).
   5. One message starts several skills, a repeated start gives a short note, and started skills are back after a compaction (PSKL-08).
-**Plans**: 9 plans. Independent work in 12-01 through 12-04 passed checks with PowerShell ordering still open. Plans 12-05 through 12-09 await Phase 10 or maintainer decisions. See 12-VERIFICATION.md.
+**Plans**: 9 plans. Independent work in 12-01 through 12-04 passed checks with PowerShell ordering still open. 12-07 and the independent parts of 12-09 passed focused checks. Hook integration, routing and compaction remain open. See 12-VERIFICATION.md.
 
 #### Phase 13: Model, Message, and Worktree Hooks
 
