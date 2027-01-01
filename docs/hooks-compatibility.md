@@ -101,6 +101,7 @@ In a child, the three tool events, `StopFailure`, `SubagentStart`, and `Subagent
 | `WorktreeCreate`      | runs for a verified local plugin agent        | runs in a background child only                           |
 | `SubagentStart`       | runs only for a child that it observes        | runs at the child's first run start                       |
 | `SubagentStop`        | runs only for a child that it observes        | runs where a main session runs `Stop`                     |
+| `PreModelSwitch`      | runs on selection                             | does not run                                              |
 | `PostModelSwitch`     | runs                                          | does not run                                              |
 | `Notification`        | runs for `idle_prompt`, only in Pi's terminal | does not run                                              |
 
@@ -176,7 +177,7 @@ A later load of a main session reaps a child's journal only when the child's pro
 | `CwdChanged`                            | ✓           | ✗   | not built yet (`hook.event.CwdChanged`). The working folder of a Pi session does not change today                                                                                                                                                                                                             |
 | `DirectoryAdded`                        | ✓           | ✗   | not built yet (`hook.event.DirectoryAdded`). Pi has no command that adds a folder, but an extension can register one (D-CF5-19)                                                                                                                                                                               |
 | `PostModelSwitch`                       | ✓           | ⚠   | runs on Pi's `model_select` event and on a resume. The matcher selects on Claude Code's name of the model. See [PostModelSwitch](#postmodelswitch) (D-RG3-01 to D-RG3-05)                                                                                                                                     |
-| `PreModelSwitch`                        | ✓           | ✗   | not built yet (`hook.event.PreModelSwitch`). Pi's `model_select` event comes after the change, but it names the previous model. Reported as unsupported (D-CF5-19)                                                                                                                                            |
+| `PreModelSwitch`                        | ✓           | ⚠   | A refusal restores the session model when possible. Pi can already have saved a default. See [PreModelSwitch](#premodelswitch)                                                                                                                                                                                |
 | `Elicitation`, `ElicitationResult`      | ✓           | ✗   | not built yet (`hook.event.Elicitation`, `hook.event.ElicitationResult`). pi-mcp-adapter lets a server ask the user for input                                                                                                                                                                                 |
 | `WorktreeCreate`                        | ✓           | ⚠   | [Direct subagent calls](#worktreecreate) with `worktree: true`                                                                                                                                                                                                                                                |
 | `WorktreeRemove`                        | ✓           | ✗   | Pi has no worktree session to remove (D-CPL-06)                                                                                                                                                                                                                                                               |
@@ -331,9 +332,19 @@ These behaviors stay different from Claude Code:
 
 The scenarios in [`features/hook/prompt-expansion.feature`](../features/hook/prompt-expansion.feature) prove the block, the fields for a typed command, skill, and alias, the order after `UserPromptSubmit`, the stop, the context, and a template of your own. The [resolver tests](../test/orchestrators/typed-expansion.test.ts) cover each kind of line, and the [dispatcher tests](../test/bridges/hooks/dispatch.test.ts) cover the matcher and each answer.
 
+### PreModelSwitch
+
+A plugin can refuse a model switch or ask you to confirm it. Pi activates the new model before it calls the hook. The bridge waits for the decision, shows the refusal reason and uses Pi's `setModel` to return to the previous session model. A successful reversal runs no further model hooks. If the former model is unavailable, the bridge reports that it could not restore it. The bridge checks for a newer selection before requesting a reversal. Pi can still process another selection while it checks credentials.
+
+**Saving a default is separate.** If you explicitly save the new model as your default, Pi can write it before the hook runs. A refusal leaves that saved choice in place. An ordinary session switch leaves the default alone. Pi can record both changes in the session history, and its own messages can still name the refused model.
+
+- Exit 2 refuses the change with the hook's stderr. JSON can return `decision: "block"` or set `hookSpecificOutput.permissionDecision` to `deny`, `ask` or `allow` with `hookEventName: "PreModelSwitch"`. Use `permissionDecisionReason` to explain a refusal or confirmation.
+- A refusal wins over a request to confirm, and either takes precedence over an allowance. The terminal can show one confirmation. An `ask` in a noninteractive session refuses the change.
+- The matcher and input follow [PostModelSwitch](#postmodelswitch), with `hook_event_name` set to `PreModelSwitch`. Resuming a session skips this decision. A timeout refuses the switch. The default is 30 seconds.
+
 ### PostModelSwitch
 
-`PostModelSwitch` hooks run after the session model changes. The bridge runs them on Pi's `model_select` event, and once more when you resume a saved session on another model (D-RG3-04). Pi has already changed the model when the event comes, so a hook cannot stop the switch, as upstream. The bridge does not wait for the hooks: a switch never waits for a hook. The upstream contract and the probes are in [`docs/research/claude-model-switch-hooks.md`](research/claude-model-switch-hooks.md).
+`PostModelSwitch` hooks run after the session model changes. The bridge runs them on Pi's `model_select` event, and once more when you resume a saved session on another model (D-RG3-04). Pi has already changed the model when the event comes, so a hook cannot stop the switch, as upstream. The bridge starts post-switch hooks in the background after the decision. The upstream contract and the probes are in [`docs/research/claude-model-switch-hooks.md`](research/claude-model-switch-hooks.md).
 
 The `source` of a switch (D-RG3-04):
 
@@ -406,8 +417,6 @@ These behaviors stay different from Claude Code:
 If an earlier release installed the plugin, its `PostModelSwitch` hooks do not run yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 
 The scenarios in [`features/hook/model-switch.feature`](../features/hook/model-switch.feature) prove each source, the resume, the cost fields, the matcher, each answer, and the install report. The [name tests](../test/domain/components/hooks/claude-model-names.test.ts) cover all 289 model ids of the research appendix.
-
-`PreModelSwitch` does not run. Pi's `model_select` event comes after the change, but it names the previous model, so an extension can put that model back. Not built yet (`hook.event.PreModelSwitch`). A plugin that declares it reports `(partially-available)` with `{unsupported hooks}`.
 
 ### WorktreeCreate
 
@@ -686,7 +695,6 @@ The events that the bridge does not run stand in three groups. The id at the end
 - `MessageDisplay` -- Pi lets an extension change the Markdown of a message before it appears (`hook.event.MessageDisplay`).
 - `FileChanged` -- the bridge can watch the files itself (`hook.event.FileChanged`).
 - `InstructionsLoaded` -- Pi loads `AGENTS.md` and `CLAUDE.md` files and tells an extension their paths (`hook.event.InstructionsLoaded`). Pi does not load an included file, the file of a subfolder later in a session, or a rule file. Those parts are not decided yet (`hook.event.InstructionsLoaded.include`, `hook.event.InstructionsLoaded.nested_traversal`, `hook.event.InstructionsLoaded.path_glob_match`).
-- `PreModelSwitch` -- Pi's `model_select` event comes after the change, but it names the previous model, so an extension can put that model back (`hook.event.PreModelSwitch`).
 - `Interrupt` -- Pi tells an extension that a run was aborted (`hook.event.Interrupt`).
 - `Setup` -- an extension can add a command-line flag to Pi (`hook.event.Setup`).
 - `Elicitation` -- pi-mcp-adapter lets a server ask the user for input (`hook.event.Elicitation`). A server under Pi's built-in MCP has a row of its own (`hook.event.Elicitation.builtin-mcp`).
@@ -1890,7 +1898,7 @@ The bridge picks one of seven responses when a plugin declares a hook feature th
 
 **Partial-partition drop** -- when a `hooks.json` parses and validates cleanly but declares an unsupportable event, matcher group, or handler type, the bridge drops only the offending entries and installs the rest. The plugin resolves `(partially-available)` and, once installed, derives `(partially-installed)`. Every dropped entry rides a SINGLE aggregate `{unsupported hooks}` brace (D-71-04); the per-handler `event(matcher) (unsupported)` breakdown is shown on the `plugin info` surface (D-71-05). When every entry drops and the plugin has no supported component, nothing is left to install, and the plugin resolves `(unavailable)` with the same `{unsupported hooks}` brace (D-NSC-01). The bridge favors partial support over a whole-plugin failure so that a plugin's supported hooks still run. Applies to:
 
-- any unsupportable event in `hooks.json`, including `DirectoryAdded` and `PreModelSwitch` (it drops per-entry; supported events declared alongside it still install with `--partial`, D-CF5-19 and D-CPL6-03)
+- any unsupportable event in `hooks.json`, including `DirectoryAdded` (it drops per-entry; supported events declared alongside it still install with `--partial`, D-CF5-19 and D-CPL6-03)
 - tool-event regex matchers with invalid syntax
 - tool-name matchers naming a Claude tool with no Pi analog
 - non-tool matchers outside the per-event closed set (for example, `logon` on `SessionEnd`)

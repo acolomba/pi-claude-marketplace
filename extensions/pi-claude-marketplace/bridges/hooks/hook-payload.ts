@@ -19,6 +19,7 @@ import { translatePostModelSwitch } from "./payloads/post-model-switch.ts";
 import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
 import { translatePostToolUse } from "./payloads/post-tool-use.ts";
 import { translatePreCompact } from "./payloads/pre-compact.ts";
+import { translatePreModelSwitch } from "./payloads/pre-model-switch.ts";
 import { translatePreToolUse } from "./payloads/pre-tool-use.ts";
 import { translateSessionEnd } from "./payloads/session-end.ts";
 import { translateSessionStart } from "./payloads/session-start.ts";
@@ -55,6 +56,7 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   Stop: translateStop,
   StopFailure: translateStopFailure,
   UserPromptExpansion: translateUserPromptExpansion,
+  PreModelSwitch: translatePreModelSwitch,
   PostModelSwitch: translatePostModelSwitch,
   WorktreeCreate: translateWorktreeCreate,
   SubagentStart: translateSubagentStart,
@@ -85,6 +87,7 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   Stop: [],
   StopFailure: [],
   UserPromptExpansion: ["command_name", "command_args"],
+  PreModelSwitch: ["to_model", "source"],
   PostModelSwitch: ["to_model", "source"],
   WorktreeCreate: ["name"],
   SubagentStart: ["agent_id", "agent_type"],

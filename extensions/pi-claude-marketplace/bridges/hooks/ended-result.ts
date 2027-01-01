@@ -52,6 +52,12 @@ export function endedResult(
   answer: HookExecResult,
   failure: HookExecResult | undefined,
 ): HookExecResult {
+  // A timed-out model decision cannot grant permission. Commands and requests
+  // report different failure objects, but both record the timeout here.
+  if (entry.claudeEvent === "PreModelSwitch" && facts.timedOut) {
+    return failure ?? { kind: "block", reason: "A hook timed out before it could answer." };
+  }
+
   const result = withOnceSuccess(entry, facts, failure ?? answer);
   if (entry.claudeEvent !== "PostCompact") {
     return result;

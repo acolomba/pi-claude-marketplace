@@ -8,6 +8,29 @@ import {
 
 describe("hookOutputStatus", () => {
   for (const { fields, expected } of [
+    { fields: {}, expected: "usable" },
+    { fields: { permissionDecision: "allow" }, expected: "usable" },
+    {
+      fields: { permissionDecision: "deny", permissionDecisionReason: "limit" },
+      expected: "usable",
+    },
+    { fields: { permissionDecision: "ask" }, expected: "usable" },
+    { fields: { permissionDecision: "defer" }, expected: "invalid" },
+    { fields: { permissionDecisionReason: 1 }, expected: "invalid" },
+  ]) {
+    test(`reads ${JSON.stringify(fields)} as ${expected} for PreModelSwitch`, () => {
+      // arrange
+      const output = { hookSpecificOutput: { hookEventName: "PreModelSwitch", ...fields } };
+
+      // act
+      const status = hookOutputStatus(output, "PreModelSwitch");
+
+      // assert
+      assert.strictEqual(status, expected);
+    });
+  }
+
+  for (const { fields, expected } of [
     { fields: { worktreePath: "/work/topic" }, expected: "usable" },
     { fields: { worktreePath: true }, expected: "invalid" },
     { fields: {}, expected: "invalid" },

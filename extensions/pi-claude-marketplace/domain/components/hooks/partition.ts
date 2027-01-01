@@ -34,13 +34,13 @@ export interface MismatchedHook {
 
 /**
  * A handler that runs under a matcher that selects none of the names of its
- * event: a PostModelSwitch matcher that matches no Claude Code model name, so
+ * event: a model switch matcher that matches no Claude Code model name, so
  * it runs only for a model that Claude Code has no name for (D-RG3-02), or a
  * Notification matcher that cannot match `idle_prompt`, so it never runs
  * (D-RG9-03).
  */
 export interface MatcherMismatchedHook {
-  readonly event: "PostModelSwitch" | "Notification";
+  readonly event: "PreModelSwitch" | "PostModelSwitch" | "Notification";
   readonly matcher: string;
 }
 
@@ -230,14 +230,15 @@ function eventMatchers(
 /**
  * HEVT-02 / D-RG3-02 / D-RG9-03: each handler of `supported`, the running
  * hooks of a partition, whose matcher selects none of the names of its event:
- * a PostModelSwitch matcher that matches no Claude Code model name, then a
+ * a model switch matcher that matches no Claude Code model name, then a
  * Notification matcher that cannot match `idle_prompt`, each in declaration
  * order. A prompt handler under the same matcher is not running, so it is not
- * listed. The regular expressions of both events share one time limit
+ * listed. The regular expressions of all three events share one time limit
  * (`matchersMatchingNoName`).
  */
 export function matcherMismatchedHooks(supported: HooksConfig): readonly MatcherMismatchedHook[] {
   const lists = matchersMatchingNoName([
+    eventMatchers(supported, "PreModelSwitch", CLAUDE_MODEL_NAME_LIST),
     eventMatchers(supported, "PostModelSwitch", CLAUDE_MODEL_NAME_LIST),
     eventMatchers(supported, "Notification", [IDLE_NOTIFICATION_TYPE]),
   ]);

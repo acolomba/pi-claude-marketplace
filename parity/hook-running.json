@@ -114,7 +114,7 @@
       "capability": "Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`.",
       "state": "open",
       "requirement": "PHEV-06",
-      "note": "PHEV-06 covers `PreModelSwitch`. The part about `Interrupt` waits for PHEV-09.",
+      "note": "PreModelSwitch defaults to 30 seconds. This branch still needs Interrupt from Phase 9 and scenario evidence for the combined timeout row.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#timeouts"
     },
@@ -609,10 +609,18 @@
     {
       "id": "hook.exit.PreModelSwitch",
       "capability": "Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason"
+      ],
+      "limits": [
+        {
+          "text": "Pi activates the model before the hook runs. The bridge restores the previous session model when available and reports a refusal. An explicitly saved default and the model history survive the reversal.",
+          "decision": "D-CPL13-01"
+        }
+      ]
     },
     {
       "id": "hook.exit.PreSkillShellCommand",

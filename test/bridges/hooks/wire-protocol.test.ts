@@ -410,6 +410,29 @@ test("adds no context for UserPromptSubmit stdout that is braced but not JSON", 
 });
 
 describe("parseHookStdout", () => {
+  test("keeps exit 2 stderr when a model refusal supplies no reason", () => {
+    // arrange
+    const stdout =
+      '{"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"deny"}}';
+
+    // act
+    const outcome = parseHookStdout(2, stdout, "quota exceeded\n", "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "block", reason: "quota exceeded", fromStderr: true });
+  });
+
+  test("ignores plain PreModelSwitch output on success", () => {
+    // arrange
+    const stdout = "deny";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
+
   test("reads the last nonblank WorktreeCreate line after it removes terminal colors", () => {
     // arrange
     const stdout = "/work/first\r\n  \u001b[32m/work/my topic\u001b[0m\r\n \u001b[0m\n";
@@ -454,6 +477,96 @@ describe("parseHookStdout", () => {
 });
 
 describe("normalizeClaudeStdout", () => {
+  for (const { response, expected } of [
+    { response: { continue: false }, expected: { kind: "noop" } },
+    {
+      response: { decision: "block", continue: false },
+      expected: { kind: "block" },
+    },
+    {
+      response: {
+        reason: "policy",
+        hookSpecificOutput: {
+          hookEventName: "PreModelSwitch",
+          permissionDecision: "deny",
+          permissionDecisionReason: "",
+        },
+      },
+      expected: { kind: "block", reason: "policy" },
+    },
+    {
+      response: {
+        hookSpecificOutput: { hookEventName: "PreModelSwitch", additionalContext: "ignored" },
+      },
+      expected: { kind: "noop" },
+    },
+    {
+      response: {
+        hookSpecificOutput: { hookEventName: "PreModelSwitch", permissionDecision: "ask" },
+      },
+      expected: { kind: "mutate", permissionDecision: "ask" },
+    },
+  ]) {
+    test(`reads the model switch decision in ${JSON.stringify(response)}`, () => {
+      // arrange
+      const event = "PreModelSwitch";
+
+      // act
+      const outcome = normalizeClaudeStdout(response, event);
+
+      // assert
+      assert.deepStrictEqual(outcome, expected);
+    });
+  }
+
+  test("blocks a model switch with the denial reason", () => {
+    // arrange
+    const response = {
+      continue: false,
+      reason: "fallback",
+      systemMessage: "quota",
+      hookSpecificOutput: {
+        hookEventName: "PreModelSwitch",
+        permissionDecision: "deny",
+        permissionDecisionReason: "over budget",
+      },
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "block",
+      reason: "over budget",
+      systemMessage: "quota",
+    });
+  });
+
+  for (const permissionDecision of ["allow", "ask"]) {
+    test(`keeps a PreModelSwitch ${permissionDecision} and its reason without changing tool input`, () => {
+      // arrange
+      const response = {
+        hookSpecificOutput: {
+          hookEventName: "PreModelSwitch",
+          permissionDecision,
+          permissionDecisionReason: "cache cost",
+          updatedInput: { model: "another" },
+        },
+      };
+
+      // act
+      const outcome = normalizeClaudeStdout(response, "PreModelSwitch");
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "mutate",
+        permissionDecision,
+        permissionDecisionReason: "cache cost",
+      });
+    });
+  }
+
   test("reads the path from a WorktreeCreate HTTP response", () => {
     // arrange
     const response = {

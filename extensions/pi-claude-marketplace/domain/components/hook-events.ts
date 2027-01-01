@@ -31,7 +31,7 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
 
 /**
  * The supported Claude hook events (bucket A). A plugin declaring hooks
- * under any other event key (an inapplicable event, `PreModelSwitch`, or
+ * under any other event key (an inapplicable event or
  * `DirectoryAdded`, which Pi has no event for) trips
  * TOOL-02(c): the hooks of that event drop, the plugin reads
  * `(partially-available) {unsupported hooks}`, and info lists the event as
@@ -45,8 +45,8 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * `none` rule like `UserPromptSubmit`; `StopFailure`: the closed error-type
  * set like `SessionStart`). `UserPromptExpansion` comes
  * next (D-PG6-21): its matcher selects on `command_name` by the rules
- * of a tool matcher, with no tool name map (D-PG6-19). The matcher of
- * `PostModelSwitch` selects on the canonical model name (D-RG3-01).
+ * of a tool matcher, with no tool name map (D-PG6-19). Both model switch
+ * hooks select on the canonical model name (D-RG3-01).
  * `SubagentStart` and `SubagentStop` match the child's agent type (D-RG4-04).
  * `Notification` is last, and its matcher selects on `notification_type`, the
  * one type `idle_prompt` that the idle clock raises (D-RG9-03). Every admitted
@@ -65,6 +65,7 @@ const ADMITTED_EVENT_NAMES = [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PreModelSwitch",
   "PostModelSwitch",
   "WorktreeCreate",
   "SubagentStart",
@@ -166,6 +167,7 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * | Stop             | (none)         | (none -- no upstream matcher support)                        |
  * | StopFailure      | `error`        | `stopReason` error-type classification                       |
  * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
+ * | PreModelSwitch   | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
  * | PostModelSwitch  | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
  * | SubagentStart    | `agent_type`   | the child's agent name (D-RG4-04)                            |
  * | SubagentStop     | `agent_type`   | the child's agent name (D-RG4-04)                            |
@@ -187,7 +189,7 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * regular expression, which `parseNameMatcher` reads. Only an expression that
  * does not compile drops its group.
  *
- * A `model-name` matcher (`PostModelSwitch`) is read as a `name` matcher and
+ * A `model-name` matcher (either model switch event) is read as a `name` matcher and
  * tested against the canonical name of the target model (D-RG3-01). No group
  * drops for its matcher, an invalid pattern included: Claude Code stages such
  * a hook and runs it only for a model it has no name for (D-RG3-02).
@@ -208,6 +210,7 @@ export const MATCHER_RULES = {
   Stop: "none",
   StopFailure: "closed-set",
   UserPromptExpansion: "name",
+  PreModelSwitch: "model-name",
   PostModelSwitch: "model-name",
   WorktreeCreate: "none",
   SubagentStart: "name",
@@ -359,7 +362,7 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *   - **SubagentStart** and **SubagentStop**: omitted entirely. An agent type
  *     is an open name.
  *
- *   - **PostModelSwitch**: omitted entirely. Its matcher selects on a model
+ *   - **PreModelSwitch** and **PostModelSwitch** select on a model
  *     name (D-RG3-01), and a closed set would drop a matcher that names no
  *     model in it, which Claude Code keeps (D-RG3-02).
  *
@@ -385,7 +388,7 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.
   // SubagentStart and SubagentStop are omitted too: an agent type is open.
-  // PostModelSwitch is omitted too: its model name has no closed set.
+  // Model names have no closed set for either model switch event.
   // Notification is omitted too: no group drops for its matcher (D-RG9-03).
   // SFAIL-03: the closed error-type vocabulary for StopFailure, built from
   // the `STOP_FAILURE_ERROR_TYPES` single source of truth above. Membership

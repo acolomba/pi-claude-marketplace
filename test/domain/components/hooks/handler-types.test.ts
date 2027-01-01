@@ -45,6 +45,7 @@ describe("classifyHandler", () => {
       Stop: every,
       StopFailure: noModel,
       UserPromptExpansion: every,
+      PreModelSwitch: noModel,
       PostModelSwitch: noModel,
       WorktreeCreate: noModel,
       SubagentStart: noModel,

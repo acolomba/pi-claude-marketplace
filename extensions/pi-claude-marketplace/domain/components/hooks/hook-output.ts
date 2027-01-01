@@ -48,7 +48,16 @@ const HOOK_OUTPUT_SCHEMA = Type.Object({
 });
 const HOOK_OUTPUT_VALIDATOR = Compile(HOOK_OUTPUT_SCHEMA);
 
-// What Claude Code checks in `hookSpecificOutput` on `PreToolUse` only.
+const MODEL_SWITCH_VALIDATOR = Compile(
+  Type.Object({
+    permissionDecision: Type.Optional(
+      Type.Union([Type.Literal("allow"), Type.Literal("deny"), Type.Literal("ask")]),
+    ),
+    permissionDecisionReason: Type.Optional(Type.String()),
+  }),
+);
+
+// Only a tool call can be deferred or take new input.
 const PERMISSION_VALIDATOR = Compile(
   Type.Object({
     permissionDecision: Type.Optional(
@@ -99,6 +108,8 @@ function validOutput(output: unknown): output is Type.Static<typeof HOOK_OUTPUT_
   }
 
   switch (specific.hookEventName) {
+    case "PreModelSwitch":
+      return MODEL_SWITCH_VALIDATOR.Check(specific);
     case "PreToolUse":
       return PERMISSION_VALIDATOR.Check(specific);
     case "PostToolUse":

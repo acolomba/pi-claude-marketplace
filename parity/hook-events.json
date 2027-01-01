@@ -318,10 +318,20 @@
     {
       "id": "hook.event.PreModelSwitch",
       "capability": "Runs a hook before a model switch that the user or a client asked for, and the hook can refuse the switch or ask the user to confirm it.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name",
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason",
+        "features/hook/model-switch.feature :: The user confirms a PreModelSwitch request in the terminal"
+      ],
+      "limits": [
+        {
+          "text": "Pi activates the model before the hook runs. The bridge restores the previous session model when available and reports a refusal. An explicitly saved default and the model history survive the reversal.",
+          "decision": "D-CPL13-01"
+        }
+      ]
     },
     {
       "id": "hook.event.PreSkillShellCommand",

@@ -40,7 +40,7 @@
 // Whatever the decision, a JSON object's top-level `systemMessage` and its
 // `hookSpecificOutput.additionalContext` ride the arm it gives (D-CF5-13,
 // D-CF5-14), a block carries `hookSpecificOutput.suppressOriginalPrompt:
-// true` (D-PG6-20), and `permissionDecision: "defer"` is ignored, so the call
+// true` (D-PG6-20), and PreToolUse ignores `permissionDecision: "defer"`, so the call
 // runs (D-CF5-11).
 
 import { stripVTControlCharacters } from "node:util";
@@ -68,6 +68,7 @@ const PLAIN_STDOUT_IS_CONTEXT = {
   Stop: false,
   StopFailure: false,
   UserPromptExpansion: true,
+  PreModelSwitch: false,
   PostModelSwitch: true,
   SubagentStart: false,
   SubagentStop: false,
@@ -273,6 +274,10 @@ export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent)
     };
   }
 
+  if (claudeEvent === "PreModelSwitch") {
+    return modelSwitchDecision(parsed);
+  }
+
   const decided = decideClaudeStdout(
     claudeEvent === "WorktreeCreate" ? { ...parsed, continue: true } : parsed,
   );
@@ -393,6 +398,42 @@ function matchTopLevelStopOrBlock(obj: Record<string, unknown>): HookExecResult 
   }
 
   return null;
+}
+
+// The caller has validated the answer. A model selection has no turn to stop,
+// so continue:false leaves the permission decision in force.
+function modelSwitchDecision(answer: {
+  decision?: string;
+  reason?: string;
+  hookSpecificOutput?: {
+    permissionDecision?: "allow" | "ask" | "deny";
+    permissionDecisionReason?: string;
+  };
+}): HookExecResult {
+  const { hookSpecificOutput, ...general } = answer;
+  const outputs = hookOutputs(general);
+  const decision = hookSpecificOutput?.permissionDecision;
+  const reason = hookSpecificOutput?.permissionDecisionReason;
+  if (decision === "deny" || answer.decision === "block") {
+    const denial = decision === "deny" ? reason : undefined;
+    const message = [denial, answer.reason].find(Boolean);
+    return message === undefined
+      ? { kind: "block", ...outputs }
+      : { kind: "block", reason: message, ...outputs };
+  }
+
+  if (decision === undefined) {
+    return { ...decideClaudeStdout({ ...general, continue: true }), ...outputs };
+  }
+
+  return reason === undefined
+    ? { kind: "mutate", permissionDecision: decision, ...outputs }
+    : {
+        kind: "mutate",
+        permissionDecision: decision,
+        permissionDecisionReason: reason,
+        ...outputs,
+      };
 }
 
 /**

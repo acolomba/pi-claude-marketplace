@@ -28,6 +28,7 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   Stop: undefined,
   StopFailure: "error",
   UserPromptExpansion: undefined,
+  PreModelSwitch: undefined,
   PostModelSwitch: undefined,
   WorktreeCreate: undefined,
   SubagentStart: "agent_type",

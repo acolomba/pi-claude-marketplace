@@ -278,6 +278,7 @@ test("appends type mismatches across skills without requiring partial installati
 test("HEVT-02: appends the matcher mismatches of the skills to those of the plugin", async (t) => {
   // arrange
   const plugin = await guardSkill(t, {
+    PreModelSwitch: [{ matcher: "sonnet", hooks: [command] }],
     PostModelSwitch: [
       { matcher: "opus", hooks: [command, command] },
       { matcher: "claude-opus-4-6", hooks: [command] },
@@ -298,6 +299,7 @@ test("HEVT-02: appends the matcher mismatches of the skills to those of the plug
     ...before,
     hookMatcherMismatches: [
       { event: "Notification", matcher: "auth_success" },
+      { event: "PreModelSwitch", matcher: "sonnet" },
       { event: "PostModelSwitch", matcher: "opus" },
       { event: "PostModelSwitch", matcher: "opus" },
       { event: "PostModelSwitch", matcher: "claude-(opus" },

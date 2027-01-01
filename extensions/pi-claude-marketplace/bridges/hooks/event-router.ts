@@ -247,6 +247,7 @@ const CHILD_EVENT_POLICY = {
   UserPromptExpansion: "suppress",
   // Claude Code runs the event for the session's model only, never for a
   // subagent's model.
+  PreModelSwitch: "suppress",
   PostModelSwitch: "suppress",
   WorktreeCreate: "dispatch",
   // HEVT-05, HEVT-06: the subagent lanes decide where the two events run, so
@@ -2567,8 +2568,7 @@ async function registerHooksBridgeWith(
       };
     }),
   );
-  // HEVT-01: Pi awaits this handler inside its model switch, so the handler
-  // starts the PostModelSwitch hooks and returns before they finish. A
+  // Pi waits for the pre-switch decision. PostModelSwitch runs in the background. A
   // pi-subagents child runs none (D-PG3-08).
   pi.on(
     "model_select",
@@ -2577,9 +2577,9 @@ async function registerHooksBridgeWith(
         ownSwitches: opts.ownModelSwitches,
       });
       return (event: ModelSelectEvent, ctx: ExtensionContext) => {
-        if (dispatchesInCurrentSession(runtime, "PostModelSwitch")) {
-          handler(event, ctx);
-        }
+        return dispatchesInCurrentSession(runtime, "PreModelSwitch")
+          ? handler(event, ctx)
+          : undefined;
       };
     }),
   );

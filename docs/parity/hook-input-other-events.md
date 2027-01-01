@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (55)
+## Open (45)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -48,16 +48,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PostToolBatch.tool_calls.tool_name` | Names the tool of one call in the batch, such as `Read` or `mcp__<server>__<tool>`. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PostToolBatch.tool_calls.tool_response` | Holds the result of one call as the model reads it: a text or a list of content blocks, and not the object that a `PostToolUse` hook gets. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PostToolBatch.tool_calls.tool_use_id` | Identifies one call in the batch. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
-| `hook.input.PreModelSwitch.cache_ttl` | Says how long the main conversation's prompt cache lives: `5m` or `1h`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.context_tokens` | Counts the tokens that the next request sends to the new model again. The value is 0 before the first answer. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.estimated_cache_write_usd` | Estimates in US dollars what it costs to write the conversation into the prompt cache of the new model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.from_model` | Names the model that the session uses now, before the switch. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.hook_event_name` | Names the event, `PreModelSwitch`, so that one script can serve several events. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.pricing` | Says which price the estimate uses: `configured`, `catalog`, or `default`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.prompt_cache_warm` | Says whether the prompt cache of the current model is probably still warm, so that the switch would lose it. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.requested_model` | Gives the name with which the user asked for the model, such as `opus`, or `null` for the default model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.source` | Says where the request came from: `command`, `picker`, or `sdk`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreModelSwitch.to_model` | Names the model that the session would use after the switch. A matcher selects by the canonical name of this model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreSkillShellCommand.command_name` | Names the skill or command that is loading, such as `my-plugin:deploy`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.PreSkillShellCommand.command_source` | Says where the skill or command comes from, such as `userSettings`, `projectSettings`, `plugin`, or `builtin`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.PreSkillShellCommand.hook_event_name` | Names the event, `PreSkillShellCommand`, so that one script can serve several events. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
@@ -67,6 +57,19 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PreSkillShellCommand.tool_use_id` | Identifies this command. The id belongs to no tool call in the transcript. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
+
+## Works, with a limit (6)
+
+It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.PreModelSwitch.cache_ttl` | Says how long the main conversation's prompt cache lives: `5m` or `1h`. | The field is missing when Pi knows no cache lifetime of 5 minutes or 1 hour for the new model. Of the models that Pi 1.11.0 brings, only the Claude models of the providers `anthropic`, `github-copilot`, and `radius` have one. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.context_tokens` | Counts the tokens that the next request sends to the new model again. The value is 0 before the first answer. | After a compaction and before the next answer the field is missing, because Pi does not know the number then. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.estimated_cache_write_usd` | Estimates in US dollars what it costs to write the conversation into the prompt cache of the new model. The estimate uses the prices that Pi knows for the model, and not the price list of Claude Code. | The field is missing when `cache_ttl` or `context_tokens` is missing, or when Pi knows no price for the model. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.prompt_cache_warm` | Says whether the prompt cache of the current model is probably still warm, so that the switch would lose it. | The field is missing when Pi knows no cache lifetime for the old model. Of the models that Pi 1.11.0 brings, only the Claude models of the providers `anthropic`, `github-copilot`, and `radius` have one. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.requested_model` | Gives the name with which the user asked for the model, such as `opus`, or `null` for the default model. | The value is always the id of the new model, and never the short name that the user typed, because Pi does not give that name to an extension. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.source` | Says where the request came from: `command`, `picker`, or `sdk`. | A choice in the list of Pi's `/model` command gives `command` and not `picker`, because Pi reports both in the same way. Only the keys that go to the next model give `picker`. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature)<br>[The user confirms a PreModelSwitch request in the terminal](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 
 ## Deferred (40)
 
@@ -115,11 +118,15 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 | `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 
-## Works (2)
+## Works (6)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.input.PreModelSwitch.from_model` | Names the model that the session uses now, before the switch. The field is missing when the session had no model before the switch. | [A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.hook_event_name` | Names the event, `PreModelSwitch`, so that one script can serve several events. | [A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.pricing` | Says which price the estimate uses: `configured`, `catalog`, or `default`. Pi identifies configured and catalog prices. It omits the estimate if the model has no usable price. | [A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
+| `hook.input.PreModelSwitch.to_model` | Names the model that the session would use after the switch. A matcher selects by the canonical name of this model. The value is the id that Pi gives the model, with no provider in front. | [A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | [A WorktreeCreate hook chooses the folder for a subagent](../../features/hook/worktree-create.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | [A WorktreeCreate hook chooses the folder for a subagent](../../features/hook/worktree-create.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |

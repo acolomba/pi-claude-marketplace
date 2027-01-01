@@ -5992,6 +5992,29 @@ describe("hook notices (HOOK-05 / D-CF5-14)", () => {
 
 const EXIT_FAILURE = { kind: "noop", failure: { kind: "exit", stderr: "boom\n" } } as const;
 
+test("the pre-switch handler owns the refusal and the dispatcher shows the system message once", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const host = createNoticeHost("/workspace/pre-model-switch-notices");
+  const entry = createRoutingEntry({
+    pluginId: "guard",
+    claudeEvent: "PreModelSwitch",
+    rawMatcher: "",
+    declarationIndex: 0,
+  });
+
+  // act
+  showOutcomeNotices(runtime, host.context, host.pi, "PreModelSwitch", "PreModelSwitch", [
+    { entry, result: { kind: "block", reason: "denied", systemMessage: "Check budget" } },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(host.capture.entries, [
+    hookNoticeEntry("PreModelSwitch says: Check budget"),
+  ]);
+  host.capture.assertValid();
+});
+
 describe("showOutcomeNotices (HEVT-03 / D-RG3-05)", () => {
   const LABEL = "PostModelSwitch:claude-opus-4-6";
 

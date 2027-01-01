@@ -3156,6 +3156,7 @@ test("rebuildRoutingTables preserves stable plugin and declaration order in ever
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
+    "PreModelSwitch",
     "PreToolUse",
     "SessionEnd",
     "SessionStart",
@@ -3888,6 +3889,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     Stop: ignored,
     StopFailure: byTool,
     UserPromptExpansion: byName,
+    PreModelSwitch: byName,
     PostModelSwitch: byName,
     WorktreeCreate: ignored,
     SubagentStart: byName,
@@ -3994,6 +3996,7 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
+    { event: "PreModelSwitch", commands: [] },
     { event: "PreToolUse", commands: ["kept-handler"] },
     { event: "SessionEnd", commands: [] },
     { event: "SessionStart", commands: [] },
@@ -9484,6 +9487,7 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
     await registeredHandler(registrations, "tool_call")(event, context);
     await registeredHandler(registrations, "tool_call", 1)(event, context);
   },
+  PreModelSwitch: fireModelSelect,
   PostModelSwitch: fireModelSelect,
   // HEVT-05, HEVT-06: the run start of a named agent runs SubagentStart, and
   // its stop boundary runs SubagentStop, both in a child only.
@@ -10915,6 +10919,7 @@ for (const claudeEvent of [
   "UserPromptExpansion",
   "PreCompact",
   "PostCompact",
+  "PreModelSwitch",
   "PostModelSwitch",
   "Stop",
   "Notification",

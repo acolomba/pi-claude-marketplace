@@ -20,3 +20,7 @@ This branch starts at 9deb887c after Phase 8. The closed event union, admission 
 ## Open review
 
 The model decision is first. The terminal trial, workflow launch alternatives and multiple worktree answers follow. No change to Pi or a companion was made. The two companion requests are local drafts only.
+
+## Coordination after the model decision
+
+On origin/main Phase 9 adds PostToolBatch, Interrupt and PermissionRequest. The Phase 10 branch at d015462e also adds FileChanged and InstructionsLoaded. Phase 12 at bc2fd73d has no matching event enrollment yet. Keep PreModelSwitch immediately before PostModelSwitch and WorktreeCreate immediately before SubagentStart. The enrollment count on this base is 17. Recount the actual union when combining it with the later branches. Preserve Phase 9's additional notification name in the same matcher pass. The default timeout row shared with Interrupt still needs evidence on the combined tree.

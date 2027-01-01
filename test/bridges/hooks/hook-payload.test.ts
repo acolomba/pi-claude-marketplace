@@ -158,6 +158,13 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
     },
   },
   {
+    claudeEvent: "PreModelSwitch",
+    diagnosedOmissions: ["to_model", "source"],
+    benignOmission: "from_model",
+    envelope: () => ({ to_model: "next", requested_model: "next", source: "sdk" }),
+    payloadFields: { to_model: "next", requested_model: "next", source: "sdk" },
+  },
+  {
     claudeEvent: "PostModelSwitch",
     diagnosedOmissions: ["to_model", "source"],
     benignOmission: "from_model",

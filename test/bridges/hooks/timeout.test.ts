@@ -60,22 +60,24 @@ test("preserves a positive fractional timeout", () => {
   assert.strictEqual(timeoutSeconds, 0.25);
 });
 
-test("defaults a blocking UserPromptSubmit timeout to 30 seconds", () => {
-  // arrange
-  const options = {
-    raw: undefined,
-    event: "UserPromptSubmit",
-    pluginId: "prompt-plugin",
-    lane: "blocking",
-    handlerType: "command",
-  } as const;
+for (const event of ["UserPromptSubmit", "PreModelSwitch"] as const) {
+  test(`defaults a blocking ${event} timeout to 30 seconds`, () => {
+    // arrange
+    const options = {
+      raw: undefined,
+      event,
+      pluginId: "prompt-plugin",
+      lane: "blocking",
+      handlerType: "command",
+    } as const;
 
-  // act
-  const timeoutSeconds = resolveTimeoutSeconds(options);
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
 
-  // assert
-  assert.strictEqual(timeoutSeconds, 30);
-});
+    // assert
+    assert.strictEqual(timeoutSeconds, 30);
+  });
+}
 
 test("defaults a blocking SessionEnd timeout to 1.5 seconds", () => {
   // arrange

@@ -6,7 +6,7 @@ Each row is a rule by which a matcher or an `if` condition selects a hook.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (12)
+## Open (11)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -21,7 +21,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.matcher.Interrupt` | Selects by the source of the interrupt: `user`, `session`, or `system`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PermissionDenied` | Selects by the name of the tool whose call auto mode denied. PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06). | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PermissionRequest` | Selects by the name of the tool that needs a permission. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
-| `hook.matcher.PreModelSwitch` | Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreSkillShellCommand` | Selects by the tool that runs the command: `Bash` or `PowerShell`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.Setup` | Selects by the option that started the setup: `init` or `maintenance`. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
@@ -68,7 +67,7 @@ The maintainer decided against this.
 | --- | --- | --- | --- |
 | `hook.behavior.matcher-for-a-tool-that-pi-lacks` | Installs a plugin with a hook on a tool that does not exist in the session, and the hook never runs. A matcher with only missing tools requires `--partial` to install the other components. A mixed matcher keeps its supported tools. See the missing-tool scenarios in features/hook/matchers.feature. | D-CPL6-01 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
-## Works (27)
+## Works (28)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -95,6 +94,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.matcher.PostCompact` | Selects by the cause of the compaction: `manual` when the user asked for it, or `auto` when the context was full. | [A compaction trigger matcher selects the PreCompact and PostCompact runs](../../features/hook/session.feature)<br>[A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction](../../features/hook/compaction.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PostModelSwitch` | Selects by the name of the model that the session switches to, such as `claude-opus-5` or `.*opus.*`. | [A PostModelSwitch hook that names a 5.6 model runs on a switch to that model and one that names the 5.5 model does not](../../features/hook/model-switch.feature)<br>[A PostModelSwitch regular expression runs its hook on a switch to a model whose name it matches](../../features/hook/model-switch.feature)<br>[A plugin whose PostModelSwitch matchers name the 5.6 models installs with no hook matcher mismatch](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreCompact` | Selects by the cause of the compaction: `manual` when the user asked for it, or `auto` when the context is full. | [A compaction trigger matcher selects the PreCompact and PostCompact runs](../../features/hook/session.feature)<br>[A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction](../../features/hook/compaction.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
+| `hook.matcher.PreModelSwitch` | Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`. | [A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.SessionStart` | Selects by the way the session started: `startup`, `resume`, `clear`, `compact`, or `fork`. | [A clear matcher selects the SessionStart run of a new session](../../features/hook/session.feature)<br>[A list matcher selects the SessionStart and SessionEnd runs of a new session](../../features/hook/session.feature)<br>[Continuing with no saved session starts with source startup](../../features/hook/session.feature)<br>[A continued session starts with source resume](../../features/hook/session.feature)<br>[A compaction runs SessionStart with source compact between PreCompact and PostCompact](../../features/hook/session.feature)<br>[A forked session starts with source fork](../../features/hook/session.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.Stop` | Has no effect on `Stop`: the hook runs at each end of a turn, whatever the matcher says. | [Prompt and Stop hooks ignore even invalid matchers](../../features/hook/matchers.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.StopFailure` | Selects by the type of the error that ended the turn, such as `rate_limit` or `server_error`. The extension uses the available provider text and HTTP status. Errors without a known signature remain unknown. | [An error turn of type \<error type> runs only the StopFailure hook whose matcher names it](../../features/hook/stop-failure.feature)<br>[A StopFailure matcher that lists error types runs its hook on a listed type](../../features/hook/stop-failure.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |

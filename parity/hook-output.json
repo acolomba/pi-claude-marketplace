@@ -588,29 +588,43 @@
     {
       "id": "hook.output.PreModelSwitch.hookEventName",
       "capability": "Names `PreModelSwitch` as the event that the answer is for, beside its `permissionDecision`.",
-      "state": "open",
-      "requirement": "PHEV-06",
-      "note": "The event does not run yet.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name",
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason",
+        "features/hook/model-switch.feature :: The user confirms a PreModelSwitch request in the terminal"
+      ]
     },
     {
       "id": "hook.output.PreModelSwitch.permissionDecision",
       "capability": "Decides about a switch of the model: `allow` skips the question about the warm prompt cache, `deny` cancels the switch, and `ask` asks the user.",
-      "state": "open",
-      "requirement": "PHEV-06",
-      "note": "The event does not run yet.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name",
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason",
+        "features/hook/model-switch.feature :: The user confirms a PreModelSwitch request in the terminal"
+      ],
+      "limits": [
+        {
+          "text": "Pi activates the model before the hook runs. The bridge restores the previous session model when available and reports a refusal. An explicitly saved default and the model history survive the reversal.",
+          "decision": "D-CPL13-01"
+        }
+      ]
     },
     {
       "id": "hook.output.PreModelSwitch.permissionDecisionReason",
       "capability": "Tells the user why the switch was refused, or stands in the question of an `ask`.",
-      "state": "open",
-      "requirement": "PHEV-06",
-      "note": "The event does not run yet.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason",
+        "features/hook/model-switch.feature :: The user confirms a PreModelSwitch request in the terminal"
+      ]
     },
     {
       "id": "hook.output.PreSkillShellCommand.hookEventName",

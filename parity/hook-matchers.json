@@ -609,10 +609,12 @@
     {
       "id": "hook.matcher.PreModelSwitch",
       "capability": "Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
+      "source": "https://code.claude.com/docs/en/hooks#matcher-patterns",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ]
     },
     {
       "id": "hook.matcher.PreSkillShellCommand",

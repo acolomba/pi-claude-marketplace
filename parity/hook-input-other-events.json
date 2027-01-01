@@ -499,82 +499,143 @@
     {
       "id": "hook.input.PreModelSwitch.cache_ttl",
       "capability": "Says how long the main conversation's prompt cache lives: `5m` or `1h`.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "limits": [
+        {
+          "text": "The field is missing when Pi knows no cache lifetime of 5 minutes or 1 hour for the new model. Of the models that Pi 1.11.0 brings, only the Claude models of the providers `anthropic`, `github-copilot`, and `radius` have one.",
+          "requirement": "PLDG-09"
+        }
+      ]
     },
     {
       "id": "hook.input.PreModelSwitch.context_tokens",
       "capability": "Counts the tokens that the next request sends to the new model again. The value is 0 before the first answer.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "limits": [
+        {
+          "text": "After a compaction and before the next answer the field is missing, because Pi does not know the number then.",
+          "requirement": "PLDG-09"
+        }
+      ]
     },
     {
       "id": "hook.input.PreModelSwitch.estimated_cache_write_usd",
       "capability": "Estimates in US dollars what it costs to write the conversation into the prompt cache of the new model.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "limits": [
+        {
+          "text": "The field is missing when `cache_ttl` or `context_tokens` is missing, or when Pi knows no price for the model.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The estimate uses the prices that Pi knows for the model, and not the price list of Claude Code."
     },
     {
       "id": "hook.input.PreModelSwitch.from_model",
       "capability": "Names the model that the session uses now, before the switch.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "note": "The field is missing when the session had no model before the switch."
     },
     {
       "id": "hook.input.PreModelSwitch.hook_event_name",
       "capability": "Names the event, `PreModelSwitch`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ]
     },
     {
       "id": "hook.input.PreModelSwitch.pricing",
       "capability": "Says which price the estimate uses: `configured`, `catalog`, or `default`.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "note": "Pi identifies configured and catalog prices. It omits the estimate if the model has no usable price."
     },
     {
       "id": "hook.input.PreModelSwitch.prompt_cache_warm",
       "capability": "Says whether the prompt cache of the current model is probably still warm, so that the switch would lose it.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "limits": [
+        {
+          "text": "The field is missing when Pi knows no cache lifetime for the old model. Of the models that Pi 1.11.0 brings, only the Claude models of the providers `anthropic`, `github-copilot`, and `radius` have one.",
+          "requirement": "PLDG-09"
+        }
+      ]
     },
     {
       "id": "hook.input.PreModelSwitch.requested_model",
       "capability": "Gives the name with which the user asked for the model, such as `opus`, or `null` for the default model.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "limits": [
+        {
+          "text": "The value is always the id of the new model, and never the short name that the user typed, because Pi does not give that name to an extension.",
+          "requirement": "PLDG-09"
+        }
+      ]
     },
     {
       "id": "hook.input.PreModelSwitch.source",
       "capability": "Says where the request came from: `command`, `picker`, or `sdk`.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name",
+        "features/hook/model-switch.feature :: The user confirms a PreModelSwitch request in the terminal"
+      ],
+      "limits": [
+        {
+          "text": "A choice in the list of Pi's `/model` command gives `command` and not `picker`, because Pi reports both in the same way. Only the keys that go to the next model give `picker`.",
+          "requirement": "PLDG-09"
+        }
+      ]
     },
     {
       "id": "hook.input.PreModelSwitch.to_model",
       "capability": "Names the model that the session would use after the switch. A matcher selects by the canonical name of this model.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-input",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name"
+      ],
+      "note": "The value is the id that Pi gives the model, with no provider in front."
     },
     {
       "id": "hook.input.PreSkillShellCommand.command_name",

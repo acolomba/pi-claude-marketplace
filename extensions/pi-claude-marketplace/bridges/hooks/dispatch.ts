@@ -906,7 +906,11 @@ async function runAndFold(
  * PostModelSwitch's too (HEVT-03).
  */
 type NoticeEvent =
-  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch";
+  | CompositeDispatchEvent
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "PreModelSwitch"
+  | "PostModelSwitch";
 
 /**
  * The events whose failure notices `failureNotices` builds: Stop's too, and
@@ -917,6 +921,7 @@ export type FailureNoticeEvent =
   | CompositeDispatchEvent
   | "PostToolUse"
   | "PostToolUseFailure"
+  | "PreModelSwitch"
   | "PostModelSwitch"
   | "Stop"
   | "SubagentStart"
@@ -939,6 +944,7 @@ function showsSystemMessages(claudeEvent: NoticeEvent): boolean {
     case "UserPromptSubmit":
     case "UserPromptExpansion":
     case "SessionStart":
+    case "PreModelSwitch":
     case "PostModelSwitch":
       return true;
     case "SessionEnd":
@@ -1020,6 +1026,7 @@ function blockNotices(
     case "PostModelSwitch":
       return modelSwitchBlockNotices(label, folded.outcomes);
 
+    case "PreModelSwitch":
     case "PreToolUse":
     case "PostToolUse":
     case "PostToolUseFailure":
@@ -1126,6 +1133,7 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
     case "UserPromptExpansion":
     case "SessionStart":
     case "PreCompact":
+    case "PreModelSwitch":
     case "PostModelSwitch":
     case "SessionEnd":
       return true;
@@ -1419,6 +1427,7 @@ export type CompositeDispatchEvent = Exclude<
   | "Stop"
   | "StopFailure"
   | "WorktreeCreate"
+  | "PreModelSwitch"
   | "PostModelSwitch"
   | "SubagentStart"
   | "SubagentStop"

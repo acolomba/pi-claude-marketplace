@@ -75,7 +75,7 @@ test("SCN-F025: BUCKET_A_EVENTS is the closed 16-entry admitted-event set", () =
   // HEVT-09: +1 for `Notification` (14 -> 15).
 
   // arrange
-  const expectedEventCount = 16;
+  const expectedEventCount = 17;
 
   // act
   const admittedEvents = BUCKET_A_EVENTS;

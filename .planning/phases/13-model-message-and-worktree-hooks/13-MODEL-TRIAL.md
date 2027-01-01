@@ -184,3 +184,11 @@ for (const action of ["set", "cycle", "save", "save-cycle", "same-save", "allow"
   }
 }
 ```
+
+## Follow-up with the extension's handler
+
+After review, the same seven SDK actions ran offline on Node 24.15.0 with Pi 1.11.0. This time the Pi factory registered the real `modelSelectHandlerFor` with both model buckets and the shared switch mark. The executor returned a block with reason “Session budget” except on allow. The test used `SettingsManager.inMemory` with default C and did not write Pi settings. A second extension observed the nested selections. All assertions passed.
+
+- Set and cycle both ended at A with default C. With explicit persistence, both ended at A with default B. Each of these four refusals ran the pre hook exactly once and skipped the post hook.
+- Saving A again emitted no selection. Allowing B ran both hooks in order. The unavailable former model case left B active, and the post hook ran for B.
+- This checks the bridge against the real SDK. The plugin scenarios cover the command protocol and visible notices separately.

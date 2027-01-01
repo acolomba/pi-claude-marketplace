@@ -161,13 +161,10 @@ async function switchAndYield(
   event: ModelSelectEvent,
   ctx: ExtensionContext,
 ): Promise<unknown> {
-  // The handler's own type returns void; the case reads what it returns, so
-  // a handler that waits for the hooks shows up as a returned promise.
-  const handler: (event: ModelSelectEvent, ctx: ExtensionContext) => unknown =
-    modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
-      env: NO_RETENTION,
-    });
-  const returned = handler(event, ctx);
+  const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
+    env: NO_RETENTION,
+  });
+  const returned: unknown = handler(event, ctx);
   await setImmediate();
   return returned;
 }
@@ -308,7 +305,7 @@ test("D-RG3-03: under the long retention a switch sends the one-hour lifetime an
   });
 
   // act
-  handler(
+  await handler(
     { ...switchTo("claude-opus-4-6"), model: cachedModel("claude-opus-4-6") },
     contextOf("rpc", USAGE_2000),
   );
@@ -374,7 +371,7 @@ for (const { label, now, warm } of [
     });
 
     // act
-    handler(
+    await handler(
       {
         ...switchTo("claude-haiku-4-5"),
         previousModel: cachedModel("claude-opus-4-6"),
@@ -630,7 +627,7 @@ test("HEVT-01: a handler of an earlier bridge generation runs no hook", async ()
   runtime.setRoutingBucket("PostModelSwitch", [switchEntry("watcher")]);
 
   // act
-  handler(switchTo("claude-opus-4-6"), contextOf("rpc"));
+  await handler(switchTo("claude-opus-4-6"), contextOf("rpc"));
   await setImmediate();
 
   // assert
@@ -791,7 +788,7 @@ async function switchWithMark(
   event: ModelSelectEvent,
   ownSwitches: OwnModelSwitches,
 ): Promise<void> {
-  modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
+  await modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
     env: NO_RETENTION,
     ownSwitches,
   })(event, contextOf("rpc"));
@@ -935,6 +932,370 @@ function noticeTexts(capture: ReturnType<typeof createJsonCapture>): unknown[] {
   return capture.entries.map(({ payload }) => (payload as { readonly text?: unknown }).text);
 }
 
+function preSwitchEntry(pluginId: string, matcher = ""): RoutingEntry {
+  return { ...switchEntry(pluginId, matcher), claudeEvent: "PreModelSwitch" };
+}
+
+function selectedContext(host: ReturnType<typeof noticeHost>, event: ModelSelectEvent) {
+  return {
+    ...host.context,
+    model: event.model,
+    sessionManager: { ...host.context.sessionManager, getSessionId: () => "session" },
+  };
+}
+
+test("a terminal confirmation allows the matching switch and gives both hooks the same input", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("after")]);
+  runtime.setRoutingBucket("PreModelSwitch", [
+    preSwitchEntry("other", "claude-haiku-4-5"),
+    preSwitchEntry("ask", "claude-opus-4-6"),
+  ]);
+  const event = switchTo("us.anthropic.claude-opus-4-6-v1", { source: "cycle" });
+  const host = noticeHost();
+  const prompts: string[][] = [];
+  const context = selectedContext(host, event);
+  const ctx: ExtensionContext = {
+    ...context,
+    mode: "tui",
+    ui: {
+      ...context.ui,
+      confirm: (title, question) => {
+        prompts.push([title, question]);
+        return Promise.resolve(true);
+      },
+    },
+  };
+  const { executor, calls } = recordingExecutor(() =>
+    Promise.resolve({
+      kind: "mutate",
+      permissionDecision: "ask",
+      permissionDecisionReason: "Higher rate",
+    }),
+  );
+  const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+  const input = {
+    from_model: "faux-1",
+    to_model: "us.anthropic.claude-opus-4-6-v1",
+    requested_model: "us.anthropic.claude-opus-4-6-v1",
+    source: "picker",
+  };
+
+  // act
+  await handler(event, ctx);
+
+  // assert
+  assert.deepStrictEqual(prompts, [["Switch to us.anthropic.claude-opus-4-6-v1?", "Higher rate"]]);
+  assert.deepStrictEqual(calls, [
+    { pluginId: "ask", event: input },
+    { pluginId: "after", event: input },
+  ]);
+});
+
+test("a pending refusal cannot undo a later switch to the same model", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("after")]);
+  runtime.setRoutingBucket("PreModelSwitch", [preSwitchEntry("budget")]);
+  const { executor, calls } = recordingExecutor(() =>
+    Promise.resolve({ kind: "block", reason: "Over budget", systemMessage: "Stale" }),
+  );
+  const host = noticeHost();
+  const event = switchTo("claude-opus-4-6");
+  const ctx = selectedContext(host, event);
+  const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+
+  // act
+  const first = handler(event, ctx);
+  await handler({ ...event, source: "restore" }, ctx);
+  await first;
+
+  // assert
+  assert.deepStrictEqual(
+    calls.map(({ pluginId }) => pluginId),
+    ["budget"],
+  );
+  assert.deepStrictEqual(host.capture.entries, []);
+});
+
+for (const { cause, answer, session, from, expected, restored, notices } of [
+  {
+    cause: "both switches are refused",
+    answer: { kind: "block", reason: "Second" },
+    session: "session",
+    from: "faux-1",
+    expected: "faux-1",
+    restored: [model("faux-1")],
+    notices: ["Model switch blocked by a PreModelSwitch hook: Second"],
+  },
+  {
+    cause: "the hook accepts the second choice",
+    answer: { kind: "noop" },
+    session: "session",
+    from: "faux-1",
+    expected: "claude-haiku-4-5",
+    restored: [],
+    notices: [],
+  },
+  {
+    cause: "both switches are refused in different sessions",
+    answer: { kind: "block", reason: "Second" },
+    session: "another",
+    from: "claude-opus-4-6",
+    expected: "claude-opus-4-6",
+    restored: [model("claude-opus-4-6")],
+    notices: ["Model switch blocked by a PreModelSwitch hook: Second"],
+  },
+] as const) {
+  test(`a second selection supersedes the first when ${cause}`, async () => {
+    // arrange
+    const runtime = runtimeWith([]);
+    runtime.setRoutingBucket("PreModelSwitch", [
+      preSwitchEntry("first", "claude-opus-4-6"),
+      preSwitchEntry("second", "claude-haiku-4-5"),
+    ]);
+    const host = noticeHost();
+    const first = switchTo("claude-opus-4-6");
+    const second = switchTo("claude-haiku-4-5", { previousModel: first.model });
+    const ctx = selectedContext(host, first);
+    const reversals: Model[] = [];
+    host.pi.setModel = (previous) => {
+      reversals.push(previous);
+      ctx.model = previous;
+      return Promise.resolve(true);
+    };
+
+    const inputs: unknown[] = [];
+    const executor: HookExecutor = (entry, input) => {
+      inputs.push(input);
+      return Promise.resolve(
+        entry.pluginId === "first" ? { kind: "block", reason: "First" } : answer,
+      );
+    };
+
+    const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+
+    // act
+    const earlier = handler(first, ctx);
+    ctx.model = second.model;
+    ctx.sessionManager.getSessionId = () => session;
+    await handler(second, ctx);
+    await earlier;
+
+    // assert
+    assert.deepStrictEqual(ctx.model, model(expected));
+    assert.deepStrictEqual(reversals, restored);
+    assert.deepStrictEqual(inputs, [
+      {
+        from_model: "faux-1",
+        to_model: "claude-opus-4-6",
+        requested_model: "claude-opus-4-6",
+        source: "sdk",
+      },
+      {
+        from_model: from,
+        to_model: "claude-haiku-4-5",
+        requested_model: "claude-haiku-4-5",
+        source: "sdk",
+      },
+    ]);
+    assert.deepStrictEqual(noticeTexts(host.capture), notices);
+    host.capture.assertValid();
+  });
+}
+
+for (const { cause, invalidate } of [
+  {
+    cause: "the session changes",
+    invalidate: (ctx) => {
+      ctx.sessionManager.getSessionId = () => "another";
+    },
+  },
+  {
+    cause: "the bridge reloads",
+    invalidate: (_ctx, runtime) => {
+      runtime.advanceGeneration();
+    },
+  },
+  {
+    cause: "the provider changes",
+    invalidate: (ctx) => {
+      ctx.model = { ...ctx.model, provider: "other" };
+    },
+  },
+  {
+    cause: "the model id changes",
+    invalidate: (ctx) => {
+      ctx.model = model("new-model");
+    },
+  },
+] satisfies Array<{
+  cause: string;
+  invalidate: (ctx: ReturnType<typeof selectedContext>, runtime: HooksRuntime) => void;
+}>) {
+  test(`a late decision cannot change the session after ${cause}`, async () => {
+    // arrange
+    const runtime = runtimeWith([switchEntry("after")]);
+    runtime.setRoutingBucket("PreModelSwitch", [preSwitchEntry("budget")]);
+    const host = noticeHost();
+    const event = switchTo("claude-opus-4-6");
+    const ctx = selectedContext(host, event);
+    const { executor, calls } = recordingExecutor(() => {
+      invalidate(ctx, runtime);
+      return Promise.resolve({ kind: "block", reason: "Late" });
+    });
+    const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+
+    // act
+    await handler(event, ctx);
+
+    // assert
+    assert.deepStrictEqual(
+      calls.map(({ pluginId }) => pluginId),
+      ["budget"],
+    );
+    assert.deepStrictEqual(host.capture.entries, []);
+  });
+}
+
+for (const { cause, previousModel, setModel } of [
+  {
+    cause: "the previous model is unknown",
+    previousModel: undefined,
+    setModel: () => Promise.resolve(true),
+  },
+  {
+    cause: "the previous model has no credentials",
+    previousModel: model("faux-1"),
+    setModel: () => Promise.resolve(false),
+  },
+  {
+    cause: "Pi rejects the reversal",
+    previousModel: model("faux-1"),
+    setModel: () => Promise.reject(new Error("Private details")),
+  },
+]) {
+  test(`a failed reversal reports the refusal and runs PostModelSwitch when ${cause}`, async () => {
+    // arrange
+    const runtime = runtimeWith([switchEntry("after")]);
+    runtime.setRoutingBucket("PreModelSwitch", [preSwitchEntry("budget", "claude-opus-4-6")]);
+    const host = noticeHost();
+    const event = switchTo("gateway", { previousModel });
+    const ctx = selectedContext(host, event);
+    const { executor, calls } = recordingExecutor(() =>
+      Promise.resolve({ kind: "block", reason: "Denied" }),
+    );
+    const ownSwitches = createOwnModelSwitches();
+    const handler = modelSelectHandlerFor(
+      { ...host.pi, setModel },
+      runtime,
+      runtime.currentGeneration(),
+      executor,
+      { ownSwitches },
+    );
+
+    // act
+    await handler(event, ctx);
+    await runtime.peekModelSwitchSlot()?.run;
+
+    // assert
+    assert.deepStrictEqual(noticeTexts(host.capture), [
+      "Pi could not restore the previous session model. A PreModelSwitch hook refused the switch: Denied",
+    ]);
+    assert.deepStrictEqual(
+      calls.map(({ pluginId }) => pluginId),
+      ["budget", "after"],
+    );
+    assert.strictEqual(ownSwitches.isOwn(model("faux-1")), false);
+    host.capture.assertValid();
+  });
+}
+
+test("a failed pre-switch check restores the session without showing internal error details", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("after")]);
+  runtime.setRoutingBucket("PreModelSwitch", [preSwitchEntry("budget")]);
+  const host = noticeHost();
+  const event = switchTo("claude-opus-4-6");
+  const ctx = selectedContext(host, event);
+  const api: ExtensionAPI = {
+    ...host.pi,
+    setModel: (previous) => {
+      ctx.model = previous;
+      return Promise.resolve(true);
+    },
+  };
+  const handler = modelSelectHandlerFor(api, runtime, runtime.currentGeneration(), () =>
+    Promise.reject(new Error("Private details")),
+  );
+
+  // act
+  await handler(event, ctx);
+
+  // assert
+  assert.deepStrictEqual(ctx.model, model("faux-1"));
+  assert.deepStrictEqual(noticeTexts(host.capture), [
+    "Model switch blocked by a PreModelSwitch hook: A PreModelSwitch hook failed before answering.",
+  ]);
+  host.capture.assertValid();
+});
+
+test("a stale session getter cannot throw out of model selection", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const runtime = runtimeWith([]);
+  runtime.setRoutingBucket("PreModelSwitch", [preSwitchEntry("budget")]);
+  const host = noticeHost();
+  const event = switchTo("claude-opus-4-6");
+  const ctx = selectedContext(host, event);
+  ctx.sessionManager.getSessionId = () => {
+    throw new Error("session expired");
+  };
+
+  const { executor, calls } = recordingExecutor();
+  const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+
+  // act
+  await handler(event, ctx);
+
+  // assert
+  assert.deepStrictEqual(
+    { calls, logged },
+    { calls: [], logged: ["[hooks] PreModelSwitch: dispatch failed: session expired"] },
+  );
+});
+
+test("a refusal restores the session model without running hooks on the reverse switch", async () => {
+  // arrange
+  const runtime = runtimeWith([switchEntry("after")]);
+  runtime.setRoutingBucket("PreModelSwitch", [preSwitchEntry("budget")]);
+  const { executor, calls } = recordingExecutor(() =>
+    Promise.resolve({ kind: "block", reason: "Budget exhausted" }),
+  );
+  const host = noticeHost();
+  const event = switchTo("claude-opus-4-6");
+  const ctx = selectedContext(host, event);
+  const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+  host.pi.setModel = async (previous) => {
+    ctx.model = previous;
+    await handler({ ...event, model: previous, previousModel: event.model }, ctx);
+    return true;
+  };
+
+  // act
+  await handler(event, ctx);
+
+  // assert
+  assert.deepStrictEqual(ctx.model, model("faux-1"));
+  assert.deepStrictEqual(
+    calls.map(({ pluginId }) => pluginId),
+    ["budget"],
+  );
+  assert.deepStrictEqual(noticeTexts(host.capture), [
+    "Model switch blocked by a PreModelSwitch hook: Budget exhausted",
+  ]);
+  host.capture.assertValid();
+});
+
 // Switches to `id` with `host`'s Pi API and waits for the switch's hook run.
 async function switchWithNotices(
   runtime: HooksRuntime,
@@ -942,7 +1303,7 @@ async function switchWithNotices(
   id: string,
   host: ReturnType<typeof noticeHost>,
 ): Promise<void> {
-  modelSelectHandlerFor(
+  await modelSelectHandlerFor(
     host.pi,
     runtime,
     runtime.currentGeneration(),

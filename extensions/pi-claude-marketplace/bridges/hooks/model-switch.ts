@@ -1,9 +1,9 @@
 // bridges/hooks/model-switch.ts
 //
-// Runs the PostModelSwitch bucket when Pi selects another model (HEVT-01).
-// Pi awaits a `model_select` handler inside its model switch, so the handler
-// starts the hooks and returns before they finish, and no error leaves it
-// (NFR-2).
+// Pi selects the model before it awaits `model_select`. A PreModelSwitch
+// refusal restores the previous session model with pi.setModel. Pi can
+// already have saved a new default, which the extension leaves alone.
+// PostModelSwitch runs in the background for a switch that stands (HEVT-01).
 //
 // Claude Code names the source of a switch `command`, `picker`, `sdk`, or
 // `resume` (D-RG3-04). In RPC mode every switch comes from the client, which
@@ -21,7 +21,7 @@
 // The input carries the cost fields that `model-switch-cost.ts` estimates
 // from Pi's model data and the session branch, with the retention that
 // `PI_CACHE_RETENTION` names when the switch happens (D-RG3-03). A switch
-// reads the branch once, and only when a PostModelSwitch hook is routed.
+// reads the branch once, and only when a switch hook is routed.
 //
 // A switch that the extension makes itself, for a skill's or a command's
 // model, runs no hook, as in Claude Code (D-RG7-05). The factory passes the
@@ -29,11 +29,11 @@
 // handler skips a switch to the model that the mark holds at that moment. So
 // a switch by the user to another model still runs its hooks.
 //
-// Each dispatched switch puts its hook run in the runtime's model-switch
+// Each PostModelSwitch dispatch puts its hook run in the runtime's model-switch
 // slot, which the next run start waits for, so the context of the last
 // switch's hooks reaches the next request (D-RG3-05).
 //
-// When a switch's run settles, the user sees what its hooks say and how they
+// When PostModelSwitch settles, the user sees what its hooks say and how they
 // failed, and the model sees none of it (HEVT-03). A `continue: false` and a
 // JSON block decision change nothing (D-RG3-05). A run whose bridge
 // generation went stale has no outcomes, so it shows nothing.
@@ -43,6 +43,9 @@ import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
+import { openNotificationRun } from "../../shared/notification-run.ts";
+import { createOwnModelSwitches } from "../../shared/own-model-switch.ts";
 
 import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
 import { hookMatchLabel } from "./hook-labels.ts";
@@ -54,11 +57,13 @@ import {
   estimatedCacheWriteUsd,
   promptCacheWarm,
 } from "./model-switch-cost.ts";
+import { modelSwitchRefusal } from "./model-switch-decision.ts";
 
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
 import type { PostModelSwitchEvent } from "./payloads/post-model-switch.ts";
+import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
 
 type SwitchSource = Exclude<ModelSelectEvent["source"], "restore">;
@@ -84,8 +89,7 @@ interface SwitchView {
 /**
  * The clock and the environment of a switch, each defaulted to the process's
  * own, and the mark of the extension's own switches. `clock` gives the time in
- * milliseconds since the epoch, and `env` names the cache retention. With no
- * `ownSwitches`, every switch runs the hooks.
+ * milliseconds since the epoch, and `env` names the cache retention.
  */
 export interface ModelSwitchOptions {
   readonly clock?: () => number;
@@ -123,7 +127,7 @@ function measuredFields(
   };
 }
 
-function postModelSwitchEvent(
+function modelSwitchEvent(
   event: ModelSelectEvent,
   source: PostModelSwitchEvent["source"],
   ctx: ExtensionContext,
@@ -251,51 +255,170 @@ function startSwitchRun(
   );
 }
 
-function startModelSwitchHooks(
-  pi: ExtensionAPI,
-  runtime: HooksRuntime,
-  executor: HookExecutor | undefined,
-  event: ModelSelectEvent,
-  ctx: ExtensionContext,
-  surroundings: SwitchSurroundings,
-): void {
-  if (event.source === "restore") {
-    return;
-  }
-
-  const source = ctx.mode === "rpc" ? "sdk" : TERMINAL_SOURCES[event.source];
-  startSwitchRun(pi, runtime, executor, ctx, () =>
-    postModelSwitchEvent(event, source, ctx, surroundings),
-  );
+interface Selection {
+  readonly event: ModelSelectEvent;
+  readonly pi: ExtensionAPI;
+  readonly ctx: ExtensionContext;
+  readonly runtime: HooksRuntime;
+  readonly executor: HookExecutor | undefined;
+  readonly own: OwnModelSwitches;
+  readonly current: () => boolean;
 }
 
-/**
- * The `model_select` handler of one bridge generation: it starts the
- * PostModelSwitch hooks of a switch that is not the extension's own and
- * returns before they finish.
- */
+interface PendingSelection {
+  readonly session: string;
+  readonly event: ModelSelectEvent;
+}
+
+async function restorePreviousModel({ event, own, pi }: Selection): Promise<boolean> {
+  const previous = event.previousModel;
+  if (previous === undefined) {
+    return false;
+  }
+
+  let restored: boolean;
+  own.begin(previous);
+  try {
+    restored = await pi.setModel(previous);
+  } catch {
+    restored = false;
+  } finally {
+    own.end(previous);
+  }
+
+  return restored;
+}
+
+async function refusalFor(
+  selection: Selection,
+  bucket: readonly RoutingEntry[],
+  input: () => PostModelSwitchEvent,
+): Promise<string | undefined> {
+  const { pi, runtime, ctx, executor, current } = selection;
+  const canonical = canonicalModelName(selection.event.model.id);
+  try {
+    const outcomes = await collectBucketOutcomes(
+      runtime,
+      bucket,
+      input(),
+      ctx,
+      pi,
+      (entry) => canonical === undefined || matcherFiresOnCommandName(entry.matcher, canonical),
+      executor,
+    );
+    if (!current()) {
+      return undefined;
+    }
+
+    const label =
+      canonical === undefined ? "PreModelSwitch" : hookMatchLabel("PreModelSwitch", canonical);
+    showOutcomeNotices(runtime, ctx, pi, "PreModelSwitch", label, outcomes);
+    return await modelSwitchRefusal(
+      outcomes.map(({ result }) => result),
+      ctx.mode,
+      selection.event.model.id,
+      (title, reason) => ctx.ui.confirm(title, reason),
+    );
+  } catch {
+    return "A PreModelSwitch hook failed before answering.";
+  }
+}
+
+async function switchStands(
+  selection: Selection,
+  bucket: readonly RoutingEntry[],
+  input: () => PostModelSwitchEvent,
+): Promise<boolean> {
+  const reason = await refusalFor(selection, bucket, input);
+  if (!selection.current()) {
+    return false;
+  }
+
+  if (reason === undefined) {
+    return true;
+  }
+
+  const restored = await restorePreviousModel(selection);
+  const { pi, ctx } = selection;
+  const text = restored
+    ? `Model switch blocked by a PreModelSwitch hook: ${reason}`
+    : `Pi could not restore the previous session model. A PreModelSwitch hook refused the switch: ${reason}`;
+  notifyHookNotice(
+    ctx,
+    openNotificationRun(pi, { kind: "hook" }),
+    text,
+    restored ? "warning" : "error",
+  );
+  return !restored;
+}
+
+/** Waits for the pre-switch decision and starts any post-switch hooks in the background. */
 export function modelSelectHandlerFor(
   pi: ExtensionAPI,
   runtime: HooksRuntime,
   capturedGeneration: number,
   executor?: HookExecutor,
   options: ModelSwitchOptions = {},
-): (event: ModelSelectEvent, ctx: ExtensionContext) => void {
-  return (event, ctx) => {
-    if (capturedGeneration !== runtime.currentGeneration()) {
+): (event: ModelSelectEvent, ctx: ExtensionContext) => Promise<void> {
+  const own = options.ownSwitches ?? createOwnModelSwitches();
+  let pending: PendingSelection | undefined;
+  return async (event, ctx) => {
+    const earlier = pending;
+    pending = undefined;
+    if (
+      capturedGeneration !== runtime.currentGeneration() ||
+      event.source === "restore" ||
+      own.isOwn(event.model)
+    ) {
       return;
     }
 
-    // D-RG7-05: an own switch returns before the slot is emptied, so it keeps
-    // the hook run of a user's earlier switch.
-    if (options.ownSwitches?.isOwn(event.model) === true) {
-      return;
-    }
-
+    const bucket = runtime.getRoutingBucket("PreModelSwitch");
+    let attempt: PendingSelection | undefined;
     try {
-      startModelSwitchHooks(pi, runtime, executor, event, ctx, surroundingsOf(options));
+      const source = ctx.mode === "rpc" ? "sdk" : TERMINAL_SOURCES[event.source];
+      let requested = event;
+      let measured: PostModelSwitchEvent | undefined;
+      function input(): PostModelSwitchEvent {
+        measured ??= modelSwitchEvent(requested, source, ctx, surroundingsOf(options));
+        return measured;
+      }
+
+      if (bucket.length !== 0) {
+        const session = ctx.sessionManager.getSessionId();
+        // Pi can accept another request while a hook runs. Both requests
+        // start from the last settled model, even if the hook refuses both.
+        if (earlier?.session === session) {
+          requested = { ...event, previousModel: earlier.event.previousModel };
+        }
+
+        attempt = { session, event: requested };
+        pending = attempt;
+        // A second switch can come back to the same model before a slow hook answers.
+        function current(): boolean {
+          return (
+            pending === attempt &&
+            capturedGeneration === runtime.currentGeneration() &&
+            session === ctx.sessionManager.getSessionId() &&
+            ctx.model?.id === event.model.id &&
+            ctx.model.provider === event.model.provider
+          );
+        }
+
+        const selection = { event: requested, pi, ctx, runtime, executor, own, current };
+        if (!(await switchStands(selection, bucket, input)) || !current()) {
+          return;
+        }
+      }
+
+      startSwitchRun(pi, runtime, executor, ctx, input);
     } catch (error: unknown) {
-      hookDebugLog(`PostModelSwitch: dispatch failed: ${errorMessage(error)}`);
+      const name = bucket.length === 0 ? "PostModelSwitch" : "PreModelSwitch";
+      hookDebugLog(`${name}: dispatch failed: ${errorMessage(error)}`);
+    } finally {
+      if (pending === attempt) {
+        pending = undefined;
+      }
     }
   };
 }

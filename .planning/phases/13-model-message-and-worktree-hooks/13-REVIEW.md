@@ -147,3 +147,11 @@ _Depth: standard_
 - WR-03. Correct the ledger introduction, child policy and HTTP path documentation.
 
 The second review found that the destination could resolve a different plugin with the same name. Compare installed file paths and reject refused agents. Pi passes the same event object to all tool call handlers. A weak set now links the preflight to the last handler, so a reload between them stops the pending launch and an unrelated stale listener stays inert. The HTTP scenario also supplies `continue: false` alongside the path. Worktree creation reads the path independently of that flag.
+
+## Model switch review
+
+A separate review of the session rollback uncovered three cases to verify.
+
+1. Pi delivers the outer model selection to the run settings listener after the nested reversal. A rejected choice could displace the model saved before a skill ran. Check the event against the live model before saving a selection.
+2. Command, HTTP and MCP executors represent a timeout differently. A synthetic timeout answer alone missed real command timeouts. Use the shared exit facts before the decision fold. A direct regression failed on the old result and passed after this change. The adapter scenario uses a one-second deadline.
+3. Overlapping RPC selections can leave a refused model active when both decisions refuse. Supersede the unsettled selection and keep the last settled model as the restoration target. Exercise both response orders. A second selection can still race Pi inside its own asynchronous credential check.
