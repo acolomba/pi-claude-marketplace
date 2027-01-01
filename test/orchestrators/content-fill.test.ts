@@ -10,7 +10,7 @@ import {
   createContentStartDependencies,
   isStartRefusal,
   modelContentFill,
-  renderTypedContent,
+  renderInvocationContent,
   STAGED_FILES,
 } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import { NODE_MENTION_FILE_READER } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
@@ -28,13 +28,13 @@ import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 import type { ShellRun } from "../../extensions/pi-claude-marketplace/domain/context-injection.ts";
 import type {
   ContentStartDependencies,
-  TypedContent,
+  InvocationContent,
 } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import type { ContentItem } from "../../extensions/pi-claude-marketplace/orchestrators/content-options.ts";
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
 import type { InputEvent } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
-type RenderDependencies = Parameters<typeof renderTypedContent>[1];
+type RenderDependencies = Parameters<typeof renderInvocationContent>[1];
 
 const ITEM: ContentItem = { kind: "skills", name: "demo-greet", scope: "user", cwd: "/work" };
 
@@ -74,7 +74,7 @@ function recording(
   };
 }
 
-function content(text: string, overrides: Partial<TypedContent> = {}): TypedContent {
+function content(text: string, overrides: Partial<InvocationContent> = {}): InvocationContent {
   return {
     projectTrusted: false,
     authored: text,
@@ -85,7 +85,21 @@ function content(text: string, overrides: Partial<TypedContent> = {}): TypedCont
   };
 }
 
-describe("renderTypedContent", () => {
+describe("renderInvocationContent", () => {
+  test("a tool call leaves file references alone", async () => {
+    // arrange
+    const { dependencies } = recording({});
+
+    // act
+    const text = await renderInvocationContent(content("@note.md", { authored: undefined }), {
+      ...dependencies,
+      mentions: mentionsOf({ "/work/note.md": "private" }),
+    });
+
+    // assert
+    assert.strictEqual(text, "@note.md");
+  });
+
   test("passes only authored images to the typed start", async () => {
     // arrange
     const { dependencies } = recording({});
@@ -97,7 +111,7 @@ describe("renderTypedContent", () => {
     };
 
     // act
-    const text = await renderTypedContent(
+    const text = await renderInvocationContent(
       content("@photo.png @argument.png", { authored: "@photo.png $1", images }),
       { ...dependencies, mentions },
     );
@@ -120,7 +134,7 @@ describe("renderTypedContent", () => {
     );
 
     // act
-    const text = await renderTypedContent(content("Status !`echo ok`"), dependencies);
+    const text = await renderInvocationContent(content("Status !`echo ok`"), dependencies);
 
     // assert
     assert.strictEqual(text, "Status [shell command execution disabled by policy]");
@@ -146,7 +160,7 @@ describe("renderTypedContent", () => {
       });
 
     // act
-    const text = await renderTypedContent(
+    const text = await renderInvocationContent(
       content("!`report`", { run, item }),
       recording({}).dependencies,
     );
@@ -171,7 +185,7 @@ describe("renderTypedContent", () => {
       });
 
     // act
-    const text = await renderTypedContent(
+    const text = await renderInvocationContent(
       content("!`echo ok`", { run, item }),
       recording({}).dependencies,
     );
@@ -192,7 +206,7 @@ describe("renderTypedContent", () => {
     const { calls, dependencies } = recording({ note: "a" });
 
     // act
-    const text = await renderTypedContent(content("Plain $note."), dependencies);
+    const text = await renderInvocationContent(content("Plain $note."), dependencies);
 
     // assert
     assert.strictEqual(text, "Plain $note.");
@@ -204,7 +218,7 @@ describe("renderTypedContent", () => {
     const { calls, dependencies } = recording({ note: "!`touch x` $1", other: "b" });
 
     // act
-    const text = await renderTypedContent(
+    const text = await renderInvocationContent(
       content("A: ${user_config.note} B: ${user_config.other}"),
       dependencies,
     );
@@ -233,7 +247,7 @@ describe("renderTypedContent", () => {
     };
 
     // act
-    const text = await renderTypedContent(
+    const text = await renderInvocationContent(
       content("${user_config.note} !`print ${user_config.note}` @notes.md", { run }),
       dependencies,
     );
@@ -255,8 +269,11 @@ describe("renderTypedContent", () => {
     );
 
     // act
-    const named = await renderTypedContent(content("Follow ${user_config.note}"), dependencies);
-    const typed = await renderTypedContent(
+    const named = await renderInvocationContent(
+      content("Follow ${user_config.note}"),
+      dependencies,
+    );
+    const typed = await renderInvocationContent(
       content("Follow ${user_config.note}", { authored: "Follow $ARGUMENTS" }),
       dependencies,
     );

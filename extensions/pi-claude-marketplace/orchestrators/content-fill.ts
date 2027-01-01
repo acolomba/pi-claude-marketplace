@@ -2,7 +2,7 @@
 //
 // D-PO2-02: how the option values go into a skill or a command.
 //
-// `renderTypedContent` is the order of a typed skill and a typed command, from
+// `renderInvocationContent` is the order of a typed skill and a typed command, from
 // the text with its arguments to the text for the model:
 //
 // 1. Each option reference with a value becomes a mark.
@@ -13,10 +13,8 @@
 // 4. The files that the body and the values in it mention follow the text
 //    (D-PG11-02, D-PO2-04).
 //
-// `modelContentFill` serves the starts by the model: its read of a skill, and
-// `run_plugin_command`. They run no command and attach no file (D-CF1-03,
-// D-CF3-01), so the values go in after the arguments, and nothing reads the
-// text after that.
+// D-CPL12-01: explicit run_plugin_command calls share steps 1 through 3.
+// Only passive skill reads use modelContentFill. They run no commands.
 //
 // D-PO2-07 / D-PO3-04: `isStartRefusal` names every error that stops a start
 // with a message for the user. Any other error is a fault of the extension.
@@ -115,12 +113,12 @@ async function marksOf(
     : UNMARKED;
 }
 
-/** The texts of one typed start, and what runs its commands. */
-export interface TypedContent {
+/** The texts of one invocation, and what runs its commands. */
+export interface InvocationContent {
   readonly projectTrusted: boolean;
   readonly images?: NonNullable<InputEvent["images"]>;
-  /** The body with its variables filled and no argument substituted (D-PG11-02). */
-  readonly authored: string;
+  /** The body with its variables filled and no argument substituted, absent for tool calls. */
+  readonly authored: string | undefined;
   /** The body with its variables and the typed arguments filled. */
   readonly substituted: string;
   readonly item: ContentItem;
@@ -128,11 +126,11 @@ export interface TypedContent {
 }
 
 /**
- * Gives the text that the model receives for a typed start. Throws the errors
+ * Gives the text that the model receives for an invocation. Throws the errors
  * that `isStartRefusal` names.
  */
-export async function renderTypedContent(
-  content: TypedContent,
+export async function renderInvocationContent(
+  content: InvocationContent,
   dependencies: Pick<
     ContentStartDependencies,
     "optionsOf" | "token" | "mentions" | "shellDisabled"
@@ -157,6 +155,10 @@ export async function renderTypedContent(
         ),
     },
   );
+  if (content.authored === undefined) {
+    return marks.fill(expanded);
+  }
+
   return appendMentionedFiles(
     {
       authored: marks.mark(content.authored),

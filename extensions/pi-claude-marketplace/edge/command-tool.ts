@@ -14,11 +14,10 @@
 // again at `/reload`, and `/reload` starts a new session, so the next prompt
 // lists them.
 //
-// A call returns the command's body filled as a typed invocation fills it,
-// the option values included (D-PO2-01), with its `!` commands literal
-// (`expandStagedCommand`). A refusal is the tool's error result, such as the
-// one of a command that names an option with no usable value (D-PO2-07). The tool notifies nothing (IL-2): the model reads the
-// result, and Pi shows the call and its result to the user itself.
+// Each call fills options and runs enabled shell commands before comparing
+// the result with the command's last inline body on this branch. An unchanged
+// body gets a reminder. A refusal returns an error. Pi shows the call and
+// its result to the user (IL-2).
 //
 // FMRUN-01 / D-RG5-01: a call that returns a command's body starts the
 // command's run settings before the tool returns, so the next model call of
@@ -35,6 +34,8 @@
 // value that cannot run warns once (D-RG7-03). A call never changes the
 // session's model, so a fork that runs in the session runs on the session's
 // model.
+
+import { isDeepStrictEqual } from "node:util";
 
 import Type from "typebox";
 
@@ -60,7 +61,7 @@ import type {
   ModelCommand,
   ModelCommandListRequest,
 } from "../orchestrators/command-invocation.ts";
-import type { ModelContentDependencies } from "../orchestrators/content-fill.ts";
+import type { ContentStartDependencies } from "../orchestrators/content-fill.ts";
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type {
@@ -83,7 +84,7 @@ const PARAMETERS = Type.Object({
 /** The result of one call. */
 interface CommandToolResult {
   content: PiTextContentBlock[];
-  details: { command: string };
+  details: { command: string; commandBody?: true };
   isError?: boolean;
 }
 
@@ -96,8 +97,8 @@ export interface CommandToolPorts {
   ) => Promise<CommandInvocationOutcome>;
 }
 
-/** The production ports, with `dependencies` as the reads of files and options of a call. */
-export function commandToolPorts(dependencies: ModelContentDependencies): CommandToolPorts {
+/** The production ports for discovery and expansion, including shell execution. */
+export function commandToolPorts(dependencies: ContentStartDependencies): CommandToolPorts {
   return {
     list: (request) => listModelCommands(request),
     expand: (request, toolName) => expandStagedCommand(request, toolName, dependencies),
@@ -109,18 +110,61 @@ function toolDescription(listed: readonly ModelCommand[]): string {
   return [
     "Run a slash command of an installed Claude Code plugin when the user's request matches it. " +
       "The result is the command's instructions with the arguments filled in. Follow them as if " +
-      "the user had typed the command. Its !`command` lines are not run.",
+      "the user had typed the command. Its !`command` lines run unless disabled.",
     "",
     "The following commands are available:",
     ...listed.map(({ name, text }) => `- ${name}: ${text}`),
   ].join("\n");
 }
 
-/** The result of a call for `command`: the expanded text, or the error the model reads. */
-function callResult(command: string, outcome: CommandInvocationOutcome): CommandToolResult {
+/** Compaction can drop the body. A fork result or a reminder never supplies one. */
+function alreadyLoaded(
+  session: ExtensionContext["sessionManager"],
+  command: string,
+  text: string,
+): boolean {
+  for (const entry of session.getBranch().slice().reverse()) {
+    if (entry.type === "compaction") {
+      return false;
+    }
+
+    if (entry.type !== "message") {
+      continue;
+    }
+
+    const { message } = entry;
+    if (
+      message.role === "toolResult" &&
+      message.toolName === RUN_PLUGIN_COMMAND_TOOL &&
+      !message.isError &&
+      isDeepStrictEqual(message.details, { command, commandBody: true })
+    ) {
+      return isDeepStrictEqual(message.content, [{ type: "text", text }]);
+    }
+  }
+
+  return false;
+}
+
+/** Returns the text, reminder or error that the model reads. */
+function callResult(
+  command: string,
+  outcome: CommandInvocationOutcome,
+  session: ExtensionContext["sessionManager"],
+): CommandToolResult {
   switch (outcome.kind) {
     case "send":
-      return { content: [{ type: "text", text: outcome.text }], details: { command } };
+      if (alreadyLoaded(session, command, outcome.text)) {
+        return {
+          content: [{ type: "text", text: `Command "${command}" is already loaded.` }],
+          details: { command },
+        };
+      }
+
+      return {
+        content: [{ type: "text", text: outcome.text }],
+        details: { command, commandBody: true },
+      };
     case "refuse":
       return {
         content: [{ type: "text", text: outcome.message }],
@@ -212,7 +256,7 @@ export function registerCommandTool(
     signal: AbortSignal | undefined,
   ): Promise<CommandToolResult> => {
     const command = params.command.trim().replace(/^\//, "");
-    const { cwd } = ctx;
+    const { cwd, sessionManager } = ctx;
     const piTrusts = ctx.isProjectTrusted();
     const request: CommandInvocationRequest = {
       commands: pi.getCommands(),
@@ -220,7 +264,7 @@ export function registerCommandTool(
       typed: `/${command}`,
       args: (params.args ?? "").trim(),
       cwd,
-      sessionId: ctx.sessionManager.getSessionId(),
+      sessionId: sessionManager.getSessionId(),
       thinkingLevel: pi.getThinkingLevel(),
       reloadCommand: reloadCommandFor(ctx.mode, ctx),
       // ISO-04: a project of a shared store is not loaded, so its commands
@@ -239,7 +283,7 @@ export function registerCommandTool(
         startRunSettings(record, outcome.settings, ctx.model);
       }
 
-      return callResult(command, outcome);
+      return callResult(command, outcome, sessionManager);
     };
 
     return outcome.kind === "send" && outcome.fork !== undefined

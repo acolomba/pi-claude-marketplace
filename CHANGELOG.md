@@ -4,7 +4,9 @@
 
 - Typed plugin skills and commands can include folder listings, images and PDF text.
 
-  - Set `disableSkillShellExecution` to `true` to stop shell commands in their text.
+  - When the model calls `run_plugin_command`, embedded shell commands now run. Set `disableSkillShellExecution` to `true` to block them for both typed and model calls. Reading a skill file runs no commands.
+  - If the same command produces the same text again, the model gets a short reminder.
+  - In a plugin skill or command, `ultrathink` asks the model to think more deeply. Set `CLAUDE_CODE_DISABLE_ULTRATHINK=1` to turn this off.
   - Bash preserves output order. Searches can return no matches, and long results include a preview and a file path.
 
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)

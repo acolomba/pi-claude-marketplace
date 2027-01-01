@@ -63,6 +63,7 @@ import {
 } from "../domain/argument-substitution.ts";
 import { forkFrontmatterOf, skillForkTask } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
+import { withUltrathink } from "../domain/ultrathink.ts";
 import { spellsTrue } from "../domain/user-invocable.ts";
 import { parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
 import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
@@ -72,7 +73,7 @@ import { errorMessage } from "../shared/errors.ts";
 import {
   isStartRefusal,
   modelContentFill,
-  renderTypedContent,
+  renderInvocationContent,
   STAGED_FILES,
 } from "./content-fill.ts";
 import { skillHooksStartOf } from "./skill-hooks.ts";
@@ -230,7 +231,7 @@ interface ParsedSkill {
  * frontmatter `shell` chooses (D-CF1-01, D-CF1-02). D-PO2-02: then fills the
  * option values. PG-SKILL-01: then puts the files that the body with only its
  * variables filled mentions inside the skill block (D-PG11-02, D-PG11-05).
- * Throws the errors of `renderTypedContent`.
+ * Throws the errors of `renderInvocationContent`.
  */
 async function fillSkill(
   request: SkillInvocationRequest,
@@ -258,7 +259,7 @@ async function fillSkill(
 
   const { cwd } = request;
   const images: NonNullable<InputEvent["images"]> = [];
-  const filled = await renderTypedContent(
+  const rendered = await renderInvocationContent(
     {
       authored,
       substituted,
@@ -274,6 +275,11 @@ async function fillSkill(
         }),
     },
     dependencies,
+  );
+  const filled = withUltrathink(
+    body,
+    rendered,
+    dependencies.host.env.CLAUDE_CODE_DISABLE_ULTRATHINK,
   );
   const fork = forkFrontmatterOf(parsed.frontmatter);
   return {

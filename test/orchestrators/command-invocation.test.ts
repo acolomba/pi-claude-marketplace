@@ -1063,17 +1063,28 @@ describe("expandStagedCommand", () => {
       ]),
     };
 
+    const shell = recordingShell({
+      kind: "exited",
+      code: 0,
+      stdout: "ran",
+      stderr: "",
+      shell: "bash",
+    });
+
     // act
-    const outcome = await expandStagedCommand(request(), "run_plugin_command", dependencies(files));
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      runShell: shell.runShell,
+    });
 
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
-      text: "Review Ada. Status: !`printf ran`",
+      text: "Review Ada. Status: ran",
       settings: { effort: "low", limits: [] },
       fork: {
         frontmatter: { agent: undefined, waits: false },
-        task: "Review Ada. Status: !`printf ran`",
+        task: "Review Ada. Status: ran",
       },
     });
   });
@@ -1122,7 +1133,7 @@ describe("expandStagedCommand", () => {
     });
   });
 
-  test("D-CF3-01: fills the body with the arguments and variables and leaves its context command literal", async () => {
+  test("D-CPL12-01: fills arguments and variables and runs the authored shell command", async () => {
     // arrange
     const files = {
       [PROJECT_COMMAND]: commandFile(
@@ -1131,15 +1142,26 @@ describe("expandStagedCommand", () => {
       ),
     };
 
+    const shell = recordingShell({
+      kind: "exited",
+      code: 0,
+      stdout: "ran",
+      stderr: "",
+      shell: "bash",
+    });
+
     // act
-    const outcome = await expandStagedCommand(request(), "run_plugin_command", dependencies(files));
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      runShell: shell.runShell,
+    });
 
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
       fork: undefined,
       settings: undefined,
-      text: "Greet Ada in /work at medium. Status: !`printf ran`",
+      text: "Greet Ada in /work at medium. Status: ran",
     });
   });
 

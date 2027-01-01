@@ -19,8 +19,8 @@
 // D-PO2-03 / D-PO2-07: an option with no usable value, and a value that a
 // command cannot take, refuse the invocation too.
 //
-// D-CF1-03: a command the user types, and a command the model runs with the
-// `run_plugin_command` tool (`expandStagedCommand`, which runs no `!` command),
+// D-CPL12-01: a command the user types, and a command the model runs with the
+// `run_plugin_command` tool (`expandStagedCommand`),
 // reach this module. A prompt template outside this extension's two staged
 // prompts directories, such as the user's own, is `not-staged` and keeps Pi's
 // expansion.
@@ -48,18 +48,14 @@ import {
 import { descriptionFallback } from "../domain/description-fallback.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
+import { withUltrathink } from "../domain/ultrathink.ts";
 import { spellsTrue } from "../domain/user-invocable.ts";
 import { parseFrontmatter } from "../platform/pi-api.ts";
 import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-import {
-  isStartRefusal,
-  modelContentFill,
-  renderTypedContent,
-  STAGED_FILES,
-} from "./content-fill.ts";
+import { isStartRefusal, renderInvocationContent, STAGED_FILES } from "./content-fill.ts";
 
 import type { ShellRun } from "../domain/context-injection.ts";
 import type { ForkInvocation } from "../domain/fork-plan.ts";
@@ -67,11 +63,7 @@ import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI, InputEvent } from "../platform/pi-api.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { Scope } from "../shared/types.ts";
-import type {
-  ContentStartDependencies,
-  ModelContentDependencies,
-  StagedFileReads,
-} from "./content-fill.ts";
+import type { ContentStartDependencies, StagedFileReads } from "./content-fill.ts";
 import type { ContentItem } from "./content-options.ts";
 
 /**
@@ -238,20 +230,24 @@ function contentItemOf({ name, cwd }: CommandInvocationRequest, scope: Scope): C
  * invocation variables, then replaces each `!` command with its output.
  * D-PO2-02: then fills the option values. PG-SKILL-01: then appends the files
  * that the body with only its variables filled mentions (D-PG11-02). Throws
- * the errors of `renderTypedContent`.
+ * the errors of `renderInvocationContent`.
  */
 async function renderCommand(
   request: CommandInvocationRequest,
   { file, scope }: ReadyCommand,
   dependencies: ContentStartDependencies,
+  source: "typed" | "tool",
 ): Promise<CommandInvocationOutcome> {
   const variables = commandVariables(request, file.frontmatter);
-  const authored = substituteArguments({
-    body: file.body,
-    args: undefined,
-    argumentNames: [],
-    variables,
-  });
+  const authored =
+    source === "tool"
+      ? undefined
+      : substituteArguments({
+          body: file.body,
+          args: undefined,
+          argumentNames: [],
+          variables,
+        });
   const substituted = substituteArguments({
     body: file.body,
     args: request.args,
@@ -265,9 +261,14 @@ async function renderCommand(
 
   const item = contentItemOf(request, scope);
   const images: NonNullable<InputEvent["images"]> = [];
-  const text = await renderTypedContent(
+  const rendered = await renderInvocationContent(
     { authored, substituted, item, run, images, projectTrusted: request.projectTrusted },
     dependencies,
+  );
+  const text = withUltrathink(
+    file.body,
+    rendered,
+    dependencies.host.env.CLAUDE_CODE_DISABLE_ULTRATHINK,
   );
   return sendOutcome(file.frontmatter, text, images);
 }
@@ -362,48 +363,32 @@ export async function invokeStagedCommand(
 ): Promise<CommandInvocationOutcome> {
   const prepared = await prepareCommand(request, dependencies);
   return prepared.kind === "ready"
-    ? renderCommand(request, prepared, dependencies).catch(refusalFor)
+    ? renderCommand(request, prepared, dependencies, "typed").catch(refusalFor)
     : prepared;
 }
 
 /**
- * Closes the D-CF3-01 gap: the text the model's command tool returns for a
- * staged command. The body is filled with the arguments and variables as a
- * typed invocation fills it, but its `!` commands do not run; each stays
- * literal. The option values go in last, letter for letter (D-PO2-02). The
- * same refusals as a typed invocation apply, and a command whose
- * frontmatter sets `disable-model-invocation: true` refuses with Claude Code's
- * Skill tool message, named for `toolName`.
+ * D-CPL12-01: check model eligibility before shell execution. Only typed
+ * starts attach files. Ordinary reads of a skill use a separate path.
  */
 export async function expandStagedCommand(
   request: CommandInvocationRequest,
   toolName: string,
-  dependencies: ModelContentDependencies,
+  dependencies: ContentStartDependencies,
 ): Promise<CommandInvocationOutcome> {
   const prepared = await prepareCommand(request, dependencies);
   if (prepared.kind !== "ready") {
     return prepared;
   }
 
-  const { file, scope } = prepared;
+  const { file } = prepared;
   if (spellsTrue(file.frontmatter["disable-model-invocation"])) {
     return refusal(
       `Command ${request.name} cannot be used with ${toolName} due to disable-model-invocation. Ask the user to run ${request.typed} themselves; it cannot be invoked via ${toolName}. Do not replicate this command's workflow by other means; it is reserved for explicit user invocation.`,
     );
   }
 
-  try {
-    const body = substituteArguments({
-      body: file.body,
-      args: request.args,
-      argumentNames: parseArgumentNames(file.frontmatter.arguments),
-      variables: commandVariables(request, file.frontmatter),
-    });
-    const fill = await modelContentFill(body, contentItemOf(request, scope), dependencies);
-    return sendOutcome(file.frontmatter, fill(body));
-  } catch (error) {
-    return refusalFor(error);
-  }
+  return renderCommand(request, prepared, dependencies, "tool").catch(refusalFor);
 }
 
 /** A staged command the model's command tool lists, with the text it is listed with. */
