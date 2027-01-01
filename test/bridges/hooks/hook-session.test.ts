@@ -270,3 +270,26 @@ test("parallel handlers share only the pending snapshot of the same event", asyn
   assert.notStrictEqual(other, first);
   assert.notStrictEqual(later, first);
 });
+
+for (const hook of ["PreToolUse", "PostToolUse", "PostToolUseFailure"]) {
+  test(hook + " shares the pending transcript across Edit pairs in one Pi call", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "hook-edit-");
+    const session = createHookSession();
+    const ctx = { cwd, sessionManager: SessionManager.inMemory(cwd) };
+    session.start();
+
+    // act
+    const [first, second, separate] = await Promise.all([
+      session.prepare(ctx, { toolCallId: "edit#1" }, undefined, hook),
+      session.prepare(ctx, { toolCallId: "edit#2" }, undefined, hook),
+      session.prepare({ ...ctx }, { toolCallId: "other" }, undefined, hook),
+    ]);
+    await session.close();
+
+    // assert
+    assert.ok(first.transcript);
+    assert.strictEqual(second, first);
+    assert.notStrictEqual(separate, first);
+  });
+}

@@ -208,15 +208,20 @@ export function createHookSession(
 
       // Hooks on one event must reach the executor in registration order.
       // Let them await the same write, even when their checks run in parallel.
-      const pendingWrite = writes.get(event);
+      // Each edit in a batch has its own event, but Pi gives the tool call one context.
+      const key =
+        hook === "PreToolUse" || hook === "PostToolUse" || hook === "PostToolUseFailure"
+          ? ctx
+          : event;
+      const pendingWrite = writes.get(key);
       if (pendingWrite) {
         return pendingWrite;
       }
 
       const write = snapshot(ctx, event, identity, hook).finally(() => {
-        writes.delete(event);
+        writes.delete(key);
       });
-      writes.set(event, write);
+      writes.set(key, write);
       return write;
     },
     async close(): Promise<void> {
