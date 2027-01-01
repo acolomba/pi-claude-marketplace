@@ -2,10 +2,10 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 9
-current_phase_name: Stop, Batch, and Permission Hooks
-status: verified
-stopped_at: Phase 9 verified on features/gaps14. Stopped at the requested phase boundary.
+current_phase: 10
+current_phase_name: Shell Environment and Watch Hooks
+status: ready_to_plan
+stopped_at: Phase 9 verified on features/gaps14. Phases 10 and 22 can proceed.
 last_updated: "2027-01-01T20:33:40Z"
 last_activity: 2027-01-01
 last_activity_desc: "Phase 9 verified with both Cucumber profiles."
@@ -27,13 +27,13 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 9 hook lifecycle and permission decisions.
+**Current focus:** Phase 9 verified. Phases 10 and 22 are next.
 
 ## Current Position
 
-Phase: 9 — Stop, Batch, and Permission Hooks
-Plan: 09-01
-Status: Verified
+Phase: 10 — Shell Environment and Watch Hooks
+Plan: Not started
+Status: Ready to plan
 Last activity: 2027-01-01 -- Full check passed on features/gaps14.
 
 
@@ -163,5 +163,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2027-01-01T20:33:40Z
-Stopped at: Phase 9 verified on features/gaps14. Stopped at the requested phase boundary.
+Stopped at: Phase 9 verified on features/gaps14. Phases 10 and 22 can proceed.
 Resume file: None

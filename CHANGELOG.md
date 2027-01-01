@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run.
+- A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run. (#425)
 
   - A post-tool hook can stop the turn. A deferred call stops a headless run before the tool starts.
   - Hooks can answer the extension's permission questions, report a waiting dialog and observe interruptions.
