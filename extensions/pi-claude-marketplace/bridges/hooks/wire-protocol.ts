@@ -3,7 +3,7 @@
 // Wire-protocol parser that maps a child hook process's exit code +
 // stdout + stderr to a `HookExecResult` (D-60-01). The Claude-shaped
 // stdout JSON contract lives at `docs/research/claude-hook-config-syntax.md
-// § 4`; this module is the sole site that knows the field names.
+// § 4`. The command, HTTP and MCP readers share the hook output schema.
 //
 // EXEC-03: every diagnostic path here routes through `hookDebugLog`. The
 // parser NEVER throws -- malformed JSON, unrecognized shapes, and
@@ -29,7 +29,7 @@
 //                        (D-CF5-13)
 //   - exit 0 + JSON  -> normalize per § 4 (block / mutate / stop / noop);
 //                        stdout that starts with `{` and ends with `}` but
-//                        does not parse is noop (debug-log)
+//                        does not parse fails unless it holds plain JSON lines.
 //
 // Claude Code reads stdout as JSON only when the trimmed text starts with
 // `{` and ends with `}`; anything else, a JSON array or string included, is
@@ -41,7 +41,10 @@
 // true` (D-PG6-20), and `permissionDecision: "defer"` is ignored, so the call
 // runs (D-CF5-11).
 
+import { hookOutputStatus } from "../../domain/components/hooks/hook-output.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
+
+import { isPlainJsonLines } from "./on-failure.ts";
 
 import type { BucketAEvent } from "../../domain/components/hook-events.ts";
 import type { HookExecResult } from "./exec-result.ts";
@@ -118,10 +121,14 @@ export function parseHookStdout(
   try {
     parsed = JSON.parse(trimmed);
   } catch (err) {
+    if (isPlainJsonLines(trimmed)) {
+      return plainStdoutResult(trimmed, claudeEvent);
+    }
+
     hookDebugLog(
       `wire-protocol: JSON.parse failed (${err instanceof Error ? err.message : String(err)}); defaulting to noop`,
     );
-    return { kind: "noop" };
+    return { kind: "noop", failure: { kind: "output", error: "Invalid JSON hook output" } };
   }
 
   // A text that starts with `{`, ends with `}`, and parses is a JSON object.
@@ -168,8 +175,16 @@ function exitTwoResult(stdout: string, stderr: string, claudeEvent: BucketAEvent
   }
 
   const parsed = stdoutObject(stdout);
-  const outputs = hookOutputs(parsed);
-  const decided = parsed === undefined ? undefined : decideClaudeStdout(parsed);
+  const decided = parsed === undefined ? undefined : normalizeClaudeStdout(parsed, claudeEvent);
+  const outputs: { systemMessage?: string; additionalContext?: string } = {};
+  if (decided?.systemMessage !== undefined) {
+    outputs.systemMessage = decided.systemMessage;
+  }
+
+  if (decided?.additionalContext !== undefined) {
+    outputs.additionalContext = decided.additionalContext;
+  }
+
   if (decided?.kind === "block" && decided.reason !== undefined) {
     return { kind: "block", reason: decided.reason, ...outputs };
   }
@@ -209,6 +224,26 @@ function nonZeroExitResult(
  * hook's outputs on whichever arm the decision gives.
  */
 export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent): HookExecResult {
+  const status = hookOutputStatus(parsed, claudeEvent);
+  if (status === "invalid") {
+    return {
+      kind: "noop",
+      failure: { kind: "output", error: "Hook JSON output validation failed" },
+    };
+  }
+
+  if (status === "wrong-event") {
+    const { decision, reason, systemMessage } = parsed as Record<string, unknown>;
+    if (decision === "block") {
+      return normalizeClaudeStdout({ decision, reason, systemMessage }, claudeEvent);
+    }
+
+    return {
+      kind: "noop",
+      failure: { kind: "output", error: "Hook returned incorrect event name" },
+    };
+  }
+
   const decided = decideClaudeStdout(parsed);
   return decided.kind === "block" && suppressesOriginalPrompt(parsed, claudeEvent)
     ? { ...decided, suppressOriginalPrompt: true, ...hookOutputs(parsed) }
@@ -237,13 +272,10 @@ function suppressesOriginalPrompt(parsed: object, claudeEvent: BucketAEvent): bo
 /**
  * D-CF5-13 / D-CF5-14: the outputs a hook prints whatever it decides, a
  * top-level string `systemMessage` and a string
- * `hookSpecificOutput.additionalContext`. None for stdout that is no object.
+ * `hookSpecificOutput.additionalContext`. The caller validates the object first.
  */
-function hookOutputs(parsed: unknown): { additionalContext?: string; systemMessage?: string } {
+function hookOutputs(parsed: object): { additionalContext?: string; systemMessage?: string } {
   const outputs: { additionalContext?: string; systemMessage?: string } = {};
-  if (parsed === null || typeof parsed !== "object") {
-    return outputs;
-  }
 
   const obj = parsed as Record<string, unknown>;
   if (typeof obj.systemMessage === "string") {
@@ -263,9 +295,7 @@ function hookOutputs(parsed: unknown): { additionalContext?: string; systemMessa
 }
 
 /**
- * The decision of a parsed Claude-shaped stdout object. Unrecognized shapes
- * and missing fields fall back to `noop` -- the parser is permissive by
- * design (D-60-01).
+ * The decision of a validated Claude-shaped stdout object (D-60-01).
  */
 function decideClaudeStdout(parsed: object): HookExecResult {
   const obj = parsed as Record<string, unknown>;
@@ -316,6 +346,10 @@ function matchTopLevelStopOrBlock(obj: Record<string, unknown>): HookExecResult 
  * to the `suppressOutput` / default-noop arms.
  */
 function matchHookSpecificOutput(hso: Record<string, unknown>): HookExecResult | null {
+  if (hso.hookEventName !== "PreToolUse") {
+    return buildMutateFromHso(hso);
+  }
+
   if (hso.permissionDecision === "defer") {
     // D-CF5-11: the bridge does not put a call off, so the decision is ignored.
     hookDebugLog("wire-protocol: permissionDecision defer ignored (the call is not put off)");
@@ -339,17 +373,17 @@ function buildMutateFromHso(hso: Record<string, unknown>): HookExecResult | null
   const mutate: Extract<HookExecResult, { kind: "mutate" }> = { kind: "mutate" };
   let hasMutate = false;
 
-  if (hso.updatedInput !== undefined) {
+  if (hso.hookEventName === "PreToolUse" && hso.updatedInput !== undefined) {
     mutate.updatedInput = hso.updatedInput;
     hasMutate = true;
   }
 
-  if (hso.updatedToolOutput !== undefined) {
+  if (hso.hookEventName === "PostToolUse" && hso.updatedToolOutput !== undefined) {
     mutate.updatedToolOutput = hso.updatedToolOutput;
     hasMutate = true;
   }
 
-  if (hso.updatedMCPToolOutput !== undefined) {
+  if (hso.hookEventName === "PostToolUse" && hso.updatedMCPToolOutput !== undefined) {
     mutate.updatedMCPToolOutput = hso.updatedMCPToolOutput;
     hasMutate = true;
   }
@@ -359,7 +393,10 @@ function buildMutateFromHso(hso: Record<string, unknown>): HookExecResult | null
     hasMutate = true;
   }
 
-  if (hso.permissionDecision === "allow" || hso.permissionDecision === "ask") {
+  if (
+    hso.hookEventName === "PreToolUse" &&
+    (hso.permissionDecision === "allow" || hso.permissionDecision === "ask")
+  ) {
     mutate.permissionDecision = hso.permissionDecision;
     if (typeof hso.permissionDecisionReason === "string") {
       mutate.permissionDecisionReason = hso.permissionDecisionReason;

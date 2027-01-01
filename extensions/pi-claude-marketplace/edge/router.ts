@@ -15,8 +15,8 @@
 // the marketplace spelling list in both help texts and the `MarketplaceVerb`
 // type.
 //
-// `routeClaudePlugin` accepts `ls` as an alias for `list`; `routeMarketplace`
-// accepts `rm` and `ls` as aliases for `remove` and `list`.
+// `routeClaudePlugin` accepts `ls` for `list` and `config` for `configure`.
+// `routeMarketplace` accepts `rm` and `ls` for `remove` and `list`.
 //
 // Router signature is pure-functional
 // (`routeClaudePlugin(args, handlers, ctx, run)`) so handlers, ctx, and the
@@ -129,6 +129,7 @@ export const TOP_LEVEL_SUBCOMMANDS = [
   "enable",
   "disable",
   "configure",
+  "config",
   "import",
   "browse",
   "reload",
@@ -160,7 +161,7 @@ interface MarketplaceVerbSignature {
 }
 
 const MARKETPLACE_VERB_SIGNATURES = {
-  add: { args: "<source> [--scope user|project] [--local]" },
+  add: { args: "<source> [--scope user|project] [--local] [--sparse <paths...>]" },
   remove: { alias: "rm", args: "<name> [--scope user|project] [--local]" },
   list: { alias: "ls", args: "[--scope user|project]" },
   info: { args: "<name> [--scope user|project]" },
@@ -180,7 +181,7 @@ const MARKETPLACE_SPELLINGS = MARKETPLACE_VERB_ROWS.flatMap(([verb, { alias }]) 
 // RELOADCMD-D1: the top-level spellings and lines before `reload`, which a
 // host that takes no later commands leaves out of its usage.
 const SPELLINGS_BEFORE_RELOAD =
-  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse";
+  "bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|config|import|browse";
 
 const USAGE_LINES_BEFORE_RELOAD = [
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope",
@@ -196,10 +197,10 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  pending [--scope user|project]",
   "  apply [--scope user|project]",
   "  reset [--scope user|project] [--keep-data]",
-  "  autoapply [on|off] [--scope user|project] [--local]",
+  "  autoapply [on|off|inherit] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
-  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]",
+  "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)",
   "  import [--scope user|project]",
   "  browse",
 ];
@@ -352,6 +353,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["enable", { commandId: "plugin enable", handler: "enable" }],
   ["disable", { commandId: "plugin disable", handler: "disable" }],
   ["configure", { commandId: "plugin configure", handler: "configure" }],
+  ["config", { commandId: "plugin configure", handler: "configure" }],
   ["import", { commandId: "plugin import", handler: "import" }],
   ["browse", { commandId: "plugin browse", handler: "browse" }],
   ["reload", { commandId: "plugin reload", handler: "reload" }],
@@ -359,7 +361,7 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
 
 // The commands that read `--config` themselves. Both answer a wrong line with
 // fixed sentences that repeat nothing of it (D-PO3-03, D-PO1-09).
-const CONFIG_FLAG_READERS: ReadonlySet<string> = new Set(["install", "configure"]);
+const CONFIG_FLAG_READERS: ReadonlySet<string> = new Set(["install", "configure", "config"]);
 
 /**
  * The line of the command `head` up to and with its first `--config`. A command

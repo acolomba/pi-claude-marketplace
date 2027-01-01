@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { importClaudeSettings as definingImportClaudeSettings } from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
+import {
+  importClaudeSettings as definingImportClaudeSettings,
+  pendingImportScopes,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/import/execute.ts";
 import * as importBarrel from "../../../extensions/pi-claude-marketplace/orchestrators/import/index.ts";
 
 import type {
@@ -18,7 +21,7 @@ type ImportRuntimeExport = keyof typeof importBarrel;
 
 void (true satisfies Same<BarrelClaudeImportExecutionResult, DefiningClaudeImportExecutionResult>);
 void (true satisfies Same<BarrelImportClaudeSettingsOptions, DefiningImportClaudeSettingsOptions>);
-void (true satisfies Same<ImportRuntimeExport, "importClaudeSettings">);
+void (true satisfies Same<ImportRuntimeExport, "importClaudeSettings" | "pendingImportScopes">);
 
 void ({
   addedMarketplaces: [],
@@ -69,5 +72,6 @@ describe("importClaudeSettings", () => {
 
     // assert
     assert.strictEqual(barrelImportClaudeSettings, expectedImportClaudeSettings);
+    assert.strictEqual(importBarrel.pendingImportScopes, pendingImportScopes);
   });
 });

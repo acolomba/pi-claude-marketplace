@@ -32,6 +32,7 @@ import { readFile } from "node:fs/promises";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { MARKETPLACE_OPTIONS } from "../domain/source.ts";
 import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
@@ -44,6 +45,7 @@ import { assertPathInside } from "../shared/path-safety.ts";
  */
 const MARKETPLACE_CONFIG_ENTRY_SCHEMA = Type.Object({
   source: Type.String(),
+  options: Type.Optional(MARKETPLACE_OPTIONS),
   autoupdate: Type.Optional(Type.Boolean()),
 });
 
@@ -76,6 +78,7 @@ const CONFIG_SCHEMA = Type.Object({
   marketplaces: Type.Optional(Type.Record(Type.String(), MARKETPLACE_CONFIG_ENTRY_SCHEMA)),
   plugins: Type.Optional(Type.Record(Type.String(), PLUGIN_CONFIG_ENTRY_SCHEMA)),
   autoapply: Type.Optional(Type.Boolean()),
+  disableAllHooks: Type.Optional(Type.Boolean()),
   allowedHttpHookUrls: Type.Optional(Type.Array(Type.String())),
   httpHookAllowedEnvVars: Type.Optional(Type.Array(Type.String())),
 });

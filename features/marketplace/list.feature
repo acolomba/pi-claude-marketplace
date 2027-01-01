@@ -59,6 +59,7 @@ Feature: Marketplace list
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project --local"
     Given the user has run "/claude:plugin marketplace noautoupdate tools --scope project --local"
     When the user runs "/claude:plugin marketplace list"
     Then the result has these fields:

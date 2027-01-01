@@ -1,0 +1,3401 @@
+/** @fileoverview Compare two real Pi terminals, preserving the events and cells of each step. */
+
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual as equal, stripVTControlCharacters } from "node:util";
+
+import { truncateToWidth } from "@earendil-works/pi-tui";
+import xterm from "@xterm/headless";
+
+import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
+import { hasTuiFrame } from "../features/lib/pi-tui.ts";
+import {
+  isWorkRow,
+  pointerCell,
+  pointerCodes,
+  pointerReport,
+  scrollbarCell,
+} from "../features/lib/plugin-picker.ts";
+
+import { cases, journeys, productionCases } from "./tui-browser-cases.mjs";
+import { obstruct, publishNext, seed, withPair, withReference } from "./tui-reference.mjs";
+
+const deadline = 15_000;
+// Enter can apply a real installation before the terminal has a result.
+const actionDeadline = 120_000;
+const attributes = [
+  "Bold",
+  "Italic",
+  "Dim",
+  "Underline",
+  "Blink",
+  "Inverse",
+  "Invisible",
+  "Strikethrough",
+  "Overline",
+];
+const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
+
+function cellValue(cell) {
+  // Keep width-zero continuations, blank cells and combined glyphs. The first
+  // three fields are the projection with foreground and background removed.
+  const flags = attributes.filter((name) => cell[`is${name}`]()).join(" ");
+  return [
+    cell.getChars(),
+    cell.getWidth(),
+    flags,
+    cell.getFgColorMode(),
+    cell.getFgColor(),
+    cell.getBgColorMode(),
+    cell.getBgColor(),
+  ];
+}
+
+function cells(terminal) {
+  const buffer = terminal.buffer.active;
+  const rows = Array.from({ length: terminal.rows }, (_, row) => {
+    const line = buffer.getLine(buffer.baseY + row);
+    return {
+      wrapped: line.isWrapped,
+      cells: Array.from({ length: terminal.cols }, (_, column) => cellValue(line.getCell(column))),
+    };
+  });
+  return { columns: terminal.cols, rows };
+}
+
+async function replay(events) {
+  const [first, ...rest] = events;
+  assert.equal(first.kind, "resize");
+  const terminal = new xterm.Terminal({
+    cols: first.columns,
+    rows: first.rows,
+    allowProposedApi: true,
+  });
+  try {
+    for (const event of rest) {
+      if (event.kind === "resize") {
+        terminal.resize(event.columns, event.rows);
+      } else if (event.kind === "output") {
+        await new Promise((resolve) => terminal.write(event.text, resolve));
+      } else {
+        assert.equal(event.kind, "input");
+      }
+    }
+
+    return cells(terminal);
+  } finally {
+    terminal.dispose();
+  }
+}
+
+function projection(frame) {
+  const rows = frame.rows.map((row) => ({
+    wrapped: row.wrapped,
+    cells: row.cells.map((cell) => cell.slice(0, 3)),
+  }));
+  return { columns: frame.columns, rows };
+}
+
+function rowText(row) {
+  return row.cells
+    .map(([glyph, width]) => glyph || (width ? " " : ""))
+    .join("")
+    .trimEnd();
+}
+
+function difference(expected, actual) {
+  if (!expected || !actual) {
+    return { kind: "missing side" };
+  }
+
+  const size = (frame) => [frame.columns, frame.rows.length];
+  if (!equal(size(expected), size(actual))) {
+    return { kind: "dimensions", expected: size(expected), actual: size(actual) };
+  }
+
+  for (const [y, left] of expected.rows.entries()) {
+    const right = actual.rows[y];
+    if (left.wrapped !== right.wrapped) {
+      return { kind: "wrapping", row: y + 1, expected: left.wrapped, actual: right.wrapped };
+    }
+
+    for (const [x, cell] of left.cells.entries()) {
+      if (!equal(cell, right.cells[x])) {
+        return { kind: "cell", row: y + 1, column: x + 1, expected: cell, actual: right.cells[x] };
+      }
+    }
+  }
+
+  return undefined;
+}
+
+// Finds the target of a pointer event in the frame that the user aims at.
+function targetCell({ pointer, target }, { columns, rows }) {
+  const lines = rows.map(rowText);
+  if (pointer.startsWith("wheel")) {
+    return { x: 8, y: rows.length >> 1 };
+  }
+
+  if (target.bar) {
+    return scrollbarCell(lines, columns, target.bar);
+  }
+
+  if (target.tab) {
+    const [, strip] = lines;
+    // Only the full strip names a tab that is not open.
+    const cell = pointerCell([strip], strip.includes(target.tab) ? target.tab : target.arrow);
+    return { ...cell, y: 1 };
+  }
+
+  return pointerCell(lines, target);
+}
+
+function inputFor(step, reference, frame) {
+  if (step.pointer) {
+    const code = step.pointer in pointerCodes ? step.pointer : "left";
+    const end = step.pointer === "release" ? "release" : "press";
+    return {
+      kind: "input",
+      text: pointerReport(pointerCodes[code], targetCell(step, frame), end),
+    };
+  }
+
+  if (step.columns) {
+    return { kind: "resize", columns: step.columns, rows: step.rows };
+  }
+
+  if (step.open) {
+    const command = reference ? "/browser-prototype" : step.open;
+    return { kind: "input", text: command + "\r" };
+  }
+
+  return { kind: "input", text: step.text };
+}
+
+async function send(tui, input, unchanged = false) {
+  const mark = tui.markOutput();
+  if (input.kind === "resize") {
+    await tui.resize(input.columns, input.rows, { waitForRedraw: true });
+  } else {
+    tui.typeText(input.text);
+  }
+
+  // Pi may skip a repaint after a release or a repeated arrow.
+  // Compare that snapshot with the preceding frame on each side.
+  if (!unchanged) {
+    // A quiet PTY can still be waiting for file I/O. Ignore progress only
+    // in the feedback slot. The same text can be a real plugin description.
+    const opening = input.kind === "input" && input.text.startsWith("/");
+    await tui.waitForScreen(
+      (lines, output) =>
+        hasTuiFrame(output, mark) &&
+        (!opening || lines[1]?.startsWith("  Plugins  ")) &&
+        !isWorkRow(lines.at(-4) ?? ""),
+      input.text === "\r" ? actionDeadline : deadline,
+      "complete browser redraw after input",
+    );
+  }
+
+  await tui.waitForQuiet(unchanged ? 200 : 75, deadline);
+}
+
+async function capture(tui, step, index, reference, frame) {
+  const before = await tui.snapshot();
+  const input = inputFor(step, reference, frame);
+  let error;
+  try {
+    await send(tui, input, step.unchanged);
+  } catch (failure) {
+    error = failure.message;
+  }
+
+  const snapshot = await tui.snapshot();
+  return {
+    index,
+    input,
+    start: before.events.length,
+    error,
+    resizeAcknowledged: input.kind === "resize" && !error,
+    snapshot,
+    raw: await replay(snapshot.events),
+  };
+}
+
+function checkTransition(record, step, index, reference, frame) {
+  if (!record) {
+    return { kind: "missing side" };
+  }
+
+  if (record.error) {
+    return { kind: "terminal", message: record.error };
+  }
+
+  const input = inputFor(step, reference, frame);
+  const { snapshot, raw } = record;
+  const delta = snapshot.events.slice(record.start);
+  const actions = delta.filter(({ kind }) => kind !== "output");
+  if (record.index !== index || !equal(record.input, input) || !equal(actions, [input])) {
+    return { kind: "input order", index, expected: input, actual: actions };
+  }
+
+  if (!step.unchanged && !delta.some((event) => event.kind === "output" && event.text)) {
+    return { kind: "stale frame" };
+  }
+
+  if (step.columns && !record.resizeAcknowledged) {
+    return { kind: "resize acknowledgement" };
+  }
+
+  if (
+    raw.columns !== (step.columns ?? snapshot.columns) ||
+    raw.rows.length !== (step.rows ?? snapshot.rows)
+  ) {
+    return { kind: "dimensions" };
+  }
+
+  return undefined;
+}
+
+function checkRun(source, scenario, expected, actual) {
+  if (source.pin !== pin || !source.production) {
+    return { kind: "revision" };
+  }
+
+  if (!scenario.events.length) {
+    return { kind: "empty run" };
+  }
+
+  if (expected.length !== scenario.events.length || actual.length !== scenario.events.length) {
+    return {
+      kind: "frame count",
+      planned: scenario.events.length,
+      expected: expected.length,
+      actual: actual.length,
+    };
+  }
+
+  return undefined;
+}
+
+// The only edits here are literal replacements at known positions in a
+// reference frame. A new layout needs a reviewed rule, never an actual frame.
+const decision = "01-CASES.md#controls-that-span-phases (2026-12-20)";
+
+const blank = [" ", 1, "", 0, -1, 0, -1];
+
+const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
+const tabLogo = "⡇⠶⢿⡾⢷⡿⠉⢸";
+const fullStrip =
+  /^ {2}Plugins {2}Browse {2}Installed {2}Marketplaces {2}Pending {2}Messages( \(\d+\+?\))? {2}Settings(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
+const compactStrip =
+  /^( {2}Plugins {2}‹ (\w+)(?: \(\d+\+?\))? )(\d\/6) ›(?: {2}Messages \(\d+\+?\))?(?: +⡇⠶⢿⡾⢷⡿⠉⢸)?$/u;
+
+/** The selected tab, or nothing in a terminal that is too small for a page. */
+function selectedTab({ rows: [, row] }) {
+  const text = rowText(row);
+  const [, , compact] = compactStrip.exec(text) ?? [];
+  return (
+    compact ??
+    pinTabs.find(
+      (name) => fullStrip.test(text) && row.cells[text.indexOf(name)][2].includes("Inverse"),
+    )
+  );
+}
+
+/** Joins the wrapped continuation of the fetch command. */
+function omitRow(frame, line, reason, context, changes) {
+  const y = frame.rows.findIndex((row) => rowText(row) === line);
+  if (y < 3) {
+    return;
+  }
+
+  // Move surviving actions up, stopping before feedback and the footer.
+  const stop = frame.rows.findIndex(
+    (row, index) =>
+      index > y && (index === frame.rows.length - 3 || /^ {2}[✓⊘] /u.test(rowText(row))),
+  );
+  if (stop <= y) {
+    return;
+  }
+
+  const [removed] = frame.rows.splice(y, 1);
+  frame.rows.splice(stop - 1, 0, { wrapped: false, cells: Array(frame.columns).fill(blank) });
+  changes.push({
+    ...context,
+    decision,
+    control: line.trim(),
+    ...reason,
+    row: y + 1,
+    through: stop,
+    shiftRows: -1,
+    removed,
+  });
+}
+
+// Text without a style, at the columns of a line of Info.
+function plainRow(text, columns) {
+  const cells = Array(columns).fill(blank);
+  cells.splice(0, text.length, ...[...text].map((glyph) => [glyph, ...blank.slice(1)]));
+  return { wrapped: false, cells };
+}
+
+// Check the exact pinned value before changing its order. On a narrow terminal
+// the final name is clipped, so use the reload notice to identify the new list.
+function alphabeticalSummary(frame, { id }, changes) {
+  const { rows, columns } = frame;
+  if (
+    !["K10-reopen", "K10-fresh", "R14-long"].includes(id) ||
+    rowText(rows[3]) !== "  ‹ tools [project]" ||
+    (id !== "K10-fresh" && rowText(rows.at(-3)) !== "  Changes applied. Reload now ^R")
+  ) {
+    return;
+  }
+
+  const previous =
+    id === "R14-long"
+      ? Array.from({ length: 11 }, (_, i) => "lib-" + String(i + 1).padStart(2, "0")).join(", ")
+      : "lib";
+  const prefix = "  Installed:   ";
+  const clip = (value) =>
+    stripVTControlCharacters(truncateToWidth(prefix + value, columns - 1, "…"));
+  const before = clip(previous + ", app");
+  const after = clip("app, " + previous);
+  const line = rows.findIndex((row) => rowText(row) === before);
+  if (line < 0) {
+    return;
+  }
+
+  assert.equal(before.length, after.length);
+  for (let i = prefix.length; i < after.length; i++) {
+    rows[line].cells[i][0] = after[i];
+  }
+
+  changes.push({
+    decision: "D-PBT-07",
+    control: "Alphabetical installed names",
+    row: line + 1,
+    before,
+    after,
+    until: "alphabetical reference",
+  });
+}
+
+// PBC-04: the pin names the MCP implementation where Pi names the companion.
+function nameCompanion({ columns, rows }, context, changes) {
+  const before = "    MCP implementation: builtin";
+  const line = rows.findIndex((row) => rowText(row) === before);
+  if (line < 0 || rowText(rows[3]) !== "  ‹ Info") {
+    return;
+  }
+
+  const after = "    Requires mcp";
+  rows[line] = plainRow(after, columns);
+  changes.push({
+    ...context,
+    decision: "PBC-04",
+    control: "MCP implementation",
+    row: line + 1,
+    before,
+    after,
+    until: "companions in the prototype",
+  });
+}
+
+// The typed `fetch` and `info --fetch` do the same. Pi runs and names the first one.
+function nameFetch(frame, context, changes) {
+  if (selectedTab(frame) !== "Messages") {
+    return;
+  }
+
+  const until = "typed command in the prototype";
+  for (const [line, row] of frame.rows.entries()) {
+    const [lead] = /^ +\/claude:plugin (?=info --fetch )/u.exec(rowText(row)) ?? [];
+    if (!lead) {
+      continue;
+    }
+
+    const removed = row.cells.splice(lead.length, "info --".length);
+    row.cells.push(...removed.map(() => structuredClone(blank)));
+    const control = "Command of a fetch";
+    changes.push({ ...context, decision: "PBC-05", control, row: line + 1, removed, until });
+
+    // The end of a command that no longer needs a second row goes back to the first.
+    const text = rowText(row);
+    const rest = rowText(frame.rows[line + 1]);
+    const indent = " ".repeat(lead.indexOf("/"));
+    if (rest === indent + "project" && text.length + " project".length <= frame.columns - 5) {
+      const cells = row.cells[lead.length].slice(1);
+      const end = [..." project"].map((glyph) => [glyph, ...structuredClone(cells)]);
+      row.cells.splice(text.length, end.length, ...end);
+      omitRow(frame, rest, { until }, context, changes);
+    }
+  }
+}
+
+function searchDisplayName(frame, { id }, changes) {
+  if (id !== "S1") {
+    return;
+  }
+
+  for (const [line, row] of frame.rows.entries()) {
+    const before = rowText(row);
+    const start = before.indexOf("○ lint ");
+    if (start < 0 || !before.endsWith("  @tools  [project]")) {
+      continue;
+    }
+
+    const first = start + 2;
+    const style = row.cells[first].slice(1);
+    const label = [..."Code Review"].map((glyph) => [glyph, ...structuredClone(style)]);
+    row.cells.splice(first, 4, ...label);
+    row.cells.length = frame.columns;
+    changes.push({
+      decision: "D-CPL5-05",
+      control: "Search result display name",
+      row: line + 1,
+      before,
+      after: rowText(row),
+      until: "display names in the reference",
+    });
+  }
+}
+
+function staged(expected, context) {
+  const frame = structuredClone(expected);
+  const changes = [];
+  if (
+    cases.some(({ id, restored }) => id === context.id || restored?.id === context.id) &&
+    frame.columns >= 60 &&
+    frame.rows.length >= 20 &&
+    rowText(frame.rows[1]).startsWith("  Plugins ")
+  ) {
+    nameFetch(frame, context, changes);
+    alphabeticalSummary(frame, context, changes);
+    searchDisplayName(frame, context, changes);
+    nameCompanion(frame, context, changes);
+  }
+
+  return { frame, changes };
+}
+
+function plainRemoval({ id, unstyled }) {
+  return unstyled === true && (id === "M3-plain-cancel" || id === "M3-plain-confirm");
+}
+
+// Only the reference stays visually unchanged when the invisible selection
+// moves. Its next Enter must still reach the prescribed destination.
+function plainColumn(scenario, index, step) {
+  if (!plainRemoval(scenario)) {
+    return undefined;
+  }
+
+  const position = index - (scenario.columns === 60 ? 13 : 7);
+  const input = ["\r", "\x1b[C", ...(scenario.id === "M3-plain-cancel" ? ["\x1b[D"] : [])][
+    position
+  ];
+  if (!input || input !== step.text) {
+    return undefined;
+  }
+
+  return position === 1 ? 12 : 2;
+}
+
+function referenceStep(scenario, index, step) {
+  return plainColumn(scenario, index, step) !== undefined && step.text !== "\r"
+    ? { ...step, unchanged: true }
+    : step;
+}
+
+// The title and the first line of each question, by the word of its button. A long question
+// scrolls, and then its first line ends with the arrow of the scrollbar.
+const questions = {
+  Uninstall: ["  ‹ Uninstall app?", "    Project / Base · app"],
+  Clear: ["  ‹ Clear all messages?", "    Delete all 2 messages of the history."],
+};
+
+function markPlainChoice(frame, column, changes) {
+  const lines = frame.rows.map(rowText);
+  const row = lines.findIndex((line) => /^ {4}Cancel {4}(?:Uninstall|Remove|Clear)$/u.test(line));
+  const cells = frame.rows[row]?.cells;
+  const [title, text] = questions[lines[row]?.slice(14)] ?? [];
+  if (
+    !cells ||
+    lines[3] !== title ||
+    lines
+      .slice(4, 6)
+      .find(Boolean)
+      ?.replace(/ +\u2191$/u, "") !== text ||
+    !cells.slice(0, lines[row].length + 1).every((cell) => equal(cell.slice(1), blank.slice(1))) ||
+    !equal(cells[column], blank)
+  ) {
+    return false;
+  }
+
+  const marker = ["❯", ...blank.slice(1)];
+  changes.push({
+    decision: "D-PBT-06",
+    control: "Unstyled choice of a question",
+    row: row + 1,
+    column: column + 1,
+    removed: [cells[column]],
+    inserted: [marker],
+    until: "effective inverse",
+  });
+  cells[column] = marker;
+  return true;
+}
+
+function hasCue(frame, context) {
+  // These journeys start with both copies installed. No offer can have
+  // focus. Each host still shows the empty state and the tab keys.
+  if (
+    plainRemoval(context) &&
+    (context.index === 0 || context.step.restore === 0) &&
+    frame.rows.some((row) => rowText(row).startsWith("    No plugins to install.")) &&
+    /^ {2}← ?→ tabs · Esc close/u.test(rowText(frame.rows.at(-1)))
+  ) {
+    return true;
+  }
+
+  // A read-only document has a Back heading, and no selectable row.
+  if (frame.rows.some((row) => rowText(row) === "  ‹ Info")) {
+    return true;
+  }
+
+  return frame.rows.some((row) =>
+    row.cells.some(
+      ([glyph, , flags]) => glyph === "❯" || (glyph.trim() && flags.includes("Inverse")),
+    ),
+  );
+}
+
+function compareCells(expected, actual, context) {
+  const rawDifference = difference(expected, actual);
+  const column = plainColumn(context, context.index, context.step);
+  const candidate =
+    rawDifference || column !== undefined
+      ? staged(expected, context)
+      : { frame: expected, changes: [] };
+  const marked =
+    column !== undefined && markPlainChoice(candidate.frame, column, candidate.changes);
+  const stagedDifference = difference(candidate.frame, actual);
+  const monochrome = difference(
+    projection(stagedDifference ? expected : candidate.frame),
+    projection(actual),
+  );
+  const needsCue = !context.step.exit && expected.columns >= 60 && expected.rows.length >= 20;
+  const cueLost =
+    needsCue &&
+    ((column !== undefined ? !marked : !hasCue(expected, context)) || !hasCue(actual, context));
+  const cueFailure = cueLost ? { kind: "no non-color cue" } : undefined;
+  return {
+    rawDifference,
+    stagedDifference,
+    changes: stagedDifference ? [] : candidate.changes,
+    projection: { kind: "color-free projection", firstDifference: monochrome, cueLost },
+    failure: stagedDifference ?? monochrome ?? cueFailure,
+  };
+}
+
+function sizeKey({ columns, rows }) {
+  return `${columns}x${rows}`;
+}
+
+// Pi leaves its editor visible below the four-line resize page. Compare
+// chrome with that same terminal's idle frame at the same size, cell by cell.
+function normalize(record, host, step) {
+  const { raw, snapshot } = record;
+  const guard = raw.columns < 60 || raw.rows.length < 20;
+  if (!step.exit && !guard) {
+    return raw;
+  }
+
+  const before = host.get(sizeKey(snapshot));
+  assert.ok(before, "missing Pi chrome baseline");
+  const rows = raw.rows.map((row, y) => {
+    if (!step.exit && guard && y < 4) {
+      return row;
+    }
+
+    const cells = row.cells.map((cell, x) =>
+      equal(cell, before.rows[y].cells[x]) ? ["<Pi>", 1, ""] : cell,
+    );
+    return { wrapped: row.wrapped, cells };
+  });
+  return { columns: raw.columns, rows };
+}
+
+async function hostFrames(tui, scenario) {
+  const frames = new Map();
+  const sizes = scenario.events.filter((event) => event.columns);
+  for (const size of [...sizes, scenario]) {
+    const shot = await tui.snapshot();
+    if (sizeKey(shot) !== sizeKey(size)) {
+      await send(tui, inputFor(size, false));
+    }
+
+    frames.set(sizeKey(size), await replay((await tui.snapshot()).events));
+  }
+
+  return frames;
+}
+
+function checkMovement(record, previous, step) {
+  if (!previous) {
+    return undefined;
+  }
+
+  const changed = difference(previous.normalized, record.normalized);
+  if (step.unchanged || step.restore !== undefined) {
+    return changed && { kind: "view changed", changed };
+  }
+
+  return changed ? undefined : { kind: "stale frame" };
+}
+
+function compareStep(scenario, index, left, right) {
+  const step = scenario.events[index];
+  const expected = left[index];
+  const actual = right[index];
+  const previous = step.restore ?? index - 1;
+  const pinned = referenceStep(scenario, index, step);
+  const failure =
+    checkTransition(expected, pinned, index, true, left[index - 1]?.normalized) ??
+    checkTransition(actual, step, index, false, right[index - 1]?.normalized) ??
+    checkMovement(expected, left[previous], pinned) ??
+    checkMovement(actual, right[previous], step);
+  if (failure) {
+    return { failure };
+  }
+
+  const context = {
+    id: scenario.id,
+    index,
+    step,
+    theme: scenario.theme,
+    noColor: !!scenario.noColor,
+    unstyled: !!scenario.unstyled,
+    columns: scenario.columns,
+    size: sizeKey(expected.snapshot),
+  };
+  return compareCells(expected.normalized, actual.normalized, context);
+}
+
+async function save(folder, name, value) {
+  await writeFile(path.join(folder, name + ".json"), JSON.stringify(value) + "\n", { mode: 0o600 });
+}
+
+async function pairEvidence(folder, index, expected, actual) {
+  await Promise.all([
+    save(folder, index + "-expected", expected ?? null),
+    save(folder, index + "-actual", actual ?? null),
+  ]);
+}
+
+async function record(side, step, index, reference, host, frame) {
+  const result = await capture(side.tui, step, index, reference, frame);
+  result.normalized = normalize(result, host, step);
+  return result;
+}
+
+function checkPlainDestination(scenario, index, lines) {
+  if (!plainRemoval(scenario)) {
+    return;
+  }
+
+  const remaining = scenario.events.length - index - 1;
+  if (scenario.id === "M3-plain-confirm" && remaining === 1) {
+    assert.ok(lines.includes("  ✓ Uninstalled app from Project scope."));
+  }
+
+  if (scenario.id === "M3-plain-cancel" && remaining === 3) {
+    assert.equal(lines[3], "  ‹ Uninstall · app");
+  }
+}
+
+const back = { name: "Back", text: "\x1b" };
+const failureRule = "03-CASES.md#a-failure-on-both-sides";
+// The pin keeps the form or the question of an operation that failed. Pi leaves it, except
+// the pages of Bootstrap and Add marketplace, and the form of an installation or a change of
+// several plugins.
+const isForm = ({ rows }) =>
+  /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall|Remove marketplace) · .+|(?:Uninstall|Remove marketplace) .+\?)$/u.test(
+    rowText(rows[3]),
+  );
+
+/** Puts the failure that `from` shows at its place in `frame`, which has free rows there. */
+function keepFailure(from, frame, context, changes) {
+  const end = from.rows.length - 3;
+  const start = from.rows.findLastIndex((row, y) => y < end && rowText(row).startsWith("  ⊘ "));
+  assert.ok(start >= end - 2, "the pin shows no failure");
+  for (let y = start; y < end; y += 1) {
+    assert.equal(rowText(frame.rows[y]), "", "the failure hides a row of the page");
+    frame.rows[y] = structuredClone(from.rows[y]);
+    changes.push({
+      ...context,
+      control: "Failure notice",
+      row: y + 1,
+      text: rowText(from.rows[y]),
+    });
+  }
+}
+
+/** Leaves what Pi leaves after a failure, and puts back the notice that the extra key clears. */
+async function leaveFailure(folder, index, expected, host, first, report) {
+  const changes = [];
+  let shown = first;
+  for (let n = 1; isForm(shown.raw); n += 1) {
+    shown = await record(expected, back, index, true, host, shown.normalized);
+    await save(folder, index + "-left-" + n, shown);
+    assert.equal(checkTransition(shown, back, index, true), undefined);
+    changes.push({
+      index,
+      decision: failureRule,
+      control: "Extra Escape",
+      after: index + "-left-" + n,
+    });
+  }
+
+  if (changes.length) {
+    keepFailure(first.raw, shown.normalized, { index, decision: failureRule }, changes);
+  }
+
+  report.left = changes;
+  return shown.normalized;
+}
+
+async function live(folder, scenario, pair, report) {
+  const { expected, actual } = pair;
+  const [leftHost, rightHost] = await Promise.all([
+    hostFrames(expected.tui, scenario),
+    hostFrames(actual.tui, scenario),
+  ]);
+  await save(folder, "hosts", {
+    expected: { sandbox: expected.sandbox, bridge: expected.tui.bridgePid, frames: [...leftHost] },
+    actual: { sandbox: actual.sandbox, bridge: actual.tui.bridgePid, frames: [...rightHost] },
+  });
+
+  const left = [];
+  const right = [];
+  for (const [index, step] of scenario.events.entries()) {
+    if (step.publish) {
+      await publishNext(actual.sandbox.home, scenario.fixture);
+    }
+
+    if (step.name === "Inspect missing source") {
+      assert.equal(scenario.id, "R9");
+      assert.ok(actual.tui.screenLines().some((line) => line.trim() === "‹ app"));
+      const app = path.join(actual.sandbox.home, "marketplaces", "tools", "plugins", "app");
+      await rename(app, app + ".removed");
+    }
+
+    const restore = step.fails && (await obstruct(actual.sandbox, scenario.fixture.failure));
+    const [a, b] = await Promise.all([
+      record(
+        expected,
+        referenceStep(scenario, index, step),
+        index,
+        true,
+        leftHost,
+        left.at(-1)?.normalized,
+      ),
+      record(actual, step, index, false, rightHost, right.at(-1)?.normalized),
+    ]).finally(() => restore?.());
+    await pairEvidence(folder, index, a, b);
+    if (step.fails) {
+      a.normalized = await leaveFailure(folder, index, expected, leftHost, a, report);
+    }
+
+    left.push(a);
+    right.push(b);
+    checkPlainDestination(scenario, index, a.snapshot.lines);
+
+    const result = compareStep(scenario, index, left, right);
+    report.transitions.push({ index, step, ...result });
+    if (result.failure) {
+      // Never send subsequent browser shortcuts into a different destination.
+      return { index, step, ...result.failure };
+    }
+  }
+
+  return checkRun(report, scenario, left, right);
+}
+
+function environment(scenario) {
+  return {
+    node: process.version,
+    pi: launchedPiVersion(),
+    platform: process.platform,
+    terminal: "@xterm/headless",
+    pty: "python3",
+    TERM: "xterm-256color",
+    COLORTERM: "truecolor",
+    FORCE_COLOR: scenario.unstyled ? "0" : null,
+    NO_COLOR: scenario.noColor ? "1" : null,
+    theme: scenario.theme,
+    projection: "foreground and background removed, attributes retained",
+    cell: ["glyph", "width", "attributes", "fgMode", "fg", "bgMode", "bg"],
+  };
+}
+
+async function runLive(root, source, scenario) {
+  // At 24 rows the last part of the masked apostrophe URL still wraps below
+  // the viewport. Require End to scroll until the entire document fits.
+  if (
+    ["C8-long", "C8-apostrophe-info", "C8-question-info"].includes(scenario.id) &&
+    scenario.rows >= (scenario.id === "C8-apostrophe-info" ? 32 : 24)
+  ) {
+    const lastEnd = scenario.events.findLastIndex((step) => step.name === "End");
+    const events = scenario.events.map((step, index) =>
+      index === lastEnd ? { ...step, unchanged: true } : step,
+    );
+    scenario = { ...scenario, events };
+  }
+
+  // After PgDn the long question has another row only at 60x20. At 32 rows
+  // or more all of it fits. Either way, a key at the end must preserve every cell.
+  if (scenario.id === "RM9") {
+    const events = scenario.events.map((step, index, steps) => {
+      const atEnd = step.name === "End" && steps[index - 1]?.name === "PgDn" && scenario.rows > 20;
+      const fits = step.name === "PgDn" && scenario.rows >= 32;
+      return atEnd || fits ? { ...step, unchanged: true } : step;
+    });
+    scenario = { ...scenario, events };
+  }
+
+  const folder = path.join(root, cellId(scenario));
+  await mkdir(folder);
+  const report = {
+    pin: source.pin,
+    production: source.production,
+    scenario,
+    environment: environment(scenario),
+    transitions: [],
+  };
+  await save(folder, "run", report);
+  try {
+    report.failure = await withPair(source, scenario.fixture, scenario, async (pair) => {
+      try {
+        return await live(folder, scenario, pair, report);
+      } catch (failure) {
+        await pairEvidence(
+          folder,
+          "error",
+          await pair.expected.tui.snapshot(),
+          await pair.actual.tui.snapshot(),
+        );
+        throw failure;
+      }
+    });
+  } catch (error) {
+    report.failure = { kind: "launch or replay", message: error.message };
+  }
+
+  await save(folder, "run", report);
+  process.stdout.write(
+    JSON.stringify({
+      folder,
+      matched: report.transitions.filter((t) => !t.failure).length,
+      failure: report.failure,
+    }) + "\n",
+  );
+  return report;
+}
+
+// This expectation is separate from the generator: dropping a row or a
+// transition from the inventory cannot shrink the acceptance contract.
+const lengths = {
+  E1: 6,
+  E2: 4,
+  E3: 4,
+  E4: 5,
+  E5: 5,
+  C1: 10,
+  C2: 8,
+  C3: 18,
+  C4: 16,
+  C5: 6,
+  C6: 7,
+  "C7-empty": 4,
+  "C7-controls": 4,
+  "C7-wide": 4,
+  "C8-short": 6,
+  "C8-long": 13,
+  "C8-apostrophe": 6,
+  "C8-question": 6,
+  "C8-apostrophe-info": 13,
+  "C8-question-info": 13,
+  "C8-stale": 3,
+  "C9-join-start": 9,
+  "C9-join-wrap": 9,
+  "C9-join-ok": 9,
+  "C9-join-stop": 9,
+  "C9-start": 9,
+  "C9-wrap": 9,
+  "C9-feedback": 9,
+  C10: 7,
+  I1: 12,
+  I3: 9,
+  I4: 11,
+  I5: 9,
+  I6: 15,
+  "I6-local": 6,
+  I10: 6,
+  R1: 12,
+  R2: 6,
+  R3: 6,
+  R4: 3,
+  "R5-local": 6,
+  "R5-base": 3,
+  R6: 3,
+  R7: 3,
+  R8: 3,
+  R9: 7,
+  R10: 3,
+  "R11-agent": 8,
+  "R11-dependent": 11,
+  "R12-disabled": 8,
+  "R13-overflow": 13,
+  D6: 7,
+  "H1-partial": 18,
+  "H1-refused": 8,
+  "H3-model": 10,
+  "H4-long": 11,
+  "H5-scope": 16,
+  "H6-second": 9,
+  "U31-form": 20,
+  "U32-unknown": 11,
+  "U33-info": 15,
+  "U34-plain": 10,
+  "U34-same": 8,
+  "U35-current": 8,
+  "U36-partial": 13,
+  "U37-omits": 10,
+  "U38-moved": 10,
+  "U38-grown": 10,
+  "U38-fewer": 13,
+  "U38-unknown": 11,
+  "U38-disabled": 9,
+  "U39-disabled": 8,
+  "U40-held": 8,
+  "U40-locked": 15,
+  "U41-same": 12,
+  "U41-none": 11,
+  "U42-off": 11,
+  "U43-gone": 10,
+  "U44-path": 12,
+  "U45-named": 11,
+  "U46-option": 11,
+  "U47-words": 12,
+  "U48-left": 11,
+  "R31-form": 24,
+  "R33-moves": 11,
+  "R34-offline": 10,
+  "R32-delete": 13,
+  "R32-keep": 14,
+  "R32-failed": 15,
+  "X32-closed": 7,
+  "H7-offer": 11,
+  D7: 13,
+  D8: 7,
+  D9: 9,
+  "D9-variables": 7,
+  "D9-state": 8,
+  "D9-disable": 13,
+  D10: 7,
+  D11: 7,
+  "R14-control": 13,
+  "R14-short": 13,
+  "R14-long": 20,
+  "R15-gone": 6,
+  "R16-lost": 6,
+  K1: 8,
+  K2: 2,
+  K3: 8,
+  "K4-59x20": 10,
+  "K4-60x19": 10,
+  "K4-59x19": 10,
+  "K4-59x20-Exit": 5,
+  "K4-60x19-Interrupt": 5,
+  K5: 8,
+  K6: 6,
+  K7: 3,
+  K8: 5,
+  K9: 10,
+  "K10-install": 13,
+  "K10-reopen": 17,
+  "K10-fresh": 9,
+  "K10-remove": 17,
+  "K10-refuse": 8,
+  M1: 8,
+  M2: 7,
+  "M2-space": 5,
+  M3: 12,
+  "M3-confirm": 11,
+  "M3-plain-cancel": 14,
+  "M3-plain-confirm": 11,
+  "M3-orphan": 15,
+  "M3-left": 13,
+  "M3-arrows": 16,
+  "M3-tab": 14,
+  "M3-reverse": 14,
+  "M4-cancel": 13,
+  "M4-retain": 8,
+  "M4-delete": 8,
+  "N30-options": 15,
+  "N33-delete": 11,
+  "N33-keep": 12,
+  "N31-names": 11,
+  "N34-more": 11,
+  "N34-fewer": 11,
+  "N35-needed": 10,
+  "N38-one": 10,
+  "N36-reload": 11,
+  "N37-unreadable": 10,
+  "M5-space-true": 4,
+  "M5-space-false": 4,
+  "M5-space-absent": 4,
+  "M5-form-true": 10,
+  "M5-form-false": 10,
+  "M5-form-absent": 10,
+  "E32-base": 19,
+  "E33-needed": 17,
+  "E34-needed": 8,
+  "E35-back": 5,
+  "E37-part": 5,
+  "E38-gone": 6,
+  "E36-unreadable": 8,
+  "M6-base": 12,
+  "M6-local": 13,
+  N13: 13,
+  N19: 4,
+  N3: 21,
+  N9: 11,
+  N14: 8,
+  N18: 11,
+  P1: 9,
+  P2: 24,
+  P5: 17,
+  P6: 14,
+  P7: 40,
+  P8: 16,
+  "P7-notice": 8,
+  P9: 40,
+  P15: 22,
+  "P15-mixed": 14,
+  P18: 21,
+  S1: 7,
+  S2: 10,
+  S3: 11,
+  S4: 20,
+  S6: 4,
+  S9: 9,
+  S11: 7,
+  S20: 22,
+  "S20-long": 11,
+  S24: 20,
+  T2: 21,
+  T6: 16,
+  T10: 10,
+  T11: 13,
+  T12: 10,
+  T14: 11,
+  T15: 8,
+  T16: 11,
+  T17: 6,
+  F1: 9,
+  N12: 4,
+  F21: 13,
+  F8: 11,
+  F9: 8,
+  F12: 8,
+  F15: 15,
+  F19: 15,
+  F20: 5,
+  N17: 10,
+  N20: 13,
+  L5: 10,
+  L6: 13,
+  "Z1-key": 6,
+  "Z2-click": 4,
+  "Z3-settings": 10,
+  PN1: 14,
+  PN2: 6,
+  "PN3-project": 13,
+  "PN3-fast": 3,
+  "PN3-both": 6,
+  "PN3-user": 6,
+  PN4: 8,
+  PN5: 18,
+  PN6: 14,
+  "PN7-wide": 27,
+  "PN7-compact": 19,
+  "PN8-pending": 9,
+  "PN8-autoapply": 11,
+  "PN9-page": 9,
+  "PN9-scroll": 19,
+  "PN10-held": 1,
+  "PN10-base": 1,
+  "PN10-invalid": 1,
+  "PN10-record": 1,
+  "PN10-retained": 1,
+  "PN11-project": 1,
+  "PN11-user": 1,
+  "PN12-add": 3,
+  "PN12-remove": 3,
+  "PN13-extra": 4,
+  "PN13-swap": 4,
+  "PN13-scope": 4,
+  "PN12-open": 3,
+  "PN12-configure": 3,
+  "PN13-layer": 4,
+  "PN13-holder": 1,
+  "PN13-dependent": 1,
+  PN14: 4,
+  "PN15-version": 1,
+  "PN15-config": 4,
+  PN16: 3,
+  "PN17-failure": 4,
+  "PN17-removal": 4,
+  "PN17-done": 4,
+  PN18: 4,
+  "PN19-install": 5,
+  "PN19-busy": 5,
+  AA1: 11,
+  AA2: 6,
+  "AA3-ub": 13,
+  "AA3-ul": 12,
+  "AA3-pb": 12,
+  "AA3-pl": 13,
+  AA4: 11,
+  AA5: 8,
+  AA6: 8,
+  AA7: 11,
+  "AA8-invalid": 3,
+  "AA8-lock": 5,
+  "AA8-generation": 4,
+  "AA8-roots": 3,
+  "AA8-done": 5,
+  "AA9-base": 4,
+  AA9: 5,
+  AA10: 5,
+  HP1: 6,
+  HP2: 8,
+  "HP3-bootstrap": 4,
+  "HP3-browse": 5,
+  "HP3-list": 6,
+  "HP3-info": 7,
+  "HP3-search": 8,
+  "HP3-install": 9,
+  "HP3-update": 10,
+  "HP3-fetch": 11,
+  "HP3-reinstall": 12,
+  "HP3-enable": 13,
+  "HP3-disable": 14,
+  "HP3-uninstall": 15,
+  "HP3-prune": 16,
+  "HP3-pending": 17,
+  "HP3-apply": 18,
+  "HP3-reset": 19,
+  "HP3-autoapply": 20,
+  "HP3-import": 21,
+  "HP3-reload": 22,
+  "HP3-marketplace-add": 23,
+  "HP3-marketplace-remove": 24,
+  "HP3-marketplace-info": 25,
+  "HP3-marketplace-list": 26,
+  "HP3-marketplace-update": 27,
+  "HP3-marketplace-autoupdate": 28,
+  "HP3-marketplace-noautoupdate": 29,
+  "HP3-configure": 30,
+  "HP3-help": 31,
+  "HP3-marketplace-help": 32,
+  "HP4-target": 8,
+  "HP5-rewrap": 34,
+  "HP6-plugin": 8,
+  "HP6-filters": 8,
+  "HP6-markets": 9,
+  "HP6-market": 10,
+  "HP6-catalog": 11,
+  "HP6-settings": 9,
+  "HP6-import": 11,
+  "HP6-reset": 11,
+  "HP7-installed": 5,
+  "HP7-pending": 7,
+  "HP7-messages": 6,
+  "HP8-edit": 23,
+  "RS5-current-current": 4,
+  "RS5-earlier-current": 4,
+  "RS5-current-earlier": 4,
+  "RS5-earlier-earlier": 4,
+  "RS6-earlier-current-project": 4,
+  "RS6-current-earlier-user": 4,
+  "RS6-earlier-current-user": 4,
+  "RS6-current-earlier-project": 4,
+  "RS7-state": 4,
+  "RS7-local": 4,
+  "RS7-adapter": 4,
+  "RS7-builtin": 4,
+  "RS8-repair": 4,
+  "RS8-downgrade": 4,
+  "RS8-replace": 4,
+  "RS8-data": 4,
+  "RS8-config": 4,
+  "RS9-project-kept": 8,
+  "RS9-user-kept": 8,
+  "RS9-project-removed": 5,
+  "RS9-user-removed": 5,
+  "RS10-resolved": 4,
+  "RS11-close": 6,
+  "RS12-activate": 7,
+  "RS13-base": 4,
+  "RS14-old": 4,
+  "RS14-invalid": 4,
+  "RS14-new": 4,
+  "RS15-alias": 5,
+  "RS16-marked": 6,
+  "RS17-apply": 6,
+  "RS18-replaced": 5,
+  "RS19-local": 5,
+  "RS20-links": 5,
+  RS1: 7,
+  "RS2-project-discard": 6,
+  "RS2-user-discard": 7,
+  "RS2-project-keep": 9,
+  "RS2-user-keep": 8,
+  "RS3-data": 6,
+  "RS4-owners": 9,
+  IM1: 8,
+  IM2: 4,
+  "IM3-project": 5,
+  "IM3-user": 6,
+  "IM3-up": 6,
+  IM4: 12,
+  IM5: 5,
+  IM6: 4,
+  IM7: 4,
+  IM8: 4,
+  IM9: 4,
+  IM10: 4,
+  IM11: 4,
+  IM12: 4,
+  "IM13-repair": 4,
+  "IM14-enable": 5,
+  "IM15-before": 5,
+  "IM16-visible": 5,
+  "Z4-busy": 6,
+  "Z5-journey": 11,
+  "V30-journey": 31,
+  "G1-empty": 4,
+  "G2-list": 21,
+  "G3-scope": 26,
+  "G4-page": 25,
+  "G5-gone": 10,
+  "G6-dismiss": 18,
+  "G7-many": 108,
+  "G8-reopen": 6,
+  "G9-cancel": 16,
+  "G10-clear": 11,
+  "G11-error": 16,
+  "G12-fade": 6,
+  "G13-market": 19,
+  "C11-forged": 8,
+  AD1: 16,
+  "AD2-cut": 15,
+  "AD2-long": 14,
+  AD3: 14,
+  "AD4-paste": 8,
+  "AD4-text": 16,
+  AD5: 19,
+  AD6: 10,
+  "AD6-retry": 22,
+  "AD7-scope": 8,
+  "AD7-search": 13,
+  "AD8-same": 10,
+  "AD8-local": 16,
+  AD9: 18,
+  AD10: 14,
+  "AD12-needed": 7,
+  "AD12-closed": 7,
+  "AD12-left": 11,
+  "BS4-action": 4,
+  "BS4-project": 8,
+  "BS4-local": 8,
+  "BS4-retry": 9,
+  "BS4-retry-project": 9,
+  MU1: 16,
+  MU2: 14,
+  "MU3-all": 8,
+  "MU3-user": 10,
+  MU4: 8,
+  "MU4-kept": 8,
+  "MU4-closed": 8,
+  MU7: 8,
+  "MU5-moved": 8,
+  "MU5-notices": 8,
+  "MU5-closed": 8,
+  "MU5-held": 8,
+  MU6: 8,
+  AD11: 8,
+  "AD11-slash": 7,
+  "AD12-blank": 7,
+  "AD12-quote": 7,
+  "AD12-home": 7,
+  "AD12-dash": 7,
+  "AD12-message": 7,
+  BS1: 7,
+  "BS2-browse": 8,
+  "BS2-failed": 12,
+  "BS2-markets": 9,
+  "BS2-left": 10,
+  "BS2-closed": 4,
+  BS3: 14,
+  "BS3-project": 6,
+  "RM1-data": 11,
+  "RM6-config": 9,
+  "MU5-replaced": 9,
+  "MU5-refused": 8,
+  "AU1-quoted": 8,
+  "AU6-declaration": 8,
+  "AU6-replaced": 8,
+  "AU5-empty": 11,
+  "AU6-partial": 11,
+  "AU4-base": 13,
+  "AU3-refresh": 11,
+  "RM4-neither": 12,
+  "AD8-alias": 7,
+  "AD8-folder": 6,
+  "AD8-repair": 6,
+  RM3: 9,
+  RM4: 10,
+  RT1: 7,
+  RT2: 7,
+  "RM7-refused": 9,
+  "RM7-goes": 7,
+  "RM8-left": 12,
+  RM10: 26,
+  "RM10-closed": 10,
+  "RM10-part": 9,
+  RM8: 22,
+  "RM8-twin": 26,
+  "RM5-warns": 7,
+  "RM5-refused": 14,
+  RM6: 9,
+  RM2: 15,
+  RM9: 11,
+  RM1: 18,
+  AU1: 16,
+  AU2: 14,
+  "AU4-scope": 13,
+  "AU4-local": 23,
+  AU5: 11,
+  AU6: 8,
+  "AU1-left": 13,
+  "AU3-now": 12,
+  "AU3-already": 12,
+  MV3: 6,
+  MJ1: 18,
+  "MV4-hidden": 15,
+  MV4: 13,
+  "MV1-none": 6,
+  MV1: 9,
+  "MV1-value": 6,
+  "W1-move": 14,
+  "W2-busy": 20,
+  "W3-late": 10,
+  "W4-closed": 6,
+  "W5-toggle": 5,
+  "W6-away": 7,
+  "W7-unread": 10,
+  "W8-gone": 13,
+  "W9-reopen": 5,
+  "W10-below": 6,
+  "Q1-box": 20,
+  "Q2-click": 17,
+  "Q3-keep": 22,
+  "Q4-none": 12,
+  "Q5-market": 14,
+  "Q6-ends": 14,
+  "Q7-removed": 9,
+  "Q8-scope": 35,
+  "U1-two": 11,
+  "U2-one": 15,
+  "U3-scope": 10,
+  "U5-list": 23,
+  "U6-follow": 30,
+  "U4-fail": 12,
+  "U7-mixed": 10,
+  "U8-partial": 15,
+  "U9-none": 8,
+  "U10-names": 18,
+  "U11-known": 10,
+  "U12-dependency": 7,
+  "U13-message": 11,
+  "U14-omits": 9,
+  "U15-progress": 9,
+  "U16-cancel": 11,
+  "U17-closed": 10,
+  "U18-one": 5,
+  "U19-brought": 12,
+  "U20-quick": 10,
+  "U21-joined": 9,
+  "U22-lacks": 8,
+  "U23-scoped": 19,
+  "U24-nofit": 11,
+  "U25-late": 11,
+  "U26-held": 11,
+  "U26-part": 10,
+  "V1-again": 19,
+  "V2-rest": 12,
+  "V3-other": 12,
+  "V4-declared": 11,
+  "V6-more": 15,
+  "V7-hidden": 10,
+  "V8-user": 9,
+  "V8-project": 10,
+  "V9-user": 9,
+  "V9-project": 10,
+  "V10-parts": 15,
+  "V12-off": 9,
+  "V13-version": 15,
+  "V14-open": 11,
+  "V15-others": 13,
+  "V16-declared": 9,
+  "V17-needs": 15,
+  "V18-newer": 13,
+  "V5-journey": 13,
+  "J1-remote": 10,
+  "J2-omits": 17,
+  "J3-unavailable": 9,
+  "J4-fail": 14,
+  "J5-cancel": 6,
+  "J6-consent": 9,
+  "J8-named": 12,
+  "J9-broken": 9,
+  "J7-moved": 12,
+  "X1-fetch": 13,
+  "X2-none": 9,
+  "X3-scope": 10,
+  "X4-keep": 22,
+  "X5-fail": 16,
+  "X6-market": 20,
+  "X7-all": 13,
+  "X8-none": 15,
+  "X9-cancel": 14,
+  "X10-again": 13,
+  "X11-closed": 8,
+  "X12-lock": 14,
+  "X13-mark": 14,
+  "X14-info": 9,
+  "X15-below": 6,
+  "X16-gone": 5,
+  "Y1-fetch": 14,
+  "Y2-install": 18,
+  "Y3-gone": 11,
+  "Y4-remove": 24,
+  "Y30-update": 21,
+  "Y30-reinstall": 20,
+  "Y34-changed": 15,
+  "Y36-needs": 13,
+  "Y31-rest": 13,
+  "Y31-closed": 6,
+  "X30-rows": 19,
+  "X31-message": 28,
+  "X33-half": 18,
+  "Y35-prune": 18,
+  "Y33-again": 20,
+  "Y5-canceled": 15,
+  "Y6-market": 18,
+  "Y7-secret": 8,
+  "Y8-dependency": 10,
+  "Y9-refused": 15,
+  "B1-actions": 12,
+  "B2-installed": 12,
+  "B2-count": 7,
+  "B3-market": 22,
+  "B4-local": 17,
+  "B5-causes": 13,
+  "B6-stopped": 14,
+  "B7-none": 25,
+  "B10-thrown": 8,
+  "B10-again": 10,
+  "B11-option": 14,
+  "B8-installed": 15,
+  "B8-market": 18,
+  "B9-disabled": 21,
+  "P30-form": 26,
+  "P31-dry": 16,
+  "P32-prune": 16,
+  "P32-none": 17,
+  "P33-kept": 9,
+  "P34-locked": 10,
+  "P34-unreadable": 13,
+  "P34-changed": 9,
+  "AU7-enable-base": 8,
+  "AU7-enable-local": 9,
+  "AU7-disable-base": 8,
+  "AU7-disable-local": 9,
+  AU8: 8,
+  "W5-closed": 6,
+  DC3: 7,
+  DC1: 8,
+  "D09-P": 7,
+  "D09-U": 10,
+  "D09-R": 8,
+  "D09-B": 10,
+  "D09-M": 8,
+  "Y36-confirm": 13,
+  "B10-confirm": 7,
+  "R34-offer": 7,
+  "R34-long": 5,
+  "MU6-auto-omissions": 5,
+  OC1: 3,
+  OC2: 3,
+  OC3: 3,
+  OC4: 3,
+  OC5: 3,
+  OC6: 3,
+  OC7: 3,
+  OC8: 5,
+  OC9: 3,
+  OC10: 2,
+  OC11: 3,
+  OC12: 3,
+  "U5-uncheck": 13,
+  "U5-empty": 12,
+  "E-ctrl-a": 3,
+  "AW1-local": 3,
+  "AW1-base": 3,
+  "AW1-both": 3,
+  AW2: 11,
+  AW3: 10,
+  "V11-hooks": 13,
+};
+for (const [target, install, second, pending] of [
+  ["user-base", 7, 9, 7],
+  ["user-local", 11, 12, 3],
+  ["project-base", 7, 12, 6],
+  ["project-local", 10, 9, 3],
+]) {
+  lengths["I2-" + target] = install;
+  lengths["I7-" + target] = second;
+  lengths["I8-" + target] = pending;
+  lengths["I9-" + target] = 8;
+}
+
+function cellId(scenario) {
+  return [
+    scenario.id,
+    sizeKey(scenario),
+    scenario.theme,
+    scenario.noColor ? "no-color" : "color",
+  ].join("-");
+}
+
+// Independently pin the choices between the preview and the return to the form.
+// Each fixed selection has a separate input and a decisive key immediately after it.
+const removalKeys = new Map([
+  [
+    "M3-plain-cancel",
+    [
+      ["\x1b[C", false],
+      ["\x1b[D", false],
+    ],
+  ],
+  ["M3-left", [["\x1b[D", true]]],
+  [
+    "M3-arrows",
+    [
+      ["\x1b[C", false],
+      ["\x1b[C", true],
+      ["\x1b[D", false],
+      ["\x1b[D", true],
+    ],
+  ],
+  [
+    "M3-tab",
+    [
+      ["\t", false],
+      ["\t", false],
+    ],
+  ],
+  [
+    "M3-reverse",
+    [
+      ["\x1b[Z", false],
+      ["\x1b[Z", false],
+    ],
+  ],
+]);
+
+function checkLayeredRoute(id, events, fixture) {
+  const [group, path, value] = id.split("-");
+  const enabledLayers = { base: true };
+  if (value !== "absent") {
+    enabledLayers.local = value !== "false";
+  }
+
+  assert.deepEqual(fixture.installations, [
+    {
+      name: "app",
+      market: "tools",
+      scope: "project",
+      local: false,
+      layers: ["base", "local"],
+      enabledLayers,
+      enabled: value !== "false",
+    },
+  ]);
+  const right = "\x1b[C";
+  const enter = "\r";
+  const end = "\x1b[F";
+  const back = "\x1b";
+  const toggle = path === "space" ? [" "] : [enter, enter, back, enter, end, enter, back];
+  const remove = [
+    enter,
+    end,
+    "\x1b[A",
+    enter,
+    ...(path === "local" ? [right] : []),
+    end,
+    enter,
+    right,
+    enter,
+    back,
+  ];
+  assert.deepEqual(
+    events.slice(1).map((step) => step.text),
+    [right, ...(group === "M5" ? toggle : remove), back],
+    id,
+  );
+  assert.ok(
+    events.at(-1).exit && events.slice(1, -1).every((step) => !step.exit && !step.unchanged),
+    id,
+  );
+}
+
+function checkInspectionRoute(id, events, fixture) {
+  assert.deepEqual(fixture.markets, [{ name: "tools", scope: "project", local: false }]);
+  const names = id === "R9" ? ["app"] : ["app", "lib"];
+  assert.deepEqual(
+    fixture.plugins,
+    names.map((name) => ({ name, market: "tools", version: "1.0.0" })),
+  );
+  const back = "\x1b";
+  const inputs =
+    id === "R9"
+      ? ["\r", "\r", "\r", back, back, back]
+      : ["\r", back, "\x1b[B", "\r", "\x1b[F", "\r", back, back, back];
+  assert.deepEqual(
+    events
+      .slice(1)
+      .map((step) => [step.text, !!step.unchanged, step.name === "Inspect missing source"]),
+    inputs.map((text, i) => [text, id === "R9" && i === 2, id === "R9" && i === 1]),
+    "inspection keys for " + id,
+  );
+  assert.ok(events.at(-1).exit);
+}
+
+function checkMarketplaceRoute({ id, events, fixture, restored }) {
+  const installed =
+    {
+      "K10-remove": ["app"],
+      "K10-refuse-restored": ["app"],
+      "K10-reopen": ["lib"],
+      "K10-fresh": ["lib", "app"],
+    }[id] ?? [];
+  assert.deepEqual(
+    fixture,
+    {
+      markets: [
+        { name: "tools", scope: "project", local: false },
+        { name: "extras", scope: "user", local: false },
+      ],
+      plugins: [
+        { name: "app", market: "tools", version: "1.0.0" },
+        { name: "lib", market: "tools", version: "1.0.0" },
+        { name: "lint", market: "extras", version: "2.0.0" },
+      ],
+      installations: installed.map((name) => ({
+        name,
+        market: "tools",
+        scope: "project",
+        local: false,
+        enabled: true,
+      })),
+      declarations: [],
+    },
+    "marketplace fixture for " + id,
+  );
+  const suffix = {
+    "K10-install": "Enter Enter Back Back Back Editor",
+    "K10-reopen": "Enter Enter Back Back Back Enter Enter Back Back Editor",
+    "K10-remove": "End Up Enter End Enter Right Enter Back Back Editor",
+    "K10-refuse": "Enter",
+    "K10-refuse-restored": "Back Back Back Editor",
+  };
+  const inputs = {
+    Browse: "/claude:plugin browse",
+    Right: "\x1b[C",
+    Down: "\x1b[B",
+    Enter: "\r",
+    Up: "\x1b[A",
+    End: "\x1b[F",
+    Back: "\x1b",
+    Editor: "\x1b",
+  };
+  const order =
+    id === "K10-fresh"
+      ? "Browse Right Right Down Enter Enter Back Back Editor"
+      : "Browse Right Right Down Enter Enter Enter " + suffix[id];
+  assert.deepEqual(
+    events.map((e) => [e.name, e.open ?? e.text, !!e.exit, !!e.unchanged]),
+    order.split(" ").map((name) => [name, inputs[name], name === "Editor", false]),
+    "marketplace keys for " + id,
+  );
+  if (id === "K10-refuse") {
+    assert.equal(restored?.id, "K10-refuse-restored");
+    assert.equal(restored.events.length, 11, "missing transition after refusal");
+    checkMarketplaceRoute(restored);
+  } else {
+    assert.equal(restored, undefined);
+  }
+}
+
+function checkPlainRoute(scenario) {
+  const { id, events, fixture } = scenario;
+  const plain = id === "M3-plain-cancel" || id === "M3-plain-confirm";
+  assert.equal(!!scenario.unstyled, plain || id === "L5", "wrong styling capability");
+  if (plain) {
+    const confirm = id === "M3-plain-confirm";
+    assert.deepEqual(fixture, cases.find((item) => item.id === "M3").fixture);
+    assert.equal(events[0].open, "/claude:plugin browse");
+    assert.ok(events.at(-1).exit && !events.some((event) => event.unchanged));
+    assert.deepEqual(
+      events.slice(1).map((e) => e.text),
+      [
+        "\x1b[C",
+        "\r",
+        "\x1b[F",
+        "\x1b[A",
+        "\r",
+        "\x1b[F",
+        "\r",
+        "\x1b[C",
+        ...(confirm ? [] : ["\x1b[D"]),
+        "\r",
+        ...(confirm ? [] : ["\x1b", "\x1b"]),
+        "\x1b",
+      ],
+      "wrong removal keys",
+    );
+  }
+}
+
+function checkRoute(scenario) {
+  const { id, events, fixture } = scenario;
+  checkPlainRoute(scenario);
+  assert.equal(events.length, lengths[id], "missing transition in " + id);
+  assert.ok(events[0].open, "missing browser entry");
+  if (id.startsWith("K10-")) {
+    checkMarketplaceRoute(scenario);
+  }
+
+  if (id === "R9" || id === "K9") {
+    checkInspectionRoute(id, events, fixture);
+  }
+
+  const choices = removalKeys.get(id);
+  if (/^M[56]-/u.test(id)) {
+    checkLayeredRoute(id, events, fixture);
+  }
+
+  if (id.startsWith("M4-")) {
+    const layered = id !== "M4-delete";
+    assert.deepEqual(
+      events.slice(1).map((step) => [step.text, !!step.unchanged]),
+      [
+        ...["\x1b[C", "\r", "\x1b[F", "\x1b[A", "\r", layered ? "\x1b[B" : "\x1b[F", "\r"].map(
+          (text) => [text, false],
+        ),
+        ...(id === "M4-cancel"
+          ? [
+              ["\x1b[D", true],
+              ["\r", false],
+              ["\x1b", false],
+              ["\x1b", false],
+              ["\x1b", false],
+            ]
+          : []),
+      ],
+      "wrong layered removal keys in " + id,
+    );
+  }
+
+  if (choices) {
+    assert.deepEqual(
+      events.slice(8).map((step) => [step.text, !!step.unchanged]),
+      [...choices, ["\r", false], ["\x1b", false], ["\x1b", false], ["\x1b", false]],
+      "wrong removal keys in " + id,
+    );
+  }
+}
+
+// These routes shrink the terminal themselves, at every size.
+const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-") || id.startsWith("PN8-");
+
+// The wide pointer route needs its resizes at every size to hit non-neighbors.
+function droppedResizes({ id, columns }) {
+  return columns === 120
+    ? 0
+    : ({
+        E5: 1,
+        I1: 1,
+        MV4: 4,
+        "MV4-hidden": 3,
+        N14: 2,
+        "PN7-compact": 1,
+        "HP5-rewrap": columns === 60 ? 1 : 0,
+        "PN9-scroll": columns === 60 ? 1 : 0,
+        "U5-list": 1,
+        "U10-names": 1,
+      }[id] ?? 0);
+}
+
+function checkTransitions(scenario, cell) {
+  const minimum = cell.columns === 60 && !shrinks(cell);
+  const resizes = droppedResizes(cell);
+  const helpPages = /^HP[123467](?:-|$)/u.test(cell.id)
+    ? { 60: 3, 61: 3, 79: 2, 80: 2, 100: 1, 120: 0 }[cell.columns]
+    : 0;
+  const expected = scenario.events.length + (minimum ? 6 : 0) - resizes + helpPages;
+  assert.equal(cell.events.length, expected, "missing transition in " + cellId(cell));
+  const ordered = cell.events.filter((event, index) => !minimum || !index || index > 6);
+  const base = scenario.events.filter(
+    (event) =>
+      !resizes ||
+      !event.columns ||
+      (cell.id === "PN9-scroll" && event.rows === 40) ||
+      (cell.id === "HP5-rewrap" && event.name !== "Narrow help"),
+  );
+  if (cell.id === "IM4" && cell.columns === 80) {
+    base[8] = { name: "Resize during User press", columns: 100, rows: 32 };
+  }
+
+  if (helpPages) {
+    const start = base.findIndex((event) => event.text === (cell.id === "HP1" ? "\r" : "?"));
+    assert.ok(start > 0);
+    base.splice(start + 1, 0, ...Array(helpPages).fill({ name: "PgDn", text: "\x1b[6~" }));
+  }
+
+  assert.deepEqual(
+    ordered.map((event) => (event.restore > 0 ? { ...event, columns: 60, rows: 20 } : event)),
+    base,
+    "reordered transition in " + cellId(cell),
+  );
+  if (minimum) {
+    assert.deepEqual(
+      cell.events.slice(1, 7).map((step) => (step.columns ? sizeKey(step) : step.text)),
+      ["59x20", "\x1b[C", "60x20", "60x19", "\r", "60x20"],
+    );
+  }
+}
+
+function checkMatrix(inventory, matrix) {
+  assert.deepEqual(
+    inventory.map((c) => c.id).sort(),
+    Object.keys(lengths).sort(),
+    "missing or duplicate case",
+  );
+  const required = [];
+  for (const scenario of inventory) {
+    checkRoute(scenario);
+    const { id } = scenario;
+    if (!shrinks(scenario)) {
+      required.push(id + "-120x40-dark-color");
+    }
+
+    for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
+      for (const theme of ["dark-color", "light-color", "dark-no-color"]) {
+        required.push([id, size, theme].join("-"));
+      }
+    }
+  }
+
+  assert.deepEqual(matrix.map(cellId).sort(), required.sort(), "missing or duplicate matrix cell");
+  for (const cell of matrix) {
+    const scenario = inventory.find((item) => item.id === cell.id);
+    checkTransitions(scenario, cell);
+  }
+}
+
+async function runGroup(queue, run) {
+  // Limit the number of simultaneous PTYs and independent Pi homes.
+  const jobs = queue.values();
+  await Promise.all(
+    Array.from({ length: Math.min(queue.length, 4) }, async () => {
+      for (const job of jobs) {
+        await run(job);
+      }
+    }),
+  );
+}
+
+function replaySelector(matrix) {
+  const folders = new Map();
+  const defaults = new Map(
+    cases.map((item) => [item.id, cellId(journeys(item, false).next().value)]),
+  );
+  function register(cell, group) {
+    const key = cellId(cell);
+    assert.ok(!folders.has(key) && !defaults.has(key), "duplicate browser folder " + key);
+    folders.set(key, group);
+  }
+
+  for (const cell of matrix) {
+    const group = [cell];
+    register(cell, group);
+    // The competing install is real only in Pi. Both restored hosts
+    // start independently with that installation already present.
+    if (cell.restored) {
+      const { columns, rows, theme, noColor, restored } = cell;
+      const sibling = { ...restored, columns, rows, theme, noColor };
+      group.push(sibling);
+      register(sibling, [sibling]);
+    }
+  }
+
+  return (id) => {
+    const selected = new Set();
+    for (const name of id === undefined ? folders.keys() : id.split(",")) {
+      const group = folders.get(defaults.get(name) ?? name);
+      assert.ok(group, "unknown case " + name);
+      for (const cell of group) {
+        selected.add(cell);
+      }
+    }
+
+    assert.ok(selected.size, "empty browser case selection");
+    return [...selected];
+  };
+}
+
+async function runCases(root, source, id) {
+  const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+  checkMatrix(cases, matrix);
+  const runs = replaySelector(matrix)(id);
+  const results = runs.map((scenario) => ({
+    folder: cellId(scenario),
+    planned: scenario.events.length,
+    status: "pending",
+  }));
+  const report = { pin: source.pin, production: source.production, results };
+  await save(root, "matrix", report);
+  const run = async (index) => {
+    const scenario = runs[index];
+    const result = await runLive(root, source, scenario);
+    results[index].status = result.failure ? "failed" : "passed";
+    results[index].failure = result.failure;
+    results[index].matched = result.transitions.filter((t) => !t.failure).length;
+  };
+
+  // Keep running independent pairs even if an earlier pair diverges. Save
+  // progress between batches so interrupted sweeps cannot look complete.
+  for (let start = 0; start < runs.length; start += 32) {
+    const group = runs.slice(start, start + 32);
+    await runGroup(
+      group.map((_, i) => start + i),
+      run,
+    );
+    await save(root, "matrix", report);
+  }
+
+  if (results.some((row) => row.status !== "passed" || row.matched !== row.planned)) {
+    process.exitCode = 1;
+  }
+}
+
+async function referenceJourney(source, scenario) {
+  return withPair(source, scenario.fixture, scenario, async ({ expected }) => {
+    const host = await hostFrames(expected.tui, scenario);
+    const records = [];
+    for (const [index, step] of scenario.events.entries()) {
+      const frame = await record(expected, step, index, true, host);
+      assert.equal(frame.error, undefined, step.name);
+      records.push(frame);
+    }
+
+    return records;
+  });
+}
+
+async function controlPair(folder, name, expected, actual) {
+  await pairEvidence(folder, name, expected, actual);
+  for (const side of ["expected", "actual"]) {
+    const stored = JSON.parse(
+      await readFile(path.join(folder, name + "-" + side + ".json"), "utf8"),
+    );
+    assert.ok(
+      stored.raw.rows.length && stored.normalized.rows.length && stored.snapshot.events.length,
+    );
+  }
+}
+
+async function mutation(folder, scenario, frames, index, name, alter, kind) {
+  const changed = structuredClone(frames[index]);
+  await alter(changed);
+  const right = frames.with(index, changed);
+  await controlPair(folder, name, frames[index], changed);
+  const result = compareStep(scenario, index, frames, right);
+  await save(folder, name, result);
+  assert.equal(result.failure?.kind, kind, name);
+  return result.failure;
+}
+
+async function focusControl(folder, scenario, frames) {
+  const frame = frames[0];
+  const row = frame.snapshot.lines.findIndex(
+    (line) => line.includes("❯") && line.includes("formatter"),
+  );
+  assert.ok(row >= 0);
+  const column = frame.snapshot.lines[row].indexOf("❯");
+  const fail = await mutation(
+    folder,
+    scenario,
+    frames,
+    0,
+    "inverse-focus",
+    async (changed) => {
+      const text = `\x1b[${row + 1};${column + 1}H\x1b[0;7m❯\x1b[0m`;
+      changed.snapshot.events.push({ kind: "output", text });
+      changed.raw = await replay(changed.snapshot.events);
+      changed.normalized = changed.raw;
+      assert.deepEqual(changed.raw.rows.map(rowText), frame.raw.rows.map(rowText));
+    },
+    "cell",
+  );
+  assert.deepEqual([fail.row, fail.column], [row + 1, column + 1]);
+  assert.notEqual(fail.expected[2], fail.actual[2]);
+}
+
+/** Runs `check` with a function that opens the pin, without a terminal, for a fixture and some entries. */
+function withPin(check) {
+  return withReference(async (source) => {
+    const { BrowserPrototype } = await import(pathToFileURL(source.renderer).href);
+    const opened = [];
+    try {
+      await check((fixture, size = { columns: 100, rows: 32 }) => {
+        const app = new BrowserPrototype(
+          undefined,
+          () => {},
+          () => size,
+          "empty",
+        );
+        opened.push(app);
+        seed(app, { ...fixture, marketRoot: "/markets" });
+        return app;
+      });
+    } finally {
+      for (const app of opened) {
+        app.dispose();
+      }
+    }
+  });
+}
+
+const plainRows = (app) => app.render().map((line) => stripVTControlCharacters(line).trimEnd());
+
+const listed = {
+  markets: [{ name: "tools", scope: "project" }],
+  plugins: [{ name: "app", market: "tools", version: "1.0.0" }],
+  installations: [{ name: "app", market: "tools", version: "1.0.0", scope: "project" }],
+  declarations: [],
+};
+
+async function stagedControls(folder, scenario, frames) {
+  const reference = frames[0];
+  const text = reference.raw.rows.map(rowText).join("\n");
+  assert.match(text, /Bootstrap \^B$/m);
+  const content = {
+    E1: /1\/6 .*\n.*\n {2}❯ Bootstrap \^B\n.*No marketplaces\. Run Bootstrap, or add one in\s+Marketplaces\./,
+    "C9-start": /❯ \[ \] ○ app.*\n {10}│ ❯ Install/u,
+    I1: /❯ \[ \] ○ formatter/,
+  };
+  assert.match(text, content[scenario.id]);
+  const row = reference.raw.rows.length;
+  const start = rowText(reference.raw.rows.at(-1)).indexOf(" · ? help");
+  assert.ok(start > 0);
+  for (const [name, at, length] of [
+    ["missing-hint", start, 9],
+    ["adjacent", start - 1, 1],
+  ]) {
+    const failure = await mutation(
+      folder,
+      scenario,
+      frames,
+      0,
+      name,
+      (changed) => {
+        const cells = changed.normalized.rows.at(-1).cells;
+        for (const cell of cells.slice(at, at + length)) {
+          cell[0] = " ";
+        }
+      },
+      "cell",
+    );
+    assert.deepEqual([failure.row, failure.column], [row, name === "adjacent" ? at + 1 : at + 2]);
+  }
+}
+
+async function failureControls(folder, source, scenario, frames) {
+  const baseline = path.join(folder, "control.json");
+  const before = await readFile(baseline, "utf8");
+  const mutate = (name, change, kind = "cell") =>
+    mutation(folder, scenario, frames, 0, name, change, kind);
+  const first = frames[0].raw.rows;
+  const focus = first.findIndex((row) => rowText(row).includes("❯"));
+  await mutate("changed-control", ({ normalized }) => {
+    const label = normalized.rows.at(-2);
+    const column = rowText(label).indexOf("Enter details");
+    assert.ok(column >= 0);
+    label.cells[column][0] = "!";
+  });
+  const missing = frames.slice(0, -1);
+  await controlPair(folder, "missing-transition", frames.at(-1), missing.at(-1));
+  const result = checkRun(source, scenario, frames, missing);
+  await save(folder, "missing-transition", result);
+  assert.equal(result.kind, "frame count");
+  await mutate("focus", ({ normalized }) => {
+    normalized.rows[focus].cells[2][0] = " ";
+  });
+  await mutate("foreground", ({ normalized }) => {
+    normalized.rows[focus].cells[2][4] ^= 1;
+  });
+  await mutate("clipping", ({ normalized }) => {
+    normalized.rows[focus].cells.at(-1)[0] = "!";
+  });
+  await mutate(
+    "wrapping",
+    ({ normalized }) => {
+      normalized.rows[focus].wrapped = true;
+    },
+    "wrapping",
+  );
+  await mutate("row-order", ({ normalized: { rows } }) => {
+    [rows[focus], rows[focus + 1]] = [rows[focus + 1], rows[focus]];
+  });
+  await mutate(
+    "frame-order",
+    (frame) => {
+      frame.index++;
+    },
+    "input order",
+  );
+  await mutate(
+    "input",
+    (frame) => {
+      frame.input.text = "different";
+    },
+    "input order",
+  );
+  await mutate(
+    "stale",
+    (frame) => {
+      frame.snapshot.events.splice(frame.start + 1);
+    },
+    "stale frame",
+  );
+  await mutate(
+    "timeout",
+    (frame) => {
+      frame.error = "redraw timeout";
+    },
+    "terminal",
+  );
+  await mutate(
+    "dimensions",
+    (frame) => {
+      frame.snapshot.columns--;
+    },
+    "dimensions",
+  );
+  await mutation(
+    folder,
+    scenario,
+    frames,
+    1,
+    "resize",
+    (frame) => {
+      frame.resizeAcknowledged = false;
+    },
+    "resize acknowledgement",
+  );
+  const back = scenario.events.findIndex((event) => event.name === "Back");
+  await mutation(
+    folder,
+    scenario,
+    frames,
+    back,
+    "back",
+    (frame) => {
+      frame.normalized = frames[1].raw;
+    },
+    "cell",
+  );
+  assert.equal(checkRun(source, scenario, frames, frames.slice(1)).kind, "frame count");
+  assert.equal(checkRun(source, { events: [] }, [], []).kind, "empty run");
+  assert.equal(checkRun({ ...source, pin: "" }, scenario, frames, frames).kind, "revision");
+  assert.equal(compareStep(scenario, 0, frames, []).failure.kind, "missing side");
+  assert.ok((await readFile(baseline, "utf8")) === before, "lost the clean control recording");
+}
+
+async function widthControls() {
+  for (const columns of [79, 80]) {
+    const events = [
+      { kind: "resize", columns, rows: 20 },
+      { kind: "output", text: "x".repeat(columns - 3) + "界e" },
+      { kind: "output", text: "\u0301!" },
+    ];
+    const frame = await replay(events);
+    const last = frame.rows[0].cells.slice(-3);
+    assert.deepEqual(
+      last.map((cell) => cell.slice(0, 2)),
+      [
+        ["界", 2],
+        ["", 0],
+        ["e\u0301", 1],
+      ],
+    );
+    assert.equal(frame.rows[1].wrapped, true);
+    for (const offset of [1, 2]) {
+      const changed = structuredClone(frame);
+      changed.rows[0].cells.at(-offset)[0] = "e";
+      assert.equal(difference(frame, changed).column, columns + 1 - offset);
+    }
+  }
+}
+
+async function cleanControl(folder, source, journey) {
+  const scenario = { ...journey };
+  // Both control recordings use the pinned command. Never use production to
+  // construct either a control or an approved difference.
+  scenario.events = scenario.events.map((step) =>
+    step.open ? { ...step, open: "/browser-prototype" } : step,
+  );
+  const frames = await referenceJourney(source, scenario);
+  await save(folder, "control", {
+    scenario,
+    environment: environment(scenario),
+    pin: source.pin,
+    production: source.production,
+  });
+  assert.equal(checkRun(source, scenario, frames, frames), undefined);
+  for (const [index, frame] of frames.entries()) {
+    const copy = structuredClone(frame);
+    await controlPair(folder, index, frame, copy);
+    const result = compareStep(scenario, index, frames, frames.with(index, copy));
+    assert.equal(result.failure, undefined, JSON.stringify({ index, result }));
+  }
+
+  return { scenario, frames };
+}
+
+async function selfTest(folder, source, context) {
+  const local = cases.find(({ id }) => id === "I1");
+  const empty = cases.find(({ id }) => id === "E1");
+  const boundary = [...journeys(empty, true)].find((journey) => journey.columns === 60);
+  const recovery = path.join(folder, "recovery");
+  await mkdir(recovery);
+  const checked = await cleanControl(recovery, source, boundary);
+  await stagedControls(recovery, checked.scenario, checked.frames);
+  assert.equal(
+    checked.frames.filter((frame) =>
+      frame.snapshot.lines.some((line) => line.includes("Resize to at least")),
+    ).length,
+    4,
+  );
+  const { scenario, frames } = await cleanControl(
+    folder,
+    source,
+    journeys(local, false).next().value,
+  );
+  await focusControl(folder, scenario, frames);
+  await failureControls(folder, source, scenario, frames);
+  await stagedControls(folder, scenario, frames);
+  const narrow = path.join(folder, "narrow");
+  await mkdir(narrow);
+  const clipped = await cleanControl(narrow, source, {
+    ...local,
+    columns: 60,
+    rows: 20,
+    theme: "dark",
+    events: local.events.slice(0, 1),
+  });
+  await stagedControls(narrow, clipped.scenario, clipped.frames);
+  const catalog = path.join(folder, "catalog");
+  await mkdir(catalog);
+  const marker = cases.find((c) => c.id === "C9-start");
+  const quoted = await cleanControl(catalog, source, {
+    ...marker,
+    columns: 60,
+    rows: 20,
+    theme: "dark",
+    events: marker.events.slice(0, 1),
+  });
+  await stagedControls(catalog, quoted.scenario, quoted.frames);
+  const search = cases.find((c) => c.id === "N18");
+  const help = path.join(folder, "help");
+  await mkdir(help);
+  const opened = await cleanControl(help, source, journeys(search, false).next().value);
+  const idle = opened.frames[7];
+  assert.ok(opened.frames[8].snapshot.lines.some((line) => line.trim() === "‹ Help"));
+  await mutation(
+    help,
+    opened.scenario,
+    opened.frames,
+    8,
+    "lost-help",
+    (changed) => {
+      // The terminal receives the question mark, but leaves Browse on screen.
+      changed.raw = idle.raw;
+      changed.normalized = idle.normalized;
+    },
+    "stale frame",
+  );
+  await widthControls();
+  context.diagnostic(
+    `Matched ${frames.length + checked.frames.length + clipped.frames.length + quoted.frames.length + opened.frames.length} control frames. Rejected altered cells, sequences and missing evidence. ${folder}`,
+  );
+}
+
+// Draws `lines` from the second row of an empty terminal.
+function draw(columns, rows, lines) {
+  return replay([
+    { kind: "resize", columns, rows },
+    { kind: "output", text: lines.map((line, i) => `\x1b[${i + 2};1H` + line).join("") },
+  ]);
+}
+
+const [mode, id, extra] = process.argv.slice(2);
+assert.ok(
+  extra === undefined &&
+    ((mode === "--negative" && ["focus", "control", "missing-transition"].includes(id)) ||
+      (mode === "--case" && id) ||
+      (id === undefined && ["--self-test", "--all"].includes(mode))),
+  "Use --self-test, --case ID, --all or --negative focus|control|missing-transition",
+);
+const folder = await mkdtemp(path.join(tmpdir(), "pi-tui-compare-"));
+if (mode === "--negative") {
+  process.stdout.write(JSON.stringify({ folder }) + "\n");
+  await withReference(async (source) => {
+    const local = cases.find((c) => c.id === "I1");
+    const { scenario, frames } = await cleanControl(
+      folder,
+      source,
+      journeys(local, false).next().value,
+    );
+    await failureControls(folder, source, scenario, frames);
+    const name = id === "control" ? "changed-control" : id;
+    const result = JSON.parse(await readFile(path.join(folder, name + ".json"), "utf8"));
+    const failure = result.failure ?? result;
+    const expected = id === "missing-transition" ? "frame count" : "cell";
+    assert.equal(failure.kind, expected);
+    process.stdout.write(JSON.stringify({ id, failure }) + "\n");
+    process.exitCode = 1;
+  });
+} else if (mode === "--self-test") {
+  test("an incomplete redraw or a pending installation cannot settle a comparison", async () => {
+    let output = "";
+    const lines = ["", "  Plugins  Browse", "  Working…", "", "", "  Esc back"];
+    const pending = "\x1b[?2026hWorking…";
+    const complete = pending + "\x1b[?2026l";
+    const terminal = {
+      markOutput: () => output.length,
+      typeText: () => {
+        output = complete;
+      },
+      waitForScreen: async (ready) => {
+        for (const row of [
+          "Working…",
+          "Installing app…",
+          "Still installing app. Wait for it to finish.",
+        ]) {
+          assert.equal(ready(lines.with(2, "  " + row), complete), false, row);
+        }
+
+        const settled = [
+          "",
+          "  Plugins  Browse",
+          "  Working…",
+          "  ✓ Installed app.",
+          "",
+          "",
+          "  Esc back",
+        ];
+        assert.equal(ready(settled, pending), false, "partial redraw");
+        assert.ok(ready(settled, complete), "a description may say Working…");
+      },
+      waitForQuiet: async () => undefined,
+    };
+    await send(terminal, { kind: "input", text: "\r" });
+  });
+  for (const { form, columns, tabs, shown } of [
+    {
+      form: "full",
+      columns: 80,
+      tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages (2)  Settings ",
+      shown: "Browse  Installed  Marketplaces  Pending  Messages (2)  Settings",
+    },
+    {
+      form: "full strip beside the logo",
+      columns: 100,
+      tabs: "\x1b[7m Browse \x1b[0m Installed  Marketplaces  Pending  Messages  Settings ",
+      shown: "Browse  Installed  Marketplaces  Pending  Messages  Settings",
+    },
+    {
+      form: "compact",
+      columns: 61,
+      tabs: " ‹ \x1b[7mInstalled\x1b[0m 2/6 ›  Messages (2)",
+      shown: "‹ Installed 2/6 ›  Messages (2)",
+    },
+  ]) {
+    test("all six tabs count in the " + form + " strip", async () => {
+      const hasLogo = columns !== 80;
+      const lines = [
+        "  Plugins " + tabs + (hasLogo ? `\x1b[2;${columns - 8}H` + tabLogo : ""),
+        "",
+        "    ○ lint (remote)  [project]",
+      ];
+      const frame = await draw(columns, 24, lines);
+      const context = { id: "I1", step: {} };
+      const { frame: approved, changes } = staged(frame, context);
+      const strip = rowText(approved.rows[1]);
+      const text = "  Plugins  " + shown;
+      assert.equal(strip, hasLogo ? text.padEnd(columns - 9) + tabLogo : text);
+      assert.deepEqual(approved.rows[3], frame.rows[3]);
+      assert.deepEqual(changes, []);
+      assert.equal(compareCells(frame, approved, context).failure, undefined);
+      const wrong = structuredClone(approved);
+      wrong.rows[1].cells[text.length - 2][0] = "x";
+      const { kind, row, column } = compareCells(frame, wrong, context).failure;
+      assert.deepEqual([kind, row, column], ["cell", 2, text.length - 1]);
+      assert.deepEqual(approved, frame);
+    });
+  }
+
+  test("the comparison checks Pending and its position in both strips", async () => {
+    const context = { id: "I1", step: {} };
+    const full = await draw(80, 24, [
+      "  Plugins  Browse  Installed  Marketplaces \x1b[7m Pending \x1b[0m Messages  Settings ",
+    ]);
+    const { frame } = staged(full, context);
+    const missing = await draw(80, 24, [
+      "  Plugins  Browse  Installed  Marketplaces  Messages  Settings",
+    ]);
+    assert.equal(compareCells(full, missing, context).failure.kind, "cell");
+    assert.equal(
+      rowText(frame.rows[1]),
+      "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings",
+    );
+    const compact = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/6 ›  Messages (2)"]);
+    assert.deepEqual(staged(compact, context), { frame: compact, changes: [] });
+    const stale = await draw(60, 20, ["  Plugins  ‹ \x1b[7mPending\x1b[0m 4/5 ›  Messages (2)"]);
+    assert.equal(compareCells(compact, stale, context).failure.kind, "cell");
+  });
+  test("only paired Disable rows name the reviewed layer of each scope", async () => {
+    const { fixture } = cases.find(({ id }) => id === "PN3-project");
+    await withPin(async (open) => {
+      const original = open(fixture);
+      const paired = open({ ...fixture, terminalComparison: true });
+      assert.deepEqual(original.pendingPlan(), [
+        { scope: "project", label: "Disable app@tools" },
+        { scope: "user", label: "Disable app@tools" },
+      ]);
+      assert.deepEqual(paired.pendingPlan(), [
+        { scope: "project", label: "Disable app@tools (Local)" },
+        { scope: "user", label: "Disable app@tools (Base)" },
+      ]);
+      const [row] = paired.pendingPlan("project");
+      const line = "    " + row.label + " [" + row.scope + "]";
+      const expected = await draw(80, 24, ["", "", line]);
+      const context = { id: "PN3-project", step: {} };
+      for (const wrong of [line.replace("Local", "Base"), line.replace("project", "user")]) {
+        const actual = await draw(80, 24, ["", "", wrong]);
+        assert.equal(compareCells(expected, actual, context).failure.kind, "cell");
+      }
+    });
+  });
+  test("Help opens from both entry points and after a literal question mark", () => {
+    const keysOf = (id) =>
+      cases
+        .find((item) => item.id === id)
+        ?.events.slice(1)
+        .map((event) => event.text);
+    assert.deepEqual(keysOf("N18"), [..."a? i1", "\x1b", "\x1b", "?", "\x1b", "\x1b"]);
+    assert.deepEqual(keysOf("HP1"), ["\x1b[D", "\x1b[F", "\r", "\x1b", "\x1b"]);
+    assert.deepEqual(keysOf("HP2"), [" ", "?", "\x1b[B", "\r", "\x1b", "\x1b", "\x1b"]);
+  });
+
+  test("the Help keys reach every command in order at each width", async () => {
+    const commands = productionCases
+      .filter(({ id }) => id.startsWith("HP3-"))
+      .map(({ example }) => example[1]);
+    const last = cases.find(({ id }) => id === "HP3-marketplace-help");
+    await withPin((open) => {
+      const raw = open(last.fixture);
+      raw.go("help");
+      assert.deepEqual(
+        raw
+          .items()
+          .filter((item) => item.id)
+          .map((item) => item.label),
+        commands.slice(0, 26),
+      );
+      for (const cell of journeys(last, true)) {
+        if (cell.noColor || cell.theme !== "dark") {
+          continue;
+        }
+
+        const app = open({ ...cell.fixture, terminalComparison: true }, cell);
+        app.render();
+        const visited = [];
+        const start = cell.events.findIndex(({ text }) => text === "?");
+        for (const event of cell.events.slice(start, -2)) {
+          app.handleInput(event.text);
+          const focus = plainRows(app).find((line) => line.startsWith("  ❯ "));
+          if (focus) {
+            visited.push(focus.slice(4).split("  ")[0]);
+          }
+        }
+
+        assert.deepEqual(visited, commands, sizeKey(cell));
+      }
+    });
+  });
+
+  test("Settings keeps all actions through Help (D-PBT-02)", async () => {
+    const context = { id: "I1", step: {} };
+    const items = {
+      Autoapply: "Effective: Off · default",
+      Import: "Add marketplaces and plugins from Claude Code",
+      Reset: "Preview a rebuild from the existing configuration",
+      "Reload now": "Reload Pi even when no plugin changes are pending",
+      Help: "Keys, plugin states and the command reference",
+    };
+    const page = (marked, tab) =>
+      draw(80, 24, [
+        "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ".replace(
+          " " + tab + " ",
+          "\x1b[7m " + tab + " \x1b[0m",
+        ),
+        "",
+        ...Object.entries(items).flatMap(([name, about]) => [
+          (name === marked ? "  ❯ " : "    ") + name,
+          "      " + about,
+        ]),
+      ]);
+    const { frame, changes } = staged(await page("Reload now", "Settings"), context);
+    const rows = frame.rows.map(rowText).slice(3);
+    const kept = [
+      "    Autoapply",
+      "      " + items.Autoapply,
+      "    Import",
+      "      " + items.Import,
+      "    Reset",
+      "      " + items.Reset,
+      "  ❯ Reload now",
+      "      " + items["Reload now"],
+      "    Help",
+      "      " + items.Help,
+    ];
+    assert.deepEqual(rows.filter(Boolean), kept);
+    assert.deepEqual(rows.slice(0, kept.length), kept);
+    const missing = structuredClone(frame);
+    missing.rows[5] = plainRow("", 80);
+    assert.equal(
+      compareCells(await page("Reload now", "Settings"), missing, context).failure.kind,
+      "cell",
+    );
+    assert.deepEqual(changes, []);
+    const shifted = structuredClone(frame);
+    shifted.rows.splice(11, 0, plainRow("", 80));
+    shifted.rows.pop();
+    assert.equal(compareCells(frame, shifted, context).failure.kind, "cell");
+    missing.rows[5] = frame.rows[5];
+    missing.rows[11] = plainRow("", 80);
+    assert.equal(compareCells(frame, missing, context).failure.kind, "cell");
+  });
+  test("missing cases, sizes, appearances and transitions fail the sweep", () => {
+    const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    checkMatrix(cases, matrix);
+    assert.throws(() => checkMatrix(cases.slice(1), matrix), /duplicate case/);
+    for (const select of [(c) => c.theme === "dark", (c) => !c.noColor, (c) => c.columns !== 79]) {
+      assert.throws(() => checkMatrix(cases, matrix.filter(select)), /matrix cell/);
+    }
+
+    assert.throws(
+      () => checkMatrix(cases, matrix.with(0, { ...matrix[0], events: matrix[0].events.slice(1) })),
+      /missing transition/,
+    );
+  });
+  test("a repeated arrow preserves every cell until a distinct action", () => {
+    const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    const index = cases.findIndex(({ id }) => id === "M3-arrows");
+    const scenario = cases[index];
+    const repeat = scenario.events[9];
+    const wrong = scenario.events.with(9, { ...repeat, text: "\x1b[D" });
+    assert.throws(
+      () => checkMatrix(cases.with(index, { ...scenario, events: wrong }), matrix),
+      /wrong removal keys/,
+    );
+    const selected = { normalized: { columns: 1, rows: [{ cells: [["U", 1, "Inverse"]] }] } };
+    const plain = { normalized: { columns: 1, rows: [{ cells: [["U", 1, ""]] }] } };
+    assert.equal(checkMovement(selected, selected, repeat), undefined);
+    assert.equal(checkMovement(plain, selected, repeat).changed.kind, "cell");
+    assert.equal(checkMovement(selected, selected, scenario.events[10]).kind, "stale frame");
+  });
+  test("a pointer target that is missing or stands twice sends no report", async () => {
+    const press = { name: "Press", pointer: "press", target: "lint" };
+    const frameOf = (text) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        { kind: "output", text },
+      ]);
+    const sent = [];
+    const events = [];
+    const terminal = {
+      snapshot: async () => ({ columns: 60, rows: 20, events }),
+      markOutput: () => 0,
+      typeText: (text) => sent.push(text),
+      waitForScreen: async () => undefined,
+      waitForQuiet: async () => undefined,
+    };
+    for (const text of ["\x1b[5;5Happ", "\x1b[5;5Hlint\x1b[6;5Hlint"]) {
+      const frame = await frameOf(text);
+      await assert.rejects(capture(terminal, press, 1, false, frame), /expected lint once/u);
+    }
+
+    const bar = { ...press, target: { bar: "thumb" } };
+    const plain = await frameOf("\x1b[5;5Hlint");
+    await assert.rejects(capture(terminal, bar, 1, false, plain), /scrollbar part thumb/u);
+    assert.deepEqual(sent, []);
+    events.push({ kind: "resize", columns: 60, rows: 20 });
+    await capture(terminal, press, 1, false, plain);
+    assert.deepEqual(sent, ["\x1b[<0;5;5M"]);
+  });
+  test("a report that misses its target in the saved frame fails the comparison", async () => {
+    const step = { name: "Press", pointer: "press", target: "lint", unchanged: true };
+    const start = [
+      { kind: "resize", columns: 60, rows: 20 },
+      { kind: "output", text: "\x1b[5;5Hlint" },
+    ];
+    const frame = await replay(start);
+    const recordOf = (text) => ({
+      index: 1,
+      start: 2,
+      input: { kind: "input", text },
+      raw: frame,
+      snapshot: { columns: 60, rows: 20, events: [...start, { kind: "input", text }] },
+    });
+    assert.equal(checkTransition(recordOf("\x1b[<0;5;5M"), step, 1, false, frame), undefined);
+    for (const text of ["\x1b[<0;6;5M", "\x1b[<0;5;6M", "\x1b[<0;5;5m", "\x1b[<2;5;5M"]) {
+      const failure = checkTransition(recordOf(text), step, 1, false, frame);
+      assert.equal(failure?.kind, "input order", text);
+    }
+  });
+  test("inspection routes keep the file change and second selection before Info", () => {
+    const blocked = cases.find((item) => item.id === "R9");
+    const delayed = cases.find((item) => item.id === "K9");
+    assert.deepEqual(
+      blocked.events.map((step) => step.name),
+      ["Browse", "Enter", "Inspect missing source", "Ignore Enter", "Back", "Back", "Editor"],
+    );
+    assert.deepEqual(
+      delayed.events.map((step) => step.name),
+      ["Browse", "Enter", "Back", "Down", "Enter", "End", "Enter", "Back", "Back", "Editor"],
+    );
+    for (const route of [blocked, delayed]) {
+      checkRoute(route);
+      const events = route.events.slice();
+      [events[2], events[3]] = [events[3], events[2]];
+      assert.throws(() => checkRoute({ ...route, events }), /inspection keys/u);
+    }
+  });
+
+  test("scoped marketplace routes require every parent and the original scope", () => {
+    const scoped = cases.filter(({ id }) => id.startsWith("K10-"));
+    assert.deepEqual(
+      scoped.map(({ id }) => id),
+      ["K10-install", "K10-fresh", "K10-reopen", "K10-remove", "K10-refuse"],
+    );
+    for (const scenario of scoped) {
+      checkRoute(scenario);
+      const wrong = structuredClone(scenario);
+      wrong.fixture.markets[0].scope = "user";
+      assert.throws(() => checkRoute(wrong), /marketplace fixture/u);
+
+      const missing = structuredClone(scenario);
+      const route = missing.restored ?? missing;
+      route.events.splice(-3, 1);
+      assert.throws(() => checkRoute(missing), /missing transition/u);
+      route.events.splice(-2, 0, { name: "Enter", text: "\r" });
+      assert.throws(() => checkRoute(missing), /marketplace keys/u);
+    }
+  });
+
+  test("private source and joined description routes keep every input and cell", async () => {
+    const short = ["C8-apostrophe", "C8-question"];
+    const info = short.map((id) => id + "-info");
+    const joined = ["C9-join-start", "C9-join-wrap", "C9-join-ok", "C9-join-stop"];
+    const required = [...short, ...info, "C8-stale", ...joined];
+    const routes = cases.filter(({ id }) => required.includes(id));
+    assert.deepEqual(routes.map(({ id }) => id).sort(), required.sort());
+    for (const route of routes) {
+      const keys = route.events.slice(1).map((event) => event.text);
+      if (short.includes(route.id)) {
+        assert.deepEqual(keys, ["\x1b[C", "\x1b[C", "\r", "\x1b", "\x1b"]);
+      } else if (info.includes(route.id)) {
+        assert.deepEqual(keys, [
+          "\x1b[C",
+          "\x1b[C",
+          "\r",
+          "\x1b[F",
+          "\x1b[A",
+          "\x1b[A",
+          "\x1b[A",
+          "\r",
+          "\x1b[F",
+          "\x1b",
+          "\x1b",
+          "\x1b",
+        ]);
+        assert.throws(
+          () => checkRoute({ ...route, events: route.events.toSpliced(8, 1) }),
+          /missing transition/u,
+        );
+      } else if (route.id === "C8-stale") {
+        assert.deepEqual(keys, ["\r", "\r"]);
+      } else {
+        assert.deepEqual(keys, ["\r", "\r", "\x1b", "\x1b[F", "\r", "\x1b", "\x1b", "\x1b"]);
+      }
+
+      checkRoute(route);
+    }
+
+    for (const [id, text, mutation] of [
+      ["C8-question-info", "m?token=***", "m?token=***?private"],
+      ["C9-join-wrap", "│ \u034f❯ Install", "\u034f❯ Install"],
+      ["C9-join-stop", "│ \u034f⊘ Install failed", "│ \u034f⊘ Install failed!"],
+    ]) {
+      const frame = (value) =>
+        replay([
+          { kind: "resize", columns: 60, rows: 20 },
+          { kind: "output", text: "\x1b[4;1H  ‹ Info\x1b[9;3H" + value },
+        ]);
+      const expected = await frame(text);
+      const context = { id, step: {} };
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      assert.equal(compareCells(expected, await frame(mutation), context).failure?.kind, "cell");
+    }
+  });
+  test("scoped results retain the last warning and the path back through tools", async () => {
+    const routes = cases.filter(({ id }) => id.startsWith("R14-"));
+    assert.deepEqual(
+      routes.map(({ id }) => id),
+      ["R14-control", "R14-short", "R14-long"],
+    );
+    for (const route of routes) {
+      checkRoute(route);
+      const long = route.id === "R14-long";
+      const fixture = cases.find(({ id }) => id === (long ? "R13-overflow" : "R11-agent")).fixture;
+      assert.deepEqual(route.fixture, fixture);
+      assert.deepEqual(
+        route.events.slice(1).map((e) => e.text),
+        [
+          "\x1b[C",
+          "\x1b[C",
+          "\x1b[B",
+          "\r",
+          "\r",
+          "\r",
+          "\r",
+          "\r",
+          "\x1b",
+          "\x1b",
+          "\x1b",
+          ...(long ? ["\x1b[D", "\x1b[D", "\x1b[D", "\x1b[D", "\r", "\x1b[F", "\x1b"] : []),
+          "\x1b",
+        ],
+      );
+    }
+
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      {
+        kind: "output",
+        text: '\x1b[4;1H  ‹ Message\x1b[16;5Hagent source "helper" at "[redacted path]\x1b[17;3H❯ Dismiss message',
+      },
+    ]);
+    for (const column of [3, 4]) {
+      const altered = structuredClone(frame);
+      altered.rows[15].cells[column][0] = column === 4 ? " " : "a";
+      const { failure } = compareCells(frame, altered, {
+        id: "R14-long",
+        step: {},
+      });
+      assert.deepEqual([failure.kind, failure.row, failure.column], ["cell", 16, column + 1]);
+    }
+  });
+  test("Actions opens the page of its tab", async () => {
+    await withPin((open) => {
+      for (const [tab, page] of [
+        ["Marketplaces", "market-bulk"],
+        ["Installed", "bulk"],
+      ]) {
+        const app = open(listed);
+        app.tab = pinTabs.indexOf(tab);
+        assert.ok(plainRows(app).some((row) => row.includes("Actions ^A")));
+        app.handleInput(String.fromCharCode(1));
+        assert.equal(app.page, page);
+      }
+    });
+  });
+  test("a missing removal question or an extra action fails the reviewed comparison", async () => {
+    const route = cases.find(({ id }) => id === "RM5-warns");
+    await withPin(async (open) => {
+      const app = open(route.fixture);
+      for (const event of route.events) {
+        if (!event.open) {
+          app.handleInput(event.text);
+        }
+
+        app.render();
+      }
+
+      assert.equal(app.page, "removal");
+      const lines = plainRows(app);
+      const title = lines.indexOf("  ‹ Remove marketplace tools?");
+      const actions = lines.findIndex((line) => line.includes("Cancel    Remove"));
+      assert.ok(title >= 0 && actions > title);
+      assert.ok(lines.includes("      one@spare"));
+      assert.ok(!lines.includes("      two@spare"));
+      const context = {
+        ...route,
+        step: route.events.at(-1),
+        index: route.events.length - 1,
+      };
+      const styled = app.render();
+      const expected = await draw(100, 32, styled.slice(1));
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      for (const changed of [
+        styled.with(title, ""),
+        styled.with(actions, styled[actions] + "    Install"),
+      ]) {
+        const actual = await draw(100, 32, changed.slice(1));
+        assert.equal(compareCells(expected, actual, context).failure?.kind, "cell");
+      }
+
+      assert.throws(
+        () => checkRoute({ ...route, events: route.events.slice(0, -1) }),
+        /missing transition/u,
+      );
+    });
+  });
+  test("an empty list points to updating a marketplace", async () => {
+    const { fixture } = cases.find(({ id }) => id === "E3");
+    await withPin((open) => {
+      const app = open(fixture);
+      assert.equal(
+        app.emptyText(),
+        "No plugins in your marketplaces. Add a marketplace, or update the ones you have.",
+      );
+      app.go("market-plugins", { market: app.markets[0] });
+      assert.equal(
+        app.emptyText(),
+        "No plugins in this marketplace. Update marketplace refreshes its catalog.",
+      );
+    });
+  });
+  test("only Messages says fetch where the pin says info --fetch", async () => {
+    const command = "/claude:plugin info --fetch ghp@gits --scope project";
+    for (const tab of ["Messages", "Browse"]) {
+      const strip =
+        "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ".replace(
+          " " + tab + " ",
+          "\x1b[7m " + tab + " \x1b[0m",
+        );
+      const page = [strip, "", "  ✓ Fetched ghp.", "      " + command];
+      const frame = await draw(80, 24, page);
+      const { frame: approved, changes } = staged(frame, { id: "D6" });
+      const isShort = tab === "Messages";
+      const wanted = isShort ? command.replace("info --fetch", "fetch") : command;
+      assert.equal(rowText(approved.rows[4]), "      " + wanted);
+      const named = changes.filter(({ control }) => control === "Command of a fetch");
+      assert.equal(named.length, isShort ? 1 : 0);
+    }
+
+    const wrapped = await draw(60, 20, [
+      "  Plugins  ‹ \x1b[7mMessages\x1b[0m 5/6 ›",
+      "",
+      "  ❯ ✓ Fetched ghp.  [project]",
+      "      /claude:plugin info --fetch ghp@gits --scope",
+      "      project",
+    ]);
+    const { frame: joined } = staged(wrapped, { id: "D6" });
+    assert.deepEqual(joined.rows.slice(3, 6).map(rowText), [
+      "  ❯ ✓ Fetched ghp.  [project]",
+      "      /claude:plugin fetch ghp@gits --scope project",
+      "",
+    ]);
+  });
+  test("the companion replaces only the row that names the MCP implementation", async () => {
+    const lines = [
+      "  Plugins  Browse",
+      "",
+      "  ‹ Info",
+      "    ● app@tools [project]",
+      "    MCP servers · supported",
+      "    MCP implementation: builtin",
+      "    Runtime: MCP server: api · not loaded",
+    ];
+    const context = { id: "D9-state", step: {} };
+    const { frame: approved, changes } = staged(await draw(60, 20, lines), context);
+    const pi = lines.with(5, "    Requires mcp".padEnd(60));
+    assert.equal(difference(await draw(60, 20, pi), approved), undefined);
+    assert.deepEqual(
+      changes.map(({ decision, control, row }) => [decision, control, row]),
+      [["PBC-04", "MCP implementation", 7]],
+    );
+    const wrong = await draw(60, 20, pi.with(6, "    Runtime: MCP server: api · failed"));
+    assert.equal(difference(wrong, approved).row, 8);
+    const form = await draw(60, 20, lines.with(2, "  ‹ Install · app"));
+    assert.deepEqual(staged(form, context).changes, []);
+  });
+  for (const [title, row, wrong] of [
+    ["a row without its box", "[ ] ○ lint (available)", "○ lint (available)"],
+    ["a box without its check", "[x] ○ lint (available)", "[ ] ○ lint (available)"],
+    [
+      "a check that is not there",
+      "[ ] ⊖ lint (partially-available)",
+      "[x] ⊖ lint (partially-available)",
+    ],
+    ["a box on an installed plugin", "    ● app (installed)", "[ ] ● app (installed)"],
+    ["a box on an unavailable plugin", "    ⊘ lib (unavailable)", "[ ] ⊘ lib (unavailable)"],
+    [
+      "a row that does not keep the columns of a box",
+      "    ⊘ lib (unavailable)",
+      "⊘ lib (unavailable)",
+    ],
+    [
+      "a description that does not keep them",
+      "[ ] ○ app\x1b[7;11HFormats code.",
+      "[ ] ○ app\x1b[7;7HFormats code.",
+    ],
+  ]) {
+    test(title + " fails the comparison", async () => {
+      const list = (text) =>
+        replay([
+          { kind: "resize", columns: 60, rows: 20 },
+          { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[6;1H    " + text },
+        ]);
+      const context = { id: "F9", step: { exit: true } };
+      const expected = await list(row);
+      assert.equal(compareCells(expected, expected, context).failure, undefined);
+      assert.deepEqual(staged(expected, context).changes, []);
+      assert.equal(compareCells(expected, await list(wrong), context).failure?.kind, "cell");
+    });
+  }
+
+  test("a hint row without the key of the box fails the comparison", async () => {
+    const hint = (text) =>
+      replay([
+        { kind: "resize", columns: 80, rows: 24 },
+        { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[23;1H  ↑ ↓ navigate" + text },
+      ]);
+    const context = { id: "F9", step: { exit: true } };
+    const expected = await hint(" · Space select · Enter details");
+    assert.equal(compareCells(expected, expected, context).failure, undefined);
+    const wrong = await hint(" · Enter details");
+    assert.equal(compareCells(expected, wrong, context).failure?.kind, "cell");
+  });
+  test("a caret one cell away from its place fails the comparison", async () => {
+    const frame = (field) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        { kind: "output", text: "\x1b[2;1H  Plugins  Browse\x1b[4;1H  ❯ ⌕ " + field },
+      ]);
+    const context = { id: "N14", step: {} };
+    const expected = await frame("lin\x1b[7mt\x1b[0m");
+    assert.equal(compareCells(expected, expected, context).failure, undefined);
+    const moved = await frame("lint\x1b[7m \x1b[0m");
+    const { kind, row, column } = compareCells(expected, moved, context).failure;
+    assert.deepEqual([kind, row, column], ["cell", 4, 10]);
+  });
+  test("the alphabetical summary adjustment preserves every other cell", async () => {
+    const frame = await replay([
+      { kind: "resize", columns: 60, rows: 20 },
+      {
+        kind: "output",
+        text: "\x1b[4;1H  ‹ tools [project]\x1b[7;1H  Installed:   lib, app",
+      },
+    ]);
+    const adjusted = structuredClone(frame);
+    const changes = [];
+    alphabeticalSummary(adjusted, { id: "K10-fresh" }, changes);
+    assert.equal(changes.length, 1);
+    assert.equal(rowText(adjusted.rows[6]), "  Installed:   app, lib");
+    const ordered = structuredClone(frame);
+    for (const [i, letter] of [..."app, lib"].entries()) {
+      ordered.rows[6].cells[15 + i][0] = letter;
+    }
+
+    assert.deepEqual(adjusted, ordered);
+    for (const id of ["K10-install", "K10-reopen", "R14-long"]) {
+      const other = structuredClone(frame);
+      alphabeticalSummary(other, { id }, []);
+      assert.deepEqual(other, frame);
+    }
+
+    const different = structuredClone(frame);
+    different.rows[6].cells[15][0] = "x";
+    const original = structuredClone(different);
+    alphabeticalSummary(different, { id: "K10-fresh" }, []);
+    assert.deepEqual(different, original);
+  });
+
+  test("only the plain removal prompt can replace the selected space", async () => {
+    const routes = cases.filter(({ id }) => id.startsWith("M3-plain-"));
+    assert.deepEqual(
+      routes.map(({ id }) => id),
+      ["M3-plain-cancel", "M3-plain-confirm"],
+    );
+    for (const route of routes) {
+      checkRoute(route);
+      assert.equal(environment(route).FORCE_COLOR, "0");
+      assert.throws(() => checkRoute({ ...route, unstyled: false }), /capability/u);
+      const wrong = route.events.with(8, { name: "Right", text: "\x1b[D" });
+      assert.throws(() => checkRoute({ ...route, events: wrong }), /removal keys/u);
+    }
+
+    const ask = (title, text, button) =>
+      replay([
+        { kind: "resize", columns: 60, rows: 20 },
+        {
+          kind: "output",
+          text:
+            "\x1b[2;1H  Plugins  Installed\x1b[4;1H" +
+            title +
+            "\x1b[5;1H" +
+            text +
+            "\x1b[15;1H    Cancel    " +
+            button +
+            " ",
+        },
+      ]);
+    const frame = await ask("  ‹ Uninstall app?", "    Project / Base · app", "Uninstall");
+    const cancel = structuredClone(frame);
+    cancel.rows[14].cells[2][0] = "❯";
+    const context = {
+      id: routes[0].id,
+      step: routes[0].events[7],
+      index: 7,
+      unstyled: true,
+    };
+    assert.equal(compareCells(frame, cancel, context).failure, undefined);
+    assert.ok(compareCells(frame, frame, context).failure);
+    const first = "    Project / Base · app";
+    const scrolled = await ask("  ‹ Uninstall app?", first.padEnd(56) + "↑", "Uninstall");
+    const chosen = structuredClone(scrolled);
+    chosen.rows[14].cells[2][0] = "❯";
+    assert.equal(compareCells(scrolled, chosen, context).failure, undefined);
+    const history = "    Delete all 2 messages of the history.";
+    const clear = await ask("  ‹ Clear all messages?", history, "Clear");
+    const marked = structuredClone(clear);
+    marked.rows[14].cells[2][0] = "❯";
+    assert.equal(compareCells(clear, marked, context).failure, undefined);
+    assert.ok(compareCells(clear, clear, context).failure);
+    const mixed = await ask("  ‹ Uninstall app?", "    Project / Base · app", "Clear");
+    assert.ok(compareCells(mixed, marked, context).failure);
+    for (const override of [{ id: "M3" }, { unstyled: false }, { index: 8 }, { index: 6 }]) {
+      assert.ok(compareCells(frame, cancel, { ...context, ...override }).failure);
+    }
+
+    const arrow = referenceStep(routes[0], 8, routes[0].events[8]);
+    const record = {
+      index: 8,
+      input: inputFor(arrow, true),
+      start: 0,
+      raw: frame,
+      snapshot: { columns: 60, rows: 20, events: [] },
+    };
+    assert.equal(checkTransition(record, arrow, 8, true).kind, "input order");
+    record.snapshot.events.push(record.input);
+    assert.equal(checkTransition(record, arrow, 8, true), undefined);
+    assert.equal(checkTransition(record, routes[0].events[8], 8, false).kind, "stale frame");
+    const styled = structuredClone(frame);
+    styled.rows[14].cells[4][2] = "Inverse";
+    assert.ok(compareCells(styled, cancel, context).failure);
+    for (const column of [3, 12]) {
+      const extra = structuredClone(cancel);
+      extra.rows[14].cells[column][0] = "❯";
+      assert.equal(compareCells(frame, extra, context).failure?.column, column + 1);
+    }
+  });
+  test("each archived folder replays its own fixture, keys and terminal", () => {
+    const primary = cases.flatMap((scenario) => [...journeys(scenario, true)]);
+    checkMatrix(cases, primary);
+    const select = replaySelector(primary);
+    const parent = "K10-refuse-60x20-dark-color";
+    const restored = "K10-refuse-restored-60x20-dark-color";
+    assert.deepEqual(select(restored).map(cellId), [restored]);
+    assert.deepEqual(select(parent + "," + restored).map(cellId), [parent, restored]);
+    assert.deepEqual(select("K10-refuse").map(cellId), [
+      "K10-refuse-120x40-dark-color",
+      "K10-refuse-restored-120x40-dark-color",
+    ]);
+    assert.deepEqual(select("K4-59x19," + restored).map(cellId), [
+      "K4-59x19-60x20-dark-color",
+      restored,
+    ]);
+    for (const name of ["", " ", ",", parent + ",", "K10-refuse-restored", "../" + restored]) {
+      assert.throws(() => select(name), /unknown|empty/u);
+    }
+
+    assert.throws(() => replaySelector([...primary, primary[0]]), /duplicate/u);
+    const expected = [];
+    const refusal = cases.find((item) => item.id === "K10-refuse");
+    for (const cell of primary) {
+      const group = [cell];
+      if (cell.id === refusal.id) {
+        const { columns, rows, theme, noColor } = cell;
+        const sibling = { ...refusal.restored, columns, rows, theme, noColor };
+        checkMarketplaceRoute(sibling);
+        group.push(sibling);
+        assert.deepEqual(select(cellId(sibling)), [sibling]);
+      }
+
+      assert.deepEqual(select(cellId(cell)), group);
+      expected.push(...group);
+    }
+
+    assert.equal(expected.length, primary.length + 16);
+    assert.equal(new Set(expected.map(cellId)).size, expected.length);
+    assert.deepEqual(select(), expected);
+  });
+
+  test("every visual route has a complete replay matrix", () => {
+    const groups = Object.entries({ E: 5, C: 10, I: 10, R: 14, K: 10, M: 6 });
+    const routes = groups.flatMap(([group, count]) =>
+      Array.from({ length: count }, (_, index) => group + String(index + 1)),
+    );
+    const searches = "S1 S2 S3 S4 S6 S9 S11 S20 S24 N3 N9 N14 N18 P8".split(" ");
+    const pointing = "P1 P2 P5 P6 P7 P9 P15 P18".split(" ");
+    const facts = "D6 D7 D8 D9 D10 D11".split(" ");
+    const editing = "T2 T6 T10 T11 T12 T14 T15 T16 T17".split(" ");
+    const filters = "F1 F8 F9 F12 F15 F19 F20 F21 N12 N17 N20".split(" ");
+    for (const route of [
+      ...routes,
+      ...Array.from({ length: 19 }, (_, i) => "PN" + String(i + 1)),
+      ...Array.from({ length: 12 }, (_, i) => "IM" + String(i + 1)),
+      ...Array.from({ length: 18 }, (_, i) => "RS" + String(i + 1)),
+      ...Array.from({ length: 8 }, (_, i) => "HP" + String(i + 1)),
+      ...Array.from({ length: 10 }, (_, i) => "AA" + String(i + 1)),
+      "N13",
+      "N19",
+      "N30",
+      "N31",
+      "N33",
+      "N34",
+      "N35",
+      "N36",
+      "N37",
+      ...searches,
+      ...facts,
+      ...editing,
+      ...filters,
+      ...pointing,
+      "Z1",
+      "Z2",
+      "Z3",
+      "Z4",
+      "Z5",
+      ...["H1", "H3", "H4", "H5", "H6", "H7"],
+      ...["OC1", "OC2", "OC3", "OC4", "OC5", "OC6", "OC7", "OC8", "OC9", "OC10", "OC11", "OC12"],
+      ...["DC1", "DC3", "D09", "AU7", "AU8", "AW1", "AW2", "AW3", "B10", "Y36", "U5", "E"],
+      ...["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"],
+      ...["Q1", "Q2", "Q3", "U1", "U2", "V5", "V30"],
+      ...["R31", "R32", "R33", "R34"],
+      ...["E32", "E33", "E34", "E35", "E36"],
+      ...[
+        "MJ1",
+        "MV4",
+        "BS1",
+        "BS2",
+        "BS3",
+        "BS4",
+        "MV1",
+        "AD1",
+        "AD2",
+        "AD3",
+        "AD4",
+        "AD5",
+        "AD6",
+        "AD7",
+        "AD8",
+        "AD9",
+        "AD10",
+        "AD11",
+        "RM3",
+        "RM4",
+        "RT1",
+        "RT2",
+        "RM7",
+        "RM8",
+        "RM10",
+        "RM5",
+        "RM6",
+        "RM2",
+        "RM9",
+        "RM1",
+        "AU1",
+        "AU2",
+        "AU3",
+        "AU4",
+        "AU5",
+        "AU6",
+        "MV1",
+        "MU1",
+        "MU2",
+        "MU3",
+        "MU4",
+        "MU7",
+        "MU5",
+        "MU6",
+        "AD12",
+      ],
+      ...["B8", "B9", "P30", "P31", "P32", "P33", "P34"],
+      "G1",
+      "G2",
+      "G3",
+      "G4",
+      "G5",
+      "G6",
+      "G7",
+      "G8",
+      "G9",
+      "G10",
+      "G11",
+      "G12",
+      "W1",
+      "W2",
+      "W3",
+      "W4",
+      "W5",
+      "W6",
+      "W7",
+      "X1",
+      "X2",
+      "X3",
+      "X4",
+      "X5",
+      "X6",
+      "X7",
+      "X8",
+      "X9",
+      "X10",
+      "X11",
+      "X12",
+      "X30",
+      "X31",
+      "X33",
+      "Y1",
+      "Y2",
+      "Y3",
+      "Y4",
+      "Y5",
+      "Y6",
+      "Y7",
+      "Y33",
+    ]) {
+      const examples = cases.filter(({ id }) => id.split("-")[0] === route);
+      assert.ok(examples.length, `missing route ${route}`);
+      for (const example of examples) {
+        const matrix = [...journeys(example, true)];
+        for (const size of ["60x20", "61x21", "79x24", "80x24", "100x32"]) {
+          for (const theme of ["dark", "light", "mono"]) {
+            const matches = matrix.filter(
+              (cell) => sizeKey(cell) === size && (cell.noColor ? "mono" : cell.theme) === theme,
+            );
+            assert.equal(matches.length, 1, `${example.id} ${size} ${theme}`);
+            assert.ok(matches[0].events.length, "empty journey");
+          }
+        }
+      }
+    }
+  });
+  test("a failure moves with its rows to the page that Pi shows, and hides none there", async () => {
+    const failure = ["  ⊘ Fetch failed for ghp: source", "    missing. See Messages."];
+    const form = [
+      "  Plugins",
+      "",
+      "  ‹ Fetch · ghp",
+      ...Array(11).fill(""),
+      ...failure,
+      "",
+      "  hints",
+    ];
+    const page = ["  Plugins", "", "  ‹ ghp", "  ❯ Fetch"];
+    const from = await draw(60, 20, form);
+    assert.ok(isForm(from));
+    const frame = await draw(60, 20, page);
+    assert.ok(!isForm(frame));
+    // The form of a batch stays on both sides, with the failure above its hints.
+    for (const title of ["Install · 1 plugin", "Install · 12 plugins"]) {
+      assert.ok(!isForm(await draw(60, 20, form.with(2, "  ‹ " + title))), title);
+    }
+
+    for (const title of [
+      "Install · plugins",
+      "Remove marketplace · tools",
+      "Remove marketplace tools?",
+    ]) {
+      assert.ok(isForm(await draw(60, 20, form.with(2, "  ‹ " + title))), title);
+    }
+
+    const changes = [];
+    keepFailure(from, frame, { index: 2 }, changes);
+    assert.deepEqual(frame.rows.slice(15, 17), from.rows.slice(15, 17));
+    assert.deepEqual(
+      changes.map(({ control, row, text }) => [control, row, text]),
+      failure.map((text, i) => ["Failure notice", 16 + i, text]),
+    );
+    const full = await draw(60, 20, [...page, ...Array(11).fill("  row")]);
+    assert.throws(() => keepFailure(from, full, {}, []), /hides a row/u);
+    assert.throws(() => keepFailure(frame, from, {}, []), /hides a row/u);
+    assert.throws(() => keepFailure(full, frame, {}, []), /shows no failure/u);
+  });
+  test("a wrong reason of a failure changes the comparison", async () => {
+    const wanted = cases.find((c) => c.id === "Y1-fetch");
+    const { fixture } = wanted;
+    const failure = { ...fixture.failure, reason: "network unreachable" };
+    const scenario = {
+      ...journeys({ ...wanted, fixture: { ...fixture, failure } }, false).next().value,
+      events: wanted.events.slice(0, 4),
+    };
+    const report = await withReference((source) => runLive(folder, source, scenario));
+    assert.equal(report.transitions.length, 4);
+    const { index, kind, expected, actual } = report.failure;
+    assert.deepEqual([index, kind, expected[0], actual[0]], [3, "cell", "n", "s"]);
+  });
+  test("focus styling on identical text changes the comparison", async (context) => {
+    context.diagnostic(`Control artifacts: ${folder}`);
+    await withReference((source) => selfTest(folder, source, context));
+  });
+} else {
+  process.stdout.write(JSON.stringify({ folder }) + "\n");
+  await withReference((source) => runCases(folder, source, id));
+}

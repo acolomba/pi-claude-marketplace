@@ -177,8 +177,12 @@ export function installTimerLadder(
   child: ChildLike,
   timeoutSeconds: number,
   label: string,
+  onSessionEnd?: () => void,
 ): TimerLadder {
   const seconds = normalizeSeconds(timeoutSeconds, label);
+  // A session shutdown has no grace period. Finish it even when the child
+  // has exited and a descendant still has a pipe open.
+  const grace = onSessionEnd === undefined ? SIGKILL_GRACE_SECONDS : 0;
   let sigtermFired = false;
 
   let sigtermTimer: NodeJS.Timeout | null = setTimeout(() => {
@@ -208,7 +212,7 @@ export function installTimerLadder(
     () => {
       if (needsSigkill(child, sigtermFired)) {
         hookDebugLog(
-          `exec-timer: SIGKILL after ${seconds + SIGKILL_GRACE_SECONDS}s (${label}); ` +
+          `exec-timer: SIGKILL after ${seconds + grace}s (${label}); ` +
             `the child or a process of its group ignored SIGTERM`,
         );
         const sent = child.kill("SIGKILL");
@@ -216,8 +220,10 @@ export function installTimerLadder(
           hookDebugLog(`exec-timer: SIGKILL kill() returned false (${label})`);
         }
       }
+
+      onSessionEnd?.();
     },
-    (seconds + SIGKILL_GRACE_SECONDS) * MS_PER_SECOND,
+    (seconds + grace) * MS_PER_SECOND,
   );
   sigkillTimer.unref();
 

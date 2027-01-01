@@ -54,6 +54,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import {
+  commandHelp,
+  commands,
+} from "../../extensions/pi-claude-marketplace/edge/browser/command-help.ts";
 import { getArgumentCompletions } from "../../extensions/pi-claude-marketplace/edge/completions/provider.ts";
 import {
   isCatalogVerb,
@@ -126,6 +130,7 @@ const EXPECTED_CATALOG_VERBS = [
 const COMPLETION_HEADS: { head: string; verb: CatalogVerb }[] = [
   ...EXPECTED_CATALOG_VERBS.map((verb) => ({ head: verb, verb })),
   { head: "ls", verb: "list" },
+  { head: "config", verb: "configure" },
   { head: "marketplace ls", verb: "marketplace list" },
   { head: "marketplace rm", verb: "marketplace remove" },
   // D-PL5-11: `market` completes exactly as `marketplace`.
@@ -154,8 +159,17 @@ for (const { head, verb } of COMPLETION_HEADS) {
     // act
     const items = await getArgumentCompletions(`${head} -`, EMPTY_RESOLVER, completionCache);
 
+    const referenceFlags = commandHelp(verb)
+      .filter((line) => line.startsWith("--"))
+      .map((line) => line.replace(/ .*/u, ""));
+
     // assert
     assert.ok(items !== null, `expected flag completions for "${head} -"`);
+    assert.deepStrictEqual(
+      sorted(items.map((item) => item.label)),
+      referenceFlags.sort(),
+      `Browser flags differ from completion for "${head}"`,
+    );
     // The global `--scope` base flag is excluded from the emitted side.
     const emittedLabels = sorted(
       items.map((item) => item.label).filter((label) => label !== "--scope"),
@@ -207,7 +221,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   reload: [],
   help: [],
   "marketplace help": [],
-  "marketplace add": ["--local"],
+  "marketplace add": ["--local", "--sparse"],
   "marketplace remove": ["--local"],
   "marketplace info": [],
   "marketplace list": [],
@@ -239,9 +253,11 @@ test("catalog and alias completions cover the complete router inventory", () => 
 
   // act
   const catalogHeads = COMPLETION_HEADS.map(({ head }) => head);
+  const references = sorted(commands);
 
   // assert
   assert.deepStrictEqual(sorted(catalogHeads), sorted(routerHeads));
+  assert.deepStrictEqual(references, sorted(EXPECTED_CATALOG_VERBS));
   assert.deepStrictEqual(
     sorted(Object.keys(HANDLER_ACCEPTED_PARSE_SETS)),
     sorted(EXPECTED_CATALOG_VERBS),
@@ -296,7 +312,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   reload: { documented: [], omitted: [] },
   help: { documented: [], omitted: [] },
   "marketplace help": { documented: [], omitted: [] },
-  "marketplace add": { documented: ["--local"], omitted: [] },
+  "marketplace add": { documented: ["--local", "--sparse"], omitted: [] },
   "marketplace remove": { documented: ["--local"], omitted: [] },
   "marketplace info": { documented: [], omitted: [] },
   "marketplace list": { documented: [], omitted: [] },
@@ -342,7 +358,7 @@ for (const verb of EXPECTED_CATALOG_VERBS) {
     );
     for (const flag of documented) {
       assert.ok(
-        usageLine.includes(`[${flag}]`),
+        usageLine.includes(flag === "--sparse" ? "[--sparse <paths...>]" : `[${flag}]`),
         `The top-level usage's "${verb}" line must document ${flag}: ${usageLine}`,
       );
     }

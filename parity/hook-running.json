@@ -151,9 +151,17 @@
     {
       "id": "hook.behavior.file-with-no-hooks-key",
       "capability": "Refuses a hooks file that holds the events with no `hooks` key around them.",
-      "state": "open",
-      "requirement": "PHRN-04",
-      "note": "The extension refuses such a file when `plugin.json` names it, and still loads it as `hooks/hooks.json`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/sources.feature :: A bare event map in hooks/hooks.json installs and its hook runs",
+        "features/hook/sources.feature :: Info on a plugin whose named hooks file has no hooks wrapper shows Claude Code's reason"
+      ],
+      "limits": [
+        {
+          "text": "A bare event map is valid at the default hooks/hooks.json path.",
+          "decision": "D-CPL6-02"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
     },
@@ -212,9 +220,10 @@
     {
       "id": "hook.behavior.linked-hooks-file",
       "capability": "Follows a symbolic link in the path of a hooks file that `plugin.json` names.",
-      "state": "open",
-      "requirement": "PHRN-05",
-      "note": "The extension follows a link at `hooks/hooks.json` that stays inside the plugin. It refuses a link in any other hooks path.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A named hooks file linked to another plugin in the marketplace runs once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/host-marketplace#share-files-within-a-marketplace-with-symlinks"
     },
@@ -229,11 +238,13 @@
     {
       "id": "hook.behavior.missing-script-after-a-timeout",
       "capability": "Discards the output and the exit code of a hook that its time limit stopped, so the rule about a missing script does not count for it.",
-      "state": "open",
-      "requirement": "PHRN-07",
-      "note": "The extension applies that rule to a stopped `Stop`, `SubagentStop`, or `UserPromptSubmit` hook too, so the hook ends as if it had succeeded.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "scenarios": [
+        "features/hook/process.feature :: A timed out prompt hook that reports a missing script shows the timeout",
+        "features/hook/async.feature :: An async rewake hook that exits 2 after its deadline cannot wake the model"
+      ]
     },
     {
       "id": "hook.behavior.missing-script-does-not-block",
@@ -259,27 +270,31 @@
     {
       "id": "hook.behavior.notice-severity",
       "capability": "Shows each notice of a hook as an error, a warning, or an information, as its kind asks.",
-      "state": "open",
-      "requirement": "PHIO-09",
-      "note": "The extension shows every notice of a hook as an information.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-output",
+      "scenarios": [
+        "features/hook/messages.feature :: A prompt hook's system message is shown to the user and not sent to the model",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message",
+        "features/hook/session-end.feature :: A SessionEnd hook that exits 1 shows its error and does not keep the next session from starting",
+        "features/hook/process.feature :: A timed out prompt hook that reports a missing script shows the timeout"
+      ]
     },
     {
       "id": "hook.behavior.one-bad-hook",
       "capability": "Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load.",
-      "state": "open",
-      "requirement": "PHRN-04",
-      "note": "The extension refuses the whole plugin on every event.",
+      "state": "declined",
+      "decision": "D-CPL6-02",
+      "note": "An entry that fails validation makes the plugin unavailable on every event. See the invalid HTTP URL cases in features/hook/handler-types.feature.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
     },
     {
       "id": "hook.behavior.one-bad-source",
       "capability": "Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed.",
-      "state": "open",
-      "requirement": "PHRN-04",
-      "note": "The extension refuses the whole plugin.",
+      "state": "declined",
+      "decision": "D-CPL6-02",
+      "note": "An invalid source makes the plugin unavailable even beside a valid default file. See the named file schema failure in features/hook/sources.feature.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load"
     },
@@ -309,27 +324,32 @@
     {
       "id": "hook.behavior.prompt-timeout-notice",
       "capability": "Shows the user a notice when a `UserPromptSubmit` hook reaches its time limit, with the name of the hook and the limit.",
-      "state": "open",
-      "requirement": "PHIO-09",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit"
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit",
+      "scenarios": [
+        "features/hook/process.feature :: A timed out prompt hook that reports a missing script shows the timeout"
+      ]
     },
     {
       "id": "hook.behavior.session-end-does-not-wait-for-a-hook",
       "capability": "Ends the session on time when a `SessionEnd` hook ignores the signal to stop.",
-      "state": "open",
-      "requirement": "PHRN-07",
-      "note": "The extension stops such a hook by force only 5 seconds after the signal, and Pi waits for that.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
+      "source": "https://code.claude.com/docs/en/hooks#sessionend-input",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook that ignores SIGTERM cannot delay the next session"
+      ]
     },
     {
       "id": "hook.behavior.session-end-error-notice",
       "capability": "Shows the user an error when a `SessionEnd` hook exits with a code other than 0 and 2.",
-      "state": "open",
-      "requirement": "PHIO-09",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#other-exit-codes"
+      "source": "https://code.claude.com/docs/en/hooks#other-exit-codes",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook that exits 1 shows its error and does not keep the next session from starting"
+      ]
     },
     {
       "id": "hook.behavior.session-end-time-limit",
@@ -378,10 +398,12 @@
     {
       "id": "hook.behavior.stop-block-notice",
       "capability": "Shows the user a notice with the reason when a `Stop` hook keeps the model working.",
-      "state": "open",
-      "requirement": "PHIO-09",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "binary:hook blocking error from command"
+      "source": "binary:hook blocking error from command",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
+      ]
     },
     {
       "id": "hook.behavior.two-plugins-with-one-manifest-name",
@@ -406,8 +428,8 @@
       ],
       "limits": [
         {
-          "text": "A plugin whose own hooks name such an event installs only with `--partial`. Claude Code installs it with a warning.",
-          "requirement": "PHRN-04"
+          "text": "Claude Code warns and skips the unknown event. Pi requires `--partial` for a plugin's own hooks. An unknown event in a skill hook does not require it.",
+          "decision": "D-CPL6-03"
         }
       ],
       "claudeCode": "2.1.358",
@@ -416,10 +438,12 @@
     {
       "id": "hook.behavior.wait-for-open-output",
       "capability": "Waits at most 10 seconds for a hook whose process has ended while a program that it started still holds its output open.",
-      "state": "open",
-      "requirement": "PHRN-07",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process"
+      "source": "https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process",
+      "scenarios": [
+        "features/hook/process.feature :: A hook that exits with its output open holds the turn for at most ten seconds"
+      ]
     },
     {
       "id": "hook.exit.ConfigChange",
@@ -448,18 +472,18 @@
     {
       "id": "hook.exit.Elicitation",
       "capability": "Declines the request of the MCP server when an `Elicitation` hook exits with code 2, and shows no dialog.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.ElicitationResult",
       "capability": "Holds back the user's answer when an `ElicitationResult` hook exits with code 2, and tells the MCP server that the user declined.",
-      "state": "open",
-      "requirement": "PHEV-14",
-      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
+      "state": "deferred",
+      "decision": "D-CPL21-04",
+      "note": "The MCP clients handle server questions without exposing the hook to this extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },

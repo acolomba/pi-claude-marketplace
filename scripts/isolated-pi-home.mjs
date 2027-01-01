@@ -65,6 +65,11 @@ if (process.env.PI_CM_TEST_HOME === undefined) {
   process.env.PI_CM_TEST_HOME = home;
   process.env.HOME = home;
   process.env.PI_CODING_AGENT_DIR = agentDir;
+  // Each test opts into the hook overrides it needs.
+  delete process.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP;
+  delete process.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS;
+  delete process.env.CLAUDE_CODE_SHELL_PREFIX;
+  delete process.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB;
   for (const name of Object.keys(process.env)) {
     if (/^GIT_CONFIG_(?:COUNT|PARAMETERS|KEY_\d+|VALUE_\d+)$/.test(name)) {
       Reflect.deleteProperty(process.env, name);

@@ -137,6 +137,8 @@ describe("marketplaceTagCopyKey", () => {
       plain: pluginCloneKey(canonicalUrl, fullSha),
       submodules: pluginSubmoduleCopyKey(canonicalUrl, fullSha),
       marketplace: marketplaceTagCopyKey(canonicalUrl, fullSha),
+      catalog: marketplaceTagCopyKey(canonicalUrl, fullSha, { path: "other.json" }),
+      sparse: marketplaceTagCopyKey(canonicalUrl, fullSha, { sparsePaths: ["plugins"] }),
     };
 
     // assert
@@ -144,6 +146,8 @@ describe("marketplaceTagCopyKey", () => {
       plain: "97393e7e6b5a-a1b2c3d4e5f6",
       submodules: "97393e7e6b5a-a1b2c3d4e5f6-submodules",
       marketplace: "97393e7e6b5a-a1b2c3d4e5f6-marketplace",
+      catalog: "b3772ae55aeb-a1b2c3d4e5f6-marketplace",
+      sparse: "b65e47392f23-a1b2c3d4e5f6-marketplace",
     });
   });
 });

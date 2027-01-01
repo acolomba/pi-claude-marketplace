@@ -95,14 +95,14 @@ const VERDICT_ROWS: readonly VerdictRow[] = [
     verdict: { kind: "blocked", feature: "claudeai-proxy" },
   },
   {
-    title: "MSEL-01: headersHelper blocks an http server",
+    title: "MSEL-01: headersHelper runs at registration",
     server: { type: "http", url: "x", headersHelper: "./h.sh" },
-    verdict: { kind: "blocked", feature: "headersHelper" },
+    verdict: { kind: "supported" },
   },
   {
-    title: "MSEL-01: a truthy oauth.xaa blocks an http server",
+    title: "MSEL-01: a legacy oauth.xaa does not block an http server",
     server: { type: "http", url: "x", oauth: { xaa: true } },
-    verdict: { kind: "blocked", feature: "oauth.xaa" },
+    verdict: SUPPORTED,
   },
   {
     title: "MSEL-01: a command starting with ~/ blocks a stdio server",

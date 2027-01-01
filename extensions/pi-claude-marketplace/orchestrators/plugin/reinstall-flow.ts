@@ -13,11 +13,8 @@
 // `PluginManualRecoveryMessage` entries rather than emitted separately.
 // D-141-03 / D-PL1-11: the shared swap carries both halves of the staging
 // warnings, typed, on its `stagingWarnings` (D-PL1-10). Reinstall takes the
-// DISCOVERY half from them, and it reaches both modes. The maintenance
-// warnings stay orchestrated-only, because MarketplaceNotificationMessage has
-// no field for one and a standalone user has nothing to do about it (D-19-01).
-// The side effect behind them, the plugin-data rm, runs either way; the
-// completion cache drop happens once, in the shared swap (D-PL1-17).
+// DISCOVERY half from them, and it reaches both modes. D-PBT-09: a saved
+// data removal failure travels on the successful reinstall row.
 //
 // The discovery diagnostic is emitted by whichever function renders the row
 // it qualifies, always after that row. The USER-INVOKED entrypoint reaches
@@ -42,11 +39,7 @@ import { rm } from "node:fs/promises";
 
 import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
-import {
-  composeErrorWithCauseChain,
-  errorMessage,
-  rethrowInvalidGitHubBaseUrl,
-} from "../../shared/errors.ts";
+import { composeErrorWithCauseChain, rethrowInvalidGitHubBaseUrl } from "../../shared/errors.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import {
   type ContentReason,
@@ -100,6 +93,7 @@ import type {
   ReinstallReinstalledOutcome,
 } from "../types.ts";
 import type { CandidateReport } from "./materialize-latest.ts";
+import type { ShownOffer } from "./omitted-parts.ts";
 import type { ReinstallPhaseFailure } from "./reinstall-record.ts";
 import type { ReinstallPluginsTarget, ReinstallTargetSelection } from "./reinstall-targets.ts";
 import type { StagingDiagnostic } from "./staging-diagnostics.ts";
@@ -141,6 +135,7 @@ export interface ReinstallPluginOptions {
    * other caller that omits it, is never refused.
    */
   readonly named?: boolean;
+  readonly shownOffer?: ShownOffer;
   /** D-RG17-17: keep the plugin's data directory. Omission is the deletion default. */
   readonly keepData?: boolean;
   /**
@@ -177,6 +172,7 @@ export interface ReinstallPluginsOptions {
   readonly scope?: Scope;
   readonly cwd: string;
   readonly target: ReinstallPluginsTarget;
+  readonly shownOffer?: ShownOffer;
   readonly local?: boolean;
   /** D-RG17-17: `--keep-data`, forwarded to every per-plugin reinstall. */
   readonly keepData?: boolean;
@@ -329,12 +325,13 @@ async function reinstallPluginWith(
     return outcome;
   }
 
+  const maintenanceWarnings =
+    opts.keepData === true ? [] : await runPostSuccessMaintenance(opts, locations);
   const outcome: ReinstallReinstalledOutcome = {
     ...reached.outcome,
     ...(opts.keepData === true && { dataKept: true }),
+    ...(maintenanceWarnings.length > 0 && { dataCleanupFailed: true }),
   };
-  const maintenanceWarnings =
-    opts.keepData === true ? [] : await runPostSuccessMaintenance(opts, locations);
   if (render === "none") {
     // D-PL1-11: `notes` keeps its orchestrated string fold of the discovery
     // messages and the maintenance warnings.
@@ -354,16 +351,6 @@ async function reinstallPluginWith(
     };
   }
 
-  // IN-01 / D-19-01: the maintenance warnings are NOT surfaced -- there is no
-  // clean MarketplaceNotificationMessage representation for a post-success
-  // soft warning. The underlying side effect (the data-dir rm) still fires
-  // above; the orchestrated-mode `notes` field at the `render === "none"`
-  // arm still carries the warning strings for consumers outside the notify
-  // path. The DISCOVERY warnings are the D-141-03 exception, but this arm does
-  // not render them either: no production caller reaches it, and
-  // `reinstallPlugins` already renders them after the cascade row for the
-  // `render: "none"` arm every caller does reach.
-  //
   // WR-09: the ONE row composer, shared with the bulk cascade mapper, so the
   // two surfaces cannot report the same reinstall differently. `undefined` is
   // the orphan-fold scope decision this branch always makes: the row's scope
@@ -493,10 +480,8 @@ async function runPostSuccessMaintenance(
   const removeDataDir = opts.removeDataDir ?? defaultRemoveDataDir;
   try {
     await removeDataDir(dataDir, { recursive: true, force: true });
-  } catch (error) {
-    return [
-      `Plugin "${plugin}" reinstalled; data cleanup deferred at ${dataDir}: ${errorMessage(error)}`,
-    ];
+  } catch {
+    return [`Saved data may remain for ${plugin}@${marketplace} [${opts.scope}].`];
   }
 
   return [];
@@ -596,6 +581,7 @@ async function reinstallPluginsWith(
       render: "none",
       ...(opts.local === true && { local: true }),
       ...(opts.target.kind === "plugin" && { named: true }),
+      ...(opts.shownOffer !== undefined && { shownOffer: opts.shownOffer }),
       ...(opts.keepData === true && { keepData: true }),
       transportContext: targetContext,
       ...(opts.stateTransaction !== undefined && { stateTransaction: opts.stateTransaction }),

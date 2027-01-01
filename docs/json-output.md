@@ -459,18 +459,29 @@ Explicitly requested command help.
 
 #### autoapply-status
 
-What `/claude:plugin autoapply` shows: the effective `autoapply` value, the config file that sets it, and each listed config file's own value. A set (`autoapply on` or `autoapply off`) also names the file it wrote. Severity is always `info`, and `needsReload` is always `false`.
+`/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]` reports the setting in effect and each listed file's own value. Severity is always `info`, and `needsReload` is always `false`.
+
+Without a value, the command reads all four files. The flags filter the list without changing which file takes precedence. With a value, the command selects one file. It defaults to the user base file.
+
+`off` stores `false`. Both `set.value` and the selected file's `value` are then `false`. `inherit` removes only the selected file's `autoapply` key. If the file or key is missing, the command leaves it alone. In either case, the result omits `set` and lists the selected file without a `value`.
+
+For example, the project local file sets `autoapply` to `false` and the user base file sets it to `true`. No other file sets it. Running `/claude:plugin autoapply inherit --scope project --local` lets the user base file take effect. Running `/claude:plugin autoapply inherit` next clears that last setting. The default is off, so the second result omits `source`. Repeating either command immediately after its first run gives the same status with a new invocation ID.
+
+```jsonl
+{"schemaVersion":1,"origin":{"kind":"command","commandId":"plugin autoapply","invocationId":"run-1"},"kind":"autoapply-status","severity":"info","needsReload":false,"enabled":true,"source":{"scope":"user","file":"claude-plugins.json"},"files":[{"scope":"project","file":"claude-plugins.local.json"}]}
+{"schemaVersion":1,"origin":{"kind":"command","commandId":"plugin autoapply","invocationId":"run-2"},"kind":"autoapply-status","severity":"info","needsReload":false,"enabled":false,"files":[{"scope":"user","file":"claude-plugins.json"}]}
+```
 
 <!-- fields: kind:autoapply-status -->
 
 <!-- use: common-fields -->
 
-| Field path | Type                                            | Presence | Meaning                                                                                                               |
-| ---------- | ----------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- |
-| `enabled`  | boolean                                         | required | Effective value. A load runs `/claude:plugin apply` when it is `true`.                                                |
-| `source`   | [Autoapply config file](#autoapply-config-file) | optional | Most specific config file that sets the value. Absent when no file sets it and the default, off, applies.             |
-| `files`    | [Autoapply file value](#autoapply-file-value)[] | required | Show: the config files the scope and layer filter keeps, user base first, project local last. Set: the file it wrote. |
-| `set`      | [Autoapply write](#autoapply-write)             | optional | The value a set wrote and the file it wrote it to. Absent for the show form.                                          |
+| Field path | Type                                            | Presence | Meaning                                                                                                      |
+| ---------- | ----------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `enabled`  | boolean                                         | required | Effective value. A load runs `/claude:plugin apply` when it is `true`.                                       |
+| `source`   | [Autoapply config file](#autoapply-config-file) | optional | The file that determines `enabled`. Pi ignores untrusted project settings. The default has no source.        |
+| `files`    | [Autoapply file value](#autoapply-file-value)[] | required | A read lists matching files in order from user base to project local. A change lists only the selected file. |
+| `set`      | [Autoapply write](#autoapply-write)             | optional | Only `on` and `off` report the file and boolean value they wrote.                                            |
 
 <!-- /fields -->
 
@@ -638,7 +649,7 @@ The one notice of a background update, which runs after the first message of a s
 
 #### hook-notice
 
-One notice that a plugin's hook shows the user: a hook's `systemMessage` as `<Event>[:<Tool>] says: <text>`, a blocked prompt, a blocked compaction, a block on an event that cannot block, or an MCP call that no `PreToolUse` hook checked. Its origin is `hook`, severity is always `info`, and `needsReload` is always `false`. A hook's text never reaches the model. A notice with empty text emits nothing.
+One notice that a plugin's hook shows the user: a hook's `systemMessage` as `<Event>[:<Tool>] says: <text>`, a blocked prompt, a blocked compaction, a block on an event that cannot block, or an MCP call that no `PreToolUse` hook checked. Its origin is `hook`, severity is `error` for failures, `warning` for blocked prompts, compactions and Stop decisions, and `info` for system messages, and `needsReload` is always `false`. A hook's text never reaches the model. A notice with empty text emits nothing.
 
 <!-- fields: kind:hook-notice -->
 

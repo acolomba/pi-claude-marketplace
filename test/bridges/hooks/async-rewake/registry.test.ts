@@ -58,7 +58,8 @@ import type {
 import type { SpawnOptions } from "node:child_process";
 
 const PLAIN_ANSWER =
-  '{"systemMessage":"remember","hookSpecificOutput":{"additionalContext":"context"}}';
+  '{"systemMessage":"remember","hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"context"}}';
+const SESSION_START_ANSWER = PLAIN_ANSWER.replace("UserPromptSubmit", "SessionStart");
 
 for (const eventName of ["PostToolUse", "PostToolUseFailure"] as const) {
   test(`serializes translated Read input for ${eventName} rewake`, async (t) => {
@@ -532,7 +533,7 @@ test("contains a send failure of a plain async hook's answer", async () => {
       locations,
       { spawnImpl: createSpawn(child.child, []), dispatchId: () => "dispatch-plain-fail" },
     );
-    child.stdout.end(PLAIN_ANSWER);
+    child.stdout.end(PLAIN_ANSWER.replace("UserPromptSubmit", "PreToolUse"));
     await once(child.stdout, "end");
 
     // act
@@ -2029,8 +2030,8 @@ for (const {
         ...fields,
         ...identity,
       });
-      assert.strictEqual(Object.hasOwn(recorded as object, "agent_type"), role === "child");
-      assert.strictEqual(Object.hasOwn(recorded as object, "agent_id"), role === "child");
+      assert.strictEqual(Object.hasOwn(recorded, "agent_type"), role === "child");
+      assert.strictEqual(Object.hasOwn(recorded, "agent_id"), role === "child");
       assert.deepStrictEqual(exit, [0, null]);
     },
   );
@@ -2905,7 +2906,10 @@ test(
       );
       assert.deepStrictEqual(firstRuntime.pidTableEntries(locations), []);
       assert.deepStrictEqual(secondRuntime.pidTableEntries(locations), []);
-      assert.deepStrictEqual(timers.clearHandles, timers.handles);
+      assert.deepStrictEqual(
+        timers.clearHandles,
+        [0, 1, 4, 2, 3, 5].map((i) => timers.handles[i]),
+      );
     } finally {
       firstRuntime.shutdownChildren();
       secondRuntime.shutdownChildren();
@@ -5195,7 +5199,10 @@ test(
       assert.deepStrictEqual(finalRemovalWrite.entries, []);
       assert.deepStrictEqual(finalEntries, []);
       assert.strictEqual(persistence.maxActiveWrites, 1);
-      assert.deepStrictEqual(timers.clearHandles, timers.handles);
+      assert.deepStrictEqual(
+        timers.clearHandles,
+        [0, 1, 4, 2, 3].map((i) => timers.handles[i]),
+      );
       assert.deepStrictEqual(pi.messages, []);
       assert.deepStrictEqual(context.notifications, []);
     } finally {
@@ -5455,8 +5462,11 @@ test(
         },
       ]);
       assert.deepStrictEqual(finalEntries, []);
-      assert.deepStrictEqual(timers.clearHandles, timers.handles);
-      assert.strictEqual(timers.handles.length, 4);
+      assert.deepStrictEqual(
+        timers.clearHandles,
+        [0, 1, 4, 2, 3].map((i) => timers.handles[i]),
+      );
+      assert.strictEqual(timers.handles.length, 5);
       assert.deepStrictEqual(firstChild.signals, []);
       assert.deepStrictEqual(secondChild.signals, []);
       assert.deepStrictEqual(pi.messages, []);
@@ -6179,7 +6189,10 @@ function answerMessage(content: string): { readonly message: unknown; readonly o
 }
 
 function answerOf(systemMessage: string, additionalContext: string): string {
-  return JSON.stringify({ systemMessage, hookSpecificOutput: { additionalContext } });
+  return JSON.stringify({
+    systemMessage,
+    hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext },
+  });
 }
 
 // The details of each message of the SessionStart answer `values` of the
@@ -6235,7 +6248,7 @@ for (const source of ["startup", "resume"] as const) {
     // act
     await endPlainAnswer(
       t,
-      PLAIN_ANSWER,
+      SESSION_START_ANSWER,
       pi.pi,
       saver.saveHookOutput,
       heldRun(source, () => undefined),
@@ -6258,7 +6271,9 @@ test("keeps the text of a SessionStart answer over the limit whole in its detail
   // act
   await endPlainAnswer(
     t,
-    JSON.stringify({ hookSpecificOutput: { additionalContext: BIG_TEXT } }),
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: BIG_TEXT },
+    }),
     pi.pi,
     saver.saveHookOutput,
     heldRun("resume", () => undefined),
@@ -6283,7 +6298,9 @@ test("does not add or save a SessionStart answer that the hook gave before (HOOK
   // act
   await endPlainAnswer(
     t,
-    JSON.stringify({ hookSpecificOutput: { additionalContext: BIG_TEXT } }),
+    JSON.stringify({
+      hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: BIG_TEXT },
+    }),
     pi.pi,
     saver.saveHookOutput,
     heldRun("resume", (sessionManager) => {
@@ -6316,7 +6333,7 @@ test("does not add a SessionStart answer that a synchronous context holds (HOOKA
   // act
   await endPlainAnswer(
     t,
-    PLAIN_ANSWER,
+    SESSION_START_ANSWER,
     pi.pi,
     saver.saveHookOutput,
     heldRun("compact", (sessionManager) => {
@@ -6356,7 +6373,7 @@ for (const { kind, details } of [
     // act
     await endPlainAnswer(
       t,
-      PLAIN_ANSWER,
+      SESSION_START_ANSWER,
       pi.pi,
       saver.saveHookOutput,
       heldRun("resume", (sessionManager) => {
@@ -6388,7 +6405,7 @@ test("adds a SessionStart answer and debug-logs a session it cannot read (NFR-2,
   );
 
   // act
-  await endPlainAnswer(t, PLAIN_ANSWER, pi.pi, saver.saveHookOutput, {
+  await endPlainAnswer(t, SESSION_START_ANSWER, pi.pi, saver.saveHookOutput, {
     source: "resume",
     prepare: (context) =>
       Object.assign(context, {
@@ -6978,4 +6995,138 @@ for (const { title, notifyError, summaries, debug } of [
       ]);
     },
   );
+}
+
+test("delivers a running hook's answer after its first-line asyncTimeout", async (t) => {
+  // arrange
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const root = await mkdtemp(path.join(tmpdir(), "registry-running-"));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const runtime = createHooksRuntime();
+  const child = createChild(24707);
+  t.after(() => {
+    destroyChild(child);
+  });
+  const pi = createPi();
+  const stdout = { text: () => '{"async":true,"asyncTimeout":125}\n{"systemMessage":"ready"}' };
+
+  // act
+  const started = await spawnAndRegister(
+    runtime,
+    createEntry(root, { handlerDecl: { type: "command", command: "run" } }),
+    { toolName: "bash", input: {} },
+    createContext(root, "session", true).context,
+    pi.pi,
+    locationsFor("project", root),
+    {
+      spawnImpl: createSpawn(child.child, []),
+      pidTableWriter: () => Promise.resolve(),
+      running: {
+        capturedGeneration: runtime.currentGeneration(),
+        sessionId: "session",
+        dispatchId: "moved",
+        child: child.child,
+        stdout,
+        stderr: { text: () => "" },
+      },
+    },
+  );
+  t.mock.timers.tick(22_000);
+
+  child.emitClose(0);
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
+
+  // assert
+  assert.strictEqual(started, true);
+  assert.strictEqual(child.stdin?.writableEnded, false);
+  assert.deepStrictEqual(child.signals, []);
+  assert.deepStrictEqual(pi.messages, [
+    {
+      message: {
+        customType: "claude-hook-async-response",
+        content: "ready",
+        display: false,
+        details: { pluginId: "plugin-lifecycle", dispatchId: "moved" },
+      },
+      options: { deliverAs: "nextTurn" },
+    },
+  ]);
+});
+
+test("a rewake hook that traps SIGTERM and exits 2 after timeout cannot wake the model", async (t) => {
+  // arrange
+  const spawned = await spawnLaneChild(t, {
+    type: "command",
+    command: "/opt/hooks/scan",
+    asyncRewake: true,
+    timeout: 1,
+  });
+  spawned.child.stderr.write("late finding");
+
+  // act
+  t.mock.timers.tick(1000);
+  spawned.child.emitExit(2);
+  spawned.child.emitClose(2);
+
+  // assert
+  assert.deepStrictEqual(spawned.child.signals, ["SIGTERM"]);
+  assert.deepStrictEqual(spawned.pi.messages, []);
+  assert.deepStrictEqual(spawned.runtime.pidTableEntries(spawned.locations), []);
+});
+
+for (const when of ["before handoff", "by signal before handoff", "after handoff"] as const) {
+  test(`bounds inherited pipes when a hook exits ${when}`, async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const root = await mkdtemp(path.join(tmpdir(), "registry-drain-"));
+    t.after(() => rm(root, { recursive: true, force: true }));
+    const runtime = createHooksRuntime();
+    const locations = locationsFor("project", root);
+    const child = createChild(24707, when === "before handoff" ? { stderr: "absent" } : {});
+    t.after(() => {
+      destroyChild(child);
+    });
+    if (when === "before handoff") {
+      child.emitExit(0);
+    } else if (when === "by signal before handoff") {
+      child.emitExit(null, "SIGTERM");
+    }
+
+    // act
+    await spawnAndRegister(
+      runtime,
+      createEntry(root, { handlerDecl: { type: "command", command: "run" } }),
+      { toolName: "bash", input: {} },
+      createContext(root, "session", true).context,
+      createPi().pi,
+      locations,
+      {
+        pidTableWriter: () => Promise.resolve(),
+        running: {
+          capturedGeneration: runtime.currentGeneration(),
+          sessionId: "session",
+          dispatchId: "moved",
+          child: child.child,
+          stdout: { text: () => '{"async":true}\n' },
+          stderr: { text: () => "" },
+        },
+      },
+    );
+    if (when === "after handoff") {
+      child.emitExit(0);
+    }
+
+    t.mock.timers.tick(9999);
+    const draining = runtime.pidTableEntries(locations);
+    t.mock.timers.tick(1);
+
+    // assert
+    assert.strictEqual(draining.length, 1);
+    assert.deepStrictEqual(runtime.pidTableEntries(locations), []);
+    assert.deepStrictEqual(child.signals, []);
+    assert.strictEqual(child.stdout.destroyed, true);
+    assert.strictEqual(child.stderr.destroyed, when !== "before handoff");
+  });
 }

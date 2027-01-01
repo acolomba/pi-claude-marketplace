@@ -46,7 +46,7 @@ import {
   World,
 } from "@cucumber/cucumber";
 
-import { inLoadOrder, resolveCompanion } from "../lib/companions.ts";
+import { isInPeerCache, inLoadOrder, resolveCompanion } from "../lib/companions.ts";
 import { GITHUB_REDIRECT_EXTENSION } from "../lib/github-redirect/extension.ts";
 import { openHookGate, stopHookScripts } from "../lib/hook-files.ts";
 import {
@@ -56,6 +56,7 @@ import {
   parseMcpProfile,
   readBuiltinTurnedOff,
   removeAdapterOnboardingSeed,
+  writeAdapterOnboardingSeed,
   turnOffBuiltinMcp,
   turnOnBuiltinMcp,
   waitForAdapterOnboarding,
@@ -82,7 +83,7 @@ import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts
 import { SILENT_MCP_ADAPTER_EXTENSION } from "../lib/silent-mcp-adapter.ts";
 import { assertStandInsStopped, harnessDirectory } from "../lib/turn-records.ts";
 
-import { currentRun } from "./pi-process.ts";
+import { currentRun, DEFAULT_COMPILE_CACHE } from "./pi-process.ts";
 
 import type { CompanionName } from "../lib/companions.ts";
 import type { GitPluginRepository } from "../lib/git-plugin.ts";
@@ -551,6 +552,8 @@ export class ScenarioWorld extends World {
   // The bytes of both configs the config steps remembered, by scope, so a
   // command that rewrites the installation record can prove it wrote no config.
   readonly rememberedConfigBytes = new Map<string, ConfigBytes>();
+  // The release of each state lock that a stand-in process holds, by scope.
+  readonly heldStateLocks = new Map<string, () => Promise<void>>();
   // The entries of each scope tree the scope-state steps remembered, by scope.
   readonly rememberedScopeFiles = new Map<string, ScopeFiles>();
   // The bytes of the files in the project's saved workflows directory, by file.
@@ -617,6 +620,57 @@ export class ScenarioWorld extends World {
   // `extraExtensions` of a profile Pi that runs without the GitHub base
   // override, so the terminal session keeps its requests local too (D-BG-01).
   private tuiExtensions: readonly string[] = [];
+
+  /** Loads the worker's verified MCP peer and the public registry probe in a browser terminal. */
+  async prepareBrowserTerminal(server: boolean): Promise<void> {
+    const { sandbox } = currentRun();
+    if (server) {
+      await mkdir(harnessDirectory(sandbox.home), { recursive: true });
+    }
+
+    const options = await this.browserTerminalOptions(sandbox, server);
+    this.tuiExtensions = options.extensions ?? [];
+    Object.assign(this.tuiVariables, options.variables);
+    this.browserArguments = options.arguments;
+  }
+
+  private browserArguments: readonly string[] | undefined;
+
+  /** Builds the same terminal launch for the browser and the isolated typed command. */
+  async browserTerminalOptions(sandbox: RpcSandbox, server: boolean): Promise<PiTuiOptions> {
+    const run = currentRun();
+    for (const entry of run.piProfile?.extensions ?? []) {
+      assert.ok(isInPeerCache(entry));
+    }
+
+    const tmp = await this.prepareTemporaryDirectory();
+    const temporary = path.join(sandbox.home, "tmp");
+    if (sandbox.home !== run.sandbox.home) {
+      await mkdir(temporary, { recursive: true });
+      await symlink(path.join(tmp, "jiti"), path.join(temporary, "jiti"));
+      if (run.adapterVersion !== undefined) {
+        await writeAdapterOnboardingSeed(sandbox.agentDir, run.adapterVersion);
+      }
+    }
+
+    return {
+      sandbox,
+      git: { ...run.piEnvironment, GIT_CONFIG_GLOBAL: path.join(sandbox.home, ".gitconfig") },
+      variables: {
+        TMPDIR: temporary,
+        ...(run.adapterVersion === undefined ? {} : adapterCredentialStoreEnvironment()),
+      },
+      extensions: [
+        REGISTRY_PROBE_EXTENSION,
+        ...(run.piProfile?.extensions ?? []),
+        ...(server ? [SCRIPTED_MODEL_EXTENSION] : []),
+      ],
+      ...(server
+        ? { arguments: SCRIPTED_MODEL_ARGUMENTS, readyText: SCRIPTED_TUI_READY_TEXT }
+        : {}),
+    };
+  }
+
   // The harness extensions that a step added to the TUI session, which it
   // loads after `tuiExtensions` and before the scripted model's.
   private readonly addedTuiExtensions: string[] = [];
@@ -1672,6 +1726,9 @@ export class ScenarioWorld extends World {
       sandbox: this.sandbox,
       git: this.tuiEnvironment ?? run.piEnvironment,
       ...scripted,
+      ...(this.browserArguments === undefined
+        ? {}
+        : { arguments: this.browserArguments, readyText: SCRIPTED_TUI_READY_TEXT }),
       variables: {
         ...(scripted.variables ?? this.tuiVariables),
         ...this.profileHookGate?.environment,
@@ -1685,7 +1742,9 @@ export class ScenarioWorld extends World {
     });
     this.onRelease(() => tui.stop());
     this.tuiSession = tui;
-    await tui.waitUntilReady(model === "scripted" ? SCRIPTED_TUI_READY_MS : undefined);
+    await tui.waitUntilReady(
+      model === "scripted" || this.browserArguments ? SCRIPTED_TUI_READY_MS : undefined,
+    );
     this.rememberStartedPi(tui.piPid);
     return tui;
   }
@@ -1867,21 +1926,19 @@ export class ScenarioWorld extends World {
   // returns the directory. Pi compiles each TypeScript extension through
   // jiti, which caches the output under `$TMPDIR/jiti`. A cold cache costs ten
   // seconds or more per start, and `Before()` empties the sandbox home, so the
-  // cache directory links to one under the run's root, which lasts the whole
-  // run. It holds compiled copies of repository and peer sources only.
+  // cache directory links to the one that the shared Pi has filled. It holds
+  // compiled copies of repository and peer sources only, each with its hash.
   private async prepareTemporaryDirectory(): Promise<string> {
-    const { root, sandbox } = currentRun();
-    const temporary = path.join(sandbox.home, "tmp");
-    const compileCache = path.join(root, "jiti-cache");
+    const temporary = path.join(currentRun().sandbox.home, "tmp");
     const link = path.join(temporary, "jiti");
     await mkdir(temporary, { recursive: true });
-    await mkdir(compileCache, { recursive: true });
+    await mkdir(DEFAULT_COMPILE_CACHE, { recursive: true });
     const linked = await lstat(link).then(
       () => true,
       () => false,
     );
     if (!linked) {
-      await symlink(compileCache, link);
+      await symlink(DEFAULT_COMPILE_CACHE, link);
     }
 
     return temporary;

@@ -4,5 +4,5 @@
 // owner test ("the barrel does not re-export X") describe the whole surface the
 // edge layer can reach.
 
-export { importClaudeSettings } from "./execute.ts";
+export { importClaudeSettings, pendingImportScopes } from "./execute.ts";
 export type { ClaudeImportExecutionResult, ImportClaudeSettingsOptions } from "./execute.ts";

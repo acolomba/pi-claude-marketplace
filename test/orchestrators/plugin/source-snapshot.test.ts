@@ -11,6 +11,7 @@ import {
   withSourceSnapshots,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/source-snapshot.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 async function fixture(t: TestContext) {
   const cwd = await mkdtemp(path.join(tmpdir(), "source-snapshot-"));
@@ -175,6 +176,63 @@ describe("withSourceSnapshots", () => {
     await assert.rejects(
       withSourceSnapshots(locations, undefined, () => prepareSnapshot(request)),
       /symlink/i,
+    );
+  });
+
+  test("only the catalog origin can use a trusted project helper, even after caching", async (t) => {
+    // arrange
+    await createHermeticEnvironment(t, "archive-headers-");
+    const { locations, request } = await fixture(t);
+    const raw = "https://registry.example/catalog.json";
+    const marketplace = {
+      ...request.marketplace,
+      source: {
+        kind: "hosted",
+        raw,
+        url: raw,
+        headersHelper: 'echo \'{"Authorization":"private"}\'',
+      },
+    };
+    const ctx = {
+      mode: "rpc",
+      hasUI: false,
+      ui: { notify: assert.fail },
+      isProjectTrusted: () => true,
+    };
+    const archive = t.mock.fn((_source: unknown, _work: string, tree: string) =>
+      Promise.resolve(tree),
+    );
+    const install = (url: string, trusted: boolean) => {
+      const source = { kind: "archive", url } as const;
+      return withSourceSnapshots(
+        locations,
+        undefined,
+        () =>
+          prepareSnapshot({
+            ...request,
+            marketplace,
+            source,
+            entry: { name: "demo", source },
+          }),
+        { archive, ...(trusted && { ctx }) },
+      );
+    };
+
+    // act
+    const same = "https://registry.example:443/demo.zip";
+    await install(same, true);
+    await assert.rejects(install(same, false), /prepare the marketplace request headers/u);
+    await install("https://registry.example:8443/demo.zip", false);
+    await install("https://other.example/demo.zip", false);
+
+    // assert
+    assert.deepStrictEqual(
+      archive.mock.calls.map((call) => call.arguments[0]),
+      [
+        { kind: "archive", url: same, marketplaceHeaders: { authorization: "private" } },
+        { kind: "archive", url: "https://registry.example:8443/demo.zip" },
+        { kind: "archive", url: "https://other.example/demo.zip" },
+      ],
     );
   });
 

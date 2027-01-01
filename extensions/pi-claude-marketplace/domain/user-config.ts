@@ -304,14 +304,20 @@ function checkOption(key: string, option: unknown): OptionCheck {
 }
 
 /** Parses a declared `userConfig` value, strict and whole (D-PG10-05, D-PG10-20). */
-export function parseUserConfig(value: unknown): UserConfigParse {
+export function parseUserConfig(
+  value: unknown,
+  source: "manifest" | "installed" = "manifest",
+): UserConfigParse {
   if (!isObjectMap(value)) {
     return { kind: "malformed", detail: "userConfig is not an object" };
   }
 
   const entries: [string, UserConfigOption][] = [];
   for (const [key, option] of Object.entries(value)) {
-    if (!OPTION_KEY.test(key)) {
+    if (
+      !OPTION_KEY.test(key) &&
+      !(source === "installed" && /^[a-zA-Z0-9_-]+\.[a-zA-Z_]\w*$/.test(key))
+    ) {
       return { kind: "malformed", detail: `userConfig key ${quoted(key)} is not an identifier` };
     }
 

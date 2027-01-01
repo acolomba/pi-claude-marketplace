@@ -4,6 +4,10 @@ import path from "node:path";
 import test, { type TestContext } from "node:test";
 
 import { pluginCloneKey } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import {
+  copyManifestBoundary,
+  inPlaceManifestBoundary,
+} from "../../../extensions/pi-claude-marketplace/domain/manifest-containment.ts";
 import { resolveListCandidate } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/list-candidate-version.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -30,12 +34,16 @@ async function writePluginManifest(pluginRoot: string, manifest: object): Promis
   await writeFile(path.join(pluginRoot, ".claude-plugin", "plugin.json"), JSON.stringify(manifest));
 }
 
-function installableVerdict(name: string, pluginRoot: string): object {
+function installableVerdict(name: string, pluginRoot: string, marketplaceRoot?: string): object {
   return {
     state: "installable",
     installable: true,
     name,
     pluginRoot,
+    boundary:
+      marketplaceRoot === undefined
+        ? copyManifestBoundary(pluginRoot)
+        : inPlaceManifestBoundary(pluginRoot, marketplaceRoot),
     supported: [],
     unsupported: [],
     notes: [],
@@ -119,7 +127,7 @@ test("VER-02: a path source takes the version its plugin.json declares over the 
   // assert
   assert.deepStrictEqual(candidate, {
     kind: "resolved",
-    resolved: installableVerdict("alpha", pluginRoot),
+    resolved: installableVerdict("alpha", pluginRoot, environment.marketplaceRoot),
     version: "2.0.0",
   });
 });
@@ -145,7 +153,7 @@ test("VER-02: a path source with no plugin.json takes the entry's version", asyn
   // assert
   assert.deepStrictEqual(candidate, {
     kind: "resolved",
-    resolved: installableVerdict("alpha", pluginRoot),
+    resolved: installableVerdict("alpha", pluginRoot, environment.marketplaceRoot),
     version: "1.0.0",
   });
 });
@@ -171,7 +179,7 @@ test("VER-02: a path source that declares no version anywhere carries none", asy
   // assert
   assert.deepStrictEqual(candidate, {
     kind: "resolved",
-    resolved: installableVerdict("alpha", pluginRoot),
+    resolved: installableVerdict("alpha", pluginRoot, environment.marketplaceRoot),
   });
 });
 

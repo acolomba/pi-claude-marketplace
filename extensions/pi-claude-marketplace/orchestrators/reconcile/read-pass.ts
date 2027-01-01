@@ -34,10 +34,13 @@
 // no git surface; BLOCK F rejects any `platform/git` import here.
 
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
+import { optionFields } from "../../domain/source.ts";
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
+import { DEFAULT_STATE } from "../../persistence/state-io.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
@@ -45,6 +48,15 @@ import { notifyReconcileAppliedWithContext } from "../../shared/notify-context.t
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import {
+  readMarketplaceRemoval,
+  removalSourceKey,
+  type MarketRemovalExpectation,
+} from "../marketplace/removal-plan.ts";
+import {
+  buildScopeDeclarationIndex,
+  type MarketplaceStateRecord,
+} from "../plugin/dependency-index.ts";
 
 import { classifyReadPassThrow } from "./apply-outcomes.ts";
 import { applyCatalogChanges, planCatalogChanges, withCatalogChanges } from "./catalog-changes.ts";
@@ -79,7 +91,169 @@ import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
 import type { CatalogChange } from "./catalog-changes.ts";
 import type { ScopeSatisfactionVerdict } from "./dependency-verdict.ts";
-import type { McpLoadStep, McpLoadStepInput, ReconcilePlan, ScopeReadResult } from "./types.ts";
+import type {
+  McpLoadStep,
+  McpLoadStepInput,
+  PendingReview,
+  ReconcilePlan,
+  RemovalImpact,
+  ScopeReadResult,
+} from "./types.ts";
+
+/** Compare the actual installations, even when their names and counts stay the same. */
+export async function reviewScope(
+  plan: ReconcilePlan,
+  state: ExtensionState,
+  local: ScopeConfig,
+  locations: ScopedLocations,
+): Promise<PendingReview> {
+  const targets = new Set<string>();
+  const affected: RemovalImpact[] = [];
+  const layers = new Map<string, "base" | "local">();
+  const removals = new Map<string, MarketRemovalExpectation>();
+  const removed = new Set<string>();
+  const { scope } = plan;
+  const toRemove = new Set(plan.marketplacesToRemove.map((op) => op.marketplace));
+  const markets = Object.entries(state.marketplaces).filter(([name]) => toRemove.has(name));
+  for (const [marketplace, record] of markets) {
+    // eslint-disable-next-line no-await-in-loop -- read each cascade against the same snapshot
+    const removal = await reviewedRemoval(marketplace, record, state, locations, affected);
+    removals.set(marketplace, removal);
+    targets.add(JSON.stringify([scope, "remove", marketplace, removal.sourceKey]));
+    for (const member of removal.removed) {
+      removed.add(member);
+    }
+
+    for (const holder of removal.needers ?? []) {
+      targets.add(JSON.stringify([scope, "dependent", marketplace, holder.key, holder.enabled]));
+    }
+  }
+
+  for (const op of plan.marketplacesToAdd) {
+    const recorded = ownValue(state.marketplaces, op.marketplace);
+    if (recorded) {
+      targets.add(
+        JSON.stringify([
+          scope,
+          "replace",
+          op.marketplace,
+          removalSourceKey(recorded),
+          op.source,
+          op.configSource,
+        ]),
+      );
+    }
+  }
+
+  for (const op of plan.pluginsToUninstall) {
+    removed.add(`${op.plugin}@${op.marketplace}`);
+  }
+
+  if (plan.pluginsToUninstall.length) {
+    await reviewDependents(state, locations, removed, targets, affected);
+  }
+
+  for (const { marketplace, plugin } of plan.pluginsToDisable) {
+    const key = `${plugin}@${marketplace}`;
+    const override = ownValue(local.plugins, key)?.enabled;
+    layers.set(key, override === undefined ? "base" : "local");
+  }
+
+  reviewInstallations(plan, state, removed, targets, layers);
+  return { targets, layers, removals, affected };
+}
+
+async function reviewedRemoval(
+  marketplace: string,
+  record: MarketplaceStateRecord,
+  state: ExtensionState,
+  locations: ScopedLocations,
+  affected: RemovalImpact[],
+): Promise<MarketRemovalExpectation> {
+  const { sourceKey, layerOnly, declarations, removed, kept, needers, index } =
+    await readMarketplaceRemoval({
+      marketplace,
+      record,
+      state,
+      locations,
+      target: { schemaVersion: 1 },
+      targetIsLocal: false,
+      orchestrated: true,
+      checkDependents: true,
+    });
+  for (const { key: holder, enabled } of needers ?? []) {
+    for (const dependency of removed.filter((key) => index.get(holder)?.has(key))) {
+      affected.push({ holder, dependency, enabled });
+    }
+  }
+
+  return { sourceKey, layerOnly, declarations, removed, kept, ...(needers && { needers }) };
+}
+
+async function reviewDependents(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  removed: ReadonlySet<string>,
+  targets: Set<string>,
+  affected: RemovalImpact[],
+): Promise<void> {
+  const read = await buildScopeDeclarationIndex({ state, locations });
+  if (!read.ok) {
+    throw read.cause;
+  }
+
+  const enabled = new Set(
+    read.candidates.filter((row) => row.record.enabled).map((row) => row.key),
+  );
+  for (const [holder, dependencies] of read.index) {
+    for (const dependency of dependencies) {
+      if (removed.has(dependency) && !removed.has(holder)) {
+        affected.push({ holder, dependency, enabled: enabled.has(holder) });
+        targets.add(
+          JSON.stringify([locations.scope, "dependent", dependency, holder, enabled.has(holder)]),
+        );
+      }
+    }
+  }
+}
+
+function reviewInstallations(
+  plan: ReconcilePlan,
+  state: ExtensionState,
+  removed: ReadonlySet<string>,
+  targets: Set<string>,
+  layers: ReadonlyMap<string, "base" | "local">,
+): void {
+  const keyOf = (op: { plugin: string; marketplace: string }) => `${op.plugin}@${op.marketplace}`;
+  const disabled = new Set(plan.pluginsToDisable.map(keyOf));
+  const held = new Set(plan.pluginsToDependencyDisable.map(keyOf));
+  for (const [marketplace, market] of Object.entries(state.marketplaces)) {
+    const source = removalSourceKey(market);
+    for (const [plugin, record] of Object.entries(market.plugins)) {
+      const key = `${plugin}@${marketplace}`;
+      const identity = [
+        plan.scope,
+        marketplace,
+        source,
+        plugin,
+        record.resolvedSource,
+        record.installedAt,
+        record.version,
+      ];
+      if (removed.has(key)) {
+        targets.add(JSON.stringify(["uninstall", ...identity]));
+      }
+
+      if (disabled.has(key)) {
+        targets.add(JSON.stringify(["disable", ...identity, layers.get(key)]));
+      }
+
+      if (record.enabled && held.has(key)) {
+        targets.add(JSON.stringify(["dependency-disable", ...identity]));
+      }
+    }
+  }
+}
 
 /** Reads the one state snapshot selected by the reconcile read pass. */
 export interface ReconcileStateReader {
@@ -124,6 +298,7 @@ function withMarketplaceSourceRepairs(
         scope: mismatch.scope,
         marketplace: mismatch.marketplace,
         source: mismatch.declaredSource,
+        ...optionFields(declaration.entry.options),
         configSource: declaration.source,
       });
     }
@@ -134,8 +309,8 @@ function withMarketplaceSourceRepairs(
   return { ...plan, marketplacesToAdd: additions, sourceMismatches: mismatches };
 }
 
-// An absent or invalid layer declares nothing.
-function declaredConfig(result: ConfigLoadResult): ScopeConfig {
+/** An absent or invalid layer declares nothing. */
+export function declaredConfig(result: ConfigLoadResult): ScopeConfig {
   return result.status === "valid" ? result.config : {};
 }
 
@@ -191,12 +366,14 @@ export async function readPassForScope(
   cwd: string,
   mcpImplementation: ActiveMcpImplementation,
   changesOf?: typeof planCatalogChanges,
+  reviewed?: ReadonlyMap<Scope, PendingReview>,
+  rebuild?: RebuildReview,
 ): Promise<ScopeReadResult> {
   return readScopeLocked(
     reader,
     scope,
     cwd,
-    async ({ merged, state, locations, verdict, plan }) => {
+    async ({ merged, local, state, locations, verdict, plan, changes }) => {
       // (6) APPLY1-01: a dependent the catalog moves together with the newer
       // dependency it needs is not held down; `pending` settles the same way.
       // The enables that wait on a move run after the convergence, not with
@@ -228,6 +405,15 @@ export async function readPassForScope(
             ),
           ),
       });
+      if (reviewed) {
+        const accepted = reviewed.get(scope);
+        const preview = withCatalogChanges(settled.preview, changes, { merged, state });
+        const current = await reviewScope(preview, state, local, locations);
+        if (!accepted || [...current.targets].some((target) => !accepted.targets.has(target))) {
+          return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+        }
+      }
+
       const deferred = new Set(
         settled.deferredEnables.map((op) => `${op.plugin}@${op.marketplace}`),
       );
@@ -251,6 +437,7 @@ export async function readPassForScope(
         }),
       };
     },
+    rebuild,
     changesOf,
   );
 }
@@ -267,9 +454,14 @@ export async function readPlainPlanForScope(
   reader: ReconcileStateReader,
   scope: Scope,
   cwd: string,
+  rebuild?: RebuildReview,
 ): Promise<ScopeReadResult> {
-  return readScopeLocked(reader, scope, cwd, ({ state, verdict, plan }) =>
-    Promise.resolve({ plan, invalidOutcomes: [], state, verdict }),
+  return readScopeLocked(
+    reader,
+    scope,
+    cwd,
+    ({ state, verdict, plan }) => Promise.resolve({ plan, invalidOutcomes: [], state, verdict }),
+    rebuild,
   );
 }
 
@@ -306,10 +498,12 @@ export async function planChangedConfig(args: {
 /** One scope as the read pass plans it, before any catalog move is settled. */
 interface ToggledScope {
   readonly merged: MergedConfig;
+  readonly local: ScopeConfig;
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
   readonly verdict: ScopeSatisfactionVerdict;
   readonly plan: ReconcilePlan;
+  readonly changes: readonly CatalogChange[];
 }
 
 /**
@@ -321,6 +515,7 @@ async function readScopeLocked(
   scope: Scope,
   cwd: string,
   finish: (toggled: ToggledScope) => Promise<ScopeReadResult>,
+  rebuild?: RebuildReview,
   changesOf?: typeof planCatalogChanges,
 ): Promise<ScopeReadResult> {
   const loc = locationsFor(scope, cwd);
@@ -329,6 +524,10 @@ async function readScopeLocked(
   const configExists =
     (await pathExists(loc.baseConfigJsonPath)) || (await pathExists(loc.localConfigJsonPath));
   if (!stateExists && !configExists) {
+    if (rebuild && (rebuild.base.status !== "absent" || rebuild.local.status !== "absent")) {
+      return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+    }
+
     // Pristine scope: nothing recorded, nothing declared -- no-op without
     // touching the disk.
     return { plan: undefined, invalidOutcomes: [] };
@@ -343,6 +542,13 @@ async function readScopeLocked(
 
       // (1) Load the merged scope config (base + local).
       const outcome = await loadMergedScopeConfig(loc);
+      if (
+        rebuild &&
+        ((!rebuild.refresh && !isDeepStrictEqual(state, DEFAULT_STATE)) ||
+          !sameRebuildDeclarations(rebuild, outcome))
+      ) {
+        return { plan: undefined, invalidOutcomes: [], reviewNeeded: true };
+      }
 
       // (2) CFG-03 abort: surface invalid arm(s) as structured (failed) rows
       // with the file BASENAME (T-55-02-01 / T-53-02-02 information-disclosure
@@ -431,6 +637,8 @@ async function readScopeLocked(
       });
       const read = await finish({
         merged,
+        local: declaredConfig(outcome.local),
+        changes,
         state,
         locations: loc,
         verdict,
@@ -577,8 +785,24 @@ export interface ScopePassAccumulators {
   readonly mcpLoadStepNotices: McpConfigNotice[];
 }
 
+/** A reviewed Reset expects an empty store and exactly these two declarations after its sweep. */
+export interface RebuildReview {
+  /** A later read expects records that this rebuild has already saved. */
+  readonly refresh?: true;
+  readonly base: ConfigLoadResult;
+  readonly local: ConfigLoadResult;
+  readonly onReviewNeeded: () => void;
+}
+
+/** Reset authorizes the same two layers throughout installation and convergence. */
+export function sameRebuildDeclarations(review: RebuildReview, read: ScopeLoadOutcome): boolean {
+  return isDeepStrictEqual(read.base, review.base) && isDeepStrictEqual(read.local, review.local);
+}
+
 /** One scope's pass inputs; `mcpLoadStep` is optional. */
 export interface ScopePassInput extends ScopePassAccumulators {
+  readonly reviewed?: ReadonlyMap<Scope, PendingReview> | undefined;
+  readonly rebuild?: RebuildReview | undefined;
   readonly reader: ReconcileStateReader;
   readonly scope: Scope;
   readonly cwd: string;
@@ -618,21 +842,29 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
       input.cwd,
       input.mcpImplementation,
       planCatalogChanges,
+      input.reviewed,
+      input.rebuild,
     );
   } catch (err) {
     input.outcomes.push(readPassFailureOutcome(input.scope, err));
     return undefined;
   }
 
-  await runMcpLoadStep(
-    {
-      mcpLoadStep: input.mcpLoadStep,
-      scope: input.scope,
-      cwd: input.cwd,
-      notices: input.mcpLoadStepNotices,
-    },
-    input.outcomes,
-  );
+  if (readResult.reviewNeeded) {
+    return readResult;
+  }
+
+  if (!input.reviewed || readResult.invalidOutcomes.length === 0) {
+    await runMcpLoadStep(
+      {
+        mcpLoadStep: input.mcpLoadStep,
+        scope: input.scope,
+        cwd: input.cwd,
+        notices: input.mcpLoadStepNotices,
+      },
+      input.outcomes,
+    );
+  }
 
   if (readResult.invalidOutcomes.length > 0) {
     (input.configOutcomes ?? input.outcomes).push(...readResult.invalidOutcomes);

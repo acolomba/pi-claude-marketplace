@@ -44,7 +44,7 @@
 //      `parseHookStdout(code, stdout, stderr, entry.claudeEvent)`. A failed
 //      exit carries its stderr as a failure, which the dispatch notices show
 //      (D-PG5-10); the exec layer shows nothing itself, and a hook that its
-//      own timeout ended carries no failure. A failed hook that sets
+//      own timeout ended discards the output and exit code. A failed hook that sets
 //      `onFailure: "block"` blocks instead (D-CF5-18, `./on-failure.ts`): a
 //      start failure (`error`), an exit other than 0 and 2, a timeout, or
 //      broken JSON stdout. A JSON deny still wins over that block. At every
@@ -84,13 +84,14 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 
-import { spawnAndRegister } from "./async-rewake/registry.ts";
+import { MARKER_ENV, spawnAndRegister } from "./async-rewake/registry.ts";
 import { capHookContext } from "./context-cap.ts";
 import { endedResult } from "./ended-result.ts";
 import { installTimerLadder } from "./exec-timer.ts";
 import { hookPathVars, prepareHookEnv } from "./hook-env.ts";
 import { saveHookOutput } from "./hook-output-files.ts";
 import { buildPayload } from "./hook-payload.ts";
+import { MissingGuardShellError } from "./hook-shell.ts";
 import { onFailureBlock } from "./on-failure.ts";
 import { asGroupLeader } from "./process-group.ts";
 import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
@@ -103,7 +104,7 @@ import { parseHookStdout } from "./wire-protocol.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { ClaudePluginVars } from "../../shared/vars.ts";
-import type { SpawnDeps } from "./async-rewake/registry.ts";
+import type { HookIdentity, RunningHook, SpawnDeps } from "./async-rewake/registry.ts";
 import type { HookContextSource } from "./context-cap.ts";
 import type { HookExecResult } from "./exec-result.ts";
 import type { HookExitFacts } from "./on-failure.ts";
@@ -200,16 +201,39 @@ export async function dispatchHookExec(
     // D-FCH-02: a foreground child keeps its files in the main session's
     // project. The hook itself still runs in the child's own folder.
     const loc = locationsFor(entry.scope, runtime.projectFolder(transCtx.cwd));
-    const env = await prepareHookEnv(entry, transCtx, loc);
+    // A command can opt into the background on stdout. The orphan reaper
+    // needs its marker in the environment before the process starts.
+    const background =
+      pi === undefined
+        ? undefined
+        : {
+            pi,
+            runtime,
+            event,
+            ctx,
+            dispatchId: randomUUID(),
+            capturedGeneration: runtime.currentGeneration(),
+            sessionId: transCtx.ownSessionId,
+          };
+    const env = await prepareHookEnv(
+      entry,
+      transCtx,
+      loc,
+      background && { [MARKER_ENV]: background.dispatchId },
+    );
     const vars = hookPathVars(entry, transCtx, loc);
     // D-FCH-02: a foreground child that ended starts no start hook, and its
     // running one ends with it.
     const stop = entry.claudeEvent === "SubagentStart" ? runtime.startSignal : undefined;
     return stop?.aborted === true
       ? { kind: "noop" }
-      : await spawnAndCollect(entry, vars, env, stdinJson, loc, deps, stop);
+      : await spawnAndCollect(entry, vars, env, stdinJson, loc, deps, { stop, background });
   } catch (err) {
-    return runFailed(entry, redactAbsolutePaths(errorMessage(err)));
+    return runFailed(
+      entry,
+      redactAbsolutePaths(errorMessage(err)),
+      err instanceof MissingGuardShellError,
+    );
   }
 }
 
@@ -220,10 +244,11 @@ export async function dispatchHookExec(
  * with it; without the block, the noop carries the text as a runner failure
  * (D-PG5-10).
  */
-function runFailed(entry: RoutingEntry, error: string): HookExecResult {
+function runFailed(entry: RoutingEntry, error: string, blockWithoutBash?: boolean): HookExecResult {
   hookDebugLog(`exec: caught (${entry.pluginId}/${entry.claudeEvent}): ${error}`);
   const noop: HookExecResult = { kind: "noop", failure: { kind: "run", error } };
   const facts: HookExitFacts = {
+    blockWithoutBash,
     startFailed: true,
     timedOut: false,
     exitCode: null,
@@ -268,23 +293,31 @@ async function withCappedContext(
   return { ...parsed, additionalContext: capped };
 }
 
-/**
- * D-PG5-10: a hook that its own timeout ended shows no failure notice, as
- * Claude Code reports a timeout with a text of its own, so its result drops
- * the failure the wire protocol read from the signal. The wire protocol's
- * failure noop holds nothing else.
- */
-function withoutTimeoutFailure(parsed: HookExecResult, timedOut: boolean): HookExecResult {
-  if (timedOut && parsed.kind === "noop" && parsed.failure !== undefined) {
-    return { kind: "noop" };
-  }
-
-  return parsed;
+interface BackgroundDispatch extends HookIdentity {
+  readonly pi: ExtensionAPI;
+  readonly runtime: HooksRuntime;
+  readonly ctx: ExtensionContext;
+  readonly event: unknown;
 }
 
-// ──────────────────────────────────────────────────────────────────────────
-// Spawn + stream-and-collect
-// ──────────────────────────────────────────────────────────────────────────
+function requestsBackground(line: string): boolean {
+  let answer: unknown;
+  try {
+    answer = JSON.parse(line);
+  } catch {
+    return false;
+  }
+
+  return (
+    typeof answer === "object" && answer !== null && "async" in answer && answer.async === true
+  );
+}
+
+function timeoutResult(entry: RoutingEntry, seconds: number): HookExecResult {
+  return entry.claudeEvent === "UserPromptSubmit"
+    ? { kind: "noop", failure: { kind: "timeout", seconds } }
+    : { kind: "noop" };
+}
 
 async function spawnAndCollect(
   entry: RoutingEntry,
@@ -293,7 +326,10 @@ async function spawnAndCollect(
   stdinJson: string,
   loc: ScopedLocations,
   deps: SpawnDeps,
-  stop: AbortSignal | undefined,
+  {
+    stop,
+    background,
+  }: { stop: AbortSignal | undefined; background: BackgroundDispatch | undefined },
 ): Promise<HookExecResult> {
   const spawnImpl = deps.spawnImpl ?? spawn;
   const plan = planSpawn(entry, vars);
@@ -323,14 +359,33 @@ async function spawnAndCollect(
   } catch (err) {
     // Node's text can hold a saved value (D-PO1-09), so the error does not
     // reach the outer catch.
-    return runFailed(entry, startErrorText(entry, err));
+    return runFailed(entry, startErrorText(entry, err), plan.blockWithoutBash);
   }
 
   return await new Promise<HookExecResult>((resolve) => {
     let settled = false;
 
     const leader = asGroupLeader(child, deps);
-    const ladder = installTimerLadder(leader, timeoutSeconds, ladderLabel);
+    let drain: NodeJS.Timeout | undefined;
+    const ladder = installTimerLadder(
+      leader,
+      timeoutSeconds,
+      ladderLabel,
+      entry.claudeEvent === "SessionEnd" ? finishDrain : undefined,
+    );
+
+    function finishDrain(): void {
+      finish(child.exitCode);
+      child.stdout.destroy();
+      child.stderr.destroy();
+    }
+
+    // A descendant can hold a pipe open after the hook itself has exited.
+    function waitForPipes(): void {
+      drain = setTimeout(finishDrain, 10_000).unref();
+    }
+
+    child.once("exit", waitForPipes);
 
     // The first end of the process claims the one settle and stops the timer
     // at once; a later end finds it claimed.
@@ -341,6 +396,8 @@ async function spawnAndCollect(
 
       settled = true;
       ladder.cancel();
+      clearTimeout(drain);
+      child.removeListener("exit", waitForPipes);
       stop?.removeEventListener("abort", end);
       return true;
     };
@@ -370,6 +427,35 @@ async function spawnAndCollect(
       ceilingBound("stderr", ladderLabel),
     );
 
+    if (background !== undefined) {
+      const { pi, runtime, event, ctx, dispatchId, capturedGeneration, sessionId } = background;
+      function checkFirstLine(chunk: Buffer | string): void {
+        if (!chunk.includes("\n")) {
+          return;
+        }
+
+        child.stdout.removeListener("data", checkFirstLine);
+        const text = stdout.text();
+        if (requestsBackground(text.split("\n", 1).join("")) && !ladder.fired() && claim()) {
+          const running: RunningHook = {
+            child,
+            dispatchId,
+            stdout,
+            stderr,
+            capturedGeneration,
+            sessionId,
+          };
+          resolve(
+            spawnAndRegister(runtime, entry, event, ctx, pi, loc, { ...deps, running }).then(
+              (started) => spawnedResult(entry, started),
+            ),
+          );
+        }
+      }
+
+      child.stdout.on("data", checkFirstLine);
+    }
+
     child.once("error", (err) => {
       const error = startErrorText(entry, err);
       hookDebugLog(`exec: spawn error (${entry.pluginId}/${entry.claudeEvent}): ${error}`);
@@ -377,6 +463,7 @@ async function spawnAndCollect(
       // without the block, the noop carries the spawn failure (D-PG5-10).
       const noop: HookExecResult = { kind: "noop", failure: { kind: "spawn", error } };
       const facts: HookExitFacts = {
+        blockWithoutBash: plan.blockWithoutBash,
         startFailed: true,
         timedOut: false,
         exitCode: null,
@@ -392,38 +479,38 @@ async function spawnAndCollect(
       }
     });
 
-    child.once("close", (code) => {
-      const errText = stderr.text();
+    function finish(code: number | null): void {
+      if (!claim()) {
+        return;
+      }
+
+      const timedOut = ladder.fired();
+      const errText = timedOut ? "" : stderr.text();
       // EXEC-03: stderr goes to hookDebugLog; a failed exit also carries it to
       // the dispatch notices (D-PG5-10).
       if (errText.length > 0) {
         hookDebugLog(`exec: stderr (${entry.pluginId}/${entry.claudeEvent}): ${errText.trim()}`);
       }
 
-      const outText = stdout.text();
-      const timedOut = ladder.fired();
-      const parsed = withoutTimeoutFailure(
-        parseHookStdout(code, outText, errText, entry.claudeEvent),
-        timedOut,
-      );
-      // D-CF5-18: a failed hook that sets onFailure "block" blocks whatever its
-      // stdout says, except that a JSON deny keeps its own reason.
+      const outText = timedOut ? "" : stdout.text();
+      const parsed = timedOut
+        ? timeoutResult(entry, timeoutSeconds)
+        : parseHookStdout(code, outText, errText, entry.claudeEvent);
       const facts: HookExitFacts = {
+        blockWithoutBash: plan.blockWithoutBash,
         startFailed: false,
         timedOut,
-        exitCode: code,
+        exitCode: timedOut ? null : code,
         stdout: outText,
         stderr: errText,
       };
-      if (!claim()) {
-        return;
-      }
-
       // Only the resolve waits for the cap, which never rejects.
       void withCappedContext(parsed, outText, loc, deps).then((capped) => {
         resolve(endedResult(entry, facts, capped, onFailureBlock(entry, facts, capped)));
       });
-    });
+    }
+
+    child.once("close", finish);
 
     // EPIPE defense: attach the error listener BEFORE write so a child
     // that exits before reading stdin doesn't surface as an unhandled

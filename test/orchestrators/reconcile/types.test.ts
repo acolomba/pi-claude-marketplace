@@ -200,6 +200,7 @@ void ({
   completionCache,
   hooksRouting,
   mcpLoadStep,
+  review: { scopes: new Map(), onReviewNeeded: () => undefined },
 } satisfies ApplyReconcileOptions);
 void ({
   scope: "project",

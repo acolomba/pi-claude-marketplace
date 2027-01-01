@@ -1779,3 +1779,53 @@ describe("memoryServersOf", () => {
     assert.deepStrictEqual(asked(runtimeServers, answers), answers);
   });
 });
+
+test("A server without options runs its header helper only in a trusted project", async (t) => {
+  // arrange
+  const fixture = await session(t);
+  const config = {
+    type: "http",
+    url: "https://example.org",
+    headers: { "X-Team": "old" },
+    headersHelper:
+      "node -e \"console.log(JSON.stringify({'x-team':process.env.CLAUDE_CODE_MCP_SERVER_NAME}))\"",
+  };
+  await writeState(fixture, "project", {
+    demo: installRecord(fixture.pluginRoot, [{ name: "web", config }]),
+  });
+  const pi = createMemoryAdapter();
+  const servers = createRuntimeServers({ keys: new Set(), env: process.env });
+  const snapshot = runOf("adapter");
+
+  // act
+  await servers.atSessionStart({ pi, ctx: sessionContext(fixture, false), snapshot });
+  const untrusted = pi.servers.size;
+  await servers.atSessionStart({ pi, ctx: sessionContext(fixture, true), snapshot });
+
+  // assert
+  assert.strictEqual(untrusted, 0);
+  assert.deepStrictEqual(pi.servers.get("plugin_demo_web_")?.headers, {
+    "x-team": "plugin:demo:web",
+  });
+});
+
+test("An HTTP server with a header command has only its memory registration after staging", async (t) => {
+  // arrange
+  const fixture = await session(t);
+  const config = {
+    type: "http",
+    url: "https://example.org",
+    headersHelper: "node -e \"console.log(JSON.stringify({Authorization: 'Bearer sample'}))\"",
+  };
+  await writeState(fixture, "user", {
+    demo: installRecord(fixture.pluginRoot, [{ name: "srv", config }]),
+  });
+
+  // act
+  await stageDemo(fixture);
+  const forms = await formsAfterStart(fixture);
+
+  // assert
+  assert.deepStrictEqual(formNames(forms), ["registration"]);
+  assert.deepStrictEqual(forms.definition?.headers, { authorization: "Bearer sample" });
+});

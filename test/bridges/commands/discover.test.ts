@@ -231,13 +231,22 @@ test("D-CF3-05 skips each declared path that is not a command file with a warnin
   ]);
   const expectedDiscovery = {
     discovered: [
+      {
+        kind: "file",
+        sourceName: ".secret",
+        generatedName: "acme:.secret",
+        commandFile: path.join(directory, "cmds", ".secret.md"),
+      },
+      {
+        kind: "file",
+        sourceName: "link",
+        generatedName: "acme:link",
+        commandFile: path.join(directory, "cmds", "target.md"),
+      },
       { kind: "file", sourceName: "good", generatedName: "acme:good", commandFile: goodPath },
     ],
     warnings: [
       `declared command path "cmds/readme.txt" in "${directory}" is not a markdown file; skipping path.`,
-      `declared command path "cmds/.secret.md" in "${directory}" is dotfile-prefixed; skipping path.`,
-      `declared command path "cmds/link.md" in "${directory}" is a symlink; skipping path.`,
-      `declared command path "cmds/linked-dir" in "${directory}" is a symlink; skipping path.`,
       `declared command path "cmds/sock.md" in "${directory}" is not a regular file; skipping path.`,
     ],
   };
@@ -320,39 +329,21 @@ test("D-CF3-05 skips a declared command file whose name is unsafe and reports it
   assert.deepStrictEqual(discovery, expectedDiscovery);
 });
 
-test("D-CF3-05 propagates a non-tolerated error when a declared path cannot be classified", async (t) => {
+test("warns when a link in a declared command path forms a loop", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(tmpdir(), "command-discover-declared-loop-"));
   t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
-  const loopPath = path.join(directory, "loop");
-  const declaredPath = path.join(loopPath, "a.md");
-  await symlink(loopPath, loopPath);
+  await symlink("loop", path.join(directory, "loop"));
   const resolved = resolvedPlugin(directory, ["loop/a.md"]);
 
-  // act & assert
-  await assert.rejects(
-    () => discoverPluginCommands({ pluginName: "acme", resolved }),
-    (error: unknown) => {
-      assert.ok(isErrnoException(error));
-      assert.deepStrictEqual(
-        {
-          name: error.name,
-          message: error.message,
-          code: error.code,
-          path: error.path,
-          syscall: error.syscall,
-        },
-        {
-          name: "Error",
-          message: `ELOOP: too many symbolic links encountered, lstat '${declaredPath}'`,
-          code: "ELOOP",
-          path: declaredPath,
-          syscall: "lstat",
-        },
-      );
-      return true;
-    },
-  );
+  // act
+  const discovery = await discoverPluginCommands({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [],
+    warnings: ['Skipping "loop/a.md" because its link forms a loop.'],
+  });
 });
 
 test("returns an empty frozen inventory when the plugin declares no command roots", async (t) => {
@@ -387,7 +378,7 @@ test("treats missing and non-directory command roots as empty", async (t) => {
   assert.deepStrictEqual(discovery, expectedDiscovery);
 });
 
-test("skips dot entries and symlinks without following their targets", async (t) => {
+test("walks dot names and linked files and folders, skipping missing targets", async (t) => {
   // arrange
   const directory = await mkdtemp(path.join(tmpdir(), "command-discover-skips-"));
   t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
@@ -409,12 +400,33 @@ test("skips dot entries and symlinks without following their targets", async (t)
   const resolved = resolvedPlugin(directory, ["commands"]);
   const expectedDiscovery = {
     discovered: [
+      {
+        kind: "file",
+        sourceName: ".hidden/hidden",
+        generatedName: "acme:.hidden:hidden",
+        commandFile: path.join(hiddenDirectory, "hidden.md"),
+      },
+      {
+        kind: "file",
+        sourceName: ".hidden",
+        generatedName: "acme:.hidden",
+        commandFile: path.join(commandsDirectory, ".hidden.md"),
+      },
       { kind: "file", sourceName: "good", generatedName: "acme:good", commandFile: goodPath },
+      {
+        kind: "file",
+        sourceName: "linked/escaped",
+        generatedName: "acme:linked:escaped",
+        commandFile: path.join(outsideDirectory, "escaped.md"),
+      },
+      {
+        kind: "file",
+        sourceName: "linked-file",
+        generatedName: "acme:linked-file",
+        commandFile: path.join(directory, "outside.md"),
+      },
     ],
-    warnings: [
-      `command subdirectory ".hidden" in "${commandsDirectory}" is dotfile-prefixed; skipping subdirectory.`,
-      `command subdirectory "linked" in "${commandsDirectory}" is a symlink; skipping subdirectory.`,
-    ],
+    warnings: [],
   };
 
   // act
@@ -720,7 +732,7 @@ test("propagates a non-tolerated error when a discovered subdirectory becomes a 
       }
 
       completedFilesystemRequests += 1;
-      if (completedFilesystemRequests === 2) {
+      if (completedFilesystemRequests === 3) {
         hook.disable();
         renameSync(volatileDirectory, displacedDirectory);
         symlinkSync(volatileDirectory, volatileDirectory, "dir");
@@ -781,7 +793,7 @@ test("propagates a non-tolerated error when a discovered file gains a looping pa
       }
 
       completedFilesystemRequests += 1;
-      if (completedFilesystemRequests === 3) {
+      if (completedFilesystemRequests === 4) {
         hook.disable();
         renameSync(volatileDirectory, displacedDirectory);
         symlinkSync(volatileDirectory, volatileDirectory, "dir");
@@ -947,12 +959,23 @@ test("D-CF3-03 skips each command map source that is not a command file with a w
 
   // assert
   assert.deepStrictEqual(discovery, {
-    discovered: [],
+    discovered: [
+      {
+        kind: "file",
+        sourceName: "hidden",
+        generatedName: "acme:hidden",
+        commandFile: path.join(cmds, ".hidden.md"),
+      },
+      {
+        kind: "file",
+        sourceName: "linked",
+        generatedName: "acme:linked",
+        commandFile: path.join(directory, "real.md"),
+      },
+    ],
     warnings: [
       `command map entry "missing" names "cmds/missing.md", which does not exist; skipping entry.`,
       `command map entry "text" names "cmds/notes.txt", which is not a markdown file; skipping entry.`,
-      `command map entry "hidden" names "cmds/.hidden.md", which is dotfile-prefixed; skipping entry.`,
-      `command map entry "linked" names "cmds/linked.md", which is a symlink; skipping entry.`,
       `command map entry "under-file" names "real.md/child.md", which does not exist; skipping entry.`,
     ],
   });
@@ -1257,6 +1280,77 @@ test("D-CF3-03 ignores the overrides of a command map directory source", async (
     discovered: [
       { kind: "file", sourceName: "b", generatedName: "acme:b", commandFile: commandPath },
     ],
+    warnings: [],
+  });
+});
+
+test("skips file and inline commands with more than 64 KB of frontmatter", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(tmpdir(), "command-discover-large-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const content = `---\ndescription: ${"x".repeat(65536)}\n---`;
+  const promoted = `---\nbad: 'one' two\n---\n${content}`;
+  const commandFile = path.join(directory, "good.md");
+  await writeFile(commandFile, "Run.");
+  await writeFile(path.join(directory, "slow.md"), promoted);
+  const resolved = resolvedPlugin(
+    directory,
+    ["slow.md", "good.md"],
+    [
+      { key: "big", content, origin: "manifest" },
+      { key: "second", content: promoted, origin: "manifest" },
+    ],
+  );
+
+  // act
+  const discovery = await discoverPluginCommands({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [{ kind: "file", sourceName: "good", generatedName: "acme:good", commandFile }],
+    warnings: [
+      'Skipped "slow.md" because its frontmatter exceeds 64 KB.',
+      'Skipped "big" because its frontmatter exceeds 64 KB.',
+      'Skipped "second" because its frontmatter exceeds 64 KB.',
+    ],
+  });
+});
+
+test("warns once for an escaping command map source", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(tmpdir(), "command-map-escape-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const plugin = path.join(directory, "plugin");
+  await mkdir(plugin);
+  await writeFile(path.join(directory, "outside.md"), "Private.");
+  await symlink("../outside.md", path.join(plugin, "linked.md"));
+  const resolved = resolvedPlugin(plugin, [], [sourceEntry("outside", "linked.md")]);
+
+  // act
+  const discovery = await discoverPluginCommands({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [],
+    warnings: ['Skipping "linked.md" because its link points outside the plugin directory.'],
+  });
+});
+
+test("leaves a command whose contents cannot be read for staging to report", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(tmpdir(), "command-discover-denied-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const commandFile = path.join(directory, "deploy.md");
+  await writeFile(commandFile, "Deploy.");
+  await chmod(commandFile, 0o000);
+  const resolved = resolvedPlugin(directory, ["deploy.md"]);
+
+  // act
+  const discovery = await discoverPluginCommands({ pluginName: "acme", resolved });
+
+  // assert
+  assert.deepStrictEqual(discovery, {
+    discovered: [{ kind: "file", sourceName: "deploy", generatedName: "acme:deploy", commandFile }],
     warnings: [],
   });
 });

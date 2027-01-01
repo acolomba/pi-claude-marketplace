@@ -123,6 +123,42 @@ export interface FetchStatus {
   readonly resolveListCandidate: typeof resolveListCandidate;
 }
 
+/** One plugin of one marketplace record, as a fetch names it. */
+export interface FetchedSource {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly plugin: string;
+}
+
+/**
+ * What a followed fetch says while it runs (PBO-02). `started` comes once, with
+ * every source that needs git, in the order of the fetch. Then each source is
+ * `begun` and `settled`, unless a stop ends the fetch before it (PBO-03).
+ */
+export type FetchProgress =
+  | { readonly kind: "started"; readonly sources: readonly FetchedSource[] }
+  | { readonly kind: "begun"; readonly source: FetchedSource }
+  | {
+      readonly kind: "settled";
+      readonly source: FetchedSource;
+      readonly outcome: "fetched" | "failed" | "canceled";
+    };
+
+/**
+ * Lets a caller follow a fetch and stop it. The caller also runs the fetch in
+ * the abort scope of `signal`, which stops the git command in flight. This
+ * module only reads the signal.
+ */
+export interface FetchControl {
+  readonly signal: AbortSignal;
+  onProgress(event: FetchProgress): void;
+  /**
+   * The only sources to fetch. The fetch leaves out every other one, and every
+   * catalog without one of them, before it reads or counts (PBO-05).
+   */
+  readonly only?: readonly FetchedSource[] | undefined;
+}
+
 export interface FetchPluginsOptions {
   readonly ctx: ExtensionContext;
   /** D-05: the command run; its soft-dependency snapshot feeds the emission. */
@@ -137,6 +173,8 @@ export interface FetchPluginsOptions {
    * makes one for the command.
    */
   readonly transportContext?: PluginTransportContext;
+  /** Omitted, nothing follows the fetch and it runs to its end. */
+  readonly control?: FetchControl;
 }
 
 /**
@@ -180,13 +218,23 @@ export function createFetchPlugins(
       }
     };
 
+    const { control } = opts;
+    const followed = control && (await startFollowing(targets, control, status));
     for (const target of targets) {
+      if (control?.signal.aborted) {
+        break;
+      }
+
       // A thrown fetch is captured as a `(failed)` row and the sweep continues
       // to the remaining plugins. Only an invalid GitHub base override escapes
       // and ends the sweep (GHB-03).
+      const readRow = (): Promise<FetchMsg> =>
+        fetchOne(target, { run, seam, status, transportContext });
       // eslint-disable-next-line no-await-in-loop -- each unpinned fetch locks the scope (retries: 0)
-      const row = await fetchOne(target, { run, seam, status, transportContext });
-      pushRow(target.scope, target.marketplace, row);
+      const row = await (followed ? followed(target, readRow) : readRow());
+      if (row) {
+        pushRow(target.scope, target.marketplace, row);
+      }
     }
 
     // OUT-04 / D-04: the cardinality is the invocation FORM -- a `<plugin>@<mp>`
@@ -261,10 +309,8 @@ interface FetchEnumeration {
  * aborting the whole sweep, so healthy marketplaces still fetch.
  */
 async function enumerateFetchTargets(opts: FetchPluginsOptions): Promise<FetchEnumeration> {
-  const { cwd, target } = opts;
+  const { cwd } = opts;
   const scopes: readonly Scope[] = opts.scope === undefined ? ["project", "user"] : [opts.scope];
-  const wantMarketplace = target.kind === "all" ? undefined : target.marketplace;
-  const wantPlugin = target.kind === "plugin" ? target.plugin : undefined;
 
   const targets: FetchTargetEntry[] = [];
   const manifestFailures: ManifestFailure[] = [];
@@ -274,14 +320,15 @@ async function enumerateFetchTargets(opts: FetchPluginsOptions): Promise<FetchEn
     const state = await loadState(locations.extensionRoot);
 
     for (const [mpName, mp] of Object.entries(state.marketplaces)) {
-      if (wantMarketplace !== undefined && mpName !== wantMarketplace) {
+      const isWanted = wantedIn(opts, scope, mpName);
+      if (!isWanted) {
         continue;
       }
 
       try {
         targets.push(
           // eslint-disable-next-line no-await-in-loop -- bounded by the scope's marketplaces, one manifest load each
-          ...(await enumerateMarketplaceEntries(mpName, mp, scope, locations, wantPlugin)),
+          ...(await enumerateMarketplaceEntries(mpName, mp, scope, locations, isWanted)),
         );
       } catch (err) {
         manifestFailures.push({ marketplace: mpName, scope, reason: narrowProbeError(err) });
@@ -292,23 +339,44 @@ async function enumerateFetchTargets(opts: FetchPluginsOptions): Promise<FetchEn
   return { targets, manifestFailures };
 }
 
+/** Says which plugins of a marketplace a fetch takes, or nothing when it takes none of them. */
+function wantedIn(
+  { target, control }: FetchPluginsOptions,
+  scope: Scope,
+  marketplace: string,
+): ((plugin: string) => boolean) | undefined {
+  if (target.kind !== "all" && target.marketplace !== marketplace) {
+    return undefined;
+  }
+
+  const named = control?.only?.filter((s) => s.scope === scope && s.marketplace === marketplace);
+  if (named?.length === 0) {
+    return undefined;
+  }
+
+  const names = named && new Set(named.map(({ plugin }) => plugin));
+  const wanted = target.kind === "plugin" ? target.plugin : undefined;
+  return (plugin) =>
+    (wanted === undefined || plugin === wanted) && (names === undefined || names.has(plugin));
+}
+
 /**
  * Read a single marketplace's manifest and project its plugin entries into
- * fetch targets, filtered to `wantPlugin` when the single (`<plugin>@<mp>`) form
- * requested one. Extracted from `enumerateFetchTargets` to keep the scope/
- * marketplace iteration inside the cognitive-complexity ceiling.
+ * fetch targets, filtered to those that the fetch wants. Extracted from
+ * `enumerateFetchTargets` to keep the scope/marketplace iteration inside the
+ * cognitive-complexity ceiling.
  */
 async function enumerateMarketplaceEntries(
   mpName: string,
   mp: { manifestPath: string; marketplaceRoot: string; source: unknown },
   scope: Scope,
   locations: ScopedLocations,
-  wantPlugin: string | undefined,
+  isWanted: (plugin: string) => boolean,
 ): Promise<FetchTargetEntry[]> {
   const manifest = await loadMarketplaceManifest(mp.manifestPath);
   const out: FetchTargetEntry[] = [];
   for (const entry of manifest.plugins) {
-    if (wantPlugin === undefined || entry.name === wantPlugin) {
+    if (isWanted(entry.name)) {
       out.push({
         entry,
         marketplace: mpName,
@@ -321,6 +389,79 @@ async function enumerateMarketplaceEntries(
   }
 
   return out;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Progress and stop
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Whether a target needs git: `fetchOne` answers any other one from the disk.
+ * A probe that throws counts, because `fetchOne` then fails that target.
+ */
+async function needsGit({ entry, locations }: FetchTargetEntry, status: FetchStatus) {
+  const source = parseEntrySource(entry.source);
+  if (source.kind !== "url" && source.kind !== "git-subdir" && source.kind !== "github") {
+    return false;
+  }
+
+  if (source.sha === undefined) {
+    return true;
+  }
+
+  try {
+    return (await status.makePresenceProbe(locations)(source)).kind !== "materialized";
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Reports which targets need git, and returns what reports the fetch of each
+ * of them. That function returns no row for a canceled source, because nothing
+ * may name a reason for its failure.
+ */
+async function startFollowing(
+  targets: readonly FetchTargetEntry[],
+  control: FetchControl,
+  status: FetchStatus,
+): Promise<
+  (target: FetchTargetEntry, readRow: () => Promise<FetchMsg>) => Promise<FetchMsg | undefined>
+> {
+  const needs = await Promise.all(targets.map((target) => needsGit(target, status)));
+  const sources = new Map<FetchTargetEntry, FetchedSource>();
+  for (const target of targets.filter((_target, index) => needs[index])) {
+    const { scope, marketplace, entry } = target;
+    sources.set(target, { scope, marketplace, plugin: entry.name });
+  }
+
+  control.onProgress({ kind: "started", sources: [...sources.values()] });
+  return async (target, readRow) => {
+    const source = sources.get(target);
+    if (!source) {
+      return readRow();
+    }
+
+    control.onProgress({ kind: "begun", source });
+    const row = await readRow();
+    const outcome = outcomeOf(row, control.signal);
+    control.onProgress({ kind: "settled", source, outcome });
+    return outcome === "canceled" ? undefined : row;
+  };
+}
+
+/**
+ * PBO-03: the kind of an error does not say whether a stop caused it, so a
+ * failure after the stop counts as canceled. A held or lost lock is the
+ * exception: no stop causes it, and a lost one comes after a finished fetch.
+ * A `remote` row says that the source is still not there.
+ */
+function outcomeOf(row: FetchMsg, signal: AbortSignal): "fetched" | "failed" | "canceled" {
+  if (row.status !== "failed") {
+    return row.status === "remote" ? "failed" : "fetched";
+  }
+
+  return signal.aborted && !row.reasons.includes("lock held") ? "canceled" : "failed";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

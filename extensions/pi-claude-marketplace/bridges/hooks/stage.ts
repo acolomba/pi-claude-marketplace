@@ -7,7 +7,7 @@
 // so a single tmp+rename via `atomicWriteJson` is sufficient (NFR-1) -- no
 // staging directory, no two-phase commit shape. `writeHookConfig` walks the
 // plugin's `<pluginRoot>/hooks/` subtree BEFORE the write and refuses any
-// symlink whose `fs.realpath` escapes `pluginRoot` (LIFE-03); the read-side
+// symlink whose `fs.realpath` escapes the source boundary (LIFE-03); the read-side
 // walk is belt-and-suspenders to the write-side `assertPathInside` + the
 // `assertSafeName` guard on the plugin name. `removeHookConfig` is a single
 // `fs.rm(..., { recursive: true, force: true })` and is idempotent (NFR-3).
@@ -15,8 +15,11 @@
 import { readFile, rm } from "node:fs/promises";
 import path from "node:path";
 
+import { checkedComponentTarget } from "../../domain/component-paths.ts";
+import { copyManifestBoundary, type ManifestBoundary } from "../../domain/manifest-containment.ts";
 import { assertSafeName } from "../../domain/name.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
+import { isPathInside } from "../../shared/path-containment.ts";
 import {
   PathContainmentError,
   SymlinkRefusedError,
@@ -67,41 +70,39 @@ export function readHooksJson(hooksJsonPath: string): Promise<string> {
   return readFile(hooksJsonPath, "utf8");
 }
 
+function hookLinkRoot(
+  link: string,
+  configs: readonly string[],
+  configRoot: string,
+  pluginRoot: string,
+): string {
+  return configs.some((file) => isPathInside(link, file)) ? configRoot : pluginRoot;
+}
+
 /**
- * LIFE-03 read-side defense: walk `<pluginRoot>/hooks/` and refuse the
- * first symlink whose `realpath` escapes `pluginRoot`. The subtree walk
- * catches a symlink BURIED inside the hooks tree -- the existing
- * `assertPathInside` chokepoint only walks from `parent` to `child`, so a
- * leaf-level rogue link would slip past write-side containment.
- *
- * The walker is a hand-rolled stack walk that calls `readdir` ONE LEVEL at
- * a time (NO `recursive: true`) and uses `lstat` to classify each entry
- * WITHOUT following symlinks. Directory entries are descended into only
- * when they are real directories AND not symbolic links; this guarantees
- * the walk never issues any `fs` call against a path outside
- * `<pluginRoot>/hooks/`. The first symlink encountered is fed through
- * `realpath` + `assertPathInside(pluginRoot, ...)` and rejected with
- * `SymlinkRefusedError` if its target escapes `pluginRoot`. Even an
- * in-tree-resolving symlink is NOT descended through -- the walker treats
- * every symbolic link as a boundary.
- *
- * Throws `SymlinkRefusedError` (subclass of `PathContainmentError`, inherits
- * PI-14 handling, D-17) on the first escaping symlink encountered: the
- * entry IS a symlink AND its `realpath` is outside `pluginRoot` -- both
- * halves of the LIFE-03 vector. The narrower subclass is chosen over the
- * parent class because a non-symlink containment violation can't occur
- * from this walk (every emitted path is under `pluginRoot/hooks/`).
- *
- * ENOENT/ENOTDIR on the hooks subtree (or any descendant directory) is a
- * clean continue -- a plugin with no `hooks/` dir has nothing to check.
- * Any other I/O error propagates.
+ * Check the hooks directory before reading it. Inside it, check the target
+ * of each link against the source boundary and stop at the link. This also
+ * catches a link buried in a folder that holds hook scripts.
  */
 async function assertNoSymlinkEscapeInHooksSubtree(
   inspector: HooksTreeInspector,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
+  namedFiles: readonly string[],
 ): Promise<void> {
+  const { pluginRoot } = boundary;
   const hooksRoot = path.join(pluginRoot, "hooks");
-  const stack: string[] = [hooksRoot];
+  const checkedRoot = await checkedComponentTarget(
+    pluginRoot,
+    hooksRoot,
+    "hooks directory",
+    boundary,
+  );
+  const stack: string[] = [checkedRoot];
+  const configs = [
+    path.join(hooksRoot, "hooks.json"),
+    ...namedFiles.map((file) => path.resolve(pluginRoot, file)),
+  ];
+  const configRoot = boundary.roots[1] ?? pluginRoot;
 
   while (stack.length > 0) {
     const dir = stack.slice(-1).join("");
@@ -123,8 +124,11 @@ async function assertNoSymlinkEscapeInHooksSubtree(
       const stat = await inspector.lstat(linkPath);
 
       if (stat.isSymbolicLink()) {
-        // eslint-disable-next-line no-await-in-loop -- the first escaping symlink throws and ends the walk
-        await assertSymlinkEntryContained(inspector, pluginRoot, linkPath);
+        // Only links on the way to a hooks file can reach a shared file.
+        const declared = path.join(hooksRoot, path.relative(checkedRoot, linkPath));
+        const root = hookLinkRoot(declared, configs, configRoot, pluginRoot);
+        // eslint-disable-next-line no-await-in-loop -- the first escaping symlink ends the walk
+        await assertSymlinkEntryContained(inspector, root, linkPath);
         // Even if the symlink resolves INSIDE pluginRoot, we do NOT push
         // it onto the walk stack. Every symbolic link is a boundary -- the
         // walker never descends through one.
@@ -229,6 +233,7 @@ export interface WriteHookConfigInput {
    * `pluginRoot`, as the resolver loaded it.
    */
   readonly namedFiles: readonly string[];
+  readonly boundary?: ManifestBoundary | undefined;
 }
 
 export interface WriteHookConfigResult {
@@ -237,29 +242,10 @@ export interface WriteHookConfigResult {
 }
 
 /**
- * HSRC-02 / NFR-10: checks each file that a manifest path names again, so a
- * file that left the plugin root or became a symbolic link after the resolve
- * refuses the stage (D-14). It rechecks the path's shape only, as defense in
- * depth: it does not tie the staged hooks to the bytes that the resolver read.
- */
-async function assertNamedFilesContained(
-  pluginRoot: string,
-  namedFiles: readonly string[],
-): Promise<void> {
-  await Promise.all(
-    namedFiles.map((file) =>
-      assertPathInside(pluginRoot, path.resolve(pluginRoot, file), "hooks named file"),
-    ),
-  );
-}
-
-/**
  * LIFE-03 / D-63-02 hooks bridge write. Order of operations:
  *   1. `assertSafeName(pluginName)` -- rejects "/", "\", ".", "..", control chars.
  *   2. Subtree walk over `<pluginRoot>/hooks/` -- rejects escaping symlinks.
- *   3. `assertPathInside(pluginRoot, <named file>)` for each file a manifest
- *      path names -- rejects one that left the plugin root or holds a
- *      symbolic link in any segment (HSRC-02, D-14).
+ *   3. Check each manifest path again in case its target changed.
  *   4. `assertPathInside(hooksDir, target)` -- belt-and-suspenders NFR-10
  *      containment on the constructed target path.
  *   5. `atomicWriteJson` -- single tmp+rename+fsync (NFR-1).
@@ -276,8 +262,18 @@ export function createWriteHookConfig(
     const { locations, pluginName, pluginRoot, hooksValue, namedFiles } = input;
 
     assertSafeName(pluginName, "hooks bridge plugin name");
-    await assertNoSymlinkEscapeInHooksSubtree(inspector, pluginRoot);
-    await assertNamedFilesContained(pluginRoot, namedFiles);
+    const boundary = input.boundary ?? copyManifestBoundary(pluginRoot);
+    await assertNoSymlinkEscapeInHooksSubtree(inspector, boundary, namedFiles);
+    await Promise.all(
+      namedFiles.map((file) =>
+        checkedComponentTarget(
+          pluginRoot,
+          path.resolve(pluginRoot, file),
+          "hooks named file",
+          boundary,
+        ),
+      ),
+    );
 
     const target = hookConfigPathFor(locations, pluginName);
     await assertPathInside(locations.hooksDir, target, "hooks bridge write target");

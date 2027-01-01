@@ -29,6 +29,10 @@ Feature: Hook prompt and stop
       | Stop  | first   | Done.                  | false            | {project dir} |                 | stop-b    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | Stop  | first   | Fixed.                 | true             | {project dir} |                 | stop-a    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | Stop  | first   | Fixed.                 | true             | {project dir} |                 | stop-b    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                   |
+      | warning  | Stop hook reported a problem\nreason A |
+      | warning  | Stop hook reported a problem\nreason B |
     Then the model receives these calls:
       | call | role      | text                                                         |
       | 1    | user      | finish up                                                    |
@@ -174,6 +178,28 @@ Feature: Hook prompt and stop
     Then the model receives these calls:
       | call | role | text      |
       | 1    | user | finish up |
+
+  Scenario: The Stop block cap lets the first block continue and overrides the second
+    Given pi runs with the scripted model and the environment variable "CLAUDE_CODE_STOP_HOOK_BLOCK_CAP" set to "1"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event | matcher | form   | output                                     |
+      | always | Stop  |         | script | {"decision":"block","reason":"keep going"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Done 1 |
+      | Done 2 |
+    When the user prompts "finish up" and the stop hooks continue the run
+    Then the stop sequence has these exact replies and hook states:
+      | reply  | stop hook active |
+      | Done 1 | false            |
+      | Done 2 | true             |
 
   Scenario: Eight consecutive Stop blocks continue before the ninth is overridden
     Given pi runs with the scripted model and counts its run starts
@@ -341,7 +367,8 @@ Feature: Hook prompt and stop
       | Stop  | first   | Done.                  | false            | {project dir} |                 | halt      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user these messages:
       | severity | text                                 |
-      | info     | Stop hook stopped continuation: halt |
+      | warning  | Stop hook reported a problem\nkeep going |
+      | info     | Stop hook stopped continuation: halt     |
     Then the model receives these calls:
       | call | role | text      |
       | 1    | user | finish up |

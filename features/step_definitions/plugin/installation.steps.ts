@@ -786,3 +786,11 @@ Then("the {word} scope holds no plugin data", async function (this: ScenarioWorl
   const entries = existsSync(directory) ? await readdir(directory) : [];
   assert.deepStrictEqual(entries, []);
 });
+
+Then(
+  "the installation record of the {word} scope gives {string} the provenance {string}",
+  async function (this: ScenarioWorld, scope: string, id: string, provenance: string) {
+    const record = await readPluginRecord(this.scopeRoot(scope), id);
+    assert.strictEqual(record.provenance, provenance);
+  },
+);

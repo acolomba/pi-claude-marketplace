@@ -18,6 +18,10 @@ Feature: Hook MCP tool names
       | prefix  | PreToolUse  | mcp__plugin_hook-demo_stub-server__.*   |                                         |
       | folded  | PreToolUse  | mcp__plugin_hook_demo_stub_server__echo |                                         |
       | iffed   | PreToolUse  | *                                       | mcp__plugin_hook-demo_stub-server__echo |
+      | server  | PreToolUse  | *                                       | mcp__plugin_hook-demo_stub-server       |
+      | all     | PreToolUse  | *                                       | mcp__plugin_hook-demo_stub-server__*    |
+      | any     | PreToolUse  | *                                       | mcp__*                                  |
+      | part    | PreToolUse  | *                                       | mcp__plugin_hook-demo_stub-server__e*   |
       | after   | PostToolUse | mcp__plugin_hook-demo_stub-server__echo |                                         |
     Given the published plugin "hook-demo" of the marketplace "fixtures" has the stub mcp server "stub-server" for its hooks
     Given the marketplace "fixtures" is added to the user scope

@@ -187,9 +187,8 @@ function gitBashBesideGit(host: PromptShellHost): string | undefined {
   return host.isFile(bash) ? bash : undefined;
 }
 
-// Claude Code's Git Bash lookup: CLAUDE_CODE_GIT_BASH_PATH, the standard
-// install folders, then the bash beside the git on PATH.
-function windowsGitBash(host: PromptShellHost): string | undefined {
+/** Finds Git Bash in the configured path, standard folders or beside Git on PATH. */
+export function windowsGitBash(host: PromptShellHost): string | undefined {
   return (
     configuredGitBash(host) ??
     STANDARD_GIT_BASH.find((candidate) => host.isFile(candidate)) ??

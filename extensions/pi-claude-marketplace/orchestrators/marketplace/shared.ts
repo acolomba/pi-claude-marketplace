@@ -41,7 +41,11 @@ import { unstagePluginSkills } from "../../bridges/skills/index.ts";
 import { unstagePluginWorkflows } from "../../bridges/workflows/index.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { loadState } from "../../persistence/state-io.ts";
+import {
+  InvalidStateJsonError,
+  InvalidStoredSourceError,
+  loadState,
+} from "../../persistence/state-io.ts";
 import * as defaultGit from "../../platform/git.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { WorkflowsUnstageRefusedError, type McpWrittenFile } from "../../shared/errors-bridges.ts";
@@ -181,6 +185,7 @@ export interface GitOps {
     ref?: string;
     singleBranch?: boolean;
     noCheckout?: boolean;
+    sparsePaths?: readonly string[];
     /**
      * D-SG-36: clone every submodule level too, each at depth 1. A failed
      * submodule keeps the superproject, so the caller removes its directory.
@@ -779,6 +784,20 @@ export async function resolveScopeOrNotifyNotAdded(
   return { scope: opts.scope, locations };
 }
 
+/** The plugin list reads both state files even when it returns only one scope. */
+export function invalidStoredRecord(
+  cwd: string,
+  error: unknown,
+): { scope: Scope; invalidJson: boolean } | undefined {
+  if (!(error instanceof InvalidStoredSourceError || error instanceof InvalidStateJsonError)) {
+    return undefined;
+  }
+
+  const scope =
+    error.extensionRoot === locationsFor("project", cwd).extensionRoot ? "project" : "user";
+  return { scope, invalidJson: error instanceof InvalidStateJsonError };
+}
+
 /**
  * D-02: structural loader for the LLM-tool surface. Walks
  * loadState across the requested scope set (or both scopes when undefined)
@@ -1001,11 +1020,10 @@ export async function crossScopeFlag(opts: {
  * WR-02 / D-01 / D-02: the manifest file of a recorded marketplace. Every
  * marketplace is a directory on disk: the managed clone of a github or url
  * source, or the user's own directory of a path source. The add records the
- * absolute path of the manifest inside that directory: the conventional
- * `.claude-plugin/marketplace.json` for a clone or a directory source, and the
- * exact file for a file source. Every reader locates the manifest here. The
- * typed source and the add-time directory only say where the marketplace came
- * from.
+ * absolute path of the manifest inside that directory, including any custom
+ * catalog path for a git clone or the exact file for a file source. Every
+ * reader locates the manifest here. The typed source and the add-time
+ * directory only say where the marketplace came from.
  */
 export function recordedManifestPath(record: ExtensionState["marketplaces"][string]): string {
   return record.manifestPath;

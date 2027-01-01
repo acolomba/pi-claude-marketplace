@@ -10,6 +10,8 @@ import {
   DEFAULT_STATE,
   type DisabledPluginRecord,
   type ExtensionState,
+  InvalidStateJsonError,
+  InvalidStoredSourceError,
   type PluginInstallRecord,
   isRecordedButDisabled,
   loadState,
@@ -736,6 +738,9 @@ for (const { name, extra, accepted } of [
   { name: "D-RG6-07 a negative fork count", extra: { forkCount: -1 }, accepted: false },
   { name: "D-RG6-07 a fractional fork count", extra: { forkCount: 1.5 }, accepted: false },
   { name: "D-RG6-07 a fork count stored as a string", extra: { forkCount: "1" }, accepted: false },
+  { name: "a command hook", extra: { commandHook: true }, accepted: true },
+  { name: "only non-command hooks", extra: { commandHook: false }, accepted: true },
+  { name: "a string command hook flag", extra: { commandHook: "true" }, accepted: false },
   { name: "a false plugin agent hook flag", extra: { agentHook: false }, accepted: false },
   { name: "a numeric plugin agent hook flag", extra: { agentHook: 1 }, accepted: false },
   { name: "a false skill agent hook flag", extra: { skillAgentHook: false }, accepted: false },
@@ -1689,13 +1694,12 @@ for (const { name, source, expectedMessage } of [
   {
     name: "a URL record whose raw value is a GitHub shorthand",
     source: { kind: "url", raw: "acme/catalog" },
-    expectedMessage: 'state.json marketplace "catalog" has an invalid url source: acme/catalog',
+    expectedMessage: 'state.json marketplace "catalog" has an invalid url source',
   },
   {
     name: "a hosted record whose raw value is a Git URL",
     source: { kind: "hosted", raw: "https://h.example/repo.git" },
-    expectedMessage:
-      'state.json marketplace "catalog" has an invalid hosted source: https://h.example/repo.git',
+    expectedMessage: 'state.json marketplace "catalog" has an invalid hosted source',
   },
   {
     name: "a path record without a raw string",
@@ -1730,6 +1734,14 @@ for (const { name, source, expectedMessage } of [
       () => loadState(extensionRoot),
       (error: unknown) => {
         assert.ok(error instanceof Error);
+        if (
+          expectedMessage.includes("invalid url source") ||
+          expectedMessage.includes("invalid hosted source")
+        ) {
+          assert.ok(error instanceof InvalidStoredSourceError);
+          assert.equal(error.extensionRoot, extensionRoot);
+        }
+
         assert.deepStrictEqual(
           { name: error.name, message: error.message, cause: error.cause },
           { name: "Error", message: expectedMessage, cause: undefined },
@@ -1750,7 +1762,8 @@ test("rejects malformed JSON with its complete structured cause", async (t) => {
   await assert.rejects(
     () => loadState(extensionRoot),
     (error: unknown) => {
-      assert.ok(error instanceof Error);
+      assert.ok(error instanceof InvalidStateJsonError);
+      assert.equal(error.extensionRoot, extensionRoot);
       assert.ok(error.cause instanceof SyntaxError);
       assert.deepStrictEqual(
         {

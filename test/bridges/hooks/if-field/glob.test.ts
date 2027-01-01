@@ -6,7 +6,23 @@ import {
   compileBashGlob,
   compilePathGlob,
   compilePowerShellGlob,
+  compileSearchGlob,
 } from "../../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/glob.ts";
+
+describe("compileSearchGlob", () => {
+  test("keeps the colon and space literal and lets the wildcard span slashes", () => {
+    // arrange
+    const patterns = ["a", "a b", "a:b/c", "A:b/c"];
+
+    // act
+    const colon = patterns.map(compileSearchGlob("a:*"));
+    const space = patterns.map(compileSearchGlob("a *"));
+
+    // assert
+    assert.deepStrictEqual(colon, [false, false, true, false]);
+    assert.deepStrictEqual(space, [false, true, false, false]);
+  });
+});
 
 describe("compileBashGlob", () => {
   test("preserves literal, slash, globstar, and star tokens in source order", () => {

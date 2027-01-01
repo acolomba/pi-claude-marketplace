@@ -4990,7 +4990,9 @@ Updated 2026-11-02 (`209a4ba`): the user decided to match Claude Code 2.1.316's 
 
 Updated 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03): an `mcp_tool` hook with `onFailure: "block"` checks the fields of its output (`hookOutputForm` in `domain/components/hooks/mcp-tool-answer.ts`), and this item stays open for command and HTTP hooks.
 
-## HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event
+## ~~HOOKIFBLANK-01: a whitespace-only `if` on a tool-less event~~ -- CLOSED
+
+**CLOSED 2026-12-30** Whitespace selects no call. The configuration feature covers a prompt with and without the condition.
 
 Noted by component-features Phase 5 (D-CF5-23). A whitespace-only `if` on an event with no tool still compiles to match-all, so the hook runs. Claude Code skips only a non-empty `if`, so check what it does with whitespace before changing it.
 
@@ -5110,7 +5112,9 @@ Noted 2026-11-05 (mcp-builtin, P2-DC-46, D-MB-29). When another extension regist
 
 Narrowed 2026-11-06 (quick 261106-m02): a registration Pi refuses now reads `not loaded` in `info`. Two cases stay open. A foreign registration whose config equals the plugin server's makes the sync attempt nothing, so no refusal is noted and `info` reads that server's state. And a changed config that Pi rejects while an older registration of this extension stays listed reads `not loaded` although the older server still runs (T-m02-05). The PR #303 review closed the second case: a refused re-registration now removes the older registration, so `not loaded` matches what runs. The first case stays open.
 
-## HOOKTOOLSEARCH-01: name Pi's `tool_search` as Claude Code's `ToolSearch` in hooks
+## ~~HOOKTOOLSEARCH-01: name Pi's `tool_search` as Claude Code's `ToolSearch` in hooks~~ -- CLOSED
+
+**CLOSED 2026-12-30** ToolSearch now selects Pi’s built-in tool_search. The built-in MCP resource scenario covers it.
 
 Noted 2026-11-05 (mcp-builtin, P5-DC-09, P5-DC-35, 05-CONTEXT deferred ideas). Hooks see Pi's `tool_search` tool under Pi's name, so a matcher written for Claude Code's `ToolSearch` does not fire. The milestone deferred this because Phase 5 covered MCP tool names only. Candidate direction: map the name in hook stdin and matchers, and change the `*` rows on `tool_search` in `features/hook/tool-use.feature`.
 
@@ -5813,7 +5817,9 @@ Questions to settle first:
 
 For each tool that lands: map it in both tool-name tables (the hook table and `TOOL_MAP` in `bridges/agents/convert.ts`), send the Claude-shaped `tool_input`, and add a scenario that fails without it. `pi-code` registers its own versions of these tools, and its `docs/` folder lists how each differs from Claude Code (`docs/competitive-analysis/pi-code.md`).
 
-## HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed
+## ~~HOOKSRCLENIENT-01: keep a plugin usable when one hook source is malformed~~ -- CLOSED
+
+**CLOSED 2026-12-30** The maintainer chose to retain refusal of malformed sources and entries under D-CPL6-02.
 
 Noted 2026-12-14 (runtime-gaps, Phase 2, D-RG2-02). Claude Code 2.1.346 keeps a plugin `partly loaded` when one hook source is malformed: a named file that is missing, is not JSON, or lacks the `hooks` wrapper, or a path that leaves the plugin directory. It runs the hooks of the other sources. In an inline object, it ignores only the bad entry (a bad event value, an unknown event, an unknown hook type, or a matcher that is not a string) with a warning, and the plugin stays `enabled` (`docs/research/claude-hook-sources.md`, section 7). This extension makes such a plugin `unavailable {unsupported hooks}`, because corrupt data refuses the command, and an unknown inline event makes the plugin `partially-available`. A change would revisit D-RG2-02: it needs a way to report a partly loaded plugin that is still installable, which `info` does not show today.
 
@@ -6147,6 +6153,42 @@ Noted 2026-12-15 (plugin-search, D-PS-11). `search` matches a term against the `
 
 Noted 2026-12-15 (plugin-search, P5-DC-07). Claude Code 2.1.322 parses each catalog entry alone: an entry that has a name and does not parse becomes an entry with an unsupported source, an entry with no name is dropped, and the other entries load (`Hf` in the binary). This extension does that only for a `dependencies` value that does not parse (`domain/manifest.ts::normalizeDependencyEntries`). A `description`, `version`, `defaultEnabled`, or `name` of another type fails the catalog in every command, and a `displayName` that is not text is ignored. The work: set aside every entry that does not parse. Keep the dependencies of an installed plugin whose entry is set aside: in the first try for `displayName`, the dependents index read such a plugin as one with no dependencies, and prune removed a dependency in use (`dependency-index.ts`, `dependency-declaration-read.ts`; reproduced in the second code review of Phase 5).
 
+## RECONUI-01: fine-grained reconciliation of installed plugins and configuration
+
+Noted 2026-12-20 during the [plugin browser prototype](spikes/029-plugin-browser-terminal/README.md) review.
+
+When a shared project configuration changes, let users review each difference
+and decide whether to adopt it. For example, if a teammate removes a plugin,
+offer to uninstall it or keep it in the project's Local configuration
+(`.pi/claude-plugins.local.json`). Preserve the marketplace declaration if the
+plugin needs it. Leave the shared configuration unchanged.
+
+Distinguish deferring a change from keeping a local preference. A deferred
+change stays pending. A saved local preference must survive the next Apply
+and reload without prompting again. Cover additions, removals and enablement,
+including dependencies and the effect of Autoapply. Decide how to handle
+choices the current configuration format cannot express.
+
+Today `apply` reconciles a whole scope or both scopes. Until the planner
+and the command support these choices, Pending shows a read-only plan.
+
+## ~~AAPINHERIT-01: support `on`, `off` and `inherit` in Autoapply~~ -- CLOSED
+
+Closed 2026-12-31. [Phase 7](milestones/plugin-browser-tui-phases/07-pending-and-autoapply/07-VERIFICATION.md) verified the four Settings cells, the typed command, scoped writes and effective values.
+
+Noted 2026-12-20 during the [Autoapply matrix review](sketches/MANIFEST.md) (TUI-S116).
+
+Extend `/claude:plugin autoapply [on|off|inherit] [--scope user|project] [--local]`
+so the browser can restore inheritance in any of the four configuration files.
+Keep `on` and `off` as explicit boolean values. With `inherit`, remove only
+the `autoapply` key from the selected file. If the key is already absent,
+leave the file alone. With no value, continue to show the settings.
+
+Report the effective value and its source using the existing precedence
+and project trust rules. For example, if User Base is On and Project Local
+is Off, clearing Project Local restores On when the other files inherit.
+If all four files inherit, the default is Off.
+
 ## NESTEDROOT-01: a user root inside the project's extension root
 
 Noted 2026-12-18 (scope-isolation, D-SI-01). The Pi agent folder can sit inside `<cwd>/.pi/pi-claude-marketplace/`, the project's extension root, for example through `PI_CODING_AGENT_DIR`. The two scope roots are then two folders and not one store, so the scope-roots check answers `distinct` and lets every command through, and a project `reset` deletes the extension root with the user scope inside it. Claude Code 2.1.352 does nothing here: it has no alias guard at all (`.planning/phases/01-identical-scope-roots/01-UPSTREAM.md`). The work: decide whether the check also refuses a user root inside the project's extension root, and test it with a nested agent folder.
@@ -6335,7 +6377,9 @@ Decide how to migrate existing `claude-plugins.secrets.json` entries and when to
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-05). An uninstall keeps a plugin's saved options and secrets, because another project can still use them. So they stay in `claude-plugins.json` and `claude-plugins.secrets.json` of the user scope until the user removes the entry by hand. The user asked for a separate command that deletes both the options and the secrets of a plugin, named `userconfig` or `config`, such as `/claude:plugin userconfig`. The work: settle the name, the form, and how it stands beside `configure`, whether it can delete one option or only all of a plugin, whether it lists the plugins that have saved secrets (names of options only, never a value), and what it says about a plugin that is still installed. It must also work for a plugin that is no longer installed. Claude Code has no such command: there the last uninstall deletes both (`docs/research/claude-plugin-options.md`, section E). The deletion code that D-PO-05 took out of the uninstall is in the git history (`orchestrators/plugin/option-delete.ts`).
 
-## OPTFORM-01: no form in the terminal sets a plugin's options
+## ~~OPTFORM-01: no form in the terminal sets a plugin's options~~ -- CLOSED
+
+Closed 2026-12-29 (plugin-browser-tui, D-PBT-16 to D-PBT-18, OPTDLG-01 through OPTDLG-08). The terminal and the browser share one form. `features/plugin/configure.feature` covers marketplace selection, direct editing, invalid values, masking and unchanged fields. `features/plugin/install-options.feature` and `features/plugin/tui/configure.feature` cover a missing requirement, an optional-only install followed by a manual edit and cancellation. `features/plugin/enable.feature` covers the separate Enable rule. Pi still needs `/reload` to use changes to an enabled plugin. D-CPL19-01 also covers the form in `features/plugin/option-form.feature`. PCMD-05 tracks automatic reload. The proposals below record the original discussion.
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-08). In the terminal, Claude Code opens a form for a plugin's `userConfig` options. This extension has only `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` and `install --config KEY=VALUE`, and `configure` with no value prints a list. The user moved the form out of plugin-options: the session that builds the plugin browser takes it after plugin-options is merged.
 
@@ -6508,6 +6552,14 @@ The work then: set the model there with the rule of D-CPL-08, take the limit out
 Claude Code drops a path such as `./../b` without a warning and loads the rest of the plugin. Here an escaping path makes the plugin unavailable. A marketplace entry that uses the marketplace root as its source drops an escaping listed skill path and warns (D-CPL5-08, D-PG4-01). Keep the containment checks in either case.
 
 **When to pick up:** when a plugin in use declares such a path.
+
+## ~~ASYNCTIMEOUT-01: When Claude Code stops a hook that goes async on stdout~~ -- CLOSED
+
+**CLOSED 2026-12-31** by maintainer review (D-CPL7-06). Pi accepts `asyncTimeout` without enforcing it, cancels the foreground timer at handoff and delivers late results. A stuck hook can keep running. Print shutdown remains a separate issue under ASYNCPRINTEXIT-01.
+
+Claude Code 2.1.358 on Linux kept eight hooks alive for 185 seconds, past both their registered and command timeouts. Closing print stdin triggered SIGTERM. Two interactive hooks survived `/exit` and finished naturally. All eight hooks finished in a 75-second run spanning 19 turns.
+
+In a separate run, the stub held the first response for 18 seconds. Six of eight registrations expired before the model returned `end_turn` (100 ms, two seconds and the 15-second default). All eight hooks were still alive at the CLI result, completed naturally at 22 seconds and supplied markers to the next model request at 25 seconds. A later independent cutoff remains unproven. See the [phase 7 probes](phases/07-hook-process-answers-and-notices/07-RESEARCH.md#first-line-async-lifetime).
 
 ## AGTTURNS-01: report partial results when an agent reaches maxTurns
 

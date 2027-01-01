@@ -1,9 +1,11 @@
+import type { PreparedMcpBundle } from "../shared/types.ts";
 import type {
   DroppedHook,
   HooksConfig,
   MatcherMismatchedHook,
   MismatchedHook,
 } from "./components/hooks.ts";
+import type { ManifestBoundary } from "./manifest-containment.ts";
 import type { DroppedMcpServer } from "./mcp-server-features.ts";
 import type { PluginDisplay } from "./plugin-display.ts";
 import type {
@@ -154,7 +156,6 @@ type DroppedMcpServerSchema = Type.TObject<{
       Type.TLiteral<"sdk">,
       Type.TLiteral<"claudeai-proxy">,
       Type.TLiteral<"headersHelper">,
-      Type.TLiteral<"oauth.xaa">,
       Type.TLiteral<"command ~">,
       Type.TLiteral<"args ~">,
       Type.TLiteral<"bareElicitationCapability">,
@@ -183,6 +184,7 @@ interface MaterializableFields {
   name: Type.TString;
   manifestName: Type.TOptional<Type.TString>;
   pluginRoot: Type.TString;
+  boundary: Type.TOptional<Type.TUnsafe<ManifestBoundary>>;
   supported: Type.TArray<Type.TString>;
   unsupported: Type.TArray<Type.TString>;
   notes: Type.TArray<Type.TString>;
@@ -372,6 +374,9 @@ export type GitPluginRootResult =
 
 /** Injectable collaborators and root required by plugin resolution. */
 export interface ResolveContext {
+  /** Only plugin materialization can unpack or download MCP bundles (D-CPL21-01). */
+  readonly resolveMcpBundle?:
+    ((source: string) => Promise<PreparedMcpBundle | undefined>) | undefined;
   readonly marketplaceRoot: string;
   /**
    * The registered name of the marketplace that lists the plugin: the

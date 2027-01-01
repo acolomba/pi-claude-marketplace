@@ -174,6 +174,7 @@ export type GitSubcommand =
   | "update-ref"
   | "for-each-ref"
   | "read-tree"
+  | "sparse-checkout"
   | "submodule"
   | "ls-files"
   | "status"
@@ -494,6 +495,7 @@ const SUBCOMMAND_RULES: Readonly<Record<GitSubcommand, SubcommandRule>> = {
   "read-tree": { operands: MARKER_RULE, ssh: false },
   // A submodule's URL may be an ssh address, so a network-lane update reads
   // the user's ssh choice.
+  "sparse-checkout": { operands: SEPARATOR_RULE, ssh: false },
   submodule: { operands: SEPARATOR_RULE, ssh: true, variables: LITERAL_PATHSPECS },
   "rev-parse": { operands: VERIFY_MARKER_RULE, ssh: false },
   checkout: { operands: DASH_REFUSED_RULE, ssh: false },

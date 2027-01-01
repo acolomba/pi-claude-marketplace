@@ -420,6 +420,10 @@
         {
           "text": "An argument that Pi's tool does not take is never there, such as the `description` of a `Bash` or an `Agent` call.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "Arguments with no Claude Code equivalent keep their Pi names. For example, `TaskStop` uses `task_id` for one subagent and Pi's `ids` for several.",
+          "decision": "D-CPL6-06"
         }
       ],
       "claudeCode": "2.1.358",
@@ -649,6 +653,10 @@
         {
           "text": "An argument that Pi's tool does not take is never there, such as the `description` of a `Bash` or an `Agent` call.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "Arguments with no Claude Code equivalent keep their Pi names. For example, `TaskStop` uses `task_id` for one subagent and Pi's `ids` for several.",
+          "decision": "D-CPL6-06"
         }
       ],
       "claudeCode": "2.1.358",
@@ -771,7 +779,8 @@
         "features/hook/tool-use.feature :: A Bash hook receives milliseconds and changes the command",
         "features/hook/tool-use.feature :: A Glob hook rewrites the search pattern",
         "features/hook/tool-use.feature :: A Grep hook rewrites equivalent content options",
-        "features/hook/tool-use.feature :: A hook sees each edit pair before the batch runs"
+        "features/hook/tool-use.feature :: A hook sees each edit pair before the batch runs",
+        "features/hook/equivalent-tools.feature :: A TaskStop hook reads and rewrites a single target in Claude Code form"
       ],
       "limits": [
         {
@@ -781,6 +790,10 @@
         {
           "text": "The `model` of an `Agent` call is the real model and not the one that the call named, if two entries of one call name the same agent and the same task with different models that select the same real model.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "Arguments with no Claude Code equivalent keep their Pi names. For example, `TaskStop` uses `task_id` for one subagent and Pi's `ids` for several.",
+          "decision": "D-CPL6-06"
         }
       ],
       "note": "Pi's `edit` can change several places in one call. The hook then runs once for each place.",

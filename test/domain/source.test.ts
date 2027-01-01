@@ -3,6 +3,9 @@ import { describe, test } from "node:test";
 
 import {
   ensureGitSuffix,
+  isMarketplaceOptions,
+  marketplaceOptions,
+  optionFields,
   gitHubRepositoryOf,
   githubSource,
   isGitHubOwnerRepo,
@@ -2541,4 +2544,46 @@ describe("parseSnapshotSource", () => {
       assert.equal(parsed?.kind, "invalid");
     });
   }
+});
+
+describe("marketplace options", () => {
+  test("a changed catalog or checkout requires a replacement", () => {
+    const stored = {
+      kind: "github",
+      raw: "acme/tools",
+      path: "more/catalog.json",
+      sparsePaths: ["more"],
+    };
+    assert.equal(samePlannedSource(stored, "acme/tools"), "different");
+    assert.equal(
+      samePlannedSource(stored, "acme/tools", { path: stored.path, sparsePaths: ["more"] }),
+      "same",
+    );
+    assert.equal(
+      samePlannedSource(stored, "acme/tools", { path: stored.path, sparsePaths: ["else"] }),
+      "different",
+    );
+    assert.deepEqual(marketplaceOptions(null), {});
+    assert.deepEqual(optionFields(), {});
+    assert.deepEqual(optionFields({ path: stored.path }), { options: { path: stored.path } });
+    assert.deepEqual(parsePluginSource(stored), { ...stored, owner: "acme", repo: "tools" });
+  });
+  test("invalid checkout fields fail closed", () => {
+    for (const path of ["../bad", "a/../b", "/etc/file", "C:/other", "-flag", "a\\b", "a\nb", ""]) {
+      assert.equal(isMarketplaceOptions({ path }), false, path);
+      assert.throws(
+        () => marketplaceOptions({ sparsePaths: [path] }),
+        /Invalid marketplace options/,
+      );
+    }
+  });
+});
+
+test("bad checkout fields cannot throw during source classification", () => {
+  const raw = "acme/tools";
+  assert.deepEqual(parsePluginSource({ kind: "github", raw, path: "../bad" }), {
+    kind: "unknown",
+    raw,
+    reason: "Invalid marketplace options",
+  });
 });

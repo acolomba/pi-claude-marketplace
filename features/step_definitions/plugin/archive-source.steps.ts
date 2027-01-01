@@ -76,6 +76,25 @@ async function publishArchive(
   );
 }
 
+Given(
+  "the registry hosts a catalog and a plugin zip on the same origin",
+  async function (this: ScenarioWorld) {
+    await publishArchive(this, "checked");
+    const catalog = {
+      name: "tools",
+      owner: { name: "features" },
+      plugins: [
+        {
+          name: "demo",
+          version: "1.0.0",
+          source: { source: "archive", url: "https://registry.example/acme/plugins/demo.zip" },
+        },
+      ],
+    };
+    this.gitHost.serveFile("tools", "marketplace.json", Buffer.from(JSON.stringify(catalog)));
+  },
+);
+
 Given("the marketplace offers a zip with a header helper", async function (this: ScenarioWorld) {
   await publishArchive(this, "helper");
   const script = join(this.tokens.projectDir, "mint.cjs");

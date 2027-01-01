@@ -49,12 +49,14 @@
 // declares every marketplace and plugin the state records, each as the state
 // holds it, deepEquals `emptyReconcilePlan(scope)`.
 
+import type { MarketplaceOptions } from "../../domain/source.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { ContentReason, McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { MarketRemovalExpectation } from "../marketplace/removal-plan.ts";
 import type { GitOps } from "../marketplace/shared.ts";
 import type { InstallHooksRouting } from "../plugin/install-disable-cascade.ts";
 import type { UninstallPluginOperation } from "../plugin/uninstall.ts";
@@ -72,6 +74,7 @@ export interface PlannedMarketplaceAdd {
    * point of physical materialization; the planner does NOT pre-parse it.
    */
   readonly source: string;
+  readonly options?: MarketplaceOptions;
   /**
    * Provenance from `MergedConfigEntry.source` so write-back can
    * target the correct physical file (`claude-plugins.json` vs
@@ -347,12 +350,33 @@ export type DeferredPinRestore = (
   before: ExtensionState,
 ) => Promise<void>;
 
+/** An installed plugin that still names a dependency marked for removal. */
+export interface RemovalImpact {
+  readonly holder: string;
+  readonly dependency: string;
+  readonly enabled: boolean;
+}
+
+/** Pending keeps these identities in memory and sends only the report to Pi. */
+export interface PendingReview {
+  readonly targets: ReadonlySet<string>;
+  readonly affected: readonly RemovalImpact[];
+  readonly layers: ReadonlyMap<string, "base" | "local">;
+  readonly removals: ReadonlyMap<string, MarketRemovalExpectation>;
+}
+
+export interface ApplyReview {
+  readonly scopes: ReadonlyMap<Scope, PendingReview>;
+  readonly onReviewNeeded: (scope: Scope) => void;
+}
+
 /**
  * RECON-01..05 options bundle. When `scope` is omitted, applyReconcile fans
  * out across BOTH scopes project-first (mirrors
  * `pending.ts::pendingReconcile`'s scope fan-out).
  */
 export interface ApplyReconcileOptions {
+  readonly review?: ApplyReview;
   readonly ctx: NotificationContext;
   /**
    * D-05 / D-07: the run the `apply` command, or an autoapply load (AAP-02),
@@ -438,6 +462,7 @@ export type McpLoadStep = (input: McpLoadStepInput) => Promise<void>;
  * mass-uninstall).
  */
 export interface ScopeReadResult {
+  readonly reviewNeeded?: true;
   readonly catalogChanges?: readonly CatalogChange[];
   readonly plan: ReconcilePlan | undefined;
   /** CFG-03 + state-load failure rows surfaced from the read pass. */

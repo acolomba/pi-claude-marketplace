@@ -44,6 +44,7 @@
 // key carried in `rawKey` as the renderable subject -- the entry surfaces
 // as a `(failed)` row instead of being silently omitted.
 
+import { optionFields } from "../../domain/source.ts";
 import { parsePluginSource, samePlannedSource, sourceLogical } from "../../domain/source.ts";
 import { isDeclaredEnabled } from "../../persistence/config-io.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
@@ -134,7 +135,7 @@ interface MarketplaceClaimAccumulator {
 function recordedSourceCandidates(
   recorded: ExtensionState["marketplaces"],
   declared: MergedConfig["marketplaces"],
-  declaredSource: string,
+  entry: MergedConfig["marketplaces"][string]["entry"],
 ): string[] {
   const candidates: string[] = [];
   for (const [name, record] of Object.entries(recorded)) {
@@ -142,7 +143,7 @@ function recordedSourceCandidates(
       continue;
     }
 
-    if (samePlannedSource(record.source, declaredSource) === "same") {
+    if (samePlannedSource(record.source, entry.source, entry.options) === "same") {
       candidates.push(name);
     }
   }
@@ -162,7 +163,7 @@ function collectMarketplaceClaim(
     return;
   }
 
-  const candidates = recordedSourceCandidates(recorded, declared, declaredEntry.entry.source);
+  const candidates = recordedSourceCandidates(recorded, declared, declaredEntry.entry);
   if (candidates.length > 1) {
     acc.conflicts.push({
       declaredMarketplace,
@@ -323,12 +324,17 @@ function diffMarketplaces(
         scope,
         marketplace: mpName,
         source: declaredEntry.entry.source,
+        ...optionFields(declaredEntry.entry.options),
         configSource: declaredEntry.source,
       });
       continue;
     }
 
-    const match = samePlannedSource(recordedRecord.source, declaredEntry.entry.source);
+    const match = samePlannedSource(
+      recordedRecord.source,
+      declaredEntry.entry.source,
+      declaredEntry.entry.options,
+    );
     switch (match) {
       case "same":
         // Steady state -- no action.
@@ -521,6 +527,7 @@ function classifyDeclaredPlugin(
     return;
   }
 
+  const record = ownValue(owner?.plugins, plugin);
   if (enabledExplicitFalse) {
     // WR-05 convergence: the terminal state of a successful disable is
     // exactly "recorded with config `enabled: false`" (ENBL-02 keeps the
@@ -534,8 +541,6 @@ function classifyDeclaredPlugin(
     // is NOT already disabled (artifacts still materialised) needs the action --
     // symmetric with the enable branch's "recorded + enabled" steady state
     // below.
-    const record = ownValue(owner?.plugins, plugin);
-
     if (recorded && record !== undefined && !isRecordedButDisabled(record)) {
       // Declared-disabled but still materialised: drop artifacts without
       // removing the version pin (D-04 / ENBL-02).
@@ -559,7 +564,6 @@ function classifyDeclaredPlugin(
   // consequence-disable is structurally indistinguishable from an ordinary
   // declared-enabled / recorded-disabled divergence, so without it every
   // reload would re-enable a record the same reload then disables again.
-  const record = ownValue(owner?.plugins, plugin);
   if (
     record !== undefined &&
     isRecordedButDisabled(record) &&

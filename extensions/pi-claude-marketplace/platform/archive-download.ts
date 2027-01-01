@@ -4,7 +4,8 @@ import { join } from "node:path";
 
 import { isDisallowedHost } from "./hosted-manifest-fetch.ts";
 
-const MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024;
+/** Compressed size limit for local bundles and remote archives. */
+export const MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 const TIMEOUT_MS = 120_000;
 const BLOCKED_HEADERS = new Set([
@@ -44,6 +45,7 @@ export interface ArchiveRequest {
   readonly url: string;
   readonly sha256?: string;
   readonly headers?: Readonly<Record<string, string>>;
+  readonly marketplaceHeaders?: Readonly<Record<string, string>>;
   readonly helperHeaders?: Readonly<Record<string, string>>;
 }
 
@@ -66,7 +68,7 @@ export function checkArchiveUrl(url: string, base?: URL): URL {
 
 function archiveHeaders(request: ArchiveRequest): Headers {
   const headers = new Headers();
-  for (const source of [request.headers, request.helperHeaders]) {
+  for (const source of [request.marketplaceHeaders, request.headers, request.helperHeaders]) {
     for (const [name, content] of Object.entries(source ?? {})) {
       const key = name.toLowerCase();
       if (BLOCKED_HEADERS.has(key) || /^(x-forwarded-|proxy-|sec-)/.test(key)) {

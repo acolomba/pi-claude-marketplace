@@ -42,6 +42,40 @@ const RESET_USAGE = "Usage: /claude:plugin reset [--scope user|project] [--keep-
 
 const CWD = "/workspace/project";
 
+test("passes a browser review with the parsed scope and data choice", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0, {
+    value: CWD,
+    reads: 1,
+  });
+  const run = runWithNothingLoaded();
+  const completionCache = createCompletionCache();
+  const hooksRouting = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const resetScopes = mock<ResetOperation>({ exactParams: true, name: "reset scopes" });
+  const request = { kind: "review", onReview: () => undefined } as const;
+  when(() =>
+    resetScopes({
+      ctx,
+      run,
+      cwd: CWD,
+      hooksRouting,
+      completionCache,
+      scope: "user",
+      keepData: true,
+      request,
+    }),
+  ).thenResolve(undefined);
+  const resetHandler = makeResetHandler({ completionCache, resetScopes }, hooksRouting);
+
+  // act
+  await resetHandler("--scope user --keep-data", ctx, run, undefined, request);
+
+  // assert
+  assert.deepStrictEqual(notifications, []);
+  verifyBoundary();
+  verify(resetScopes);
+});
+
 test("resets both scopes and drops the data when no flag narrows the command (RST-01)", async () => {
   // arrange
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0, {

@@ -401,9 +401,8 @@ Feature: MCP server sources
       | plugin_demo_h |
 
   @mcp
-  Scenario: An .mcpb bundle source makes the plugin partially available
-    Claude Code unpacks an MCP bundle and reads a normal server config from it. This
-    extension has no unpack step and no manifest translation, so it does not read one (D-CF6-01).
+  Scenario: An invalid .mcpb bundle source makes the plugin partially available
+    A corrupt ZIP leaves the bundled server unavailable.
 
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -476,3 +475,139 @@ Feature: MCP server sources
     Then pi offers these plugin mcp tools:
       | tool                     | active |
       | mcp__plugin_demo_r__echo | no     |
+
+  @adapter-only
+  Scenario: The adapter calls a server from a local MCP bundle
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given demo declares the bundled stub server at "./server.mcpb"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "stub" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                         |
+      |       | mcp  | {"tool": "mcp__plugin_demo_stub__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                   |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                        |
+      | 1    | user        | call the stub                                                               |
+      | 2    | user        | call the stub                                                               |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_stub__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: bundled:echo:ping                                             |
+
+  @builtin-only
+  Scenario: Built-in MCP calls a server from a downloaded DXT bundle
+    Given pi runs with github's requests routed to the git host
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given demo declares the bundled stub server at "https://github.com/acme/plugins/server.dxt"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has reloaded pi
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
+    Given the scripted model plays these steps:
+      | reply | tool                        | arguments         |
+      |       | tool_search                 | {"query": "echo"} |
+      |       | mcp__plugin_demo_stub__echo | {"text": "ping"}  |
+      | Done. |                             |                   |
+    When the user prompts "call the stub"
+    Then the model receives these calls, with each tool search reduced to the tools it loads:
+      | call | role        | text                                                                                  |
+      | 1    | user        | call the stub                                                                         |
+      | 2    | user        | call the stub                                                                         |
+      | 2    | assistant   | tool call tool_search {"query":"echo"}                                                |
+      | 2    | tool result | tool_search returned: found mcp__plugin_demo_stub__echo: Echoes the text it is given. |
+      | 3    | user        | call the stub                                                                         |
+      | 3    | assistant   | tool call tool_search {"query":"echo"}                                                |
+      | 3    | tool result | tool_search returned: found mcp__plugin_demo_stub__echo: Echoes the text it is given. |
+      | 3    | assistant   | tool call mcp__plugin_demo_stub__echo {"text":"ping"}                                 |
+      | 3    | tool result | mcp__plugin_demo_stub__echo returned: bundled:echo:ping                               |
+
+  @mcp
+  Scenario Outline: A bundled server receives its saved token from <key>
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given demo bundles a stub server whose tag requires a sensitive token
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config <key>=core-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "stub" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                      |
+      |         | user        | call the stub                                                                                                                             |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_stub__echo","args":{"text":"ping"}}                                                               |
+      | adapter | tool result | mcp returned: core-7:echo:ping                                                                                                            |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_stub__echo","limit":1}                                                                   |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_stub__echo: Echoes the text it is given. |
+      | builtin | assistant   | tool call mcp__plugin_demo_stub__echo {"text":"ping"}                                                                                     |
+      | builtin | tool result | mcp__plugin_demo_stub__echo returned: core-7:echo:ping                                                                                    |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "stub.token": "core-7"
+            }
+          }
+        }
+      }
+
+      """
+    Then the bundled server's token "core-7" stays out of the user adapter file
+
+    Examples:
+      | key        |
+      | stub.token |
+      | token      |
+
+  @mcp
+  Scenario: An unset bundle requirement prevents startup even when no launch field uses it
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given demo bundles a stub server that requires a token absent from its launch fields
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                            | notices                                                                                                                                                               |
+      | cascade            | info     | true         | 1                   | 1                      | 1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                       |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                                       | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"stub","marketplace":"fixtures","names":["stub.token"],"reason":"unset"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  @mcp
+  Scenario: A plugin keeps the first server for a repeated URL or stdio launch (PMCP-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers":{"local":{"command":"pi-features-absent-mcp-server"},"web":{"type":"http","url":"http://127.0.0.1:9/mcp"}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with these stub mcp servers:
+      """
+      {"name":"demo","version":"1.0.0","mcpServers":{"copy":{"command":"pi-features-absent-mcp-server"},"alias":{"type":"http","url":"http://127.0.0.1:9/mcp","headers":{"X-Trial":"second"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Then the mcp-adapter.json file of the user scope names these mcp servers:
+      | name               |
+      | plugin_demo_local_ |
+      | plugin_demo_web_   |

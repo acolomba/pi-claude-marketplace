@@ -36,9 +36,6 @@ const EVENT = {
   input: { command: "date" },
 };
 const DENIAL = JSON.stringify({
-  hookSpecificOutput: { permissionDecision: "deny", permissionDecisionReason: "policy denied" },
-});
-const STRICT_DENIAL = JSON.stringify({
   hookSpecificOutput: {
     hookEventName: "PreToolUse",
     permissionDecision: "deny",
@@ -503,8 +500,8 @@ test("D-RG14-03: a denial that arrives after the timeout changes nothing", async
 });
 
 for (const { name, late } of [
-  { name: "a denial", late: () => textAnswer(STRICT_DENIAL) },
-  { name: "an approval", late: () => textAnswer(STRICT_DENIAL.replace("deny", "allow")) },
+  { name: "a denial", late: () => textAnswer(DENIAL) },
+  { name: "an approval", late: () => textAnswer(DENIAL.replace("deny", "allow")) },
   {
     name: "a rejection",
     late: () => {
@@ -814,7 +811,7 @@ for (const { claudeEvent, onFailure, code, answer, line } of [
 
 for (const { answer, outcome } of [
   { answer: "{}", outcome: { kind: "noop" } },
-  { answer: STRICT_DENIAL, outcome: { kind: "block", reason: "policy denied" } },
+  { answer: DENIAL, outcome: { kind: "block", reason: "policy denied" } },
 ]) {
   test(`D-RG14-03: a strict guard's answer ${answer} decides as it says`, async () => {
     // arrange
@@ -828,7 +825,24 @@ for (const { answer, outcome } of [
   });
 }
 
-for (const answer of ["looks fine", '{"foo":1}', '{"decision":"maybe"}']) {
+test("reports an invalid answer without blocking a permissive MCP hook", async () => {
+  // arrange
+  const { run } = setup(() => Promise.resolve(textAnswer('{"decision":"maybe"}')));
+
+  // act
+  const decision = await run({ fields: { onFailure: "continue" } });
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    kind: "noop",
+    failure: {
+      kind: "mcp",
+      error: "The MCP tool's answer looks like JSON, but is not a valid hook output.",
+    },
+  });
+});
+
+for (const answer of ["looks fine", '{"foo":1}']) {
   test(`D-CF5-18: a guard without onFailure lets the answer ${answer} pass`, async () => {
     // arrange
     const { run } = setup(() => Promise.resolve(textAnswer(answer)));
@@ -992,7 +1006,9 @@ for (const { name, source, answer, event } of [
   {
     name: "the context of a JSON answer",
     source: "additionalContext",
-    answer: JSON.stringify({ hookSpecificOutput: { additionalContext: "x".repeat(12_000) } }),
+    answer: JSON.stringify({
+      hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "x".repeat(12_000) },
+    }),
     event: "PreToolUse",
   },
 ] as const) {
@@ -1194,7 +1210,7 @@ test("D-FCH-02: a foreground child's project MCP tool hook saves its long contex
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "mcp-tool-foreground-");
   const context = JSON.stringify({
-    hookSpecificOutput: { additionalContext: "x".repeat(12_000) },
+    hookSpecificOutput: { hookEventName: "PreToolUse", additionalContext: "x".repeat(12_000) },
   });
   const { run, runtime } = setupForeground(() => Promise.resolve(textAnswer(context)), cwd);
   runtime.recordProjectTrust(cwd, true);

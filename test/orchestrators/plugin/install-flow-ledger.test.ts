@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import {
   chmod,
   cp,
@@ -1148,6 +1149,42 @@ test("PI-4: unsupported source (unknown kind) -> V2 unavailable/{unsupported sou
 // ───────────────────────────────────────────────────────────────────────────
 // PI-5 -- already installed (early-sanity check at top of guard closure)
 // ───────────────────────────────────────────────────────────────────────────
+
+test("a first and repeated install capture the source under the project lock", async () => {
+  await withHermeticHome(async ({ installPlugin, root }) => {
+    // arrange
+    const cwd = path.join(root, "project");
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await seedPathMarketplaceWithPlugin({
+      cwd,
+      marketplaceRoot,
+      marketplaceName: "mp",
+      pluginName: "hello",
+      skills: [{ sourceName: "tool" }],
+    });
+    const { ctx, run } = makeCtx();
+    const owners: boolean[] = [];
+    const request: Parameters<typeof installPlugin>[0] = {
+      ctx,
+      run,
+      cwd,
+      scope: "project",
+      marketplace: "mp",
+      plugin: "hello",
+      onOptionSource(ownsOptions) {
+        assert.ok(existsSync(locationsFor("project", cwd).stateLockFile));
+        owners.push(ownsOptions("hello", savedKey("hello@mp", marketplaceRoot)));
+      },
+    };
+
+    // act
+    await installPlugin(request);
+    await installPlugin(request);
+
+    // assert
+    assert.deepStrictEqual(owners, [true, true]);
+  });
+});
 
 test("PI-5: state already has plugin record -> V2 failed/{already installed}", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -8381,7 +8418,11 @@ async function bytesOrAbsent(filePath: string): Promise<string | undefined> {
 async function installHonoringDeclaration(
   installPlugin: InstallTestOwner["installPlugin"],
   layers: { readonly base?: string; readonly local?: string },
-  options: { readonly local?: boolean; readonly declaredKey?: string },
+  options: {
+    readonly local?: boolean;
+    readonly reviewedDisabled?: boolean;
+    readonly declaredKey?: string;
+  },
 ): Promise<DeclaredLanding> {
   const cwd = await mkdtemp(path.join(tmpdir(), "install-honor-declared-"));
   try {
@@ -8429,6 +8470,22 @@ async function installHonoringDeclaration(
 
 const DISABLED_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{"enabled":false}}}\n';
 const BARE_DECLARATION = '{"schemaVersion":1,"plugins":{"hello@mp":{}}}\n';
+
+test("a reviewed disabled install cannot be enabled by a later declaration", async () => {
+  await withHermeticHome(async ({ installPlugin }) => {
+    // arrange
+    const layers = { base: BARE_DECLARATION };
+
+    // act
+    const landing = await installHonoringDeclaration(installPlugin, layers, {
+      reviewedDisabled: true,
+    });
+
+    // assert
+    assert.equal(landing.recordedEnabled, false);
+    assert.equal(landing.base, BARE_DECLARATION);
+  });
+});
 
 test("D-NBC-04 / RST-03: an install that honors a declared disabled entry lands disabled and writes no config", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
@@ -10414,6 +10471,74 @@ test("D-04-07: --partial is the consent that promotes a partially installed depe
   });
 });
 
+for (const [copy, flags, change] of [
+  ["whole", {}, "another version"],
+  ["whole", { partial: true }, "another version"],
+  ["partial", { partial: true }, "another version"],
+  ["whole", {}, "no catalog entry"],
+  ["whole", { partial: true }, "no catalog entry"],
+  ["partial", { partial: true }, "no catalog entry"],
+] as const) {
+  const title = `a ${copy} dependency ${"partial" in flags ? "with" : "without"} --partial`;
+  test(`D-04-07: promoting ${title} reads nothing of an offer that has ${change}`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-d0407-offer-"));
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        const { before, ctx, run } = await seedDependencyInstalled(cwd, installPlugin, {
+          partialDependency: copy === "partial",
+        });
+        const skill = path.join(locations.skillsTargetDir, "some-other-plugin-tool", "SKILL.md");
+        const skillBefore = await readFile(skill, "utf8");
+        const marketplaceRoot = path.join(cwd, "mp-src");
+        const pluginRoot = path.join(marketplaceRoot, "plugins", "some-other-plugin");
+        if (change === "another version") {
+          // It also needs a plugin that no marketplace has, and it cannot install whole.
+          await writeFile(
+            path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+            JSON.stringify({
+              name: "some-other-plugin",
+              version: "2.0.0",
+              dependencies: ["nowhere"],
+              experimental: { themes: "./themes" },
+            }),
+          );
+          await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "New body.\n");
+        } else {
+          await rm(pluginRoot, { recursive: true });
+          await writeFile(
+            path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+            JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [] }),
+          );
+        }
+
+        // act
+        const outcome = await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "some-other-plugin",
+          ...flags,
+        });
+
+        // assert
+        const expected = structuredClone(before);
+        const record = expected.marketplaces["mp"]?.plugins["some-other-plugin"];
+        assert.ok(record !== undefined);
+        record.provenance = "explicit";
+        assert.equal(outcome.status, "installed");
+        assert.deepStrictEqual(await loadState(locations.extensionRoot), expected);
+        assert.equal(await readFile(skill, "utf8"), skillBefore);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 /**
  * D-04-07: disable the seeded dependency through the real disable verb, so its
  * record carries `enabled: false` with its inventory kept (ENBL-18) and its
@@ -12046,7 +12171,7 @@ test("CFG-03: an invalid base layer aborts an install with --local and changes n
 // UAT-05: merged-view membership gate for the adopted-marketplace declaration
 // ──────────────────────────────────────────────────────────────────────────
 
-test("LAYER-06: an install with --local under a marketplace only the base layer declares also declares it in the local layer; the base autoupdate survives the merge", async () => {
+test("LAYER-06: --local install declares a marketplace with independent autoupdate defaults", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     // arrange
     const cwd = await mkdtemp(path.join(tmpdir(), "install-uat05-local-"));
@@ -12062,7 +12187,7 @@ test("LAYER-06: an install with --local under a marketplace only the base layer 
       // The base layer declares the marketplace with autoupdate: true. A
       // layer that declares a plugin also declares its marketplace, so the
       // --local install declares it in the local layer from the recorded
-      // source, and the merge keeps the base autoupdate.
+      // source, with its own autoupdate default.
       const { saveConfig } =
         await import("../../../extensions/pi-claude-marketplace/persistence/config-io.ts");
       await saveConfig(
@@ -12102,7 +12227,7 @@ test("LAYER-06: an install with --local under a marketplace only the base layer 
         plugins: { "hello@mp": {} },
       });
 
-      // The merged view's autoupdate (from base) survives the install.
+      // The base value stays on disk. The local declaration uses its default.
       const baseCfg = await loadConfig(locations.baseConfigJsonPath);
       assert.equal(baseCfg.status, "valid");
       if (baseCfg.status !== "valid") {
@@ -12112,11 +12237,8 @@ test("LAYER-06: an install with --local under a marketplace only the base layer 
       const { mergeScopeConfigs } =
         await import("../../../extensions/pi-claude-marketplace/persistence/config-merge.ts");
       const merged = mergeScopeConfigs(baseCfg.config, localCfg.config);
-      assert.equal(
-        merged.marketplaces["mp"]?.entry.autoupdate,
-        true,
-        "the merged autoupdate reads the base value",
-      );
+      assert.equal(baseCfg.config.marketplaces?.["mp"]?.autoupdate, true);
+      assert.equal(merged.marketplaces["mp"]?.entry.autoupdate, undefined);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

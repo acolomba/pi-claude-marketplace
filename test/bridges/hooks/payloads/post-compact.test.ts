@@ -168,6 +168,16 @@ describe("postCompactRunOf", () => {
       run: { succeeded: false, output: "disk full" },
     },
     {
+      name: "the validation error when a hook exits zero with an invalid answer",
+      facts: { ...EXITED, exitCode: 0, stdout: '{"systemMessage":9}' },
+      answer: {
+        kind: "noop",
+        failure: { kind: "output", error: "Hook JSON output validation failed" },
+      },
+      blockedOnFailure: false,
+      run: { succeeded: false, output: "Hook JSON output validation failed" },
+    },
+    {
       name: "the stderr of a hook that exits 2",
       facts: { ...EXITED, exitCode: 2, stderr: "not now" },
       answer: { kind: "block", reason: "not now", fromStderr: true },

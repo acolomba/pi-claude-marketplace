@@ -9,6 +9,7 @@ import {
   hasInvalidConfigLayer,
   effectiveAutoapply,
   loadAutoapplyFiles,
+  loadDisableAllHooks,
   loadHttpHookLists,
   loadMergedScopeConfig,
   mergeScopeConfigs,
@@ -108,6 +109,28 @@ const mergeCases = [
     },
   },
   {
+    name: "a local URL cannot inherit the base catalog header command",
+    baseConfig: {
+      marketplaces: {
+        tools: {
+          source: "https://example.org/team.json",
+          options: { headersHelper: "mint" },
+          autoupdate: true,
+        },
+      },
+    },
+    localConfig: { marketplaces: { tools: { source: "https://other.example/team.json" } } },
+    expectedConfig: {
+      marketplaces: {
+        tools: {
+          entry: { source: "https://other.example/team.json" },
+          source: "local",
+        },
+      },
+      plugins: {},
+    },
+  },
+  {
     name: "keeps equal keys once in stable base-first order",
     baseConfig: {
       marketplaces: {
@@ -134,7 +157,7 @@ const mergeCases = [
     expectedConfig: {
       marketplaces: {
         zebra: { entry: { source: "base/zebra" }, source: "base" },
-        shared: { entry: { source: "local/shared", autoupdate: true }, source: "local" },
+        shared: { entry: { source: "local/shared" }, source: "local" },
         alpha: { entry: { source: "base/alpha" }, source: "base" },
         omega: { entry: { source: "local/omega" }, source: "local" },
       },
@@ -165,20 +188,24 @@ const mergeCases = [
     },
   },
   {
-    name: "gives a local marketplace entry without autoupdate the base autoupdate",
+    name: "replaces the whole marketplace even when both URLs match",
     baseConfig: {
       marketplaces: {
-        tools: { source: "./tools", autoupdate: true },
+        tools: {
+          source: "https://example.org/team.json",
+          autoupdate: true,
+          options: { headersHelper: "mint" },
+        },
       },
     },
     localConfig: {
       marketplaces: {
-        tools: { source: "./tools" },
+        tools: { source: "https://example.org/team.json" },
       },
     },
     expectedConfig: {
       marketplaces: {
-        tools: { entry: { source: "./tools", autoupdate: true }, source: "local" },
+        tools: { entry: { source: "https://example.org/team.json" }, source: "local" },
       },
       plugins: {},
     },
@@ -217,7 +244,7 @@ const mergeCases = [
     expectedConfig: {
       marketplaces: {
         tools: {
-          entry: { source: "/home/user/marketplaces/tools", autoupdate: true },
+          entry: { source: "/home/user/marketplaces/tools" },
           source: "local",
         },
       },
@@ -225,7 +252,7 @@ const mergeCases = [
     },
   },
   {
-    name: "keeps the unknown fields of both marketplace entries with the local value winning",
+    name: "keeps only the local marketplace entry and its unknown fields",
     baseConfig: JSON.parse(
       '{"marketplaces":{"tools":{"source":"./tools","channel":"stable","mirror":"base"}}}',
     ) as ScopeConfig,
@@ -233,7 +260,7 @@ const mergeCases = [
       '{"marketplaces":{"tools":{"source":"./tools","mirror":"local","pinned":true}}}',
     ) as ScopeConfig,
     expectedConfig: JSON.parse(
-      '{"marketplaces":{"tools":{"entry":{"source":"./tools","channel":"stable","mirror":"local","pinned":true},"source":"local"}},"plugins":{}}',
+      '{"marketplaces":{"tools":{"entry":{"source":"./tools","mirror":"local","pinned":true},"source":"local"}},"plugins":{}}',
     ) as MergedConfig,
   },
   {
@@ -309,7 +336,7 @@ const mergeCases = [
     ) as ScopeConfig,
     expectedConfig: {
       marketplaces: Object.fromEntries([
-        ["__proto__", { entry: { source: "local/proto", autoupdate: true }, source: "local" }],
+        ["__proto__", { entry: { source: "local/proto" }, source: "local" }],
         [
           "constructor",
           { entry: { source: "base/constructor", autoupdate: true }, source: "local" },
@@ -449,7 +476,7 @@ const loadCases = [
       merged: {
         marketplaces: {
           zebra: { entry: { source: "base/zebra" }, source: "base" },
-          shared: { entry: { source: "local/shared", autoupdate: true }, source: "local" },
+          shared: { entry: { source: "local/shared" }, source: "local" },
           alpha: { entry: { source: "local/alpha" }, source: "local" },
         },
         plugins: {
@@ -869,6 +896,49 @@ describe("effectiveAutoapply", () => {
       assert.equal(describeEffective(effective), expected);
     });
   }
+});
+
+describe("loadDisableAllHooks", () => {
+  test("reads the most specific valid setting in the trusted scopes", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "disable-hooks-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    const on = '{"disableAllHooks":true}';
+    const off = '{"disableAllHooks":false}';
+
+    // act
+    const absent = await loadDisableAllHooks(user, project);
+    await writeFile(user.baseConfigJsonPath, on);
+    const base = await loadDisableAllHooks(user, project);
+    await writeFile(user.localConfigJsonPath, off);
+    const local = await loadDisableAllHooks(user, project);
+    await writeFile(project.baseConfigJsonPath, on);
+    const overridden = await loadDisableAllHooks(user, project);
+    const untrusted = await loadDisableAllHooks(user, undefined);
+    await writeFile(project.localConfigJsonPath, off);
+    const projectLocal = await loadDisableAllHooks(user, project);
+    await writeFile(project.localConfigJsonPath, '{"disableAllHooks":1}');
+    const invalid = await loadDisableAllHooks(user, project);
+    await writeFile(project.localConfigJsonPath, "{}");
+    const removed = await loadDisableAllHooks(user, project);
+
+    // assert
+    assert.deepStrictEqual(
+      { absent, base, local, overridden, untrusted, projectLocal, invalid, removed },
+      {
+        absent: false,
+        base: true,
+        local: false,
+        overridden: true,
+        untrusted: false,
+        projectLocal: false,
+        invalid: true,
+        removed: true,
+      },
+    );
+  });
 });
 
 describe("loadHttpHookLists", () => {

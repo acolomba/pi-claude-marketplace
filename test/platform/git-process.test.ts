@@ -2044,6 +2044,15 @@ describe("createGitProcess operands and lanes", () => {
       words: ["read-tree", "-u", "--reset", "--end-of-options", "HEAD"],
     },
     {
+      label: "sparse-checkout",
+      request: {
+        subcommand: "sparse-checkout",
+        options: ["set", "--cone"],
+        operands: ["plugins", "--stdin"],
+      },
+      words: ["sparse-checkout", "set", "--cone", "--", "plugins", "--stdin"],
+    },
+    {
       label: "submodule",
       request: {
         subcommand: "submodule",

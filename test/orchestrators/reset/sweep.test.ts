@@ -25,7 +25,11 @@ import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { EarlierStateView } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/legacy/earlier-state.ts";
-import type { SweepResult } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
+import type { SweepEffect } from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep-removals.ts";
+import type {
+  SweepResult,
+  SweepReview,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reset/sweep.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -97,6 +101,75 @@ function recordedView(
 }
 
 const EMPTY_VIEW: EarlierStateView = { marketplaces: [], workflowNames: [] };
+
+test("a review leaves a missing base file and the installation record alone", async (t) => {
+  // arrange
+  const locations = await createScope(t, "review");
+  await seedScopeWithoutBaseConfig(locations);
+  const before = await treeOf(locations.scopeRoot);
+  const options = sweepOptions(locations);
+
+  // act
+  await sweepScope(locations, { ...options, review: { kind: "preview", accept: () => undefined } });
+
+  // assert
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  assert.deepStrictEqual(options.outcomes, []);
+});
+
+for (const file of [
+  "state.json",
+  "claude-plugins.local.json",
+  "claude-plugins.json",
+  "mcp-adapter.json",
+  "mcp.json",
+]) {
+  test("a Reset preview names the unreadable file " + file, async (t) => {
+    // arrange
+    const locations = await createScope(t, "preview");
+    const root = file === "state.json" ? locations.extensionRoot : locations.scopeRoot;
+    await writeUnder(root, { [file]: '{"PRIVATE8":' });
+    const options = sweepOptions(locations);
+
+    // act
+    await sweepScope(locations, {
+      ...options,
+      review: { kind: "preview", accept: () => assert.fail() },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      options.outcomes.map((row) => row.kind === "invalid-block" && row.basename),
+      [file],
+    );
+  });
+}
+
+for (const file of ["claude-plugins.json", "claude-plugins.local.json"]) {
+  test("a Reset preview names the layer missing its marketplace in " + file, async (t) => {
+    // arrange
+    const locations = await createScope(t, "preview-gap");
+    const other =
+      file === "claude-plugins.json" ? "claude-plugins.local.json" : "claude-plugins.json";
+    await writeUnder(locations.scopeRoot, {
+      [file]: '{"plugins":{"app@tools":{}}}',
+      [other]: '{"marketplaces":{"tools":{"source":"./tools"}}}',
+    });
+    const options = sweepOptions(locations);
+
+    // act
+    await sweepScope(locations, {
+      ...options,
+      review: { kind: "preview", accept: () => assert.fail() },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      options.outcomes.map((row) => row.kind === "invalid-block" && row.basename),
+      [file],
+    );
+  });
+}
 
 /** A finished sweep of `view` that kept the given workflow names. */
 function sweptWith(view: EarlierStateView, kept: readonly string[] = []): SweepResult {
@@ -1082,6 +1155,254 @@ test("RST-05: removes the recorded envelopes from the former saved directory and
 
 const DISTINCT: ScopeRootsRelation = { kind: "distinct" };
 
+async function reviewedOptions(locations: ScopedLocations, keepData = false) {
+  const options = sweepOptions(locations, keepData);
+  const reviews: SweepReview[] = [];
+  await sweepScope(locations, {
+    ...options,
+    review: {
+      kind: "preview",
+      accept: (review) => {
+        reviews.push(review);
+      },
+    },
+  });
+  const [expected] = reviews;
+  assert.ok(expected);
+  return {
+    ...options,
+    review: {
+      kind: "confirm",
+      expected,
+      effects: new Set<SweepEffect>(),
+      removedLinks: new Map<string, string>(),
+    } as const,
+  };
+}
+
+test("a user review includes disabled plugins and excludes former project envelopes", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "review-user-");
+  const locations = locationsFor("user", cwd);
+  await writeUnder(locations.extensionRoot, {
+    "state.json": JSON.stringify({
+      schemaVersion: 2,
+      marketplaces: { mp: { source: "./mp", plugins: { p: { enabled: false } } } },
+    }),
+  });
+  const reviews: SweepReview[] = [];
+
+  // act
+  await sweepScope(locations, {
+    cwd,
+    keepData: true,
+    outcomes: [],
+    mcpConfigNotices: [],
+    review: {
+      kind: "preview",
+      accept: (review) => {
+        reviews.push(review);
+      },
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(reviews[0]?.summary, {
+    writesBase: true,
+    installed: [{ id: "p@mp", enabled: false }],
+    marketplaces: ["mp"],
+    plugins: [{ id: "p@mp", enabled: false }],
+    generated: 0,
+    data: 0,
+    agents: 0,
+    servers: 0,
+    keptWorkflows: [],
+    workflows: 0,
+  });
+  assert.deepStrictEqual(reviews[0]?.former, []);
+});
+
+test("confirmation writes the reviewed base, removes generated files and keeps the shared data", async (t) => {
+  // arrange
+  const locations = await createScope(t, "confirmed");
+  await seedScopeWithoutBaseConfig(locations);
+  const options = await reviewedOptions(locations);
+
+  // act
+  const result = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(options.review.expected.summary, {
+    writesBase: true,
+    installed: [{ id: "p@mp", enabled: true, version: "1.0.0" }],
+    marketplaces: ["mp"],
+    plugins: [{ id: "p@mp", enabled: true }],
+    generated: 5,
+    data: 1,
+    agents: 0,
+    servers: 0,
+    keptWorkflows: [],
+    workflows: 0,
+  });
+  assert.deepStrictEqual(options.outcomes, [CONFIG_WRITTEN]);
+  assert.deepStrictEqual(result, sweptWith(recordedView()));
+  assert.deepStrictEqual(options.review.effects, new Set(["base", "generated", "data", "state"]));
+  assert.deepStrictEqual(await readJson(locations.baseConfigJsonPath), {
+    schemaVersion: 1,
+    marketplaces: { mp: { source: "./mp-src" } },
+    plugins: { "p@mp": {} },
+  });
+  assert.deepStrictEqual(await treeOf(locations.dataRoot), {
+    _shared: "directory",
+    "_shared/claude-env-x.env": Buffer.from("X=1"),
+  });
+});
+
+for (const change of ["generation", "version", "base", "local", "data", "agent"]) {
+  test(`a changed ${change} under the lock stops Reset before it writes the base or deletes anything`, async (t) => {
+    // arrange
+    const locations = await createScope(t, "lock-" + change);
+    await seedScopeWithoutBaseConfig(locations);
+    const options = await reviewedOptions(locations);
+    const before = await treeOf(locations.scopeRoot);
+    let expected = before;
+    const relate = async () => {
+      if (change === "generation" || change === "version") {
+        const state = await readFile(locations.stateJsonPath, "utf8");
+        await writeFile(
+          locations.stateJsonPath,
+          change === "generation"
+            ? state.replace(`"schemaVersion":${STATE_SCHEMA_VERSION}`, '"schemaVersion":3')
+            : state.replace("1.0.0", "2.0.0"),
+        );
+      } else if (change === "base") {
+        await writeFile(locations.baseConfigJsonPath, DECLARING_CONFIG);
+      } else if (change === "local") {
+        await writeFile(locations.localConfigJsonPath, "{");
+      } else if (change === "data") {
+        await writeUnder(locations.dataRoot, { "new/file": "new" });
+      } else {
+        await writeUnder(locations.agentsDir, { "pi-claude-marketplace-new.md": OWNED_AGENT });
+      }
+
+      const lock = path.relative(locations.scopeRoot, locations.stateLockFile);
+      expected = Object.fromEntries(
+        Object.entries(await treeOf(locations.scopeRoot)).filter(([name]) => name !== lock),
+      );
+      return DISTINCT;
+    };
+
+    // act
+    const result = await sweepScope(locations, options, relate);
+
+    // assert
+    assert.strictEqual(result, undefined);
+    assert.notDeepStrictEqual(expected, before);
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), expected);
+    assert.deepStrictEqual(options.review.effects, new Set());
+    assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+      { kind: "invalid-block", scope: "project", basename: "state.json", reason: "unreadable" },
+    ]);
+  });
+}
+
+test("new data before the base write cancels reconstruction and the sweep", async (t) => {
+  // arrange
+  const locations = await createScope(t, "late-data");
+  await seedScopeWithoutBaseConfig(locations);
+  const options = await reviewedOptions(locations);
+  const before = await treeOf(locations.scopeRoot);
+  let checks = 0;
+  const relate = async () => {
+    checks += 1;
+    if (checks === 2) {
+      await writeUnder(locations.dataRoot, { added: "new" });
+    }
+
+    return DISTINCT;
+  };
+
+  // act
+  const result = await sweepScope(locations, options, relate);
+
+  // assert
+  assert.strictEqual(result, undefined);
+  assert.deepStrictEqual(options.review.effects, new Set());
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), {
+    ...before,
+    "pi-claude-marketplace/data/added": Buffer.from("new"),
+  });
+});
+
+test("a base write failure leaves the approved records in place", async (t) => {
+  // arrange
+  assert.ok(await chmodDeniesThisProcess(), CHMOD_DENIAL_HINT);
+  const locations = await createScope(t, "write-denied");
+  await seedScopeWithoutBaseConfig(locations);
+  await chmod(locations.scopeRoot, 0o555);
+  t.after(() => chmod(locations.scopeRoot, 0o755).catch(() => undefined));
+  const options = await reviewedOptions(locations);
+  const before = await treeOf(locations.scopeRoot);
+
+  // act
+  const result = await sweepScope(locations, options);
+  await chmod(locations.scopeRoot, 0o755);
+
+  // assert
+  assert.strictEqual(result, undefined);
+  assert.deepStrictEqual(options.review.effects, new Set());
+  assert.deepStrictEqual(rowsWithoutCause(options.outcomes), [
+    {
+      kind: "invalid-block",
+      scope: "project",
+      basename: "claude-plugins.json",
+      reason: "permission denied",
+    },
+  ]);
+  assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+});
+
+test("a workflow failure reports the earlier removals and leaves the record for retry", async (t) => {
+  // arrange
+  const locations = await createScope(t, "workflow-failure");
+  const names = ["first", "missing", "stuck"];
+  const state = await seedPopulatedScope(locations, recordedState(locations.cwd, { p: names }));
+  await writeUnder(locations.workflowsSavedDir, { "first.json": "{}", "stuck.json/child": "keep" });
+  const options = await reviewedOptions(locations);
+
+  // act
+  const result = await sweepScope(locations, options);
+
+  // assert
+  assert.strictEqual(result, undefined);
+  assert.deepStrictEqual(options.review.effects, new Set(["workflow"]));
+  assert.deepStrictEqual(await readJson(locations.stateJsonPath), state);
+  assert.deepStrictEqual(await treeOf(locations.workflowsSavedDir), {
+    "stuck.json": "directory",
+    "stuck.json/child": Buffer.from("keep"),
+  });
+});
+
+test("a review covers former envelopes and keeps the user's workflows and plugin data", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "review-former-");
+  const locations = locationsFor("project", cwd);
+  const former = path.join(agentDir, "workflows", "projects", workflowProjectKey(cwd), "saved");
+  await seedPopulatedScope(locations, recordedState(cwd, { p: ["hello"] }));
+  await writeUnder(former, { "hello.json": "{}", "mine.json": "user" });
+  const data = await treeOf(locations.dataRoot);
+  const options = await reviewedOptions(locations, true);
+
+  // act
+  const result = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(result, sweptWith(recordedView({ p: ["hello"] })));
+  assert.deepStrictEqual(options.review.effects, new Set(["workflow", "generated", "state"]));
+  assert.deepStrictEqual(await treeOf(former), { "mine.json": Buffer.from("user") });
+  assert.deepStrictEqual(await treeOf(locations.dataRoot), data);
+});
+
 /** A relation stub that answers `relation` for `cwd` and distinct for any other folder. */
 function relationFor(
   cwd: string,
@@ -1144,6 +1465,50 @@ async function seedRootlessMarkedScope(t: TestContext, label: string): Promise<S
   await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY, "utf8");
   await writeFile(locations.mcpJsonPath, LEGACY_MCP_JSON, "utf8");
   return locations;
+}
+
+test("a rootless confirmation removes reviewed markers without creating a lock root", async (t) => {
+  // arrange
+  const locations = await seedRootlessMarkedScope(t, "confirm-rootless");
+  const options = await reviewedOptions(locations);
+
+  // act
+  const result = await sweepScope(locations, options);
+
+  // assert
+  assert.deepStrictEqual(result, sweptWith(EMPTY_VIEW));
+  assert.deepStrictEqual(options.review.effects, new Set(["server", "agent"]));
+  assert.strictEqual(await pathExists(locations.extensionRoot), false);
+  assert.deepStrictEqual(await treeOf(locations.agentsDir), {});
+  assert.deepStrictEqual(await readJson(locations.mcpJsonPath), USER_MCP_JSON);
+  assert.deepStrictEqual(await readJson(locations.mcpAdapterJsonPath), {
+    mcpServers: { mine: { command: "mine" } },
+  });
+});
+
+for (const change of ["root", "adapter", "agent"]) {
+  test(`a changed ${change} blocks rootless removal`, async (t) => {
+    // arrange
+    const locations = await seedRootlessMarkedScope(t, "rootless-" + change);
+    const options = await reviewedOptions(locations);
+    if (change === "root") {
+      await mkdir(locations.extensionRoot);
+    } else if (change === "adapter") {
+      await writeFile(locations.mcpAdapterJsonPath, ADAPTER_WITH_OWNED_ENTRY.replace("srv", "new"));
+    } else {
+      await writeUnder(locations.agentsDir, { "pi-claude-marketplace-a.md": "personal" });
+    }
+
+    const before = await treeOf(locations.scopeRoot);
+
+    // act
+    const result = await sweepScope(locations, options);
+
+    // assert
+    assert.strictEqual(result, undefined);
+    assert.deepStrictEqual(options.review.effects, new Set());
+    assert.deepStrictEqual(await treeOf(locations.scopeRoot), before);
+  });
 }
 
 for (const relation of [

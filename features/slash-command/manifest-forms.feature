@@ -540,9 +540,9 @@ Feature: Slash command manifest forms
       """
       Read the notes.
       """
-    Given the published plugin "demo" of the marketplace "fixtures" has the file "cmds/.hidden.md" with this text:
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "cmds/notes.json" with this text:
       """
-      Run hidden.
+      {}
       """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
@@ -558,7 +558,7 @@ Feature: Slash command manifest forms
       | source form    | source          | reason                 |
       | a missing file | cmds/missing.md | does not exist         |
       | a text file    | cmds/notes.txt  | is not a markdown file |
-      | a dotfile      | cmds/.hidden.md | is dotfile-prefixed    |
+      | a json file    | cmds/notes.json | is not a markdown file |
 
   Scenario: A command map entry whose source is a directory is read as a directory
     Given pi runs with the scripted model

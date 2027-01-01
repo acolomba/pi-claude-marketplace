@@ -110,7 +110,7 @@ import {
   type AgentHookFlags,
   needsPiSubagents,
 } from "../../domain/components/hooks/pi-subagents-need.ts";
-import { projectHookSummaryEntries } from "../../domain/components/hooks.ts";
+import { hasCommandHook, projectHookSummaryEntries } from "../../domain/components/hooks.ts";
 import {
   MAX_DIRECTORY_PIN_FIELD_CHARS,
   recordedVersionSatisfies,
@@ -130,7 +130,12 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parseEntrySource, type ParsedSource, type PathSource } from "../../domain/source.ts";
+import {
+  marketplaceOptions,
+  parseEntrySource,
+  type ParsedSource,
+  type PathSource,
+} from "../../domain/source.ts";
 import {
   declaredOptions,
   ownedOptions,
@@ -141,6 +146,7 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
+import { mcpBundleReader } from "../../platform/mcp-bundle.ts";
 import {
   WorkflowsUnstageRefusedError,
   WorkflowTargetOccupiedError,
@@ -757,7 +763,7 @@ async function addTargetScopeMarketplace(
   const added = await recordAsInstallFailure(record, {
     state,
     locations,
-    source: parseAddableSource(rawSource),
+    source: parseAddableSource(rawSource, undefined, marketplaceOptions(sourceRecord.source)),
     cwd: opts.cwd,
     removalOps: opts.removalOps,
     ...(notes !== undefined && { cloneNotes: underMarketplaceName(notes, marketplace) }),
@@ -923,6 +929,7 @@ async function preflightInstallResolve(
     marketplaceRoot: targetMp.marketplaceRoot,
     marketplaceName: marketplace,
     marketplaceSource: targetMp.source,
+    resolveMcpBundle: mcpBundleReader(locations),
     resolveSnapshotPluginRoot: async (source) => {
       const prepared = await prepareSnapshot({
         locations,
@@ -1440,6 +1447,20 @@ function takenWorkflowHolderOf(
   });
 }
 
+function installedHookFields(installCtx: InstallLedgerContext) {
+  return {
+    // D-100-01 / ENBL-10: describe the hooks the install materialized, so
+    // a later `info` need not read the config back off disk. Empty when
+    // the plugin declares no hooks config (GEN-05).
+    hookEntries: [...installCtx.hookEntries],
+    ...(installCtx.resolved.hooksValue !== undefined && {
+      commandHook: hasCommandHook(installCtx.resolved.hooksValue),
+    }),
+    ...installCtx.agentHookFlags,
+    ...installCtx.mcpToolHookFlags,
+  };
+}
+
 /**
  * The ledger body proper, under the contract documented on `runInstallLedger`.
  * Hands back the working `InstallLedgerContext` to this module's public-result
@@ -1688,6 +1709,7 @@ async function runInstallLedgerBody(
         pluginRoot: installCtx.resolved.pluginRoot,
         pluginDataDir: installCtx.pluginDataDir,
         agentsDirs: installCtx.agentsDirs,
+        boundary: installCtx.resolved.boundary,
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
@@ -1771,6 +1793,7 @@ async function runInstallLedgerBody(
         pluginName: installCtx.plugin,
         pluginRoot: installCtx.resolved.pluginRoot,
         hooksValue,
+        boundary: installCtx.resolved.boundary,
         namedFiles: installCtx.resolved.hooksNamedFiles ?? [],
       });
       installCtx.hooksFileWritten = true;
@@ -1980,12 +2003,7 @@ async function runInstallLedgerBody(
         ...(installCtx.resolved.manifestName !== undefined && {
           manifestName: installCtx.resolved.manifestName,
         }),
-        // D-100-01 / ENBL-10: describe the hooks the install materialized, so
-        // a later `info` need not read the config back off disk. Empty when
-        // the plugin declares no hooks config (GEN-05).
-        hookEntries: [...installCtx.hookEntries],
-        ...installCtx.agentHookFlags,
-        ...installCtx.mcpToolHookFlags,
+        ...installedHookFields(installCtx),
         // D-RG6-07: absent when no staged skill or command forks (GEN-01).
         ...(installCtx.forkCount > 0 && { forkCount: installCtx.forkCount }),
         // MREC-01 / D-MB-04: every declared, non-malformed MCP server in its

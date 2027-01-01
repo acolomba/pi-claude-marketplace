@@ -40,8 +40,7 @@ import {
   refusedListedSkillPathMessages,
   resolveContainedComponentPath,
 } from "../../domain/component-paths.ts";
-import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
-import { isClaudeHookEvent } from "../../domain/components/hooks/claude-hook-events.ts";
+import { componentTarget } from "../../domain/component-target.ts";
 import {
   type AgentHookFlags,
   needsPiSubagents,
@@ -60,6 +59,8 @@ import { httpHookHosts } from "../../domain/hooks-resolution.ts";
 import {
   copyManifestBoundary,
   inPlaceManifestBoundary,
+  locateManifestCandidate,
+  type ManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { noEffectFieldsNote } from "../../domain/manifest-fields.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
@@ -117,6 +118,7 @@ import {
   StateLockCompromisedError,
   StateLockHeldError,
 } from "../../shared/errors.ts";
+import { frontmatterSizeWarning } from "../../shared/frontmatter-size.ts";
 import { classifyGitFailure } from "../../shared/git-failure-classifiers.ts";
 import { notify } from "../../shared/notification-dispatch.ts";
 import { agentGrantLeftOut, printable } from "../../shared/notification-mcp.ts";
@@ -177,6 +179,12 @@ import {
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
 import {
+  type HookFields,
+  lenientHookEntries,
+  omittedHookEntries,
+  shownHookEntries,
+} from "./omitted-parts.ts";
+import {
   offeredManifestBoundary,
   readBoundedManifest,
   readInstalledManifest,
@@ -210,12 +218,9 @@ import type { PinnedGitSource } from "./clone-cache.ts";
 import type { WorkflowNoteScript } from "./discover-names.ts";
 import type { Dirent } from "node:fs";
 
-// INFO-05: BUCKET_A_EVENTS is a string[] tuple; rewrap as a Set for O(1)
-// membership tests in `readLenientHookSummary`'s per-event supported flag.
-// Module-scope so the Set is allocated once across all info.ts call sites.
-const BUCKET_A_EVENTS_SET: ReadonlySet<string> = new Set<string>(BUCKET_A_EVENTS);
-
 export interface GetPluginInfoOptions {
+  /** The browser may install a User offer in Project even when User already has it. */
+  readonly offerOnly?: boolean | undefined;
   readonly ctx: NotificationContext;
   /**
    * D-05: the command run. Info surfaces carry no soft-dependency markers;
@@ -404,16 +409,12 @@ type NamedComponentKind = "skills" | "commands" | "agents";
  * Extracts the displayable name from a single directory entry per `kind`, or
  * `undefined` when the entry does not qualify.
  */
-function nameFromEntry(
-  entry: { name: string; isDirectory(): boolean; isFile(): boolean },
-  kind: NamedComponentKind,
-): string | undefined {
+function nameFromEntry(entry: ComponentEntry, kind: NamedComponentKind): string | undefined {
   if (kind === "skills") {
-    return entry.isDirectory() ? entry.name : undefined;
+    return entry.stats.isDirectory() ? entry.name : undefined;
   }
 
-  // commands + agents: `.md` files; strip the suffix for display.
-  return entry.isFile() && entry.name.endsWith(".md") ? entry.name.slice(0, -3) : undefined;
+  return entry.stats.isFile() && entry.name.endsWith(".md") ? entry.name.slice(0, -3) : undefined;
 }
 
 /** A listed component's name and the file its frontmatter is read from. */
@@ -428,16 +429,19 @@ function componentFile(abs: string, name: string, kind: NamedComponentKind): str
  * D-PG4-01: the names one declared directory contributes, each with the file
  * that holds its frontmatter (D-RG6-07). A skills directory
  * whose entries hold a regular file `SKILL.md` is itself one skill, named by
- * its folder, as the skills bridge's `isSelfSkillDir` reads it; a `SKILL.md`
- * directory or link does not count.
+ * its folder. At the plugin root the component prefix names the skill.
  */
 function componentFilesFromEntries(
   abs: string,
-  entries: readonly { name: string; isDirectory(): boolean; isFile(): boolean }[],
+  entries: readonly ComponentEntry[],
   kind: NamedComponentKind,
+  folderName: string,
 ): readonly ComponentFile[] {
-  if (kind === "skills" && entries.some((entry) => entry.name === "SKILL.md" && entry.isFile())) {
-    return [[path.basename(abs), path.join(abs, "SKILL.md")]];
+  if (
+    kind === "skills" &&
+    entries.some((entry) => entry.name === "SKILL.md" && entry.stats.isFile())
+  ) {
+    return [[folderName, path.join(abs, "SKILL.md")]];
   }
 
   return entries.flatMap((entry) => {
@@ -446,19 +450,37 @@ function componentFilesFromEntries(
   });
 }
 
-/**
- * Read directory entries. ENOENT / ENOTDIR yield an empty array
- * (declared dir doesn't exist yet -- a legitimate "no components in
- * this kind" state). Every other failure (EACCES, EPERM, EIO, ...)
- * PROPAGATES so the row builder can classify via `narrowProbeError`
- * and surface a `{permission denied}` / `{unreadable}` reason rather
- * than silently rendering as "no components declared".
- */
+interface ComponentEntry {
+  readonly name: string;
+  readonly stats: Pick<Dirent, "isDirectory" | "isFile">;
+}
+
+/** Classifies a link by its checked target and keeps the name the author gave it. */
 async function readEntriesOrEmpty(
   reader: PluginInfoReader,
-  abs: string,
-): Promise<readonly { name: string; isDirectory(): boolean; isFile(): boolean }[]> {
-  return (await readEntriesOrMissing(reader, abs)) ?? [];
+  rel: string,
+  boundary: ManifestBoundary,
+): Promise<readonly ComponentEntry[]> {
+  const location = await resolveContainedComponentPath(
+    boundary.pluginRoot,
+    rel,
+    "component path",
+    boundary,
+  );
+  if (!location.ok) {
+    return [];
+  }
+
+  const entries = (await readEntriesOrMissing(reader, location.absolutePath)) ?? [];
+  const checked = await Promise.all(
+    entries.map(async (entry) => {
+      const stats = entry.isSymbolicLink()
+        ? (await componentTarget(boundary, path.join(location.absolutePath, entry.name), []))?.stats
+        : entry;
+      return stats === undefined ? [] : [{ name: entry.name, stats }];
+    }),
+  );
+  return checked.flat();
 }
 
 /**
@@ -469,7 +491,7 @@ async function readEntriesOrEmpty(
 async function readEntriesOrMissing(
   reader: PluginInfoReader,
   abs: string,
-): Promise<readonly { name: string; isDirectory(): boolean; isFile(): boolean }[] | undefined> {
+): Promise<readonly Dirent[] | undefined> {
   try {
     return await reader.listDirectory(abs);
   } catch (err) {
@@ -504,22 +526,29 @@ async function readEntriesOrMissing(
  */
 async function discoverComponentFiles(
   reader: PluginInfoReader,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   componentDirs: readonly string[],
   kind: NamedComponentKind,
+  prefix: string,
 ): Promise<ReadonlyMap<string, string>> {
   const found: ComponentFile[] = [];
   for (const rel of componentDirs) {
-    const abs = path.join(pluginRoot, rel);
-    // eslint-disable-next-line no-await-in-loop -- bounded by the declared component dirs, one readdir each
-    const entries = await readEntriesOrEmpty(reader, abs);
-    found.push(...componentFilesFromEntries(abs, entries, kind));
+    const abs = path.join(boundary.pluginRoot, rel);
+    // eslint-disable-next-line no-await-in-loop -- the first folder that lists a name keeps it
+    const entries = await readEntriesOrEmpty(reader, rel, boundary);
+    const folderName = abs === boundary.pluginRoot ? prefix : path.basename(abs);
+    found.push(...componentFilesFromEntries(abs, entries, kind, folderName));
   }
 
   // The first directory that lists a name keeps it: the map is built in
   // reverse, so an earlier entry overwrites a later one.
-  found.reverse();
-  return new Map(found);
+  const checked = await Promise.all(
+    found.map(async ([name, file]) => {
+      const location = await locateManifestCandidate(boundary, file);
+      return location.kind === "open" ? [[name, location.path] as const] : [];
+    }),
+  );
+  return new Map(checked.flat().reverse());
 }
 
 /** The sorted names of `files`, as `discoverComponentFiles` found them. */
@@ -534,9 +563,12 @@ function componentNames(files: ReadonlyMap<string, string>): readonly string[] {
  */
 async function fileForks(reader: PluginInfoReader, file: string): Promise<boolean> {
   try {
-    const { frontmatter } = parseSkillSourceFrontmatter(
-      stripBom(await reader.readTextFile(file)),
-    ).parsed;
+    const source = await reader.readTextFile(file);
+    if (frontmatterSizeWarning(source, file) !== undefined) {
+      return false;
+    }
+
+    const { frontmatter } = parseSkillSourceFrontmatter(stripBom(source)).parsed;
     return forkFrontmatterOf(frontmatter) !== undefined;
   } catch {
     return false;
@@ -655,46 +687,6 @@ function renderDependencyList(
 }
 
 /**
- * PHOOK-05 / D-71-05: project the partition's `dropped` enumeration to
- * lenient `HookSummaryEntry` rows so a partially-available plugin enumerates
- * the handlers the install path WILL drop. A `kind:"event"` drop (a whole
- * non-bucket-A event, P1) renders bare `<event> (unsupported)`; a
- * `kind:"group"` (P2-P5) or `kind:"handler"` (P6) drop renders at
- * matcher-group granularity `<event>(<matcher>) (unsupported)`. Multiple
- * handler drops sharing one matcher group collapse to a single line
- * (matcher-group granularity), so the dropped block mirrors the supported
- * block's one-line-per-group convention (FSTAT-07 dropped-component detail).
- */
-function projectDroppedHookEntries(
-  dropped: NonNullable<MaterializablePlugin["droppedHooks"]>,
-): readonly HookSummaryEntry[] {
-  const entries: HookSummaryEntry[] = [];
-  const seen = new Set<string>();
-  for (const drop of dropped) {
-    const matcher = drop.kind === "event" ? undefined : drop.matcher;
-    // The separator is U+0000 because it cannot occur in an event name or a
-    // matcher, so no `(event, matcher)` pair can collide with another. Written
-    // as an ESCAPE rather than a literal control character: a raw NUL byte in
-    // the source makes `grep` and other line tools classify this whole file as
-    // binary and refuse to print matches.
-    const key = `${drop.event}\u0000${matcher ?? ""}`;
-    if (seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    entries.push({
-      kind: "lenient",
-      event: drop.event,
-      supported: false,
-      ...(matcher !== undefined && { matcher }),
-    });
-  }
-
-  return entries;
-}
-
-/**
  * INFO-05 / HOOK-01: best-effort hooks reader for the info surface ONLY.
  * Runs only for the stand-in of an unavailable plugin that carries no
  * declared hook events (`lenientHooksFile`), such as a plugin that a
@@ -717,10 +709,15 @@ function projectDroppedHookEntries(
  */
 async function readLenientHookSummary(
   reader: PluginInfoReader,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
 ): Promise<readonly HookSummaryEntry[] | undefined> {
-  const hooksJsonPath = path.join(pluginRoot, "hooks", "hooks.json");
-  const raw = await readLenientHooksFile(reader, hooksJsonPath);
+  const hooksJsonPath = path.join(boundary.pluginRoot, "hooks", "hooks.json");
+  const location = await locateManifestCandidate(boundary, hooksJsonPath);
+  if (location.kind !== "open") {
+    return undefined;
+  }
+
+  const raw = await readLenientHooksFile(reader, location.path);
   if (raw === undefined) {
     return undefined;
   }
@@ -746,15 +743,6 @@ async function readLenientHookSummary(
     )
     .map(([event]) => event);
   return events.length === 0 ? undefined : lenientHookEntries(events);
-}
-
-/** INFO-05: one lenient line per event, flagged by its bucket-A membership. */
-function lenientHookEntries(events: readonly string[]): readonly HookSummaryEntry[] {
-  return events.map((event) => ({
-    kind: "lenient",
-    event,
-    supported: BUCKET_A_EVENTS_SET.has(event),
-  }));
 }
 
 /**
@@ -792,13 +780,8 @@ function parseLenientHooksJson(raw: string): unknown {
 }
 
 /** The hook fields of a resolved plugin, or of an info stand-in for one. */
-interface ResolvedHookFields extends AgentHookFlags, McpToolHookFlags {
-  /** HSRC-05: carried by the materializable arms only. */
-  readonly hooksValue?: MaterializablePlugin["hooksValue"];
+interface ResolvedHookFields extends HookFields, AgentHookFlags, McpToolHookFlags {
   readonly skillHttpHookHosts?: readonly string[];
-  readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
-  /** HSRC-05: carried by every arm whose composed hooks stage nothing. */
-  readonly hooksDeclaredEvents?: readonly string[];
   /**
    * INFO-05: set on the stand-in of an unavailable plugin that carries no
    * declared events, such as one a malformed source refused.
@@ -811,25 +794,6 @@ interface ResolvedHookFields extends AgentHookFlags, McpToolHookFlags {
 }
 
 /**
- * D-RG2-02: the hooks line as info shows it. The plugin writes each event name
- * and matcher, so every control and format character in them is escaped, as
- * in a refusal note, and a line break cannot start a line of its own.
- */
-function shownHookEntries(entries: readonly HookSummaryEntry[]): readonly HookSummaryEntry[] {
-  return entries.map((entry) => {
-    if ("kind" in entry) {
-      return {
-        ...entry,
-        event: forMessage(entry.event),
-        ...(entry.matcher !== undefined && { matcher: forMessage(entry.matcher) }),
-      };
-    }
-
-    return "matcher" in entry ? { ...entry, matcher: forMessage(entry.matcher) } : entry;
-  });
-}
-
-/**
  * HSRC-05: the hooks line of a resolved plugin, with no file read when the
  * resolver composed its hooks. `hooksValue` gives the supported groups in
  * staged order, then the dropped hooks. `hooksDeclaredEvents` gives one
@@ -838,29 +802,18 @@ function shownHookEntries(entries: readonly HookSummaryEntry[]): readonly HookSu
  */
 async function hookSummaryEntriesOf(
   reader: PluginInfoReader,
-  pluginRoot: string,
+  boundary: ManifestBoundary,
   resolved: ResolvedHookFields,
 ): Promise<readonly HookSummaryEntry[] | undefined> {
   if (resolved.hooksValue !== undefined) {
-    return [
-      ...projectHookSummaryEntries(resolved.hooksValue),
-      ...projectDroppedHookEntries(resolved.droppedHooks ?? []),
-    ];
+    return [...projectHookSummaryEntries(resolved.hooksValue), ...omittedHookEntries(resolved)];
   }
 
-  // D-RG10-05: a skill can drop hooks even when the plugin stages none.
   if (resolved.hooksDeclaredEvents !== undefined || resolved.droppedHooks !== undefined) {
-    const events = resolved.hooksDeclaredEvents ?? [];
-    const dropped = projectDroppedHookEntries(resolved.droppedHooks ?? []);
-    return [
-      ...lenientHookEntries(events),
-      ...dropped.filter((hook) => isClaudeHookEvent(hook.event) && !events.includes(hook.event)),
-    ];
+    return omittedHookEntries(resolved);
   }
 
-  return resolved.lenientHooksFile === true
-    ? readLenientHookSummary(reader, pluginRoot)
-    : undefined;
+  return resolved.lenientHooksFile === true ? readLenientHookSummary(reader, boundary) : undefined;
 }
 
 /**
@@ -892,6 +845,7 @@ async function composeResolvedComponents(
   env: ClaudeEnv,
   pluginRoot: string,
   resolved: ResolvedHookFields & {
+    readonly boundary?: ManifestBoundary | undefined;
     readonly manifestName?: string | undefined;
     readonly componentPaths: {
       readonly skills: readonly string[];
@@ -935,20 +889,30 @@ async function composeResolvedComponents(
   readonly agentHookFlags: AgentHookFlags;
   readonly declaredUserConfig: UserConfigSchema | undefined;
 }> {
+  const prefix = componentPrefix(pluginName, resolved);
+  const boundary = resolved.boundary ?? copyManifestBoundary(pluginRoot);
   const agents = componentNames(
-    await discoverComponentFiles(reader, pluginRoot, resolved.componentPaths.agents, "agents"),
+    await discoverComponentFiles(
+      reader,
+      boundary,
+      resolved.componentPaths.agents,
+      "agents",
+      prefix,
+    ),
   );
   const commandFiles = await discoverComponentFiles(
     reader,
-    pluginRoot,
+    boundary,
     resolved.componentPaths.commands,
     "commands",
+    prefix,
   );
   const skillFiles = await discoverComponentFiles(
     reader,
-    pluginRoot,
+    boundary,
     resolved.componentPaths.skills,
     "skills",
+    prefix,
   );
   const commands = componentNames(commandFiles);
   const skills = componentNames(skillFiles);
@@ -956,7 +920,6 @@ async function composeResolvedComponents(
   const scans = new Map(
     written.map(([server, config]) => [server, scanClaudeServerVariables(config, env)]),
   );
-  const prefix = componentPrefix(pluginName, resolved);
   const mcp = composeMcpEntries(
     prefix,
     mcpImplementation,
@@ -968,7 +931,7 @@ async function composeResolvedComponents(
   // SURF-01 / D-63-07: the hooks line is projected once, at message build
   // time. A lenient read failure propagates to the row builder's catch, where
   // `narrowProbeError` classifies it.
-  const hooks = await hookSummaryEntriesOf(reader, pluginRoot, resolved);
+  const hooks = await hookSummaryEntriesOf(reader, boundary, resolved);
 
   const { workflows, notes } = await previewFileAdvisories(pluginName, pluginRoot, resolved);
 
@@ -1035,6 +998,7 @@ async function previewFileAdvisories(
   pluginName: string,
   pluginRoot: string,
   resolved: ResolvedHookFields & {
+    readonly boundary?: ManifestBoundary | undefined;
     readonly manifestName?: string | undefined;
     readonly componentPaths: {
       readonly agents: readonly string[];
@@ -1055,6 +1019,7 @@ async function previewFileAdvisories(
     pluginRoot,
     resolved.componentPaths.agents,
     workflows.discovered,
+    resolved.boundary,
   );
   return {
     workflows: workflows.names,
@@ -1137,7 +1102,7 @@ function recordOptionStates(
   saved: SavedPluginOptions,
 ): readonly PluginOptionState[] {
   // D-PG10-14: `null` records a plugin that declares no options.
-  const declared = parseUserConfig(record.userConfig ?? {});
+  const declared = parseUserConfig(record.userConfig ?? {}, "installed");
   return declared.kind === "ok" ? optionStatesOf(declared.schema, saved) : [];
 }
 
@@ -1250,6 +1215,7 @@ async function previewWorkflowAgentNotes(
   pluginRoot: string,
   agentPaths: readonly string[],
   workflows: readonly WorkflowNoteScript[],
+  boundary: ManifestBoundary | undefined,
 ): Promise<readonly string[]> {
   const namesAgentTypes = workflows.some(
     ({ verdict }) => verdict.outcome === "named" && verdict.agentTypes !== undefined,
@@ -1260,10 +1226,19 @@ async function previewWorkflowAgentNotes(
 
   try {
     const contained = await Promise.all(
-      agentPaths.map(async (raw) => resolveContainedComponentPath(pluginRoot, raw, "agents path")),
+      agentPaths.map(async (raw) => {
+        const checked = await resolveContainedComponentPath(
+          pluginRoot,
+          raw,
+          "agents path",
+          boundary,
+        );
+        // Discovery uses the declared basename when a linked agent has no name.
+        return checked.ok ? [path.resolve(pluginRoot, raw)] : [];
+      }),
     );
-    const agentsDirs = contained.flatMap((result) => (result.ok ? [result.absolutePath] : []));
-    const { discovered } = await discoverPluginAgents({ pluginName: prefix, agentsDirs });
+    const agentsDirs = contained.flat();
+    const { discovered } = await discoverPluginAgents({ pluginName: prefix, agentsDirs, boundary });
 
     return workflowAgentNotes(prefix, discovered, workflows).map((note) =>
       redactAbsolutePaths(note),
@@ -2621,9 +2596,8 @@ function deriveLenientComponentPaths(
  * the plugin root replace the `skills/` folder, in listed order and once each;
  * the folder follows only when the root itself is listed. When no kept string
  * names a directory, an escaping string leaves nothing listed, and
- * otherwise the D-CF1-06 rule applies, as the strict rule falls back. The
- * containment test is lexical, so an escaping string never reaches
- * a directory read.
+ * otherwise the D-CF1-06 rule applies, as the strict rule falls back. Check both the declared path and the target of any link
+ * before listing a directory.
  */
 async function rootSourceLenientSkillPaths(
   reader: PluginInfoReader,
@@ -2639,10 +2613,16 @@ async function rootSourceLenientSkillPaths(
 
   const contained = listed.map((declared) => containedRelativePath(declared));
   const kept = [...new Set(contained.flatMap((relative) => relative ?? []))];
+  const boundary = copyManifestBoundary(pluginRoot);
+  const locations = await Promise.all(
+    kept.map((relative) =>
+      resolveContainedComponentPath(pluginRoot, relative, "skill path", boundary),
+    ),
+  );
   const directories = await Promise.all(
-    kept.map(
-      async (relative) =>
-        (await readEntriesOrMissing(reader, path.join(pluginRoot, relative))) !== undefined,
+    locations.map(
+      async (location) =>
+        location.ok && (await readEntriesOrMissing(reader, location.absolutePath)) !== undefined,
     ),
   );
   if (!directories.includes(true)) {
@@ -2748,6 +2728,7 @@ function buildNonInstallableRowFields(
         env,
         pluginName,
         async (pluginRoot) => ({
+          boundary: inPlaceManifestBoundary(pluginRoot, source.marketplaceRoot),
           componentPaths: deriveLenientComponentPaths(
             entry,
             await rootSourceLenientSkillPaths(reader, pluginRoot, entry),
@@ -3227,6 +3208,17 @@ async function nonInstallablePathFacts(
 }
 
 /**
+ * PBL-03: the declared dependencies of a plugin that installs only in part, because
+ * the consent to that install covers them too. Nothing installs an `unavailable` one.
+ */
+function partialDependencies(
+  { state }: ResolvedPluginPartiallyAvailable | ResolvedPluginUnavailable,
+  dependencies: readonly string[] | undefined,
+): Pick<PluginInfoRow, "dependencies"> {
+  return state === "partially-available" && dependencies !== undefined ? { dependencies } : {};
+}
+
+/**
  * Build the not-installed row for a PATH source whose resolver returned a
  * non-installable arm (`partially-available` / `unavailable`). Enumerates components
  * from disk via `buildNonInstallableRowFields`.
@@ -3251,6 +3243,7 @@ async function buildNotInstalledPathRow(
     readonly env: ClaudeEnv;
     pluginName: string;
     version: string | undefined;
+    readonly dependencies: readonly string[] | undefined;
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: PathSource;
@@ -3275,6 +3268,7 @@ async function buildNotInstalledPathRow(
         name: pluginName,
         ...(version !== undefined && { version }),
         ...fields,
+        ...partialDependencies(resolved, opts.dependencies),
       },
       ...beside,
     };
@@ -3390,6 +3384,7 @@ async function buildGitNotInstalledRow(opts: {
             env,
             pluginName,
             version: warmVersion,
+            dependencies,
             pluginRoot,
             mcpImplementation,
           });
@@ -3453,6 +3448,7 @@ async function buildWarmGitNonInstallableRow(
     readonly env: ClaudeEnv;
     pluginName: string;
     version: string | undefined;
+    readonly dependencies: readonly string[] | undefined;
     pluginRoot: string;
     readonly mcpImplementation: ActiveMcpImplementation;
   },
@@ -3501,6 +3497,7 @@ async function buildWarmGitNonInstallableRow(
           componentPrefix: composed.componentPrefix,
         }),
         components: composed.components,
+        ...partialDependencies(resolved, opts.dependencies),
       },
       mcpDependency: composed.mcpDependency,
       forkCount: composed.forkCount,
@@ -3619,6 +3616,7 @@ async function buildNotInstalledRow(opts: {
       env,
       pluginName,
       version: treeVersion,
+      dependencies,
       entry,
       mpRecord,
       parsedSource,
@@ -3657,6 +3655,7 @@ function buildNotInstalledNonInstallableRow(
     readonly env: ClaudeEnv;
     pluginName: string;
     version: string | undefined;
+    readonly dependencies: readonly string[] | undefined;
     entry: MarketplaceManifest["plugins"][number];
     mpRecord: MarketplaceRecord;
     parsedSource: ParsedSource;
@@ -3686,6 +3685,7 @@ function buildNotInstalledNonInstallableRow(
     env,
     pluginName,
     version,
+    dependencies: opts.dependencies,
     entry,
     mpRecord,
     parsedSource,
@@ -4018,7 +4018,7 @@ async function buildScopeBlock(args: {
     marketplace: opts.marketplace,
     pluginName: opts.plugin,
     scope: scoped.scope,
-    mpRecord: scoped.record,
+    mpRecord: opts.offerOnly ? { ...scoped.record, plugins: {} } : scoped.record,
     autoupdate: scoped.autoupdate,
     declaredEnabled: scoped.declaredEnabled,
     cwd: opts.cwd,

@@ -65,7 +65,7 @@ function showStartNotices(
     const run = openNotificationRun(host.pi, { kind: "hook" });
     for (const notice of notices) {
       showHookNotice(runtime, notice, (text) => {
-        notifyHookNotice(host.ctx, run, text);
+        notifyHookNotice(host.ctx, run, text, "error");
       });
     }
   } catch (error: unknown) {
