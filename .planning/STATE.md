@@ -6,10 +6,10 @@ current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
 stopped_at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
-last_updated: "2027-01-01T01:24:43Z"
-last_activity: 2026-12-31
-last_activity_desc: "Phase 18 passed verification and maintainer review on features/gaps9."
-state_head: 6158a96c29b4b01114bdc7062eb9e80c645f3f81
+last_updated: "2027-01-01T12:01:30.429Z"
+last_activity: 2027-01-01
+last_activity_desc: "Completed quick task 270101-9jj: Read complete agent activity records while a hook check waits"
+state_head: 4f5a731eed52a66a9ea592d6f40423eb30df0467
 progress:
   total_phases: 24
   completed_phases: 12
@@ -34,7 +34,7 @@ component as a working Pi artifact.
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-31 -- Phase 18 passed verification and maintainer review on features/gaps9.
+Last activity: 2027-01-01 - Completed quick task 270101-9jj: Read complete agent activity records while a hook check waits
 
 
 ## Known Snags for the Next Close
@@ -109,6 +109,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 83 | Record why invalid command hook notices omit the payload (D-CPL7-04) | 2026-12-31 | 47f7f73be | — | — |
 | 84 | Record first-line async hook lifetime and late answers (ASYNCTIMEOUT-01) | 2026-12-31 | f7b9c4792 | — | — |
 | 85 | Wait for the approved plugin install before retrying the dependent plugin | 2026-12-31 | c58d20a0f | — | — |
+| 270101-9jj | Read complete agent activity records while a hook check waits | 2027-01-01 | 4f5a731ee | complete | [270101-9jj-read-complete-agent-activity-records-whi](./quick/270101-9jj-read-complete-agent-activity-records-whi/) |
 
 ## Operator Next Steps
 
