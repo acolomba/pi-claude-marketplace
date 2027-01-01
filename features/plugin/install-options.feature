@@ -45,6 +45,13 @@ Feature: Plugin install options
     When the user types "Robin" in the plugin options
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "name": "Robin" } } }
@@ -83,6 +90,13 @@ Feature: Plugin install options
     When the user types "Wren" in the plugin options
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "name": "Wren" } } }
@@ -174,6 +188,13 @@ Feature: Plugin install options
       """
     When the user presses "Right Enter Right Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "mode": "slow", "loud": true } } }
@@ -219,6 +240,13 @@ Feature: Plugin install options
     When the user types "blue" in the plugin options
     When the user presses "Enter" in the plugin options
     Then the plugin options close
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "color": "blue" } } }

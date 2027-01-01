@@ -480,9 +480,15 @@ Then(
     const screen = (): string[] =>
       tui.screenLines().map((line) => projectTokens("", line, this.tokens));
     await tui.waitForScreen(
-      () => screen().some((line) => line.trim() === anchor.trim()),
+      () => {
+        const lines = screen();
+        return (
+          lines.some((line) => line.trim() === anchor.trim()) &&
+          terminalNotice(lines, anchor) === expected
+        );
+      },
       TERMINAL_COMMAND_MS,
-      `the notice ${anchor}`,
+      `the notice ${expected}`,
     );
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
     assert.strictEqual(terminalNotice(screen(), anchor), expected);
