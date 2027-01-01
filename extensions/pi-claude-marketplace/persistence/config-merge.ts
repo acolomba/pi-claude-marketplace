@@ -326,36 +326,3 @@ export function effectiveAutoapply(files: readonly AutoapplyFile[]): EffectiveAu
 
   return { status: "valid", enabled: source.result.config.autoapply === true, source };
 }
-
-/** Settings that control the prompt Pi sends to the model. */
-export type PromptSettings = Pick<
-  ScopeConfig,
-  "skillListingMaxDescChars" | "skillListingBudgetFraction"
->;
-
-/** Reads prompt settings in order of increasing priority, one key at a time. */
-export async function loadPromptSettings(
-  user: ScopedLocations,
-  trustedProject: ScopedLocations | undefined,
-): Promise<PromptSettings> {
-  const scopes = trustedProject ? [user, trustedProject] : [user];
-  const files = scopes.flatMap((scope) => [scope.baseConfigJsonPath, scope.localConfigJsonPath]);
-  const settings: PromptSettings = {};
-  for (const layer of await Promise.all(files.map((file) => loadConfig(file)))) {
-    if (layer.status !== "valid") {
-      continue;
-    }
-
-    const { skillListingMaxDescChars, skillListingBudgetFraction } = layer.config;
-
-    if (skillListingMaxDescChars !== undefined) {
-      settings.skillListingMaxDescChars = skillListingMaxDescChars;
-    }
-
-    if (skillListingBudgetFraction !== undefined) {
-      settings.skillListingBudgetFraction = skillListingBudgetFraction;
-    }
-  }
-
-  return settings;
-}

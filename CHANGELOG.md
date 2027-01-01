@@ -4,7 +4,7 @@
 
 - Pi ignores the deprecated `agent` setting in plugins. Plugin agents still run as subagents.
 
-- The skill list drops descriptions to fit your context budget and keeps every name.
+- Pi lists full plugin skill descriptions. Reinstall a plugin to restore descriptions shortened by an earlier release.
 
 - Plugin agents now follow their turn limits and load your global instructions alongside project instructions. (#410)
 

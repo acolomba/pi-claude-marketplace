@@ -6,9 +6,9 @@ requirements-completed: [PSKL-07]
 
 # Skill listing
 
-Budget the plugin part of Pi’s formatted skill list. Cap descriptions on each turn and drop those of the least used skills first. Keep names and locations even when the minimum list exceeds the requested size.
+The maintainer chose native Pi listings under D-CPL16-03. Stage the complete description and when_to_use text. Pi controls model visibility and formatting.
 
-The scripted Pi smoke checked the cap, fraction, fixed budget and usage ordering. The listing-budget feature also checks the marketplace exception to skillOverrides.
+The listing feature checks the menu and actual model request under a one-character budget. Unit tests check long descriptions and fallback text.
 
 The shared implementation commit `736a51827` passed the commit hook on Node v26.15.1. This includes static checks, unpaired tests and direct coverage. The phase verification records the combined gate separately.
 

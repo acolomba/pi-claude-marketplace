@@ -591,10 +591,8 @@
     {
       "id": "env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET",
       "capability": "Sets how many characters the list of skills may have that the model sees.",
-      "state": "shipped",
-      "scenarios": [
-        "features/skill/listing-budget.feature :: A fixed character budget takes precedence over the context fraction"
-      ],
+      "state": "declined",
+      "decision": "D-CPL16-03",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -1068,20 +1066,16 @@
     {
       "id": "setting.key.skillListingBudgetFraction",
       "capability": "Sets which share of the context the list of skills may fill. When the list is longer, the skills used least lose their description.",
-      "state": "shipped",
-      "scenarios": [
-        "features/skill/listing-budget.feature :: A small fraction of the context leaves every skill name and location"
-      ],
+      "state": "declined",
+      "decision": "D-CPL16-03",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction"
     },
     {
       "id": "setting.key.skillListingMaxDescChars",
       "capability": "Sets how many characters of its description each skill shows in the list that the model sees.",
-      "state": "shipped",
-      "scenarios": [
-        "features/skill/listing-budget.feature :: The description cap shortens a long skill and marketplace skills ignore skillOverrides"
-      ],
+      "state": "declined",
+      "decision": "D-CPL16-03",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars"
     },
@@ -1090,7 +1084,7 @@
       "capability": "Excludes skills from marketplace plugins from individual visibility overrides. Manage these skills through the plugin.",
       "state": "shipped",
       "scenarios": [
-        "features/skill/listing-budget.feature :: The description cap shortens a long skill and marketplace skills ignore skillOverrides"
+        "features/skill/listing.feature :: Pi lists complete marketplace skill descriptions despite Claude Code budgets and overrides"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#skilloverrides"

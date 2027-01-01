@@ -87,7 +87,6 @@ import { createSecretValues } from "./orchestrators/secret-values.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createSkillHookSession, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
 import { invokeBridgedSkill } from "./orchestrators/skill-invocation.ts";
-import { applySkillListing } from "./orchestrators/skill-listing.ts";
 import {
   createTypedExpansionResolver,
   createTypedRefusalResolver,
@@ -477,7 +476,6 @@ export default async function claudeMarketplaceExtension(
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits, {
     memoryServers,
   });
-  pi.on("before_agent_start", applySkillListing(runRecord.projectedModel));
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   // D-PO5-06: Pi runs the handlers of an event in the order of their
   // registration, and a PostToolUse hook must get the result of an MCP tool

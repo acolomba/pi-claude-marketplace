@@ -1744,7 +1744,7 @@ describe("prepareStageSkills", () => {
     );
   });
 
-  test("WTU-01: keeps all of when_to_use for a model with a higher listing cap", async (t) => {
+  test("WTU-01: keeps all of when_to_use after the fallback description", async (t) => {
     // arrange
     const whenToUse = "w".repeat(1600);
     const expectedDescription = "First line. " + whenToUse;

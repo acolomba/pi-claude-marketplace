@@ -572,7 +572,7 @@ Para establecer o cambiar opciones, pasa pares `<key>=<value>` a `configure`. La
 
 Los agentes de los complementos se ejecutan como subagentes con `pi-subagents`. La extensión ignora la opción obsoleta `agent` en el archivo `settings.json` o el manifiesto del complemento. Esa opción no cambia el modelo, las instrucciones ni las herramientas de la sesión principal.
 
-En `claude-plugins.json`, usa `skillListingMaxDescChars` para limitar cada descripción y `skillListingBudgetFraction` para limitar la parte del contexto que ocupa la lista. `SLASH_COMMAND_TOOL_CHAR_BUDGET` fija el presupuesto en caracteres y tiene prioridad sobre la fracción. Los nombres se conservan. `skillOverrides` no se aplica a las habilidades de los complementos de un mercado.
+Pi muestra las habilidades de los complementos igual que las demás. La extensión conserva la descripción completa e ignora los límites y ajustes de la lista de habilidades de Claude Code. Vuelve a instalar el complemento para recuperar las descripciones que acortó una versión anterior.
 
 #### plugin update
 

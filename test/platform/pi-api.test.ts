@@ -3,18 +3,14 @@ import { describe, test } from "node:test";
 
 import {
   DynamicBorder as peerDynamicBorder,
-  formatSkillsForPrompt as peerFormatSkillsForPrompt,
   getAgentDir as peerGetAgentDir,
-  parseSkillBlock as peerParseSkillBlock,
   parseFrontmatter as peerParseFrontmatter,
 } from "@earendil-works/pi-coding-agent";
 import { mock, verify, when } from "strong-mock";
 
 import {
   DynamicBorder,
-  formatSkillsForPrompt,
   getAgentDir,
-  parseSkillBlock,
   parseFrontmatter,
   readToolReturns,
   softDepStatus,
@@ -342,32 +338,6 @@ function probeTraceRows(): ProbeTraceRow[] {
     },
   ];
 }
-
-describe("formatSkillsForPrompt", () => {
-  test("re-exports the peer binding", () => {
-    // arrange
-    const expected = peerFormatSkillsForPrompt;
-
-    // act
-    const binding = formatSkillsForPrompt;
-
-    // assert
-    assert.strictEqual(binding, expected);
-  });
-});
-
-describe("parseSkillBlock", () => {
-  test("re-exports the peer binding", () => {
-    // arrange
-    const expected = peerParseSkillBlock;
-
-    // act
-    const binding = parseSkillBlock;
-
-    // assert
-    assert.strictEqual(binding, expected);
-  });
-});
 
 describe("getAgentDir", () => {
   test("re-exports the peer binding", () => {

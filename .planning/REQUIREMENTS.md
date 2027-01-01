@@ -119,7 +119,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PSKL-04**: An `@` reference in a body reads a folder, an image, and a PDF file. Rows: BD-17, BD-18.
 - [ ] **PSKL-05**: `ultrathink` raises the effort of the run, and its variable turns that off. Rows: BD-20, BD-21.
 - [ ] **PSKL-06**: Discovery finds a `SKILL.md` at the plugin root, dot-named command files, and a linked skill, command, or agent whose target stays inside the plugin or its marketplace (amends SK-5 and D-14). Rows: DN-03, DN-04, DN-05, DN-06, DN-09.
-- [x] **PSKL-07**: The list of plugin skills that the model sees follows Claude Code's budget and its settings. Rows: DN-17, DN-18, G-23.
+- [x] **PSKL-07**: Pi lists marketplace skills natively. Preserve full descriptions and ignore Claude Code listing budgets and overrides (D-CPL16-03). Rows: DN-17, DN-18, G-23.
 - [ ] **PSKL-08**: A message can start several skills, a repeated start gives a short note, and started skills come back after a compaction. Rows: IN-03, IN-08, IN-09.
 - [ ] **PSKL-09**: An item with `user-invocable: false` does not show in the `/` menu (amends D-RG8-04). **[decision]** Rows: SK-09, CM-09.
 - [ ] **PSKL-10**: A fork waits when background tasks are off, offers the plugin's MCP tools, ends with Claude Code's text, and can start another fork. Rows: FK-05, FK-12, FK-13, FK-14.

@@ -87,11 +87,6 @@ export interface RunRecord {
    * `text`. `target` is the model that a typed start runs on (D-RG7-01).
    */
   readonly expect: (text: string, settings: RunSettings, target?: PiModel) => void;
-  /** Predicts the model for the first call without opening or consuming a typed start. */
-  readonly projectedModel: (
-    prompt: string | undefined,
-    current: PiModel | undefined,
-  ) => PiModel | undefined;
   /**
    * Starts the first pending start whose text is `text`, or that `text`
    * starts with, for the model that runs it.
@@ -569,23 +564,6 @@ export function createRunRecord(
   return {
     expect: (text, settings, target) => {
       pending.push({ text, settings, target });
-    },
-    projectedModel: (prompt, current) => {
-      if (prompt === undefined || current === undefined) {
-        return current;
-      }
-
-      // runStarting applies rewritten starts in order. Then messageStarted
-      // applies the first matching start, which can override their model.
-      const matching = pending.find((entry) => prompt.startsWith(entry.text));
-      let model = current;
-      for (const entry of pending) {
-        if (!prompt.startsWith(entry.text)) {
-          model = entry.target ?? model;
-        }
-      }
-
-      return matching?.target ?? model;
     },
     messageStarted: async (text, model) => {
       const index = pending.findIndex((entry) => text.startsWith(entry.text));

@@ -183,52 +183,6 @@ test("FMRUN-01: creating the record calls nothing on pi", () => {
   );
 });
 
-describe("projectedModel", () => {
-  test("uses the first matching target without consuming the start and restores the next turn", async () => {
-    // arrange
-    const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
-    const settings = { effort: undefined, limits: [] };
-    record.expect("review", settings, HAIKU);
-    record.expect("review now", settings, OPUS);
-
-    // act
-    const projected = record.projectedModel("review now", FAUX);
-    const before = [...level.calls];
-    await record.runStarting("review now", FAUX);
-    await record.messageStarted("review now", FAUX);
-    const actual = level.model();
-    await record.settle(actual);
-    const next = record.projectedModel("Thanks.", level.model());
-
-    // assert
-    assert.deepStrictEqual(
-      { projected, before, actual, next },
-      { projected: HAIKU, before: [], actual: HAIKU, next: FAUX },
-    );
-  });
-
-  test("a rewritten prompt uses the last unmatched target unless its own start overrides it", () => {
-    // arrange
-    const level = sessionLevel("medium");
-    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
-    const settings = { effort: undefined, limits: [] };
-    record.expect("review", settings, HAIKU);
-    record.expect("rewrite", settings, OPUS);
-    record.expect("notes", settings);
-
-    // act
-    const models = ["review", "other", "notes", undefined].map((prompt) =>
-      record.projectedModel(prompt, FAUX),
-    );
-    const missing = record.projectedModel("review", undefined);
-
-    // assert
-    assert.deepStrictEqual(models, [HAIKU, OPUS, OPUS, FAUX]);
-    assert.strictEqual(missing, undefined);
-  });
-});
-
 describe("messageStarted", () => {
   test("FMRUN-01: opens the record at the user message whose text is the pending text", async () => {
     // arrange

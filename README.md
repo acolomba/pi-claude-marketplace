@@ -572,7 +572,7 @@ Set or change options by passing `<key>=<value>` pairs to `configure`. Options y
 
 Plugin agents run as subagents through `pi-subagents`. The extension ignores the deprecated `agent` setting in a plugin's `settings.json` or manifest. It leaves the main session's model, instructions and tools unchanged by that setting.
 
-In `claude-plugins.json`, use `skillListingMaxDescChars` to cap each description and `skillListingBudgetFraction` to limit the share of context the list uses. `SLASH_COMMAND_TOOL_CHAR_BUDGET` sets a character budget that overrides the fraction. Names stay in the list. `skillOverrides` does not apply to skills from marketplace plugins.
+Pi lists plugin skills like other Pi skills. The extension keeps the full description and ignores Claude Code's skill listing budgets and overrides. Reinstall a plugin to restore descriptions shortened by an earlier release.
 
 #### plugin update
 

@@ -90,12 +90,13 @@ The maintainer put this off. It does not count as closed.
 | --- | --- | --- | --- |
 | `env.var.CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS` | Turns on MCP events, with which a server can tell the session that something happened. Claude subscribes with a tool of its own, and tools like that wait for a later milestone. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 
-## Declined (17)
+## Declined (20)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET` | Sets how many characters the list of skills may have that the model sees. | D-CPL16-03 | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `setting.key.allowManagedHooksOnly` | Lets only the hooks of an organization run. Hooks of the user, of the project, and of other plugins stop. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#allowmanagedhooksonly) |
 | `setting.key.allowManagedMcpServersOnly` | Makes the list of allowed MCP servers from an administrator the only one that counts. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#allowmanagedmcpserversonly) |
 | `setting.key.allowManagedModsOnly` | Refuses every mod that does not come from the organization. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/admin#stop-user-installed-mods-from-loading) |
@@ -111,6 +112,8 @@ The maintainer decided against this.
 | `setting.key.pluginSuggestionMarketplaces` | Names the marketplaces whose plugins Claude Code may suggest to the user. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#pluginsuggestionmarketplaces) |
 | `setting.key.pluginTrustMessage` | Adds a text of the organization to the warning that a user sees before a plugin is installed. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#plugintrustmessage) |
 | `setting.key.prependPlugins` | Lists the plugins of an organization whose mods run before those that a user installs. The setting has no effect here today. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/settings-reference#prependplugins) |
+| `setting.key.skillListingBudgetFraction` | Sets which share of the context the list of skills may fill. When the list is longer, the skills used least lose their description. | D-CPL16-03 | [2.1.358](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction) |
+| `setting.key.skillListingMaxDescChars` | Sets how many characters of its description each skill shows in the list that the model sees. | D-CPL16-03 | [2.1.358](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars) |
 | `setting.key.strictKnownMarketplaces` | Lists the only marketplace sources that people in an organization may add and install from. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#strictknownmarketplaces) |
 | `setting.key.strictPluginOnlyCustomization` | Takes skills, agents, hooks, and MCP servers only from plugins or from an administrator, and no longer from the folders of the user or the project. The setting has no effect here today. | D-CPL-05 | [2.1.358](https://code.claude.com/docs/en/settings-reference#strictpluginonlycustomization) |
 
@@ -147,7 +150,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `setting.key.workflowKeywordTriggerEnabled` | Sets whether the word `ultracode` in a message starts a workflow. | It is about workflows that Claude writes, and not about the workflows of a plugin. The workflow engine has a switch for its own word `workflow`: `/workflows-trigger off`.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/settings-reference#workflowkeywordtriggerenabled) |
 | `setting.key.workflowSizeGuideline` | Tells Claude how many agents it should plan for when it writes a workflow. | It is about workflows that Claude writes, and not about the workflows of a plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/settings-reference#workflowsizeguideline) |
 
-## Works (12)
+## Works (9)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -160,8 +163,5 @@ It works, and the behavioral scenarios of the row run it.
 | `env.var.DISABLE_AUTOUPDATER` | Turns the background update off, so no plugin changes by itself. A user can still update a plugin with a command. | [The DISABLE\_AUTOUPDATER variable keeps the TUI from updating an autoupdate marketplace](../../features/marketplace/background-update.feature)<br>[A user updates a plugin with a command while \<variable> is set to 1](../../features/marketplace/background-update.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `env.var.DISABLE_UPDATES` | Turns off every update of Claude Code itself, those that a user asks for too. For plugins, it turns off the background update only. Pi does not read this variable, so it does not stop an update of Pi itself. | [The \<variable> variable set to \<value> keeps the TUI from updating an autoupdate marketplace](../../features/marketplace/background-update.feature)<br>[A user updates a plugin with a command while \<variable> is set to 1](../../features/marketplace/background-update.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/loading#when-auto-update-runs) |
 | `env.var.FORCE_AUTOUPDATE_PLUGINS` | Keeps the background update of plugins on when another variable, such as `DISABLE_AUTOUPDATER`, turns updates off. | [The FORCE\_AUTOUPDATE\_PLUGINS variable overrides DISABLE\_AUTOUPDATER in the TUI](../../features/marketplace/background-update.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars) |
-| `env.var.SLASH_COMMAND_TOOL_CHAR_BUDGET` | Sets how many characters the list of skills may have that the model sees. | [A fixed character budget takes precedence over the context fraction](../../features/skill/listing-budget.feature) | [2.1.358](https://code.claude.com/docs/en/env-vars) |
 | `setting.key.pluginConfigs` | Holds the answers of the user to the options of each plugin, except those that are secret. | [Configure saves each kind of value as its JSON type (D-PO1-02)](../../features/plugin/configure.feature) | [2.1.358](https://code.claude.com/docs/en/settings-reference#pluginconfigs) |
-| `setting.key.skillListingBudgetFraction` | Sets which share of the context the list of skills may fill. When the list is longer, the skills used least lose their description. | [A small fraction of the context leaves every skill name and location](../../features/skill/listing-budget.feature) | [2.1.358](https://code.claude.com/docs/en/settings-reference#skilllistingbudgetfraction) |
-| `setting.key.skillListingMaxDescChars` | Sets how many characters of its description each skill shows in the list that the model sees. | [The description cap shortens a long skill and marketplace skills ignore skillOverrides](../../features/skill/listing-budget.feature) | [2.1.358](https://code.claude.com/docs/en/settings-reference#skilllistingmaxdescchars) |
-| `setting.key.skillOverrides` | Excludes skills from marketplace plugins from individual visibility overrides. Manage these skills through the plugin. | [The description cap shortens a long skill and marketplace skills ignore skillOverrides](../../features/skill/listing-budget.feature) | [2.1.358](https://code.claude.com/docs/en/settings-reference#skilloverrides) |
+| `setting.key.skillOverrides` | Excludes skills from marketplace plugins from individual visibility overrides. Manage these skills through the plugin. | [Pi lists complete marketplace skill descriptions despite Claude Code budgets and overrides](../../features/skill/listing.feature) | [2.1.358](https://code.claude.com/docs/en/settings-reference#skilloverrides) |

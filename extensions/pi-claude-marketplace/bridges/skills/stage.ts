@@ -93,7 +93,7 @@ type SkillText = Pick<ReadableSkillSource, "content" | "quotedLines">;
  *     fallback is never empty, so Pi, which drops a skill whose `description`
  *     is empty, still loads the skill.
  *   - WTU-01: a non-empty `when_to_use` is folded in after a single `\n`.
- *   - D-CPL16-03: keep the full text so a turn can raise the listing cap.
+ *   - D-CPL16-03: leave the full description for Pi to list.
  * The value is written back through `setDescriptionScalar` (full node-span
  * replace + safe double-quoted scalar), so a `>-`/`|` block-scalar source
  * `description` cannot be corrupted (the SKILL-03 class). Its line joins the

@@ -691,15 +691,6 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  when(() => {
-    pi.on(
-      "before_agent_start",
-      It.willCapture<EventListener<BeforeAgentStartEvent>>("skill listing"),
-    );
-  })
-    .thenReturn()
-    .times(1);
-
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
     pi.on("session_start", runSettingsHealListener);
@@ -983,28 +974,59 @@ async function loadExtension(
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 
+  const discover = discoverListener.value;
+  const bridgeSessionStart = bridgeSessionStartListener.value;
+  const sessionEnv = sessionEnvListener.value;
+  const backgroundInput = backgroundInputListener.value;
+  const backgroundShutdown = backgroundShutdownListener.value;
+  const toolCall = toolCallListener.value;
+  const earlyLimits = runSettingsEarlyToolCall.value;
+  const lateLimits = runSettingsToolCall.value;
+  const command = commandRegistration.value;
+  const commandInvocation = commandInvocationListener.value;
+  const publishStatus = statusListener.value;
+  const runSettingsHeal = runSettingsHealListener.value;
+  const bridgeModelSelect = bridgeModelSelectListener.value;
+  if (
+    runSettingsHeal === undefined ||
+    bridgeModelSelect === undefined ||
+    publishStatus === undefined ||
+    bridgeSessionStart === undefined ||
+    discover === undefined ||
+    sessionEnv === undefined ||
+    backgroundInput === undefined ||
+    backgroundShutdown === undefined ||
+    toolCall === undefined ||
+    earlyLimits === undefined ||
+    lateLimits === undefined ||
+    command === undefined ||
+    commandInvocation === undefined
+  ) {
+    throw new Error("the extension factory installed an incomplete callback surface");
+  }
+
   return {
     pi,
-    runSettingsHeal: captured(runSettingsHealListener),
-    bridgeModelSelect: captured(bridgeModelSelectListener),
-    bridgeSessionStart: captured(bridgeSessionStartListener),
-    discover: captured(discoverListener),
-    sessionEnv: captured(sessionEnvListener),
-    backgroundInput: captured(backgroundInputListener),
-    backgroundShutdown: captured(backgroundShutdownListener),
+    runSettingsHeal,
+    bridgeModelSelect,
+    bridgeSessionStart,
+    discover,
+    sessionEnv,
+    backgroundInput,
+    backgroundShutdown,
     optionShutdown: captured(optionShutdownListener),
-    toolCall: captured(toolCallListener),
+    toolCall,
     typedRefusalInput: typedRefusalInputListener,
     secretResult: secretResultListener,
-    runSettingsToolCalls: [captured(runSettingsEarlyToolCall), captured(runSettingsToolCall)],
-    command: captured(commandRegistration),
-    commandInvocation: captured(commandInvocationListener),
+    runSettingsToolCalls: [earlyLimits, lateLimits],
+    command,
+    commandInvocation,
     skillInvocation: captured(skillInvocationListener),
     skillRead: skillReadListener,
     tools: [firstTool.value, secondTool.value],
     ctx: boundary.ctx,
     notifications: boundary.notifications,
-    publishStatus: captured(statusListener),
+    publishStatus,
     verifyBoundary: (): void => {
       boundary.verifyBoundary();
       verify(pi);
@@ -4531,8 +4553,7 @@ async function offeringSession(
       return launches.splice(0);
     },
     runCommandTool: async () => {
-      const start = { type: "before_agent_start", systemPromptOptions: { skills: [] } };
-      await fire(start);
+      await fire({ type: "before_agent_start" });
       const execute = registered.get("run_plugin_command");
       assert.ok(execute);
       await execute("call-1", { command: FORK_COMMAND }, undefined, undefined, ctx);
@@ -4584,7 +4605,7 @@ async function runChild(
     { type: "session_start", reason: "startup" },
     {
       type: "before_agent_start",
-      systemPromptOptions: { skills: [], customPrompt: `<active_agent name="${agent}"/>\n\n` },
+      systemPromptOptions: { customPrompt: `<active_agent name="${agent}"/>\n\n` },
     },
     ...calls,
   ]) {

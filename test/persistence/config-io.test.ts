@@ -59,40 +59,6 @@ describe("isDeclaredEnabled", () => {
 });
 
 describe("loadConfig", () => {
-  for (const { config, detail } of [
-    {
-      config: { skillListingBudgetFraction: 0 },
-      detail: "/skillListingBudgetFraction: must be > 0",
-    },
-    {
-      config: { skillListingBudgetFraction: 1.1 },
-      detail: "/skillListingBudgetFraction: must be <= 1",
-    },
-    { config: { skillListingMaxDescChars: 0 }, detail: "/skillListingMaxDescChars: must be >= 1" },
-    {
-      config: { skillListingMaxDescChars: 1.5 },
-      detail: "/skillListingMaxDescChars: must be integer",
-    },
-  ]) {
-    test(`rejects an invalid prompt setting ${JSON.stringify(config)}`, async (t) => {
-      // arrange
-      const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-prompt-"));
-      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
-      const filePath = path.join(scopeRoot, "claude-plugins.json");
-      await writeFile(filePath, JSON.stringify(config));
-
-      // act
-      const result = await loadConfig(filePath);
-
-      // assert
-      assert.deepStrictEqual(result, {
-        status: "invalid",
-        filePath,
-        error: `schema validation failed: ${detail}`,
-      });
-    });
-  }
-
   for (const { role, config } of [
     { role: "empty lists", config: { allowedHttpHookUrls: [], httpHookAllowedEnvVars: [] } },
     {

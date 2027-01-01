@@ -659,7 +659,7 @@ No scenario proves these behaviors. Unit tests cover some of them:
 
 - The `.` separator of a command name on Windows. The harness does not run on Windows.
 
-- The 1,536-character cap on a listed description.
+- The command tool caps descriptions at 1,536 characters. Pi lists skill descriptions in full (D-CPL16-03).
 
 - A symbolic link as a skill folder is refused.
 
