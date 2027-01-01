@@ -6,13 +6,12 @@ Each row is one hook event of Claude Code. Its state says whether a plugin's hoo
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (6)
+## Open (5)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `hook.event.ConfigChange` | Runs a hook when a settings file or a skill, command, or agent file changes during a session, and the hook can stop the reload that follows. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange) |
 | `hook.event.MessageDisplay` | Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay) |
 | `hook.event.PreModelSwitch` | Runs a hook before a model switch that the user or a client asked for, and the hook can refuse the switch or ask the user to confirm it. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch) |
 | `hook.event.PreSkillShellCommand` | Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
@@ -72,12 +71,13 @@ The maintainer put this off. It does not count as closed.
 | `hook.event.TeammateIdle` | Runs a hook when a teammate of an agent team is about to go idle, and the hook can send it back to work with feedback. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle) |
 | `hook.event.WorktreeRemove` | Runs a hook when Claude Code removes a worktree that a `WorktreeCreate` hook made, and the hook deletes the folder. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove) |
 
-## Declined (1)
+## Declined (2)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.event.ConfigChange` | Runs a hook when a settings file or a skill, command, or agent file changes during a session, and the hook can stop the reload that follows. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange) |
 | `hook.event.Setup` | Runs a hook when Claude Code starts with `--init-only`, or with `--init` or `--maintenance` in print mode, for setup or cleanup work in CI and scripts. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup) |
 
 ## Works (2)

@@ -50,7 +50,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PHEV-02**: `PermissionRequest` hooks run for the extension's own `ask` dialog, including MCP tools (D-CPL9-01). Rows: EV-08, IE-78 to IE-80, OH-37 to OH-40, EX-27, MA-26, IF-03.
 - [x] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi selects, at the first agent run and after successful compaction (D-CPL10-03). Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
 - [x] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
-- [ ] **PHEV-05**: `ConfigChange` hooks run when a config file changes that has the role of a Claude Code settings file on Pi. Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
+- [x] **PHEV-05**: D-CPL10-04 declines `ConfigChange`, including observation without a reload veto. **[closed by decision]** Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
 - [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12, IE-119.
 - [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
@@ -229,7 +229,7 @@ The roadmap fills this table.
 | PHEV-02 | Phase 9 | Complete |
 | PHEV-03 | Phase 10 | Complete |
 | PHEV-04 | Phase 10 | Complete |
-| PHEV-05 | Phase 10 | Pending |
+| PHEV-05 | Phase 10 | Declined by D-CPL10-04 |
 | PHEV-06 | Phase 13 | Pending |
 | PHEV-07 | Phase 12 | Pending |
 | PHEV-08 | Phase 13 | Pending |

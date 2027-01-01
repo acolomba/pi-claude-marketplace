@@ -470,7 +470,7 @@ Plans:
 
 #### Phase 10: Shell Environment and Watch Hooks
 
-**Goal**: Run hooks on loaded instructions, changed files and changed settings. Give eligible hooks their environment file while preserving native shell tools.
+**Goal**: Run hooks on loaded instructions and watched files. Give eligible hooks their environment file while preserving native shell tools.
 **Depends on**: Phase 9
 **Requirements**: PENF-01, PENF-02, PHEV-03, PHEV-04, PHEV-05, PHEV-10
 **Decision first**: The maintainer declined Setup flags and dispatch (D-CPL10-01, EV-02).
@@ -480,7 +480,7 @@ Plans:
   1. Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. PowerShell hooks receive no file. The ledger documents the native shell import gap (PENF-01).
   2. The ledger documents why Bash tool calls cannot receive the three hook variables through Pi’s native API (PENF-02, D-CPL10-02).
   3. An `InstructionsLoaded` hook runs once for each instruction file at the first agent run and after a successful compaction, with its path and reason (PHEV-03, D-CPL10-03).
-  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, a hook can change the list, and a `ConfigChange` hook runs when one of Pi's settings files changes (PHEV-04, PHEV-05).
+  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, and a hook can change the list (PHEV-04). The ledger records the decision to skip `ConfigChange` (PHEV-05, D-CPL10-04).
   5. The ledger records the decision to leave Pi’s CLI unchanged and decline `Setup` (PHEV-10, D-CPL10-01).
 **Plans**: Five plans share one checkout. Run the independent parts in parallel. Wait for the event contract before using FileChanged and for all three owners before integration.
 
@@ -490,7 +490,7 @@ Plans:
 - [x] 10-04 Session lifecycle and public scenarios
 - [x] 10-05 Ledger and evidence
 
-ConfigChange awaits maintainer review.
+The maintainer declined ConfigChange under D-CPL10-04.
 
 #### Phase 11: Skill and Command Discovery
 
@@ -900,7 +900,7 @@ ConfigChange awaits maintainer review.
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
 | 9. Stop, Batch, and Permission Hooks | 1/1 | Complete | 2027-01-01 |
-| 10. Shell Environment and Watch Hooks | 5/5 | PHEV-05 open | - |
+| 10. Shell Environment and Watch Hooks | 5/5 | Verifying | - |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |

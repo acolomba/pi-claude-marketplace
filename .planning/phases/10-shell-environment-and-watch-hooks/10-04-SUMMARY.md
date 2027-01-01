@@ -14,7 +14,7 @@ Connected watcher lifetime to the merged Phase 9 router. Discarded stale replies
 
 Guard fixes and follow-up evidence are in d59a403c. Implementation commit `d8e8904381c51c1c22479a80194a8cb195fd9974` includes the shared changes from the five plans. Focused evidence on Marbles used Node v24.15.0 and exited 0. See 10-REVIEW.md. All seven new adapter scenarios passed with 119 steps. The regression runs passed 123 adapter scenarios and 46 builtin scenarios, including MCP and permission coverage.
 
-See 10-VALIDATION.md for the combined gate. PHEV-05 still needs a maintainer decision.
+See 10-VALIDATION.md for the combined gate. PHEV-05 closed by decision D-CPL10-04.
 
 ## Threat Flags
 

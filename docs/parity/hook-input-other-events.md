@@ -6,15 +6,12 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (28)
+## Open (25)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `hook.input.ConfigChange.file_path` | Gives the path of the configuration file that changed. The field can be missing. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.ConfigChange.hook_event_name` | Names the event, `ConfigChange`, so that one script can serve several events. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.ConfigChange.source` | Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
 | `hook.input.MessageDisplay.delta` | Holds the new lines of the message since the part before. In a run without a terminal it holds the whole message. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.final` | Is `true` for the last part of a message, so that a script knows that the message is complete. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.hook_event_name` | Names the event, `MessageDisplay`, so that one script can serve several events. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
@@ -110,12 +107,15 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 | `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 
-## Declined (2)
+## Declined (5)
 
 The maintainer decided against this.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.input.ConfigChange.file_path` | Gives the path of the configuration file that changed. The field can be missing. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
+| `hook.input.ConfigChange.hook_event_name` | Names the event, `ConfigChange`, so that one script can serve several events. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
+| `hook.input.ConfigChange.source` | Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
 | `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 

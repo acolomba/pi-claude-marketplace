@@ -5,24 +5,24 @@
     {
       "id": "hook.input.ConfigChange.file_path",
       "capability": "Gives the path of the configuration file that changed. The field can be missing.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange-input"
     },
     {
       "id": "hook.input.ConfigChange.hook_event_name",
       "capability": "Names the event, `ConfigChange`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange-input"
     },
     {
       "id": "hook.input.ConfigChange.source",
       "capability": "Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange-input"
     },

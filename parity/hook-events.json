@@ -5,8 +5,8 @@
     {
       "id": "hook.event.ConfigChange",
       "capability": "Runs a hook when a settings file or a skill, command, or agent file changes during a session, and the hook can stop the reload that follows.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange"
     },

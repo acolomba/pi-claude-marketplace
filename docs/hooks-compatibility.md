@@ -186,7 +186,7 @@ A later load of a main session reaps a child's journal only when the child's pro
 | `WorktreeCreate`, `WorktreeRemove` | ✓           | ✗   | not built yet (`hook.event.WorktreeCreate`, `hook.event.WorktreeRemove`). pi-subagents makes the worktrees of its children                                                                                                                                                                                    |
 | `TeammateIdle`                     | ✓           | ✗   | not built yet (`hook.event.TeammateIdle`). Pi has no agent teams, so the teams come first                                                                                                                                                                                                                     |
 | `TaskCreated`, `TaskCompleted`     | ✓           | ✗   | left for later with the task tools. Reason: a project decision (D-CPL-03)                                                                                                                                                                                                                                     |
-| `ConfigChange`                     | ✓           | ✗   | not built yet (`hook.event.ConfigChange`), so the hook cannot stop the reload after a change                                                                                                                                                                                                                  |
+| `ConfigChange`                     | ✓           | ✗   | Declined under D-CPL10-04. Pi does not let an extension veto an explicit reload.                                                                                                                                                                                                                              |
 | `Setup`                            | ✓           | ✗   | Pi keeps its own command line. The extension registers none of `--init`, `--init-only` or `--maintenance` (D-CPL10-01).                                                                                                                                                                                       |
 | `InstructionsLoaded`               | ✓           | ⚠   | Reports the files Pi selects for the first prompt and repeats the list after a successful compaction. See [InstructionsLoaded](#instructionsloaded).                                                                                                                                                          |
 | `PreSkillShellCommand`             | ✓           | ✗   | not built yet (`hook.event.PreSkillShellCommand`). This extension runs the `!` commands of a skill or command itself, so nothing checks those commands here, even when a plugin uses the event as a guard. See the [measured contract](research/claude-hooks-vs-pi-events.md#preskillshellcommand) (D-CF1-02) |
@@ -724,17 +724,22 @@ The bridge sends file metadata to the hooks in the background. It ignores their 
 
 ### Event status classification
 
-The parity ledger records the reason for each event that the bridge leaves out. The project declined `Setup` (D-CPL10-01). An ordinary `SessionStart` never substitutes for it.
+The parity ledger records the reason for each event that the bridge leaves out. The project declined `Setup` (D-CPL10-01). An ordinary `SessionStart` never substitutes for it. The project also declined `ConfigChange` (D-CPL10-04). Changes to settings, skills, prompts and agents do not trigger this event. Pi keeps its usual reload and autoapply behavior.
 
 **Not built yet** -- there is a way to build each of these events:
 
 - `PermissionDenied` -- pi-subagents returns the same error for a fixed rule and a model decision. The extension cannot tell which one refused the call (`hook.event.PermissionDenied`).
+
 - `PreSkillShellCommand` -- the hook does not run, so it guards nothing here. This extension runs the `!` commands of skills and commands itself, so Pi lacks nothing for this event (`hook.event.PreSkillShellCommand`).
-- `ConfigChange` -- the hook does not run, so it cannot stop the reload after a change. Pi has files of its own for some of the sources that the matcher names (`hook.event.ConfigChange`).
+
 - `MessageDisplay` -- Pi lets an extension change the Markdown of a message before it appears (`hook.event.MessageDisplay`).
+
 - `PreModelSwitch` -- Pi's `model_select` event comes after the change, but it names the previous model, so an extension can put that model back (`hook.event.PreModelSwitch`).
+
 - `Elicitation` -- pi-mcp-adapter lets a server ask the user for input (`hook.event.Elicitation`). A server under Pi's built-in MCP has a row of its own (`hook.event.Elicitation.builtin-mcp`).
+
 - `ElicitationResult` -- it follows `Elicitation` (`hook.event.ElicitationResult`).
+
 - `WorktreeCreate` -- pi-subagents makes the worktrees of its children (`hook.event.WorktreeCreate`). The worktree of a workflow's agent has a row of its own (`hook.event.WorktreeCreate.workflow`).
 
 **Not decided yet** -- each of these events reports a feature of Claude Code that Pi lacks, and someone must decide whether it comes:

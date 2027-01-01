@@ -29,3 +29,7 @@ The maintainer chose the native tools (D-CPL10-02). The gap applies to shell cal
 | Delay support | Wait for a new Pi API | |
 
 The maintainer approved the first run and requested a documented timing limit. No direct reads of excluded files.
+
+## Group 4 resolved · ConfigChange
+
+The maintainer declined the event entirely (D-CPL10-04). Pi cannot veto an explicit reload. Observing settings alone or also observing Markdown resources would leave plugins unable to block reload. No ConfigChange dispatch, reload interception or change to autoapply or MCP approval.

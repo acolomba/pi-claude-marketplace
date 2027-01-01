@@ -450,8 +450,8 @@
     {
       "id": "hook.exit.ConfigChange",
       "capability": "Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },

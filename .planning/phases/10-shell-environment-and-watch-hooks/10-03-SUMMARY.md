@@ -14,7 +14,7 @@ Shared the contained session file across eligible SessionStart and FileChanged i
 
 Guard fixes and follow-up evidence are in d59a403c. Implementation commit `d8e8904381c51c1c22479a80194a8cb195fd9974` includes the shared changes from the five plans. Focused evidence on Marbles used Node v24.15.0 and exited 0. The original 488 owner tests passed. The shell selection pair passed again after adding a Windows fallback case. Both spawn lanes reached full direct coverage. The PowerShell scenario passed using a Unix pwsh fixture. The five Windows-only scenarios skipped on Linux.
 
-See 10-VALIDATION.md for the combined gate. PHEV-05 still needs a maintainer decision.
+See 10-VALIDATION.md for the combined gate. PHEV-05 closed by decision D-CPL10-04.
 
 ## Threat Flags
 

@@ -492,8 +492,8 @@
     {
       "id": "hook.matcher.ConfigChange",
       "capability": "Selects by the source of the change: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
