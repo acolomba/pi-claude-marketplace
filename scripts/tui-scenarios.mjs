@@ -2413,6 +2413,15 @@ function readFailure(setup, steps) {
   return { operation, reason: "lock held", causes };
 }
 
+function browserInput(app, size, fixture, isClosed) {
+  const inspect = inspectionInput(app, fixture, isClosed);
+  return (text, sequence, checked) =>
+    reloadInput(app, text, isClosed) ||
+    typeInput(app, text) ||
+    pointerInput(app, size, text) ||
+    inspect(text, sequence, checked);
+}
+
 async function replayEntry(Browser, fixture, size, steps, setup, palette) {
   let closed = false;
   const app = new Browser(
@@ -2435,7 +2444,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
         ? text.replace("○ Code Review (available)  @tools", "○ lint (available)  @tools")
         : text;
     let checked = 0;
-    const input = inspectionInput(app, fixture, () => closed);
+    const input = browserInput(app, size, fixture, () => closed);
     for (const { text: written, argument } of steps) {
       const text = repeatedKeys(written);
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
@@ -2449,12 +2458,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
         assert.ok(fixture.markets.some((m) => m.next));
       } else if (resizeTerminal(size, text)) {
         app.render();
-      } else if (
-        reloadInput(app, text, () => closed) ||
-        typeInput(app, text) ||
-        pointerInput(app, size, text) ||
-        input(text, press?.[1], checked)
-      ) {
+      } else if (input(text, press?.[1], checked)) {
         continue;
       } else if (focus) {
         assert.equal(closed, false);

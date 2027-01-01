@@ -97,7 +97,7 @@ if $tools; then
     if [[ ! -x node_modules/.bin/fallow ]]; then
         fallow=(npx --yes "fallow@$(node -p 'require("./package.json").devDependencies.fallow')")
     fi
-    "${fallow[@]}" agent install --harness claude --harness codex \
+    "${fallow[@]}" setup agent install --harness claude --harness codex \
         --without hooks --without guide --without mcp --approve
 
     # normalize AGENTS.md; a fixer that changes it exits 1 too
