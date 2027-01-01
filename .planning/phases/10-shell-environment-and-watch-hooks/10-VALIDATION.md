@@ -18,3 +18,11 @@ Use the Marbles lock for every Cucumber run, including dry runs and checks conta
 | PHEV-03 | One dispatch per path on first run and successful compaction, no repeats, no fabricated paths |
 | PHEV-04 | Static and dynamic targets, external create, rewrite, replacement, deletion, stale replies and disposal |
 | PHEV-05 | Pending maintainer review |
+
+## Focused evidence
+
+Marbles used Node v24.15.0, the shared lock and both optional peer profiles. The Phase 9 merge at beab967e includes 33de66223. The 123 adapter regressions and 46 builtin regressions all passed. The seven new scenarios passed with 119 steps on the adapter profile, seed 818773. A separate shell and file run passed 11 cases and skipped five Windows-only cases. Those skips supply no Windows evidence.
+
+The first combined check at bb312a50d6467715ded251f5a5a52184e27f4173 failed in the index test for a forked command. Its synthetic before_agent_start omitted prompt options. Reading the optional structured list defensively fixed that test. The index and six affected hook pairs passed direct coverage after the lifetime corrections.
+
+After the guard changes at d59a403c all eight focused adapter cases and 135 steps passed, including the explicit asyncRewake case. Normal commit hooks passed.
