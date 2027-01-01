@@ -4,17 +4,17 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 10
 current_phase_name: Shell Environment and Watch Hooks
-status: ready_to_plan
-stopped_at: Phase 9 verified on features/gaps14. Phases 10 and 22 can proceed.
-last_updated: "2027-01-01T20:33:40Z"
+status: paused
+stopped_at: Phase 10 verification found PHEV-05 open. Await ConfigChange review.
+last_updated: "2027-01-01T23:16:32Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 9 verified with both Cucumber profiles."
-state_head: 8a813b35936a0ba8b34199be337bbe2c7b9ff9bc
+last_activity_desc: "Phase 10 combined check passed. ConfigChange remains open."
+state_head: d015462eb16ceb22d7ab2762ccc3e95c588459d8
 progress:
   total_phases: 24
   completed_phases: 16
-  total_plans: 108
-  completed_plans: 108
+  total_plans: 113
+  completed_plans: 113
   percent: 67
 ---
 
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 9 verified. Phases 10 and 22 are next.
+**Current focus:** Phase 10 verification and ConfigChange review.
 
 ## Current Position
 
 Phase: 10 — Shell Environment and Watch Hooks
-Plan: Not started
-Status: Ready to plan
-Last activity: 2027-01-01 -- Full check passed on features/gaps14.
+Plan: Five plans verified. ConfigChange awaits scope review.
+Status: Paused on PHEV-05
+Last activity: 2027-01-01 -- Full check passed on features/gaps15.
 
 
 ## Known Snags for the Next Close
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T20:33:40Z
-Stopped at: Phase 9 verified on features/gaps14. Phases 10 and 22 can proceed.
+Last session: 2027-01-01T23:16:32Z
+Stopped at: Phase 10 verification found PHEV-05 open. Await ConfigChange review.
 Resume file: None

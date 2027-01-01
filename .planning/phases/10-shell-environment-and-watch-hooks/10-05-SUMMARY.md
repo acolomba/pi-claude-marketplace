@@ -2,8 +2,8 @@
 phase: 10-shell-environment-and-watch-hooks
 plan: "05"
 subsystem: hooks
-status: awaiting_verification
-requirements-completed: []
+status: complete
+requirements-completed: [PENF-01, PHEV-03, PHEV-04]
 ---
 
 # Hook compatibility ledger

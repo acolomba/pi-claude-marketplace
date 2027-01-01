@@ -479,16 +479,16 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. PowerShell hooks receive no file. The ledger documents the native shell import gap (PENF-01).
   2. The ledger documents why Bash tool calls cannot receive the three hook variables through Pi’s native API (PENF-02, D-CPL10-02).
-  3. An `InstructionsLoaded` hook runs once for each instruction file at the start of a session and after a compaction, with its path and the reason (PHEV-03).
+  3. An `InstructionsLoaded` hook runs once for each instruction file at the first agent run and after a successful compaction, with its path and reason (PHEV-03, D-CPL10-03).
   4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, a hook can change the list, and a `ConfigChange` hook runs when one of Pi's settings files changes (PHEV-04, PHEV-05).
   5. The ledger records the decision to leave Pi’s CLI unchanged and decline `Setup` (PHEV-10, D-CPL10-01).
 **Plans**: Five plans share one checkout. Run the independent parts in parallel. Wait for the event contract before using FileChanged and for all three owners before integration.
 
-- [ ] 10-01 Hook contracts and payloads
-- [ ] 10-02 Local file watcher
-- [ ] 10-03 Hook process environments
-- [ ] 10-04 Session lifecycle and public scenarios
-- [ ] 10-05 Ledger and evidence
+- [x] 10-01 Hook contracts and payloads
+- [x] 10-02 Local file watcher
+- [x] 10-03 Hook process environments
+- [x] 10-04 Session lifecycle and public scenarios
+- [x] 10-05 Ledger and evidence
 
 ConfigChange awaits maintainer review.
 
@@ -900,7 +900,7 @@ ConfigChange awaits maintainer review.
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
 | 9. Stop, Batch, and Permission Hooks | 1/1 | Complete | 2027-01-01 |
-| 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
+| 10. Shell Environment and Watch Hooks | 5/5 | PHEV-05 open | - |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |

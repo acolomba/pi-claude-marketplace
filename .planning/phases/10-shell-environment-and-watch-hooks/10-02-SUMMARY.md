@@ -2,7 +2,7 @@
 phase: 10-shell-environment-and-watch-hooks
 plan: "02"
 subsystem: hooks
-status: awaiting_verification
+status: complete
 requirements-completed: []
 ---
 

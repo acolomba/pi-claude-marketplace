@@ -1,7 +1,7 @@
 ---
 phase: 10
 slug: shell-environment-and-watch-hooks
-status: pending
+status: gaps_found
 nyquist_compliant: false
 wave_0_complete: false
 ---
@@ -26,3 +26,7 @@ Marbles used Node v24.15.0, the shared lock and both optional peer profiles. The
 The first combined check at bb312a50d6467715ded251f5a5a52184e27f4173 failed in the index test for a forked command. Its synthetic before_agent_start omitted prompt options. Reading the optional structured list defensively fixed that test. The index and six affected hook pairs passed direct coverage after the lifetime corrections.
 
 After the guard changes at d59a403c all eight focused adapter cases and 135 steps passed, including the explicit asyncRewake case. Normal commit hooks passed.
+
+## Combined gate
+
+On Marbles, Node v24.15.0, `npm run check` exited 0 at `d015462eb16ceb22d7ab2762ccc3e95c588459d8` with the shared lock. The combined Phase 9 and 10 inputs passed static checks, unpaired tests, integration and all direct coverage checks (651 LCOV records). The adapter run passed 5,494 cases and skipped the five Windows-only cases (seed 676459). The builtin run passed all 401 cases (seed 563306). The phase stays open for PHEV-05. No integration marker is authorized by this result.
