@@ -13,18 +13,35 @@
     {
       "id": "cli.behavior.install-from-a-git-address",
       "capability": "Installs the plugin of a git repository from its address in one command, `/plugin install <git address>`, with no marketplace added before.",
-      "state": "open",
-      "requirement": "PCMD-01",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/install#install-from-a-git-address"
+      "source": "https://code.claude.com/docs/en/plugins/install#install-from-a-git-address",
+      "scenarios": [
+        "features/plugin/install-source.feature :: A git address installs the only plugin from its catalog"
+      ],
+      "limits": [
+        {
+          "text": "The repository must contain a marketplace catalog. A catalog with several entries prints the choices.",
+          "requirement": "PCMD-01"
+        }
+      ]
     },
     {
       "id": "cli.behavior.install-with-no-marketplace",
       "capability": "Takes a plugin name with no marketplace in `/plugin install <plugin>` and opens the details of the plugin, where the user can install it.",
-      "state": "open",
-      "requirement": "PCMD-01",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/install-source.feature :: A bare name selects the only matching marketplace",
+        "features/plugin/install-source.feature :: A bare name shared by two catalogs lists both choices"
+      ],
+      "limits": [
+        {
+          "text": "One match installs directly. Several matches print the qualified choices.",
+          "requirement": "PCMD-01"
+        }
+      ]
     },
     {
       "id": "cli.behavior.local-scope",
@@ -57,7 +74,7 @@
       ],
       "limits": [
         {
-          "text": "The panel has no view of load errors or of the use of each skill.",
+          "text": "Use the errors command for load diagnostics. Pi keeps no skill usage counts.",
           "requirement": "PCMD-03"
         }
       ],
@@ -167,10 +184,11 @@
       "state": "shipped",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure",
-      "note": "Use Pi in JSON mode. The extension puts one result in a claude-plugin entry. The slash command takes no --json flag.",
+      "note": "With `--json`, Pi returns one `claude-plugin-result` entry in JSON and RPC modes. Without the flag, the standard `claude-plugin` entry still carries the options.",
       "scenarios": [
         "features/plugin/configure.feature :: Configure with only a plugin lists its options (D-PO3-05)",
-        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret"
+        "features/plugin/configure.feature :: Config saves a plugin option without showing its secret",
+        "features/plugin/json.feature :: A configuration request returns one JSON inventory"
       ]
     },
     {
@@ -235,18 +253,28 @@
     {
       "id": "cli.plugin.disable.all",
       "capability": "Turns off every enabled plugin with one command, with `--all`.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-disable"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-disable",
+      "scenarios": [
+        "features/plugin/disable.feature :: Disable all keeps both plugins installed and turns them off"
+      ]
     },
     {
       "id": "cli.plugin.disable.json",
       "capability": "Prints the result of a disable as one JSON object, which also says when the plugin was off already.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "scenarios": [
+        "features/plugin/json.feature :: A disable reports that the plugin is already disabled"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.disable.scope",
@@ -254,11 +282,12 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/disable.feature :: Disabling in the project scope leaves the user scope unchanged",
-        "features/plugin/disable.feature :: Disabling in the user scope leaves the project scope unchanged"
+        "features/plugin/disable.feature :: Disabling in the user scope leaves the project scope unchanged",
+        "features/plugin/disable.feature :: A project hides a user plugin only in that project"
       ],
       "limits": [
         {
-          "text": "With `--scope project`, the command does nothing for a plugin that is installed only for the user. Claude Code turns the plugin off in that project alone.",
+          "text": "A trusted project can hide a user plugin at reload and restore it by removing the override. Agents, saved workflows and entries that an MCP client reads directly from user files remain available. A project cannot revive an installation that the user turned off.",
           "requirement": "PCMD-07"
         }
       ],
@@ -286,10 +315,18 @@
     {
       "id": "cli.plugin.enable.json",
       "capability": "Prints the result of an enable as one JSON object, which also says when the plugin was on already.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "scenarios": [
+        "features/plugin/json.feature :: An enable reports that the plugin is already enabled"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.enable.scope",
@@ -297,11 +334,12 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/enable.feature :: Enabling in the project scope leaves the user scope unchanged",
-        "features/plugin/enable.feature :: Enabling in the user scope leaves the project scope unchanged"
+        "features/plugin/enable.feature :: Enabling in the user scope leaves the project scope unchanged",
+        "features/plugin/enable.feature :: A project restores a user plugin without adding its marketplace"
       ],
       "limits": [
         {
-          "text": "With `--scope project`, the command does nothing for a plugin that is installed only for the user. Claude Code turns the plugin on in that project alone.",
+          "text": "A trusted project can hide a user plugin at reload and restore it by removing the override. Agents, saved workflows and entries that an MCP client reads directly from user files remain available. A project cannot revive an installation that the user turned off.",
           "requirement": "PCMD-07"
         }
       ],
@@ -312,10 +350,18 @@
     {
       "id": "cli.plugin.errors",
       "capability": "Opens the panel on the list of the errors that happened when plugins loaded.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/errors.feature :: Errors reports the invalid config from the last load"
+      ],
+      "limits": [
+        {
+          "text": "The command prints the warnings and errors from the latest resource discovery in this session.",
+          "requirement": "PCMD-03"
+        }
+      ]
     },
     {
       "id": "cli.plugin.eval",
@@ -391,18 +437,28 @@
     {
       "id": "cli.plugin.install.json",
       "capability": "Prints the result of an install as one JSON object with the outcome and a message, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "scenarios": [
+        "features/plugin/json.feature :: An install returns one JSON result for the installed plugin"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.install.marketplace",
       "capability": "Adds the marketplace at a given source when it is missing and installs the plugin from it, in one command.",
-      "state": "open",
-      "requirement": "PCMD-01",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/install#add-a-marketplace-and-install-in-one-command"
+      "source": "https://code.claude.com/docs/en/plugins/install#add-a-marketplace-and-install-in-one-command",
+      "scenarios": [
+        "features/plugin/install-source.feature :: An install adds the named marketplace before installing its plugin"
+      ]
     },
     {
       "id": "cli.plugin.install.scope",
@@ -447,54 +503,71 @@
       ],
       "limits": [
         {
-          "text": "Here the option is a filter: it hides the installed plugins, and it leaves out a plugin that is not downloaded yet, that would install only in part, or that cannot be installed. Claude Code adds every plugin that is not installed to the installed ones.",
+          "text": "Without `--json`, the option is a filter. It hides the installed plugins, and it leaves out a plugin that is not downloaded yet, that would install only in part, or that cannot be installed. Claude Code adds every plugin that is not installed to the installed ones.",
           "requirement": "PLDG-07"
         }
       ],
-      "note": "A `list` with no option shows both kinds together. In Claude Code, the option works only with `--json`, which has the row `cli.plugin.list.json`.",
+      "note": "A `list` with no option shows both kinds together. With `--json --available`, the result contains separate installed and available arrays, as in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list"
     },
     {
       "id": "cli.plugin.list.data-size",
       "capability": "Adds the size of each installed plugin's data folder to the JSON list.",
-      "state": "open",
-      "requirement": "PCMD-03",
-      "note": "In Claude Code, the option works only with `--json`, which waits for PCMD-02.",
+      "state": "shipped",
+      "note": "Use `--json --data-size` to measure all data folders, or add `plugin@marketplace` to measure one. Empty, missing or unreadable folders have no size.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list",
+      "scenarios": [
+        "features/plugin/json.feature :: The JSON list gives the size of the installed plugin data"
+      ]
     },
     {
       "id": "cli.plugin.list.disabled",
       "capability": "Lists only the installed plugins that are off.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/list-filters.feature :: The disabled filter keeps only disabled plugins"
+      ]
     },
     {
       "id": "cli.plugin.list.enabled",
       "capability": "Lists only the installed plugins that are on.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/list-filters.feature :: The enabled filter keeps only enabled plugins"
+      ]
     },
     {
       "id": "cli.plugin.list.json",
       "capability": "Prints the installed plugins as a JSON array with the version, the scope, and the state of each one, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-output"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-output",
+      "note": "JSON and RPC hosts receive one `claude-plugin-result` entry. Text hosts receive a notification. Pi does not print notifications to stdout. With `--available`, the result has separate installed and available arrays.",
+      "scenarios": [
+        "features/plugin/json.feature :: The JSON list includes both installed and available plugins on request"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.manage",
       "capability": "Opens the panel on the list of the installed plugins.",
-      "state": "open",
-      "requirement": "PCMD-03",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session",
+      "scenarios": [
+        "features/plugin/browse.feature :: Manage opens the installed plugins without showing available plugins"
+      ]
     },
     {
       "id": "cli.plugin.marketplace.add",
@@ -521,10 +594,16 @@
     {
       "id": "cli.plugin.marketplace.add.json",
       "capability": "Prints the result of adding a marketplace as one JSON object, which also names the marketplace.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands",
+      "scenarios": ["features/plugin/json.feature :: A marketplace add returns its name in JSON"],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.marketplace.add.scope",
@@ -557,10 +636,19 @@
     {
       "id": "cli.plugin.marketplace.list.json",
       "capability": "Prints the added marketplaces as a JSON array with the name, the source, and the folder of each one, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-list"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-list",
+      "note": "The result includes the marketplace name, source kind and folder. Credentials and headers stay private.",
+      "scenarios": [
+        "features/plugin/json.feature :: The JSON marketplace list identifies the local directory"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.marketplace.remove",
@@ -586,10 +674,18 @@
     {
       "id": "cli.plugin.marketplace.remove.json",
       "capability": "Prints the result of removing a marketplace as one JSON object, which also names the marketplace.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands",
+      "scenarios": [
+        "features/plugin/json.feature :: A marketplace removal returns its name in JSON"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.marketplace.remove.scope",
@@ -624,10 +720,16 @@
     {
       "id": "cli.plugin.marketplace.update.json",
       "capability": "Prints the result of refreshing one named marketplace as one JSON object, which also names the marketplace.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands",
+      "scenarios": ["features/plugin/json.feature :: A marketplace update returns one JSON result"],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.prune",
@@ -741,10 +843,18 @@
     {
       "id": "cli.plugin.uninstall.json",
       "capability": "Prints the result of an uninstall as one JSON object, which also says whether the plugin's data was kept.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "scenarios": [
+        "features/plugin/json.feature :: An uninstall reports that it kept the plugin data"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.uninstall.keep-data",
@@ -831,10 +941,18 @@
     {
       "id": "cli.plugin.update.json",
       "capability": "Prints the result of a plugin update as one JSON object with the outcome and a message, so that a script can read it.",
-      "state": "open",
-      "requirement": "PCMD-02",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result",
+      "scenarios": [
+        "features/plugin/json.feature :: A plugin update returns one JSON result when the plugin is current"
+      ],
+      "limits": [
+        {
+          "text": "Pi sends a notification or a claude-plugin-result entry. The result uses Pi messages and omits some CLI metadata and failure codes.",
+          "requirement": "PCMD-02"
+        }
+      ]
     },
     {
       "id": "cli.plugin.update.scope",

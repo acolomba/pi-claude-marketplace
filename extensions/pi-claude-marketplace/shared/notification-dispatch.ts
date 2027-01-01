@@ -33,6 +33,7 @@ import {
   composePluginLines,
   composePluginSearchBody,
   composeReconcileAppliedBody,
+  formatCommandJson,
   formatEnvelopeArguments,
   formatRawSurface,
   renderMarketplaceInfo,
@@ -782,6 +783,20 @@ function capturePresentation(
   };
 }
 
+function collectLoadIssue(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  presentation: NotificationPresentation | ResolvedRawSurface,
+  mode: string,
+): void {
+  if (run.origin.kind === "load" && run.loadIssues) {
+    const item = capturePresentation(presentation, reloadCommandFor(mode, ctx));
+    if (item.severity !== "info" && item.text) {
+      run.loadIssues.push(item.text);
+    }
+  }
+}
+
 /**
  * MODE-01: selects transport from the live context for each presentation.
  */
@@ -800,6 +815,13 @@ function emitPresentation(
   }
 
   const mode = requireNotificationMode(ctx.mode);
+  if (run.jsonResult !== undefined) {
+    run.jsonResult.items.push(capturePresentation(presentation, reloadCommandFor(mode, ctx)));
+    return;
+  }
+
+  collectLoadIssue(ctx, run, presentation, mode);
+
   switch (mode) {
     case "tui": {
       const reload = reloadCommandFor(mode, ctx);
@@ -878,4 +900,24 @@ export function emitPluginSearchContext(
   rowPolicies: RowPolicyMap,
 ): void {
   emitPresentation(ctx, run, presentPluginSearch(run, message, rowPolicies));
+}
+
+/** Sends one result for an explicit --json request, including all command notices. */
+export function notifyCommandJson(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  result: object,
+): void {
+  switch (requireNotificationMode(ctx.mode)) {
+    case "print":
+    case "tui":
+      deliver(ctx, formatCommandJson(result));
+      return;
+    case "json":
+    case "rpc":
+      run.entrySink.appendEntry("claude-plugin-result", result);
+      if (run.commandState !== undefined) {
+        run.commandState.hasOutcome = true;
+      }
+  }
 }

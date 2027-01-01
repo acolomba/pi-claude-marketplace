@@ -582,7 +582,7 @@ function wireClone(clone: CloneTransportNote | undefined) {
  * joins its name, `@`, and the block name, verbatim. The name is the redacted
  * one `resolveRows` gave the row.
  */
-function rowId(row: ResolvedRow, mp: ResolvedMarketplace): string {
+export function rowId(row: ResolvedRow, mp: ResolvedMarketplace): string {
   if ("marketplaceSubject" in row || row.name.includes("@")) {
     return row.name;
   }

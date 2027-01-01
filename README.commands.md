@@ -71,6 +71,8 @@ Run a plugin:
 
 For a summary, run `/claude:plugin help` or `/claude:plugin help <command>`.
 
+For one JSON result, add `--json` to `install`, `update`, `uninstall`, `enable`, `disable`, `list`, `configure` or the marketplace commands `add`, `list`, `update` and `remove`. In JSON and RPC modes, read the `claude-plugin-result` entry. The terminal and print mode use a notification.
+
 ### Marketplace
 
 #### marketplace add
@@ -179,7 +181,11 @@ Open the browser in Pi with either command.
 /claude:plugin
 ```
 
+Use `manage` to open the Installed tab. Run `errors` to see warnings and errors from the last load. To turn off all enabled plugins in both scopes, run `disable --all` without a scope or layer.
+
 #### plugin list
+
+Use `--enabled` or `--disabled` to filter installed plugins. With `--json --data-size`, Pi measures each plugin's data folder. To measure one folder, put `<plugin>@<marketplace>` after `--data-size`.
 
 List plugins available for installation. Omit the marketplace name to list across configured marketplaces.
 
@@ -223,6 +229,8 @@ Show details for one plugin.
 ```
 
 #### plugin install
+
+If only one marketplace offers the plugin, use its name alone. If several match, Pi lists the choices. To add the marketplace and install the plugin in one step, use `install <plugin> --marketplace <source>`. If a Git repository has a catalog with one plugin, you can use `install <git-address>`.
 
 Install a plugin with the `<plugin>@<marketplace>` format.
 

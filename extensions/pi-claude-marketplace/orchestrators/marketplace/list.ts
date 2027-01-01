@@ -22,11 +22,13 @@
 //   state.marketplaces); there is no alphabetic sort.
 
 import { effectiveMarketplaceAutoupdate } from "../../domain/official-marketplaces.ts";
+import { parsePluginSource } from "../../domain/source.ts";
 import { hasInvalidConfigLayer, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { notifyWithContext, type MarketplaceRows } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
+import { redactCredentials } from "../../shared/redact-credentials.ts";
 
 import { MARKETPLACE_LIST_CONTEXT } from "./list.messaging.ts";
 
@@ -143,7 +145,23 @@ export async function loadMarketplaceListEntries(
 }
 
 export async function listMarketplaces(opts: ListMarketplacesOptions): Promise<void> {
-  const marketplaces = (await loadMarketplaceListEntries(opts)).map((entry) => entry.block);
+  const entries = await loadMarketplaceListEntries(opts);
+  if (opts.run.jsonResult) {
+    opts.run.jsonResult.inventory = entries.map(({ record }) => {
+      const source = parsePluginSource(record.source);
+      const installLocation = redactCredentials(record.marketplaceRoot);
+      const kind = source.kind === "path" ? "directory" : source.kind;
+      return {
+        name: redactCredentials(record.name),
+        source: kind,
+        installLocation,
+        ...(kind === "directory" && { path: installLocation }),
+      };
+    });
+    return;
+  }
+
+  const marketplaces = entries.map((entry) => entry.block);
 
   // An empty top-level marketplaces array renders `(no marketplaces)`.
   // Caller-supplied order is honored end-to-end; the outer loop above already

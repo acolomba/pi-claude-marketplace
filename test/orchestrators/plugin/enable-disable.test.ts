@@ -12273,3 +12273,268 @@ test("a fresh enable checks optional plugins of the dependency it turned on", as
     assert.match(notifications[0]?.message ?? "", /missing formatter tool/u);
   });
 });
+
+for (const local of [false, true]) {
+  test(`a project can hide and restore a user plugin in the ${local ? "local" : "base"} layer`, async () => {
+    await withHermeticHome(async ({ cwd, home }) => {
+      // arrange
+      const { statePath } = await writeUserState(home, {
+        marketplaceName: "mp",
+        pluginName: "foo",
+        disabled: false,
+      });
+      const before = await readFile(statePath);
+      const project = locationsFor("project", cwd);
+      const { ctx, notifications } = makeCtx(cwd);
+      const opts = { ctx, cwd, local, scope: "project" as const, plugin: "foo", marketplace: "mp" };
+
+      // act
+      await setPluginEnabled({ ...opts, enable: false, run: runWithNothingLoaded() });
+      const hidden = await readConfig(
+        local ? project.localConfigJsonPath : project.baseConfigJsonPath,
+      );
+      await setPluginEnabled({ ...opts, enable: false, run: runWithNothingLoaded() });
+      await setPluginEnabled({ ...opts, enable: true, run: runWithNothingLoaded() });
+
+      // assert
+      assert.deepEqual(hidden, { schemaVersion: 1, plugins: { "foo@mp": { enabled: false } } });
+      assert.match(notifications[1]!.message, /already disabled/);
+      assert.match(notifications[2]!.message, /foo .*installed/);
+      assert.deepEqual((await loadMergedScopeConfig(project)).merged.plugins, {});
+      assert.deepEqual(await readFile(statePath), before);
+      assert.equal(existsSync(project.stateJsonPath), false);
+    });
+  });
+}
+
+test("a project marketplace alone cannot turn on a disabled user plugin", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, { marketplaceName: "mp", pluginName: "foo", disabled: true });
+    await writeUserState(home, {
+      marketplaceName: "mp",
+      pluginName: "other",
+      disabled: false,
+      scope: "project",
+      cwd,
+    });
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      scope: "project",
+      plugin: "foo",
+      marketplace: "mp",
+      enable: true,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.match(notifications[0]!.message, /not installed/);
+    assert.equal(existsSync(locationsFor("project", cwd).baseConfigJsonPath), false);
+  });
+});
+
+test("a project must hide the user plugin that needs a dependency first", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "shared-lib", version: "1.0.0", enabled: true },
+      { name: "helper", version: "1.0.0", dependencies: [{ name: "shared-lib" }], enabled: true },
+    ]);
+    const { ctx, notifications } = makeCtx(cwd);
+    const opts = { ctx, cwd, marketplace: "official", scope: "project" as const, enable: false };
+
+    // act
+    await setPluginEnabled({ ...opts, plugin: "shared-lib", run: runWithNothingLoaded() });
+    await setPluginEnabled({ ...opts, plugin: "helper", run: runWithNothingLoaded() });
+    await setPluginEnabled({ ...opts, plugin: "shared-lib", run: runWithNothingLoaded() });
+    await setPluginEnabled({
+      ctx: { ...ctx, isProjectTrusted: () => true },
+      cwd,
+      marketplace: "official",
+      plugin: "shared-lib",
+      enable: true,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.match(notifications[0]!.message, /Disable helper@official first/);
+    assert.match(notifications[2]!.message, /shared-lib .*disabled/);
+    assert.match(notifications[3]!.message, /official .project./);
+    const project = await loadMergedScopeConfig(locationsFor("project", cwd));
+    assert.deepEqual(project.merged.plugins, {
+      "helper@official": { entry: { enabled: false }, source: "base" },
+    });
+  });
+});
+
+test("a local project override leaves the shared project config alone", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, { marketplaceName: "mp", pluginName: "foo", disabled: false });
+    const project = locationsFor("project", cwd);
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      scope: "project",
+      local: true,
+      enable: false,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.deepEqual(await readConfig(project.localConfigJsonPath), {
+      schemaVersion: 1,
+      plugins: { "foo@mp": { enabled: false } },
+    });
+    assert.equal(existsSync(project.baseConfigJsonPath), false);
+  });
+});
+
+test("an untrusted project cannot redirect an unscoped command to its override", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, { marketplaceName: "mp", pluginName: "foo", disabled: false });
+    const project = locationsFor("project", cwd);
+    const config = JSON.stringify({ plugins: { "foo@mp": { enabled: false } } });
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(project.baseConfigJsonPath, config);
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx: { ...ctx, isProjectTrusted: () => false },
+      cwd,
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.match(notifications[0]!.message, /already enabled/);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), config);
+  });
+});
+
+test("enabling a user plugin refuses to erase other project settings", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, { marketplaceName: "mp", pluginName: "foo", disabled: false });
+    const project = locationsFor("project", cwd);
+    const config = JSON.stringify({ plugins: { "foo@mp": { enabled: false, partial: true } } });
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(project.baseConfigJsonPath, config);
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      scope: "project",
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.equal(notifications[0]!.severity, "error");
+    assert.match(notifications[0]!.message, /foo@mp has other settings/);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), config);
+  });
+});
+
+test("disabling a user plugin keeps other settings of its project declaration", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, { marketplaceName: "mp", pluginName: "foo", disabled: false });
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(
+      project.baseConfigJsonPath,
+      JSON.stringify({ plugins: { "foo@mp": { enabled: true, partial: true } } }),
+    );
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      scope: "project",
+      marketplace: "mp",
+      plugin: "foo",
+      enable: false,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.deepEqual(await readConfig(project.baseConfigJsonPath), {
+      schemaVersion: 1,
+      plugins: { "foo@mp": { enabled: false, partial: true } },
+    });
+  });
+});
+
+test("restoring a user plugin leaves both overrides in place until the project restores its dependency", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await seedEdepGraph(home, [
+      { name: "lib", version: "1.0.0", enabled: true },
+      { name: "app", version: "1.0.0", dependencies: [{ name: "lib" }], enabled: true },
+    ]);
+    const { ctx, notifications } = makeCtx(cwd);
+    const opts = { ctx, cwd, marketplace: "official", scope: "project" as const };
+    await setPluginEnabled({ ...opts, enable: false, plugin: "app", run: runWithNothingLoaded() });
+    await setPluginEnabled({ ...opts, enable: false, plugin: "lib", run: runWithNothingLoaded() });
+    const project = locationsFor("project", cwd);
+    const before = await readFile(project.baseConfigJsonPath);
+
+    // act
+    await setPluginEnabled({ ...opts, enable: true, plugin: "app", run: runWithNothingLoaded() });
+
+    // assert
+    assert.equal(notifications[2]!.severity, "error");
+    assert.match(notifications[2]!.message, /Enable lib@official first, then app@official/);
+    assert.deepEqual(await readFile(project.baseConfigJsonPath), before);
+  });
+});
+
+test("a local enable refuses to expose another project override that hides the same user plugin", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    await writeUserState(home, { marketplaceName: "mp", pluginName: "foo", disabled: false });
+    const project = locationsFor("project", cwd);
+    const config = JSON.stringify({ plugins: { "foo@mp": { enabled: false } } });
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(project.baseConfigJsonPath, config);
+    await writeFile(project.localConfigJsonPath, config);
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await setPluginEnabled({
+      ctx,
+      cwd,
+      scope: "project",
+      local: true,
+      marketplace: "mp",
+      plugin: "foo",
+      enable: true,
+      run: runWithNothingLoaded(),
+    });
+
+    // assert
+    assert.equal(notifications[0]!.severity, "error");
+    assert.match(notifications[0]!.message, /Both project layers disable foo@mp/);
+    assert.equal(await readFile(project.baseConfigJsonPath, "utf8"), config);
+    assert.equal(await readFile(project.localConfigJsonPath, "utf8"), config);
+  });
+});

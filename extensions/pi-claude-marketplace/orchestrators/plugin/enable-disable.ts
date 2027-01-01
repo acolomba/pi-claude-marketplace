@@ -62,8 +62,19 @@ import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
 import { componentPrefix } from "../../domain/name.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
+import { isDeclaredEnabled } from "../../persistence/config-io.ts";
+import { mergeScopeConfigs } from "../../persistence/config-merge.ts";
+import {
+  deletePluginConfigEntry,
+  writePluginConfigEntry,
+} from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { isRecordedButDisabled, toDisabledRecord } from "../../persistence/state-io.ts";
+import {
+  projectDisables,
+  readProjectDisables,
+  withProjectDisables,
+} from "../../persistence/project-disables.ts";
+import { isRecordedButDisabled, loadState, toDisabledRecord } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   errorMessage,
@@ -293,7 +304,7 @@ export interface EnableDisableSubject {
  * that targets the local config.
  */
 export interface EnableDisablePluginOptions {
-  readonly ctx: NotificationContext;
+  readonly ctx: NotificationContext & { readonly isProjectTrusted?: () => boolean };
   /**
    * The command run. D-05: its one soft-dep snapshot stamps the row severity
    * and composes the `{requires pi-...}` markers.
@@ -376,6 +387,7 @@ type SetEnabledOutcome =
   | { kind: "idempotent" }
   | ({
       kind: "fresh";
+      readonly projectOverride?: true;
       readonly componentNames?: ComponentNames;
       addRoutesAfterSave?: EnableRouteEffect;
       version?: string;
@@ -2216,6 +2228,103 @@ async function writeEnabledFlagBack(
   });
 }
 
+// Restoring a user installation changes only its own project override.
+// The project must restore its required dependencies first.
+async function requireVisibleDependencies(
+  state: ExtensionState,
+  locations: ScopedLocations,
+  key: string,
+): Promise<void> {
+  const { members } = await resolveEnableCascade(state, locations, key, /* refuseMissing= */ true);
+  const blocked = members.find((member) => member.disposition === "re-enabled");
+  if (blocked) {
+    throw new EnableRefusedError(
+      "dependency unsatisfied",
+      `Enable ${blocked.key} first, then ${key}.`,
+    );
+  }
+}
+
+// A project can hide a user's installation without adopting the marketplace.
+// Removing that one entry on enable lets the user setting apply again. Writing
+// true instead would ask apply to install a second copy.
+async function changeUserPluginVisibility(
+  write: EnabledFlagWriteTarget,
+  selection: LoadedTargetLayers,
+): Promise<SetEnabledOutcome> {
+  const { locations, marketplace, plugin, enable } = write;
+  if (locations.scope !== "project" || write.orchestrated) {
+    return { kind: "not-recorded" };
+  }
+
+  const userLocations = locationsFor("user", locations.cwd);
+  const user = await loadState(userLocations.extensionRoot);
+  const record = ownValue(ownValue(user.marketplaces, marketplace)?.plugins, plugin);
+  if (!record || isRecordedButDisabled(record)) {
+    return { kind: "not-recorded" };
+  }
+
+  refuseOtherLayerDeclaration(selection, write);
+  const { current, targetConfigPath } = selection;
+  const declaration = ownValue(current.plugins, `${plugin}@${marketplace}`);
+  const hidden = declaration !== undefined && !isDeclaredEnabled(declaration);
+  if (enable !== hidden) {
+    return { kind: "idempotent" };
+  }
+
+  const merged = selection.targetIsLocal
+    ? mergeScopeConfigs(selection.other, current)
+    : mergeScopeConfigs(current, selection.other);
+  const state = withProjectDisables(user, projectDisables(merged));
+  const key = `${plugin}@${marketplace}`;
+  if (hidden) {
+    if (Object.keys(declaration).length > 1) {
+      throw new EnableRefusedError(
+        "requires config",
+        `The project entry for ${plugin}@${marketplace} has other settings. Review them before removing the override in ${path.basename(targetConfigPath)}.`,
+      );
+    }
+
+    if (
+      selection.targetIsLocal &&
+      !isDeclaredEnabled(ownValue(selection.other.plugins, key) ?? {})
+    ) {
+      throw new EnableRefusedError(
+        "requires config",
+        `Both project layers disable ${key}. Remove the override from one file before enabling it in the other.`,
+      );
+    }
+
+    await requireVisibleDependencies(state, userLocations, key);
+    await deletePluginConfigEntry(
+      current,
+      targetConfigPath,
+      locations.scopeRoot,
+      plugin,
+      marketplace,
+    );
+  } else {
+    await readEnabledDependents({
+      state,
+      locations: userLocations,
+      enable,
+      orchestrated: write.orchestrated,
+      installed: record,
+      key,
+    });
+    await writePluginConfigEntry(
+      current,
+      targetConfigPath,
+      locations.scopeRoot,
+      plugin,
+      marketplace,
+      { enabled: false },
+    );
+  }
+
+  return { kind: "fresh", version: record.version, projectOverride: true };
+}
+
 /**
  * ENBL-05 idempotency resolution, reached once the state side already matches
  * the requested value.
@@ -2499,6 +2608,33 @@ async function setPluginEnabledWithTransaction(
   return orchestrated ? outcome : undefined;
 }
 
+async function resolveEnableTarget(
+  opts: SetEnabledRunOptions,
+  orchestrated: boolean,
+): Promise<CrossScopePluginResolution> {
+  const resolution = await resolveCrossScopePluginTarget({
+    cwd: opts.cwd,
+    marketplace: opts.marketplace,
+    plugin: opts.plugin,
+    ...(opts.scope !== undefined && { explicitScope: opts.scope }),
+  });
+  const projectOverride =
+    opts.scope === undefined &&
+    resolution.kind === "resolved" &&
+    resolution.scope === "user" &&
+    (await readProjectDisables(opts.cwd, opts.ctx.isProjectTrusted?.() === true)).has(
+      `${opts.plugin}@${opts.marketplace}`,
+    );
+  if (
+    !orchestrated &&
+    (projectOverride || (resolution.kind === "other-scope" && opts.scope === "project"))
+  ) {
+    return { kind: "resolved", scope: "project", locations: locationsFor("project", opts.cwd) };
+  }
+
+  return resolution;
+}
+
 /**
  * The whole enable/disable body, always answering with a typed
  * `EnableDisablePluginOutcome`. Standalone mode emits its notify() rows on the
@@ -2523,12 +2659,7 @@ async function runSetEnabledOutcome(
   let resolution;
   try {
     // SCOPE-01 / ATTR-04: resolve the cross-scope target.
-    resolution = await resolveCrossScopePluginTarget({
-      cwd,
-      marketplace,
-      plugin,
-      ...(opts.scope !== undefined && { explicitScope: opts.scope }),
-    });
+    resolution = await resolveEnableTarget(opts, orchestrated);
   } catch (err) {
     return emitResolutionFailure({
       ctx,
@@ -2627,7 +2758,7 @@ async function runSetEnabledOutcome(
         const mp = ownValue(state.marketplaces, marketplace);
         const installed = ownValue(mp?.plugins, plugin);
         if (mp === undefined || installed === undefined) {
-          return { kind: "not-recorded" };
+          return changeUserPluginVisibility(write, selection);
         }
 
         const { onEnabled } = opts;
@@ -2849,7 +2980,12 @@ async function installEnabledOptional(
   cascadeRows: readonly EnableCascadeMemberRow[],
 ): Promise<OptionalDependencyRows | undefined> {
   const { ctx, run, cwd, installMissing, readWorkflowClaims, transportContext } = opts;
-  if (installMissing === undefined || !opts.enable || outcome.kind !== "fresh") {
+  if (
+    installMissing === undefined ||
+    !opts.enable ||
+    outcome.kind !== "fresh" ||
+    outcome.projectOverride
+  ) {
     return undefined;
   }
 

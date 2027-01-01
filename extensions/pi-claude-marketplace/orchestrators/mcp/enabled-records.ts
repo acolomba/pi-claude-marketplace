@@ -27,6 +27,7 @@ import { readServerDescription } from "../../bridges/mcp/index.ts";
 import { componentPrefix } from "../../domain/name.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { sessionRecords } from "../../persistence/project-disables.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -203,13 +204,13 @@ function joined<T>(walks: readonly RecordWalk<T>[]): RecordWalk<T> {
 
 async function walkScope<T>(
   scope: Scope,
-  { cwd, saved }: WalkedSession,
+  { cwd, saved, projectLoads }: WalkedSession,
   read: (record: RecordServers) => readonly T[],
 ): Promise<RecordWalk<T>> {
   const locations = locationsFor(scope, cwd);
   let state: ExtensionState;
   try {
-    state = await loadState(locations.extensionRoot);
+    state = await sessionRecords(await loadState(locations.extensionRoot), locations, projectLoads);
   } catch (error: unknown) {
     debugLog(`MCP servers of the ${scope} scope not registered: ${errorMessage(error)}`);
     return { found: [], failures: [{ scope }] };

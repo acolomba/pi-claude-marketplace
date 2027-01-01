@@ -1,9 +1,9 @@
 // edge/handlers/plugin/install.ts
 //
-// Thin-shim handler factory for `/claude:plugin install <plugin>@<marketplace>`.
+// Handler factory for `/claude:plugin install`.
 //
 // The shim reads its boolean flags through `parseInstallOrUpdateArgs`, then
-// splits the remaining single non-flag positional via `parsePluginRef`.
+// resolves a bare name, a source address or a qualified reference.
 //
 // Argument-parsing failures
 // route through `notifyUsageError` per MSG-NC-2 / MSG-SR-7 (sentence form
@@ -20,9 +20,17 @@
 
 import assert from "node:assert/strict";
 
+import { addMarketplace } from "../../../orchestrators/marketplace/add.ts";
+import {
+  type CatalogSelection,
+  isBarePlugin,
+  isInstallAddress,
+  selectInstallPlugin,
+} from "../../../orchestrators/plugin/install-catalog.ts";
 import { createInstallOperation } from "../../../orchestrators/plugin/operations.ts";
 import { PluginShapeError } from "../../../shared/errors.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
+import { tokenizeArgs } from "../../args.ts";
 import { passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
@@ -31,11 +39,12 @@ import { parseInstallOrUpdateArgs, parsePluginRef, type PluginMarketplaceRef } f
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
+import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { OptionSession, runOptionSession } from "./option-session.ts";
 
 const USAGE =
-  "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]";
+  "Usage: /claude:plugin install <plugin>[@<marketplace>] [--marketplace <source>] | <git-address> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]";
 
 // The pass-through flags (D-65-05) derive from the catalog's install parse-set,
 // and `parseInstallOrUpdateArgs` consumes them; `--local` is consumed by
@@ -70,11 +79,67 @@ function alreadyInstalled(error: unknown, ref: PluginMarketplaceRef): boolean {
   );
 }
 
-function installReference(
+function extractMarketplace(args: string): { args: string; source?: string } | undefined {
+  const tokens = tokenizeArgs(args);
+  const [flag, duplicate] = tokens.filter(
+    ({ value }) => value === "--marketplace" || value.startsWith("--marketplace="),
+  );
+  if (!flag || tokens[tokens.indexOf(flag) - 1]?.value === "--config") {
+    return { args };
+  }
+
+  const value = flag.value === "--marketplace" ? tokens[tokens.indexOf(flag) + 1] : flag;
+  if (!value) {
+    return undefined;
+  }
+
+  const source = value === flag ? flag.value.slice("--marketplace=".length) : value.value;
+  if (duplicate || !source.trim() || source.startsWith("--")) {
+    return undefined;
+  }
+
+  return { args: args.slice(0, flag.start) + args.slice(value.end), source };
+}
+
+function installArguments(
+  args: string,
+  ctx: Parameters<SubcommandHandler>[1],
+  run: Parameters<SubcommandHandler>[2],
+) {
+  const marketplace = extractMarketplace(args);
+  if (!marketplace) {
+    notifyUsageError(ctx, run, { message: "--marketplace needs one source.", usage: USAGE });
+    return undefined;
+  }
+
+  const taken = takeConfigPairs(marketplace.args);
+  if (taken.kind === "refused") {
+    notifyUsageError(ctx, run, { message: taken.message, usage: USAGE });
+    return undefined;
+  }
+
+  // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
+  // pass-through flags are downstream-consumed; pass through verbatim.
+  const localFlag = extractLocalFlag(
+    taken.kind === "read" ? taken.residualArgs : marketplace.args,
+    { ctx, run, usage: USAGE },
+    PASS_THROUGH_FLAGS,
+  );
+  if (localFlag === undefined) {
+    return undefined;
+  }
+
+  return { marketplace, taken, localFlag };
+}
+
+async function installReference(
   positionals: readonly string[],
   ctx: Parameters<SubcommandHandler>[1],
   run: Parameters<SubcommandHandler>[2],
-): PluginMarketplaceRef | undefined {
+  scope: Scope,
+  completionCache: CompletionCache,
+  source?: string,
+): Promise<CatalogSelection | undefined> {
   if (positionals.length > 1) {
     notifyUsageError(ctx, run, { message: "Too many arguments.", usage: USAGE });
     return undefined;
@@ -83,13 +148,52 @@ function installReference(
   const positional = positionals[0];
   if (positional === undefined) {
     notifyUsageError(ctx, run, {
-      message: "install requires exactly one <plugin>@<marketplace> argument.",
+      message: "install requires exactly one plugin name or git address.",
       usage: USAGE,
     });
     return undefined;
   }
 
-  return parsePluginRef(positional, ctx, run, USAGE);
+  if (source !== undefined && !isBarePlugin(positional)) {
+    notifyUsageError(ctx, run, {
+      message: "--marketplace needs a bare plugin name.",
+      usage: USAGE,
+    });
+    return undefined;
+  }
+
+  const address = source ?? (isInstallAddress(positional) ? positional : undefined);
+  if (address === undefined && !isBarePlugin(positional)) {
+    return parsePluginRef(positional, ctx, run, USAGE);
+  }
+
+  const cwd = ctx.cwd;
+  let added: { name: string; source: string } | undefined;
+  if (address !== undefined) {
+    await addMarketplace({
+      scope: "user",
+      cwd,
+      ctx,
+      run,
+      completionCache,
+      rawSource: address,
+      commandLine: true,
+      onOutcome({ name }) {
+        added = { name, source: address };
+      },
+    });
+    if (!added) {
+      return undefined;
+    }
+  }
+
+  const selected = await selectInstallPlugin(cwd, scope, positional, added);
+  if ("message" in selected) {
+    notifyUsageError(ctx, run, { message: selected.message, usage: USAGE });
+    return undefined;
+  }
+
+  return selected;
 }
 
 /**
@@ -112,25 +216,12 @@ export function makeInstallHandler(
 ): InstallHandler {
   const installPlugin = createInstallOperation(hooksRouting, completionCache);
   return async (args, ctx, run, _view, browser): Promise<void> => {
-    // The pairs leave the line first, so no later step reads a typed value.
-    const taken = takeConfigPairs(args);
-    if (taken.kind === "refused") {
-      notifyUsageError(ctx, run, { message: taken.message, usage: USAGE });
+    const parsed = installArguments(args, ctx, run);
+    if (!parsed) {
       return;
     }
 
-    // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
-    // pass-through flags are downstream-consumed; pass through verbatim.
-    const localFlag = extractLocalFlag(
-      // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --partial argument prologue on purpose, so each handler reads top to bottom
-      taken.kind === "read" ? taken.residualArgs : args,
-      { ctx, run, usage: USAGE },
-      PASS_THROUGH_FLAGS,
-    );
-    if (localFlag === undefined) {
-      return;
-    }
-
+    const { marketplace, taken, localFlag } = parsed;
     const flagged = parseInstallOrUpdateArgs(localFlag.residualArgs, ctx, run, USAGE);
     if (flagged === undefined) {
       return;
@@ -138,14 +229,21 @@ export function makeInstallHandler(
 
     const { nonFlagPositionals, partial } = flagged;
 
-    const ref = installReference(nonFlagPositionals, ctx, run);
+    const scope = flagged.scope ?? "user";
+    const ref = await installReference(
+      nonFlagPositionals,
+      ctx,
+      run,
+      scope,
+      completionCache,
+      marketplace.source,
+    );
     if (ref === undefined) {
       return;
     }
 
-    const scope = flagged.scope ?? "user";
     const confirmSource = browser?.confirm ?? confirm;
-    const interactive = openOptions && ctx.mode === "tui";
+    const interactive = openOptions && ctx.mode === "tui" && run.jsonResult === undefined;
     let ownsOptions: OptionSession["ownsOptions"];
     const outcome = await installPlugin({
       ctx,
@@ -155,8 +253,7 @@ export function makeInstallHandler(
         confirmSource: { ...ref, scope, confirm: confirmSource },
       }),
       cwd: ctx.cwd,
-      marketplace: ref.marketplace,
-      plugin: ref.plugin,
+      ...ref,
       ...(interactive && {
         onOptionSource(check) {
           ownsOptions = check;

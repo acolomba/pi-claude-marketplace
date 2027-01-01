@@ -2019,6 +2019,8 @@ export function makeBrowseHandler(
       await ctx.ui.custom<null>(
         (tui, theme, _kb, done) => {
           const browser = new PluginBrowser({
+            ...(run.origin.kind === "command" &&
+              run.origin.commandId === "plugin manage" && { initialTab: "Installed" }),
             tui,
             theme,
             marketplaces,

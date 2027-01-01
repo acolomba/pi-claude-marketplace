@@ -25,6 +25,7 @@ import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts"
 import { createNotificationBoundary } from "../../notification-boundary.ts";
 
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { TuiPresentation } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
 
 type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
 
@@ -388,3 +389,22 @@ for (const { label, args, sentence } of [
     verifyBoundary();
   });
 }
+
+test("a terminal JSON request lists options without opening the form", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "configure-json-");
+  const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: cwd, reads: 1 }, 2);
+  const items: TuiPresentation[] = [];
+  const run = { ...runWithNothingLoaded(), jsonResult: { items } };
+
+  // act
+  await makeConfigureHandler()("", ctx, run);
+
+  // assert
+
+  assert.deepStrictEqual(
+    items.map((item) => item.text),
+    ["No installed plugins have options."],
+  );
+  verifyBoundary();
+});

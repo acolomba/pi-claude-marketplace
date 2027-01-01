@@ -11,6 +11,7 @@ import {
   installedPluginOutcome,
   ledgerDegradationSignals,
   previewInstall,
+  resolveTargetScopeMarketplace,
   runInstallLedger,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts";
 import { withSourceSnapshots } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/source-snapshot.ts";
@@ -5974,4 +5975,35 @@ test("records a verified package copy without a Git commit", async (t) => {
   );
   assert.strictEqual(record.version, "1.2.3");
   assert.strictEqual(record.resolvedSha, undefined);
+});
+
+test("checks the actual project fallback source before adding it", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-fallback-source-");
+  const { state } = await seedPlugin(cwd, { marketplaceScope: "user" });
+  const locations = locationsFor("project", cwd);
+  const options = projectInstallOptions(cwd);
+
+  // act
+  await assert.rejects(
+    resolveTargetScopeMarketplace(state, locations, options, "marketplace", "empty", "./other"),
+    /does not match that source/,
+  );
+  await assert.rejects(
+    resolveTargetScopeMarketplace(state, locations, options, "missing", "empty", "./marketplace"),
+    /does not match that source/,
+  );
+  assert.deepEqual(state.marketplaces, {});
+  const added = await resolveTargetScopeMarketplace(
+    state,
+    locations,
+    options,
+    "marketplace",
+    "empty",
+    "./marketplace",
+  );
+
+  // assert
+  assert.equal(added?.marketplaceRoot, path.join(cwd, "marketplace"));
+  assert.equal(added, state.marketplaces.marketplace);
 });

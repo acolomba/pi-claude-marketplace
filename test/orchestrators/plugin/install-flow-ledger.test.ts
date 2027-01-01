@@ -1171,6 +1171,7 @@ test("a first and repeated install capture the source under the project lock", a
       scope: "project",
       marketplace: "mp",
       plugin: "hello",
+      expectedSource: "./mp-src",
       onOptionSource(ownsOptions) {
         assert.ok(existsSync(locationsFor("project", cwd).stateLockFile));
         owners.push(ownsOptions("hello", savedKey("hello@mp", marketplaceRoot)));
@@ -21039,3 +21040,44 @@ test("a producer runs once for dependency preview and installation", async (t) =
     assert.strictEqual(await readFile(path.join(cwd, "runs"), "utf8"), "run\n");
   });
 });
+
+for (const scope of ["user", "project"] as const) {
+  test(`a project install refuses a replacement ${scope} marketplace under lock`, async () => {
+    await withHermeticHome(async ({ installPlugin, root }) => {
+      // arrange
+      const cwd = path.join(root, "project");
+      const selected = path.join(cwd, "selected");
+      const fixture = { cwd, marketplaceName: "mp", pluginName: "hello" };
+      await seedPathMarketplaceWithPlugin({ ...fixture, marketplaceRoot: selected, scope: "user" });
+      const { ctx, run } = makeCtx();
+      const request: Parameters<typeof installPlugin>[0] = {
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        marketplace: "mp",
+        plugin: "hello",
+        expectedSource: selected,
+        onOptionSource() {
+          assert.fail("captured the replacement as the owner of the plugin options");
+        },
+      };
+      await seedPathMarketplaceWithPlugin({
+        ...fixture,
+        marketplaceRoot: path.join(cwd, "other"),
+        scope,
+      });
+      const locations = locationsFor("project", cwd);
+      const before = await loadState(locations.extensionRoot);
+
+      // act
+      const result = await installPlugin(request);
+
+      // assert
+      assert.equal(result.status, "failed");
+      assert.match(result.error.message, /does not match that source/);
+      assert.deepEqual(await loadState(locations.extensionRoot), before);
+      assert.equal(existsSync(locations.baseConfigJsonPath), false);
+    });
+  });
+}

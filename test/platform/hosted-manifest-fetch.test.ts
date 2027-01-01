@@ -510,3 +510,16 @@ test("the host rule also applies to the first archive URL", () => {
   // assert
   assert.strictEqual(disallowed, true);
 });
+
+test("a startup deadline cancels the catalog request", async (t) => {
+  // arrange
+  const deadline = new AbortController();
+  const requests = serveAnswers(t, [ok()]);
+
+  // act
+  await fetchHostedManifest(CATALOG_URL, undefined, deadline.signal);
+  deadline.abort();
+
+  // assert
+  assert.equal(requests[0]?.init?.signal?.aborted, true);
+});

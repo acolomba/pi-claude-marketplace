@@ -303,6 +303,8 @@ Los comandos `disable` y `enable` cambian un complemento y escriben su clave `en
 /claude:plugin enable context7@context7-marketplace
 ```
 
+Para ocultar un complemento del usuario solo en un proyecto de confianza, usa `disable --scope project`. Para quitar esa excepción, usa `enable --scope project`. Recarga Pi después de cada cambio. Otras extensiones aún pueden leer los agentes, los flujos de trabajo y las entradas MCP de los archivos del usuario.
+
 Para más información, consulta [Activación de complementos](docs/plugin-enablement.md).
 
 ## Opciones de los complementos

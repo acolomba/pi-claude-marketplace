@@ -23,13 +23,43 @@ import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
-  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]";
+  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--json [--data-size [plugin@marketplace]]] [--scope user|project]";
 
 // The boolean FILTER flags scanned in the positional loop derive from the
 // catalog's list parse-set (RSTA-07: `--remote` joins the PL-1 filter family).
 // `--scope` is consumed by parseArgs and `--local` is not a list flag, so
 // neither appears in the catalog's list entry.
 const BOOLEAN_FLAGS = parseFlagNames("list");
+
+function extractSize(tokens: readonly string[]): {
+  tokens: readonly string[];
+  dataSize?: true | string;
+} {
+  const index = tokens.indexOf("--data-size");
+  if (index < 0) {
+    return { tokens };
+  }
+
+  const next = tokens[index + 1];
+  if (next === undefined || next.startsWith("--")) {
+    return { tokens, dataSize: true };
+  }
+
+  return { tokens: tokens.filter((_, position) => position !== index + 1), dataSize: next };
+}
+
+function listFilters(filterFlags: ReadonlySet<string>, json: boolean) {
+  return {
+    ...statusFilterOptions(filterFlags),
+    ...(json &&
+      filterFlags.has("--available") && { unavailable: true, partial: true, remote: true }),
+    ...(filterFlags.has("--enabled") && { enabled: true }),
+    ...(filterFlags.has("--disabled") && { disabled: true }),
+    ...(json &&
+      !filterFlags.has("--enabled") &&
+      !filterFlags.has("--disabled") && { installed: true }),
+  };
+}
 
 /**
  * Factory: returns the async handler, which forwards the router's command run
@@ -45,9 +75,15 @@ export function makeListHandler(completionCache?: CompletionCache): SubcommandHa
     // positional. Driving the recognized set from BOOLEAN_FLAGS keeps each new
     // filter (e.g. LIST-01's `--partial`) a one-line set + spread change
     // instead of another parse-loop branch.
+    const { dataSize, tokens } = extractSize(parsed.positional);
+    if (dataSize !== undefined && run.jsonResult === undefined) {
+      notifyUsageError(ctx, run, { message: "--data-size requires --json.", usage: USAGE });
+      return;
+    }
+
     const filterFlags = new Set<string>();
     const nonFlagPositionals: string[] = [];
-    for (const token of parsed.positional) {
+    for (const token of tokens) {
       if (BOOLEAN_FLAGS.has(token)) {
         filterFlags.add(token);
       } else if (token.startsWith("--")) {
@@ -80,7 +116,8 @@ export function makeListHandler(completionCache?: CompletionCache): SubcommandHa
       completionCache,
       ...(nonFlagPositionals[0] !== undefined && { marketplace: nonFlagPositionals[0] }),
       ...(scope !== undefined && { scope }),
-      ...statusFilterOptions(filterFlags),
+      ...listFilters(filterFlags, run.jsonResult !== undefined),
+      ...(dataSize !== undefined && { dataSize }),
     });
   });
 }

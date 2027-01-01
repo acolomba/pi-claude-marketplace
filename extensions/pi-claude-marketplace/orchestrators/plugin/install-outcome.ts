@@ -191,6 +191,7 @@ import { assertWorkflowFolderFree, workflowHolderOf, workflowKeepFor } from "../
 
 import { materializeMarketplaceTagClone } from "./clone-cache.ts";
 import { discoverGeneratedNames, type DiscoveredGeneratedNames } from "./discover-names.ts";
+import { matchesInstallSource } from "./install-catalog.ts";
 import { probeInstallClone, type InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
@@ -813,12 +814,9 @@ export async function resolveTargetScopeMarketplace(
   opts: TargetScopeAddOptions,
   marketplace: string,
   plugin?: string,
+  expectedSource?: string,
 ): Promise<ExtensionState["marketplaces"][string] | undefined> {
   const marketplaceAdd = opts.marketplaceAdd ?? DEFAULT_MARKETPLACE_ADD;
-  const own = ownValue(state.marketplaces, marketplace);
-  if (own !== undefined) {
-    return own;
-  }
 
   // CMP-2..4 / PI-16: project-target installs can fall back to a user-scope
   // marketplace; user-target installs cannot read project-only marketplaces.
@@ -828,8 +826,21 @@ export async function resolveTargetScopeMarketplace(
     marketplace,
     targetState: state,
   });
+  if (
+    expectedSource !== undefined &&
+    !matchesInstallSource(source?.sourceRecord, expectedSource, opts.cwd)
+  ) {
+    throw new InvalidMarketplaceManifestError(
+      `The marketplace "${marketplace}" in this scope does not match that source.`,
+    );
+  }
+
   if (source === undefined) {
     return undefined;
+  }
+
+  if (source.sourceScope === opts.scope) {
+    return source.sourceRecord;
   }
 
   if (plugin !== undefined) {

@@ -29,6 +29,7 @@ import type { CommandId, ScopeReadView, SelectedCommandRoute } from "./router.ts
 // follows reads the scopes on its own terms.
 const UNGATED_COMMAND_IDS: ReadonlySet<CommandId> = new Set<CommandId>([
   "plugin help",
+  "plugin errors",
   "marketplace help",
   "plugin reload",
 ]);

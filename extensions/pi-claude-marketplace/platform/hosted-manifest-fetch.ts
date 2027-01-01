@@ -258,7 +258,11 @@ function downloadFailure(error: unknown, url: string): HostedManifestFetchError 
  * password. A non-2xx final answer throws `HostedManifestHttpError`; every
  * other failure throws `HostedManifestFetchError`.
  */
-export async function fetchHostedManifest(url: string, headers?: Headers): Promise<Uint8Array> {
+export async function fetchHostedManifest(
+  url: string,
+  headers?: Headers,
+  deadline?: AbortSignal,
+): Promise<Uint8Array> {
   if (!URL.canParse(url)) {
     throw new HostedManifestFetchError(
       "unreadable",
@@ -286,7 +290,10 @@ export async function fetchHostedManifest(url: string, headers?: Headers): Promi
       start,
       redirects: 0,
       headers,
-      signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+      signal: AbortSignal.any([
+        AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        ...(deadline ? [deadline] : []),
+      ]),
     });
     if (!response.ok) {
       await response.body?.cancel();

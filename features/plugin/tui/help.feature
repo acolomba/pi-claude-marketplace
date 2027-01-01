@@ -74,10 +74,10 @@ Feature: Plugin TUI help
       | moves | command                   | usage                                                    | flags                                                                                  |
       | 0     | bootstrap                 | bootstrap                                                | none                                                                                   |
       | 1     | browse                    | browse                                                   | none                                                                                   |
-      | 2     | list                      | list [<marketplace>]                                     | --installed --available --unavailable --partial --remote --scope user\|project         |
+      | 2     | list                      | list [<marketplace>]                                     | --installed --available --unavailable --partial --remote --enabled --disabled --json --data-size --scope user\|project         |
       | 3     | info                      | info <plugin>@<marketplace>                              | --fetch --scope user\|project                                                          |
       | 4     | search                    | search <term>...                                         | --installed --available --unavailable --partial --remote --limit <n> --scope user\|project |
-      | 5     | install                   | install <plugin>@<marketplace>                           | --map-model --partial --local --config KEY=VALUE --scope user\|project                 |
+      | 5     | install                   | install <plugin>[@<marketplace>] \| <git-address>                           | --map-model --partial --local --marketplace <source> --config KEY=VALUE --scope user\|project                 |
       | 6     | update                    | update [<plugin>@<marketplace> \| @<marketplace>]        | --map-model --partial --local --scope user\|project                                    |
       | 7     | fetch                     | fetch [<plugin>@<marketplace> \| @<marketplace>]         | --scope user\|project                                                                  |
       | 8     | reinstall                 | reinstall [<plugin>@<marketplace> \| @<marketplace>]     | --keep-data --local --scope user\|project                                              |

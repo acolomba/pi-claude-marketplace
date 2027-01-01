@@ -27,6 +27,7 @@ const CWD = "/work/project";
 const EXEMPT_COMMAND_IDS: readonly CommandId[] = [
   "plugin reset",
   "plugin help",
+  "plugin errors",
   "marketplace help",
   "plugin reload",
 ];
@@ -50,6 +51,7 @@ const GATED_COMMAND_IDS: readonly CommandId[] = [
   "plugin configure",
   "plugin import",
   "plugin browse",
+  "plugin manage",
   "marketplace add",
   "marketplace remove",
   "marketplace list",

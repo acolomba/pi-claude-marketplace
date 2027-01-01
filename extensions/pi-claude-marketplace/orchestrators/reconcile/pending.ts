@@ -225,7 +225,7 @@ function layerMarketplaceGapBlocks(
 ): MarketplaceRows<PendingMsg>[] {
   const local = outcome.local.status === "valid" ? outcome.local.config : {};
   const base = outcome.base.status === "valid" ? outcome.base.config : {};
-  return findLayerMarketplaceGaps(base, local).map((gap) =>
+  return findLayerMarketplaceGaps(base, local, scope).map((gap) =>
     buildLayerGapBlock(
       scope,
       gap.layer === "base" ? loc.baseConfigJsonPath : loc.localConfigJsonPath,

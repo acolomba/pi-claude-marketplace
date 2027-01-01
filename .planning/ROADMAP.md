@@ -657,7 +657,11 @@ Plans:
   4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
   5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
   6. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
-**Plans**: TBD
+**Plans**: 4 plans, pending verification and maintainer decisions
+- [ ] 20-01-PLAN.md — Install from a name or an address
+- [ ] 20-02-PLAN.md — Machine output and inventory
+- [ ] 20-03-PLAN.md — Project overrides
+- [ ] 20-04-PLAN.md — Plugin views and headless startup
 
 #### Phase 21: MCP Servers
 
@@ -893,7 +897,7 @@ Plans:
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
-| 20. Plugin Commands | 0/TBD | Not started | - |
+| 20. Plugin Commands | 0/4 | In review | - |
 | 21. MCP Servers | 5/5 | PMCP-03 open | - |
 | 22. Workflows | 0/TBD | Not started | - |
 | 23. Monitors and Channels | 0/TBD | Not started | - |

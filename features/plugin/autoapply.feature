@@ -1079,3 +1079,37 @@ Feature: Plugin autoapply
         | files        | [{"scope":"user","file":"claude-plugins.local.json"}] |
       Then the config bytes of the user scope are unchanged
       Then the config bytes of the project scope are unchanged
+
+  Scenario: A synchronous headless load leaves a late marketplace for the next apply
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name                                       | value |
+      | CLAUDE_CODE_SYNC_PLUGIN_INSTALL            | 1     |
+      | CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS | 1     |
+    Given the marketplace "fixtures" is published as a url source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given a config in scope project and layer base, with this text:
+      """
+      { "autoapply": true, "marketplaces": { "fixtures": { "source": "https://{git host}/acme/fixtures.git" } } }
+      """
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | error    | false        | Some operations have failed.        | Reconcile   | 2              | 0              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | marketplace status | id       | name     | status | reasons             | scope   | cause chain                         | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | failed             | fixtures | fixtures | failed | network unreachable | project | Marketplace installation timed out. | false           |       |                  |
+    Then the project scope holds no marketplace record
+    When the user runs "/claude:plugin apply --scope project"
+    Then the result has these fields:
+      | kind                | reconcile-applied-cascade |
+      | severity            | info                      |
+      | needs reload        | false                     |
+      | tally label         | Reconcile                 |
+      | tally failures      | 0                         |
+      | tally warnings      | 0                         |
+      | tally success count | 1                         |
+    Then the result lists these marketplaces:
+      | name     | scope   | status |
+      | fixtures | project | added  |

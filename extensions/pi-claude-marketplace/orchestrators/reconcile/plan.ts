@@ -454,6 +454,31 @@ function isHeldByUnsatisfiedDependency(key: string, verdict: ScopeSatisfactionVe
   return verdict.ok && verdict.unsatisfied.some((entry) => entry.dependent === key);
 }
 
+// A project can hide a user plugin without adding its marketplace.
+function declaredTarget(
+  acc: DeclaredPluginAccumulator,
+  inputs: DeclaredPluginInputs,
+  key: string,
+  declared: MergedConfig["plugins"][string],
+): ReturnType<typeof parsePluginKey> {
+  const parsed = parsePluginKey(key);
+  if (parsed === undefined) {
+    acc.dangling.push({ scope: inputs.scope, cause: "malformed-plugin-key", rawKey: key });
+    return undefined;
+  }
+
+  if (
+    inputs.scope === "project" &&
+    !isDeclaredEnabled(declared.entry) &&
+    !ownValue(inputs.state.marketplaces, parsed.marketplace) &&
+    !ownValue(inputs.declaredMarketplaces, parsed.marketplace)
+  ) {
+    return undefined;
+  }
+
+  return parsed;
+}
+
 /**
  * Classify a single declared plugin entry into install / enable / disable /
  * dangling buckets (or a steady-state no-op). Extracted out of `diffPlugins`
@@ -466,17 +491,8 @@ function classifyDeclaredPlugin(
   declared: MergedConfig["plugins"][string],
 ): void {
   const { scope, recordedKeys, declaredMarketplaces, marketplaceDiff, state, verdict } = inputs;
-  const parsed = parsePluginKey(key);
+  const parsed = declaredTarget(acc, inputs, key, declared);
   if (parsed === undefined) {
-    // Malformed key (no `@`, leading `@`, or trailing `@`, e.g. the user
-    // forgot the `@marketplace` suffix). Surface a diagnostic carrying the
-    // raw key as the renderable subject instead of silently omitting the
-    // entry.
-    acc.dangling.push({
-      scope,
-      cause: "malformed-plugin-key",
-      rawKey: key,
-    });
     return;
   }
 

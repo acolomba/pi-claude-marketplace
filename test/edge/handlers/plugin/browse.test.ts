@@ -963,6 +963,22 @@ test("passes Pi's mouse events to the browser", async (t) => {
   await browser.close();
 });
 
+test("manage opens the installed tab", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "manage");
+  const run: NotificationRun = {
+    ...runWithNothingLoaded(),
+    origin: { kind: "command", commandId: "plugin manage", invocationId: "manage" },
+  };
+
+  // act
+  const browser = await mount(cwd, {}, run);
+
+  // assert
+  assert.match(browser.screen().join("\n"), /No plugins installed/u);
+  await browser.close();
+});
+
 test("opens an empty browser without calling any action", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "empty");

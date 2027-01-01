@@ -350,19 +350,34 @@
     {
       "id": "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL",
       "capability": "Makes a run with `-p` wait until its plugins are installed before it sends the first message. Without it, they install in the background.",
-      "state": "open",
-      "requirement": "PCMD-06",
-      "note": "Nothing reads the variable today. With the setting `autoapply` on, Pi installs the plugins of the config files before the first message, in every mode.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "scenarios": [
+        "features/plugin/autoapply.feature :: A synchronous headless load leaves a late marketplace for the next apply"
+      ],
+      "limits": [
+        {
+          "text": "Pi already waits for autoapply. The variables do not enable it. The deadline cancels marketplace transfers and waits for cleanup.",
+          "requirement": "PCMD-06"
+        }
+      ]
     },
     {
       "id": "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL_TIMEOUT_MS",
       "capability": "Sets how many milliseconds a run that waits for its plugins waits while marketplaces are added. Then it goes on with those that are there.",
-      "state": "open",
-      "requirement": "PCMD-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "scenarios": [
+        "features/plugin/autoapply.feature :: A synchronous headless load leaves a late marketplace for the next apply"
+      ],
+      "limits": [
+        {
+          "text": "Pi already waits for autoapply. The variables do not enable it. The deadline cancels marketplace transfers and waits for cleanup.",
+          "requirement": "PCMD-06"
+        }
+      ]
     },
     {
       "id": "env.var.CLAUDE_CODE_WORKFLOW_MAX_CONCURRENT_AGENTS",
@@ -919,15 +934,17 @@
         "features/plugin/import.feature :: Importing the user's claude code settings adds their marketplace and installs their enabled plugin",
         "features/plugin/import.feature :: Importing leaves out a plugin the claude code settings disable",
         "features/plugin/apply.feature :: Apply disables a plugin set to disabled in a config by hand",
-        "features/plugin/import.feature :: Importing the project's claude code settings adds their marketplace and installs their enabled plugin in the project scope"
+        "features/plugin/import.feature :: Importing the project's claude code settings adds their marketplace and installs their enabled plugin in the project scope",
+        "features/plugin/disable.feature :: A project hides a user plugin only in that project",
+        "features/plugin/enable.feature :: A project restores a user plugin without adding its marketplace"
       ],
       "limits": [
         {
-          "text": "A project cannot turn off a plugin of the user. Each of the two scopes has its own list, and `false` in a project counts only for a plugin that the project itself has.",
+          "text": "A trusted project can hide a user plugin at reload and restore it by removing the override. Agents, saved workflows and entries that an MCP client reads directly from user files remain available. A project cannot revive an installation that the user turned off.",
           "requirement": "PCMD-07"
         },
         {
-          "text": "A change that the user writes into the config file has no effect at a reload, unless `autoapply` is on. The reload says what would change, and `/claude:plugin apply` does it.",
+          "text": "A project override for a user installation takes effect at reload. For the scope's own installations, a manual edit needs /claude:plugin apply or autoapply.",
           "requirement": "PLDG-09"
         }
       ],

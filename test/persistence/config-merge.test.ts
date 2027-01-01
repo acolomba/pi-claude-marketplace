@@ -762,6 +762,29 @@ const gapCases: readonly GapCase[] = [
 ];
 
 describe("findLayerMarketplaceGaps", () => {
+  test("project overrides can hide a user plugin in either layer without adopting its marketplace", () => {
+    // arrange
+    const base = {
+      marketplaces: { first: { source: "./first" } },
+      plugins: { "one@second": { enabled: false } },
+    };
+    const local = {
+      marketplaces: { second: { source: "./second" } },
+      plugins: { "two@first": { enabled: false }, "three@first": {} },
+    };
+
+    // act
+    const project = findLayerMarketplaceGaps(base, local, "project");
+    const user = findLayerMarketplaceGaps(base, local, "user");
+
+    // assert
+    assert.deepEqual(project, [{ layer: "local", keys: ["three@first"] }]);
+    assert.deepEqual(user, [
+      { layer: "base", keys: ["one@second"] },
+      { layer: "local", keys: ["three@first", "two@first"] },
+    ]);
+  });
+
   test("does not read a marketplace the other layer holds only through Object.prototype", () => {
     // arrange
     const base = JSON.parse('{"marketplaces":{}}') as ScopeConfig;
@@ -770,7 +793,7 @@ describe("findLayerMarketplaceGaps", () => {
     ) as ScopeConfig;
 
     // act
-    const gaps = findLayerMarketplaceGaps(base, local);
+    const gaps = findLayerMarketplaceGaps(base, local, "project");
 
     // assert
     assert.deepStrictEqual(gaps, []);
@@ -782,7 +805,7 @@ describe("findLayerMarketplaceGaps", () => {
     const local = JSON.parse('{"plugins":{"demo@__proto__":{}}}') as ScopeConfig;
 
     // act
-    const gaps = findLayerMarketplaceGaps(base, local);
+    const gaps = findLayerMarketplaceGaps(base, local, "project");
 
     // assert
     assert.deepStrictEqual(gaps, [{ layer: "local", keys: ["demo@__proto__"] }]);
@@ -791,7 +814,7 @@ describe("findLayerMarketplaceGaps", () => {
   for (const { name, base, local, expectedGaps } of gapCases) {
     test(name, () => {
       // act
-      const gaps = findLayerMarketplaceGaps(base, local);
+      const gaps = findLayerMarketplaceGaps(base, local, "project");
 
       // assert
       assert.deepStrictEqual(gaps, expectedGaps);

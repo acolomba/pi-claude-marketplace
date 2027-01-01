@@ -1008,3 +1008,97 @@ test("enable reports the missing optional plugin through the bound installer", a
   assert.match(notifications[0]?.message ?? "", /gone@mp/u);
   verifyBoundary();
 });
+
+test("disable all turns off enabled plugins in both scopes and a second run has no work", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "all");
+  await seedBothScopes(workspace, false);
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    5,
+    { value: workspace.cwd, reads: 2 },
+    5,
+  );
+  const disable = makeEnableDisableHandler(
+    false,
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+  );
+
+  // act
+  await disable("--all", ctx, runWithNothingLoaded());
+  await disable("-a", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(await readEnabledFlags(workspace.projectRoot), BOTH_DISABLED);
+  assert.deepStrictEqual(await readEnabledFlags(workspace.userRoot), BOTH_DISABLED);
+  assert.deepStrictEqual(notifications.at(-1), {
+    message: "No enabled plugins.",
+    severity: "info",
+  });
+  verifyBoundary();
+});
+
+test("disable all reports unreadable settings before changing any plugin", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "invalid");
+  await seedBothScopes(workspace, false);
+  await writeFile(path.join(workspace.projectRoot, "claude-plugins.json"), "{");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+    1,
+    { value: workspace.cwd, reads: 1 },
+    1,
+  );
+  const disable = makeEnableDisableHandler(
+    false,
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+  );
+
+  // act
+  await disable("--all", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.match(notifications[0]?.message ?? "", /invalid configuration/u);
+  verifyBoundary();
+});
+
+test("disable all refuses an explicit scope before reading state", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, undefined, 1);
+  const disable = makeEnableDisableHandler(
+    false,
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+  );
+
+  // act
+  await disable("--all --scope project", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: "Use --all without a plugin, scope or layer.\n\nUsage: /claude:plugin disable --all",
+      severity: "error",
+    },
+  ]);
+  verifyBoundary();
+});
+
+test("a JSON enable in the terminal leaves the options form closed", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "enable-json");
+  await seedBothScopes(workspace, true);
+  const { ctx, verifyBoundary } = createNotificationBoundary(
+    0,
+    { value: workspace.cwd, reads: 1 },
+    2,
+  );
+  const routing = createHooksRouting(createHooksRuntime(), { readHooksJson });
+  const enable = makeEnableDisableHandler(true, routing, () => {
+    assert.fail("The JSON command opened the options form");
+  });
+
+  // act
+  await enable("alpha@mp", ctx, { ...runWithNothingLoaded(), jsonResult: { items: [] } });
+
+  // assert
+  assert.deepStrictEqual(await readEnabledFlags(workspace.projectRoot), ALPHA_ON);
+  verifyBoundary();
+});

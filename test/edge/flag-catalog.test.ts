@@ -78,6 +78,8 @@ const EXPECTED_CATALOG_VERBS = [
   "import",
   "bootstrap",
   "browse",
+  "manage",
+  "errors",
   "reload",
   "help",
   "marketplace help",
@@ -92,7 +94,16 @@ const EXPECTED_CATALOG_VERBS = [
 
 test("only commands that reject scope are exempt from the global flag", () => {
   // arrange
-  const expected = ["bootstrap", "browse", "configure", "help", "marketplace help", "reload"];
+  const expected = [
+    "bootstrap",
+    "browse",
+    "configure",
+    "errors",
+    "help",
+    "manage",
+    "marketplace help",
+    "reload",
+  ];
 
   // act
   const unscoped = [...NO_FLAG_VERBS].sort();
@@ -109,6 +120,10 @@ test("completionFlagEntries returns the completable entries in catalog declarati
     { name: "--unavailable", description: "Show unavailable plugins" },
     { name: "--partial", description: "Show partially available plugins" },
     { name: "--remote", description: "Show remote plugins" },
+    { name: "--enabled", description: "Show enabled plugins" },
+    { name: "--disabled", description: "Show disabled plugins" },
+    { name: "--json", description: "Return one JSON result" },
+    { name: "--data-size", description: "Measure saved data with --json" },
   ];
 
   // act

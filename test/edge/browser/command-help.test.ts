@@ -18,7 +18,7 @@ describe("commandHelp", () => {
       [
         "list",
         "/claude:plugin list [<marketplace>]",
-        "--installed --available --unavailable --partial --remote --scope user|project",
+        "--installed --available --unavailable --partial --remote --enabled --disabled --json --data-size --scope user|project",
       ],
       ["info", "/claude:plugin info <plugin>@<marketplace>", "--fetch --scope user|project"],
       [
@@ -28,8 +28,8 @@ describe("commandHelp", () => {
       ],
       [
         "install",
-        "/claude:plugin install <plugin>@<marketplace>",
-        "--map-model --partial --local --config KEY=VALUE --scope user|project",
+        "/claude:plugin install <plugin>[@<marketplace>] | <git-address>",
+        "--map-model --partial --local --marketplace <source> --config KEY=VALUE --scope user|project",
       ],
       [
         "update",
@@ -47,7 +47,11 @@ describe("commandHelp", () => {
         "--keep-data --local --scope user|project",
       ],
       ["enable", "/claude:plugin enable <plugin>@<marketplace>", "--local --scope user|project"],
-      ["disable", "/claude:plugin disable <plugin>@<marketplace>", "--local --scope user|project"],
+      [
+        "disable",
+        "/claude:plugin disable <plugin>@<marketplace> | --all",
+        "--local --all --scope user|project",
+      ],
       [
         "uninstall",
         "/claude:plugin uninstall <plugin>@<marketplace>",
@@ -83,6 +87,8 @@ describe("commandHelp", () => {
         "/claude:plugin marketplace noautoupdate [<name>]",
         "--local --scope user|project",
       ],
+      ["manage", "/claude:plugin manage", "none"],
+      ["errors", "/claude:plugin errors", "none"],
       ["configure", "/claude:plugin configure [<plugin>@<marketplace> [KEY=VALUE ...]]", "none"],
       ["help", "/claude:plugin help [marketplace|search]", "none"],
       ["marketplace help", "/claude:plugin marketplace help", "none"],

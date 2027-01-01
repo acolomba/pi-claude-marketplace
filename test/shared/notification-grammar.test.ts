@@ -5,6 +5,7 @@ import {
   composePluginLines,
   composePluginSearchBody,
   composeReconcileAppliedBody,
+  formatCommandJson,
   formatEnvelopeArguments,
   formatRawSurface,
   renderMarketplaceInfo,
@@ -3746,4 +3747,12 @@ test("keeps an equal display name off the unresolved row", () => {
     "    license: MIT",
     "    components: not resolved",
   ]);
+});
+
+test("formats a command result as a single JSON line", () => {
+  // act
+  const args = formatCommandJson({ message: "one\ntwo" });
+
+  // assert
+  assert.deepStrictEqual(args, ['{"message":"one\\ntwo"}']);
 });

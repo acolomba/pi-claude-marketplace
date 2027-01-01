@@ -101,6 +101,7 @@ import { optionFields } from "../../domain/source.ts";
 import { isDeclaredEnabled } from "../../persistence/config-io.ts";
 import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { fetchHostedManifest } from "../../platform/hosted-manifest-fetch.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
@@ -125,7 +126,7 @@ import { withStateGuard } from "../../transaction/with-state-guard.ts";
 import { carriedClone, cloneNoteOf, withOwnCloneNotes } from "../github-transport.ts";
 import { addMarketplace } from "../marketplace/add.ts";
 import { MarketplaceRemoveFailureError, removeMarketplace } from "../marketplace/remove.ts";
-import { defaultPluginTransportContext } from "../marketplace/shared.ts";
+import { defaultPluginTransportContext, runWithGitAbortSignal } from "../marketplace/shared.ts";
 import { collectPluginClonesLocked, withDeferredCloneCollection } from "../plugin/clone-gc.ts";
 import {
   createConvergeOperation,
@@ -435,7 +436,19 @@ async function applyMarketplaceAdds(
   plan: ReconcilePlan,
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
+  const signal = opts.marketplaceSignal;
   for (const op of plan.marketplacesToAdd) {
+    if (signal?.aborted) {
+      outcomes.push({
+        kind: "mp-add-failed",
+        scope: op.scope,
+        marketplace: op.marketplace,
+        reason: "network unreachable",
+        cause: new Error("Marketplace installation timed out."),
+      });
+      continue;
+    }
+
     // eslint-disable-next-line no-await-in-loop -- check each add after the preceding commit
     if (await rebuildChanged(opts, plan.scope)) {
       return;
@@ -452,6 +465,10 @@ async function applyMarketplaceAdds(
       cwd: opts.cwd,
       rawSource: op.source,
       declaredName: op.marketplace,
+      ...(signal && {
+        hostedManifestFetch: (url: string, headers?: Headers) =>
+          fetchHostedManifest(url, headers, signal),
+      }),
       ...optionFields(op.options),
       completionCache: opts.completionCache,
       notifications: { mode: "orchestrated" },
@@ -1611,7 +1628,8 @@ async function applyPlan(
     return round1;
   }
 
-  await applyMarketplaceAdds(opts, plan, outcomes);
+  const add = () => applyMarketplaceAdds(opts, plan, outcomes);
+  await (opts.marketplaceSignal ? runWithGitAbortSignal(opts.marketplaceSignal, add) : add());
   const installs = await installsAfterAdds(reader, opts, plan, outcomes);
   if (!installs) {
     return undefined;

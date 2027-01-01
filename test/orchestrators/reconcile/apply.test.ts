@@ -14041,3 +14041,62 @@ for (const mode of ["dependency", "move"] as const) {
     );
   });
 }
+
+test("a headless timeout leaves the next marketplace pending", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "deadline");
+  const local = await writeMarketplaceSource(cwd, "local-src", "local-mp", {});
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({ marketplaces: { "local-mp": { source: local.marketplaceRoot } } }),
+  );
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    marketplaceSignal: AbortSignal.abort(),
+  });
+
+  // assert
+  assert.deepStrictEqual((await loadState(project.extensionRoot)).marketplaces, {});
+  assert.match(notifications[0]?.message ?? "", /Marketplace installation timed out/u);
+  verifyBoundary();
+});
+
+test("a synchronous load shares its deadline with the hosted marketplace download", async (t) => {
+  // arrange
+  const { cwd, project } = await createHermeticScopes(t, "hosted-deadline");
+  const url = "https://catalog.example/marketplace.json";
+  await writeUnder(
+    project.baseConfigJsonPath,
+    configBytes({ marketplaces: { tools: { source: url } } }),
+  );
+  const deadline = new AbortController();
+  const fetchSpy = t.mock.method(globalThis, "fetch", () =>
+    Promise.resolve(
+      new Response(JSON.stringify({ name: "tools", owner: { name: "test" }, plugins: [] })),
+    ),
+  );
+  const { ctx, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await applyReconcile({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    scope: "project",
+    marketplaceSignal: deadline.signal,
+  });
+  deadline.abort();
+
+  // assert
+  assert.equal(fetchSpy.mock.calls[0]?.arguments[1]?.signal?.aborted, true);
+  assert.deepStrictEqual(Object.keys((await loadState(project.extensionRoot)).marketplaces), [
+    "tools",
+  ]);
+  verifyBoundary();
+});

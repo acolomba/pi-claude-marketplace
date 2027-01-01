@@ -7,6 +7,7 @@ import { assertSafeName, componentPrefix } from "../../domain/name.ts";
 import { fillAgentOptions, namesOption } from "../../domain/option-fill.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { sessionRecords } from "../../persistence/project-disables.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
 import { parseFrontmatter } from "../../platform/pi-api.ts";
@@ -79,10 +80,11 @@ async function addScopePreloads(
   locations: ScopedLocations,
   requested: readonly string[],
   matches: Map<string, string>,
+  projectLoads: boolean,
 ): Promise<void> {
   let state: ExtensionState;
   try {
-    state = await loadState(locations.extensionRoot);
+    state = await sessionRecords(await loadState(locations.extensionRoot), locations, projectLoads);
   } catch {
     // An unreadable scope supplies no trusted names.
     return;
@@ -158,9 +160,10 @@ export async function readQualifiedSkillPreloads(
   }
 
   const matches = new Map<string, string>();
-  await addScopePreloads(locationsFor("user", place.cwd), names, matches);
-  if (await projectScopeLoads(place.cwd, place.projectTrusted)) {
-    await addScopePreloads(locationsFor("project", place.cwd), names, matches);
+  const projectLoads = await projectScopeLoads(place.cwd, place.projectTrusted);
+  await addScopePreloads(locationsFor("user", place.cwd), names, matches, projectLoads);
+  if (projectLoads) {
+    await addScopePreloads(locationsFor("project", place.cwd), names, matches, projectLoads);
   }
 
   return insertPreloads(systemPrompt, entries, matches);

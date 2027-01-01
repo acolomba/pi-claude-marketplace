@@ -121,7 +121,7 @@ const PARTIAL_FLAG = "--partial";
 const REMOTE_FLAG = "--remote";
 
 const LIST_USAGE =
-  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]";
+  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--json [--data-size [plugin@marketplace]]] [--scope user|project]";
 
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
 
@@ -927,7 +927,7 @@ for (const mode of ["json", "rpc"] as const) {
             needsReload: false,
             message,
             usage:
-              "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]",
+              "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--json [--data-size [plugin@marketplace]]] [--scope user|project]",
           },
         },
       ]);
@@ -936,3 +936,76 @@ for (const mode of ["json", "rpc"] as const) {
     });
   }
 }
+
+test("measuring plugin data requires JSON output", async () => {
+  // arrange
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await makeListHandler()("--data-size", ctx, runWithNothingLoaded());
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    { message: `--data-size requires --json.\n\n${LIST_USAGE}`, severity: "error" },
+  ]);
+  verifyBoundary();
+});
+
+for (const args of [
+  "--data-size",
+  "--data-size alpha@mp",
+  "--enabled",
+  "--disabled",
+  "--data-size --enabled",
+]) {
+  test(`the JSON list accepts ${args} with a marketplace and a scope`, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "json-list");
+    await seedBothScopes(workspace);
+    const { ctx, verifyBoundary } = createNotificationBoundary(0, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    const jsonResult: { items: never[]; inventory?: object } = { items: [] };
+
+    // act
+    await makeListHandler()(`mp --scope project ${args}`, ctx, {
+      ...runWithNothingLoaded(),
+      jsonResult,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      jsonResult.inventory,
+      args === "--disabled"
+        ? []
+        : [{ id: "alpha@mp", version: "1.0.0", scope: "project", enabled: true }],
+    );
+    verifyBoundary();
+  });
+}
+
+test("JSON with --available includes every catalog candidate beside installed plugins", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "json-available");
+  await seedBothScopes(workspace);
+  const { ctx, verifyBoundary } = createNotificationBoundary(0, { value: workspace.cwd, reads: 1 });
+  const jsonResult: { items: never[]; inventory?: object } = { items: [] };
+
+  // act
+  await makeListHandler()("mp --scope project --available", ctx, {
+    ...runWithNothingLoaded(),
+    jsonResult,
+  });
+
+  // assert
+  assert.deepStrictEqual(jsonResult.inventory, {
+    installed: [{ id: "alpha@mp", version: "1.0.0", scope: "project", enabled: true }],
+    available: ["degraded", "far", "missing", "spare"].map((name) => ({
+      pluginId: `${name}@mp`,
+      name,
+      marketplaceName: "mp",
+    })),
+  });
+  verifyBoundary();
+});

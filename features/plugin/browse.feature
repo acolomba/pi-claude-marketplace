@@ -69,3 +69,20 @@ Feature: Plugin browse
     Then the installation record of the user scope holds these plugins:
       | id        | version | enabled |
       | beta@acme | 2.0.0   | true    |
+
+  Scenario: Manage opens the installed plugins without showing available plugins
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin manage" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

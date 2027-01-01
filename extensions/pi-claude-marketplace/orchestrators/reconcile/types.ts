@@ -376,6 +376,8 @@ export interface ApplyReview {
  * `pending.ts::pendingReconcile`'s scope fan-out).
  */
 export interface ApplyReconcileOptions {
+  /** Shared by the marketplace adds of one headless autoapply. */
+  readonly marketplaceSignal?: AbortSignal;
   readonly review?: ApplyReview;
   readonly ctx: NotificationContext;
   /**

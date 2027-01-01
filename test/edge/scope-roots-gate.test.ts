@@ -60,6 +60,8 @@ const CLASS_OF = {
   "plugin configure": "conditionally read-only",
   "plugin import": "writing",
   "plugin browse": "writing",
+  "plugin manage": "writing",
+  "plugin errors": "ungated",
   "plugin reload": "ungated",
   "plugin help": "ungated",
   marketplace: "unlisted",

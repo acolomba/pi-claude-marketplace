@@ -833,3 +833,46 @@ describe("loadMarketplaceListEntries", () => {
     });
   });
 });
+
+test("the JSON inventory reports the source and location of each marketplace", async () => {
+  await withHermeticHome(async ({ cwd }) => {
+    // arrange
+    const local = pathRecord(cwd, "local", "project");
+    const remote = {
+      ...pathRecord(cwd, "remote", "project"),
+      source: githubSource("https://github.com/anthropics/claude-plugins-official"),
+    };
+    const future = {
+      ...pathRecord(cwd, "future", "project"),
+      source: {
+        kind: "unknown",
+        raw: "secret",
+        reason: "new source",
+        headers: { Authorization: "secret" },
+      },
+    };
+    await seedMarketplaces(locationsFor("project", cwd), [local, remote, future]);
+    const boundary = notificationBoundary("JSON list", false);
+    const jsonResult: { items: never[]; inventory?: object } = { items: [] };
+
+    // act
+    await listMarketplaces({
+      ctx: boundary.ctx,
+      cwd,
+      run: { ...runWithNothingLoaded(), jsonResult },
+    });
+
+    // assert
+    assert.deepStrictEqual(jsonResult.inventory, [
+      {
+        name: "local",
+        source: "directory",
+        path: local.marketplaceRoot,
+        installLocation: local.marketplaceRoot,
+      },
+      { name: "remote", source: "github", installLocation: remote.marketplaceRoot },
+      { name: "future", source: "unknown", installLocation: future.marketplaceRoot },
+    ]);
+    verify(boundary.ctx);
+  });
+});
