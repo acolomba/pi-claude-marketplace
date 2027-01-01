@@ -112,6 +112,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 261231-cx6 | Remove the extension agent flag | 2026-12-31 | f6252378f | complete | [261231-cx6-remove-the-extension-agent-flag](./quick/261231-cx6-remove-the-extension-agent-flag/) |
 | 261231-jm0 | Keep plugin agents as subagents only | 2026-12-31 | 431cb265b | complete | [261231-jm0-keep-plugin-agents-as-subagents-only](./quick/261231-jm0-keep-plugin-agents-as-subagents-only/) |
 | 270101-9jj | Read complete agent activity records while a hook check waits | 2027-01-01 | 4f5a731ee | complete | [270101-9jj-read-complete-agent-activity-records-whi](./quick/270101-9jj-read-complete-agent-activity-records-whi/) |
+| 270101-cqk | Extend copyright notices through 2027 | 2027-01-01 | 4618cbb1e | complete | [270101-cqk-extend-copyright-notices-through-2027](./quick/270101-cqk-extend-copyright-notices-through-2027/) |
 
 ## Operator Next Steps
 

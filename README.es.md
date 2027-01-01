@@ -356,4 +356,4 @@ El PRD luego guió a GSD a través de las fases de discusión, planificación e 
 
 La Licencia MIT cubre este proyecto. Para más detalles, lee el archivo [COPYING](COPYING).
 
-Derechos de autor 2026 [Alessandro Colomba](https://github.com/acolomba)
+Derechos de autor 2026-2027 [Alessandro Colomba](https://github.com/acolomba)

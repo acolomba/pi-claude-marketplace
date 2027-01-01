@@ -356,4 +356,4 @@ The PRD then guided GSD through the discussion, planning, and implementation pha
 
 The MIT License covers this project. For details, read the [COPYING](COPYING) file.
 
-Copyright 2026 [Alessandro Colomba](https://github.com/acolomba)
+Copyright 2026-2027 [Alessandro Colomba](https://github.com/acolomba)
