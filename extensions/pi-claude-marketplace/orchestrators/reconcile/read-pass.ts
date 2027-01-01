@@ -328,6 +328,7 @@ function layerMarketplaceGapOutcomes(
   const gaps = findLayerMarketplaceGaps(
     declaredConfig(outcome.base),
     declaredConfig(outcome.local),
+    scope,
   );
   return gaps.map((gap) => ({
     kind: "layer-marketplace-gap",

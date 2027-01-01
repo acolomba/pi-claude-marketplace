@@ -199,7 +199,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  reset [--scope user|project] [--keep-data]",
   "  autoapply [on|off|inherit] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]",
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)",
   "  import [--scope user|project]",
   "  browse",

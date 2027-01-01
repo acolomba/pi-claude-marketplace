@@ -101,6 +101,7 @@ import { optionFields } from "../../domain/source.ts";
 import { isDeclaredEnabled } from "../../persistence/config-io.ts";
 import { loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { fetchHostedManifest } from "../../platform/hosted-manifest-fetch.ts";
 import { declaredDependencies } from "../../shared/concerns/soft-dep.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, WorkflowPlacementRefusedError } from "../../shared/errors.ts";
@@ -125,7 +126,7 @@ import { withStateGuard } from "../../transaction/with-state-guard.ts";
 import { carriedClone, cloneNoteOf, withOwnCloneNotes } from "../github-transport.ts";
 import { addMarketplace } from "../marketplace/add.ts";
 import { MarketplaceRemoveFailureError, removeMarketplace } from "../marketplace/remove.ts";
-import { defaultPluginTransportContext } from "../marketplace/shared.ts";
+import { defaultPluginTransportContext, runWithGitAbortSignal } from "../marketplace/shared.ts";
 import { collectPluginClonesLocked, withDeferredCloneCollection } from "../plugin/clone-gc.ts";
 import {
   createConvergeOperation,
@@ -222,6 +223,7 @@ import type {
   DeferredPinRestore,
   PlannedDependencyDisable,
   PlannedDependencyInstall,
+  PlannedMarketplaceAdd,
   PlannedPluginEnable,
   PlannedPluginInstall,
   PlannedPluginUninstall,
@@ -419,6 +421,45 @@ function foldRemoveOutcome(
   outcomes.push({ kind: "mp-remove-failed", scope, marketplace, reason: result.reason });
 }
 
+function addPlannedMarketplace(
+  opts: ApplyRunOptions,
+  plan: ReconcilePlan,
+  op: PlannedMarketplaceAdd,
+) {
+  const signal = opts.marketplaceSignal;
+  const replacesRecorded = plan.sourceMismatches.some(
+    (mismatch) => mismatch.cause === "source-mismatch" && mismatch.marketplace === op.marketplace,
+  );
+  return addMarketplace({
+    ctx: opts.ctx,
+    run: opts.run,
+    scope: op.scope,
+    cwd: opts.cwd,
+    rawSource: op.source,
+    declaredName: op.marketplace,
+    ...(signal && {
+      hostedManifestFetch: (url: string, headers?: Headers) =>
+        fetchHostedManifest(url, headers, signal),
+    }),
+    ...optionFields(op.options),
+    completionCache: opts.completionCache,
+    notifications: { mode: "orchestrated" },
+    ...(op.configSource === "local" && { local: true }),
+    ...(replacesRecorded && { replaceRecorded: op.marketplace }),
+    ...(opts.gitOps !== undefined && { gitOps: opts.gitOps }),
+  });
+}
+
+function timedOutAdd(op: PlannedMarketplaceAdd): PerEntryOutcome {
+  return {
+    kind: "mp-add-failed",
+    scope: op.scope,
+    marketplace: op.marketplace,
+    reason: "network unreachable",
+    cause: new Error("Marketplace installation timed out."),
+  };
+}
+
 /**
  * RECON-03 note: `addMarketplace` resolves its locations and parses its
  * source with two total functions and then enters one try whose catch routes
@@ -435,30 +476,20 @@ async function applyMarketplaceAdds(
   plan: ReconcilePlan,
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
+  const signal = opts.marketplaceSignal;
   for (const op of plan.marketplacesToAdd) {
+    if (signal?.aborted) {
+      outcomes.push(timedOutAdd(op));
+      continue;
+    }
+
     // eslint-disable-next-line no-await-in-loop -- check each add after the preceding commit
     if (await rebuildChanged(opts, plan.scope)) {
       return;
     }
 
-    const replacesRecorded = plan.sourceMismatches.some(
-      (mismatch) => mismatch.cause === "source-mismatch" && mismatch.marketplace === op.marketplace,
-    );
     // eslint-disable-next-line no-await-in-loop -- each add locks the scope (retries: 0)
-    const result = await addMarketplace({
-      ctx: opts.ctx,
-      run: opts.run,
-      scope: op.scope,
-      cwd: opts.cwd,
-      rawSource: op.source,
-      declaredName: op.marketplace,
-      ...optionFields(op.options),
-      completionCache: opts.completionCache,
-      notifications: { mode: "orchestrated" },
-      ...(op.configSource === "local" && { local: true }),
-      ...(replacesRecorded && { replaceRecorded: op.marketplace }),
-      ...(opts.gitOps !== undefined && { gitOps: opts.gitOps }),
-    });
+    const result = await addPlannedMarketplace(opts, plan, op);
     if (result.status === "added") {
       // CR-01: render the row on the name the record was actually created
       // under (`result.name` is the MANIFEST-derived name, which the
@@ -475,6 +506,11 @@ async function applyMarketplaceAdds(
     }
 
     if (result.status === "unchanged") {
+      continue;
+    }
+
+    if (opts.marketplaceSignal?.aborted) {
+      outcomes.push(timedOutAdd(op));
       continue;
     }
 
@@ -1611,7 +1647,8 @@ async function applyPlan(
     return round1;
   }
 
-  await applyMarketplaceAdds(opts, plan, outcomes);
+  const add = () => applyMarketplaceAdds(opts, plan, outcomes);
+  await (opts.marketplaceSignal ? runWithGitAbortSignal(opts.marketplaceSignal, add) : add());
   const installs = await installsAfterAdds(reader, opts, plan, outcomes);
   if (!installs) {
     return undefined;

@@ -5,6 +5,7 @@ import { describe, test, type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
+  disableTargets,
   hasNewDependents,
   readDependents,
   type InstalledDependents,
@@ -385,5 +386,89 @@ describe("hasNewDependents", () => {
     assert.equal(added, true);
     assert.equal(replaced, true);
     assert.equal(enabled, true);
+  });
+});
+
+describe("disableTargets", () => {
+  test("visits holders before dependencies and selects the layer that enables each plugin", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "order-");
+    await seed(cwd, {
+      tools: { lib: {}, app: needsLib, off: { enabled: false, ...needsLib }, other: {} },
+    });
+    const locations = locationsFor("project", cwd);
+    await writeFile(locations.baseConfigJsonPath, configOf(["lib@tools", "app@tools"]));
+    await writeFile(
+      locations.localConfigJsonPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        plugins: { "app@tools": { enabled: true }, "lib@tools": {}, "other@tools": {} },
+      }),
+    );
+
+    // act
+    const targets = await disableTargets(cwd, "project");
+
+    // assert
+    assert.deepStrictEqual(targets, [
+      { ...lib, plugin: "app", local: true },
+      { ...lib, local: false },
+      { ...lib, plugin: "other", local: true },
+    ]);
+  });
+  test("disables an undeclared dependency in its marketplace's local layer", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "local-dependency-");
+    await seed(cwd, { tools: { lib: {} } });
+    await writeFile(
+      locationsFor("project", cwd).localConfigJsonPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        marketplaces: { tools: { source: "./tools" } },
+      }),
+    );
+
+    // act
+    const targets = await disableTargets(cwd, "project");
+
+    // assert
+    assert.deepStrictEqual(targets, [{ ...lib, local: true }]);
+  });
+
+  test("names only the scope when state cannot be read", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "bad-state-");
+    const statePath = await seed(cwd, { tools: { lib: {} } });
+    await writeFile(statePath, "{");
+
+    // act
+    const targets = disableTargets(cwd, "project");
+
+    // assert
+    await assert.rejects(targets, { message: "Cannot read the project plugin records." });
+  });
+
+  test("refuses a partial dependency graph", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "broken-");
+    await seed(cwd, { tools: { lib: {} } }, ["tools"]);
+
+    // act
+    const targets = disableTargets(cwd, "project");
+
+    // assert
+    await assert.rejects(targets, /lib@tools/u);
+  });
+  test("refuses an unreadable config", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "invalid-");
+    await seed(cwd, { tools: { lib: {} } });
+    await writeFile(locationsFor("project", cwd).baseConfigJsonPath, "{");
+
+    // act
+    const targets = disableTargets(cwd, "project");
+
+    // assert
+    await assert.rejects(targets, /invalid configuration/u);
   });
 });

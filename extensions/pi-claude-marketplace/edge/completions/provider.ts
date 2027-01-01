@@ -140,8 +140,10 @@ function flagCompletions(
     flags.push(...completionFlagEntries(verb));
   }
 
+  const target = positionals[1];
   return flags
     .filter((f) => f.name.startsWith(current))
+    .filter(({ name }) => target === undefined || name !== "--all")
     .map((f) => ({
       label: f.name,
       value: `${headPrefix}${f.name} `,

@@ -149,13 +149,13 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Commands and settings (PCMD)
 
-- [ ] **PCMD-01**: A user installs a plugin by its bare name, or from a marketplace or git address in the same command. Rows: X-02, X-07, X-08.
-- [ ] **PCMD-02**: The commands that have `--json` in Claude Code give that output here. Rows: X-09, X-20, X-37.
-- [ ] **PCMD-03**: The remaining flags and views of the plugin commands work. Rows: X-14, X-19, X-21, X-43, X-44, X-45.
-- [ ] **PCMD-04**: A plugin author can start, check, and tag a plugin with the commands that Claude Code has. **[decision]** Rows: X-28, X-31, X-33, X-34.
-- [ ] **PCMD-05**: A change to the installed plugins takes effect with no separate `/reload` where Claude Code needs none. **[decision]** Rows: X-49.
-- [ ] **PCMD-06**: The variables that make a run without a user wait for the install of its plugins, and that limit the wait, work, and `DISABLE_UPDATES` goes on turning off updates. Rows: N-08, N-09, N-15.
-- [ ] **PCMD-07**: A project can turn off a plugin that the user scope turned on, and `enable` and `disable` with `--scope project` work for such a plugin, as in Claude Code (D-CPL-09). Rows: the limits of `setting.key.enabledPlugins`, `cli.plugin.enable.scope`, and `cli.plugin.disable.scope`.
+- [x] **PCMD-01**: D-CPL20-01 keeps qualified installs and a separate marketplace add. Rows: X-02, X-07, X-08.
+- [x] **PCMD-02**: D-CPL20-02 defers command-level `--json` pending comparison with Pi JSON and RPC modes. Rows: X-09, X-20, X-37.
+- [x] **PCMD-03**: Ship `disable --all`, `list --enabled` and `list --disabled`. Decline stats, manage and errors. Defer data size (D-CPL20-03, D-CPL20-08, D-CPL20-09). Rows: X-14, X-19, X-21, X-43, X-44, X-45.
+- [x] **PCMD-04**: D-CPL20-04 declines the author commands `init`, `validate` and `tag`. Rows: X-28, X-31, X-33, X-34.
+- [x] **PCMD-05**: D-CPL20-05 keeps explicit `/reload` and `Reload now` and declines automatic reload when the panel closes. Rows: X-49.
+- [x] **PCMD-06**: Keep headless autoapply opt-in, limit marketplace transfers and preserve DISABLE_UPDATES (D-CPL20-06). Rows: N-08, N-09, N-15.
+- [x] **PCMD-07**: Enable and disable support user and project scopes. A trusted project can hide a user plugin without changing shared files (D-CPL20-07). Rows: the limits of `setting.key.enabledPlugins`, `cli.plugin.enable.scope`, and `cli.plugin.disable.scope`.
 
 ### MCP servers (PMCP)
 
@@ -301,13 +301,13 @@ The roadmap fills this table.
 | PSRK-05 | Phase 18 | Complete |
 | POPT-01 | Phase 19 | Complete |
 | POPT-02 | Phase 19 | Complete |
-| PCMD-01 | Phase 20 | Pending |
-| PCMD-02 | Phase 20 | Pending |
-| PCMD-03 | Phase 20 | Pending |
-| PCMD-04 | Phase 20 | Pending |
-| PCMD-05 | Phase 20 | Pending |
-| PCMD-06 | Phase 20 | Pending |
-| PCMD-07 | Phase 20 | Pending |
+| PCMD-01 | Phase 20 | Complete |
+| PCMD-02 | Phase 20 | Complete |
+| PCMD-03 | Phase 20 | Complete |
+| PCMD-04 | Phase 20 | Complete |
+| PCMD-05 | Phase 20 | Complete |
+| PCMD-06 | Phase 20 | Complete |
+| PCMD-07 | Phase 20 | Complete |
 | PMCP-01 | Phase 21 | Implemented with D-CPL21-05 |
 | PMCP-02 | Phase 21 | Implemented with limits |
 | PMCP-03 | Phase 21 | Partial, cross-source work open |

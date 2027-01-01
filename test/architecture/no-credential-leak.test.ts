@@ -328,7 +328,7 @@ test("AUTH-09 / D-CPL18-03: hosted downloads send only the configured headers on
     "readonly headers: Headers | undefined;",
     "...(chain.headers !== undefined && { headers: chain.headers }),",
     "headers: next.origin === target.origin ? chain.headers : undefined,",
-    "redirects: 0, headers, signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),",
+    "redirects: 0, headers, signal: AbortSignal.any([ AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS), ...(deadline ? [deadline] : []), ]),",
   ];
   let rest = stripped.replaceAll(/\s+/gu, " ");
   for (const fragment of allowed) {

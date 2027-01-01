@@ -121,7 +121,7 @@ const PARTIAL_FLAG = "--partial";
 const REMOTE_FLAG = "--remote";
 
 const LIST_USAGE =
-  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]";
+  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--scope user|project]";
 
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
 
@@ -525,6 +525,24 @@ for (const { args, expectedBlocks, label } of [
 
 for (const { anchor, args, expectedBlocks, label } of [
   {
+    anchor: "PCMD-03",
+    args: "--enabled --scope project",
+    label: "filter-enabled",
+    expectedBlocks: [
+      { marketplace: MP_PROJECT, plugins: [ALPHA_PROJECT_ROW] },
+      { marketplace: OTHER_PROJECT, plugins: [SOLO_PROJECT_ROW] },
+    ],
+  },
+  {
+    anchor: "PCMD-03",
+    args: "--disabled --scope project",
+    label: "filter-disabled",
+    expectedBlocks: [
+      { marketplace: MP_PROJECT, plugins: [] },
+      { marketplace: OTHER_PROJECT, plugins: [] },
+    ],
+  },
+  {
     anchor: "PL-1",
     args: INSTALLED_FLAG,
     label: "filter-installed",
@@ -927,7 +945,7 @@ for (const mode of ["json", "rpc"] as const) {
             needsReload: false,
             message,
             usage:
-              "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]",
+              "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--scope user|project]",
           },
         },
       ]);

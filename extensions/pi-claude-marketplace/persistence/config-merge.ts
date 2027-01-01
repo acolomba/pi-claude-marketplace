@@ -31,6 +31,7 @@ import { lstat } from "node:fs/promises";
 import { basename } from "node:path";
 
 import {
+  isDeclaredEnabled,
   loadConfig,
   type ConfigLoadResult,
   type MarketplaceConfigEntry,
@@ -136,11 +137,16 @@ export interface LayerMarketplaceGap {
 // The keys `own` declares whose marketplace `own` does not declare while
 // `other` does. A key is split on its last `@`; a key with no plugin or no
 // marketplace part is left to the planner's malformed-key diagnostic.
-function gapKeys(own: ScopeConfig, other: ScopeConfig): string[] {
+function gapKeys(own: ScopeConfig, other: ScopeConfig, scope: Scope): string[] {
   const ownMarketplaces = own.marketplaces ?? {};
   const otherMarketplaces = other.marketplaces ?? {};
-  return Object.keys(own.plugins ?? {})
-    .filter((key) => {
+  return Object.entries(own.plugins ?? {})
+    .filter(([key, entry]) => {
+      // A project override can hide a user plugin without installing it.
+      if (scope === "project" && !isDeclaredEnabled(entry)) {
+        return false;
+      }
+
       const at = key.lastIndexOf("@");
       const marketplace = key.slice(at + 1);
       return (
@@ -150,23 +156,24 @@ function gapKeys(own: ScopeConfig, other: ScopeConfig): string[] {
         Object.hasOwn(otherMarketplaces, marketplace)
       );
     })
+    .map(([key]) => key)
     .sort((a, b) => a.localeCompare(b));
 }
 
 /**
  * LAYER-06 / D-MF-03: a layer must declare the marketplace of every plugin it
- * declares. Returns, base layer first, each layer that declares a plugin
- * whose marketplace only the other layer declares, with those keys sorted. A
- * marketplace that no layer declares is not reported here: the planner reports
- * it on its own row as a dangling reference (D-16 above).
+ * declares, except for project overrides that turn a plugin off. Returns each
+ * layer with its sorted keys, base layer first. The planner handles references
+ * to a marketplace that neither layer declares (D-16).
  */
 export function findLayerMarketplaceGaps(
   base: ScopeConfig,
   local: ScopeConfig,
+  scope: Scope,
 ): readonly LayerMarketplaceGap[] {
   const gaps: LayerMarketplaceGap[] = [
-    { layer: "base", keys: gapKeys(base, local) },
-    { layer: "local", keys: gapKeys(local, base) },
+    { layer: "base", keys: gapKeys(base, local, scope) },
+    { layer: "local", keys: gapKeys(local, base, scope) },
   ];
   return gaps.filter((gap) => gap.keys.length > 0);
 }

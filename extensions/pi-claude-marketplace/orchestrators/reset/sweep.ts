@@ -233,7 +233,7 @@ async function sweepWithoutRoot(
     return sweepReviewed(locations, options, options.review, relate);
   }
 
-  if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
+  if (configStopsReadPass(await loadMergedScopeConfig(locations), locations.scope)) {
     return UNTOUCHED;
   }
 
@@ -273,7 +273,7 @@ async function sweepLocked(
   const projection = projectedConfig(config, view);
   // An invalid layer or a layer gap stops the rebuild's read pass, which
   // reports the config as `apply` does, so the sweep removes nothing.
-  if (projection === undefined && configStopsReadPass(config)) {
+  if (projection === undefined && configStopsReadPass(config, locations.scope)) {
     return UNTOUCHED;
   }
 
@@ -307,7 +307,7 @@ async function sweepLocked(
 
     // RST-07 / LAYER-06: the base config now on disk stays the source of
     // truth, and the rebuild's read pass reports a gap it still leaves.
-    if (configStopsReadPass(await loadMergedScopeConfig(locations))) {
+    if (configStopsReadPass(await loadMergedScopeConfig(locations), locations.scope)) {
       return UNTOUCHED;
     }
   }
@@ -414,7 +414,7 @@ async function reviewedWorkflows(
   return { current, former, keep };
 }
 
-function reviewDeclarations(config: ScopeLoadOutcome, view: EarlierStateView) {
+function reviewDeclarations(config: ScopeLoadOutcome, view: EarlierStateView, scope: Scope) {
   const projection = projectedConfig(config, view);
   const base = projection ?? validConfigOf(config.base);
   const local = validConfigOf(config.local);
@@ -422,7 +422,7 @@ function reviewDeclarations(config: ScopeLoadOutcome, view: EarlierStateView) {
     throw new InvalidResetConfig(config.local.status === "invalid" ? "local" : "base");
   }
 
-  const [gap] = findLayerMarketplaceGaps(base, local);
+  const [gap] = findLayerMarketplaceGaps(base, local, scope);
   if (gap) {
     throw new InvalidResetConfig(gap.layer);
   }
@@ -454,7 +454,7 @@ async function inspectScope(locations: ScopedLocations, options: SweepOptions, a
   const controls = await controlFiles(locations);
   const view = (await readEarlierState(locations.stateJsonPath)) ?? EMPTY_VIEW;
   const config = await loadMergedScopeConfig(locations);
-  const { projection, declarations } = reviewDeclarations(config, view);
+  const { projection, declarations } = reviewDeclarations(config, view, locations.scope);
   const legacy = await readLegacyMcpJson(locations.mcpJsonPath);
   const legacyCount = Object.values(legacy?.serverMaps.get("mcpServers") ?? {}).filter(
     (entry) => markerOwnerOf(entry) !== undefined,
@@ -831,10 +831,11 @@ async function removeMarkedMcpJsonEntries(
   }
 }
 
-function configStopsReadPass(config: ScopeLoadOutcome): boolean {
+function configStopsReadPass(config: ScopeLoadOutcome, scope: Scope): boolean {
   return (
     hasInvalidConfigLayer(config) ||
-    findLayerMarketplaceGaps(validConfigOf(config.base), validConfigOf(config.local)).length > 0
+    findLayerMarketplaceGaps(validConfigOf(config.base), validConfigOf(config.local), scope)
+      .length > 0
   );
 }
 

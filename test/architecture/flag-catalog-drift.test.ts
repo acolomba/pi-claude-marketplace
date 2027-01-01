@@ -198,7 +198,15 @@ test("catalog vs handler: RSTA-07 list carries --remote; FTCH-03 info carries --
 const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   install: ["--config", "--local", "--map-model", "--partial"],
   update: ["--local", "--map-model", "--partial"],
-  list: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
+  list: [
+    "--available",
+    "--disabled",
+    "--enabled",
+    "--installed",
+    "--partial",
+    "--remote",
+    "--unavailable",
+  ],
   info: ["--fetch"],
   search: ["--available", "--installed", "--limit", "--partial", "--remote", "--unavailable"],
   uninstall: ["--keep-data", "--local", "--prune"],
@@ -206,7 +214,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   reinstall: ["--keep-data", "--local"],
   fetch: [],
   enable: ["--local"],
-  disable: ["--local"],
+  disable: ["--all", "--local"],
   configure: [],
   pending: [],
   apply: [],
@@ -284,11 +292,22 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   CatalogVerb,
   { readonly documented: readonly string[]; readonly omitted: readonly string[] }
 > = {
-  install: { documented: [], omitted: ["--config", "--local", "--map-model", "--partial"] },
+  install: {
+    documented: [],
+    omitted: ["--config", "--local", "--map-model", "--partial"],
+  },
   update: { documented: [], omitted: ["--local", "--map-model", "--partial"] },
   list: {
     documented: [],
-    omitted: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
+    omitted: [
+      "--available",
+      "--disabled",
+      "--enabled",
+      "--installed",
+      "--partial",
+      "--remote",
+      "--unavailable",
+    ],
   },
   info: { documented: [], omitted: ["--fetch"] },
   search: {
@@ -300,7 +319,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   reinstall: { documented: ["--keep-data"], omitted: ["--local"] },
   fetch: { documented: [], omitted: [] },
   enable: { documented: ["--local"], omitted: [] },
-  disable: { documented: ["--local"], omitted: [] },
+  disable: { documented: ["--local", "--all"], omitted: [] },
   configure: { documented: [], omitted: [] },
   pending: { documented: [], omitted: [] },
   apply: { documented: [], omitted: [] },
@@ -356,9 +375,13 @@ for (const verb of EXPECTED_CATALOG_VERBS) {
       sorted(catalogComplete),
       `Help-text drift for "${verb}": every completable flag must be listed as documented or omitted. Decide which the new flag is, in the same change.`,
     );
+    const flagSyntax = new Map([
+      ["--all", "| --all"],
+      ["--sparse", "[--sparse <paths...>]"],
+    ]);
     for (const flag of documented) {
       assert.ok(
-        usageLine.includes(flag === "--sparse" ? "[--sparse <paths...>]" : `[${flag}]`),
+        usageLine.includes(flagSyntax.get(flag) ?? `[${flag}]`),
         `The top-level usage's "${verb}" line must document ${flag}: ${usageLine}`,
       );
     }

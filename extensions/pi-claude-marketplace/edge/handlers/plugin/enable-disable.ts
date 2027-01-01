@@ -14,8 +14,14 @@
 // flags via `notifyUsageError`.
 
 import { createEnableOperation } from "../../../orchestrators/plugin/operations.ts";
+import { disableTargets } from "../../../orchestrators/plugin/removal-preview.ts";
 import { errorMessage, rethrowInvalidGitHubBaseUrl } from "../../../shared/errors.ts";
-import { notify } from "../../../shared/notification-dispatch.ts";
+import {
+  notify,
+  notifyUsageInfo,
+  notifyUsageError,
+} from "../../../shared/notification-dispatch.ts";
+import { tokenizeArgs } from "../../args.ts";
 // Shared scanner; see edge/handlers/shared.ts.
 import { extractLocalFlag } from "../shared.ts";
 
@@ -44,7 +50,46 @@ export function makeEnableDisableHandler(
 ): SubcommandHandler {
   const usage = usageFor(enable);
   const setPluginEnabled = createEnableOperation(hooksRouting, completionCache);
+  const disableAll: SubcommandHandler = async (_args, ctx, run) => {
+    const cwd = ctx.cwd;
+    let targets;
+    try {
+      targets = (
+        await Promise.all([disableTargets(cwd, "project"), disableTargets(cwd, "user")])
+      ).flat();
+    } catch (error) {
+      rethrowInvalidGitHubBaseUrl(error);
+      notifyUsageError(ctx, run, {
+        message: errorMessage(error),
+        usage: "Usage: /claude:plugin disable --all",
+      });
+      return;
+    }
+
+    if (!targets.length) {
+      notifyUsageInfo(ctx, run, "No enabled plugins.");
+    }
+
+    for (const target of targets) {
+      // eslint-disable-next-line no-await-in-loop -- a holder must finish before its dependency
+      await setPluginEnabled({ ctx, run, cwd, enable: false, ...target });
+    }
+  };
+
   return async (args, ctx, run): Promise<void> => {
+    const tokens = tokenizeArgs(args);
+    if (!enable && tokens.some(({ value }) => value === "--all" || value === "-a")) {
+      if (tokens.length !== 1) {
+        notifyUsageError(ctx, run, {
+          message: "Use --all without a plugin, scope or layer.",
+          usage: "Usage: /claude:plugin disable --all",
+        });
+        return;
+      }
+
+      return disableAll(args, ctx, run);
+    }
+
     const localFlag = extractLocalFlag(args, { ctx, run, usage });
     if (localFlag === undefined) {
       return;

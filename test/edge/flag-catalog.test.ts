@@ -109,6 +109,8 @@ test("completionFlagEntries returns the completable entries in catalog declarati
     { name: "--unavailable", description: "Show unavailable plugins" },
     { name: "--partial", description: "Show partially available plugins" },
     { name: "--remote", description: "Show remote plugins" },
+    { name: "--enabled", description: "Show enabled plugins" },
+    { name: "--disabled", description: "Show disabled plugins" },
   ];
 
   // act

@@ -632,6 +632,21 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
   ]);
 });
 
+test("omits --all after a named disable target", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
+
+  // act
+  const suggestions = await getArgumentCompletions(
+    "disable held@hub --all",
+    resolver,
+    completionCache,
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, []);
+});
+
 for (const prefix of [
   "install --config ",
   "install --config -",
@@ -892,7 +907,16 @@ for (const { prefix, labels } of [
   },
   {
     prefix: "list --limit -",
-    labels: ["--scope", "--installed", "--available", "--unavailable", "--partial", "--remote"],
+    labels: [
+      "--scope",
+      "--installed",
+      "--available",
+      "--unavailable",
+      "--partial",
+      "--remote",
+      "--enabled",
+      "--disabled",
+    ],
   },
 ]) {
   test(`SCMD-02 still offers the verb's flags for ${JSON.stringify(prefix)}`, async (t) => {
@@ -921,6 +945,8 @@ test("TC-3 resolves the ls alias to the list flag entries", async (t) => {
   assert.deepStrictEqual(suggestions, [
     { label: "--scope", value: "ls --scope ", description: "Scope: user or project" },
     ...statusFilterSuggestions("ls"),
+    { label: "--enabled", description: "Show enabled plugins", value: "ls --enabled " },
+    { label: "--disabled", description: "Show disabled plugins", value: "ls --disabled " },
   ]);
 });
 

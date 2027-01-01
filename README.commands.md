@@ -179,7 +179,11 @@ Open the browser in Pi with either command.
 /claude:plugin
 ```
 
+To turn off all enabled plugins in both scopes, run `disable --all` without a scope or layer.
+
 #### plugin list
+
+Use `--enabled` or `--disabled` to filter installed plugins.
 
 List plugins available for installation. Omit the marketplace name to list across configured marketplaces.
 

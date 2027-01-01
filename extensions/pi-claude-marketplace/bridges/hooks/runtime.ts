@@ -281,7 +281,11 @@ export interface HooksRuntime {
    * D-LOC-01: records whether Pi trusts the project at `cwd`, as the last
    * project hydrate read it from the session's context.
    */
-  readonly recordProjectTrust: (cwd: string, trusted: boolean) => void;
+  readonly recordProjectTrust: (
+    cwd: string,
+    trusted: boolean,
+    disabled?: ReadonlySet<string>,
+  ) => void;
   /**
    * D-LOC-01: whether the last recorded answer says that Pi trusts the
    * project of a session at `cwd` (`projectFolder`). No record, or a record
@@ -590,6 +594,7 @@ export function createHooksRuntime({
   let generation = 0;
   let agentChecks = new AbortController();
   let trustedProject: string | undefined;
+  let hiddenPlugins: ReadonlySet<string> = new Set();
   const listedHooks = new Map<Scope, readonly string[] | undefined>();
   const mcpServers = new Map<Scope, readonly McpServerEntry[]>();
   // D-CF5-13: a prompt's context belongs to the turn of that prompt. A
@@ -756,7 +761,10 @@ export function createHooksRuntime({
         return [];
       }
 
-      const entries = routingTable.get(event) ?? [];
+      const entries = (routingTable.get(event) ?? []).filter(
+        (entry) =>
+          entry.scope !== "user" || !hiddenPlugins.has(`${entry.pluginId}@${entry.marketplace}`),
+      );
       if (event === "SessionEnd" && !sessionHadTurn) {
         return entries.filter((entry) => !usesNetwork(entry.handlerDecl.type));
       }
@@ -772,7 +780,12 @@ export function createHooksRuntime({
       return new Map(Array.from(routingTable, ([event, entries]) => [event, [...entries]]));
     },
 
-    recordProjectTrust(cwd: string, trusted: boolean): void {
+    recordProjectTrust(
+      cwd: string,
+      trusted: boolean,
+      disabled: ReadonlySet<string> = new Set(),
+    ): void {
+      hiddenPlugins = disabled;
       trustedProject = trusted ? cwd : undefined;
     },
 

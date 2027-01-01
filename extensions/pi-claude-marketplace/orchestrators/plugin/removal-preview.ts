@@ -12,7 +12,7 @@ import {
   declaredNeeders,
   withoutDisabledHolders,
 } from "./dependency-index.ts";
-import { loadTargetLayers } from "./shared.ts";
+import { loadTargetLayers, localOnlyMarketplaceRefusal } from "./shared.ts";
 
 import type { Scope } from "../../shared/types.ts";
 
@@ -100,4 +100,65 @@ export async function readDependents(
     hookDebugLog(`dependents of ${target} not read: ${errorMessage(error)}`, "browse");
     return { kind: "unknown" };
   }
+}
+
+/** Orders enabled holders before their dependencies. Each disable rechecks its target under lock. */
+export async function disableTargets(
+  cwd: string,
+  scope: Scope,
+): Promise<readonly (Omit<DependentsQuery, "cwd"> & { local: boolean })[]> {
+  const locations = locationsFor(scope, cwd);
+  const state = await loadState(locations.extensionRoot).catch(() => {
+    throw new Error(`Cannot read the ${scope} plugin records.`);
+  });
+  const graph = await buildScopeDeclarationIndex({ state, locations });
+  if (!graph.ok) {
+    throw graph.cause;
+  }
+
+  const layers = await loadTargetLayers({ locations, local: false });
+  if (layers.kind === "unreadable") {
+    throw new Error(
+      `Cannot disable all plugins with an invalid configuration in the ${scope} scope.`,
+    );
+  }
+
+  const { current, other, targetIsLocal } = layers;
+  const { index } = graph;
+  const pending = new Map(
+    graph.candidates
+      .filter(({ record }) => record.enabled)
+      .map((candidate) => [candidate.key, candidate]),
+  );
+  const targets: { plugin: string; marketplace: string; scope: Scope; local: boolean }[] = [];
+  function visit(key: string): void {
+    const candidate = pending.get(key);
+    if (!candidate) {
+      return;
+    }
+
+    pending.delete(key);
+    for (const dependent of findDependents(key, index)) {
+      visit(dependent);
+    }
+
+    const local = ownValue(other.plugins, key);
+    targets.push({
+      plugin: candidate.plugin,
+      marketplace: candidate.marketplace.name,
+      scope,
+      local:
+        localOnlyMarketplaceRefusal(
+          { current, other, targetIsLocal },
+          candidate.marketplace.name,
+        ) !== undefined ||
+        (local !== undefined && (local.enabled === true || !ownValue(current.plugins, key))),
+    });
+  }
+
+  for (const key of pending.keys()) {
+    visit(key);
+  }
+
+  return targets;
 }

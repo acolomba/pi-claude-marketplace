@@ -9,6 +9,8 @@ import { STATE_SCHEMA_VERSION } from "../../extensions/pi-claude-marketplace/per
 import { AggregateResourcesDiscoverError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
+import { pluginRecord, stateFor } from "./scope-state-seeds.ts";
+
 import type { ScopedLocations } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { TestContext } from "node:test";
 
@@ -332,4 +334,33 @@ test("aggregateDiscoveredResources aggregates all four hard read failures in tra
   );
   assert.strictEqual(error.cause, error.failures[0]?.cause);
   assert.equal(Object.isFrozen(error.failures), true);
+});
+
+test("a project hides only the skills and prompts of the user plugin it turns off", async (t) => {
+  // arrange
+  const { root, user, project } = await makeTestLocations(t, "resources-project-disables-");
+  const plugin = pluginRecord(root, true);
+  plugin.resources.skills.push("hidden");
+  plugin.resources.prompts.push("command");
+  await writeRecord(
+    user,
+    JSON.stringify(stateFor("user", root, { demo: plugin, other: pluginRecord(root, true) })),
+  );
+  await stageSkill(user, "hidden");
+  await stageSkill(user, "visible");
+  await stagePrompt(user, "command");
+  await stagePrompt(project, "command");
+  await writeFile(
+    project.baseConfigJsonPath,
+    JSON.stringify({ plugins: { "demo@catalog": { enabled: false } } }),
+  );
+
+  // act
+  const resources = await aggregateDiscoveredResources(user, project);
+
+  // assert
+  assert.deepEqual(resources, {
+    skillPaths: [path.join(user.skillsTargetDir, "visible")],
+    promptPaths: [path.join(project.promptsTargetDir, "command.md")],
+  });
 });

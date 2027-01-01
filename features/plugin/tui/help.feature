@@ -74,7 +74,7 @@ Feature: Plugin TUI help
       | moves | command                   | usage                                                    | flags                                                                                  |
       | 0     | bootstrap                 | bootstrap                                                | none                                                                                   |
       | 1     | browse                    | browse                                                   | none                                                                                   |
-      | 2     | list                      | list [<marketplace>]                                     | --installed --available --unavailable --partial --remote --scope user\|project         |
+      | 2     | list                      | list [<marketplace>]                                     | --installed --available --unavailable --partial --remote --enabled --disabled --scope user\|project         |
       | 3     | info                      | info <plugin>@<marketplace>                              | --fetch --scope user\|project                                                          |
       | 4     | search                    | search <term>...                                         | --installed --available --unavailable --partial --remote --limit <n> --scope user\|project |
       | 5     | install                   | install <plugin>@<marketplace>                           | --map-model --partial --local --config KEY=VALUE --scope user\|project                 |
@@ -82,7 +82,7 @@ Feature: Plugin TUI help
       | 7     | fetch                     | fetch [<plugin>@<marketplace> \| @<marketplace>]         | --scope user\|project                                                                  |
       | 8     | reinstall                 | reinstall [<plugin>@<marketplace> \| @<marketplace>]     | --keep-data --local --scope user\|project                                              |
       | 9     | enable                    | enable <plugin>@<marketplace>                            | --local --scope user\|project                                                          |
-      | 10    | disable                   | disable <plugin>@<marketplace>                           | --local --scope user\|project                                                          |
+      | 10    | disable                   | disable <plugin>@<marketplace> \| --all                   | --local --all --scope user\|project                                                          |
       | 11    | uninstall                 | uninstall <plugin>@<marketplace>                         | --keep-data --prune --local --scope user\|project                                      |
       | 12    | prune                     | prune                                                    | --dry-run --scope user\|project                                                        |
       | 13    | pending                   | pending                                                  | --scope user\|project                                                                  |

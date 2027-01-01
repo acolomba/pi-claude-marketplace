@@ -6684,3 +6684,82 @@ test("SCACHE-01: a folded project row takes its fact from the project scope's cl
     verify(ctx);
   });
 });
+
+test("a project override changes the combined list while the user list keeps its own setting", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "tools",
+      manifest: { name: "tools", plugins: [{ name: "one", source: "./one", version: "1.0.0" }] },
+      installed: { one: { version: "1.0.0" } },
+      installablePluginDirs: ["one"],
+    });
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot, { recursive: true });
+    await writeFile(
+      project.baseConfigJsonPath,
+      JSON.stringify({ plugins: { "one@tools": { enabled: false } } }),
+    );
+    const { ctx } = makeCtx({ recordTally: true });
+    const { ctx: untrusted } = makeCtx();
+    when(() => ctx.isProjectTrusted())
+      .thenReturn(true)
+      .once();
+    when(() => untrusted.isProjectTrusted())
+      .thenReturn(false)
+      .once();
+    const args = { ctx, cwd, mcpImplementation: "adapter" as const };
+
+    // act
+    const combined = await loadPluginListPayload(args);
+    const user = await loadPluginListPayload({ ...args, scope: "user" });
+    const untrustedView = await loadPluginListPayload({ ...args, ctx: untrusted });
+
+    // assert
+    assert.equal(combined[0]!.plugins[0]!.status, "disabled");
+    assert.equal(user[0]!.plugins[0]!.status, "installed");
+    assert.equal(untrustedView[0]!.plugins[0]!.status, "installed");
+  });
+});
+
+for (const enabled of [true, false]) {
+  test(`the list selects only plugins whose enabled state is ${enabled}`, async (t) => {
+    // arrange
+    const { home, cwd } = await createHermeticEnvironment(t, "filtered-list-");
+    await seedMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp1",
+      manifest: {
+        name: "mp1",
+        plugins: [
+          { name: "alpha", source: "./alpha" },
+          { name: "beta", source: "./beta" },
+        ],
+      },
+      installed: { alpha: { version: "1.0.0", disabled: true }, beta: { version: "1.0.0" } },
+      installablePluginDirs: ["alpha", "beta"],
+    });
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "filtered list" });
+
+    // act
+    const rows = await loadPluginListPayload({
+      ctx,
+      cwd,
+      mcpImplementation: "adapter",
+      enabled,
+      disabled: !enabled,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      rows[0]!.plugins.map((row) => row.name),
+      [enabled ? "beta" : "alpha"],
+    );
+    verify(ctx);
+  });
+}

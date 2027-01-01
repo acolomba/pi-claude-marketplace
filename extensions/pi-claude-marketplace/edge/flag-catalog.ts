@@ -239,7 +239,11 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
     },
     WRITE_TARGET_FLAG_ENTRY,
   ],
-  list: STATUS_FILTER_FLAG_ENTRIES,
+  list: [
+    ...STATUS_FILTER_FLAG_ENTRIES,
+    { name: "--enabled", description: "Show enabled plugins", parse: true, complete: true },
+    { name: "--disabled", description: "Show disabled plugins", parse: true, complete: true },
+  ],
   info: [
     // FTCH-03: `info --fetch` warms the git-source clone cache, then resolves.
     {
@@ -255,7 +259,10 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   reinstall: [KEEP_DATA_FLAG_ENTRY, WRITE_TARGET_FLAG_ENTRY],
   fetch: [],
   enable: [WRITE_TARGET_FLAG_ENTRY],
-  disable: [WRITE_TARGET_FLAG_ENTRY],
+  disable: [
+    WRITE_TARGET_FLAG_ENTRY,
+    { name: "--all", description: "Disable all enabled plugins", parse: true, complete: true },
+  ],
   configure: [],
   pending: [],
   apply: [],

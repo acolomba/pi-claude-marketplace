@@ -23,7 +23,7 @@ import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
-  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user|project]";
+  "Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--enabled] [--disabled] [--scope user|project]";
 
 // The boolean FILTER flags scanned in the positional loop derive from the
 // catalog's list parse-set (RSTA-07: `--remote` joins the PL-1 filter family).
@@ -81,6 +81,8 @@ export function makeListHandler(completionCache?: CompletionCache): SubcommandHa
       ...(nonFlagPositionals[0] !== undefined && { marketplace: nonFlagPositionals[0] }),
       ...(scope !== undefined && { scope }),
       ...statusFilterOptions(filterFlags),
+      ...(filterFlags.has("--enabled") && { enabled: true }),
+      ...(filterFlags.has("--disabled") && { disabled: true }),
     });
   });
 }

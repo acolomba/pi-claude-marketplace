@@ -18,7 +18,7 @@ describe("commandHelp", () => {
       [
         "list",
         "/claude:plugin list [<marketplace>]",
-        "--installed --available --unavailable --partial --remote --scope user|project",
+        "--installed --available --unavailable --partial --remote --enabled --disabled --scope user|project",
       ],
       ["info", "/claude:plugin info <plugin>@<marketplace>", "--fetch --scope user|project"],
       [
@@ -47,7 +47,11 @@ describe("commandHelp", () => {
         "--keep-data --local --scope user|project",
       ],
       ["enable", "/claude:plugin enable <plugin>@<marketplace>", "--local --scope user|project"],
-      ["disable", "/claude:plugin disable <plugin>@<marketplace>", "--local --scope user|project"],
+      [
+        "disable",
+        "/claude:plugin disable <plugin>@<marketplace> | --all",
+        "--local --all --scope user|project",
+      ],
       [
         "uninstall",
         "/claude:plugin uninstall <plugin>@<marketplace>",

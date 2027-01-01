@@ -149,7 +149,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  reset [--scope user|project] [--keep-data]\n" +
   "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
@@ -176,7 +176,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  reset [--scope user|project] [--keep-data]\n" +
   "  autoapply [on|off|inherit] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  disable <plugin>@<marketplace> | --all [--scope user|project] [--local]\n" +
   "  configure [<plugin>@<marketplace> [KEY=VALUE ...]]   (alias: config)\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +

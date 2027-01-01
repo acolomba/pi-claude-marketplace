@@ -129,7 +129,11 @@ const reference: Record<CatalogVerb, readonly [syntax: string, route: string, sc
     multiple,
   ],
   enable: [plugin, "Installed → plugin → Enable. Reload to activate the plugin.", single],
-  disable: [plugin, "Installed → plugin → Disable. Reload to deactivate the plugin.", single],
+  disable: [
+    plugin + " | --all",
+    "Installed → plugin → Disable. Reload to deactivate the plugin.",
+    single,
+  ],
   uninstall: [plugin, "Installed → plugin → Uninstall. Confirm removal and reload.", single],
   prune: [
     "",

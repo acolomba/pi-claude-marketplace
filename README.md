@@ -303,6 +303,8 @@ The `disable` and `enable` commands change a plugin and write its `enabled` key 
 /claude:plugin enable context7@context7-marketplace
 ```
 
+To hide a user plugin in one trusted project, use `disable --scope project`. To remove the override, use `enable --scope project`. Reload Pi after each change. Other extensions can still read agents, workflows and MCP entries from user files.
+
 For more information, see [Plugin enablement](docs/plugin-enablement.md).
 
 ## Plugin options

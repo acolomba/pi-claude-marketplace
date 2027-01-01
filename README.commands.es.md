@@ -179,7 +179,11 @@ Abre el explorador en Pi con cualquiera de estos comandos.
 /claude:plugin
 ```
 
+Para desactivar todos los complementos de ambos ámbitos, ejecuta `disable --all` sin indicar un ámbito ni una capa.
+
 #### plugin list
+
+Usa `--enabled` o `--disabled` para filtrar los complementos instalados.
 
 Lista los complementos disponibles para instalar. Omite el nombre del mercado para listar en todos los mercados configurados.
 

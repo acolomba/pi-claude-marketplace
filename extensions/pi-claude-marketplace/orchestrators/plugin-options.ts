@@ -58,6 +58,7 @@ import {
 } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { optionOwnerOf } from "../persistence/option-owner.ts";
+import { sessionRecords } from "../persistence/project-disables.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -211,10 +212,15 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
     cwd: string,
     saved: SavedOptions,
     entries: AdapterEntries,
+    projectLoads: boolean,
   ): Promise<OptionScopeOutcome> {
     try {
       const locations = locationsFor(scope, cwd);
-      const state = await deps.loadState(locations.extensionRoot);
+      const state = await sessionRecords(
+        await deps.loadState(locations.extensionRoot),
+        locations,
+        projectLoads,
+      );
       const found = await stateVariables(locations, state, saved, { env: deps.env, entries });
       return {
         kind: "fresh",
@@ -239,14 +245,16 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
   }
 
   async function applyUserScope(entries: AdapterEntries): Promise<void> {
-    apply(await scopeOutcome("user", homedir(), await readSaved(), entries), { kind: "keep" });
+    apply(await scopeOutcome("user", homedir(), await readSaved(), entries, false), {
+      kind: "keep",
+    });
   }
 
   async function applyLoaded(load: LastLoad, entries: AdapterEntries): Promise<void> {
     const saved = await readSaved();
-    const user = await scopeOutcome("user", load.cwd, saved, entries);
+    const user = await scopeOutcome("user", load.cwd, saved, entries, load.projectTrusted);
     const project: OptionScopeOutcome = load.projectTrusted
-      ? await scopeOutcome("project", load.cwd, saved, entries)
+      ? await scopeOutcome("project", load.cwd, saved, entries, load.projectTrusted)
       : { kind: "remove" };
     apply(user, project);
   }

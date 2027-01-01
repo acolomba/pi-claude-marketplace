@@ -69,6 +69,7 @@ import {
 } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { projectDisables, withProjectDisables } from "../../persistence/project-disables.ts";
 import { readSavedOptions, type SavedOptions } from "../../persistence/saved-options.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -174,6 +175,8 @@ export interface PluginListPayloadOptions {
   readonly marketplace?: string;
   /** PL-1 union filter: include installed plugins. */
   readonly installed?: boolean;
+  readonly enabled?: boolean;
+  readonly disabled?: boolean;
   /** PL-1 union filter: include available (not-yet-installed installable) plugins. */
   readonly available?: boolean;
   /** PL-1 union filter: include STRUCTURALLY-uninstallable (⊘) plugins.
@@ -238,13 +241,15 @@ export interface ListPluginsOptions extends Omit<
  * When any one is true, show UNION of the selected buckets.
  */
 function filtersPassive(opts: PluginListPayloadOptions): boolean {
-  return (
-    opts.installed !== true &&
-    opts.available !== true &&
-    opts.unavailable !== true &&
-    opts.partial !== true &&
-    opts.remote !== true
-  );
+  return ![
+    opts.enabled,
+    opts.disabled,
+    opts.installed,
+    opts.available,
+    opts.unavailable,
+    opts.partial,
+    opts.remote,
+  ].includes(true);
 }
 
 /**
@@ -259,6 +264,10 @@ function shouldShow(
   status: PluginRenderStatus,
   bucket: FilterBucket,
 ): boolean {
+  if (bucket === "installed-inventory" && (status === "disabled" ? opts.disabled : opts.enabled)) {
+    return true;
+  }
+
   if (filtersPassive(opts)) {
     return true;
   }
@@ -831,6 +840,17 @@ function foldsInBothScopeView(
   return opts.scope === undefined && isOrphanMarketplaceClone(projectMp, userMp);
 }
 
+function userListState(
+  opts: PluginListPayloadOptions,
+  userStore: ExtensionState,
+  projectMerged: MergedConfig,
+): ExtensionState {
+  const hidden = projectDisables(projectMerged);
+  return opts.scope === undefined && hidden.size > 0 && opts.ctx.isProjectTrusted()
+    ? withProjectDisables(userStore, hidden)
+    : userStore;
+}
+
 /**
  * D-02: pure payload builder for the cross-scope
  * plugin list. Reads BOTH scopes' state regardless of `opts.scope` -- the
@@ -845,7 +865,7 @@ export async function loadPluginListPayload(
   // D-13-19: read both scopes' state.
   const userLocations = locationsFor("user", opts.cwd);
   const projectLocations = locationsFor("project", opts.cwd);
-  const [userState, projectState, userOutcome, projectOutcome, saved] = await Promise.all([
+  const [userStore, projectState, userOutcome, projectOutcome, saved] = await Promise.all([
     loadState(userLocations.extensionRoot),
     loadState(projectLocations.extensionRoot),
     // SPLIT-01 rewire: autoupdate lives in claude-plugins.json (config).
@@ -856,6 +876,7 @@ export async function loadPluginListPayload(
   ]);
   const userMerged = userOutcome.merged;
   const projectMerged = projectOutcome.merged;
+  const userState = userListState(opts, userStore, projectMerged);
 
   const blocks: BuiltMarketplace[] = [];
 

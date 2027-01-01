@@ -11,6 +11,74 @@ Feature: Plugin enable
       | demo | 1.0.0   |
     Given the marketplace "fixtures" is added to the project scope
 
+  Scenario: A local enable refuses to leave a user plugin hidden by the project base config
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | fixtures    | demo   | false   |
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin enable demo@fixtures --scope project --local"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | requires config | project | Both project layers disable demo@fixtures. Remove the override from one file before enabling it in the other. | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: A project must restore a user plugin's dependency before restoring the plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has run "/claude:plugin disable lib@tools --scope project"
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin enable app@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status | reasons                | scope   | cause chain                             | cause truncated | leaks | rollback partial |
+      | tools            | project           | app@tools | app  | failed | dependency unsatisfied | project | Enable lib@tools first, then app@tools. | false           |       |                  |
+    Then the config and installation record bytes of the project scope are unchanged
+    When the user reloads pi
+    Then the session offers no skills
+
+  Scenario: A project restores a user plugin without adding its marketplace
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace remove fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin enable demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the "claude-plugins.json" file of the project scope declares no marketplaces
+    Then the project scope holds no marketplace record
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
   Scenario: Enable restores the model mapping from the last update
     Given the marketplace "fixtures" offers these plugins with dependencies:
       | name | version | dependencies |

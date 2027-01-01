@@ -13,11 +13,11 @@
  * without asking is the gap D-LOC-01 accepts.
  */
 import { stat } from "node:fs/promises";
-import { homedir } from "node:os";
 import path from "node:path";
 
 import { asAbsolutePluginRoot } from "../domain/plugin-root.ts";
 import { locationsFor } from "../persistence/locations.ts";
+import { sessionRecords } from "../persistence/project-disables.ts";
 import { isRecordedButDisabled, loadState } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, isErrnoException, StateGenerationError } from "../shared/errors.ts";
@@ -151,24 +151,21 @@ export async function recomputePluginPath(
 
   const skipped: SkippedPathScope[] = [];
   const candidateBinDirs: string[] = [];
-  // user scope ignores cwd (getAgentDir()); pass homedir() for symmetry.
-  const scopeRoots: { scope: "user" | "project"; extensionRoot: string }[] = [
-    { scope: "user", extensionRoot: locationsFor("user", homedir()).extensionRoot },
-  ];
+  const scopeRoots = [locationsFor("user", cwd)];
   if (projectTrusted) {
-    scopeRoots.push({
-      scope: "project",
-      extensionRoot: locationsFor("project", cwd).extensionRoot,
-    });
+    scopeRoots.push(locationsFor("project", cwd));
   }
 
-  for (const { scope, extensionRoot } of scopeRoots) {
+  for (const locations of scopeRoots) {
     try {
       // eslint-disable-next-line no-await-in-loop -- two scopes, one state read each
-      candidateBinDirs.push(...collectBinDirs(await loadState(extensionRoot)));
+      const state = await loadState(locations.extensionRoot);
+      // eslint-disable-next-line no-await-in-loop -- read the project choices for the user scope
+      const visible = await sessionRecords(state, locations, projectTrusted);
+      candidateBinDirs.push(...collectBinDirs(visible));
     } catch (err) {
       if (!(err instanceof StateGenerationError)) {
-        skipped.push({ scope, reason: errorMessage(err) });
+        skipped.push({ scope: locations.scope, reason: errorMessage(err) });
       }
     }
   }
