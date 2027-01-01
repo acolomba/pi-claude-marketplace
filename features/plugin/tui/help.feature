@@ -91,7 +91,7 @@ Feature: Plugin TUI help
       | 16    | autoapply                 | autoapply [on\|off\|inherit]                             | --local --scope user\|project                                                          |
       | 17    | import                    | import                                                   | --scope user\|project                                                                  |
       | 18    | reload                    | reload                                                   | none                                                                                   |
-      | 19    | marketplace add           | marketplace add <source>                                 | --local --scope user\|project                                                          |
+      | 19    | marketplace add           | marketplace add <source>                                 | --local --sparse --scope user\|project                                                 |
       | 20    | marketplace remove        | marketplace remove <name>                                | --local --scope user\|project                                                          |
       | 21    | marketplace info          | marketplace info <name>                                  | --scope user\|project                                                                  |
       | 22    | marketplace list          | marketplace list                                         | --scope user\|project                                                                  |

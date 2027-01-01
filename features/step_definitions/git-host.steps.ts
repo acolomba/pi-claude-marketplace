@@ -743,6 +743,18 @@ Then(
   },
 );
 
+Then(
+  "the git host receives these catalog credentials:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const rows = this.requestHeadersOfLastCommand().map(({ path, headers }) => [
+      path,
+      headers.authorization,
+      headers["x-registry"],
+    ]);
+    assert.deepStrictEqual([["path", "authorization", "registry"], ...rows], table.raw());
+  },
+);
+
 Given(
   "the git host holds its answer for the {git repository}",
   async function (this: ScenarioWorld, reference: GitRepositoryReference): Promise<void> {

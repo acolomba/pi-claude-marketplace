@@ -51,6 +51,12 @@ describe("downloadArchive", () => {
   test("sends approved headers on the first origin and drops them permanently on a redirect", async (t) => {
     // arrange
     const work = await staging(t);
+    const marketplaceHeaders = {
+      authorization: "registry",
+      "X-Registry": "keep",
+      "X-ENTRY": "old",
+      cookie: "bad",
+    };
     const headers = {
       Host: "bad",
       cOoKiE: "bad",
@@ -72,7 +78,7 @@ describe("downloadArchive", () => {
 
     // act
     const file = await downloadArchive(
-      { url: URL_A, headers, helperHeaders, sha256 },
+      { url: URL_A, marketplaceHeaders, headers, helperHeaders, sha256 },
       work,
       undefined,
       ZIP.length,
@@ -80,7 +86,7 @@ describe("downloadArchive", () => {
 
     // assert
     assert.deepStrictEqual(await readFile(file), ZIP);
-    const approved = { authorization: "fresh", "x-entry": "keep" };
+    const approved = { authorization: "fresh", "x-entry": "keep", "x-registry": "keep" };
     assert.deepStrictEqual(
       requests.map((request) => [
         request.url,

@@ -702,16 +702,11 @@
     {
       "id": "marketplace.source.file.path",
       "capability": "Names the catalog file on this computer, which Claude Code reads in place.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/marketplace/add.feature :: Adding a marketplace records it in the chosen scope",
-        "features/marketplace/file-source-update.feature :: An external manifest is refreshed from its original file"
-      ],
-      "limits": [
-        {
-          "text": "`/claude:plugin import` leaves out a marketplace whose source in the settings of Claude Code is such a file. The user has to add it by its path.",
-          "requirement": "PSRK-04"
-        }
+        "features/marketplace/file-source-update.feature :: An external manifest is refreshed from its original file",
+        "features/plugin/import.feature :: Import reads the catalog file that the settings name and installs its plugin"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
@@ -719,11 +714,12 @@
     {
       "id": "marketplace.source.file.source",
       "capability": "Marks the source of a marketplace as one catalog file on this computer. Only a marketplace can have this source.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "A source object with this value stands in the settings of Claude Code, and `/claude:plugin import` leaves that marketplace out with a warning. `/claude:plugin marketplace add` with the path of the file adds such a marketplace.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources",
+      "scenarios": [
+        "features/plugin/import.feature :: Import reads the catalog file that the settings name and installs its plugin"
+      ]
     },
     {
       "id": "marketplace.source.git-subdir.path",
@@ -781,11 +777,12 @@
     {
       "id": "marketplace.source.git.path",
       "capability": "Names the place of the catalog file in the git repository of a marketplace, when it is not `.claude-plugin/marketplace.json`.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source, so the catalog must stand at `.claude-plugin/marketplace.json`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Import installs a plugin from a git marketplace with a custom catalog and a sparse checkout"
+      ]
     },
     {
       "id": "marketplace.source.git.ref",
@@ -822,11 +819,12 @@
     {
       "id": "marketplace.source.git.sparsePaths",
       "capability": "Lists the folders of a git repository to check out for a marketplace, so that a large repository costs less.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source and checks out every folder.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Import installs a plugin from a git marketplace with a custom catalog and a sparse checkout"
+      ]
     },
     {
       "id": "marketplace.source.git.url",
@@ -842,11 +840,12 @@
     {
       "id": "marketplace.source.github.path",
       "capability": "Names the place of the catalog file in the GitHub repository of a marketplace, when it is not `.claude-plugin/marketplace.json`. The source of a plugin has no such field.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source, so the catalog must stand at `.claude-plugin/marketplace.json`.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Refresh keeps a github marketplace's custom catalog and sparse checkout after import"
+      ]
     },
     {
       "id": "marketplace.source.github.ref",
@@ -904,11 +903,12 @@
     {
       "id": "marketplace.source.github.sparsePaths",
       "capability": "Lists the folders of a GitHub repository to check out for a marketplace, so that a large repository costs less.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` ignores this field of a source and checks out every folder.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/sparse-checkout.feature :: Refresh keeps a github marketplace's custom catalog and sparse checkout after import"
+      ]
     },
     {
       "id": "marketplace.source.hostPattern.hostPattern",
@@ -993,35 +993,42 @@
     {
       "id": "marketplace.source.settings.name",
       "capability": "Gives the name of the marketplace whose catalog is written in the settings file, which must equal the key of its entry.",
-      "state": "open",
-      "requirement": "PSRK-04",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.settings.owner",
       "capability": "Names the maintainer of the catalog that is written in the settings file.",
-      "state": "open",
-      "requirement": "PSRK-04",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.settings.plugins",
       "capability": "Holds the entries of the catalog that is written in the settings file.",
-      "state": "open",
-      "requirement": "PSRK-04",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.settings.source",
       "capability": "Marks a marketplace whose catalog is written in the settings file itself, with no file or repository of its own.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today `/claude:plugin import` leaves out a marketplace with this source, with a warning.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources",
+      "scenarios": [
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download"
+      ]
     },
     {
       "id": "marketplace.source.skills-dir.source",
@@ -1052,21 +1059,25 @@
     },
     {
       "id": "marketplace.source.url.headers",
-      "capability": "Holds the HTTP headers that are sent with the download of a catalog file, such as a token for a private host.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today the download sends no header from the settings.",
+      "capability": "Supplies headers for the catalog and plugin archives on its origin.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one",
+        "features/plugin/archive-source.feature :: A same-origin archive receives the stored and helper headers of its marketplace"
+      ]
     },
     {
       "id": "marketplace.source.url.headersHelper",
-      "capability": "Names a command that prints the HTTP headers for the download of a catalog file, for a token that expires soon.",
-      "state": "open",
-      "requirement": "PSRK-04",
-      "note": "Today the command does not run.",
+      "capability": "Names a command that receives the catalog URL and known marketplace name and supplies headers for the catalog and same-origin plugin archives.",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type",
+      "scenarios": [
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one",
+        "features/plugin/archive-source.feature :: A same-origin archive receives the stored and helper headers of its marketplace"
+      ]
     },
     {
       "id": "marketplace.source.url.ref",

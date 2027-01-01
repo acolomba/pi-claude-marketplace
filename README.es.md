@@ -260,7 +260,7 @@ Cada ámbito tiene dos capas. La capa base es `claude-plugins.json`. La capa loc
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-Pi combina la configuración base y la local en cada ámbito. Para los mercados y complementos, los ajustes locales tienen prioridad sobre los ajustes correspondientes de la configuración base.
+Pi combina la configuración base y la local en cada ámbito. Si ambos archivos declaran el mismo mercado, Pi usa solo la entrada local. Si esa entrada omite `autoupdate`, se aplica el valor predeterminado del mercado. Para los complementos, cada ajuste local tiene prioridad sobre el ajuste correspondiente de la configuración base.
 
 De forma predeterminada, `marketplace add` e `install` escriben en el archivo base del ámbito de usuario. Para escribir en el ámbito del proyecto, agrega `--scope project`. Para escribir en el archivo local, agrega `--local`.
 

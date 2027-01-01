@@ -1129,7 +1129,7 @@ async function checkOutMarketplaceTagCopy(
     await gitOps.checkout({ dir: staging, ref: tagOid, fromCopiedGitDir: true });
   }
 
-  await runMarketplaceSubmoduleStep(gitOps, { dir: staging, ...authOption });
+  await runMarketplaceSubmoduleStep(gitOps, { dir: staging, source: remote, ...authOption });
 }
 
 /**
@@ -1256,7 +1256,8 @@ export async function seedSameRepoPluginMirrors(args: {
 
   const state = await loadState(locations.extensionRoot);
   const mp = ownValue(state.marketplaces, marketplaceName);
-  if (mp === undefined) {
+  // A sparse checkout omits files a plugin from the same repository can need.
+  if (mp === undefined || gitMarketplaceSource(mp.source)?.sparsePaths !== undefined) {
     return;
   }
 
@@ -1442,7 +1443,7 @@ export async function materializeMarketplaceTagClone(args: {
   const key =
     remote === undefined
       ? pluginCloneKey(marketplaceUrl, args.tagOid)
-      : marketplaceTagCopyKey(marketplaceUrl, args.tagOid);
+      : marketplaceTagCopyKey(marketplaceUrl, args.tagOid, remote);
   const dest = await args.locations.pluginCloneDir(key);
 
   // A present key dir is a byte-equivalent warm cache (same key => same tag

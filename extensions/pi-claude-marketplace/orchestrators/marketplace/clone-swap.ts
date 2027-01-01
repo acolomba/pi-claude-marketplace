@@ -111,7 +111,7 @@ export type RefreshPlans = Pick<CloneSwapArgs, "freshness" | "reclone" | "cloneS
 export function marketplaceRefreshPlans(
   source: GitHubSource | UrlSource,
   gitHubSsh: GitHubSshOps,
-): RefreshPlans {
+): RefreshPlans & Pick<CloneSwapArgs, "liveMarker"> {
   const plan = (): Promise<TransportPlan> =>
     planMarketplaceClone({
       source,
@@ -119,7 +119,12 @@ export function marketplaceRefreshPlans(
       probe: () => gitHubSsh.probe(),
     });
 
-  return { freshness: plan, reclone: plan, cloneShape: cloneMarketplaceCheckout };
+  return {
+    freshness: plan,
+    reclone: plan,
+    cloneShape: (input) => cloneMarketplaceCheckout({ ...input, source }),
+    liveMarker: source.path ?? MARKETPLACE_MANIFEST_MARKER,
+  };
 }
 
 /** The rename the swap moves whole checkouts with; tests inject a failing one. */
@@ -207,7 +212,7 @@ export interface CloneSwapArgs {
   readonly auth: GitAuthBundle;
   /**
    * The file, relative to the checkout, whose presence makes a checkout valid:
-   * `.claude-plugin/marketplace.json` for a marketplace, `.git/HEAD` for a
+   * the configured catalog for a marketplace, `.git/HEAD` for a
    * mirror.
    */
   readonly liveMarker: string;

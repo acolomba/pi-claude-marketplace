@@ -241,26 +241,26 @@
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_CACHE_DIR",
       "capability": "Names another folder for the marketplaces and the plugins, in place of `~/.claude/plugins`.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_DIRS",
       "capability": "Names folders whose plugins load for this session only, as the option `--plugin-dir` does.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_DIR_WATCH",
       "capability": "Sets whether a mod loads again when its code changes. `0` turns this off. Without the variable, the mods of a `--plugin-dir` folder do so in the terminal only.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS",
@@ -301,10 +301,10 @@
     {
       "id": "env.var.CLAUDE_CODE_PLUGIN_SEED_DIR",
       "capability": "Names folders with marketplaces and plugins that are only read, so a container image can bring them along.",
-      "state": "open",
-      "requirement": "PSRK-05",
+      "state": "declined",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/env-vars"
+      "source": "https://code.claude.com/docs/en/env-vars",
+      "decision": "D-CPL18-01"
     },
     {
       "id": "env.var.CLAUDE_CODE_SUBAGENT_EFFORT",
@@ -951,20 +951,17 @@
       "scenarios": [
         "features/plugin/import.feature :: Importing adds an extra known marketplace that no enabled plugin names",
         "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref",
-        "features/plugin/import.feature :: Importing settings that declare an ssh git marketplace adds it over ssh"
+        "features/plugin/import.feature :: Importing settings that declare an ssh git marketplace adds it over ssh",
+        "features/plugin/import.feature :: Import reads the catalog file that the settings name and installs its plugin",
+        "features/plugin/import.feature :: Import adds a catalog from the settings without a download",
+        "features/marketplace/sparse-checkout.feature :: Import installs a plugin from a git marketplace with a custom catalog and a sparse checkout",
+        "features/marketplace/sparse-checkout.feature :: Refresh keeps a github marketplace's custom catalog and sparse checkout after import",
+        "features/marketplace/hosted-source-update.feature :: A hosted marketplace refresh sends the imported headers and lets the helper replace one"
       ],
       "limits": [
         {
-          "text": "`/claude:plugin import` leaves out a source of the kind `file`, which is one catalog file on this computer.",
-          "requirement": "PSRK-04"
-        },
-        {
           "text": "`/claude:plugin import` does not copy `autoUpdate`.",
           "requirement": "PLDG-07"
-        },
-        {
-          "text": "`/claude:plugin import` leaves out a source of the kind `settings`, which holds the catalog itself. It ignores `path`, `headers`, `headersHelper`, and `sparsePaths` in the other kinds.",
-          "requirement": "PSRK-04"
         },
         {
           "text": "Claude Code also takes the name `additionalMarketplaces` for this setting. `/claude:plugin import` does not read it.",

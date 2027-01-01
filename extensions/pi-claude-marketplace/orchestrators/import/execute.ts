@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
-import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
+import { optionFields, parsePluginSource, samePlannedSource } from "../../domain/source.ts";
 import {
   carriedClone,
   cloneNoteOf,
@@ -26,6 +26,7 @@ import { enabledRowFromOutcome } from "../../orchestrators/reconcile/notify.ts";
 import { marketplaceSourceClaims, planReconcile } from "../../orchestrators/reconcile/plan.ts";
 import {
   loadConfig,
+  type MarketplaceConfigEntry,
   type PluginConfigEntry,
   type ScopeConfig,
 } from "../../persistence/config-io.ts";
@@ -86,6 +87,7 @@ import { withLockedStateTransaction } from "../../transaction/with-state-guard.t
 import { noteCause } from "../plugin/update-row.ts";
 
 import { IMPORT_CONTEXT, type ImportMsg } from "./execute.messaging.ts";
+import { prepareImportHeaders } from "./headers.ts";
 import { buildClaudeImportPlan } from "./marketplaces.ts";
 import { loadMergedClaudeSettingsForScope as defaultLoadSettings } from "./settings.ts";
 
@@ -1568,6 +1570,8 @@ async function addOnePlannedMarketplace(
       scope: marketplace.scope,
       cwd: opts.cwd,
       rawSource: marketplace.source,
+      declaredName: marketplace.marketplace,
+      ...optionFields(marketplace.options),
       completionCache: opts.completionCache,
       notifications: { mode: "orchestrated" },
       ...(opts.gitOps !== undefined && { gitOps: opts.gitOps }),
@@ -1668,7 +1672,7 @@ function desiredConfigFor(scopePlan: ScopedImportPlan): MergedConfig {
   const marketplaces: MergedConfig["marketplaces"] = {};
   for (const marketplace of scopePlan.marketplacesToEnsure) {
     setOwn(marketplaces, marketplace.marketplace, {
-      entry: { source: marketplace.source },
+      entry: marketplaceEntry(marketplace),
       source: "base",
     });
   }
@@ -1894,7 +1898,7 @@ function recordsSourceUnderAnotherName(
 ): boolean {
   return Object.entries(state.marketplaces).some(
     ([name, record]) =>
-      samePlannedSource(record.source, marketplace.source) === "same" &&
+      samePlannedSource(record.source, marketplace.source, marketplace.options) === "same" &&
       name !== marketplace.marketplace,
   );
 }
@@ -2090,7 +2094,12 @@ async function executeScopedPlan(
 
   let read: ImportReadPass;
   try {
+    const headers = prepareImportHeaders(scopePlan, opts.cwd);
+    scopePlan = headers.safe;
     read = await readPassForImport(opts, scopePlan);
+    if (read.kind === "planned") {
+      await headers.save();
+    }
   } catch (err) {
     pushDiagnostic(
       result,
@@ -2472,17 +2481,18 @@ async function stampReenabledWhereLocalDeclares(
   return { ...ensure, plugins };
 }
 
+function marketplaceEntry({ source, options }: PlannedMarketplace): MarketplaceConfigEntry {
+  return { source, ...optionFields(options) };
+}
+
 function buildBatchedPatchForScope(
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
   configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
 ): { ensure: ImportConfigPatch; repair: ImportConfigPatch } {
-  // Map marketplace name -> verbatim rawSource so the batched patch records
-  // `source: rawSource` exactly as the user/Claude settings declared it
-  // (`samePlannedSource` contract).
-  const rawSourceByName = new Map<string, string>();
+  const entries = new Map<string, MarketplaceConfigEntry>();
   for (const mp of scopePlan.marketplacesToEnsure) {
-    rawSourceByName.set(mp.marketplace, mp.source);
+    entries.set(mp.marketplace, marketplaceEntry(mp));
   }
 
   const marketplaces: ImportConfigPatch["marketplaces"] = {};
@@ -2491,15 +2501,15 @@ function buildBatchedPatchForScope(
       continue;
     }
 
-    const rawSource = rawSourceByName.get(added.marketplace);
-    if (rawSource === undefined) {
+    const entry = entries.get(added.marketplace);
+    if (entry === undefined) {
       // Defensive: should not happen -- every addedMarketplaces entry
       // originated from a marketplacesToEnsure entry. Skip rather than
       // synthesize a wrong source.
       continue;
     }
 
-    setOwn(marketplaces, declaredNameFor(configClaims, added.marketplace), { source: rawSource });
+    setOwn(marketplaces, declaredNameFor(configClaims, added.marketplace), entry);
   }
 
   const plugins: Record<string, Partial<PluginConfigEntry>> = {};
@@ -2516,7 +2526,7 @@ function buildBatchedPatchForScope(
 
   return {
     ensure: { marketplaces, plugins },
-    repair: buildRepairPatchForScope(result, scopePlan, rawSourceByName, configClaims),
+    repair: buildRepairPatchForScope(result, scopePlan, entries, configClaims),
   };
 }
 
@@ -2529,7 +2539,7 @@ function buildBatchedPatchForScope(
 function buildRepairPatchForScope(
   result: MutableImportResult,
   scopePlan: ScopedImportPlan,
-  rawSourceByName: ReadonlyMap<string, string>,
+  entries: ReadonlyMap<string, MarketplaceConfigEntry>,
   configClaims: ReadonlyMap<string, ConfigMarketplaceClaim>,
 ): ImportConfigPatch {
   const marketplaces: ImportConfigPatch["marketplaces"] = {};
@@ -2538,14 +2548,12 @@ function buildRepairPatchForScope(
       continue;
     }
 
-    const rawSource = rawSourceByName.get(skipped.marketplace);
-    if (rawSource === undefined) {
+    const entry = entries.get(skipped.marketplace);
+    if (entry === undefined) {
       continue;
     }
 
-    setOwn(marketplaces, declaredNameFor(configClaims, skipped.marketplace), {
-      source: rawSource,
-    });
+    setOwn(marketplaces, declaredNameFor(configClaims, skipped.marketplace), entry);
   }
 
   const plugins = turnedOffOptional(result, scopePlan, configClaims);

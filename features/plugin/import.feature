@@ -7,6 +7,47 @@ Feature: Plugin import
   Background:
     Given the marketplace "fixtures" is published as a dir source
 
+  Scenario: Import reads the catalog file that the settings name and installs its plugin
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "enabledPlugins": { "demo@fixtures": true },
+        "extraKnownMarketplaces": {
+          "fixtures": {
+            "source": { "source": "file", "path": "{home}/marketplaces/fixtures/.claude-plugin/marketplace.json" }
+          }
+        }
+      }
+      """
+    When the user runs "/claude:plugin import --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id            | name | version | status    | reasons | scope |
+      | fixtures         | user              | added              | demo@fixtures | demo | 1.0.0   | installed |         | user  |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name     | source                                                       |
+      | fixtures | {home}/marketplaces/fixtures/.claude-plugin/marketplace.json |
+    Then the git host receives no request
+
+  Scenario: Import adds a catalog from the settings without a download
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": { "source": "settings", "name": "tools", "owner": { "name": "Acme" }, "plugins": [] }
+          }
+        }
+      }
+      """
+    When the user runs "/claude:plugin import --scope user"
+    Then the result lists these marketplaces:
+      | name  | scope | status |
+      | tools | user  | added  |
+    Then the git host receives no request
+
   Scenario: Import preserves two scoped copies of the same plugin
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -113,9 +154,9 @@ Feature: Plugin import
     Given the files of the user scope are remembered
     When the user runs "/claude:plugin import"
     Then the command reports these results:
-      | kind       | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                        | lines                                                                                                                                                               |
-      | cascade    | info     | true         | Import      | 0              | 0              | 2                   |                               |                                                                                                                                                                     |
-      | diagnostic | warning  | false        |             |                |                |                     | 1 import diagnostic surfaced. | Skipping Claude marketplace "remote" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable). |
+      | kind       | severity | needs reload | tally label | tally failures | tally warnings | tally success count | header                        | lines                                                                                        |
+      | cascade    | info     | true         | Import      | 0              | 0              | 2                   |                               |                                                                                              |
+      | diagnostic | warning  | false        |             |                |                |                     | 1 import diagnostic surfaced. | Skipping Claude marketplace "remote" because its source is missing, invalid, or unsupported. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | id           | name | version | status    | reasons | scope   |
       | fixtures         | project           | added              | app@fixtures | app  | 1.0.0   | installed |         | project |
@@ -1107,9 +1148,9 @@ Feature: Plugin import
       """
     When the user runs "/claude:plugin import --scope user"
     Then the command reports these results:
-      | kind       | severity | needs reload | summary                      | tally label | tally failures | tally warnings | header                        | lines                                                                                                                                                                 |
-      | cascade    | error    | false        | Some operations have failed. | Import      | 2              | 0              |                               |                                                                                                                                                                       |
-      | diagnostic | warning  | false        |                              |             |                |                | 1 import diagnostic surfaced. | Skipping Claude marketplace "fixtures" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable). |
+      | kind       | severity | needs reload | summary                      | tally label | tally failures | tally warnings | header                        | lines                                                                                           |
+      | cascade    | error    | false        | Some operations have failed. | Import      | 2              | 0              |                               |                                                                                                 |
+      | diagnostic | warning  | false        |                              |             |                |                | 1 import diagnostic surfaced. | Skipping Claude marketplace "fixtures" because its source is missing, invalid, or unsupported.  |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | marketplace status | id         | name | status | reasons | scope | cause chain                                         | cause truncated | leaks | rollback partial |
       | other            | user              | failed             | demo@other | demo | failed |         | user  | Marketplace "other" is not added in the user scope. | false           |       |                  |
@@ -1289,9 +1330,9 @@ Feature: Plugin import
       """
     When the user runs "/claude:plugin import --scope user"
     Then the command reports these results:
-      | kind       | severity | needs reload | header                        | lines                                                                                                                                                              |
-      | cascade    | info     | false        |                               |                                                                                                                                                                    |
-      | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Skipping Claude marketplace "remote" because it has no supported url, github, or directory source (nested file/remote-marketplace.json sources are not importable). |
+      | kind       | severity | needs reload | header                        | lines                                                                                         |
+      | cascade    | info     | false        |                               |                                                                                               |
+      | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Skipping Claude marketplace "remote" because its source is missing, invalid, or unsupported.  |
 
   Scenario: Importing refuses while the user scope's installation record is of another generation and shows no state file path (GEN-03)
     Given the claude code settings file of the user scope holds this text:
@@ -1578,3 +1619,14 @@ Feature: Plugin import
     Then the "claude-plugins.json" file of the user scope declares these marketplaces:
       | name  | source                    |
       | tools | {home}/marketplaces/tools |
+
+  Scenario: Import warns about malformed settings without showing any part of a header value
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {"extraKnownMarketplaces":{"tools":{"source":{"source":"url","headers":{"Authorization":secretToken}}}}}
+      """
+    When the user runs "/claude:plugin import --scope user"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                        | lines                                         |
+      | cascade    | info     | false        |                               |                                               |
+      | diagnostic | warning  | false        | 1 import diagnostic surfaced. | Ignoring malformed Claude base settings JSON. |

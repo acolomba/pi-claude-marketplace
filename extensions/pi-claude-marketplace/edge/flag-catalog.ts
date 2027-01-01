@@ -281,7 +281,15 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   reload: [],
   help: [],
   "marketplace help": [],
-  "marketplace add": [WRITE_TARGET_FLAG_ENTRY],
+  "marketplace add": [
+    WRITE_TARGET_FLAG_ENTRY,
+    {
+      name: "--sparse",
+      description: "Check out only the named git directories",
+      parse: true,
+      complete: true,
+    },
+  ],
   "marketplace remove": [WRITE_TARGET_FLAG_ENTRY],
   "marketplace info": [],
   "marketplace list": [],

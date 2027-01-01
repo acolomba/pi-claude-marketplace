@@ -634,46 +634,45 @@ for (const { holding, requested, expectedMessage } of scopedMissCases) {
   });
 }
 
-const inheritedNamedLocalCases = [
+const namedLocalDefaults = [
   {
-    label: "inherits off from a base config that does not declare it",
+    label: "defaults off despite a base config that does not declare it",
     enable: false,
     base: { base: { source: "./base", autoupdate: false } },
     expectedMessage: "● mp [user] <no autoupdate> {already no autoupdate}",
     expectedLocal: undefined,
   },
   {
-    label: "inherits off from a base entry without a value",
+    label: "defaults off despite a base entry without a value",
     enable: false,
     base: { mp: { source: "./src" } },
     expectedMessage: "● mp [user] <no autoupdate> {already no autoupdate}",
     expectedLocal: undefined,
   },
   {
-    label: "inherits off from a base entry that has it off",
+    label: "defaults off despite a base entry that has it off",
     enable: false,
     base: { mp: { source: "./src", autoupdate: false } },
     expectedMessage: "● mp [user] <no autoupdate> {already no autoupdate}",
     expectedLocal: undefined,
   },
   {
-    label: "inherits on from a base entry that has it on",
+    label: "writes on even when the base entry already has it on",
     enable: true,
     base: { mp: { source: "./src", autoupdate: true } },
-    expectedMessage: "● mp [user] <autoupdate> {already autoupdate}",
-    expectedLocal: undefined,
+    expectedMessage: "● mp [user] <autoupdate>",
+    expectedLocal: BASE_FLIP_BYTES,
   },
   {
-    label: "writes an explicit off over a base entry that has it on",
+    label: "defaults off even when the base entry has it on",
     enable: false,
     base: { mp: { source: "./src", autoupdate: true } },
-    expectedMessage: "● mp [user] <no autoupdate>",
-    expectedLocal:
-      '{\n  "schemaVersion": 1,\n  "marketplaces": {\n    "mp": {\n      "source": "./src",\n      "autoupdate": false\n    }\n  },\n  "plugins": {}\n}\n',
+    expectedMessage: "● mp [user] <no autoupdate> {already no autoupdate}",
+    expectedLocal: undefined,
   },
 ] as const;
 
-for (const { label, enable, base, expectedMessage, expectedLocal } of inheritedNamedLocalCases) {
+for (const { label, enable, base, expectedMessage, expectedLocal } of namedLocalDefaults) {
   test(`LAYER-02: a named --local ${enable ? "enable" : "disable"} of a local entry without a value ${label}`, async () => {
     await withHermeticHome(async ({ cwd }) => {
       // arrange
@@ -1638,7 +1637,7 @@ test("CFG-03: an unnamed --local flip over an invalid local config fails and wri
   });
 });
 
-test("D-06: an unnamed flip sets the base value and leaves a local entry without a value to inherit it", async () => {
+test("D-06: an unnamed flip enables both declarations independently", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const locations = locationsFor("project", cwd);
@@ -1656,7 +1655,6 @@ test("D-06: an unnamed flip sets the base value and leaves a local entry without
       true,
     );
     const stateBytes = await readFile(locations.stateJsonPath, "utf8");
-    const localBytes = await readFile(locations.localConfigJsonPath, "utf8");
     const boundary = notificationBoundary({
       message: [
         "● extras [project] <autoupdate>",
@@ -1696,7 +1694,8 @@ test("D-06: an unnamed flip sets the base value and leaves a local entry without
         "}",
         "",
       ].join("\n"),
-      local: localBytes,
+      local:
+        '{\n  "schemaVersion": 1,\n  "marketplaces": {\n    "tools": {\n      "source": "./tools",\n      "autoupdate": true\n    }\n  },\n  "plugins": {}\n}\n',
     });
     verify(boundary.ctx);
     verify(boundary.ui);
@@ -1705,11 +1704,10 @@ test("D-06: an unnamed flip sets the base value and leaves a local entry without
 
 const baseOnUnnamedCases = [
   {
-    label: "leaves a local entry without a value to inherit it",
+    label: "enables a local declaration that defaults off",
     localEntry: { source: "./src" },
-    expectedMessage:
-      "● mp [project] <autoupdate> {already autoupdate}\n\nMarketplace autoupdate: 1 success",
-    expectedLocal: undefined,
+    expectedMessage: "● mp [project] <autoupdate>\n\nMarketplace autoupdate: 1 success",
+    expectedLocal: BASE_FLIP_BYTES,
   },
   {
     label: "reports already autoupdate when every declaring layer has it on",
@@ -1792,7 +1790,7 @@ test("D-MF-03: an unnamed enable writes a local entry the base config does not d
   });
 });
 
-test("D-MF-03: an unnamed disable writes the base entry and leaves a local entry without a value to inherit it", async () => {
+test("D-MF-03: an unnamed disable writes the base entry and leaves the local default off", async () => {
   await withHermeticHome(async ({ cwd }) => {
     // arrange
     const locations = locationsFor("project", cwd);
@@ -1891,7 +1889,7 @@ const officialDefaultInheritedCases = [
 ] as const;
 
 for (const { label, base } of officialDefaultInheritedCases) {
-  test(`D-PL8-07: a named --local enable of an official local entry without a value over ${label} inherits the default`, async () => {
+  test(`D-PL8-07: a named --local enable of an official local entry without a value over ${label} uses the default`, async () => {
     await withHermeticHome(async ({ cwd }) => {
       // arrange
       const locations = locationsFor("project", cwd);
@@ -1976,7 +1974,7 @@ test("D-09: an unnamed --local flip changes only the local config and skips what
     });
     await writeConfig(
       locations,
-      { schemaVersion: 1, marketplaces: { mp: { source: "./src" } } },
+      { schemaVersion: 1, marketplaces: { mp: { source: "./src", autoupdate: true } } },
       true,
     );
     const baseBefore = await configSnapshot(locations.baseConfigJsonPath);
@@ -2041,111 +2039,49 @@ test("CFG-03: an unnamed flip without --local over an invalid local config fails
   });
 });
 
-const invalidBaseValuedLocalCases = [
+const invalidBaseLocalCases = [
   {
-    title:
-      "CFG-03: an unnamed --local flip of a local entry with a value ignores an invalid base config",
+    title: "CFG-03: an unnamed --local flip of a local entry ignores an invalid base config",
     invocation: {},
     expectedMessage: "● mp [project] <autoupdate>\n\nMarketplace autoupdate: 1 success",
   },
   {
-    title:
-      "CFG-03: a named --local flip of a local entry with a value ignores an invalid base config",
+    title: "CFG-03: a named --local flip of a local entry ignores an invalid base config",
     invocation: { name: "mp" },
     expectedMessage: "● mp [project] <autoupdate>",
   },
 ] as const;
 
-for (const { title, invocation, expectedMessage } of invalidBaseValuedLocalCases) {
-  test(title, async () => {
-    await withHermeticHome(async ({ cwd }) => {
-      // arrange
-      const locations = locationsFor("project", cwd);
-      await saveMarketplaces(locations, [marketplaceRecord("mp", "project", cwd)]);
-      await writeConfig(
-        locations,
-        { schemaVersion: 1, marketplaces: { mp: { source: "./src", autoupdate: false } } },
-        true,
-      );
-      await writeFile(locations.baseConfigJsonPath, "{ malformed", "utf8");
-      const bytesBefore = await scopeBytes(locations);
-      const boundary = notificationBoundary({ message: expectedMessage });
+for (const { title, invocation, expectedMessage } of invalidBaseLocalCases) {
+  for (const entry of [{ source: "./src" }, { source: "./src", autoupdate: false }]) {
+    test(title + " for " + JSON.stringify(entry), async () => {
+      await withHermeticHome(async ({ cwd }) => {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        await saveMarketplaces(locations, [marketplaceRecord("mp", "project", cwd)]);
+        await writeConfig(locations, { schemaVersion: 1, marketplaces: { mp: entry } }, true);
+        await writeFile(locations.baseConfigJsonPath, "{ malformed", "utf8");
+        const bytesBefore = await scopeBytes(locations);
+        const boundary = notificationBoundary({ message: expectedMessage });
 
-      // act
-      await setMarketplaceAutoupdate({
-        ctx: boundary.ctx,
-        run: boundary.run,
-        enable: true,
-        scope: "project",
-        cwd,
-        local: true,
-        ...invocation,
+        // act
+        await setMarketplaceAutoupdate({
+          ctx: boundary.ctx,
+          run: boundary.run,
+          enable: true,
+          scope: "project",
+          cwd,
+          local: true,
+          ...invocation,
+        });
+
+        // assert
+        assert.deepEqual(await scopeBytes(locations), { ...bytesBefore, local: BASE_FLIP_BYTES });
+        verify(boundary.ctx);
+        verify(boundary.ui);
       });
-
-      // assert
-      assert.deepEqual(await scopeBytes(locations), { ...bytesBefore, local: BASE_FLIP_BYTES });
-      verify(boundary.ctx);
-      verify(boundary.ui);
     });
-  });
-}
-
-const invalidBaseInheritedCases = [
-  {
-    title:
-      "CFG-03: an unnamed --local flip that needs the value of an invalid base config fails and writes nothing",
-    invocation: {},
-    expectedMessage: [
-      "Some operations have failed.",
-      "",
-      "⊘ (unknown) [project] (failed)",
-      "  ⊘ (unknown) (failed) {invalid manifest}",
-      '    cause: Config file "claude-plugins.json" failed schema validation.',
-      "",
-      "Marketplace autoupdate: 2 failures",
-    ].join("\n"),
-  },
-  {
-    title:
-      "CFG-03: a named --local flip that needs the value of an invalid base config fails and writes nothing",
-    invocation: { name: "mp" },
-    expectedMessage: [
-      "Some operations have failed.",
-      "",
-      "⊘ mp [project] (failed)",
-      "  ⊘ mp (failed) {invalid manifest}",
-      '    cause: Config file "claude-plugins.json" failed schema validation.',
-    ].join("\n"),
-  },
-] as const;
-
-for (const { title, invocation, expectedMessage } of invalidBaseInheritedCases) {
-  test(title, async () => {
-    await withHermeticHome(async ({ cwd }) => {
-      // arrange
-      const locations = locationsFor("project", cwd);
-      await recordAndDeclare(locations, cwd, "local");
-      await writeFile(locations.baseConfigJsonPath, "{ malformed", "utf8");
-      const bytesBefore = await scopeBytes(locations);
-      const boundary = notificationBoundary({ message: expectedMessage, severity: "error" });
-
-      // act
-      await setMarketplaceAutoupdate({
-        ctx: boundary.ctx,
-        run: boundary.run,
-        enable: true,
-        scope: "project",
-        cwd,
-        local: true,
-        ...invocation,
-      });
-
-      // assert
-      assert.deepEqual(await scopeBytes(locations), bytesBefore);
-      verify(boundary.ctx);
-      verify(boundary.ui);
-    });
-  });
+  }
 }
 
 test("D-08-07: reports a marketplace named constructor as not added when no record owns the name", async () => {

@@ -66,7 +66,13 @@ import { isScpGitAddress } from "../../domain/git-url.ts";
 import { planMarketplaceClone } from "../../domain/github-transport.ts";
 import { loadMarketplaceManifestDocument } from "../../domain/manifest.ts";
 import { addedMarketplaceNameRefusal, isReservedRecordKey } from "../../domain/name.ts";
-import { parsePluginSource, samePlannedSource } from "../../domain/source.ts";
+import {
+  isMarketplaceOptions,
+  optionFields,
+  type MarketplaceOptions,
+  parsePluginSource,
+  samePlannedSource,
+} from "../../domain/source.ts";
 import { loadConfig } from "../../persistence/config-io.ts";
 import { writeMarketplaceConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -133,12 +139,18 @@ import { surfaceCascadeStagingDiagnostics } from "../plugin/staging-diagnostics.
 
 import { ADD_CONTEXT } from "./add.messaging.ts";
 import { cloneMarketplaceCheckout } from "./clone-shape.ts";
-import { ownershipMarkerPath, writeOwnershipMarker } from "./clone-swap.ts";
+import {
+  MARKETPLACE_MANIFEST_MARKER,
+  ownershipMarkerPath,
+  writeOwnershipMarker,
+} from "./clone-swap.ts";
 import {
   DEFAULT_HOSTED_MANIFEST_FETCH,
   downloadHostedCatalog,
   recognizeHostedLeftover,
+  type CatalogRequest,
   type HostedManifestFetch,
+  type MarketplaceContext,
 } from "./hosted-catalog.ts";
 import {
   DEFAULT_GIT_OPS,
@@ -161,7 +173,6 @@ import type {
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
-import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -240,7 +251,8 @@ export interface AddFact {
 
 /** Inputs to `addMarketplace`: the notification context, scope, source, and injected ports. */
 export interface AddMarketplaceOptions {
-  readonly ctx: NotificationContext;
+  readonly declaredName?: string;
+  readonly ctx: MarketplaceContext;
   /**
    * D-05 / D-07: the command's run, or the composer's run when bootstrap,
    * import, or reconcile drives the add. Every emission renders from its
@@ -253,6 +265,7 @@ export interface AddMarketplaceOptions {
   readonly cwd: string;
   /** The user-supplied source string (`owner/repo`, `https://...`, `~/path`, `./path`, etc.). */
   readonly rawSource: string;
+  readonly options?: MarketplaceOptions;
   /** Lifecycle-owned completion cache shared with the registered read path. */
   readonly completionCache: CompletionCache;
   /** D-12 injection seam. Defaults to DEFAULT_GIT_OPS (which wraps platform/git.ts). */
@@ -656,7 +669,7 @@ async function recordedSourceAction(
   const { current, locations, rawSource } = args;
   const [match, ...others] = Object.entries(args.marketplaces).filter(
     ([, record]) =>
-      samePlannedSource(record.source, rawSource) === "same" &&
+      samePlannedSource(record.source, rawSource, args.options) === "same" &&
       resolvesToRecord(record, rawSource, args.cwd),
   );
   if (match === undefined || others.length > 0) {
@@ -665,7 +678,10 @@ async function recordedSourceAction(
 
   const [name, record] = match;
   const declared = ownValue(current.marketplaces, name);
-  if (declared !== undefined && samePlannedSource(declared.source, rawSource) !== "same") {
+  if (
+    declared !== undefined &&
+    samePlannedSource(record.source, declared.source, declared.options) !== "same"
+  ) {
     throw new MarketplaceDuplicateNameError(name, locations.scope);
   }
 
@@ -684,6 +700,7 @@ async function recordedSourceAction(
 
   await writeMarketplaceConfigEntry(current, args.targetConfigPath, locations.scopeRoot, name, {
     source: rawSource,
+    ...optionFields(args.options),
   });
   return { kind: "reuse", added: { status: "added", name, kind: "declared" } };
 }
@@ -695,6 +712,7 @@ interface RecordedSourceArgs {
   readonly targetConfigPath: string;
   readonly locations: ScopedLocations;
   readonly rawSource: string;
+  readonly options?: MarketplaceOptions;
   readonly cwd: string;
 }
 
@@ -859,6 +877,7 @@ function isCommandLineRefusal(rawSource: string): boolean {
 export function parseAddableSource(
   rawSource: string,
   form?: "command-line",
+  options: MarketplaceOptions = {},
 ): GitHubSource | UrlSource | PathSource | HostedManifestSource {
   if (form === "command-line" && isCommandLineRefusal(rawSource)) {
     throw new UnsupportedSourceError(
@@ -893,7 +912,19 @@ export function parseAddableSource(
     throw new CapitalLetterCommitRefError(rawSource, source.ref);
   }
 
-  return source;
+  const allowed =
+    source.kind === "hosted"
+      ? ["settings", "headersHelper", "useStoredHeaders"]
+      : ["path", "sparsePaths"];
+  if (
+    !isMarketplaceOptions(options) ||
+    (source.kind === "path" && Object.keys(options).length > 0) ||
+    Object.keys(options).some((key) => !allowed.includes(key))
+  ) {
+    throw new UnsupportedSourceError("Invalid marketplace source options");
+  }
+
+  return { ...source, ...options };
 }
 
 /**
@@ -918,6 +949,8 @@ export function parseAddableSource(
  * cleans its own staging (MA-9).
  */
 export async function addMarketplaceToState(args: {
+  readonly declaredName?: string | undefined;
+  readonly ctx?: MarketplaceContext;
   readonly state: ExtensionState;
   readonly locations: ScopedLocations;
   readonly source: ReturnType<typeof parseAddableSource>;
@@ -961,7 +994,16 @@ export async function addMarketplaceToState(args: {
 
   const steps =
     source.kind === "hosted"
-      ? hostedStagingSteps(source, fetchCatalog, removalOps)
+      ? hostedStagingSteps(
+          {
+            source,
+            fetchCatalog,
+            locations,
+            ctx: args.ctx,
+            name: args.previous?.name ?? args.declaredName,
+          },
+          removalOps,
+        )
       : gitStagingSteps(source, gitOps, args);
   const name = await addStagedInGuard({
     state,
@@ -1043,6 +1085,7 @@ function gitStagingSteps(
         beforeRetry: () => clearStagingDir(removalOps, stagingDir),
         attempt: (attempt) =>
           cloneMarketplaceCheckout({
+            source,
             gitOps,
             dir: stagingDir,
             url: attempt.url,
@@ -1076,13 +1119,10 @@ async function clearStagingDir(removalOps: RemovalOps, stagingDir: string): Prom
  * staging with one GET of `source.url`, then mark the tree with that URL. A
  * leftover is ours when its hosted marker records the same URL.
  */
-function hostedStagingSteps(
-  source: HostedManifestSource,
-  fetchCatalog: HostedManifestFetch,
-  removalOps: RemovalOps,
-): StagingSteps {
+function hostedStagingSteps(request: CatalogRequest, removalOps: RemovalOps): StagingSteps {
+  const { source } = request;
   return {
-    stage: (stagingDir) => downloadHostedCatalog({ url: source.url, stagingDir, fetchCatalog }),
+    stage: (stagingDir) => downloadHostedCatalog({ ...request, stagingDir }),
     recognize: (finalDir, derivedName) =>
       recognizeHostedLeftover({ finalDir, derivedName, url: source.url, removalOps }),
   };
@@ -1225,7 +1265,7 @@ async function runAddInGuard(args: {
   cloneNotes: GitHubCloneNotes;
 }): Promise<UnchangedAdd | SavedAdd> {
   const { opts, locations, recordedSource, removalOps, cloneNotes } = args;
-  const source = parseAddableSource(opts.rawSource, addSourceForm(opts));
+  const source = parseAddableSource(opts.rawSource, addSourceForm(opts), opts.options);
 
   // WB-01: target-path selection happens ONCE before the lock so
   // the orchestrator NEVER falls back to the base config on ENOENT.
@@ -1255,6 +1295,7 @@ async function runAddInGuard(args: {
       targetConfigPath,
       locations,
       rawSource: opts.rawSource,
+      ...optionFields(opts.options),
       cwd: opts.cwd,
     });
     if (action?.kind === "reuse") {
@@ -1263,6 +1304,7 @@ async function runAddInGuard(args: {
 
     // D-PL5-17: a repair re-materializes through the body a fresh add runs.
     const addArgs: AddToStateArgs = {
+      ctx: opts.ctx,
       state,
       locations,
       source: action?.source ?? source,
@@ -1273,6 +1315,7 @@ async function runAddInGuard(args: {
       cloneNotes,
       hostedManifestFetch: opts.hostedManifestFetch,
       previous: action?.record,
+      declaredName: opts.declaredName,
     };
     const added: AddedToState =
       opts.replaceRecorded === undefined
@@ -1290,6 +1333,7 @@ async function runAddInGuard(args: {
       targetConfigPath,
       locations,
       rawSource: opts.rawSource,
+      ...optionFields(opts.options),
       added,
       removalOps,
     });
@@ -1334,6 +1378,7 @@ async function saveAddedMarketplace(args: {
   targetConfigPath: string;
   locations: ScopedLocations;
   rawSource: string;
+  options?: MarketplaceOptions;
   added: AddedToState;
   removalOps: RemovalOps;
 }): Promise<void> {
@@ -1345,7 +1390,7 @@ async function saveAddedMarketplace(args: {
         args.targetConfigPath,
         args.locations.scopeRoot,
         added.name,
-        { source: args.rawSource },
+        { source: args.rawSource, ...optionFields(args.options) },
       );
     }
 
@@ -2035,7 +2080,11 @@ async function addStagedInGuard(args: {
     await steps.stage(stagingDir);
 
     // 3-4. Read + validate manifest; MA-8: duplicate name in this scope.
-    const manifestPath = path.join(stagingDir, ".claude-plugin", "marketplace.json");
+    const catalog =
+      source.kind === "hosted"
+        ? MARKETPLACE_MANIFEST_MARKER
+        : (source.path ?? MARKETPLACE_MANIFEST_MARKER);
+    const manifestPath = path.join(stagingDir, catalog);
     const { name: derivedName, comparisonJson } = await newMarketplaceName(
       manifestPath,
       state.marketplaces,
@@ -2080,7 +2129,7 @@ async function addStagedInGuard(args: {
       addedFromCwd: cwd,
       plugins,
       ...previous,
-      manifestPath: path.join(finalDir, ".claude-plugin", "marketplace.json"),
+      manifestPath: path.join(finalDir, catalog),
       marketplaceRoot: finalDir,
       lastUpdatedAt: new Date().toISOString(),
       lastSuccessfulManifest: comparisonJson,

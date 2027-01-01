@@ -27,13 +27,14 @@ import {
   type EntryChange,
   type SecretsFile,
 } from "../domain/option-stores.ts";
+import { isMarketplaceOptions, type HostedManifestSource } from "../domain/source.ts";
 import { atomicWriteSecretJson } from "../shared/atomic-json.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
 
 import { missingPolicyFile } from "./config-merge.ts";
+import { locationsFor, type ScopedLocations } from "./locations.ts";
 
 import type { OptionOwner } from "../domain/option-values.ts";
-import type { ScopedLocations } from "./locations.ts";
 
 const SECRETS_FILE = "claude-plugins.secrets.json";
 
@@ -69,4 +70,48 @@ export async function writePluginSecrets(
   const changed = changedStore(content, SECRETS_FILE, owner, change);
   await assertPathInside(user.scopeRoot, user.secretsJsonPath, SECRETS_FILE);
   await atomicWriteSecretJson(user.secretsJsonPath, changed);
+}
+
+/** Keeps each credential bound to the declaring scope and the exact request URL. */
+function headerKey(locations: ScopedLocations, url: string): string {
+  return JSON.stringify(["marketplaceHeaders", locations.scope, locations.scopeRoot, url]);
+}
+
+/** Reads stored headers only for a catalog whose declaration calls for them. */
+export async function marketplaceHeaders(
+  source: HostedManifestSource,
+  locations: ScopedLocations,
+): Promise<Record<string, string>> {
+  if (!source.useStoredHeaders) {
+    return {};
+  }
+
+  const file = await loadSecretsFile(locationsFor("user", locations.cwd));
+  const value = file.kind === "read" ? file.content[headerKey(locations, source.url)] : undefined;
+  const options = { headers: value };
+  if (!isMarketplaceOptions(options) || !options.headers) {
+    throw new Error("Marketplace headers unavailable");
+  }
+
+  return options.headers;
+}
+
+/** Replaces imported credentials under the caller's user lock, preserving unrelated secrets. */
+export async function writeMarketplaceHeaders(
+  locations: ScopedLocations,
+  headers: ReadonlyMap<string, Record<string, string>>,
+): Promise<void> {
+  const user = locationsFor("user", locations.cwd);
+  const file = await loadSecretsFile(user);
+  if (file.kind === "unreadable") {
+    throw new Error(file.reason);
+  }
+
+  const content: Record<string, unknown> = file.kind === "read" ? { ...file.content } : {};
+  for (const [url, values] of headers) {
+    content[headerKey(locations, url)] = values;
+  }
+
+  await assertPathInside(user.scopeRoot, user.secretsJsonPath, SECRETS_FILE);
+  await atomicWriteSecretJson(user.secretsJsonPath, content);
 }

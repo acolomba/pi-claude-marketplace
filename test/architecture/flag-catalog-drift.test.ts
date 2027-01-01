@@ -221,7 +221,7 @@ const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
   reload: [],
   help: [],
   "marketplace help": [],
-  "marketplace add": ["--local"],
+  "marketplace add": ["--local", "--sparse"],
   "marketplace remove": ["--local"],
   "marketplace info": [],
   "marketplace list": [],
@@ -312,7 +312,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   reload: { documented: [], omitted: [] },
   help: { documented: [], omitted: [] },
   "marketplace help": { documented: [], omitted: [] },
-  "marketplace add": { documented: ["--local"], omitted: [] },
+  "marketplace add": { documented: ["--local", "--sparse"], omitted: [] },
   "marketplace remove": { documented: ["--local"], omitted: [] },
   "marketplace info": { documented: [], omitted: [] },
   "marketplace list": { documented: [], omitted: [] },
@@ -358,7 +358,7 @@ for (const verb of EXPECTED_CATALOG_VERBS) {
     );
     for (const flag of documented) {
       assert.ok(
-        usageLine.includes(`[${flag}]`),
+        usageLine.includes(flag === "--sparse" ? "[--sparse <paths...>]" : `[${flag}]`),
         `The top-level usage's "${verb}" line must document ${flag}: ${usageLine}`,
       );
     }

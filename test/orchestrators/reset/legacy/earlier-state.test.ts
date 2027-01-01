@@ -762,3 +762,23 @@ describe("configFromEarlierState", () => {
     });
   });
 });
+
+test("reset keeps checkout choices and header references without copying literal credentials", async (t) => {
+  const tools = { kind: "github", raw: "acme/tools", path: "custom.json", sparsePaths: ["src"] };
+  const remote = {
+    kind: "hosted",
+    raw: "https://example.org/tools.json",
+    useStoredHeaders: true,
+    headers: { Authorization: "never" },
+  };
+  const state = {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { tools: { source: tools }, remote: { source: remote } },
+  };
+  const view = await readEarlierState(await stateFile(t, JSON.stringify(state)));
+  assert.ok(view);
+  assert.deepEqual(configFromEarlierState(view, {})?.marketplaces, {
+    tools: { source: tools.raw, options: { path: "custom.json", sparsePaths: ["src"] } },
+    remote: { source: remote.raw, options: { useStoredHeaders: true } },
+  });
+});

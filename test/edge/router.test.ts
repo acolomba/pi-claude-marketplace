@@ -381,7 +381,7 @@ const MARKETPLACE_DISPATCH: readonly DispatchRow[] = [
 
 const EXPECTED_MARKETPLACE_USAGE =
   "Usage: /claude:plugin marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...\n" +
-  "  add <source> [--scope user|project] [--local]\n" +
+  "  add <source> [--scope user|project] [--local] [--sparse <paths...>]\n" +
   "  remove <name> [--scope user|project] [--local]   (alias: rm)\n" +
   "  list [--scope user|project]                      (alias: ls)\n" +
   "  info <name> [--scope user|project]\n" +
@@ -578,7 +578,7 @@ for (const { verb, expectedUsage } of [
   {
     verb: "add",
     expectedUsage:
-      "Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local]",
+      "Usage: /claude:plugin marketplace add <source> [--scope user|project] [--local] [--sparse <paths...>]",
   },
   {
     verb: "remove",

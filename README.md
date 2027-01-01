@@ -260,7 +260,7 @@ Each scope has two layers. The base layer is `claude-plugins.json`. The local la
 | `user`    | `~/.pi/agent/claude-plugins.local.json` |
 | `project` | `<cwd>/.pi/claude-plugins.local.json`   |
 
-Pi combines the base and local configurations in each scope. For marketplaces and plugins, local settings override the corresponding base settings.
+Pi combines the base and local configurations in each scope. If both files declare the same marketplace, Pi uses only the local entry. If that entry omits `autoupdate`, the marketplace default applies. For plugins, each local setting overrides the corresponding base setting.
 
 `marketplace add` and `install` write to the base file of the user scope by default. To write to the project scope, add `--scope project`. To write to the local file, add `--local`.
 

@@ -36,6 +36,7 @@
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
+import { optionFields } from "../../domain/source.ts";
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -297,6 +298,7 @@ function withMarketplaceSourceRepairs(
         scope: mismatch.scope,
         marketplace: mismatch.marketplace,
         source: mismatch.declaredSource,
+        ...optionFields(declaration.entry.options),
         configSource: declaration.source,
       });
     }

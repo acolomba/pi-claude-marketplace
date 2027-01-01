@@ -49,6 +49,7 @@
 // declares every marketplace and plugin the state records, each as the state
 // holds it, deepEquals `emptyReconcilePlan(scope)`.
 
+import type { MarketplaceOptions } from "../../domain/source.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
@@ -73,6 +74,7 @@ export interface PlannedMarketplaceAdd {
    * point of physical materialization; the planner does NOT pre-parse it.
    */
   readonly source: string;
+  readonly options?: MarketplaceOptions;
   /**
    * Provenance from `MergedConfigEntry.source` so write-back can
    * target the correct physical file (`claude-plugins.json` vs

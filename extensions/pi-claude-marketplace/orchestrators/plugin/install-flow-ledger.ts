@@ -1670,14 +1670,18 @@ export function createInstallLedgerPlugin(
 ): (opts: InstallPluginOptions) => Promise<InstallPluginOutcome> {
   const composition: InstallLedgerComposition = { planning, fileCapabilities, installMissing };
   return (opts) =>
-    withSourceSnapshots(locationsFor(opts.scope, opts.cwd), opts.confirmSource, () =>
-      installPluginWithTransaction(
-        transaction,
-        hooksRouting,
-        completionCache,
-        env,
-        composition,
-        opts,
-      ),
+    withSourceSnapshots(
+      locationsFor(opts.scope, opts.cwd),
+      opts.confirmSource,
+      () =>
+        installPluginWithTransaction(
+          transaction,
+          hooksRouting,
+          completionCache,
+          env,
+          composition,
+          opts,
+        ),
+      { ctx: opts.ctx },
     );
 }

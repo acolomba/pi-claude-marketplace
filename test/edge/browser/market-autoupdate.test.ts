@@ -15,10 +15,10 @@ for (const [base, local, applies, origin] of [
   [undefined, undefined, undefined, "default"],
   [undefined, true, true, "set in Local"],
   [undefined, false, false, "set in Local"],
-  [false, undefined, false, "set in Base"],
+  [false, undefined, undefined, "default"],
   [false, true, true, "set in Local"],
   [false, false, false, "set in Local"],
-  [true, undefined, true, "set in Base"],
+  [true, undefined, undefined, "default"],
   [true, true, true, "set in Local"],
   [true, false, false, "set in Local"],
 ] as const) {
@@ -36,7 +36,7 @@ for (const [base, local, applies, origin] of [
       const label = flipLabel(action);
 
       // assert
-      assert.equal(decidedBy(market), origin === "set in Local" ? "Local" : "Base");
+      assert.equal(decidedBy(market), "Local");
       assert.equal(autoupdateOf(market, true), base ?? usual);
       assert.equal(autoupdateText(market), (on ? "on" : "off") + " (" + origin + ")");
       assert.equal(action, on ? "marketplace noautoupdate" : "marketplace autoupdate");
@@ -78,7 +78,7 @@ for (const [scope, local, on, off] of [
   test("PBM-05: counts " + scope + (local ? " Local declarations" : " declarations"), () => {
     // arrange
     const rows = [
-      { name: "tools", scope: "project", layer: "both", autoupdateIn: { base: true } },
+      { name: "tools", scope: "project", layer: "both", autoupdateIn: { base: true, local: true } },
       { name: "tools", scope: "user", layer: "local" },
       { name: "extra", scope: "project", layer: "base" },
       { name: "claude-plugins-official", scope: "user", layer: "base" },

@@ -130,7 +130,12 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parseEntrySource, type ParsedSource, type PathSource } from "../../domain/source.ts";
+import {
+  marketplaceOptions,
+  parseEntrySource,
+  type ParsedSource,
+  type PathSource,
+} from "../../domain/source.ts";
 import {
   declaredOptions,
   ownedOptions,
@@ -758,7 +763,7 @@ async function addTargetScopeMarketplace(
   const added = await recordAsInstallFailure(record, {
     state,
     locations,
-    source: parseAddableSource(rawSource),
+    source: parseAddableSource(rawSource, undefined, marketplaceOptions(sourceRecord.source)),
     cwd: opts.cwd,
     removalOps: opts.removalOps,
     ...(notes !== undefined && { cloneNotes: underMarketplaceName(notes, marketplace) }),

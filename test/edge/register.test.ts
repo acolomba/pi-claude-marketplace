@@ -4220,7 +4220,7 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "marketplace add",
     aliases: ["market add"],
     operand: "./fixture-marketplace",
-    usage: "marketplace add <source> [--scope user|project] [--local]",
+    usage: "marketplace add <source> [--scope user|project] [--local] [--sparse <paths...>]",
   },
   {
     verb: "marketplace remove",

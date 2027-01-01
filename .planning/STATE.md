@@ -5,17 +5,17 @@ milestone_name: Claude Code Parity Ledger
 current_phase: 8
 current_phase_name: Hook Input and Session Output
 status: ready_to_plan
-stopped_at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
-last_updated: "2026-12-31T19:19:59.050Z"
+stopped_at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
+last_updated: "2027-01-01T01:24:43Z"
 last_activity: 2026-12-31
-last_activity_desc: "Phase 11 passed verification and maintainer review on features/gaps8."
-state_head: 912e4df142c19ef860be69e14b0513048c21ddc7
+last_activity_desc: "Phase 18 passed verification and maintainer review on features/gaps9."
+state_head: 6158a96c29b4b01114bdc7062eb9e80c645f3f81
 progress:
   total_phases: 24
-  completed_phases: 11
-  total_plans: 98
-  completed_plans: 98
-  percent: 46
+  completed_phases: 12
+  total_plans: 99
+  completed_plans: 99
+  percent: 50
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 11 verified. Phase 8 is next.
+**Current focus:** Phase 18 verified. Phase 8 is next.
 
 ## Current Position
 
 Phase: 8 — Hook Input and Session Output
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-31 -- Phase 11 passed verification and maintainer review on features/gaps8.
+Last activity: 2026-12-31 -- Phase 18 passed verification and maintainer review on features/gaps9.
 
 
 ## Known Snags for the Next Close
@@ -158,6 +158,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-31T19:19:59.050Z
-Stopped at: Phase 11 passed verification on features/gaps8. Phase 8 remains next on the shared roadmap.
+Last session: 2027-01-01T01:24:43Z
+Stopped at: Phase 18 passed verification on features/gaps9. Phase 8 remains next on the shared roadmap.
 Resume file: None

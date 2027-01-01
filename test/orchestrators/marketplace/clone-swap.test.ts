@@ -1814,3 +1814,14 @@ test("a url marketplace refresh lists and clones its clone URL alone and asks no
   assert.strictEqual(await plan.after(sshFailure("clone --depth"), plan.first), undefined);
   assert.strictEqual(probes, 0);
 });
+
+test("a marketplace refresh looks for the custom catalog in the live clone", () => {
+  // arrange
+  const source = { ...githubSource("acme/tools"), path: "catalog/tools.json" };
+
+  // act
+  const plans = marketplaceRefreshPlans(source, { probe: () => Promise.resolve("configured") });
+
+  // assert
+  assert.strictEqual(plans.liveMarker, "catalog/tools.json");
+});

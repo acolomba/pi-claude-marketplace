@@ -161,7 +161,7 @@ interface MarketplaceVerbSignature {
 }
 
 const MARKETPLACE_VERB_SIGNATURES = {
-  add: { args: "<source> [--scope user|project] [--local]" },
+  add: { args: "<source> [--scope user|project] [--local] [--sparse <paths...>]" },
   remove: { alias: "rm", args: "<name> [--scope user|project] [--local]" },
   list: { alias: "ls", args: "[--scope user|project]" },
   info: { args: "<name> [--scope user|project]" },

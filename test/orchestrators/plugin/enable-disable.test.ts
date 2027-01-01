@@ -5358,7 +5358,7 @@ test("RECON-03 enable-disable standalone-default mode -- omitted notifications o
 // UAT-05: merged-view membership gate for the adopted-marketplace declaration
 // ──────────────────────────────────────────────────────────────────────────
 
-test("LAYER-06: a --local enable flip under a marketplace only the base layer declares also declares it in the local layer; the base autoupdate survives the merge", async () => {
+test("LAYER-06: --local enable declares a marketplace with independent autoupdate defaults", async () => {
   await withHermeticHome(async ({ cwd, home }) => {
     // arrange
     const { baseConfigPath, localConfigPath, mpRoot } = await writeUserState(home, {
@@ -5408,7 +5408,7 @@ test("LAYER-06: a --local enable flip under a marketplace only the base layer de
       plugins: { "foo@mp": { enabled: true } },
     });
 
-    // The merged view's autoupdate (from the base layer) survives the flip.
+    // The base value stays on disk. The local declaration uses its default.
     const { mergeScopeConfigs } =
       await import("../../../extensions/pi-claude-marketplace/persistence/config-merge.ts");
     const { loadConfig } =
@@ -5422,7 +5422,8 @@ test("LAYER-06: a --local enable flip under a marketplace only the base layer de
     }
 
     const merged = mergeScopeConfigs(baseLoaded.config, localLoaded.config);
-    assert.equal(merged.marketplaces["mp"]?.entry.autoupdate, true);
+    assert.equal(baseLoaded.config.marketplaces?.["mp"]?.autoupdate, true);
+    assert.equal(merged.marketplaces["mp"]?.entry.autoupdate, undefined);
   });
 });
 

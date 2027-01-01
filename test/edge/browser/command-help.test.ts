@@ -63,7 +63,7 @@ describe("commandHelp", () => {
       [
         "marketplace add",
         "/claude:plugin marketplace add <source>",
-        "--local --scope user|project",
+        "--local --sparse --scope user|project",
       ],
       [
         "marketplace remove",

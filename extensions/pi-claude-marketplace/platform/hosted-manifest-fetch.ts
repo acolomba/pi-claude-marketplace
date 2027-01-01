@@ -4,8 +4,8 @@
 // served at an https URL, with the limits and the redirect policy Claude Code
 // applies to the same download.
 //
-// It sends no credential and no header of its own, because Claude Code's add
-// sends none. This module cannot import the Node network modules, so the
+// Only the original origin receives configured headers.
+// This module cannot import the Node network modules, so the
 // host checks below read the hostname as text. They refuse an address
 // literal, including an IPv6 form that embeds a refused IPv4 address, and
 // the names in the list below. They cannot see where a DNS name resolves: a
@@ -147,6 +147,7 @@ interface RedirectChain {
   readonly start: URL;
   readonly redirects: number;
   readonly signal: AbortSignal;
+  readonly headers: Headers | undefined;
 }
 
 /**
@@ -157,7 +158,11 @@ interface RedirectChain {
  * request.
  */
 async function sendHop(target: URL, chain: RedirectChain): Promise<Response> {
-  const response = await fetch(target.href, { redirect: "manual", signal: chain.signal });
+  const response = await fetch(target.href, {
+    redirect: "manual",
+    signal: chain.signal,
+    ...(chain.headers !== undefined && { headers: chain.headers }),
+  });
   const next = redirectTarget(response, target);
   if (next === undefined) {
     return response;
@@ -188,7 +193,11 @@ async function sendHop(target: URL, chain: RedirectChain): Promise<Response> {
     );
   }
 
-  return sendHop(next, { ...chain, redirects: chain.redirects + 1 });
+  return sendHop(next, {
+    ...chain,
+    redirects: chain.redirects + 1,
+    headers: next.origin === target.origin ? chain.headers : undefined,
+  });
 }
 
 function catalogTooLarge(url: string): HostedManifestFetchError {
@@ -223,8 +232,8 @@ async function readCappedBody(response: Response, url: string): Promise<Uint8Arr
 }
 
 /** The typed error of a download that failed for a reason this module did not raise. */
-function downloadFailure(error: unknown, url: string): Error {
-  if (error instanceof HostedManifestFetchError || error instanceof HostedManifestHttpError) {
+function downloadFailure(error: unknown, url: string): HostedManifestFetchError {
+  if (error instanceof HostedManifestFetchError) {
     return error;
   }
 
@@ -249,7 +258,7 @@ function downloadFailure(error: unknown, url: string): Error {
  * password. A non-2xx final answer throws `HostedManifestHttpError`; every
  * other failure throws `HostedManifestFetchError`.
  */
-export async function fetchHostedManifest(url: string): Promise<Uint8Array> {
+export async function fetchHostedManifest(url: string, headers?: Headers): Promise<Uint8Array> {
   if (!URL.canParse(url)) {
     throw new HostedManifestFetchError(
       "unreadable",
@@ -276,6 +285,7 @@ export async function fetchHostedManifest(url: string): Promise<Uint8Array> {
     const response = await sendHop(start, {
       start,
       redirects: 0,
+      headers,
       signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
     });
     if (!response.ok) {
@@ -285,6 +295,19 @@ export async function fetchHostedManifest(url: string): Promise<Uint8Array> {
 
     return await readCappedBody(response, url);
   } catch (error: unknown) {
-    throw downloadFailure(error, url);
+    // A transport error or a redirect URL can echo a credential.
+    if (error instanceof HostedManifestHttpError) {
+      throw error;
+    }
+
+    const failure = downloadFailure(error, url);
+    if (headers !== undefined) {
+      throw new HostedManifestFetchError(
+        failure.failure,
+        "Could not download the marketplace catalog with the configured headers.",
+      );
+    }
+
+    throw failure;
   }
 }

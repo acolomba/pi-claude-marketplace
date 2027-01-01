@@ -1837,6 +1837,33 @@ describe("keepLocalLayerTargets", () => {
 });
 
 describe("writeAdoptingConfigEntries", () => {
+  test("adoption keeps the selected marketplace catalog", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      const locations = locationsFor("project", cwd);
+      const source = { kind: "github", raw: "acme/tools", path: "catalog.json" };
+      const state: ExtensionState = {
+        schemaVersion: STATE_SCHEMA_VERSION,
+        marketplaces: { mp: { ...makeMarketplaceRecord("mp", "project", {}), source } },
+      };
+      await writeAdoptingConfigEntries({
+        current: {},
+        other: {},
+        state,
+        marketplace: "mp",
+        plugin: "alpha",
+        locations,
+        targetIsLocal: false,
+        pluginPatch: {},
+      });
+      const config = JSON.parse(
+        await readFile(locations.baseConfigJsonPath, "utf8"),
+      ) as ScopeConfig;
+      assert.deepEqual(config.marketplaces, {
+        mp: { source: "acme/tools", options: { path: "catalog.json" } },
+      });
+    });
+  });
+
   test("writes the adopted marketplace source and plugin declaration together", async () => {
     // arrange
     await withTempScopes(async ({ cwd }) => {

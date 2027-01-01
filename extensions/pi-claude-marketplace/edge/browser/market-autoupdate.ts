@@ -8,15 +8,18 @@ import type { Scope } from "../../shared/types.ts";
 import type { MarketFlip } from "./market-command.ts";
 import type { RecordSettings } from "./plugin-browser.ts";
 
-/** Local inherits a missing value from Base, then from the marketplace default. */
-export function autoupdateOf({ name, autoupdateIn }: RecordSettings, baseOnly = false): boolean {
-  const value = baseOnly ? autoupdateIn?.base : (autoupdateIn?.local ?? autoupdateIn?.base);
-  return effectiveMarketplaceAutoupdate(name, value);
+/** A Local declaration replaces Base even when it omits autoupdate (D-CPL18-05). */
+export function decidedBy({ layer }: RecordSettings): "Base" | "Local" {
+  return layer === "local" || layer === "both" ? "Local" : "Base";
 }
 
-/** The form starts on Base when neither declaration sets a value. */
-export function decidedBy({ layer, autoupdateIn }: RecordSettings): "Base" | "Local" {
-  return layer === "local" || autoupdateIn?.local !== undefined ? "Local" : "Base";
+/** Each declaration uses the marketplace default for an omitted setting. */
+export function autoupdateOf(market: RecordSettings, baseOnly = false): boolean {
+  const value =
+    baseOnly || decidedBy(market) === "Base"
+      ? market.autoupdateIn?.base
+      : market.autoupdateIn?.local;
+  return effectiveMarketplaceAutoupdate(market.name, value);
 }
 
 /** The page and Info name the deciding configuration when there are two. */
@@ -26,8 +29,7 @@ export function autoupdateText(market: RecordSettings): string {
     return value;
   }
 
-  const { local, base } = market.autoupdateIn ?? {};
-  const origin = (local ?? base) === undefined ? "default" : "set in " + decidedBy(market);
+  const origin = market.autoupdateIn?.local === undefined ? "default" : "set in Local";
   return value + " (" + origin + ")";
 }
 

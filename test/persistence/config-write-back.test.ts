@@ -30,6 +30,22 @@ const CONFIG_WRITE_BACK_SOURCE_PATH = path.resolve(
 );
 
 describe("writeMarketplaceConfigEntry", () => {
+  test("replacing a catalog drops its header command", async (t) => {
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-replace-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const file = path.join(scopeRoot, "claude-plugins.json");
+    const current = {
+      marketplaces: {
+        tools: { source: "https://old.example/tools.json", options: { headersHelper: "old" } },
+      },
+    };
+    await writeMarketplaceConfigEntry(current, file, scopeRoot, "tools", { source: "acme/tools" });
+    assert.deepEqual(JSON.parse(await readFile(file, "utf8")), {
+      schemaVersion: 1,
+      marketplaces: { tools: { source: "acme/tools" } },
+    });
+  });
+
   test("patches one marketplace and writes one complete validated document", async (t) => {
     // arrange
     const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-marketplace-"));

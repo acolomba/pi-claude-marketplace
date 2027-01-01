@@ -113,10 +113,10 @@ Feature: Plugin TUI marketplace autoupdate
       """
       ‹ Enable autoupdate · tools
       Scope: User (all projects)
-      ❯ Configuration: (x) Base  ( ) Local
+      ❯ Configuration: ( ) Base  (x) Local
       Enable autoupdate
       """
-    When the user presses "Enter Down Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ tools [user] (Base, Local)
@@ -212,7 +212,7 @@ Feature: Plugin TUI marketplace autoupdate
       Source:      {home}/marketplaces/tools
       Available:   1 plugin
       Installed:   none
-      Autoupdate:  off (set in Local)
+      Autoupdate:  off (default)
       Browse plugins (1)
       Update marketplace
       ❯ Enable autoupdate
@@ -558,8 +558,8 @@ Feature: Plugin TUI marketplace autoupdate
       | tools | {home}/marketplaces/tools | true       |
       | beta  | {home}/marketplaces/beta  | true       |
     Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
-      | name | source                   | autoupdate |
-      | beta | {home}/marketplaces/beta | false      |
+      | name | source                   |
+      | beta | {home}/marketplaces/beta |
 
   Scenario: All configurations warn when an override hides another Base write
     Given the marketplace "tools" is published as a dir source
@@ -600,7 +600,7 @@ Feature: Plugin TUI marketplace autoupdate
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Right Enter End Up Enter Down" in the plugin browser
+    When the user presses "Right Right Enter End Up Enter Enter Down" in the plugin browser
     When a config in scope user and layer base, with this text:
       """
       {
