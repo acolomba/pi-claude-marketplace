@@ -112,7 +112,7 @@ No plan or summary declares a shell probe. Discovery found no `scripts/**/tests/
 | PENF-01 | 03, 04, 05 | SATISFIED for the approved hook scope | SC1, 03a. Native shell import stays a documented Pi gap. |
 | PENF-02 | 03, 04, 05 | SATISFIED by D-CPL10-02 | SC2, 03b. Commands of hooks retain the variables. |
 | PHEV-03 | 01, 04, 05 | SATISFIED with D-CPL10-03 timing | SC3, 01b–c. No prompt gives no startup report. |
-| PHEV-04 | 01, 02, 04, 05 | SATISFIED for local updates | SC4a, 01a, 02a–c, 04a–b. Baseline parity for empty replies needs confirmation. |
+| PHEV-04 | 01, 02, 04, 05 | SATISFIED for local updates | SC4a, 01a, 02a–c, 04a–b. D-CPL10-05 preserves existing watches on empty replies. |
 | PHEV-05 | Decision | DECLINED under D-CPL10-04 | SC4b. Six declined rows. |
 | PHEV-10 | 03, 04, 05 | SATISFIED by D-CPL10-01 | SC5. Seven declined rows. |
 
@@ -120,7 +120,7 @@ No plan or summary declares a shell probe. Discovery found no `scripts/**/tests/
 
 Decision coverage verify (warning): could not parse decisions — possible format mismatch. Check the formatting of the CONTEXT.md decisions block (accepted forms: `- **D-NN:** text`, `- **D4-NN:** text` (phase-prefixed), `- **D-NN — title** body`).
 
-Manual review matched the four decisions at PROJECT.md lines 3464–3467 to SC5, SC2, SC3 and SC4b. The automated count supplies no evidence.
+Manual review matched the five decisions at PROJECT.md lines 3464–3468 to SC5, SC2, SC3, SC4b and SC4a. The automated count supplies no evidence.
 
 ### Test quality audit
 
@@ -143,14 +143,14 @@ No disabled proof or circular expected-output generation was found. Fixture writ
 
 No unresolved debt marker, placeholder implementation or hardcoded output was found in the changed implementation, test and documentation files. The initially empty watch list receives live outcomes. No plan contains a deferred human-check block or separate prohibition.
 
-### Human verification required
+### Maintainer review and platform limits
 
 1. ConfigChange review closed under D-CPL10-04.
-2. **Confirm empty FileChanged watchPaths on 2.1.358.** Seed a dynamic path, return an explicit empty list, then edit that path and an independent matcher target. Pi retains both because `file-events.ts:115–124` replaces only a nonempty valid list. The unit case at `file-events.test.ts:183` calls update directly. It cannot establish the upstream behavior. Record whether the baseline retains the dynamic path. Do not infer clearing from CwdChanged.
+2. The maintainer accepted the empty-list behavior observed in Claude Code 2.1.332 (D-CPL10-05). The regression at `file-events.test.ts:183` verifies retention in the extension. Upstream 2.1.358 remains unconfirmed.
 3. **Check native Windows behavior.** Exercise the PowerShell fallback without Git Bash. Confirm that neither event receives CLAUDE_ENV_FILE even when the parent supplied a differently cased spelling. Linux stand-ins cannot exercise native Windows process creation.
 
 ### Gaps summary
 
-No open implementation gaps remain within the revised phase scope. The empty-list compatibility question and platform limits are recorded above.
+No open implementation gaps remain within the revised phase scope. The documented version uncertainty and native Windows test limits remain.
 
 _Rechecked by gsd-verifier at 0d79e3ff. Combined gate recorded by the orchestrator._

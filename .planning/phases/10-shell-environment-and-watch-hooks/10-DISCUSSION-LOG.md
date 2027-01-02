@@ -33,3 +33,7 @@ The maintainer approved the first run and requested a documented timing limit. N
 ## Group 4 resolved · ConfigChange
 
 The maintainer declined the event entirely (D-CPL10-04). Pi cannot veto an explicit reload. Observing settings alone or also observing Markdown resources would leave plugins unable to block reload. No ConfigChange dispatch, reload interception or change to autoapply or MCP approval.
+
+## Group 5 resolved · FileChanged
+
+The maintainer chose to keep the behavior observed in Claude Code 2.1.332 (D-CPL10-05). Clearing dynamic watches on an empty list would contradict that observation. An empty list retains them, a nonempty valid list replaces them and matcher files stay active. Claude Code 2.1.358 remains unconfirmed. The compatibility guide documents the uncertainty. Explicit asyncRewake hooks retain D-BG-201 and D-BG-202.

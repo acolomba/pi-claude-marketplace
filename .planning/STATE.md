@@ -6,9 +6,9 @@ current_phase: 10
 current_phase_name: Shell Environment and Watch Hooks
 status: verified
 stopped_at: Phase 10 verified. Stopped after Phase 10.
-last_updated: "2027-01-02T00:06:20Z"
+last_updated: "2027-01-02T00:57:14Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 10 passed the combined check. ConfigChange declined."
+last_activity_desc: "Phase 10 review complete. Empty watch lists retain dynamic paths under D-CPL10-05."
 state_head: 0d79e3ff0156c7b5ccd100b425cc948b04bdc387
 progress:
   total_phases: 24
@@ -27,7 +27,7 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 10 verified. Integration review remains separate.
+**Current focus:** Phase 10 verified and reviewed. Stopped after Phase 10.
 
 ## Current Position
 

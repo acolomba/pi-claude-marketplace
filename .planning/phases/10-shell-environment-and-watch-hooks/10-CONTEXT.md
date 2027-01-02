@@ -24,7 +24,7 @@ Add instruction and file events to the verified Phase 9 bridge. Preserve MCP app
 
 ### File changes
 
-- Keep static matcher names and dynamic absolute paths distinct. Combine nonempty watchPaths from a dispatch and replace only the dynamic list. An empty FileChanged result preserves the prior list in the available 2.1.332 binary. The ledger baseline is 2.1.358 and this edge needs review.
+- Keep static matcher names and dynamic absolute paths distinct. Combine nonempty watchPaths from a dispatch and replace only the dynamic list. An empty FileChanged result preserves the prior list in the available 2.1.332 binary. The maintainer approved that behavior under D-CPL10-05. Parity with 2.1.358 remains unconfirmed.
 - Listen for external changes, additions and deletions. Ignore initial state and unrelated paths. Close resources on session change and guard late results. Avoid network paths and recursive expansion from file names.
 
 ### Config changes
