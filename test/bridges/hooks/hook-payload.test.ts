@@ -41,6 +41,29 @@ interface PayloadCase {
 
 const PAYLOAD_CASES: readonly PayloadCase[] = [
   {
+    claudeEvent: "InstructionsLoaded",
+    diagnosedOmissions: ["file_path", "memory_type", "load_reason"],
+    benignOmission: "content",
+    envelope: () => ({
+      file_path: "/workspace/AGENTS.md",
+      memory_type: "Project",
+      load_reason: "compact",
+      content: "private",
+    }),
+    payloadFields: {
+      file_path: "/workspace/AGENTS.md",
+      memory_type: "Project",
+      load_reason: "compact",
+    },
+  },
+  {
+    claudeEvent: "FileChanged",
+    diagnosedOmissions: ["file_path", "event"],
+    benignOmission: "content",
+    envelope: () => ({ file_path: "/workspace/.env", event: "change", content: "private" }),
+    payloadFields: { file_path: "/workspace/.env", event: "change" },
+  },
+  {
     claudeEvent: "SessionStart",
     diagnosedOmissions: [],
     benignOmission: "source",

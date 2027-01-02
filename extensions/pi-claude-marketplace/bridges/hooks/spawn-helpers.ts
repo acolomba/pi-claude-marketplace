@@ -34,6 +34,7 @@ import { substituteClaudeVars, type ClaudePluginVars } from "../../shared/vars.t
 
 import { hookShell } from "./hook-shell.ts";
 
+import type { PromptShellHost } from "../../platform/prompt-shell.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 
 /** EXEC-02 stdin cap. */
@@ -49,6 +50,8 @@ export interface SpawnPlan {
   readonly command: string;
   readonly args: readonly string[];
   readonly shell: boolean | string;
+  /** True when the bridge runs PowerShell, including the Windows fallback. */
+  readonly powerShell?: true;
   /** A Windows guard with no Git Bash blocks the call if it fails. */
   readonly blockWithoutBash?: boolean;
 }
@@ -107,7 +110,11 @@ export interface SpawnPlan {
  * `SkillHookDataReferenceError` before any fill, in either form, as Claude
  * Code refuses it.
  */
-export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPlan {
+export function planSpawn(
+  entry: RoutingEntry,
+  vars: ClaudePluginVars,
+  host?: PromptShellHost,
+): SpawnPlan {
   const command = entry.handlerDecl.command ?? "";
   const argsField = entry.handlerDecl.args;
   const argsList: readonly unknown[] = Array.isArray(argsField) ? argsField : [];
@@ -138,7 +145,7 @@ export function planSpawn(entry: RoutingEntry, vars: ClaudePluginVars): SpawnPla
     refuseUnusableOptions(entry, [command]);
   }
 
-  return hookShell(command, entry.handlerDecl, entry.claudeEvent);
+  return hookShell(command, entry.handlerDecl, entry.claudeEvent, host);
 }
 
 function refuseSkillDataReference(entry: RoutingEntry, fields: readonly unknown[]): void {

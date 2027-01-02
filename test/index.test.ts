@@ -26,8 +26,8 @@
 // the SECOND `session_shutdown` expectation.
 //
 // D-FCH-01, D-FCH-02: the offer of the hooks to foreground children registers
-// a `tool_call` and a `session_shutdown` listener after all others, and none
-// in a background child. The context of the notification boundary has no
+// a `tool_call` and a `session_shutdown` listener in every process.
+// The context of the notification boundary has no
 // session manager, so an offer from it fails and leaves nothing behind. The
 // cases about the offer load the factory on `makeMockPi` with a real session
 // manager, because they run the listeners of an event in order, as Pi does.
@@ -115,6 +115,7 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  MessageEndEvent,
   MessageStartEvent,
   ModelSelectEvent,
   ResourcesDiscoverEvent,
@@ -480,17 +481,23 @@ function expectIdleClockListeners(pi: ExtensionAPI): void {
     .times(1);
 }
 
+function expectChildStopListener(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD === "1") {
+    when(() => {
+      pi.on("message_end", It.willCapture<EventListener<MessageEndEvent>>("child stop"));
+    })
+      .thenReturn()
+      .times(1);
+  }
+}
+
 // D-FCH-01, D-FCH-02: the two listeners of the offer to foreground children,
-// which the factory registers last, and none in a pi-subagents child.
+// which the factory registers in each process.
 function expectChildHooksListeners(
   pi: ExtensionAPI,
   toolCall: EventListener<ToolCallEvent>,
   shutdown: EventListener<SessionShutdownEvent>,
 ): void {
-  if (process.env.PI_SUBAGENT_CHILD === "1") {
-    return;
-  }
-
   when(() => {
     pi.on("tool_call", toolCall);
   })
@@ -847,6 +854,8 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectChildStopListener(pi);
+
   when(() => {
     pi.on(
       "agent_before_settle",
@@ -2062,7 +2071,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     runtimeConstructions.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, childReports: childHooks?.reports, })',
+      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, childReports: childHooks.reports, })',
     ],
   );
   assert.deepStrictEqual(cacheConstructions, ["createCompletionCache()"]);
@@ -4643,7 +4652,7 @@ async function runChild(
     mode: "print",
     sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
   });
-  await entry(pi, globalThis, {});
+  await entry(pi, globalThis);
   const answers: unknown[] = [];
   for (const payload of [
     { type: "session_start", reason: "startup" },
@@ -4960,12 +4969,12 @@ for (const { label, launchedWith, answers } of [
       setForkLaunch("pcm-fork-1", launchedWith);
     }
 
-    const bothEntries: typeof childHooks = async (pi, slot, env) => {
-      await forkChild(pi, slot, env);
+    const bothEntries: typeof childHooks = async (pi, slot) => {
+      await forkChild(pi, slot, {});
       pi.on("before_agent_start", () => {
         deleteForkLaunch("pcm-fork-1");
       });
-      await childHooks(pi, slot, env);
+      await childHooks(pi, slot);
     };
 
     // act
@@ -5086,7 +5095,7 @@ for (const { label, end } of [
   });
 }
 
-test("D-FCH-02: a pi-subagents background child offers nothing and reads no reports", async (t) => {
+test("PHRN-14: a background child offers its hooks to its own waiting child", async (t) => {
   // arrange
   const cwd = await offeringProject(t);
   setEnvForCase(t, { PI_SUBAGENT_CHILD: "1" });
@@ -5095,11 +5104,12 @@ test("D-FCH-02: a pi-subagents background child offers nothing and reads no repo
   // act
   await child.start();
   await child.fire(SUBAGENT_TOOL_CALL);
+  const answers = await childCall(cwd, "grandchild");
 
   // assert
-  assert.strictEqual(Reflect.get(globalThis, CHILD_HOOKS_SLOT), undefined);
-  assert.strictEqual(requiredEntries(), undefined);
-  assert.strictEqual(child.runtime.childReports, undefined);
+  assert.deepStrictEqual(requiredEntries(), { "background-child": CHILD_HOOKS_ENTRY });
+  assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+  assert.strictEqual(child.runtime.childReports?.of("grandchild")?.sessionId, "grandchild");
 });
 
 for (const { words, env, offers } of [

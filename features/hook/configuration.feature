@@ -295,7 +295,7 @@ Feature: Hook configuration
 
     Examples:
       | hook event        |
-      | PermissionRequest |
+      | PermissionDenied |
       | DirectoryAdded    |
       | PreModelSwitch    |
 
@@ -558,7 +558,7 @@ Feature: Hook configuration
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name   | event             | matcher |
       | guard  | PreToolUse        | Bash    |
-      | notice | PermissionRequest |         |
+      | notice | PermissionDenied |         |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
     Given the user has reloaded pi

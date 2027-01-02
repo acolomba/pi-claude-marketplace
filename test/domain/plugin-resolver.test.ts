@@ -970,7 +970,7 @@ describe("resolveStrict", () => {
       [localRoot]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
         contents: JSON.stringify({
-          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
+          PermissionDenied: [{ hooks: [{ type: "command", command: "echo n" }] }],
         }),
       },
     });
@@ -984,7 +984,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "p1",
       notes: ["contains hooks"],
-      hooksDeclaredEvents: ["PermissionRequest"],
+      hooksDeclaredEvents: ["PermissionDenied"],
     });
   });
 
@@ -1390,7 +1390,7 @@ describe("resolveStrict", () => {
   // ADMIT-02 (edge: empty): a Stop-only plugin (ralph-wiggum fixture, no other
   // bucket-A event) resolves fully `installable` with a NON-empty supported
   // subset -- `hooks` in supported, hooksValue recorded. This is the
-  // counterpoint to the PermissionRequest-only empty-subset case below (which drops to
+  // counterpoint to the PermissionDenied-only empty-subset case below (which drops to
   // `partially-available` with no hooksValue): a Stop-only config is admitted
   // because Stop IS bucket-A, so its subset is non-empty.
   test("ADMIT-02: ralph-wiggum fixture (Stop-only) -> installable with a non-empty supported subset", async () => {
@@ -1475,18 +1475,18 @@ describe("resolveStrict", () => {
   });
 
   // PHOOK-02 / D-71-03: a hooks.json that PARSES but drops a non-bucket-A
-  // event (here `PermissionRequest`) while keeping a supported group resolves the
+  // event (here `PermissionDenied`) while keeping a supported group resolves the
   // `partially-available` arm, NOT `unavailable`. The kept group still
   // materializes (hooksValue recorded, `"hooks"` in supported) and the
-  // dropped `PermissionRequest` is enumerated in droppedHooks. `"hooks"` is
+  // dropped `PermissionDenied` is enumerated in droppedHooks. `"hooks"` is
   // intentionally a member of BOTH supported and unsupported (dual membership).
-  test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped PermissionRequest event -> unsupported", async () => {
+  test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped PermissionDenied event -> unsupported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
-        contents: await fixture("hooks-posttooluse-and-permission-request"),
+        contents: await fixture("hooks-posttooluse-and-permission-denied"),
       },
     });
 
@@ -1511,7 +1511,7 @@ describe("resolveStrict", () => {
       );
       assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), ["PostToolUse"]);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "event", event: "PermissionRequest" },
+        { kind: "event", event: "PermissionDenied" },
       ]);
     }
   });
@@ -1559,18 +1559,18 @@ describe("resolveStrict", () => {
     }
   });
 
-  // D-71-03: a PermissionRequest-only config filters to the EMPTY subset. It
+  // D-71-03: a PermissionDenied-only config filters to the EMPTY subset. It
   // still resolves `partially-available` (droppedHooks recorded) but stages
   // nothing: no hooksValue and `"hooks"` is absent from supported (mirrors
   // the LSP-only precedent where a partial install stages nothing).
-  test("D-71-03: PermissionRequest-only config (empty subset) -> unsupported, no hooksValue, hooks absent from supported", async () => {
+  test("D-71-03: PermissionDenied-only config (empty subset) -> unsupported, no hooksValue, hooks absent from supported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, "skills")]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
-        contents: await fixture("hooks-permission-request-only"),
+        contents: await fixture("hooks-permission-denied-only"),
       },
     });
 
@@ -1595,7 +1595,7 @@ describe("resolveStrict", () => {
       );
       assert.strictEqual(resolvedPlugin.hooksValue, undefined);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "event", event: "PermissionRequest" },
+        { kind: "event", event: "PermissionDenied" },
       ]);
     }
   });

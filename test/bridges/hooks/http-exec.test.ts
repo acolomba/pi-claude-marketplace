@@ -1005,6 +1005,11 @@ for (const { claudeEvent, event } of [
   { claudeEvent: "StopFailure", event: { error: "server_error" } },
   { claudeEvent: "SessionEnd", event: { reason: "other" } },
   { claudeEvent: "Notification", event: { message: "hello", notification_type: "idle_prompt" } },
+  { claudeEvent: "FileChanged", event: { file_path: "/work/.env", event: "change" } },
+  {
+    claudeEvent: "InstructionsLoaded",
+    event: { file_path: "/work/AGENTS.md", memory_type: "Project", load_reason: "compact" },
+  },
 ] as const) {
   test(`reports a failed guard without blocking ${claudeEvent}`, async () => {
     // arrange
@@ -1399,6 +1404,49 @@ test("ignores a block from a notification hook", async () => {
 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("ignores a block and a message from an instruction hook", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const event = { file_path: "/project/AGENTS.md", memory_type: "Project", load_reason: "compact" };
+  const reply = { status: 200, body: '{"decision":"block","systemMessage":"ignore"}' };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve(reply),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent: "InstructionsLoaded", event },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
+});
+
+test("keeps the new paths from a FileChanged hook", async () => {
+  // arrange
+  const url = "http://local.test/";
+  const event = { file_path: "/project/.env", event: "change" };
+  const reply = {
+    status: 200,
+    body: '{"hookSpecificOutput":{"hookEventName":"FileChanged","watchPaths":["/project/.local"]}}',
+  };
+
+  // act
+  const decision = await dispatch(
+    url,
+    () => Promise.resolve(reply),
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent: "FileChanged", event },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop", watchPaths: ["/project/.local"] });
 });
 
 test("posts the child identity and omits oversized tool input", async () => {
@@ -1809,4 +1857,25 @@ test("D-FCH-02: a foreground child's project HTTP hook saves its long context in
   );
   assert.strictEqual(saved.length, 1);
   assert.deepStrictEqual(await readdir(childFolder), []);
+});
+
+test("a retired file subscription cannot send a pending HTTP request", async () => {
+  // arrange
+  const request = () => assert.fail("retired hook sent a request");
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    request,
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    {
+      claudeEvent: "FileChanged",
+      isCurrentFileEvent: () => false,
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "noop" });
 });

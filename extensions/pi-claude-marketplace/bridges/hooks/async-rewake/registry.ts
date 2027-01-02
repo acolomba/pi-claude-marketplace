@@ -83,7 +83,7 @@ import {
   type StreamText,
 } from "../stream-text.ts";
 import { resolveTimeoutSeconds } from "../timeout.ts";
-import { commandContext, type HookDispatchContext } from "../translation-context.ts";
+import { commandContext } from "../translation-context.ts";
 
 import { asyncAnswerTexts } from "./async-answer.ts";
 import {
@@ -97,6 +97,8 @@ import { rewakeBody, rewakeLabel, rewakeSummaryText } from "./rewake-text.ts";
 
 import type { ScopedLocations } from "../../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../../platform/pi-api.ts";
+import type { PromptShellHost } from "../../../platform/prompt-shell.ts";
+import type { HookInvocation } from "../http-exec.ts";
 import type { RoutingEntry } from "../routing-state.ts";
 import type { ChildJournalOwner, HooksRuntime, HooksRuntimeChildEntry } from "../runtime.ts";
 
@@ -289,6 +291,7 @@ const DEFAULT_ORPHAN_PROBES: OrphanProbes = {
  */
 export interface SpawnDeps {
   readonly spawnImpl?: typeof spawn;
+  readonly shellHost?: PromptShellHost;
   /**
    * Signals the process group a hook leads. With Node's `spawn` it defaults
    * to Node's group signal; with a `spawnImpl` of the caller's it defaults to
@@ -324,7 +327,7 @@ export interface RunningHook extends HookIdentity {
 
 async function prepareLaunch(
   runtime: HooksRuntime,
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   loc: ScopedLocations,
@@ -335,8 +338,12 @@ async function prepareLaunch(
   const capturedGeneration = runtime.currentGeneration();
   const transCtx = commandContext(ctx, runtime, entry.sessionInput);
   const stdinPayload = buildPayload(entry.claudeEvent, event, transCtx);
-  const env = await prepareAsyncEnv(entry, transCtx, loc, dispatchId);
-  const plan = planSpawn(entry, hookPathVars(entry, transCtx, loc));
+  const plan = planSpawn(entry, hookPathVars(entry, transCtx, loc), deps.shellHost);
+  const env = await prepareHookEnv(entry, transCtx, loc, {
+    plan,
+    platform: deps.shellHost?.platform,
+    extra: { [MARKER_ENV]: dispatchId },
+  });
 
   return {
     dispatchId,
@@ -345,6 +352,10 @@ async function prepareLaunch(
     stdinJson: serializeWithTruncation(stdinPayload),
     label: rewakeLabel(entry.claudeEvent, stdinPayload),
     start() {
+      if (entry.isCurrentFileEvent?.() === false) {
+        return undefined;
+      }
+
       try {
         return spawnImpl(plan.command, [...plan.args], {
           cwd: env.CLAUDE_PROJECT_DIR,
@@ -384,7 +395,7 @@ async function prepareLaunch(
  */
 export async function spawnAndRegister(
   runtime: HooksRuntime,
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI,
@@ -754,14 +765,11 @@ function finalizeChild(
     return;
   }
 
-  // D-RG9-02: Claude Code ignores every output of a Notification hook, so a
-  // background one gives no answer and its exit 2 wakes nothing. A wake would
-  // start a run whose end arms the idle clock again. The two exit handlers are
-  // the only paths that deliver a background hook's result, so this return
-  // drops them all; the child is already retired above.
-  if (entry.claudeEvent === "Notification") {
+  // These events ignore all output, including an exit 2 that otherwise wakes
+  // the model. A Notification wake could restart the idle clock (D-RG9-02).
+  if (entry.claudeEvent === "Notification" || entry.claudeEvent === "InstructionsLoaded") {
     hookDebugLog(
-      `async-hook: answer and wake of a background Notification hook dropped ` +
+      `async-hook: answer and wake of a background ${entry.claudeEvent} hook dropped ` +
         `(${entry.pluginId}/${entry.claudeEvent})`,
     );
     return;
@@ -1060,36 +1068,8 @@ function killOrphanGroup(pid: number, probes: OrphanProbes): void {
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// Internal helpers (prepareEnv + persistence + probes)
-//
-// `planSpawn` and `serializeWithTruncation` live in `../spawn-helpers.ts`
-// alongside the synchronous dispatch-exec path; the two execution sites
-// share the same `RoutingEntry` shape and the same EXEC-02 stdin cap, so
-// keeping a single source of truth prevents the exec-form discriminator
-// and the truncation-marker placement from drifting.
+// Persistence and probes
 // ──────────────────────────────────────────────────────────────────────────
-
-/**
- * HOOK-05 env construction with the asyncRewake marker added on top.
- * Delegates to the shared `prepareHookEnv` and adds the
- * `PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH=<dispatchId>` entry the
- * orphan-reap probe matches against.
- *
- * Per-scope `loc` is supplied by the caller rather than derived from
- * `locationsFor(entry.scope, transCtx.cwd)` so user-scope (where `cwd`
- * is irrelevant) and project-scope agree on the same containment root
- * the dispatcher already chose.
- */
-async function prepareAsyncEnv(
-  entry: RoutingEntry,
-  transCtx: HookDispatchContext,
-  loc: ScopedLocations,
-  dispatchId: string,
-): Promise<NodeJS.ProcessEnv> {
-  // The MARKER_ENV stamp is the only per-lane addition: async-rewake tags the
-  // spawned child so a later reap can recognise its own dispatch.
-  return prepareHookEnv(entry, transCtx, loc, { [MARKER_ENV]: dispatchId });
-}
 
 /**
  * Build a snapshot of the persisted PID table from the in-memory

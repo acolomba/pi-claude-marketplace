@@ -3146,13 +3146,18 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all fifteen buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in all buckets", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
+    "FileChanged",
+    "InstructionsLoaded",
+    "Interrupt",
     "Notification",
+    "PermissionRequest",
     "PostCompact",
     "PostModelSwitch",
+    "PostToolBatch",
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
@@ -3890,6 +3895,11 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     PostModelSwitch: byName,
     SubagentStart: byName,
     SubagentStop: byName,
+    PostToolBatch: ignored,
+    Interrupt: byName,
+    InstructionsLoaded: byTool,
+    FileChanged: byName,
+    PermissionRequest: byTool,
     Notification: byName,
   };
   const config: HooksConfig = Object.fromEntries(
@@ -3986,9 +3996,14 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
 
   // assert
   assert.deepStrictEqual(table, [
+    { event: "FileChanged", commands: [] },
+    { event: "InstructionsLoaded", commands: [] },
+    { event: "Interrupt", commands: [] },
     { event: "Notification", commands: [] },
+    { event: "PermissionRequest", commands: [] },
     { event: "PostCompact", commands: [] },
     { event: "PostModelSwitch", commands: [] },
+    { event: "PostToolBatch", commands: [] },
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
@@ -8705,6 +8720,45 @@ test("holds the SessionStart context of a compaction between two turns when the 
   ]);
 });
 
+test("PHRN-11: a stopped tool ends a mixed batch once and a single call needs no abort", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-defer-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+  const end = registeredHandler(registrations, "turn_end");
+  const controller = new AbortController();
+  const context = makeContext(root, root);
+  const abort = t.mock.fn(() => {
+    controller.abort();
+  });
+  Object.assign(context, { signal: controller.signal, abort });
+  const mixed = { ...RUN_EVENTS.tool_turn_end, toolResults: [{}, {}] };
+  runtime.hookStopped = true;
+
+  // act
+  await end({ ...mixed, toolResults: [{}] }, context);
+  const afterSingle = abort.mock.callCount();
+  runtime.nestedHookStopped = true;
+  await end({ ...mixed, toolResults: [{}] }, context);
+  const nested = abort.mock.callCount();
+  runtime.nestedHookStopped = false;
+  Object.assign(context, {
+    signal: new AbortController().signal,
+    abort: () => {
+      abort();
+      Object.assign(context, { signal: controller.signal });
+    },
+  });
+  await end(mixed, context);
+  await end(mixed, context);
+
+  // assert
+  assert.strictEqual(afterSingle, 0);
+  assert.strictEqual(nested, 1);
+  assert.strictEqual(abort.mock.callCount(), 2);
+});
+
 test("starts a new registration's run idle, so its compaction holds the SessionStart context (HKRL-03)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-compaction-reregister-");
@@ -9189,6 +9243,8 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
         "PreToolUse",
         "PostToolUse",
         "PostToolUseFailure",
+        "PostToolBatch",
+        "PermissionRequest",
         "StopFailure",
         "SubagentStart",
         "SubagentStop",
@@ -9314,6 +9370,20 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
       context,
     );
   },
+  PostToolBatch: async (run) => {
+    await fireToolResult(run, false);
+    await registeredHandler(run.registrations, "turn_end")(
+      {
+        type: "turn_end",
+        message: { role: "assistant", stopReason: "toolUse", content: [] },
+        context: { pendingMessages: [] },
+        toolResults: [
+          { role: "toolResult", toolCallId: "policy-call", toolName: "bash", content: [] },
+        ],
+      },
+      run.context,
+    );
+  },
   PostToolUse: (run) => fireToolResult(run, false),
   PostToolUseFailure: (run) => fireToolResult(run, true),
   PreCompact: async ({ registrations, context }) => {
@@ -9348,13 +9418,51 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
     await fireSettle(run, "stop");
   },
   // D-RG9-01: the idle clock runs it in the main terminal session only.
+  Interrupt: async ({ registrations, context }) => {
+    await registeredHandler(
+      registrations,
+      "agent_settled",
+      1,
+    )({ type: "agent_settled", aborted: true }, context);
+  },
+  PermissionRequest: (run) => POLICY_FIRES.PreToolUse(run),
   Notification: fireIdle,
+  InstructionsLoaded: async (run) => {
+    await POLICY_FIRES.SessionStart(run);
+    await registeredHandler(run.registrations, "before_agent_start")(
+      {
+        ...PROMPT_TURN,
+        systemPromptOptions: {
+          contextFiles: [{ path: path.join(run.context.cwd, "AGENTS.md"), content: "hello" }],
+        },
+      },
+      run.context,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+  },
+  FileChanged: async (run) => {
+    await POLICY_FIRES.SessionStart(run);
+    await fs.promises.writeFile(path.join(run.context.cwd, "observed"), "hello");
+    for (
+      let turn = 0;
+      turn < 100 && run.dispatched.length === 0 && process.env.PI_SUBAGENT_CHILD !== "1";
+      turn++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    await registeredHandler(
+      run.registrations,
+      "session_shutdown",
+      1,
+    )({ type: "session_shutdown", reason: "quit" }, run.context);
+  },
 };
 
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the fifteen-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the child event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");
@@ -9373,6 +9481,10 @@ for (const child of [false, true]) {
         await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
           cwd: root,
           executor: (entry) => {
+            if (claudeEvent === "PermissionRequest" && entry.claudeEvent === "PreToolUse") {
+              return Promise.resolve({ kind: "mutate", permissionDecision: "ask" });
+            }
+
             dispatched.push(entry.claudeEvent);
             return Promise.resolve({ kind: "noop" });
           },
@@ -9398,16 +9510,30 @@ for (const child of [false, true]) {
           rawMatcher: "",
         };
         runtime.setRoutingBucket(claudeEvent, [entry]);
-        if (claudeEvent === "SessionStart") {
+        if (
+          claudeEvent === "SessionStart" ||
+          claudeEvent === "FileChanged" ||
+          claudeEvent === "InstructionsLoaded"
+        ) {
           seedPluginConfig(
             runtime,
             "user",
             "catalog",
             "policy-plugin",
             entry.resolvedSource,
-            makeConfig([{ event: "SessionStart", handlers: 1 }]),
+            makeConfig([
+              {
+                event: claudeEvent,
+                matcher: claudeEvent === "FileChanged" ? "observed" : "",
+                handlers: 1,
+              },
+            ]),
             new Map(),
           );
+        }
+
+        if (claudeEvent === "PermissionRequest") {
+          runtime.setRoutingBucket("PreToolUse", [{ ...entry, claudeEvent: "PreToolUse" }]);
         }
 
         if (claudeEvent === "PostCompact") {
@@ -9421,6 +9547,10 @@ for (const child of [false, true]) {
           dispatched,
           idleTimers,
         });
+
+        if (claudeEvent === "FileChanged") {
+          assert.strictEqual(Boolean(runtime.fileEvents), !child);
+        }
 
         assert.deepStrictEqual(dispatched, policyRuns(claudeEvent, child));
         assert.deepStrictEqual(messages, []);

@@ -46,21 +46,21 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Hook events (PHEV)
 
-- [ ] **PHEV-01**: `PostToolBatch` hooks run after a batch of tool calls, with their input, their added context, and their blocking rule. Rows: EV-12, IE-82 to IE-85, OH-26, EX-17.
-- [ ] **PHEV-02**: `PermissionRequest` hooks run where a permission dialog exists: the `ask` dialog of this extension and the approval of pi-mcp-adapter. Rows: EV-08, IE-78 to IE-80, OH-37 to OH-40, EX-27, MA-26, IF-03.
-- [ ] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi loads at the session start and after a compaction. Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
-- [ ] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
-- [ ] **PHEV-05**: `ConfigChange` hooks run when a config file changes that has the role of a Claude Code settings file on Pi. Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
+- [x] **PHEV-01**: `PostToolBatch` hooks run after a batch of tool calls, with their input, their added context, and their blocking rule. Rows: EV-12, IE-82 to IE-85, OH-26, EX-17.
+- [x] **PHEV-02**: `PermissionRequest` hooks run for the extension's own `ask` dialog, including MCP tools (D-CPL9-01). Rows: EV-08, IE-78 to IE-80, OH-37 to OH-40, EX-27, MA-26, IF-03.
+- [x] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi selects, at the first agent run and after successful compaction (D-CPL10-03). Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
+- [x] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
+- [x] **PHEV-05**: D-CPL10-04 declines `ConfigChange`, including observation without a reload veto. **[closed by decision]** Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
 - [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12, IE-119.
 - [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
-- [ ] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05, IE-100.
-- [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
+- [x] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05, IE-100.
+- [x] **PHEV-10**: D-CPL10-01 declines the Setup launch flags and `Setup` hooks. **[closed by decision]** Rows: EV-02, IE-60, EX-29, MA-19.
 - [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
-- [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
+- [x] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
 - [x] **PHEV-14**: D-CPL21-04 defers interception of `Elicitation` and `ElicitationResult` and associated notifications to the MCP clients. D-CPL21-06 defers built-in tool hook invocation, server error text and cancellation at the server. Existing adapter hooks remain available. **[closed by decision]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
-- [ ] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
+- [x] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
 
 ### Hook input and output (PHIO)
 
@@ -68,11 +68,11 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PHIO-02**: Each event gets its remaining input fields that Pi can supply. Rows: IE-05 to IE-08, IE-12, IE-13, IE-23, IE-25, IE-27, IE-27b, IE-39, IE-40, IE-24, IE-27a, IE-28, IE-41, IE-42, IE-51.
 - [x] **PHIO-03**: A `statusMessage` shows while its hook runs. Rows: HF-04.
 - [x] **PHIO-04**: A `SessionStart` or `UserPromptSubmit` hook can name the session, and a `SessionStart` hook can give the first user message and reload the skills. **[trial]** Rows: OH-02, OH-03, OH-05, OH-08.
-- [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
+- [x] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
 - [x] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
 - [x] **PHIO-10**: The text that a `PreCompact` hook prints becomes instructions of that compaction. **[trial]** Row of STACK.md: F-14. Rows: OH-49.
 - [x] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
-- [ ] **PHIO-08**: A `PreToolUse` hook that allows an MCP call skips the approval dialog of pi-mcp-adapter. Rows: OH-13.
+- [x] **PHIO-08**: Preserve pi-mcp-adapter approval when a `PreToolUse` hook allows an MCP call (D-CPL9-01). Rows: OH-13.
 - [x] **PHIO-09**: The user sees the hook notices that Claude Code shows, each with its severity. Rows: EX-41, EX-48, EX-49, EX-50.
 - [x] **PHIO-11**: A hook gets a transcript file in the form of Claude Code, the effort level at which the model runs, and an `async` hook gives its answer to the model inside a longer run. Rows: CI-02, CI-08, HF-18.
 
@@ -88,16 +88,16 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. On each system, `bash` and `powershell` start the shell that Claude Code starts. Rows: HF-12 to HF-15.
 - [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13, FM-02.
 - [x] **PHRN-10**: A user can turn off all plugin hooks with one setting. Rows: SRC-17, G-21.
-- [ ] **PHRN-11**: A tool call that a `PreToolUse` hook answers with `defer` does not run. In a run without a user, the run stops at the call, and a resumed session asks the hook again. Rows: OH-16.
-- [ ] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
-- [ ] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
-- [ ] **PHRN-14**: The tool hooks of a plugin run in a subagent that a background subagent starts in its own process, so that a `PreToolUse` hook can block its calls. Rows: EV-07, EV-10, EV-11 (the limit about these subagents).
-- [ ] **PHRN-15**: A `SubagentStop` hook that takes longer than one second can still keep the subagent working, up to its own timeout, as in Claude Code (D-CPL-09). **[trial]** Rows: the limits about this second under `SubagentStop`.
+- [x] **PHRN-11**: A headless `defer` stops the run before the tool executes. Pi cannot replay the call automatically. Any new request runs the hook again (D-CPL9-02). Rows: OH-16.
+- [x] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
+- [x] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
+- [x] **PHRN-14**: The tool hooks of a plugin run in a subagent that a background subagent starts in its own process, so that a `PreToolUse` hook can block its calls. Rows: EV-07, EV-10, EV-11 (the limit about these subagents).
+- [x] **PHRN-15**: A `SubagentStop` hook that takes longer than one second can still keep the subagent working, up to its own timeout, as in Claude Code (D-CPL-09). **[trial]** Rows: the limits about this second under `SubagentStop`.
 
 ### Shell environment (PENF)
 
-- [ ] **PENF-01**: The variables that a hook writes to `CLAUDE_ENV_FILE` reach the later bash and PowerShell calls of the session. **[trial]** Rows: EN-15, EN-16, EN-17, EN-19.
-- [ ] **PENF-02**: A bash call gets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION`. Rows: EN-20.
+- [x] **PENF-01**: Supply `CLAUDE_ENV_FILE` to eligible `SessionStart` and `FileChanged` hooks. Omit it for PowerShell hooks. Setup is declined (D-CPL10-01). Import into native shell calls is a Pi gap (D-CPL10-02). **[trial]** Rows: EN-15, EN-16, EN-17, EN-19.
+- [x] **PENF-02**: Pi 1.11.0 lacks a per-call environment API for native Bash. Hook processes retain `CLAUDE_EFFORT` when applicable, `CLAUDE_PID` and `CLAUDE_CODE_CHILD_SESSION`. **[Pi gap, D-CPL10-02]** Rows: EN-20.
 - [x] **PENF-03**: A hook process does not get the variables that Claude Code removes, and the shell prefix variable wraps hook commands. Rows: EN-21, EN-22, EN-23.
 
 ### Agents (PAGT)
@@ -225,30 +225,30 @@ The roadmap fills this table.
 | PMDL-02 | Phase 4 | Complete |
 | PMDL-03 | Phase 4 | Complete |
 | PMDL-04 | Phase 4 | Complete |
-| PHEV-01 | Phase 9 | Pending |
-| PHEV-02 | Phase 9 | Pending |
-| PHEV-03 | Phase 10 | Pending |
-| PHEV-04 | Phase 10 | Pending |
-| PHEV-05 | Phase 10 | Pending |
+| PHEV-01 | Phase 9 | Complete |
+| PHEV-02 | Phase 9 | Complete |
+| PHEV-03 | Phase 10 | Complete |
+| PHEV-04 | Phase 10 | Complete |
+| PHEV-05 | Phase 10 | Declined by D-CPL10-04 |
 | PHEV-06 | Phase 13 | Pending |
 | PHEV-07 | Phase 12 | Pending |
 | PHEV-08 | Phase 13 | Pending |
-| PHEV-09 | Phase 9 | Pending |
-| PHEV-10 | Phase 10 | Pending |
+| PHEV-09 | Phase 9 | Complete |
+| PHEV-10 | Phase 10 | Declined by D-CPL10-01 |
 | PHEV-11 | Phase 13 | Pending |
-| PHEV-12 | Phase 9 | Pending |
+| PHEV-12 | Phase 9 | Complete |
 | PHEV-13 | Phase 13 | Pending |
 | PHEV-14 | Phase 21 | Deferred by D-CPL21-04 and D-CPL21-06 |
-| PHEV-15 | Phase 9 | Pending |
+| PHEV-15 | Phase 9 | Complete |
 | PHIO-01 | Phase 8 | Complete |
 | PHIO-02 | Phase 8 | Complete |
 | PHIO-03 | Phase 8 | Complete |
 | PHIO-04 | Phase 8 | Complete |
-| PHIO-05 | Phase 9 | Pending |
+| PHIO-05 | Phase 9 | Complete |
 | PHIO-06 | Phase 8 | Complete |
 | PHIO-10 | Phase 8 | Complete |
 | PHIO-07 | Phase 7 | Complete |
-| PHIO-08 | Phase 9 | Pending |
+| PHIO-08 | Phase 9 | Complete |
 | PHIO-09 | Phase 7 | Complete |
 | PHIO-11 | Phase 8 | Complete |
 | PHRN-01 | Phase 6 | Complete |
@@ -261,13 +261,13 @@ The roadmap fills this table.
 | PHRN-08 | Phase 7 | Complete |
 | PHRN-09 | Phase 15 | Pending |
 | PHRN-10 | Phase 6 | Complete |
-| PHRN-11 | Phase 9 | Pending |
-| PHRN-12 | Phase 9 | Pending |
-| PHRN-13 | Phase 9 | Pending |
-| PHRN-14 | Phase 9 | Pending |
-| PHRN-15 | Phase 9 | Pending |
-| PENF-01 | Phase 10 | Pending |
-| PENF-02 | Phase 10 | Pending |
+| PHRN-11 | Phase 9 | Complete |
+| PHRN-12 | Phase 9 | Complete |
+| PHRN-13 | Phase 9 | Complete |
+| PHRN-14 | Phase 9 | Complete |
+| PHRN-15 | Phase 9 | Complete |
+| PENF-01 | Phase 10 | Complete |
+| PENF-02 | Phase 10 | Pi gap (D-CPL10-02) |
 | PENF-03 | Phase 7 | Complete |
 | PAGT-01 | Phase 14 | Complete |
 | PAGT-02 | Phase 14 | Complete |

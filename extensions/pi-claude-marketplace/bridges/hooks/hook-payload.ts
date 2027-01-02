@@ -13,9 +13,14 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { backgroundAgentId } from "./background-agent.ts";
 import { TOOL_CONTEXT } from "./hook-session.ts";
+import { translateFileChanged } from "./payloads/file-changed.ts";
+import { translateInstructionsLoaded } from "./payloads/instructions-loaded.ts";
+import { translateInterrupt } from "./payloads/interrupt.ts";
 import { translateNotification } from "./payloads/notification.ts";
+import { translatePermissionRequest } from "./payloads/permission-request.ts";
 import { translatePostCompact } from "./payloads/post-compact.ts";
 import { translatePostModelSwitch } from "./payloads/post-model-switch.ts";
+import { translatePostToolBatch } from "./payloads/post-tool-batch.ts";
 import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
 import { translatePostToolUse } from "./payloads/post-tool-use.ts";
 import { translatePreCompact } from "./payloads/pre-compact.ts";
@@ -57,7 +62,12 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   PostModelSwitch: translatePostModelSwitch,
   SubagentStart: translateSubagentStart,
   SubagentStop: translateSubagentStop,
+  PostToolBatch: translatePostToolBatch,
+  Interrupt: translateInterrupt,
+  PermissionRequest: translatePermissionRequest,
   Notification: translateNotification,
+  FileChanged: translateFileChanged,
+  InstructionsLoaded: translateInstructionsLoaded,
 };
 
 /**
@@ -86,7 +96,12 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   PostModelSwitch: ["to_model", "source"],
   SubagentStart: ["agent_id", "agent_type"],
   SubagentStop: ["agent_id", "agent_type", "stop_hook_active"],
+  PostToolBatch: ["tool_calls"],
+  Interrupt: ["source"],
+  PermissionRequest: ["toolName", "input"],
   Notification: ["message", "notification_type"],
+  FileChanged: ["file_path", "event"],
+  InstructionsLoaded: ["file_path", "memory_type", "load_reason"],
 };
 
 /**

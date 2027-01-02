@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdir, readdir, symlink } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -10,6 +11,11 @@ import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/br
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import {
+  PathContainmentError,
+  SymlinkRefusedError,
+} from "../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HookDispatchContext } from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
@@ -117,7 +123,10 @@ test("applies every SessionStart environment precedence layer", async (t) => {
   } satisfies NodeJS.ProcessEnv;
 
   // act
-  const environment = await prepareHookEnv(entry, translationContext, locations, extra);
+  const environment = await prepareHookEnv(entry, translationContext, locations, {
+    plan: {},
+    extra,
+  });
   restoreEnvironment();
 
   // assert
@@ -281,7 +290,8 @@ test("restores exact process properties after an unsafe plugin name is refused",
   // act
   try {
     await prepareHookEnv(entry, translationContext, locations, {
-      P112_HOOK_ENV_FAILURE: "extra-failure",
+      plan: {},
+      extra: { P112_HOOK_ENV_FAILURE: "extra-failure" },
     });
   } catch (error) {
     environmentError = error;
@@ -465,6 +475,91 @@ const OPTION_CONTEXT = {
   cwd: "/work/project-options",
 };
 
+for (const { claudeEvent, plan } of [
+  { claudeEvent: "SessionStart", plan: { powerShell: true } },
+  { claudeEvent: "FileChanged", plan: { powerShell: true } },
+  { claudeEvent: "UserPromptSubmit", plan: {} },
+] as const) {
+  test(`removes inherited and injected Windows file variables from an ineligible ${claudeEvent} hook`, async (t) => {
+    // arrange
+    inheritEnvironment(t, { CLAUDE_ENV_FILE: "parent.env" });
+    const entry = { ...optionEntry(resolveOptions(undefined)), claudeEvent };
+    const locations = locationsFor("project", "/scope/project-options");
+
+    // act
+    const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
+      plan,
+      platform: "win32",
+      extra: { CLAUDE_ENV_FILE: "injected.env", Claude_Env_File: "alias.env" },
+    });
+
+    // assert
+    assert.deepStrictEqual(ownValues(environment, ["CLAUDE_ENV_FILE", "Claude_Env_File"]), {});
+    assert.strictEqual(process.env.CLAUDE_ENV_FILE, "parent.env");
+  });
+}
+
+test("shares the user scope file across SessionStart and FileChanged for one child", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "user-hook-file-");
+  inheritEnvironment(t, { CLAUDE_ENV_FILE: "parent.env" });
+  const locations = locationsFor("user", cwd);
+  const entry = { ...optionEntry(resolveOptions(undefined)), scope: "user" } satisfies RoutingEntry;
+  const context = { ...OPTION_CONTEXT, ownSessionId: "first-child" };
+  const file = path.join(
+    agentDir,
+    "pi-claude-marketplace",
+    "data",
+    "_shared",
+    "claude-env-first-child.env",
+  );
+
+  // act
+  const start = await prepareHookEnv({ ...entry, claudeEvent: "SessionStart" }, context, locations);
+  const change = await prepareHookEnv(
+    { ...entry, claudeEvent: "FileChanged" },
+    context,
+    locations,
+    {
+      plan: {},
+      extra: { CLAUDE_ENV_FILE: "injected.env" },
+    },
+  );
+
+  // assert
+  assert.deepStrictEqual([start.CLAUDE_ENV_FILE, change.CLAUDE_ENV_FILE], [file, file]);
+  assert.deepStrictEqual(await readdir(path.dirname(file)), []);
+});
+
+test("refuses a FileChanged environment path outside the scope", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "invalid-hook-path-");
+  const entry = {
+    ...optionEntry(resolveOptions(undefined)),
+    claudeEvent: "FileChanged",
+  } satisfies RoutingEntry;
+  const locations = locationsFor("project", cwd);
+  const context = { ...OPTION_CONTEXT, ownSessionId: "bad/../../../outside" };
+
+  // act & assert
+  await assert.rejects(() => prepareHookEnv(entry, context, locations), PathContainmentError);
+});
+
+test("refuses to create a FileChanged directory through a symlink", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticEnvironment(t, "linked-hook-path-");
+  const locations = locationsFor("project", cwd);
+  const entry = {
+    ...optionEntry(resolveOptions(undefined)),
+    claudeEvent: "FileChanged",
+  } satisfies RoutingEntry;
+  await mkdir(locations.extensionRoot, { recursive: true });
+  await symlink(agentDir, locations.dataRoot, "junction");
+
+  // act & assert
+  await assert.rejects(() => prepareHookEnv(entry, OPTION_CONTEXT, locations), SymlinkRefusedError);
+});
+
 test("D-PG10-10: exports each option that has a default as CLAUDE_PLUGIN_OPTION_KEY", async () => {
   // arrange
   const entry = optionEntry(
@@ -505,7 +600,8 @@ test("D-CPL4-08: leaves out inherited token and telemetry variables and keeps wh
 
   // act
   const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
-    OTEL_SERVICE_NAME: "lane-value",
+    plan: {},
+    extra: { OTEL_SERVICE_NAME: "lane-value" },
   });
 
   // assert
@@ -565,7 +661,8 @@ test("D-PO1-04: gives no variable of a refused option over an inherited and a la
 
   // act
   const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
-    CLAUDE_PLUGIN_OPTION_MODE: "from-lane",
+    plan: {},
+    extra: { CLAUDE_PLUGIN_OPTION_MODE: "from-lane" },
   });
 
   // assert
@@ -629,7 +726,8 @@ test("D-PO1-04: gives no option variable at all when the record's options do not
 
   // act
   const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
-    CLAUDE_PLUGIN_OPTION_LEVEL: "from-lane",
+    plan: {},
+    extra: { CLAUDE_PLUGIN_OPTION_LEVEL: "from-lane" },
   });
 
   // assert
@@ -666,7 +764,8 @@ test("D-PG10-10: sets option variables over the process and under the lane and s
 
   // act
   const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
-    CLAUDE_PLUGIN_OPTION_LEVEL: "lane-level",
+    plan: {},
+    extra: { CLAUDE_PLUGIN_OPTION_LEVEL: "lane-level" },
   });
 
   // assert
@@ -806,7 +905,14 @@ test("HVAR-01, HVAR-02: keeps the per-hook values over a lane addition that name
     optionEntry(resolveOptions(undefined)),
     { ...VARIABLE_CONTEXT, effort: { level: "medium" } },
     locations,
-    { CLAUDE_CODE_CHILD_SESSION: "lane", CLAUDE_PID: "lane-pid", CLAUDE_EFFORT: "lane-effort" },
+    {
+      plan: {},
+      extra: {
+        CLAUDE_CODE_CHILD_SESSION: "lane",
+        CLAUDE_PID: "lane-pid",
+        CLAUDE_EFFORT: "lane-effort",
+      },
+    },
   );
 
   // assert
@@ -862,7 +968,8 @@ for (const inherited of [undefined, "", "/inherited/data"]) {
 
     // act
     const environment = await prepareHookEnv(entry, VARIABLE_CONTEXT, locations, {
-      CLAUDE_PLUGIN_DATA: "/lane/data",
+      plan: {},
+      extra: { CLAUDE_PLUGIN_DATA: "/lane/data" },
     });
 
     // assert

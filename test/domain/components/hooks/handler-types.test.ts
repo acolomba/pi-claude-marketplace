@@ -47,8 +47,13 @@ describe("classifyHandler", () => {
       UserPromptExpansion: every,
       PostModelSwitch: noModel,
       SubagentStart: noModel,
-      SubagentStop: { ...every, agent: "not-yet" },
+      SubagentStop: every,
+      PostToolBatch: every,
+      Interrupt: noModel,
+      PermissionRequest: { ...noModel, prompt: "runs" },
       Notification: noModel,
+      FileChanged: noModel,
+      InstructionsLoaded: noModel,
     };
 
     // act

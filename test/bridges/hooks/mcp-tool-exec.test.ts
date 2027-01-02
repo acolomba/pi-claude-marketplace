@@ -70,7 +70,16 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
   PostModelSwitch: { to_model: "model", source: "command" },
   SubagentStart: { agent_id: "child", agent_type: "editor" },
   SubagentStop: { agent_id: "child", agent_type: "editor", stop_hook_active: false },
+  PostToolBatch: { tool_calls: [TOOL_RESULT] },
+  Interrupt: { source: "user", via: "client" },
+  PermissionRequest: EVENT,
   Notification: { message: "waiting", notification_type: "idle_prompt" },
+  FileChanged: { file_path: "/project/.env", event: "change" },
+  InstructionsLoaded: {
+    file_path: "/project/AGENTS.md",
+    memory_type: "Project",
+    load_reason: "session_start",
+  },
 };
 
 function textAnswer(...texts: string[]) {
@@ -742,7 +751,12 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   StopFailure: { kind: "noop" },
   SubagentStart: { kind: "noop" },
   SubagentStop: { kind: "noop" },
+  PostToolBatch: { kind: "noop" },
+  Interrupt: { kind: "noop" },
+  PermissionRequest: { kind: "noop" },
   Notification: { kind: "noop" },
+  FileChanged: { kind: "noop" },
+  InstructionsLoaded: { kind: "noop" },
 };
 
 for (const claudeEvent of BUCKET_A_EVENTS) {

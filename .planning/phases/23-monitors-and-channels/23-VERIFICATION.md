@@ -157,7 +157,7 @@ Both Phase 23 requirements have owners. No orphaned requirements or overrides.
 
 No trackable decisions in CONTEXT.md.
 
-The automated gate found no structured decision entries. Manual comparison to PROJECT.md confirmed D-CPL23-01 and D-CPL23-02, including next-prompt delivery and persistent user consent. PMCP-03 stays deferred. Integration remains on hold for Phase 21.
+The automated gate found no structured decision entries. Manual comparison to PROJECT.md confirmed D-CPL23-01 and D-CPL23-02, including next-prompt delivery and persistent user consent. PMCP-03 stays deferred. The maintainer lifted the Phase 21 integration hold under D-CPL23-03.
 
 ### Test Quality Audit
 

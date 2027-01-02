@@ -14,13 +14,13 @@ Feature: Plugin reinstall earlier installation
       | beta  | 1.0.0   |
     Given the published plugin "alpha" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
-      { "hooks": { "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      { "hooks": { "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the published plugin "beta" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
       { "hooks": {
         "PreToolUse": [{ "matcher": "Read", "hooks": [{ "type": "command", "command": "true" }] }],
-        "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }]
       } }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -109,7 +109,7 @@ Feature: Plugin reinstall earlier installation
       """
       { "hooks": {
         "PreToolUse": [{ "matcher": "Read", "hooks": [{ "type": "command", "command": "true" }] }],
-        "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }]
+        "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }]
       } }
       """
     Given the marketplace "fixtures" is added to the project scope

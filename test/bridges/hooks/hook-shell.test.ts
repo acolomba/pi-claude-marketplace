@@ -108,6 +108,7 @@ for (const { event, handler, block, args } of [
       command: POWERSHELL,
       args,
       shell: false,
+      powerShell: true,
       blockWithoutBash: block,
     });
   });
@@ -169,6 +170,7 @@ test("uses pwsh directly on Linux even when a shell prefix is set", () => {
     command: "pwsh",
     args: ARGS,
     shell: false,
+    powerShell: true,
     blockWithoutBash: false,
   });
 });
@@ -195,6 +197,30 @@ test("passes a quoted command to the prefix as one argument", () => {
     args: [],
     shell: true,
   });
+});
+
+for (const shell of ["/usr/local/bin/pwsh", String.raw`C:\Windows\PowerShell.EXE`]) {
+  test(`identifies a custom PowerShell path at ${shell} without changing the command`, () => {
+    // arrange
+    const host = windows([]);
+
+    // act
+    const plan = hookShell("check", { type: "command", shell }, "SessionStart", host);
+
+    // assert
+    assert.deepStrictEqual(plan, { command: "check", args: [], shell, powerShell: true });
+  });
+}
+
+test("uses the system shell for a non-string shell setting when Windows lacks Git Bash", () => {
+  // arrange
+  const host = windows([]);
+
+  // act
+  const plan = hookShell("check", { type: "command", shell: false }, "SessionStart", host);
+
+  // assert
+  assert.deepStrictEqual(plan, { command: "check", args: [], shell: true });
 });
 
 test("passes a custom shell path to the launcher", () => {

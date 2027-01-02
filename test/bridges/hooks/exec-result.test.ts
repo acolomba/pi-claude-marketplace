@@ -26,6 +26,7 @@ void ({
 } satisfies HookExecResult);
 void ({ kind: "mutate", permissionDecision: "deny" } satisfies HookExecResult);
 void ({ kind: "mutate", permissionDecision: "ask" } satisfies HookExecResult);
+void ({ kind: "mutate", permissionDecision: "defer" } satisfies HookExecResult);
 
 void ({ kind: "noop", additionalContext: "kept", systemMessage: "shown" } satisfies HookExecResult);
 void ({

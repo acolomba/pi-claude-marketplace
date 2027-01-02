@@ -449,7 +449,7 @@ Feature: Hook handler types
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
       """
-      { "hooks": { "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      { "hooks": { "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
@@ -550,7 +550,7 @@ Feature: Hook handler types
       """
       { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
         { "type": "command", "command": "true" }
-      ] }], "PermissionRequest": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      ] }], "PermissionDenied": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"

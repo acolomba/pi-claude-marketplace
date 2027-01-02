@@ -48,10 +48,11 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * of a tool matcher, with no tool name map (D-PG6-19). The matcher of
  * `PostModelSwitch` selects on the canonical model name (D-RG3-01).
  * `SubagentStart` and `SubagentStop` match the child's agent type (D-RG4-04).
- * `Notification` is last, and its matcher selects on `notification_type`, the
- * one type `idle_prompt` that the idle clock raises (D-RG9-03). Every admitted
- * event currently has a dispatch translator; each dispatch owner pins that
- * invariant with an exhaustive record keyed by `DispatchableEvent`.
+ * `Notification` selects on `notification_type` (D-RG9-03).
+ * `FileChanged` matches the basename of the changed file.
+ * `InstructionsLoaded` matches the reason Pi loaded the file.
+ * Each dispatch owner uses an exhaustive record keyed by `DispatchableEvent`
+ * so that every admitted event has a translator.
  */
 const ADMITTED_EVENT_NAMES = [
   "SessionStart",
@@ -68,7 +69,12 @@ const ADMITTED_EVENT_NAMES = [
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
+  "PostToolBatch",
+  "Interrupt",
+  "PermissionRequest",
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -114,7 +120,7 @@ export const BUCKET_A_EVENTS = ADMITTED_EVENT_NAMES satisfies readonly Exclude<
 export type BucketAEvent = (typeof BUCKET_A_EVENTS)[number];
 
 /**
- * The three bucket-A events whose matcher targets a Claude tool name
+ * The bucket-A events whose matcher targets a Claude tool name
  * (translated to Pi form at parse time via the TOOL-01 reverse map in
  * `hook-tool-names.ts`). Every other bucket-A event is a non-tool event
  * whose matcher targets a `source` / `reason` / `trigger` field on the
@@ -124,6 +130,7 @@ export const TOOL_EVENTS = [
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
+  "PermissionRequest",
 ] as const satisfies readonly BucketAEvent[];
 
 /**
@@ -169,6 +176,8 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * | SubagentStart    | `agent_type`   | the child's agent name (D-RG4-04)                            |
  * | SubagentStop     | `agent_type`   | the child's agent name (D-RG4-04)                            |
  * | Notification     | `notification_type` | the fixed idle_prompt of the idle clock (D-RG9-03) |
+ * | FileChanged      | `file_path`    | basename of the watched file                                 |
+ * | InstructionsLoaded | `load_reason` | first prompt or successful compaction                       |
  *
  * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
  * matcher with the mapped value, never with Pi's own value.
@@ -210,14 +219,19 @@ export const MATCHER_RULES = {
   PostModelSwitch: "model-name",
   SubagentStart: "name",
   SubagentStop: "name",
+  PostToolBatch: "none",
+  Interrupt: "name",
+  PermissionRequest: "tool",
   Notification: "notification-type",
+  FileChanged: "name",
+  InstructionsLoaded: "closed-set",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**
- * The one notification type that Pi raises, the idle clock's, which a
- * Notification matcher is tested against (D-RG9-01, D-RG9-03).
+ * The notification types used to test a Notification matcher at install time.
  */
 export const IDLE_NOTIFICATION_TYPE = "idle_prompt";
+export const PERMISSION_NOTIFICATION_TYPE = "permission_prompt";
 
 /**
  * Compatibility name for the exact admitted event union and the key domain
@@ -309,6 +323,11 @@ const SESSION_END_REASONS = ["clear", "resume", "logout", "prompt_input_exit", "
 /** Literal union of SessionEnd `reason` values, derived from the tuple above. */
 export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
 
+const INSTRUCTION_LOAD_REASONS = ["session_start", "compact"] as const;
+
+/** Reasons Pi can report for loading an instruction file. */
+export type InstructionLoadReason = (typeof INSTRUCTION_LOAD_REASONS)[number];
+
 /**
  * Closed set of Claude-side matcher values admissible per non-tool
  * bucket-A event. A matcher is a list of values (`closedSetMatcherValues`,
@@ -379,6 +398,7 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // `overflow` both project to `auto`.
   PreCompact: new Set(["manual", "auto"]),
   PostCompact: new Set(["manual", "auto"]),
+  InstructionsLoaded: new Set<string>(INSTRUCTION_LOAD_REASONS),
   // UserPromptSubmit and Stop intentionally omitted -- their `none` rule in
   // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.

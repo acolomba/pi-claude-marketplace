@@ -126,6 +126,7 @@ export type HookExecResult = {
   readonly sessionTitle?: string;
   readonly initialUserMessage?: string;
   readonly reloadSkills?: boolean;
+  readonly watchPaths?: readonly string[];
   readonly compactionInstructions?: string;
 } & (
   | {
@@ -156,7 +157,7 @@ export type HookExecResult = {
       updatedToolOutput?: unknown;
       updatedMCPToolOutput?: unknown;
       additionalContext?: string;
-      permissionDecision?: "allow" | "deny" | "ask";
+      permissionDecision?: "allow" | "deny" | "ask" | "defer";
       permissionDecisionReason?: string;
       systemMessage?: string;
       readonly postCompactRun?: PostCompactRun;

@@ -33,6 +33,8 @@ To accept messages, install the plugin in user scope. Set `allowChannels` on its
 
 This grant covers all declared channels of that plugin across sessions. Only grant access if you trust the server and its sender controls. The server handles pairing. A message can start a turn while you are away. To revoke access, set `allowChannels` to `false` and run `/reload`. If the field is absent, access is off. A value in the user's `claude-plugins.local.json` takes precedence. Project files cannot grant access.
 
+The extension subscribes once per registered server name. If two plugins with channel access forward the same message from the same service under different server names, Pi can start two model turns. Both turns can incur costs. To avoid duplicate delivery, enable `allowChannels` for only one plugin per message source.
+
 A project override blocks messages from the affected server. If you use `--mcp-config` or a trusted project imports MCP servers, the extension cannot verify which server would send each message. It skips all incoming channels for that load.
 
 If a channel asks for a configuration value, use the server name and the option name, for example `chat.message`. The plugin's server receives the value in its environment.

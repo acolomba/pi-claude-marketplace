@@ -1,0 +1,10 @@
+{
+  "description": "Synthetic fixture: a single non-bucket-A PermissionDenied event (empty-subset edge, D-71-02 / Q2)",
+  "hooks": {
+    "PermissionDenied": [
+      {
+        "hooks": [{ "type": "command", "command": "echo notification" }]
+      }
+    ]
+  }
+}
