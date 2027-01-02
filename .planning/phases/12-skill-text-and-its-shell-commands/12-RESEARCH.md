@@ -10,6 +10,8 @@ The [tools reference](https://code.claude.com/docs/en/tools-reference) lists gre
 
 The probes in docs/research/claude-hooks-vs-pi-events.md under PreSkillShellCommand establish that a rewrite blocks the command, a denial applies to one command and continue false stops all before launch. Evaluate all decisions before starting any process. Phase 10 owns the session environment.
 
+Claude Code 2.1.332 scans fenced and inline forms independently. A unit test reproduced a separate launch for a quoted example inside a denied script. The maintainer approved excluding overlaps before dispatch in D-CPL12-06.
+
 ## Validation Architecture
 
 The call chain is renderTypedContent → expandContextInjections → outputOf, then appendMentionedFiles → readMention. The runner goes through runPromptShell → launchArgv. Cover classification with injected results, actual interleaving with a process, and final text with scripted model calls. Cover directory contents through a real temporary directory. No live credentials or external network needed.

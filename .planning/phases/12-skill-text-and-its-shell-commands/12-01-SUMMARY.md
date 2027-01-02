@@ -8,7 +8,7 @@ requirements-completed: []
 
 # Folder references and shell results
 
-Commit b1ea5fd09eeb7f947a4ee1d6233ec6d40cfb5037 adds nonrecursive directory listings for authored references. The reader takes at most 501 directory entries to show 500 and a truncation notice. Bash redirects its error descriptor before running the script. The script inherits the same environment. A single supported search or comparison can return 1 without failing the invocation. PowerShell diagnostics remain separate.
+Commit b1ea5fd09eeb7f947a4ee1d6233ec6d40cfb5037 adds nonrecursive directory listings for authored references. The reader takes at most 501 directory entries to show 500 and a truncation notice. Bash redirects its error descriptor before running the script. The script inherits the same environment. A single supported search or comparison can return 1 without failing the invocation. At this checkpoint PowerShell diagnostics remained separate. Plan 05 added ordered capture.
 
 ## Verification
 

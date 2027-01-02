@@ -7,7 +7,7 @@ requirements-completed: []
 
 # Explicit plugin commands and repeated results
 
-D-CPL12-01 approves the existing tool only. Each explicit call expands the command before comparing successful inline results in the current Pi branch since compaction. Changed content reaches the model in full. The dedicated Skill tool remains deferred under D-CPL-03. The PreSkillShellCommand integration remains on hold until Phase 10 and plans 05 and 06 land.
+D-CPL12-01 approves the existing tool only. Each explicit call expands the command before comparing successful inline results in the current Pi branch since compaction. Changed content reaches the model in full. The dedicated Skill tool remains deferred under D-CPL-03. Plans 05 and 06 added PreSkillShellCommand to the explicit tool after Phase 10 landed.
 
 ## Verification
 

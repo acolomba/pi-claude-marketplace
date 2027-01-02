@@ -7,7 +7,7 @@ requirements-completed: []
 
 # Native skill routing and compaction
 
-The maintainer declined IN-03 under D-CPL12-03 and IN-09 under D-CPL12-04. Pi passes the remaining arguments to the first skill and keeps its summary and recent messages after compaction. The extension leaves these paths unchanged. IN-08 still needs final phase verification.
+The maintainer declined IN-03 under D-CPL12-03 and IN-09 under D-CPL12-04. Pi passes the remaining arguments to the first skill and keeps its summary and recent messages after compaction. The extension leaves these paths unchanged. Plan 09 covers IN-08.
 
 ## Verification
 

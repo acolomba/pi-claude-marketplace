@@ -1,9 +1,12 @@
 # Independent change review
 
-The review covers the Phase 12 work through image delivery. Shell environment integration and the maintainer decisions are still open.
+The review covers the independent changes and the integration after Phase 10. See 12-DISCUSSION-LOG.md for the six maintainer decisions.
 
 | Finding | Resolution and regression check |
 | --- | --- |
+| A suspended hook can outlive its invocation. | Propagate cancellation and recheck the session generation before launch. |
+| A malformed matcher can bypass the prompt and agent restriction. | Keep the restriction on the malformed matcher path. |
+| A vetoed script can contain a second inline match. | Reject overlap before preflight. Test the blocked script and its allowed neighbor under D-CPL12-06. |
 | The process default permissions can expose saved shell output. | The atomic write sets mode 0600. The test checks the saved mode. |
 | A linked data folder can redirect saved output and cleanup. | Both checks start at the scope root. The test verifies that the outside folder stays empty and the preview omits the error. |
 | The project trust decision can change after discovery. | Pass the invocation's current trust through both typed paths. Test both states for the same directory. |
