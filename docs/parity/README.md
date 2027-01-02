@@ -29,7 +29,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook input](hook-input.md) | 0 | 30 | 0 | 0 | 1 | 1 | 33 |
 | [Hook matchers and conditions](hook-matchers.md) | 0 | 13 | 2 | 7 | 3 | 0 | 36 |
 | [Hook output](hook-output.md) | 0 | 18 | 3 | 12 | 1 | 3 | 58 |
-| [How hooks run](hook-running.md) | 6 | 7 | 1 | 10 | 5 | 1 | 46 |
+| [How hooks run](hook-running.md) | 5 | 7 | 1 | 10 | 5 | 1 | 47 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 2 | 7 | 0 | 43 | 2 | 20 | 13 |
 | [The plugin manifest](manifest.md) | 3 | 9 | 0 | 0 | 6 | 12 | 30 |
 | [Marketplaces](marketplaces.md) | 0 | 16 | 0 | 0 | 2 | 13 | 63 |
@@ -37,5 +37,5 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Components and options of a plugin](plugin-components.md) | 3 | 9 | 0 | 0 | 10 | 0 | 27 |
 | [Settings and environment variables](settings-and-variables.md) | 36 | 10 | 0 | 1 | 34 | 26 | 11 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 3 | 11 | 0 | 0 | 0 | 11 | 41 |
-| [Skills](skills.md) | 8 | 15 | 0 | 2 | 4 | 3 | 30 |
+| [Skills](skills.md) | 7 | 15 | 0 | 2 | 4 | 3 | 31 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

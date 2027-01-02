@@ -313,12 +313,19 @@ async function refusalFor(
     const label =
       canonical === undefined ? "PreModelSwitch" : hookMatchLabel("PreModelSwitch", canonical);
     showOutcomeNotices(runtime, ctx, pi, "PreModelSwitch", label, outcomes);
-    return await modelSwitchRefusal(
+    const reason = await modelSwitchRefusal(
       outcomes.map(({ result }) => result),
       ctx.mode,
       selection.event.model.id,
       (title, reason) => ctx.ui.confirm(title, reason),
     );
+    if (reason === undefined && current()) {
+      for (const outcome of outcomes) {
+        outcome.spendOnAcceptance?.();
+      }
+    }
+
+    return reason;
   } catch {
     return "A PreModelSwitch hook failed before answering.";
   }

@@ -104,3 +104,33 @@ Feature: Hook worktree create
       | 2    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Run the tests.","async":false,"worktree":true}                                                                                                                                                                      |
       | 2    | tool result | subagent failed: Agent type 'demo:reviewer' has been denied by permission rule 'Agent(demo:reviewer)' from command.                                                                                                                                       |
     Then the hooks record no runs
+
+  Scenario: An active skill chooses the WorktreeCreate directory on retry after an invalid path
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with these hooks, each recording its runs:
+      | name   | event          | matcher | form   | output | once |
+      | create | WorktreeCreate |         | script | review | true |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "other" with these hooks, each recording its runs:
+      | name   | event          | matcher | form   | exit code |
+      | unused | WorktreeCreate |         | script | 2         |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                                           |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"worktree":true} |
+      |                                 | bash     | {"command":"mkdir review"}                                                          |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"worktree":true} |
+      |                                 | bash     | {"command":"pwd"}                                                                   |
+      | The README has no problems.     |          |                                                                                     |
+      | The reviewer found no problems. |          |                                                                                     |
+    When the user prompts "/skill:demo-review"
+    Then the model call 2 receives these messages:
+      | role        | text |
+      | user        | <skill name="demo-review" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-review.\n\nFollow the task.\n</skill> |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false,"worktree":true} |
+      | tool result | subagent failed: WorktreeCreate must return a safe, accessible directory. |
+    Then the model call 5 receives these messages:
+      | role        | text                                  |
+      | user        | task Review the README.               |
+      | assistant   | tool call bash {"command":"pwd"}      |
+      | tool result | bash returned: {project dir}/review\n |

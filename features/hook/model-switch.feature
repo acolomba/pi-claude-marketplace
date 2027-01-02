@@ -1072,3 +1072,47 @@ Feature: Hook model switch
     Then the model calls run on these models:
       | call | model       |
       | 1    | faux/faux-1 |
+
+  Scenario: A skill keeps its once PreModelSwitch guard after an unanswered confirmation
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event          | matcher | form   | once | output |
+      | guard | PreModelSwitch |         | script | true | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"Budget exhausted"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Ready. | 2000           |
+    Given the user has prompted "/skill:demo-guard"
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    When the user switches the model to "claude-opus-4-6" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event          | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 2000           | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                                            |
+      | warning  | Model switch blocked by a PreModelSwitch hook: Budget exhausted |
+    Then pi's model is "faux/faux-1"
+
+  Scenario: PreModelSwitch stops a hook after 30 seconds by default
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event          | matcher | form   | waits |
+      | guard | PreModelSwitch |         | script | true  |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "/model claude-opus-4-6" in pi's terminal and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source  | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch  | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | command | 0              | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the waiting hook "guard" stops after 30 seconds

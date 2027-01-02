@@ -454,7 +454,7 @@ The hook receives a generated `name`. Create the directory and print its path on
 
 All matching hooks run. A nonzero exit, missing path or inaccessible directory from any synchronous hook stops the child. When several synchronous hooks succeed, the first in registration order chooses the directory, regardless of which finishes first. Background commands cannot choose a directory (D-CPL13-04).
 
-The hook owns the folder. Pi passes it to pi-subagents as the child's working directory, so the companion skips its own git worktree setup and cleanup. Only verified local plugin agents without a machine pin qualify. The bridge checks that the same agent file resolves in both folders (D-CPL13-05). A background Pi child can also request one. A foreground child in the same process and workflow children still use the companion's worktree handling.
+The hook owns the folder. Pi passes it to pi-subagents as the child's working directory, so the companion skips its own git worktree setup and cleanup. Only verified local plugin agents without a machine pin qualify. If the caller supplies `options.baseRef`, pi-subagents creates the worktree at the requested revision. The hook has no way to select a revision. The bridge checks that the same agent file resolves in both folders (D-CPL13-05). A background Pi child can also request one. A foreground child in the same process and workflow children still use the companion's worktree handling.
 
 ### Subagent hooks
 
@@ -1909,6 +1909,10 @@ A skill that an agent preloads registers none of its hooks: the agent bridge wri
 #### Which hooks run
 
 A project plugin's skill can register hooks only if Pi trusts the project (D-LOC-01). The bridge uses the same events and matchers as for plugin hooks, except that `SessionStart`, `SubagentStart`, `SubagentStop` and `Notification` never run from a skill (D-RG10-03). A skill can run `http` on the other supported events. HTTP hooks ignore `async` even in a skill, but they honor `once` there (D-RG11-04).
+
+After activation, a skill can respond to `PermissionRequest`, `Interrupt`, `PostToolBatch`, `FileChanged`, `InstructionsLoaded`, `PreSkillShellCommand`, `PreModelSwitch` and `WorktreeCreate`. The bridge does not replay earlier events. For example, a skill can see instruction files loaded during compaction without seeing the files from session start. Its shell hook can check later expansions, including another invocation of the same skill.
+
+A one-time model confirmation stays active if the user declines or Pi cannot ask. A one-time worktree hook also stays active after an invalid directory so the next attempt still checks the requested folder. When several synchronous creators run, they all stay active until the directories and agent placement pass validation.
 
 Under pi-mcp-adapter, a skill can run [MCP tool hooks](#mcp-tool-hooks) on the same events (D-RG14-03). With `once: true`, Pi removes the hook after a call that succeeds and lets the action proceed. A failed call or a block keeps it.
 

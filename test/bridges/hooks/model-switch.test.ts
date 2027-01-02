@@ -4,6 +4,7 @@ import { setImmediate } from "node:timers/promises";
 
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 
+import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import {
   modelSelectHandlerFor,
@@ -990,6 +991,56 @@ test("a terminal confirmation allows the matching switch and gives both hooks th
     { pluginId: "ask", event: input },
     { pluginId: "after", event: input },
   ]);
+});
+
+test("a skill's once hook asks again after a refusal and stops after approval", async () => {
+  // arrange
+  const runtime = runtimeWith([]);
+  const routing = createHooksRouting(runtime, {
+    readHooksJson: () => assert.fail("unexpected read"),
+  });
+  const guard = { type: "command", command: "confirm", once: true };
+  routing.startSkillHooks({
+    ...preSwitchEntry("budget"),
+    skill: "review",
+    hooks: { PreModelSwitch: [{ hooks: [guard] }] },
+    cwd: "/project",
+    drops: runtime.pluginHookDrops(),
+  });
+  const host = noticeHost();
+  const event = switchTo("claude-opus-4-6");
+  const context = selectedContext(host, event);
+  const notices: string[] = [];
+  const replies = [false, true];
+  const ctx: ExtensionContext = {
+    ...context,
+    mode: "tui",
+    ui: {
+      ...context.ui,
+      notify: (text) => void notices.push(text),
+      confirm: () => Promise.resolve(replies.shift() ?? false),
+    },
+  };
+  host.pi.setModel = () => Promise.resolve(true);
+  const { executor, calls } = recordingExecutor(() =>
+    Promise.resolve({ kind: "mutate", permissionDecision: "ask", succeeded: true }),
+  );
+  const handler = modelSelectHandlerFor(host.pi, runtime, runtime.currentGeneration(), executor);
+
+  // act
+  await handler(event, ctx);
+  await handler(event, ctx);
+  await handler(event, ctx);
+
+  // assert
+  assert.deepStrictEqual(notices, [
+    "Model switch blocked by a PreModelSwitch hook: You declined the switch.",
+  ]);
+  assert.deepStrictEqual(
+    calls.map(({ pluginId }) => pluginId),
+    ["budget", "budget"],
+  );
+  assert.deepStrictEqual(runtime.getRoutingBucket("PreModelSwitch"), []);
 });
 
 test("a pending refusal cannot undo a later switch to the same model", async () => {

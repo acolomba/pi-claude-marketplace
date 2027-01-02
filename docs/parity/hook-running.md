@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (6)
+## Open (5)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -15,7 +15,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.behavior.default-timeout` | Stops a `command`, `http`, or `mcp_tool` hook after 600 seconds when the hook sets no `timeout` and its event has no time limit of its own. This works, and no scenario proves it: a hook of each of these types with no `timeout` that is stopped after 600 seconds and not before. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-a-prompt-hook` | Stops a `prompt` hook after 30 seconds when the hook sets no `timeout`. This works, and no scenario proves it: a `prompt` hook with no `timeout` whose model does not answer, and that ends after 30 seconds. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-an-agent-hook` | Stops an `agent` hook after 60 seconds when the hook sets no `timeout`. This works, and no scenario proves it: an `agent` hook with no `timeout` whose agent does not finish, and that ends after 60 seconds. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
-| `hook.behavior.default-timeout-of-pre-model-switch-and-interrupt` | Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`. Both events default to 30 seconds. Scenario evidence is pending. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-prompt-submit-and-model-switch` | Stops a `command`, `http`, or `mcp_tool` hook on `UserPromptSubmit` or `PostModelSwitch` after 30 seconds when the hook sets no `timeout`. This works, and no scenario proves it: a hook on each of the two events with no `timeout` that is stopped after 30 seconds. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.hooks-screen` | Lists the hooks of the session, and where each one comes from, on the `/hooks` screen. Proposed: declined. `/claude:plugin info` lists the event and the matcher of each hook of one plugin. No view lists the hooks of all plugins, or what a hook runs. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#the-/hooks-menu) |
 
@@ -78,7 +77,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (46)
+## Works (47)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -89,6 +88,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.behavior.async-on-interrupt` | Ignores `async` on an `Interrupt` hook. | [Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#command-hook-fields) |
 | `hook.behavior.async-rewake-wakes-a-running-turn` | Gives the model the message of an `asyncRewake` hook that exits with code 2 while a turn is running, in that same turn. | [An async rewake hook that exits 2 while a tool runs reaches the model in the same turn](../../features/hook/async.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#command-hook-fields) |
 | `hook.behavior.async-rewake-wakes-the-model` | Starts a new turn when an `asyncRewake` hook exits with code 2 while the session is idle, and gives the model the stderr of the hook. | [An async rewake hook that exits 2 wakes the model with its message and its stderr](../../features/hook/async.feature)<br>[An async rewake hook that exits 2 shows the user its summary](../../features/hook/async.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#limitations) |
+| `hook.behavior.default-timeout-of-pre-model-switch-and-interrupt` | Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`. The scenarios wait for a real command hook to start and check when its process exits. | [PreModelSwitch stops a hook after 30 seconds by default](../../features/hook/model-switch.feature)<br>[Interrupt stops a hook after 30 seconds by default](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.description-beside-hooks` | Accepts a `description` text beside `hooks` in `hooks/hooks.json`. | [A hooks/hooks.json with a description beside its hooks installs without --partial and its hooks run](../../features/hook/sources.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#reference-scripts-by-path) |
 | `hook.behavior.equal-hooks-run-once` | Runs a hook once when the same plugin declares it twice for one event, and keeps the copy of another plugin separate. | [Identical hooks of one plugin run once](../../features/hook/tool-use.feature)<br>[The same hook in two plugins runs once for each plugin](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
 | `hook.behavior.json-deny-at-any-exit-code` | Applies the decision in the JSON output of a hook at an exit code other than 0 too, so a `deny` still blocks the tool call. | [A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-output) |

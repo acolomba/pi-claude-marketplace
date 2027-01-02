@@ -183,3 +183,54 @@ Feature: Hook file events
       | 3    | user      | next                                                                                                                                                                                    |
     Then the hooks show the user no messages
     Then no file hook notice reached the user in the session
+
+  Scenario: A skill's FileChanged hook sees matching edits only after the skill starts
+    Given the project file "notes" starts with "original"
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+      | name  | event       | matcher      |
+      | read  | FileChanged | plans\|notes |
+      | other | FileChanged | revision     |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Hello. |
+      | Ready. |
+    Given the user has prompted "hello" with the hooks recording
+    When an external editor writes "before" to "plans"
+    When the user prompts "/skill:demo-watch"
+    Then the hooks record no runs
+    When an external editor writes "updated" to "notes"
+    Then the skill's file hooks record these runs in the session:
+      | hook | hook event name | file path           | change | CLAUDE_ENV_FILE                                                           |
+      | read | FileChanged     | {project dir}/notes | change | {project dir}/.pi/pi-claude-marketplace/data/_shared/claude-env-first.env |
+
+  Scenario: A skill's InstructionsLoaded hook sees compaction without a replay of session start
+    Given pi keeps only one recent token when the hooks session compacts
+    Given the user and project instruction files contain "user rules" and "project rules"
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "watch" with these hooks, each recording its runs:
+      | name    | event              | matcher       |
+      | initial | InstructionsLoaded | session_start |
+      | later   | InstructionsLoaded | compact       |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply      |
+      | Hello.     |
+      | Ready.     |
+      | Summary A. |
+      | Summary B. |
+    Given the user has prompted "hello" with the hooks recording
+    When the user prompts "/skill:demo-watch"
+    Then the hooks record no runs
+    When the user compacts the session with the hooks recording
+    Then the hooks show the user no messages
+    Then the skill's file hooks record these runs in the session:
+      | hook  | hook event name    | file path               | memory type | load reason |
+      | later | InstructionsLoaded | {agent dir}/AGENTS.md   | User        | compact     |
+      | later | InstructionsLoaded | {project dir}/AGENTS.md | Project     | compact     |
+    Then no file hook notice reached the user in the session

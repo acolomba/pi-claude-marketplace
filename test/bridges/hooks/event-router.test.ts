@@ -9363,6 +9363,7 @@ for (const [condition, reason] of [
   ["reload between handlers", "The session changed before WorktreeCreate ran."],
   ["reload before hook", "The session changed before WorktreeCreate ran."],
   ["reload during hook", "The session changed while WorktreeCreate ran."],
+  ["new source pin", "WorktreeCreate could not verify the local agent in the selected directory."],
   ["other placement", "WorktreeCreate could not verify the local agent in the selected directory."],
   ["local", undefined],
 ] as const) {
@@ -9381,17 +9382,23 @@ for (const [condition, reason] of [
           runtime.advanceGeneration();
         }
 
-        return Promise.resolve({ kind: "mutate", worktreePath: root });
+        return Promise.resolve({
+          kind: "mutate",
+          worktreePath: condition === "new source pin" ? path.dirname(root) : root,
+        });
       },
     });
     let checked = 0;
-    bridge.registerWorktrees(() => {
+    bridge.registerWorktrees((_name, cwd) => {
       checked += 1;
       if (condition === "reload before hook") {
         runtime.advanceGeneration();
       }
 
-      if (condition === "unknown placement") {
+      if (
+        condition === "unknown placement" ||
+        (condition === "new source pin" && cwd === root && dispatched.length > 0)
+      ) {
         return Promise.resolve(undefined);
       }
 
@@ -9427,11 +9434,12 @@ for (const [condition, reason] of [
     // assert
     assert.deepStrictEqual(
       dispatched,
-      ["local", "other placement", "reload during hook"].includes(condition)
+      ["local", "other placement", "new source pin", "reload during hook"].includes(condition)
         ? ["WorktreeCreate"]
         : [],
     );
     assert.deepStrictEqual(result, reason === undefined ? undefined : { block: true, reason });
+    assert.strictEqual(event.input.worktree, condition !== "no worktree" && condition !== "local");
   });
 }
 

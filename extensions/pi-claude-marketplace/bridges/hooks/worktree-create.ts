@@ -10,7 +10,7 @@ import { terminalSafeHookNotice } from "../../shared/notification-resolve.ts";
 import { isPathInside } from "../../shared/path-containment.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
-import { collectBucketOutcomes } from "./dispatch.ts";
+import { collectBucketOutcomes, waitsForAnswer } from "./dispatch.ts";
 
 import type {
   ExtensionAPI,
@@ -30,6 +30,11 @@ interface Refusal {
   readonly reason: string;
 }
 
+const SESSION_CHANGED: Refusal = {
+  block: true,
+  reason: "The session changed while WorktreeCreate ran.",
+};
+
 /** Only a direct local launch can use the hook's directory. */
 export function requestsLocalWorktree(event: ToolCallEvent): boolean {
   if (event.toolName !== SUBAGENT_TOOL_NAME || event.input.worktree !== true) {
@@ -46,7 +51,11 @@ export function requestsLocalWorktree(event: ToolCallEvent): boolean {
       "agentScope" in options &&
       options.agentScope !== "both"
     ) &&
-    !(typeof options === "object" && options !== null && "machine" in options)
+    !(
+      typeof options === "object" &&
+      options !== null &&
+      ("machine" in options || "baseRef" in options)
+    )
   );
 }
 
@@ -92,7 +101,13 @@ export async function createWorktreeForCall(
   event: ToolCallEvent,
   ctx: ExtensionContext,
   executor?: HookExecutor,
-  makeId: () => string = randomUUID,
+  {
+    makeId = randomUUID,
+    sameAgent,
+  }: {
+    readonly makeId?: () => string;
+    readonly sameAgent?: (directory: string) => Promise<boolean>;
+  } = {},
 ): Promise<ToolCallEventResult | undefined> {
   const bucket = runtime.getRoutingBucket("WorktreeCreate");
   if (bucket.length === 0 || !requestsLocalWorktree(event)) {
@@ -115,17 +130,12 @@ export async function createWorktreeForCall(
     return { block: true, reason: CREATION_FAILED };
   }
 
+  const foreground = outcomes.filter(waitsForAnswer);
   const directories = await Promise.all(
-    outcomes
-      .filter(
-        ({ entry: { handlerDecl } }) =>
-          handlerDecl.type !== "command" ||
-          !(handlerDecl.async === true || handlerDecl.asyncRewake === true),
-      )
-      .map(({ result }) => directoryFor(result, ctx.cwd)),
+    foreground.map(({ result }) => directoryFor(result, ctx.cwd)),
   );
   if (generation !== runtime.currentGeneration()) {
-    return { block: true, reason: "The session changed while WorktreeCreate ran." };
+    return SESSION_CHANGED;
   }
 
   const refusal = directories.find((directory) => typeof directory !== "string");
@@ -135,7 +145,21 @@ export async function createWorktreeForCall(
 
   const first = directories[0];
   if (typeof first === "string") {
+    if (sameAgent && !(await sameAgent(first))) {
+      return {
+        block: true,
+        reason: "WorktreeCreate could not verify the local agent in the selected directory.",
+      };
+    }
+
+    if (generation !== runtime.currentGeneration()) {
+      return SESSION_CHANGED;
+    }
+
     Object.assign(event.input, { cwd: first, worktree: false });
+    for (const outcome of foreground) {
+      outcome.spendOnAcceptance?.();
+    }
   }
 
   return undefined;

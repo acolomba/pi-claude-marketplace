@@ -4216,7 +4216,7 @@ for (const line of [
     await child.close(0);
 
     // assert
-    assert.deepStrictEqual(outcome, { kind: "noop" });
+    assert.deepStrictEqual(outcome, { kind: "noop", asyncOnStdout: true });
     assert.strictEqual(typeof call.options.env?.PI_CLAUDE_MARKETPLACE_REWAKE_DISPATCH, "string");
     assert.strictEqual(boundary.calls.length, 1);
     assert.deepStrictEqual(child.killSignals, []);

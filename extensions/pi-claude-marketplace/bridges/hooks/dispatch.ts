@@ -291,6 +291,8 @@ export function matcherFiresOnClosedSetValue(entry: RoutingEntry, value: string)
 export interface BucketOutcome {
   readonly entry: RoutingEntry;
   readonly result: HookExecResult;
+  /** Spends the skill's once hooks when the event accepts this answer. */
+  readonly spendOnAcceptance?: () => void;
 }
 
 /**
@@ -591,6 +593,32 @@ function eventExecutor(
   };
 }
 
+/** Returns whether the event waits for the hook's answer. */
+export function waitsForAnswer({ entry, result }: BucketOutcome): boolean {
+  const { handlerDecl } = entry;
+  return (
+    handlerDecl.type !== "command" ||
+    !(
+      handlerDecl.async === true ||
+      handlerDecl.asyncRewake === true ||
+      (result.kind === "noop" && result.asyncOnStdout === true)
+    )
+  );
+}
+
+// D-RG10-03: a successful run can still need the user's approval or a valid directory.
+function needsAcceptance(entry: RoutingEntry, result: HookExecResult): boolean {
+  if (entry.claudeEvent === "WorktreeCreate") {
+    return waitsForAnswer({ entry, result });
+  }
+
+  return (
+    entry.claudeEvent === "PreModelSwitch" &&
+    result.kind === "mutate" &&
+    result.permissionDecision === "ask"
+  );
+}
+
 /**
  * D-CF5-09: schedule every hook and keep the outcomes in routing order,
  * or `undefined` when the generation changed while they ran.
@@ -608,6 +636,16 @@ async function runHooks(
       // with the entry's, so a rebuild that keeps the share still spends the
       // hook that ran, and a run of an earlier start never spends a later one.
       if ("succeeded" in result) {
+        if (needsAcceptance(entry, result)) {
+          return {
+            entry,
+            result,
+            spendOnAcceptance() {
+              spendOnceHooks(runtime, entry);
+            },
+          };
+        }
+
         spendOnceHooks(runtime, entry);
       }
 

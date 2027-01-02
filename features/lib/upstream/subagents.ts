@@ -219,6 +219,7 @@ function projectRun(text: string): string | undefined {
 const OWN_REFUSAL_PATTERNS: readonly RegExp[] = [
   /^PreToolUse:\S+ hook error: /u,
   /^WorktreeCreate hook error: /u,
+  /^WorktreeCreate must return a safe, accessible directory\.$/u,
   /^Agent ".+" cannot start\. Unknown tools: /u,
   /^Permission to use Agent has been denied\.$/u,
   /^Agent type '[^']+' has been denied by permission rule '[^']+' from command\.$/u,

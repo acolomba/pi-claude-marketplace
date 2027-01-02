@@ -2720,18 +2720,10 @@ async function registerHooksBridgeWith(
           return undefined;
         }
 
-        const refusal = await createWorktreeForCall(pi, runtime, event, ctx, opts.executor);
-        if (
-          typeof input.cwd === "string" &&
-          input.worktree === false &&
-          (await lookup(input.cwd)) !== original
-        ) {
-          return {
-            block: true,
-            reason: "WorktreeCreate could not verify the local agent in the selected directory.",
-          };
-        }
-
+        const refusal = await createWorktreeForCall(pi, runtime, event, ctx, opts.executor, {
+          sameAgent: async (directory) =>
+            (await lookup(directory)) === original && (await lookup(ctx.cwd)) === original,
+        });
         if (!generationIsCurrent()) {
           return { block: true, reason: "The session changed while WorktreeCreate ran." };
         }

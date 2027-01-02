@@ -132,6 +132,8 @@ export type HookExecResult = {
 } & (
   | {
       kind: "noop";
+      /** D-CPL7-06: the first line of stdout asked to run in the background. */
+      readonly asyncOnStdout?: true;
       suppressOutput?: boolean;
       additionalContext?: string;
       systemMessage?: string;
