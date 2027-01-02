@@ -294,3 +294,14 @@ test("D-RG6-07: a fork count needs pi-subagents when no hooks commit ran", () =>
   // assert
   assert.strictEqual(needed, true);
 });
+
+test("a skill shell blocker requires no companion agent", () => {
+  // arrange
+  const resolution = {};
+
+  // act
+  recordAgentHook(resolution, { PreSkillShellCommand: [{ hooks: [agent] }] });
+
+  // assert
+  assert.deepStrictEqual(resolution, {});
+});

@@ -45,6 +45,7 @@
 // command-time writer reads that record. The skip is silent; the reason goes
 // to the OBS-01 debug log.
 
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -157,6 +158,11 @@ import {
   type SkillHooksInput,
   type SkillHooksStartOutcome,
 } from "./skill-hook-overlay.ts";
+import {
+  preSkillShellCommand,
+  type SkillShellDecision,
+  type SkillShellRequest,
+} from "./skill-shell.ts";
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
@@ -238,6 +244,7 @@ const CHILD_EVENT_POLICY = {
   SessionStart: "SubagentStart",
   UserPromptSubmit: "suppress",
   PreToolUse: "dispatch",
+  PreSkillShellCommand: "dispatch",
   PostToolUse: "dispatch",
   PostToolUseFailure: "dispatch",
   PreCompact: "suppress",
@@ -1222,6 +1229,14 @@ export interface HooksHydration {
  * its context waits for the next prompt. It never throws (NFR-2).
  */
 export interface HooksBridge {
+  readonly shellPreflight: (
+    ctx: ExtensionContext,
+    toolCallId?: string,
+    signal?: AbortSignal,
+  ) => (
+    input: Omit<SkillShellRequest, "invokedBy" | "toolCallId"> & { readonly index: number },
+  ) => Promise<SkillShellDecision>;
+
   readonly runLateSessionStart: (
     reason: ResourcesDiscoverEvent["reason"],
     ctx: ExtensionContext,
@@ -2653,6 +2668,30 @@ async function registerHooksBridgeWith(
     }),
   );
   return {
+    shellPreflight(ctx, toolCallId, signal) {
+      const id = toolCallId ?? `${randomUUID()}:inner`;
+      return async ({ index, ...input }) => {
+        if (signal?.aborted) {
+          return { kind: "stop", reason: "The command was cancelled." };
+        }
+
+        if (!generationIsCurrent() || !runtime.isOpen()) {
+          return { kind: "stop", reason: "The plugin session ended." };
+        }
+
+        return preSkillShellCommand(
+          runtime,
+          pi,
+          ctx,
+          {
+            ...input,
+            invokedBy: toolCallId === undefined ? "user" : "claude",
+            toolCallId: `${id}:preamble-${index}`,
+          },
+          opts.executor,
+        );
+      };
+    },
     runLateSessionStart: lateSessionStartRun(
       lateSessionStart,
       compositeHandlerFor(runtime, "SessionStart", capturedGeneration, pi, opts.executor),

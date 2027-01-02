@@ -86,7 +86,7 @@ interface Registration {
 test("D-PO2-01: the production ports list the staged commands of Pi, and expand a call through the given reads", async () => {
   // arrange
   const asked: string[] = [];
-  const ports = commandToolPorts({
+  const ports = commandToolPorts(() => ({
     host: { platform: "linux", env: {}, isFile: () => false, signalGroup: () => assert.fail() },
     runShell: () => Promise.reject(new Error("Unexpected shell call")),
     mentions: {
@@ -104,7 +104,7 @@ test("D-PO2-01: the production ports list the staged commands of Pi, and expand 
       return Promise.reject(new RefusedPluginOptionError("target", "a reason."));
     },
     token: () => "0f0f",
-  });
+  }));
   const request: CommandInvocationRequest = {
     commands: [DEPLOY],
     name: "demo:deploy",
@@ -119,7 +119,13 @@ test("D-PO2-01: the production ports list the staged commands of Pi, and expand 
 
   // act
   const listed = await ports.list({ commands: [], cwd: "/workspace", projectTrusted: true });
-  const outcome = await ports.expand(request, "run_plugin_command");
+  const outcome = await ports.expand(
+    request,
+    "run_plugin_command",
+    listContext(0),
+    "call-1",
+    undefined,
+  );
 
   // assert
   assert.deepStrictEqual(listed, []);
@@ -380,7 +386,15 @@ for (const { relation, agentDir, projectTrusted } of [
       .thenResolve(LISTED)
       .times(1);
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
-    when(() => expand(callRequest({ projectTrusted }), "run_plugin_command"))
+    when(() =>
+      expand(
+        callRequest({ projectTrusted }),
+        "run_plugin_command",
+        It.willCapture<ExtensionContext>("context"),
+        "call-1",
+        undefined,
+      ),
+    )
       .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
     const definition = It.willCapture<ToolDefinition>("tool");
@@ -464,9 +478,16 @@ for (const { params, name, expandedArgs } of [
 ]) {
   test(`D-CF3-01: returns the expanded body for the call ${JSON.stringify(params)}`, async () => {
     // arrange
+    const { signal } = new AbortController();
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
     when(() =>
-      expand(callRequest({ name, typed: `/${name}`, args: expandedArgs }), "run_plugin_command"),
+      expand(
+        callRequest({ name, typed: `/${name}`, args: expandedArgs }),
+        "run_plugin_command",
+        It.willCapture<ExtensionContext>("context"),
+        "call-1",
+        signal,
+      ),
     )
       .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
@@ -478,7 +499,7 @@ for (const { params, name, expandedArgs } of [
     const outcome = await tool.execute(
       "call-1",
       params,
-      undefined,
+      signal,
       undefined,
       ctx as Parameters<ToolDefinition["execute"]>[4],
     );
@@ -501,7 +522,15 @@ for (const { mode, reloadCommand } of [
   test(`RELOADCMD-D1: a ${mode} call carries ${String(reloadCommand)} as its reload command`, async () => {
     // arrange
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
-    when(() => expand(callRequest({ reloadCommand }), "run_plugin_command"))
+    when(() =>
+      expand(
+        callRequest({ reloadCommand }),
+        "run_plugin_command",
+        It.willCapture<ExtensionContext>("context"),
+        "call-1",
+        undefined,
+      ),
+    )
       .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
     const { pi, tool } = await registeredTool(expand);

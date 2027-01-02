@@ -421,8 +421,10 @@
     {
       "id": "hook.if.PreSkillShellCommand",
       "capability": "Reads the `if` rule of a hook on `PreSkillShellCommand`, the event of a shell command that a skill or command runs while it loads.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
     },
@@ -640,8 +642,10 @@
     {
       "id": "hook.matcher.PreSkillShellCommand",
       "capability": "Selects by the tool that runs the command: `Bash` or `PowerShell`.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

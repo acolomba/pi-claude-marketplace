@@ -94,14 +94,24 @@ export interface CommandToolPorts {
   readonly expand: (
     request: CommandInvocationRequest,
     toolName: string,
+    ctx: ExtensionContext,
+    toolCallId: string,
+    signal: AbortSignal | undefined,
   ) => Promise<CommandInvocationOutcome>;
 }
 
 /** The production ports for discovery and expansion, including shell execution. */
-export function commandToolPorts(dependencies: ContentStartDependencies): CommandToolPorts {
+export function commandToolPorts(
+  dependencies: (
+    ctx: ExtensionContext,
+    toolCallId: string,
+    signal: AbortSignal | undefined,
+  ) => ContentStartDependencies,
+): CommandToolPorts {
   return {
     list: (request) => listModelCommands(request),
-    expand: (request, toolName) => expandStagedCommand(request, toolName, dependencies),
+    expand: (request, toolName, ctx, toolCallId, signal) =>
+      expandStagedCommand(request, toolName, dependencies(ctx, toolCallId, signal)),
   };
 }
 
@@ -251,6 +261,7 @@ export function registerCommandTool(
   };
 
   const run = async (
+    toolCallId: string,
     params: { command: string; args?: string },
     ctx: ExtensionContext,
     signal: AbortSignal | undefined,
@@ -273,7 +284,7 @@ export function registerCommandTool(
     };
     let outcome: CommandInvocationOutcome;
     try {
-      outcome = await ports.expand(request, RUN_PLUGIN_COMMAND_TOOL);
+      outcome = await ports.expand(request, RUN_PLUGIN_COMMAND_TOOL, ctx, toolCallId, signal);
     } catch (error) {
       outcome = { kind: "refuse", message: errorMessage(error) };
     }
@@ -308,7 +319,7 @@ export function registerCommandTool(
       label: "Run Plugin Command",
       description: toolDescription(commands),
       parameters: PARAMETERS,
-      execute: async (_id, params, signal, _onUpdate, toolCtx) => run(params, toolCtx, signal),
+      execute: async (id, params, signal, _onUpdate, toolCtx) => run(id, params, toolCtx, signal),
     });
   };
 

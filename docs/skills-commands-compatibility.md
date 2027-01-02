@@ -123,11 +123,13 @@ These readers see `${user_config.KEY}` and no value:
 
 ## Context commands
 
-A `` !`command` `` and a ```` ```! ```` block in a body run when you type the skill or command or the model calls `run_plugin_command` (D-CPL12-01). They run after the argument substitution, once, in the working directory of the session, and their output replaces them. The bridge escapes a `!` at the start of a word in an argument, so an argument cannot form a command. An option value cannot form one either (`features/skill/options.feature:205`). A command that fails stops the invocation with Claude Code's message, and nothing reaches the model. A command does not get the [token and telemetry variables](env-vars.md#inherited-variables-that-hooks-and--commands-do-not-get) that Claude Code removes (D-CPL4-08). A body with `shell: powershell` runs its commands through bash off Windows, as Claude Code does.
+A `` !`command` `` and a ```` ```! ```` block in a body run when you type the skill or command or the model calls `run_plugin_command` (D-CPL12-01). They run after the argument substitution, once, in the working directory of the session, and their output replaces them. The bridge escapes a `!` at the start of a word in an argument, so an argument cannot form a command. An option value cannot form one either (`features/skill/options.feature:205`). A command that fails stops the invocation with Claude Code's message, and nothing reaches the model. A command does not get the [token and telemetry variables](env-vars.md#inherited-variables-that-hooks-and--commands-do-not-get) that Claude Code removes (D-CPL4-08). Outside Windows, `shell: powershell` selects Bash unless you enable the PowerShell tool with `CLAUDE_CODE_USE_POWERSHELL_TOOL=1`.
+
+A [PreSkillShellCommand hook](hooks-compatibility.md#embedded-shell-commands) can block an individual command or stop the whole invocation before any command runs.
 
 To stop shell commands in typed skills, typed commands and `run_plugin_command`, set `"disableSkillShellExecution": true` in `claude-plugins.json` or `claude-plugins.local.json`. A trusted project's setting takes precedence over the user's setting. Within each scope the local file takes precedence. Each disabled command becomes `[shell command execution disabled by policy]`. Reading a skill file runs no shell command (D-CPL12-01).
 
-Bash combines standard output and errors in write order. PowerShell still puts diagnostics last. An exit code of 1 from a single search or comparison such as `grep` or `git diff` lets the invocation continue. Other failures stop it.
+Bash and PowerShell combine standard output and errors in write order. PowerShell needs a writable plugin data folder to share an output descriptor between the two streams. An exit code of 1 from a single search or comparison such as `grep` or `git diff` lets the invocation continue. Other failures stop it.
 
 For a successful result over 30,000 characters, the bridge saves the text under `pi-claude-marketplace/data/_shared/hook-output/` in the plugin's scope. The model receives the path and a preview of up to 2,000 characters. If the write fails, the model receives the beginning of the result and a notice. The same cleanup rule as for hook output removes files older than 30 days on load.
 
@@ -175,6 +177,8 @@ These rules differ from Claude Code. None of them is parity:
 - Claude Code tells the model that a file over the size limit was not read. The bridge gives no notice (D-PG11-06).
 
 An attachment can reach any file that you can read and that the plugin author or your option value named, in the plugin or outside it. The bridge asks for no approval, and no `PreToolUse` hook on `Read` runs for the attachment. A `!` command in the same body can already read the same files (D-CF1-02), so the bridge applies no containment rule (D-PG11-08). The attachment reads files and writes none. A project skill or command of a project that Pi does not trust reads no file.
+
+A pi-subagents fork accepts text only. It receives extracted PDF text and no attached images. Images stay with inline invocations (D-CPL12-05).
 
 Attachment runs only on the skills and commands that you type, by the Pi name or by an alias (D-PG11-07). The `run_plugin_command` tool and the model's own read of a skill file attach nothing.
 

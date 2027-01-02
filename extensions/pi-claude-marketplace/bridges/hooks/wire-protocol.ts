@@ -73,6 +73,7 @@ const PLAIN_STDOUT_IS_CONTEXT = {
   Notification: false,
   FileChanged: false,
   InstructionsLoaded: false,
+  PreSkillShellCommand: false,
 } as const satisfies Readonly<Record<BucketAEvent, boolean>>;
 
 // D-PG5-08: Claude Code reads an exit 2 of a hook on these events as
@@ -263,10 +264,42 @@ export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent)
     };
   }
 
+  if (claudeEvent === "PreSkillShellCommand") {
+    const { systemMessage } = hookOutputs(parsed);
+    const answer = skillShellAnswer(parsed as Record<string, unknown>);
+    return systemMessage === undefined ? answer : { ...answer, systemMessage };
+  }
+
   const decided = decideClaudeStdout(parsed);
   return decided.kind === "block" && suppressesOriginalPrompt(parsed, claudeEvent)
     ? { ...decided, suppressOriginalPrompt: true, ...hookOutputs(parsed) }
     : { ...decided, ...hookOutputs(parsed) };
+}
+
+// Decide before the executor spends a skill's once hook. A rejected change
+// or approval request must leave the guard in place for the next command.
+function skillShellAnswer(obj: Record<string, unknown>): HookExecResult {
+  const topLevel = matchTopLevelStopOrBlock(obj);
+  if (topLevel) {
+    return topLevel;
+  }
+
+  const output = obj.hookSpecificOutput as Record<string, unknown> | undefined;
+  if (output?.updatedInput !== undefined) {
+    return { kind: "block", reason: "the hook changed the command, which isn't supported here" };
+  }
+
+  switch (output?.permissionDecision) {
+    case "defer":
+      return { kind: "block", reason: "the hook asked for approval, which a skill can't wait for" };
+    case "ask":
+    case "deny":
+      return typeof output.permissionDecisionReason === "string"
+        ? { kind: "block", reason: output.permissionDecisionReason }
+        : { kind: "block" };
+    default:
+      return { kind: "noop" };
+  }
 }
 
 // D-PG6-20: Claude Code leaves the original prompt out of a JSON

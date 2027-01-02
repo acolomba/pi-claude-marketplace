@@ -477,7 +477,11 @@ Feature: Slash command invocation
     Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
       """
       #!/bin/bash
-      Write-Output() { echo "$*"; }
+      Write-Output() {
+        printf '%s ' "$*"
+        printf 'with ' >&2
+        printf 'diagnostics'
+      }
       eval "$3"
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "pwsh" with this command file:
@@ -497,8 +501,8 @@ Feature: Slash command invocation
       | Noted. |
     When the user prompts "/demo:pwsh"
     Then the model receives these calls:
-      | call | role | text       |
-      | 1    | user | Shell: ran |
+      | call | role | text                        |
+      | 1    | user | Shell: ran with diagnostics |
   Scenario: A command reaches the model with the installed name of a skill that it mentions by the plugin.json name
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

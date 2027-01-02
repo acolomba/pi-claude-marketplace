@@ -373,8 +373,16 @@
     {
       "id": "hook.event.PreSkillShellCommand",
       "capability": "Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A stop on the second shell command prevents both launches",
+        "features/hook/skill-shell.feature :: A disabled shell command runs neither the hook nor the command",
+        "features/hook/skill-shell.feature :: A skill's own shell hook becomes active after the first expansion",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly",
+        "features/hook/http-answers.feature :: An HTTP hook denies an embedded command before the shell starts",
+        "features/hook/mcp-tool-hooks.feature :: An MCP hook checks the actual command before a plugin starts its shell"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand"
     },

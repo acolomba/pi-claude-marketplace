@@ -125,8 +125,10 @@
     {
       "id": "env.var.CLAUDE_CODE_DISABLE_ULTRATHINK",
       "capability": "Turns off the word `ultrathink`, which asks for deeper thinking.",
-      "state": "open",
-      "requirement": "PSKL-05",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/run-effort.feature :: The user can disable the ultrathink instruction for a command"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },

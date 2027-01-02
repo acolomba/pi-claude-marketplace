@@ -57,7 +57,6 @@ import { errorMessage } from "../shared/errors.ts";
 
 import { isStartRefusal, renderInvocationContent, STAGED_FILES } from "./content-fill.ts";
 
-import type { ShellRun } from "../domain/context-injection.ts";
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI, InputEvent } from "../platform/pi-api.ts";
@@ -197,29 +196,6 @@ function commandVariables(
   return variables;
 }
 
-/**
- * Runs the `!` commands of a filled body with the shell the frontmatter
- * `shell` chooses, in the session's directory and the host's environment.
- * Returns `undefined` when that shell is a Bash this machine lacks.
- */
-function contextShell(
-  request: CommandInvocationRequest,
-  frontmatter: Readonly<Record<string, unknown>>,
-  dependencies: Pick<ContentStartDependencies, "host" | "runShell">,
-): ShellRun | undefined {
-  const { host } = dependencies;
-  const choice = selectPromptShell(
-    typeof frontmatter.shell === "string" ? frontmatter.shell : undefined,
-    host,
-  );
-  if (choice.kind !== "shell") {
-    return undefined;
-  }
-
-  return async (line) =>
-    dependencies.runShell({ command: line, shell: choice.shell, cwd: request.cwd, env: host.env });
-}
-
 /** D-PO2-01: the command as the item whose plugin gives the option values. */
 function contentItemOf({ name, cwd }: CommandInvocationRequest, scope: Scope): ContentItem {
   return { kind: "prompts", name, scope, cwd };
@@ -254,15 +230,27 @@ async function renderCommand(
     argumentNames: parseArgumentNames(file.frontmatter.arguments),
     variables,
   });
-  const run = contextShell(request, file.frontmatter, dependencies);
-  if (run === undefined) {
+  const requested = file.frontmatter.shell;
+  const choice = selectPromptShell(
+    typeof requested === "string" ? requested : undefined,
+    dependencies.host,
+  );
+  if (choice.kind === "bash-missing") {
     return refusal(bashMissingMessage(request.typed));
   }
 
   const item = contentItemOf(request, scope);
   const images: NonNullable<InputEvent["images"]> = [];
   const rendered = await renderInvocationContent(
-    { authored, substituted, item, run, images, projectTrusted: request.projectTrusted },
+    {
+      authored,
+      substituted,
+      item,
+      shell: choice.shell,
+      commandName: request.name,
+      images,
+      projectTrusted: request.projectTrusted,
+    },
     dependencies,
   );
   const text = withUltrathink(

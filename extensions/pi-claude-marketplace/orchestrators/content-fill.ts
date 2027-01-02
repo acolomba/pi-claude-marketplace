@@ -25,7 +25,11 @@ import { readFile } from "node:fs/promises";
 import { capShellOutput } from "../bridges/hooks/context-cap.ts";
 import { saveHookOutput } from "../bridges/hooks/hook-output-files.ts";
 import { InvocationTooLargeError } from "../domain/argument-substitution.ts";
-import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
+import {
+  ContextInjectionError,
+  expandContextInjections,
+  SHELL_TOOL_NAMES,
+} from "../domain/context-injection.ts";
 import { createOptionMarks, namesOption, UNMARKED } from "../domain/option-fill.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { getAgentDir } from "../platform/pi-api.ts";
@@ -44,10 +48,10 @@ import {
 
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
 
-import type { ShellRun } from "../domain/context-injection.ts";
+import type { InjectionCheck, InjectionDecision } from "../domain/context-injection.ts";
 import type { OptionMarks } from "../domain/option-fill.ts";
 import type { InputEvent } from "../platform/pi-api.ts";
-import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
+import type { PromptShell, PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ContentItem, ContentOptionsHolder } from "./content-options.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
 
@@ -57,11 +61,21 @@ export interface StagedFileReads {
   readonly readFile: (file: string) => Promise<string>;
 }
 
-/** The side effects of a typed start. */
+export interface ShellCheck extends InjectionCheck {
+  readonly commandName: string;
+  readonly toolName: "Bash" | "PowerShell";
+}
+
+/** Ask installed hooks whether this invocation can run one command. */
+export type ShellPreflight = (input: ShellCheck) => Promise<InjectionDecision>;
+
+/** The side effects of an explicit skill or command invocation. */
 export interface ContentStartDependencies extends StagedFileReads {
   /** The machine facts that choose a shell and give the commands their environment. */
   readonly host: PromptShellHost;
   readonly runShell: PromptShellRunner;
+  readonly preflight?: ShellPreflight;
+  readonly signal?: AbortSignal | undefined;
   readonly shellDisabled?: ContentOptionsHolder["shellDisabled"];
   /** D-PG11-08: the reads of the files a typed body mentions. */
   readonly mentions: MentionFileReader;
@@ -115,6 +129,8 @@ async function marksOf(
 
 /** The texts of one invocation, and what runs its commands. */
 export interface InvocationContent {
+  readonly commandName: string;
+  readonly shell: PromptShell;
   readonly projectTrusted: boolean;
   readonly images?: NonNullable<InputEvent["images"]>;
   /** The body with its variables filled and no argument substituted, absent for tool calls. */
@@ -122,7 +138,6 @@ export interface InvocationContent {
   /** The body with its variables and the typed arguments filled. */
   readonly substituted: string;
   readonly item: ContentItem;
-  readonly run: ShellRun;
 }
 
 /**
@@ -133,15 +148,41 @@ export async function renderInvocationContent(
   content: InvocationContent,
   dependencies: Pick<
     ContentStartDependencies,
-    "optionsOf" | "token" | "mentions" | "shellDisabled"
+    | "optionsOf"
+    | "token"
+    | "mentions"
+    | "shellDisabled"
+    | "preflight"
+    | "runShell"
+    | "host"
+    | "signal"
   >,
 ): Promise<string> {
   const marks = await marksOf(content.substituted, content.item, dependencies);
+  const { preflight, signal } = dependencies;
   const expanded = await expandContextInjections(
     marks.mark(content.substituted),
-    content.run,
+    (command) =>
+      dependencies.runShell({
+        command,
+        shell: content.shell,
+        cwd: content.item.cwd,
+        env: dependencies.host.env,
+        ...(signal && { signal }),
+        ...(content.shell === "powershell" && {
+          capture: locationsFor(content.item.scope, content.item.cwd),
+        }),
+      }),
     marks,
     {
+      ...(preflight && {
+        preflight: (input) =>
+          preflight({
+            ...input,
+            commandName: content.commandName,
+            toolName: SHELL_TOOL_NAMES[content.shell],
+          }),
+      }),
       disabled: async () =>
         (await dependencies.shellDisabled?.(content.item.cwd, content.projectTrusted)) ?? false,
       format: (output) =>

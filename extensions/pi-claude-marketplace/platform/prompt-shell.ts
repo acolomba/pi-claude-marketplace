@@ -28,10 +28,15 @@
 // everywhere else.
 
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { statSync } from "node:fs";
+import { mkdir, open, unlink } from "node:fs/promises";
 import path from "node:path";
+import { text as streamText } from "node:stream/consumers";
 import { StringDecoder } from "node:string_decoder";
 
+import { errorMessage } from "../shared/errors.ts";
+import { assertPathInside } from "../shared/path-safety.ts";
 import { withoutRemovedVariables } from "../shared/subprocess-env.ts";
 
 /** The shell that runs a command. */
@@ -46,19 +51,19 @@ export interface PromptShellStream {
 export interface PromptShellProcess {
   /** Undefined when the process did not start. */
   readonly pid?: number | undefined;
-  readonly stdout: PromptShellStream;
-  readonly stderr: PromptShellStream;
+  readonly stdout: PromptShellStream | null;
+  readonly stderr: PromptShellStream | null;
   on(event: "close", listener: (code: number | null) => void): this;
   on(event: "error", listener: (error: Error) => void): this;
   kill(signal: NodeJS.Signals): boolean;
 }
 
-/** The launch options: no shell wrapper, no stdin, and piped output. */
+/** The launch options: no shell wrapper, no stdin, and pipes or a shared output descriptor. */
 export interface PromptShellSpawnOptions {
   readonly cwd: string;
   readonly env: NodeJS.ProcessEnv;
   readonly shell: false;
-  readonly stdio: readonly ["ignore", "pipe", "pipe"];
+  readonly stdio: readonly ["ignore", "pipe", "pipe"] | readonly ["ignore", number, number];
   /** POSIX: the shell leads a process group of its own. */
   readonly detached: boolean;
 }
@@ -97,6 +102,11 @@ export const NODE_PROMPT_SHELL_HOST: PromptShellHost = Object.freeze({
   },
 });
 
+export interface OutputLocation {
+  readonly scopeRoot: string;
+  readonly dataRoot: string;
+}
+
 /** One command to run. */
 export interface PromptShellRequest {
   readonly command: string;
@@ -108,6 +118,8 @@ export interface PromptShellRequest {
    * variables that Claude Code keeps from a `!` command (D-CPL4-08, PENF-03).
    */
   readonly env: NodeJS.ProcessEnv;
+  /** The owning scope for an ordered PowerShell capture. */
+  readonly capture?: OutputLocation;
   /** Stops the run when the owning operation is cancelled. */
   readonly signal?: AbortSignal;
 }
@@ -324,10 +336,10 @@ function createStopper(
 }
 
 // Decodes a stream as UTF-8, keeping a character split across chunks whole.
-function collectText(stream: PromptShellStream): () => string {
+function collectText(stream: PromptShellStream | null): () => string {
   const decoder = new StringDecoder("utf8");
   let text = "";
-  stream.on("data", (chunk) => {
+  stream?.on("data", (chunk) => {
     text += decoder.write(chunk);
   });
   return () => text + decoder.end();
@@ -375,6 +387,7 @@ function superviseShell(
 function runPromptShell(
   options: PromptShellRunnerOptions,
   request: PromptShellRequest,
+  output?: number,
 ): Promise<PromptShellResult> {
   if (request.signal?.aborted === true) {
     return Promise.resolve(INTERRUPTED);
@@ -389,7 +402,7 @@ function runPromptShell(
         cwd: request.cwd,
         env: withoutRemovedVariables(request.env, options.host.platform),
         shell: false,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: output === undefined ? ["ignore", "pipe", "pipe"] : ["ignore", output, output],
         detached: options.host.platform !== "win32",
       });
     } catch (error: unknown) {
@@ -402,11 +415,47 @@ function runPromptShell(
   });
 }
 
+// PowerShell's own redirection can turn an error into a successful invocation.
+// Let both handles share one file offset and keep the command text intact.
+async function capturePowerShell(
+  options: PromptShellRunnerOptions,
+  request: PromptShellRequest,
+  location: OutputLocation,
+): Promise<PromptShellResult> {
+  const directory = path.join(location.dataRoot, "_shared", "hook-output");
+  const file = path.join(directory, `shell-${randomUUID()}.tmp`);
+  await assertPathInside(location.scopeRoot, file, "PowerShell output");
+  await mkdir(directory, { recursive: true });
+  const handle = await open(file, "wx+", 0o600);
+  try {
+    // Remove the empty scratch file before anything can write sensitive content.
+    await unlink(file);
+    const result = await runPromptShell(options, request, handle.fd);
+    if (result.kind !== "exited") {
+      return result;
+    }
+
+    const stdout = await streamText(handle.createReadStream({ start: 0, autoClose: false }));
+    return { ...result, stdout };
+  } finally {
+    await handle.close();
+  }
+}
+
 /**
  * D-CF1-02: binds the launcher, the host, the timeout, and the kill grace.
  * Creating the runner starts nothing; each call resolves once the command
  * exits, fails to start, or has been stopped.
  */
 export function createPromptShellRunner(options: PromptShellRunnerOptions): PromptShellRunner {
-  return (request) => runPromptShell(options, request);
+  return (request) => {
+    if (request.shell === "powershell" && request.capture !== undefined) {
+      return capturePowerShell(options, request, request.capture).catch((error: unknown) => ({
+        kind: "not-started",
+        message: errorMessage(error),
+      }));
+    }
+
+    return runPromptShell(options, request);
+  };
 }

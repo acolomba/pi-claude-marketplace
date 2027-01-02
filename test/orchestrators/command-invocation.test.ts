@@ -473,6 +473,40 @@ describe("invokeStagedCommand", () => {
     });
   });
 
+  test("a hook sees the command name and actual shell when PowerShell is off", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("!`echo $ARGUMENTS`", ["shell: powershell"]),
+    };
+    const checks: unknown[] = [];
+
+    // act
+    const outcome = await invokeStagedCommand(request(), {
+      ...dependencies(files),
+      preflight: (input) => {
+        checks.push(input);
+        return Promise.resolve({ kind: "block", reason: "quiet" });
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "[not run: blocked by hook: quiet]",
+      settings: undefined,
+      fork: undefined,
+    });
+    assert.deepStrictEqual(checks, [
+      {
+        commandName: "demo:greet",
+        toolName: "Bash",
+        command: "echo Ada",
+        displayCommand: "echo Ada",
+        index: 1,
+      },
+    ]);
+  });
+
   test("D-CF1-02: replaces a context command with its output, run by the chosen shell in the session directory", async () => {
     // arrange
     const files = { [PROJECT_COMMAND]: commandFile("Status: !`printf ok`", ["shell: bash"]) };
@@ -1130,6 +1164,25 @@ describe("expandStagedCommand", () => {
       fork: undefined,
       settings: { effort: "max", limits: [] },
       text: "Effort max.",
+    });
+  });
+
+  test("a hook stop refuses a model command before the shell or fork starts", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("!`echo $ARGUMENTS`", ["context: fork"]),
+    };
+
+    // act
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      preflight: () => Promise.resolve({ kind: "stop", reason: "paused" }),
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "refuse",
+      message: "Operation stopped by hook: paused",
     });
   });
 

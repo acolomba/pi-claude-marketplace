@@ -7,7 +7,8 @@
   - When the model calls `run_plugin_command`, embedded shell commands now run. Set `disableSkillShellExecution` to `true` to block them for both typed and model calls. Reading a skill file runs no commands.
   - If the same command produces the same text again, the model gets a short reminder.
   - In a plugin skill or command, `ultrathink` asks the model to think more deeply. Set `CLAUDE_CODE_DISABLE_ULTRATHINK=1` to turn this off.
-  - Bash preserves output order. Searches can return no matches, and long results include a preview and a file path.
+  - A `PreSkillShellCommand` hook can block one embedded command or stop all of them before they run.
+  - Bash and PowerShell preserve output order. Searches can return no matches, and long results include a preview and a file path.
 
 - Plugins can now run hooks when a watched file appears, changes or disappears. (#426)
 

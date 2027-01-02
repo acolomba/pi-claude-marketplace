@@ -484,7 +484,7 @@ test("disabled patterns bypass option expansion and execution", async () => {
       command: deny,
       authored: deny,
     },
-    { disabled: () => Promise.resolve(true), format: deny },
+    { disabled: () => Promise.resolve(true), format: deny, preflight: deny },
   );
 
   // assert
@@ -505,4 +505,93 @@ test("formats each successful shell result separately", async () => {
   // assert
   assert.strictEqual(text, "[1] [2]");
   assert.deepStrictEqual(calls, ["one", "two"]);
+});
+
+test("checks every command before launch and replaces only the blocked command", async () => {
+  // arrange
+  const events: string[] = [];
+  const run = tableRun({ first: "one", last: "three" }, events);
+
+  // act
+  const text = await expandContextInjections(
+    "!`print <m>` !`last`\n```!\nfirst\n```",
+    run,
+    ONE_MARK,
+    {
+      disabled: () => Promise.resolve(false),
+      format: (output) => Promise.resolve("[" + output + "]"),
+      preflight: async ({ command, displayCommand, index }) => {
+        if (index === 2) {
+          await Promise.resolve();
+        }
+
+        events.push(`check ${index} ${command} (${displayCommand})`);
+        return index === 2 ? { kind: "block", reason: "no printing" } : { kind: "allow" };
+      },
+    },
+  );
+
+  // assert
+  assert.strictEqual(text, "[not run: blocked by hook: no printing] [three]\n[one]");
+  assert.deepStrictEqual(events, [
+    "check 1 first (first)",
+    "check 2 print value (print ${user_config.word})",
+    "check 3 last (last)",
+    "first",
+    "last",
+  ]);
+});
+
+test("a late hook stop prevents all commands from launching", async () => {
+  // arrange
+  const commands: string[] = [];
+  const run = tableRun({ one: "one", two: "two" }, commands);
+
+  // act
+  const expanding = expandContextInjections("!`one` !`two`", run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve(output),
+    preflight: async ({ index }) => {
+      if (index === 2) {
+        await Promise.resolve();
+        return { kind: "stop", reason: "maintenance" };
+      }
+
+      return { kind: "allow" };
+    },
+  });
+
+  // assert
+  await assert.rejects(expanding, {
+    name: "ContextInjectionError",
+    pattern: "!`two`",
+    reason: "not-started",
+    message: "Operation stopped by hook: maintenance",
+  });
+  assert.deepStrictEqual(commands, []);
+});
+
+test("a stop without a reason ends the checks and gives the plain stop message", async () => {
+  // arrange
+  const events: string[] = [];
+  const run = tableRun({}, events);
+
+  // act
+  const expanding = expandContextInjections("!`one` !`two`", run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve(output),
+    preflight: ({ command }) => {
+      events.push(`check ${command}`);
+      return Promise.resolve({ kind: "stop", reason: "" });
+    },
+  });
+
+  // assert
+  await assert.rejects(expanding, {
+    name: "ContextInjectionError",
+    pattern: "!`one`",
+    reason: "not-started",
+    message: "Operation stopped by hook",
+  });
+  assert.deepStrictEqual(events, ["check one"]);
 });

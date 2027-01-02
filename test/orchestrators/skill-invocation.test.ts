@@ -752,6 +752,43 @@ describe("invokeBridgedSkill", () => {
     };
   }
 
+  test("a hook sees the canonical skill name and the chosen shell before a fork", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("!`echo $ARGUMENTS`", [
+        RECORD,
+        "shell: powershell",
+        "context: fork",
+      ]),
+    };
+    const checks: unknown[] = [];
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), {
+      ...dependencies(files),
+      host: { ...host, platform: "win32", env: {} },
+      preflight: (input) => {
+        checks.push(input);
+        return Promise.resolve({ kind: "stop", reason: "review first" });
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "abort",
+      message: "Operation stopped by hook: review first",
+    });
+    assert.deepStrictEqual(checks, [
+      {
+        commandName: "demo:greet",
+        toolName: "PowerShell",
+        command: "echo Ada",
+        displayCommand: "echo Ada",
+        index: 1,
+      },
+    ]);
+  });
+
   test("D-CF1-02: replaces a context command with its output, run by the chosen shell in the session directory", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: skillFile("Status: !`printf ok`", ["shell: bash"]) };

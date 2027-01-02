@@ -5,14 +5,13 @@
 // block runs as a shell command and its output replaces the pattern before the
 // content reaches the model. A command that fails aborts the invocation with a
 // `ContextInjectionError`, and nothing reaches the model; the edge reports the
-// error through the notify chokepoint (IL-2). Pi has no permission modes, so
-// every command runs, as in Claude Code's `bypassPermissions` mode.
+// error through the notify chokepoint (IL-2). Hooks check each enabled command
+// before any command starts. A stop cancels the whole invocation.
 //
 // The command runner is a port (`ShellRun`), so this module never starts a
 // process; the edge passes a runner built by platform/prompt-shell.ts.
-// D-CF1-03: only user-invoked skills and commands reach this module. A skill
-// file that the model reads by itself gets its variables filled, but its `!`
-// commands never run.
+// D-CPL12-01: typed starts and explicit plugin command calls reach this
+// module. A model reading a skill file never runs its commands.
 //
 // The parser, the order, the replacement, and the texts follow Claude Code
 // (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Bash joins its streams before execution.
@@ -67,7 +66,8 @@ const CODE_SPAN = /`[^`\n]+`/g;
 // The blank lines at the start of a command's stdout.
 const LEADING_BLANK_LINES = /^(\s*\n)+/;
 
-const SHELL_TOOL_NAMES = { bash: "Bash", powershell: "PowerShell" } as const;
+/** The hook tool name of the selected shell. */
+export const SHELL_TOOL_NAMES = { bash: "Bash", powershell: "PowerShell" } as const;
 
 interface Injection {
   readonly start: number;
@@ -75,10 +75,27 @@ interface Injection {
   readonly command: string;
 }
 
+/** A hook checks the exact command. User notices keep option references intact. */
+export interface InjectionCheck {
+  readonly command: string;
+  readonly displayCommand: string;
+  /** One-based position in launch order. */
+  readonly index: number;
+}
+
+/** A veto applies to one command. A stop applies to the entire invocation. */
+export type InjectionDecision =
+  | { readonly kind: "allow" }
+  | { readonly kind: "block"; readonly reason: string }
+  | { readonly kind: "stop"; readonly reason: string };
+
+export type CheckCommand = (input: InjectionCheck) => Promise<InjectionDecision>;
+
 // A command that is ready to run.
 interface BuiltInjection extends Injection {
   // The pattern as its author wrote it, for a message.
   readonly pattern: string;
+  readonly displayCommand: string;
   // Whether the command holds an option value (D-PO2-03).
   readonly holdsValue: boolean;
 }
@@ -281,8 +298,37 @@ function buildInjection(injection: Injection, marks: CommandMarks): BuiltInjecti
     ...injection,
     command,
     pattern: marks.authored(injection.raw),
+    displayCommand: marks.authored(injection.command),
     holdsValue: command !== injection.command,
   };
+}
+
+// A stop cancels the invocation immediately. A block still lets siblings run.
+async function checkCommands(
+  injections: readonly BuiltInjection[],
+  check: CheckCommand,
+): Promise<InjectionDecision[]> {
+  const answers: InjectionDecision[] = [];
+  for (const [index, injection] of injections.entries()) {
+    // eslint-disable-next-line no-await-in-loop -- a stop prevents all later hook calls
+    const answer = await check({
+      command: injection.command,
+      displayCommand: injection.displayCommand,
+      index: index + 1,
+    });
+    if (answer.kind === "stop") {
+      const detail = answer.reason === "" ? "" : `: ${answer.reason}`;
+      throw new ContextInjectionError(
+        injection.pattern,
+        "not-started",
+        `Operation stopped by hook${detail}`,
+      );
+    }
+
+    answers.push(answer);
+  }
+
+  return answers;
 }
 
 /**
@@ -301,6 +347,7 @@ export async function expandContextInjections(
   marks: CommandMarks,
   policy?: {
     readonly disabled: () => Promise<boolean>;
+    readonly preflight?: CheckCommand;
     readonly format: (output: string) => Promise<string>;
   },
 ): Promise<string> {
@@ -314,8 +361,14 @@ export async function expandContextInjections(
   }
 
   const injections = patterns.map((injection) => buildInjection(injection, marks));
+  const answers = policy?.preflight ? await checkCommands(injections, policy.preflight) : [];
   const outputs = await Promise.all(
-    injections.map(async (injection) => {
+    injections.map(async (injection, index) => {
+      const answer = answers[index];
+      if (answer?.kind === "block") {
+        return `[not run: blocked by hook: ${answer.reason}]`;
+      }
+
       const output = await runInjection(injection, run);
       return policy ? policy.format(output) : output;
     }),

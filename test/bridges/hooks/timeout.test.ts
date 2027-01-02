@@ -164,7 +164,7 @@ test("D-RG9-02: defaults a blocking Notification command hook timeout to the han
   assert.strictEqual(timeoutSeconds, 600);
 });
 
-for (const event of ["FileChanged", "InstructionsLoaded"] as const) {
+for (const event of ["FileChanged", "InstructionsLoaded", "PreSkillShellCommand"] as const) {
   test(`uses the default command timeout of 600 seconds for ${event}`, () => {
     // arrange
     const options = {

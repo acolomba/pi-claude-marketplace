@@ -7,6 +7,24 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/hook-output.ts";
 
 describe("hookOutputStatus", () => {
+  test("accepts a tool response for a skill shell hook only in that direction", () => {
+    // arrange
+    const answer = (hookEventName: string, permissionDecision: string) => ({
+      hookSpecificOutput: { hookEventName, permissionDecision },
+    });
+
+    // act
+    const status = [
+      hookOutputStatus(answer("PreToolUse", "deny"), "PreSkillShellCommand"),
+      hookOutputStatus(answer("PreSkillShellCommand", "ask"), "PreSkillShellCommand"),
+      hookOutputStatus(answer("PreSkillShellCommand", "ask"), "PreToolUse"),
+      hookOutputStatus(answer("PreSkillShellCommand", "maybe"), "PreSkillShellCommand"),
+    ];
+
+    // assert
+    assert.deepStrictEqual(status, ["usable", "usable", "wrong-event", "invalid"]);
+  });
+
   for (const { output, expected } of [
     { output: {}, expected: "usable" },
     {

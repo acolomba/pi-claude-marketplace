@@ -30,6 +30,7 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "Notification",
   "FileChanged",
   "InstructionsLoaded",
+  "PreSkillShellCommand",
 ];
 
 const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
@@ -53,6 +54,7 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   Notification: "notification",
   FileChanged: "file-changed",
   InstructionsLoaded: "instructions-loaded",
+  PreSkillShellCommand: "pre-skill-shell-command",
 };
 
 const TOOL_EVENTS: readonly ToolEvent[] = [
@@ -88,6 +90,7 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   Notification: "translateNotification",
   FileChanged: "translateFileChanged",
   InstructionsLoaded: "translateInstructionsLoaded",
+  PreSkillShellCommand: "translatePreSkillShellCommand",
 };
 
 type Translator = (event: unknown, context: TranslationContext) => unknown;
@@ -143,6 +146,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "Notification", exportType: "function" },
     { event: "FileChanged", exportType: "function" },
     { event: "InstructionsLoaded", exportType: "function" },
+    { event: "PreSkillShellCommand", exportType: "function" },
   ];
   const expectedAdmission = [
     "SessionStart",
@@ -165,6 +169,7 @@ test("keeps one translator module for every dispatchable event", async () => {
     "Notification",
     "FileChanged",
     "InstructionsLoaded",
+    "PreSkillShellCommand",
   ];
 
   // act

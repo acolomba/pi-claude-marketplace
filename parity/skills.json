@@ -367,7 +367,7 @@
       "limits": [
         {
           "text": "Typed starts attach supported images to the current conversation. A fork receives only text. A PDF supplies text from up to 100 pages. Files and extracted text each have a 262,144-byte limit.",
-          "requirement": "PSKL-04"
+          "decision": "D-CPL12-05"
         }
       ],
       "claudeCode": "2.1.358",
@@ -501,9 +501,16 @@
     {
       "id": "skill.behavior.second-start-with-the-same-content",
       "capability": "Adds a short note when the model starts a skill again whose text did not change, in place of a second copy of the text.",
-      "state": "open",
-      "requirement": "PSKL-08",
-      "note": "An explicit `run_plugin_command` call gets a reminder for an identical result already in context. An ordinary skill read still returns the file.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model gets a reminder until the command produces different output"
+      ],
+      "limits": [
+        {
+          "text": "Only explicit run_plugin_command calls get the reminder. Reading SKILL.md again returns its text.",
+          "decision": "D-CPL12-01"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#skill-content-lifecycle"
     },
@@ -529,9 +536,17 @@
     {
       "id": "skill.behavior.shell-command-in-a-start-by-the-model",
       "capability": "Runs the `!` commands in the text of a skill or command also when the model starts it.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "An explicit `run_plugin_command` call runs them unless disabled. Reading a skill file leaves the commands as text.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model gets the command arguments and the current shell output through the tool",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
+      "limits": [
+        {
+          "text": "The model can start a plugin command explicitly. Reading SKILL.md does not run shell commands. The Skill tool remains deferred.",
+          "decision": "D-CPL12-01"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context"
     },
@@ -548,15 +563,10 @@
     {
       "id": "skill.behavior.shell-output-with-stderr",
       "capability": "Mixes the standard error of a `!` command into its standard output, in the order in which the command writes them.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/skill/invocation.feature :: A skill receives standard output and errors in write order"
-      ],
-      "limits": [
-        {
-          "text": "Bash joins both streams in write order. PowerShell still adds its diagnostics after standard output.",
-          "requirement": "PSKL-03"
-        }
+        "features/skill/invocation.feature :: A skill receives standard output and errors in write order",
+        "features/slash-command/invocation.feature :: A command that declares shell powershell runs its context command through PowerShell when the user turns that tool on"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#how-injected-commands-run"
@@ -694,9 +704,18 @@
     {
       "id": "skill.behavior.ultrathink",
       "capability": "Asks the model for deeper thinking in one run when a prompt or the text of a skill holds the word `ultrathink`.",
-      "state": "open",
-      "requirement": "PSKL-05",
-      "note": "Installed skill and command bodies can request deeper reasoning. Ordinary Pi prompts and the session thinking level stay unchanged under D-CPL12-02.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/run-effort.feature :: Ultrathink in a skill asks for deeper reasoning and keeps the session thinking level",
+        "features/slash-command/run-effort.feature :: Ultrathink in a typed command asks for deeper reasoning",
+        "features/slash-command/run-effort.feature :: Ultrathink in a command asks for deeper reasoning when the model runs it"
+      ],
+      "limits": [
+        {
+          "text": "The instruction applies to installed skill and command bodies. It leaves Pi effort and ordinary prompts unchanged.",
+          "decision": "D-CPL12-02"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/model-config#use-ultrathink-for-one-off-deep-reasoning"
     },

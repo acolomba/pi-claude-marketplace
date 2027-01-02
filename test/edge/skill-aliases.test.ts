@@ -45,7 +45,10 @@ type InputListener = (
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
 type ProviderFactory = Parameters<ExtensionContext["ui"]["addAutocompleteProvider"]>[0];
-type SkillInvoker = (request: SkillInvocationRequest) => Promise<SkillInvocationOutcome>;
+type SkillInvoker = (
+  request: SkillInvocationRequest,
+  ctx: ExtensionContext,
+) => Promise<SkillInvocationOutcome>;
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
 
 const GREET_SKILL: PiCommand = {
@@ -262,7 +265,12 @@ for (const { mode, reloadCommand } of [
   test(`RELOADCMD-D1: a ${mode} skill request carries ${String(reloadCommand)} as its reload command`, async () => {
     // arrange
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-    when(() => invokeSkill({ ...greetRequest("Ada"), reloadCommand }))
+    when(() =>
+      invokeSkill(
+        { ...greetRequest("Ada"), reloadCommand },
+        It.willCapture<ExtensionContext>("context"),
+      ),
+    )
       .thenResolve({
         kind: "ok",
         hooks: undefined,
@@ -302,7 +310,7 @@ for (const source of ["interactive", "rpc"] as const) {
     // arrange
     const logo = { type: "image", data: "YQ==", mimeType: "image/jpeg" } as const;
     const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-    when(() => invokeSkill(greetRequest("Ada")))
+    when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
       .thenResolve({
         kind: "ok",
         hooks: undefined,
@@ -345,7 +353,7 @@ for (const source of ["interactive", "rpc"] as const) {
 test("D-CF2-06: sends no images and empty arguments when the user typed neither", async () => {
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("")))
+  when(() => invokeSkill(greetRequest(""), It.willCapture<ExtensionContext>("context")))
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -379,7 +387,7 @@ test("D-CF2-06: sends no images and empty arguments when the user typed neither"
 test("FMRUN-01: keeps the run settings of a skill as a pending start keyed on the text it sends", async () => {
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada")))
+  when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -421,7 +429,7 @@ test("D-RG10-01: a typed skill starts its hooks once and waits for the start bef
   // arrange
   const settings: RunSettings = { effort: "high", limits: [] };
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada")))
+  when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "ok", hooks: GUARD_START, text: GREET_BLOCK, settings, fork: undefined })
     .times(1);
   const ctx = invocationContext();
@@ -487,7 +495,7 @@ test("FMRUN-05: a typed skill with a model keeps the model it resolves as the ta
   const session = fauxModel("faux-1");
   const haiku = fauxModel("claude-haiku-5-5");
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada")))
+  when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -550,7 +558,12 @@ test("D-RG7-03: a typed skill with a model pi does not have warns about the type
   const session = fauxModel("faux-1");
   const settings = { effort: "high", limits: [], model: "banana" } as const;
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invokeSkill(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "ok", hooks: undefined, text: GREET_BLOCK, settings, fork: undefined })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -623,7 +636,12 @@ test("NFR-2: a typed skill whose model warning throws still starts on the sessio
   const session = fauxModel("faux-1");
   const settings = { effort: "high", limits: [], model: "banana" } as const;
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invokeSkill(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "ok", hooks: undefined, text: GREET_BLOCK, settings, fork: undefined })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -703,7 +721,12 @@ const FORK_START: ForkStart = {
 /** An invoker that answers the RPC request for `/skill:demo-greet Ada` with a fork. */
 function forkingInvoker(outcome: SkillInvocationOutcome = FORK_OUTCOME): SkillInvoker {
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invokeSkill(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve(outcome)
     .times(1);
   return invokeSkill;
@@ -1125,7 +1148,7 @@ test("NFR-2: a fork that throws is reported as a usage error and the line is han
 test("D-CF1-03 / D-RG10-01: leaves a skill the invocation does not own to Pi's expansion and starts no hooks", async () => {
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada")))
+  when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "not-bridged" })
     .times(1);
   const ctx = invocationContext();
@@ -1164,7 +1187,12 @@ for (const source of ["interactive", "rpc"] as const) {
     test(`D-CF2-05: sends the alias /${token} from ${source} input through the invocation`, async () => {
       // arrange
       const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-      when(() => invokeSkill({ ...greetRequest("Ada"), typed: `/${token}` }))
+      when(() =>
+        invokeSkill(
+          { ...greetRequest("Ada"), typed: `/${token}` },
+          It.willCapture<ExtensionContext>("context"),
+        ),
+      )
         .thenResolve({
           kind: "ok",
           hooks: undefined,
@@ -1199,7 +1227,12 @@ for (const source of ["interactive", "rpc"] as const) {
 test("T-02-17: passes Pi's project trust to the alias table and the invocation", async () => {
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: false }))
+  when(() =>
+    invokeSkill(
+      { ...greetRequest("Ada"), typed: "/greet", projectTrusted: false },
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -1238,7 +1271,12 @@ test("ISO-04: asks the alias table and the invocation with the project unloaded 
   // arrange
   restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: false }))
+  when(() =>
+    invokeSkill(
+      { ...greetRequest("Ada"), typed: "/greet", projectTrusted: false },
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -1247,7 +1285,12 @@ test("ISO-04: asks the alias table and the invocation with the project unloaded 
       fork: undefined,
     })
     .times(1);
-  when(() => invokeSkill({ ...greetRequest("Ada"), typed: "/greet", projectTrusted: true }))
+  when(() =>
+    invokeSkill(
+      { ...greetRequest("Ada"), typed: "/greet", projectTrusted: true },
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -1299,7 +1342,12 @@ test("ISO-04: sends a typed /skill: token with the project unloaded while the sc
   restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
   process.env.PI_CODING_AGENT_DIR = "/workspace/.pi";
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill({ ...greetRequest("Ada"), projectTrusted: false }))
+  when(() =>
+    invokeSkill(
+      { ...greetRequest("Ada"), projectTrusted: false },
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({
       kind: "ok",
       hooks: undefined,
@@ -1529,7 +1577,12 @@ test("T-01-24 / D-RG10-01: reports an aborted skill as a usage error entry over 
   // arrange
   const message = 'Shell command failed for pattern "!`exit 3`": partial';
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invokeSkill(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "abort", message })
     .times(1);
   const ctx = invocationContext(1, true, "rpc");
@@ -1580,7 +1633,7 @@ test("T-01-24: shows an aborted skill's message alone in the terminal UI and han
   // arrange
   const message = 'Shell command failed for pattern "!`exit 3`": partial';
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada")))
+  when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "abort", message })
     .times(1);
   const ctx = invocationContext();
@@ -1624,7 +1677,7 @@ test("T-01-24: shows an aborted skill's message alone in the terminal UI and han
 test("reports an invocation that fails unexpectedly as a usage error and handles the prompt", async () => {
   // arrange
   const invokeSkill = mock<SkillInvoker>({ exactParams: true, name: "skill invocation" });
-  when(() => invokeSkill(greetRequest("Ada")))
+  when(() => invokeSkill(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenReject(new Error("spawn failed"))
     .times(1);
   const ctx = invocationContext();

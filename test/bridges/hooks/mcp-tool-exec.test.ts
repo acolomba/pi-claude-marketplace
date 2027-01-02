@@ -59,6 +59,7 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
   SessionStart: { source: "clear" },
   UserPromptSubmit: { text: "hello" },
   PreToolUse: EVENT,
+  PreSkillShellCommand: { ...EVENT, commandName: "demo:status", invokedBy: "user" },
   PostToolUse: TOOL_RESULT,
   PostToolUseFailure: TOOL_RESULT,
   PreCompact: { reason: "manual" },
@@ -757,6 +758,7 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   Notification: { kind: "noop" },
   FileChanged: { kind: "noop" },
   InstructionsLoaded: { kind: "noop" },
+  PreSkillShellCommand: { kind: "noop" },
 };
 
 for (const claudeEvent of BUCKET_A_EVENTS) {
@@ -1235,4 +1237,27 @@ test("D-FCH-02: a foreground child's project MCP tool hook saves its long contex
   // assert
   const directory = join(cwd, ".pi", "pi-claude-marketplace", "data", "_shared", "hook-output");
   assert.strictEqual((await readdir(directory)).length, 1);
+});
+
+test("an MCP guard sees the embedded command and can deny it", async () => {
+  // arrange
+  const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
+
+  // act
+  const decision = await run({
+    claudeEvent: "PreSkillShellCommand",
+    event: EVENTS.PreSkillShellCommand,
+    fields: { input: { text: "${command_name}: ${tool_input.command}" } },
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "policy denied" });
+  assert.deepStrictEqual(requests, [
+    {
+      version: 1,
+      tool: "check",
+      args: { text: "demo:status: date" },
+      server: "plugin_policy_guard",
+    },
+  ]);
 });

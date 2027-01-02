@@ -643,36 +643,49 @@
     {
       "id": "hook.output.PreSkillShellCommand.hookEventName",
       "capability": "Names `PreSkillShellCommand` or `PreToolUse` as the event that the answer is for, so that one script can serve both.",
-      "state": "open",
-      "requirement": "PHEV-07",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly",
+        "features/hook/skill-shell.feature :: An allowed rewrite blocks only the original command and never runs its replacement",
+        "features/hook/http-answers.feature :: An HTTP hook denies an embedded command before the shell starts",
+        "features/hook/mcp-tool-hooks.feature :: An MCP hook checks the actual command before a plugin starts its shell"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
     },
     {
       "id": "hook.output.PreSkillShellCommand.permissionDecision",
       "capability": "Blocks a `!` command of a skill with `deny`, `ask`, or `defer`. The skill still loads, without the output of the command.",
-      "state": "open",
-      "requirement": "PHEV-07",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly",
+        "features/hook/skill-shell.feature :: An allowed rewrite blocks only the original command and never runs its replacement",
+        "features/hook/http-answers.feature :: An HTTP hook denies an embedded command before the shell starts",
+        "features/hook/mcp-tool-hooks.feature :: An MCP hook checks the actual command before a plugin starts its shell"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
     },
     {
       "id": "hook.output.PreSkillShellCommand.permissionDecisionReason",
       "capability": "Tells Claude why the command did not run, in the place of its output.",
-      "state": "open",
-      "requirement": "PHEV-07",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly",
+        "features/hook/skill-shell.feature :: An allowed rewrite blocks only the original command and never runs its replacement",
+        "features/hook/http-answers.feature :: An HTTP hook denies an embedded command before the shell starts",
+        "features/hook/mcp-tool-hooks.feature :: An MCP hook checks the actual command before a plugin starts its shell"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
     },
     {
       "id": "hook.output.PreSkillShellCommand.updatedInput",
       "capability": "Blocks the command, because a hook of this event cannot change it.",
-      "state": "open",
-      "requirement": "PHEV-07",
-      "note": "The event does not run yet.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: An allowed rewrite blocks only the original command and never runs its replacement"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
     },

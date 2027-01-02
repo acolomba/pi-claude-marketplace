@@ -794,3 +794,24 @@ Feature: Hook HTTP answers
       """
     Then the project file "marker" has the text "" after a tool hook
     Then the http hook server has received no requests
+
+  Scenario: An HTTP hook denies an embedded command before the shell starts
+    Given the http hook server answers at "/guard" with status 200 and "application/json" containing '{"hookSpecificOutput":{"hookEventName":"PreSkillShellCommand","permissionDecision":"deny","permissionDecisionReason":"policy denied"}}'
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "check" described as "Checks progress." with this body:
+      """
+      Status: !`touch blocked`
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name  | event                | matcher | type | url                      | on failure |
+      | guard | PreSkillShellCommand | Bash    | http | {http hook server}/guard | block      |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "/demo:check"
+    Then the model receives these calls:
+      | call | role | text                                              |
+      | 1    | user | Status: [not run: blocked by hook: policy denied] |
+    Then the project has no file "blocked"

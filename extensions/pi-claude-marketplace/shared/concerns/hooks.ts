@@ -75,7 +75,8 @@ export type ClaudeHookEvent =
   | "PermissionRequest"
   | "Notification"
   | "FileChanged"
-  | "InstructionsLoaded";
+  | "InstructionsLoaded"
+  | "PreSkillShellCommand";
 
 /**
  * The tool-event subset of `ClaudeHookEvent` -- the events that statically

@@ -15,7 +15,10 @@ import {
 } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import { NODE_MENTION_FILE_READER } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
 import { getAgentDir } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import { NODE_PROMPT_SHELL_HOST } from "../../extensions/pi-claude-marketplace/platform/prompt-shell.ts";
+import {
+  createPromptShellRunner,
+  NODE_PROMPT_SHELL_HOST,
+} from "../../extensions/pi-claude-marketplace/platform/prompt-shell.ts";
 import {
   ContentOptionsUnavailableError,
   OptionInCommandError,
@@ -25,7 +28,6 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type { ShellRun } from "../../extensions/pi-claude-marketplace/domain/context-injection.ts";
 import type {
   ContentStartDependencies,
   InvocationContent,
@@ -33,12 +35,11 @@ import type {
 import type { ContentItem } from "../../extensions/pi-claude-marketplace/orchestrators/content-options.ts";
 import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/orchestrators/mention-attachments.ts";
 import type { InputEvent } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { PromptShellRunner } from "../../extensions/pi-claude-marketplace/platform/prompt-shell.ts";
 
 type RenderDependencies = Parameters<typeof renderInvocationContent>[1];
 
 const ITEM: ContentItem = { kind: "skills", name: "demo-greet", scope: "user", cwd: "/work" };
-
-const NO_RUN: ShellRun = () => Promise.reject(new Error("this text must not run a command"));
 
 /** A mention reader over in-memory regular files. */
 function mentionsOf(files: Readonly<Record<string, string>>): MentionFileReader {
@@ -61,6 +62,8 @@ function recording(
   return {
     calls,
     dependencies: {
+      host: NODE_PROMPT_SHELL_HOST,
+      runShell: () => Promise.reject(new Error("this text must not run a command")),
       optionsOf: (item) => {
         calls.push(item);
         return Promise.resolve({ plugin: "demo@catalog", options });
@@ -77,10 +80,11 @@ function recording(
 function content(text: string, overrides: Partial<InvocationContent> = {}): InvocationContent {
   return {
     projectTrusted: false,
+    commandName: "demo:greet",
+    shell: "bash",
     authored: text,
     substituted: text,
     item: ITEM,
-    run: NO_RUN,
     ...overrides,
   };
 }
@@ -121,6 +125,131 @@ describe("renderInvocationContent", () => {
     assert.deepStrictEqual(images, [image]);
   });
 
+  test("a cancellation while a hook is pending prevents shell launch", async () => {
+    // arrange
+    const { dependencies } = recording({});
+    const cancellation = new AbortController();
+    const runShell = createPromptShellRunner({
+      host: dependencies.host,
+      spawn: () => assert.fail("launched a cancelled shell command"),
+    });
+
+    // act
+    const expanding = renderInvocationContent(content("!`echo hello`"), {
+      ...dependencies,
+      signal: cancellation.signal,
+      runShell,
+      preflight: async () => {
+        await Promise.resolve();
+        cancellation.abort();
+        return { kind: "allow" };
+      },
+    });
+
+    // assert
+    await assert.rejects(expanding, {
+      name: "ContextInjectionError",
+      pattern: "!`echo hello`",
+      reason: "interrupted",
+      message: 'Shell command interrupted for pattern "!`echo hello`": [Command interrupted]',
+    });
+  });
+
+  test("passes an already cancelled signal to the runner without a hook", async () => {
+    // arrange
+    const { dependencies } = recording({});
+    const signal = AbortSignal.abort();
+
+    // act
+    const expanding = renderInvocationContent(content("!`pwd`"), {
+      ...dependencies,
+      signal,
+      runShell: (request) => {
+        assert.strictEqual(request.signal, signal);
+        return Promise.resolve({ kind: "interrupted" });
+      },
+    });
+
+    // assert
+    await assert.rejects(expanding, {
+      name: "ContextInjectionError",
+      pattern: "!`pwd`",
+      reason: "interrupted",
+      message: 'Shell command interrupted for pattern "!`pwd`": [Command interrupted]',
+    });
+  });
+
+  test("gives PowerShell the owning scope for output capture and the host environment", async () => {
+    // arrange
+    const { dependencies } = recording({});
+    const item = { ...ITEM, scope: "project" } as const;
+    const env = { PATH: "/bin" };
+    const launches: unknown[] = [];
+
+    // act
+    const text = await renderInvocationContent(
+      content("!`echo hello`", { shell: "powershell", item }),
+      {
+        ...dependencies,
+        host: { ...dependencies.host, env },
+        runShell: ({ command, shell, cwd, env: childEnv, capture }) => {
+          launches.push({
+            command,
+            shell,
+            cwd,
+            env: childEnv,
+            root: capture?.scopeRoot,
+            data: capture?.dataRoot,
+          });
+          return Promise.resolve({ kind: "exited", code: 0, stdout: "hello", stderr: "", shell });
+        },
+      },
+    );
+
+    // assert
+    assert.strictEqual(text, "hello");
+    assert.deepStrictEqual(launches, [
+      {
+        command: "echo hello",
+        shell: "powershell",
+        cwd: "/work",
+        env: { PATH: "/bin" },
+        root: "/work/.pi",
+        data: "/work/.pi/pi-claude-marketplace/data",
+      },
+    ]);
+  });
+
+  test("passes the selected shell, identity and filled command to the hook", async () => {
+    // arrange
+    const { dependencies } = recording({ word: "hello" });
+    const checks: unknown[] = [];
+
+    // act
+    const text = await renderInvocationContent(
+      content("!`echo ${user_config.word}`", { shell: "powershell" }),
+      {
+        ...dependencies,
+        preflight: (input) => {
+          checks.push(input);
+          return Promise.resolve({ kind: "block", reason: "quiet" });
+        },
+      },
+    );
+
+    // assert
+    assert.strictEqual(text, "[not run: blocked by hook: quiet]");
+    assert.deepStrictEqual(checks, [
+      {
+        commandName: "demo:greet",
+        toolName: "PowerShell",
+        command: "echo hello",
+        displayCommand: "echo ${user_config.word}",
+        index: 1,
+      },
+    ]);
+  });
+
   test("checks the policy in the invocation directory before running a command", async () => {
     // arrange
     const directories: string[] = [];
@@ -150,7 +279,7 @@ describe("renderInvocationContent", () => {
     await mkdir(root, { recursive: true });
     await symlink(outside, path.join(root, "data"), "dir");
     const item = { ...ITEM, cwd, scope: "project" } as const;
-    const run: ShellRun = () =>
+    const runShell: PromptShellRunner = () =>
       Promise.resolve({
         kind: "exited",
         code: 0,
@@ -160,10 +289,10 @@ describe("renderInvocationContent", () => {
       });
 
     // act
-    const text = await renderInvocationContent(
-      content("!`report`", { run, item }),
-      recording({}).dependencies,
-    );
+    const text = await renderInvocationContent(content("!`report`", { item }), {
+      ...recording({}).dependencies,
+      runShell,
+    });
 
     // assert
     assert.match(text, /^x+\n\n\[Shell output truncated because the file could not be saved\]$/u);
@@ -175,7 +304,7 @@ describe("renderInvocationContent", () => {
     const { cwd } = await createHermeticEnvironment(t, "content-shell-");
     const output = "abc".repeat(10_001);
     const item = { ...ITEM, cwd, scope: "project" } as const;
-    const run: ShellRun = () =>
+    const runShell: PromptShellRunner = () =>
       Promise.resolve({
         kind: "exited",
         code: 0,
@@ -185,10 +314,10 @@ describe("renderInvocationContent", () => {
       });
 
     // act
-    const text = await renderInvocationContent(
-      content("!`echo ok`", { run, item }),
-      recording({}).dependencies,
-    );
+    const text = await renderInvocationContent(content("!`echo ok`", { item }), {
+      ...recording({}).dependencies,
+      runShell,
+    });
 
     // assert
     const file = /Full output saved to: ([^\n]+)/u.exec(text)?.[1];
@@ -235,7 +364,7 @@ describe("renderInvocationContent", () => {
       { "/work/notes.md": "File: ${user_config.note}\n" },
     );
     const commands: string[] = [];
-    const run: ShellRun = (command) => {
+    const runShell: PromptShellRunner = ({ command }) => {
       commands.push(command);
       return Promise.resolve({
         kind: "exited",
@@ -248,8 +377,8 @@ describe("renderInvocationContent", () => {
 
     // act
     const text = await renderInvocationContent(
-      content("${user_config.note} !`print ${user_config.note}` @notes.md", { run }),
-      dependencies,
+      content("${user_config.note} !`print ${user_config.note}` @notes.md"),
+      { ...dependencies, runShell },
     );
 
     // assert

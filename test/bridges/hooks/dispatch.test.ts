@@ -663,6 +663,34 @@ function collectPolicyReads(reads: Promise<unknown>[]): HookExecutor {
 }
 
 describe("collectBucketOutcomes", () => {
+  test("a prompt or agent hook blocks a skill shell command without calling a model", async () => {
+    // arrange
+    const entries = [
+      ...promptChecks("PreSkillShellCommand", 1),
+      { ...agentCheck("agent"), claudeEvent: "PreSkillShellCommand" as const },
+    ];
+
+    // act
+    const outcomes = await collectBucketOutcomes(
+      createHooksRuntime(),
+      entries,
+      {},
+      createExtensionContext("/project"),
+      undefined,
+      () => true,
+    );
+
+    // assert
+    const block = {
+      kind: "block",
+      reason: "prompt and agent hooks don't run on PreSkillShellCommand",
+    };
+    assert.deepStrictEqual(
+      outcomes.map(({ result }) => result),
+      [block, block],
+    );
+  });
+
   test("shares one trusted read per event and preserves the routing entries", async (t) => {
     // arrange
     const { agentDir, cwd } = await createHermeticEnvironment(t, "dispatch-http-");

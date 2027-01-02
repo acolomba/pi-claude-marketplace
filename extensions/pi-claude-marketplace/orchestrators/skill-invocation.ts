@@ -261,18 +261,13 @@ async function fillSkill(
   const images: NonNullable<InputEvent["images"]> = [];
   const rendered = await renderInvocationContent(
     {
+      commandName: readSkillRecord(parsed.frontmatter)?.names[0] ?? skill.name,
+      shell: choice.shell,
       authored,
       substituted,
       images,
       projectTrusted: request.projectTrusted,
       item: contentItemOf(skill, cwd),
-      run: (command) =>
-        dependencies.runShell({
-          command,
-          shell: choice.shell,
-          cwd,
-          env: dependencies.host.env,
-        }),
     },
     dependencies,
   );

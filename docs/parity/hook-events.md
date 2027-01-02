@@ -6,7 +6,7 @@ Each row is one hook event of Claude Code. Its state says whether a plugin's hoo
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (5)
+## Open (4)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -14,7 +14,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | --- | --- | --- | --- |
 | `hook.event.MessageDisplay` | Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay) |
 | `hook.event.PreModelSwitch` | Runs a hook before a model switch that the user or a client asked for, and the hook can refuse the switch or ask the user to confirm it. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch) |
-| `hook.event.PreSkillShellCommand` | Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
 | `hook.event.WorktreeCreate` | Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns. This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06). | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate) |
 | `hook.event.WorktreeCreate.workflow` | Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate) |
 
@@ -80,7 +79,7 @@ The maintainer decided against this.
 | `hook.event.ConfigChange` | Runs a hook when a settings file or a skill, command, or agent file changes during a session, and the hook can stop the reload that follows. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange) |
 | `hook.event.Setup` | Runs a hook when Claude Code starts with `--init-only`, or with `--init` or `--maintenance` in print mode, for setup or cleanup work in CI and scripts. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup) |
 
-## Works (2)
+## Works (3)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -88,3 +87,4 @@ It works, and the behavioral scenarios of the row run it.
 | --- | --- | --- | --- |
 | `hook.event.FileChanged` | Runs a hook when a watched file changes on disk, whatever program changed it, and the hook can change the list of watched files. Only exact local files are observed. Symlinks and UNC paths are excluded. | [An external edit runs the matching hook with its session environment file](../../features/hook/file-events.feature)<br>[A watched file can appear, change and disappear](../../features/hook/file-events.feature)<br>[A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged) |
 | `hook.event.PostToolBatch` | Runs a hook once after every tool call of a batch has ended and before the next model call, and the hook can add context or stop the run. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature)<br>[A batch hook stops the next model call and shows its reason with \<answer>](../../features/hook/post-tool-batch.feature)<br>[A PostToolBatch prompt denial ends the turn even with continueOnBlock](../../features/hook/prompt-outcomes.feature)<br>[A PostToolBatch agent denial ends the turn](../../features/hook/agent-outcomes.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch) |
+| `hook.event.PreSkillShellCommand` | Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A stop on the second shell command prevents both launches](../../features/hook/skill-shell.feature)<br>[A disabled shell command runs neither the hook nor the command](../../features/hook/skill-shell.feature)<br>[A skill's own shell hook becomes active after the first expansion](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature)<br>[An HTTP hook denies an embedded command before the shell starts](../../features/hook/http-answers.feature)<br>[An MCP hook checks the actual command before a plugin starts its shell](../../features/hook/mcp-tool-hooks.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |

@@ -48,7 +48,7 @@ const HOOK_OUTPUT_SCHEMA = Type.Object({
 });
 const HOOK_OUTPUT_VALIDATOR = Compile(HOOK_OUTPUT_SCHEMA);
 
-// What Claude Code checks in `hookSpecificOutput` on `PreToolUse` only.
+// What Claude Code checks in `hookSpecificOutput` on calls and skill shell commands.
 const PERMISSION_VALIDATOR = Compile(
   Type.Object({
     permissionDecision: Type.Optional(
@@ -110,6 +110,7 @@ function validOutput(output: unknown): output is Type.Static<typeof HOOK_OUTPUT_
   }
 
   switch (specific.hookEventName) {
+    case "PreSkillShellCommand":
     case "PreToolUse":
       return PERMISSION_VALIDATOR.Check(specific);
     case "PermissionRequest":
@@ -140,7 +141,8 @@ export function hookOutputStatus(
 
   if (
     output.hookSpecificOutput !== undefined &&
-    output.hookSpecificOutput.hookEventName !== event
+    output.hookSpecificOutput.hookEventName !== event &&
+    !(event === "PreSkillShellCommand" && output.hookSpecificOutput.hookEventName === "PreToolUse")
   ) {
     return "wrong-event";
   }

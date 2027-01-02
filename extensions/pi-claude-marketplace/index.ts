@@ -884,12 +884,17 @@ export default async function claudeMarketplaceExtension(
     },
   );
   registerClaudeMarketplaceTools(pi, completionCache);
+  const startsFor = (ctx: ExtensionContext, toolCallId?: string, signal?: AbortSignal) => ({
+    ...contentStart,
+    signal,
+    preflight: hooksBridge.shellPreflight(ctx, toolCallId, signal),
+  });
   registerSkillAliases(
     pi,
     runRecord,
     forks,
     pluginNames,
-    (request) => invokeBridgedSkill(request, contentStart),
+    (request, ctx) => invokeBridgedSkill(request, startsFor(ctx)),
     randomUUID,
     skillHookStarter,
   );
@@ -899,8 +904,8 @@ export default async function claudeMarketplaceExtension(
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
   // FMRUN-04: a typed command that forks runs through the same runner.
-  registerCommandInvocation(pi, runRecord, forks, (request) =>
-    invokeStagedCommand(request, contentStart),
+  registerCommandInvocation(pi, runRecord, forks, (request, ctx) =>
+    invokeStagedCommand(request, startsFor(ctx)),
   );
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
@@ -919,7 +924,7 @@ export default async function claudeMarketplaceExtension(
   // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
   // call for a command that forks waits for its child. D-PO2-01: its text shows
   // the option values.
-  registerCommandTool(pi, runRecord, forks, commandToolPorts(contentStart));
+  registerCommandTool(pi, runRecord, forks, commandToolPorts(startsFor));
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.
