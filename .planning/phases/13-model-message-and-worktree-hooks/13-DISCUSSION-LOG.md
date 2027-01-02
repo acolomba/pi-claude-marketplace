@@ -26,4 +26,12 @@ Keep direct worktree replacement limited to verified local plugin agents without
 
 Phase 12 landed at ac13e4816. The shared registrations now include all eight new events on active skills. Notification remains excluded under D-RG10-03.
 
-Two candidate choices still need review. Keeping synchronous creators armed together preserves the first directory on retry but can repeat side effects. Spending a successful sibling immediately avoids that repetition and can change which directory wins. An explicit options.baseRef currently stays with pi-subagents because the hook cannot honor the revision. A visible refusal would stop the launch instead.
+## Group 7 approved
+
+Retire each successful one-time creator independently (D-CPL13-06). If a sibling fails, the launch still stops. On retry the first remaining synchronous creator wins. Keeping every creator active could repeat side effects.
+
+The [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) describes success per hook. On 2027-01-02 the isolated Claude Code 2.1.332 trial ran `/claude -p test --allowedTools Agent,Skill --max-turns 4 --model sonnet` with a loopback stub and fresh configuration under bubblewrap. The model invoked a skill and requested two isolated agents. The skill registered two one-time PreToolUse commands for Agent. A exited 0. B exited 2 and then 0. The control and hook logs showed PRE A B on the first attempt, PRE B C on retry. C was a settings WorktreeCreate hook. Exit status was 0. With A and B declared on skill WorktreeCreate, only PRE and C ran each time. Confidence is high for per-hook retirement generally. The specific WorktreeCreate behavior is inferred.
+
+## Group 8 approved
+
+Keep explicit `options.baseRef` requests with pi-subagents (D-CPL13-07). The hook cannot honor a requested Git revision. A visible refusal would block a launch the companion can handle.

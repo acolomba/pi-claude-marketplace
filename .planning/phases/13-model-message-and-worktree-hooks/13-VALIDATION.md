@@ -16,6 +16,6 @@ Use the real Pi adapter with installed plugin fixtures for these observations. R
 | InstructionsLoaded | file-events.feature | Compaction loads instructions after skill activation. |
 | PreSkillShellCommand | skill-shell.feature | The skill sees shell expansion on its next invocation. |
 | PreModelSwitch | model-switch.feature | RPC cannot confirm a change. The same guard checks the retry. Check the default deadline and model on the next request. |
-| WorktreeCreate | worktree-create.feature | An inaccessible path stops a local launch. The same skill chooses the folder on retry. |
+| WorktreeCreate | worktree-create.feature | An inaccessible path stops a local launch. Only the failed one-time creator runs again. Its folder wins on retry. |
 
 The message trial records the display gap. The model trial separates the live model from the saved default. The worktree and dynamic trials cover the companion limits. See the plan summaries and final verification for results.

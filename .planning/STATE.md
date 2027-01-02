@@ -4,18 +4,18 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 13
 current_phase_name: Model, Message, and Worktree Hooks
-status: awaiting_review
-stopped_at: Phase 13 passed local checks. Awaiting maintainer review.
-last_updated: "2027-01-02T04:39:22Z"
+status: verified
+stopped_at: Phase 13 reviewed and verified. Stopped at the requested boundary.
+last_updated: "2027-01-02T13:55:50Z"
 last_activity: 2027-01-02
-last_activity_desc: "Phase 13 awaits review. Phase 21 remains open for PMCP-03."
-state_head: a236bf97da37f14a37e755394409160da794d961
+last_activity_desc: "Phase 13 reviewed and verified. Phase 21 remains open for PMCP-03."
+state_head: f79785c0d110f4a36ee28189b1cdf756f16e8c68
 progress:
   total_phases: 24
-  completed_phases: 19
+  completed_phases: 20
   total_plans: 128
   completed_plans: 128
-  percent: 79
+  percent: 83
 ---
 
 # Project State
@@ -27,13 +27,13 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 13 review on features/gaps17.
+**Current focus:** Phase 13 verified on features/gaps17.
 
 ## Current Position
 
 Phase: 13 — Model, Message, and Worktree Hooks
 Plan: 4 of 4
-Status: Awaiting review
+Status: Reviewed and verified
 Last activity: 2027-01-02 -- Phase 13 passed local checks on features/gaps17. Phase 21 remains open for PMCP-03.
 
 
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-02T04:39:22Z
-Stopped at: Phase 13 passed local checks. Awaiting maintainer review.
+Last session: 2027-01-02T13:55:50Z
+Stopped at: Phase 13 reviewed and verified. Stopped at the requested boundary.
 Resume file: None

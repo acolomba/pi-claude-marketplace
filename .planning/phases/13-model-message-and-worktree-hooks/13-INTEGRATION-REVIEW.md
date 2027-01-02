@@ -138,3 +138,7 @@ _Depth: standard_
 ## Follow-up on a236bf97
 
 The reviewer found CR-01 through CR-03 addressed on the second pass. The executor records an actual move to the background. Explicit revision requests keep native isolation. Both source and destination must still resolve to the same local agent after the hook runs. The worktree and router pairs passed direct coverage. The maintainer review of the retry and revision choices is separate.
+
+## Final review
+
+The maintainer approved independent retirement and native handling of explicit base revisions. The review of 8713ed68 found no runtime blocker. The worktree scenario now compares the recorded calls by generated request name. The first request must include both creators and the second only the one whose directory was invalid. This also catches a missing initial registration.

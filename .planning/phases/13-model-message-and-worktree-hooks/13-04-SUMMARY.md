@@ -3,7 +3,7 @@ phase: 13-model-message-and-worktree-hooks
 plan: "04"
 subsystem: hooks
 requirements-completed: [PHEV-06, PHEV-13]
-status: verified_pending_review
+status: complete
 ---
 
 # Active skill coverage and integration
@@ -27,4 +27,8 @@ Review found stale machine placement, ignored base revisions and dynamic backgro
 
 ## Review boundary
 
-Group retry and handling explicit base revisions are pending maintainer review. The earlier D-CPL13-01 through D-CPL13-05 decisions still apply. MessageDisplay remains skipped and workflow worktrees remain deferred to WFWORKTREE-01. Neither implementation is claimed.
+The maintainer approved independent retirement and native revision handling under D-CPL13-06 and D-CPL13-07. The new mixed-result scenario failed on the previous implementation (seed 763124). The first successful hook ran again and selected the project root. After the fix the child ran in the second hook's directory.
+
+On clean commit `f79785c0d110f4a36ee28189b1cdf756f16e8c68`, the commit checks passed. All five focused worktree scenarios passed (84 steps, seed 86283). Under the same lock `npm run check` exited 0 with 668 direct records, 5,544 adapter scenarios passed and five Windows-only skips (seed 153349), and all 402 builtin scenarios passed (seed 499137). See tmp/retry7-finalfull.log.
+
+MessageDisplay remains skipped and workflow worktrees remain deferred to WFWORKTREE-01. Neither implementation is claimed.

@@ -1,7 +1,7 @@
 ---
 phase: 13-model-message-and-worktree-hooks
-verified: 2027-01-02T04:40:37Z
-status: human_needed
+verified: 2027-01-02T13:55:50Z
+status: passed
 score: 4/4 roadmap criteria verified
 covered_files: [
   ".planning/phases/13-model-message-and-worktree-hooks/13-01-PLAN.md",
@@ -93,25 +93,19 @@ covered_files: [
   "test/orchestrators/plugin/info.test.ts",
   "test/shared/concerns/hooks.test.ts"
 ]
-covered_digest: "v5:sha256:81a77c41f4c12c3ba1e0f647713d6138db211969e838b8aeb9ff3e66e4b0efc4"
+covered_digest: "v5:sha256:dbf2fdb7e2bcdd2ce20f06da6c37361cda011e3637fe6f38324065956f955289"
 behavior_unverified: 0
 overrides_applied: 0
-human_verification:
-  - test: Review the retry policy for two synchronous once WorktreeCreate hooks when only one returns a valid directory.
-    expected: The failed launch retains both hooks. On a successful retry, the first directory in registration order wins and both hooks are consumed.
-    why_human: Retaining both preserves registration order on retry and can repeat side effects of the hook that already returned a valid directory. The maintainer must decide whether to accept that trade-off.
-  - test: Review direct worktree calls that specify options.baseRef.
-    expected: pi-subagents receives the original request and chooses the requested revision through its native worktree setup.
-    why_human: Retaining native revision selection bypasses WorktreeCreate for the call. The maintainer must confirm this behavior for explicit base revisions.
+human_verification: []
 ---
 
 # Phase 13 Model, Message, and Worktree Hooks Verification
 
-**Status** · `human_needed`. The four roadmap criteria have evidence on the candidate. Two worktree policy decisions remain with the maintainer.
+**Status** · `passed`. All four criteria have evidence within the approved scope.
 
 **Phase goal** · Run the remaining hook events Pi can carry and let active skills use the events this milestone added.
 
-**Verified commit** · `a236bf97da37f14a37e755394409160da794d961` on `features/gaps17`, Marbles, with Node 24.15.0 and initialized dependencies. The checkout was clean at inspection before the orchestrator's planning updates. Inputs outside planning Markdown match the tested commit.
+**Verified commit** · `f79785c0d110f4a36ee28189b1cdf756f16e8c68` on `features/gaps17`, Marbles, with Node 24.15.0 and initialized dependencies. The checkout was clean at inspection before the orchestrator's planning updates. Inputs outside planning Markdown match the tested commit.
 
 ## Goal achievement
 
@@ -147,11 +141,12 @@ Plans 13-01 through 13-04 declare requirements without frontmatter artifact or k
 
 ## Saved behavioral checks
 
-Both runs used the shared Marbles lock on the candidate. The verifier inspected their logs and the assertion bodies. The requested verification used those completed runs.
+The focused worktree run and full check shared the Marbles lock. The earlier seven-feature run is supplementary evidence from a236bf97.
 
 | Command | Evidence | Result |
 | --- | --- | --- |
-| `npm run check` | `tmp/phase13-full.log` | Exit 0. Static checks, integration and direct coverage passed with 668 direct records. Adapter seed 271669 passed 5,544 scenarios with five Windows-only skips in `shells.feature`. Builtin seed 622683 passed all 402 scenarios. |
+| Adapter worktree-create.feature | `tmp/retry7-finalfull.log` | Exit 0. All five scenarios passed, seed 86283. |
+| `npm run check` | `tmp/retry7-finalfull.log` | Exit 0. Static checks, integration and direct coverage passed with 668 direct records. Adapter seed 153349 passed 5,544 scenarios with five Windows-only skips in `shells.feature`. Builtin seed 499137 passed all 402 scenarios. |
 | `npm run test:cucumber:profile -- --profile adapter` with `file-events`, `interrupt`, `model-switch`, `permission-requests`, `post-tool-batch`, `skill-shell` and `worktree-create` | `tmp/skill13-final-focus.log` | Exit 0. Seed 112480 passed all 83 scenarios and 1,221 steps. |
 
 The plan declares no shell probes or deferred human-check blocks. Paired tests assert final state, exact paths, rejection and retry. The changed runtime cohort has no unresolved debt markers, stub handlers or disabled assertions that are the sole evidence of a requirement.
@@ -165,9 +160,8 @@ The plan declares no shell probes or deferred human-check blocks. Paired tests a
 | PHEV-11 | 13-01, 13-02 | Direct local behavior is verified under D-CPL13-04 and D-CPL13-05. Workflow support remains deferred under D-CPL13-03 and WFWORKTREE-01, so the full requirement remains unchecked. |
 | PHEV-13 | 13-04 | Satisfied for all eight newly admitted events, with `Notification` already supported and excluded from the new-event list. |
 
-No Phase 13 requirement is missing from the plans. GSD's context decision query found no entries in its expected format. The five recorded project decisions were checked directly against code, the ledger and the trial records.
+No Phase 13 requirement is missing from the plans. GSD's context decision query found no entries in its expected format. The seven recorded project decisions were checked directly against code, the ledger and the trial records.
 
-## Maintainer review required
+## Maintainer review
 
-1. **Retention of synchronous once hooks after a failed worktree launch.** `worktree-create.test.ts:260` verifies that a valid first hook and an invalid second hook remain armed. After the second path becomes valid, the first directory still wins and both hooks are consumed. Confirm whether preserving selection order justifies repeating the first hook's side effects.
-2. **Explicit base revisions.** `worktree-create.ts:39` excludes calls with `options.baseRef`. `worktree-create.test.ts:69` asserts that the original call passes through without replacement. The companion's native path can honor the requested revision because the hook protocol carries only a name and the session fields. Confirm that these calls should bypass the installed creator.
+D-CPL13-06 and D-CPL13-07 resolve both review questions. The mixed-result test in worktree-create.test.ts asserts only the failed creator remains. The adapter scenario verifies the child uses that creator's directory on retry. The base revision test preserves the original native call. See 13-DISCUSSION-LOG.md for the upstream evidence and its limits.

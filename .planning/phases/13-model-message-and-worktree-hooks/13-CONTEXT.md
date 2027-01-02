@@ -11,3 +11,7 @@ The [Claude Code hooks reference](https://code.claude.com/docs/en/hooks) and the
 - WorktreeCreate replaces native creation. A command prints the path on its last line. HTTP returns hookSpecificOutput.worktreePath. A failure or missing path stops creation. The hook owns the folder. WorktreeRemove for a session stays outside this scope.
 
 See 01-GAP-REVIEW.md section 6 for workflow alternatives. No new file roots or network permissions are authorized.
+
+## Approved scope
+
+D-CPL13-01 through D-CPL13-07 govern implementation. Restore the live session model and show the refusal, leaving any previously saved default alone. Skip MessageDisplay. Defer workflow worktrees to WFWORKTREE-01. Limit worktree replacement to verified direct local plugin calls without a machine or revision pin. Choose the first remaining synchronous directory in registration order. Retire successful one-time creators independently on a mixed result. See 13-DISCUSSION-LOG.md for the evidence and limits of the Claude Code trial.
