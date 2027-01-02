@@ -27,3 +27,7 @@ The approved follow-ups leave all five requirements open. Phase 13 has not lande
 ## Phase 13 merge
 
 The two parents of dda4bf29329f1280be641b0aeb11263472a81cea are the verified Phase 15 tree 0a36ddb2 and origin/main e264e2ab6. Dependency refresh added unpdf 3.1.1 from the merged lock file. Commit hooks, the locked merge check and the locked full check passed on Node 24.15.0 with NODE_OPTIONS=--max-old-space-size=8192. The full run recorded 673 direct coverage records, 5,567 adapter scenarios passed and five skipped (seed 302997), and all 402 builtin scenarios passed (seed 231769). See tmp/full429.log. The clean verified marker was updated.
+
+## Worktree regression
+
+On clean 809a54d5fade300ca236db952d5b739ed526a607, the serialized npm run check exited 0 with 673 direct coverage records. The adapter profile passed 5,568 scenarios with five skipped (seed 132171). The builtin profile passed all 402 (seed 739386). See tmp/full10.log. The focused WorktreeCreate and linked child run passed six scenarios (seed 754639). The new child scenario checks that an explicit worktree call retains the saved parent's rule even after a hook changes the working directory. It does not establish a default for agent frontmatter. The clean verification marker was updated. Integration readiness is pending the maintainer's isolation decision.

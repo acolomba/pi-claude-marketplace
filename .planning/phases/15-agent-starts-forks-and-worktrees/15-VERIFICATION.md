@@ -1,8 +1,8 @@
 ---
 phase: 15-agent-starts-forks-and-worktrees
-verified: 2027-01-02T03:01:48Z
+verified: 2027-01-02T15:07:47Z
 status: gaps_found
-score: 21/26 must-haves verified
+score: 22/27 must-haves verified
 covered_files: [
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-01-PLAN.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-01-SUMMARY.md",
@@ -22,6 +22,8 @@ covered_files: [
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-08-SUMMARY.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-09-PLAN.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-09-SUMMARY.md",
+  ".planning/phases/15-agent-starts-forks-and-worktrees/15-10-PLAN.md",
+  ".planning/phases/15-agent-starts-forks-and-worktrees/15-10-SUMMARY.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-CONTEXT.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-DISCUSSION-LOG.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-RESEARCH.md",
@@ -41,8 +43,10 @@ covered_files: [
   "extensions/pi-claude-marketplace/bridges/hooks/event-router.ts",
   "extensions/pi-claude-marketplace/bridges/hooks/if-field/bash-paths.ts",
   "extensions/pi-claude-marketplace/bridges/hooks/if-field/shell-lexer.ts",
+  "extensions/pi-claude-marketplace/bridges/hooks/payloads/worktree-create.ts",
   "extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts",
   "extensions/pi-claude-marketplace/bridges/hooks/tool-input.ts",
+  "extensions/pi-claude-marketplace/bridges/hooks/worktree-create.ts",
   "extensions/pi-claude-marketplace/child-hooks.ts",
   "extensions/pi-claude-marketplace/domain/file-mentions.ts",
   "extensions/pi-claude-marketplace/domain/fork-plan.ts",
@@ -52,6 +56,7 @@ covered_files: [
   "extensions/pi-claude-marketplace/edge/agent-runtime.ts",
   "extensions/pi-claude-marketplace/edge/child-tool-limits.ts",
   "extensions/pi-claude-marketplace/edge/run-settings.ts",
+  "extensions/pi-claude-marketplace/edge/skill-read.ts",
   "extensions/pi-claude-marketplace/fork-child.ts",
   "extensions/pi-claude-marketplace/index.ts",
   "extensions/pi-claude-marketplace/orchestrators/agent-models/agent-discovery.ts",
@@ -66,23 +71,29 @@ covered_files: [
   "extensions/pi-claude-marketplace/orchestrators/run-settings/start-limits.ts",
   "extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts",
   "extensions/pi-claude-marketplace/platform/subagent-bus.ts",
+  "extensions/pi-claude-marketplace/shared/child-hooks-slot.ts",
   "features/agent/invocation.feature",
   "features/agent/project-trust.feature",
   "features/hook/prompt-stops.feature",
+  "features/hook/worktree-create.feature",
   "features/skill/bash-paths.feature",
   "features/skill/fork.feature",
   "features/skill/hooks.feature",
   "features/skill/linked-paths.feature",
   "features/skill/run-tool-limits.feature",
   "features/slash-command/run-tool-limits.feature",
+  "features/step_definitions/hook/worktree-create.steps.ts",
   "features/step_definitions/project.steps.ts",
   "parity/agents.json",
+  "parity/hook-events.json",
   "parity/settings-and-variables.json",
   "parity/skill-and-command-fields.json",
   "parity/skills.json",
   "test/bridges/hooks/dispatch.test.ts",
+  "test/bridges/hooks/event-router.test.ts",
   "test/bridges/hooks/if-field/bash-paths.test.ts",
   "test/bridges/hooks/skill-hook-overlay.test.ts",
+  "test/bridges/hooks/worktree-create.test.ts",
   "test/domain/model-scope.test.ts",
   "test/edge/agent-model.test.ts",
   "test/edge/agent-names.test.ts",
@@ -90,22 +101,24 @@ covered_files: [
   "test/index.test.ts",
   "test/orchestrators/agent-models/agent-discovery.test.ts",
   "test/orchestrators/agent-models/agent-file.test.ts",
+  "test/orchestrators/agent-models/agent-start.test.ts",
   "test/orchestrators/fork/run-fork.test.ts",
   "test/orchestrators/run-settings/limit-rules.test.ts",
   "test/orchestrators/run-settings/linked-paths.test.ts",
   "test/orchestrators/run-settings/mcp-limits.test.ts",
   "test/orchestrators/run-settings/tool-limits.test.ts"
 ]
-covered_digest: "v5:sha256:1784da945655ccb7ad99e567b134f2fa42ed010e6192c35a5d65cdd435255c9a"
+covered_digest: "v5:sha256:59b9cc5e9b34115c493b9cdaa1d683be13df81e8cc81bb01fe05d639254f8d1d"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
-  previous_score: 15/20
-  gaps_closed: []
+  previous_score: 21/26
+  gaps_closed:
+    - "Phase 13 direct worktree-hook prerequisite for PAGT-08. Plan 15-10 verifies linked parent limits after explicit directory selection."
   gaps_remaining:
     - "Ordinary built-in agent fallback (PAGT-06)"
-    - "Worktree isolation and the Phase 13 dependency (PAGT-08)"
+    - "Agent-file worktree default and residual per-call isolation parity (PAGT-08)"
     - "Effort inheritance, Agent rule parameters and universally inherited tool limits (PSKL-02, PHRN-09)"
     - "Waiting-fork MCP, nested forks and background completion text (PSKL-10)"
     - "Search-result filtering and remaining Bash and linked-path limits (PHRN-09)"
@@ -121,18 +134,20 @@ gaps:
     missing:
       - "An ordinary-call fallback that preserves configured and native agent lookup, with evidence for all three names."
   - truth: "Agent worktree isolation follows Claude Code or PAGT-08 has a maintainer closure decision ID."
-    status: failed
-    reason: "Agent conversion drops the field. The companion's explicit worktree call has checkout and lifecycle differences. Phase 13 is pending and PAGT-08 has no closure decision."
+    status: partial
+    reason: "The merged Phase 13 hook handles eligible explicit local worktree calls. The focused regression proves inherited file limits in the selected directory. Agent conversion still drops the field. Native checkout and lifecycle differences and the PAGT-08 decision remain open."
     artifacts:
       - path: extensions/pi-claude-marketplace/bridges/agents/convert.ts
         issue: "isolation is a dropped source field."
+      - path: extensions/pi-claude-marketplace/bridges/hooks/worktree-create.ts
+        issue: "Handles only explicitly requested, eligible local calls and uses the directory supplied by the hook."
       - path: parity/agents.json
         issue: "Frontmatter isolation is open and the per-call route retains three PAGT-08 limits."
     missing:
-      - "A maintainer decision closing PAGT-08 or an approved worktree implementation with containment and the Phase 13 integration."
+      - "A maintainer decision on the agent-file default and closure of PAGT-08, or an approved implementation resolving the remaining isolation behavior and containment."
   - truth: "A skill's limits hold for user MCP servers and every child, including in-process children, and its effort reaches children with no level (PSKL-02, PHRN-09)."
     status: partial
-    reason: "User MCP rule matching improved and a foreground child with a verified saved parent now inherits the rules. Children without that link lack this handoff. Skill effort reaches forks, while ordinary and workflow child inheritance is incomplete. IN-12 remains open."
+    reason: "User MCP rule matching improved and a foreground child with a verified saved parent inherits the rules, including after a worktree hook selects its directory. Children without that link lack this handoff. Skill effort reaches forks, while ordinary and workflow child inheritance is incomplete. IN-12 remains open."
     artifacts:
       - path: extensions/pi-claude-marketplace/edge/child-tool-limits.ts
         issue: "The new judge requires the saved parent's file to match the current child header. Unsupported launch paths get no handoff."
@@ -182,17 +197,17 @@ gaps:
 
 **Goal** — The model and the user can start and name an agent as in Claude Code, and a skill's limits and a fork hold in every child.
 
-**Verdict** — `gaps_found`. All five roadmap criteria remain incomplete. The 21 narrower plan truths have code and behavioral evidence. This re-verification covers Marbles, `features/gaps18`, at `38fd4fe35b35513925f56870680cf9db579917b9`. It carries forward the prior blockers, narrowing two to ordinary built-in fallback and parent links outside the proven route. Phase 13 is pending and Phase 14 passed. [Roadmap](../../ROADMAP.md#phase-15-agent-starts-forks-and-worktrees) · [Phase 14 verification](../14-agent-fields-and-context/14-VERIFICATION.md)
+**Verdict** — `gaps_found`. All five roadmap criteria remain incomplete. The 22 narrower plan truths have code and behavioral evidence. This re-verification covers Marbles, `features/gaps18`, at `809a54d5fade300ca236db952d5b739ed526a607`. Phases 13 and 14 passed. Phase 13 landed through PR #429 at `e264e2ab6` and now supplies the direct worktree hook. [Roadmap](../../ROADMAP.md#phase-15-agent-starts-forks-and-worktrees) · [Phase 13 verification](../13-model-message-and-worktree-hooks/13-VERIFICATION.md) · [Phase 14 verification](../14-agent-fields-and-context/14-VERIFICATION.md)
 
 ## Roadmap criteria
 
 | # | Contract | Verdict | Code evidence |
 | --- | --- | --- | --- |
 | 1 | The model names an installed agent without a search, the user starts one with `@agent-<plugin>:<name>`, a named agent gets a later message, and `Explore`, `Plan`, and `general-purpose` in a plugin's text reach an agent. | FAILED | The main prompt includes enabled, winning plugin agents when the selected tool belongs to pi-subagents. The input listener captures explicit user mentions before expansion and directs the model to delegate with the full message. Single successful plugin runs can bind a unique session label for steer and resume. A safe ordinary-call fallback for the three built-in names remains open. [Prompt registration](../../../extensions/pi-claude-marketplace/edge/agent-model.ts#L257) · [Inventory and mentions](../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-discovery.ts#L78) · [Session labels](../../../extensions/pi-claude-marketplace/edge/agent-names.ts#L117) · [Fork aliases](../../../extensions/pi-claude-marketplace/orchestrators/fork/plugin-agent.ts#L131) |
-| 2 | An agent with `isolation: worktree` changes files in a worktree of its own and leaves the user's checkout as it was, or PAGT-08 is closed with the maintainer's decision ID. | FAILED | Conversion drops the field. A companion scenario proves an explicit worktree call on a clean checkout. Dirty checkout, base commit and retention differences remain. Phase 13's worktree-hook integration is pending. D-RG15-04 records the existing omission and direct-install decision, while PAGT-08 remains open. [Conversion](../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts#L1222) · [Companion route](../../../features/agent/invocation.feature#L1566) · [Ledger](../../../parity/agents.json#L124) |
-| 3 | A skill's `disallowed-tools` hold for the user's own MCP servers and in every child, including one in Pi's own process, and its effort reaches a child whose agent sets none. | FAILED | The MCP judge distinguishes supported direct, gateway and namespace identities. The existing registration now adds an early and late judge when the child's header identifies the saved parent and keeps the parent's rule anchor. Children without that provenance lack this handoff. Forks receive skill effort, while the ordinary resolver has no active skill effort input and skips model selection for workflow launches. [MCP judge](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts#L588) · [Child judge](../../../extensions/pi-claude-marketplace/edge/child-tool-limits.ts#L26) · [Agent model path](../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts#L438) |
+| 2 | An agent with `isolation: worktree` changes files in a worktree of its own and leaves the user's checkout as it was, or PAGT-08 is closed with the maintainer's decision ID. | FAILED | Phase 13 routes eligible explicit worktree calls through `WorktreeCreate`, checks agent identity in the selected directory, and stops on a failed creator. The linked foreground scenario verifies the selected directory and parent limits together. Conversion still drops the agent-file field. The native route retains checkout, base commit and retention differences. The maintainer's PAGT-08 decision is pending. [Worktree routing](../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts#L2695) · [Conversion](../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts#L1222) · [Worktree scenarios](../../../features/hook/worktree-create.feature) · [Ledger](../../../parity/agents.json#L124) |
+| 3 | A skill's `disallowed-tools` hold for the user's own MCP servers and in every child, including one in Pi's own process, and its effort reaches a child whose agent sets none. | FAILED | The MCP judge distinguishes supported direct, gateway and namespace identities. The existing registration now adds an early and late judge when the child's header identifies the saved parent and keeps the parent's rule anchor after the child moves to the hook-selected folder. Children without that provenance lack this handoff. Forks receive skill effort, while the ordinary resolver has no active skill effort input and skips model selection for workflow launches. [MCP judge](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts#L602) · [Child judge](../../../extensions/pi-claude-marketplace/edge/child-tool-limits.ts#L26) · [Agent model path](../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts#L497) |
 | 4 | A fork waits when background tasks are off, offers the plugin's MCP tools, can start another fork, and ends with Claude Code's text. | FAILED | The environment switch forces the existing waiting lane. That launch supplies rules and optional hooks. It lacks the plugin MCP grant. The child guard still prevents recursive launches, and the watcher handles cleanup while pi-subagents emits its own completion notice. The companion evidence supplies no route with depth, inherited restrictions and cycle prevention together. [Waiting and guard](../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts#L695) · [Background completion](../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts#L655) · [Companion limits](15-RESEARCH.md#follow-up-on-companion-support) |
-| 5 | Path rules hold for `grep` and `find` results and the Bash file commands and redirections Claude Code reads. Symbolic links are treated as in Claude Code. | FAILED | Supported literal Bash operands and redirects reach the path judge. The Bash matcher drops an unrelated normalized candidate only after proving different parent directory identities. Search tool results still lack structured file paths for filtering. Pi opens files after the last check, and opaque shell forms remain outside this parser. [Path judge](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts#L231) · [Result routing](../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts#L2451) · [Shell paths](../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/bash-paths.ts#L137) · [Bash matcher](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/linked-paths.ts#L110) |
+| 5 | Path rules hold for `grep` and `find` results and the Bash file commands and redirections Claude Code reads. Symbolic links are treated as in Claude Code. | FAILED | Supported literal Bash operands and redirects reach the path judge. The Bash matcher drops an unrelated normalized candidate only after proving different parent directory identities. Search tool results still lack structured file paths for filtering. Pi opens files after the last check, and opaque shell forms remain outside this parser. [Path judge](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts#L231) · [Result routing](../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts) · [Shell paths](../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/bash-paths.ts#L137) · [Bash matcher](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/linked-paths.ts#L110) |
 
 ## Plan truths
 
@@ -208,7 +223,7 @@ gaps:
 | 13 | 15-03 | A write through a linked parent leaves the denied file absent. | VERIFIED | Missing leaves use the existing parent chain. The scenario checks the destination stays absent. [Scenario](../../../features/skill/linked-paths.feature#L53) |
 | 14 | 15-03 | A hook rewrite into a denied target produces the existing two-line explanation. | VERIFIED | The late judge recomputes the path match and the scenario checks both lines. [Scenario](../../../features/skill/linked-paths.feature#L66) |
 | 15 | 15-04 | A skill Stop prompt hook with omitted `once` stops checking after its first success. | VERIFIED | The implicit slot is spent through the dispatch success signal. The scenario checks exactly one hook request across two turns for both outcomes treated as success. [Overlay](../../../extensions/pi-claude-marketplace/bridges/hooks/skill-hook-overlay.ts#L224) · [Scenario](../../../features/skill/hooks.feature#L1218) |
-| 16 | 15-04 | An unsuccessful check leaves the hook active, and starting the skill again rearms it. | VERIFIED | Dispatch spends only on success, and the owner case verifies rearming. The local retry probe below verifies the denied check runs again. [Dispatch](../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts#L562) · [Rearm owner](../../../test/bridges/hooks/skill-hook-overlay.test.ts#L620) · [Stop denial](../../../features/hook/prompt-stops.feature#L19) |
+| 16 | 15-04 | An unsuccessful check leaves the hook active, and starting the skill again rearms it. | VERIFIED | Dispatch spends only on success, and the owner case verifies rearming. The local retry probe below verifies the denied check runs again. [Dispatch](../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts#L626) · [Rearm owner](../../../test/bridges/hooks/skill-hook-overlay.test.ts#L620) · [Stop denial](../../../features/hook/prompt-stops.feature#L19) |
 | 17 | 15-04 | Plugin hooks, explicit `once` values and other events retain their behavior. | VERIFIED | Owner cases keep a plugin prompt, a skill prompt with explicit false, a command Stop and a non-Stop prompt, and exercise explicit single-use behavior. [Owner](../../../test/bridges/hooks/skill-hook-overlay.test.ts#L620) |
 | 18 | 15-05 | Read limits cover literal inputs to `cat`, `head`, `tail` and input redirection. | VERIFIED | The parser supplies paths to Read judgment. The feature checks the refusal and permitted reads. [Scenarios](../../../features/skill/bash-paths.feature#L30) · [Parser owner](../../../test/bridges/hooks/if-field/bash-paths.test.ts) |
 | 19 | 15-05 | Edit limits cover literal `tee` destinations and output redirects. | VERIFIED | The feature asserts refusal and unchanged files. The parser owner also covers a literal dash for `tee`. [Scenario](../../../features/skill/bash-paths.feature#L60) · [Parser owner](../../../test/bridges/hooks/if-field/bash-paths.test.ts) |
@@ -219,10 +234,11 @@ gaps:
 | 24 | 15-07 | A directly linked foreground child honors the parent skill's whole-tool and path limits. | VERIFIED | The real child scenario checks a denied Bash command, absence of the output, a denied private read and a permitted public read. Owner cases check a whole-tool rule, rewritten input, snapshot lifetime and unrelated headers. [Scenario](../../../features/skill/run-tool-limits.feature#L2057) · [Owner](../../../test/edge/child-tool-limits.test.ts#L85) |
 | 25 | 15-08 | Bash follows a directory link before a parent step and ignores a proven unrelated normalized candidate. | VERIFIED | The matcher uses real parent identity and keeps both candidates when it cannot prove a difference. The regression reads the actual public file and retains linked-target denial coverage. [Matcher](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/linked-paths.ts#L110) · [Scenario](../../../features/skill/bash-paths.feature#L109) |
 | 26 | 15-09 | A proven proxy is judged by its actual server and tool, and short direct names remain subject to the rule. | VERIFIED | Proof requires an adapter-owned, matching proxy with a self-only declaration. Tests exercise short direct names, suffix lookalikes, an overlapping namespace and alternate D-CPL16-04 splits. [Proxy proof](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts#L533) · [Scenarios](../../../features/skill/run-tool-limits.feature#L1959) · [Controls](../../../features/skill/run-tool-limits.feature#L2103) |
+| 27 | 15-10 | An explicit worktree call retains the linked parent's file limits in a hook-selected folder. | VERIFIED | The foreground child starts after the hook selects `review`. Its read of `../private/key` is denied by the original parent's rule. Its read of `notes` returns the file in `review`. The case uses a saved session and the real peer. [Scenario](../../../features/skill/run-tool-limits.feature#L2143) · [Child hookup](../../../extensions/pi-claude-marketplace/index.ts#L221) |
 
 ## Artifacts, wiring and data flow
 
-All 14 artifact declarations passed existence and substance checks. The key-link query reported ten misses on full target paths. Inspection confirmed each link through its relative import and call. The linked handlers consume live session state, tool input or companion results.
+All 15 artifact declarations passed existence and substance checks. The key-link query reported eleven misses on full target paths. Inspection confirmed each link through its relative import and call. The linked handlers consume live session state, tool input or companion results.
 
 | Plan | Required artifacts | Verified link |
 | --- | --- | --- |
@@ -235,32 +251,34 @@ All 14 artifact declarations passed existence and substance checks. The key-link
 | 15-07 | `features/skill/run-tool-limits.feature` | The existing child attachment calls `registerChildToolLimits` with the active parent limits and registers the late judge after the hooks. |
 | 15-08 | `features/skill/bash-paths.feature` | `bashMatchers` calls `createBashPathMatcher` for each applicable access type. |
 | 15-09 | `features/skill/run-tool-limits.feature` | `mcpRefusal` classifies supported direct and proxy spellings from live registry metadata and the tool input. |
+| 15-10 | `features/skill/run-tool-limits.feature` | The merged registration keeps the early and late child judges around the attached hooks. The worktree bridge runs after parent tool checks. The child judge applies the saved parent's rules when the header matches. |
 
 ## Requirements coverage
 
 | Requirement | Claiming plans | Verdict | Evidence |
 | --- | --- | --- | --- |
 | PAGT-06 | 15-06 | BLOCKED | AR-05, AR-07 and AR-11 have evidence. AR-12 can follow a run by label through companion resume, with full retained context tracked separately in the ledger. AR-19 ordinary built-in lookup remains open. [Agent ledger](../../../parity/agents.json) |
-| PAGT-08 | None | BLOCKED · ORPHANED | AF-24 remains open. Per-call isolation retains documented limits and the Phase 15 closure decision is pending. [Agent ledger](../../../parity/agents.json#L721) |
-| PSKL-02 | 15-02, 15-07, 15-09 | BLOCKED | SK-12 user MCP routes and proven foreground parent links have evidence. Some bare eager direct tool names cannot supply a server identity. SK-17 child effort and IN-12 Agent parameter rules remain open. [Skill fields ledger](../../../parity/skill-and-command-fields.json#L640) · [Skill ledger](../../../parity/skills.json#L6) |
-| PHRN-09 | 15-03, 15-04, 15-05, 15-07, 15-08 | BLOCKED | FM-07 Stop lifetime is verified for omitted `once`. FM-10 and SK-13 now cover children linked to a saved parent, with other in-process routes open. FM-02, search results and remaining shell and path limits are open. [Skill ledger](../../../parity/skills.json#L338) · [Child limits ledger](../../../parity/skill-and-command-fields.json#L705) |
+| PAGT-08 | 15-10 | BLOCKED | Phase 13's direct local route and the linked worktree scenario provide partial evidence. AF-24 frontmatter and the remaining native isolation differences are open. D-CPL13-03 retains the workflow deferral. The maintainer has yet to close PAGT-08. [Agent ledger](../../../parity/agents.json#L722) · [Phase 13 verification](../13-model-message-and-worktree-hooks/13-VERIFICATION.md) |
+| PSKL-02 | 15-02, 15-07, 15-09, 15-10 | BLOCKED | SK-12 user MCP routes and the linked foreground worktree route have evidence. Some bare eager direct tool names cannot supply a server identity. SK-17 child effort and IN-12 Agent parameter rules remain open. [Skill fields ledger](../../../parity/skill-and-command-fields.json#L640) · [Skill ledger](../../../parity/skills.json#L6) |
+| PHRN-09 | 15-03, 15-04, 15-05, 15-07, 15-08, 15-10 | BLOCKED | FM-07 Stop lifetime is verified for omitted `once`. FM-10 and SK-13 now cover children linked to a saved parent, with other in-process routes open. FM-02, search results and remaining shell and path limits are open. [Skill ledger](../../../parity/skills.json#L348) · [Child limits ledger](../../../parity/skill-and-command-fields.json#L707) |
 | PSKL-10 | 15-01 | BLOCKED | FK-05 landed. FK-12, FK-13 and FK-14 remain open. [Settings ledger](../../../parity/settings-and-variables.json) · [Skill ledger](../../../parity/skills.json#L99) |
 
 ## Behavioral evidence
 
 | Recorded check | Result |
 | --- | --- |
-| Locked `npm run check` on clean `38fd4fe3` | Exit 0 on Node 24.15.0 with `NODE_OPTIONS=--max-old-space-size=8192`. 648 direct coverage records. The adapter run passed 5,489 with five skips, and builtin passed 399. `tmp/full9.log` |
+| Locked `npm run check` on clean `809a54d5` | Exit 0 on Node 24.15.0 with `NODE_OPTIONS=--max-old-space-size=8192`. 673 direct coverage records. Adapter passed 5,568 with five skips, seed 132171. Builtin passed 402, seed 739386. `tmp/full10.log` |
+| Focused worktree and linked child scenarios | Six scenarios and 103 steps passed, seed 754639, including the explicit hook-selected worktree regression. `tmp/focus10.log` |
 | Focused agent, foreground child and skill-limit scenarios | 245 passed, seed 257518. The saved-child regression created the output file before the handoff and passed with it. `tmp/focus8.log`, `tmp/child6-before.log`, `tmp/child6-after.log` |
 | Focused adapter skill and command limit scenarios | 88 passed, seed 507043, after the earlier name-matching failures. `tmp/green-mcp9.log` |
-| Local omitted-`once` skill Stop retry probe | One scenario and all 16 steps passed, seed 135870. It denied Draft with “Try again.”, accepted Finished, and checked both calls and the transition of `stop_hook_active` from false to true. The hook code is unchanged from that probe. It remains outside the committed suite and the full-run totals. `tmp/implicit-retry4.log` |
+| Local omitted-`once` skill Stop retry probe | One scenario and all 16 steps passed, seed 135870. It denied Draft with “Try again.”, accepted Finished, and checked both calls and the transition of `stop_hook_active` from false to true. The merged dispatch still spends Stop hooks on the same success signal. The new acceptance branch applies to other events. It remains outside the committed suite and the full-run totals. `tmp/implicit-retry4.log` |
 
-I reused the recorded runs, including the local Stop retry probe, and did not start tests. The linked active cases assert returned values, refusals, file absence and permitted controls. Companion scenarios use pi-subagents or the adapter with scripted inputs and stub data. The resume scenario asserts the companion completion and the owner cases check ID routing. It does not inspect every message of the resumed conversation. [Validation](15-VALIDATION.md)
+I reused the recorded runs, including the local Stop retry probe, and did not start tests. The linked active cases assert returned values, refusals, file absence and permitted controls. Companion scenarios use pi-subagents or the adapter with scripted inputs and stub data. The resume scenario asserts the companion completion and the owner cases check ID routing. Full conversation continuity remains open. [Validation](15-VALIDATION.md)
 
 ## Other checks and decisions
 
 The changed implementation files contain no unresolved debt markers or placeholder implementations. No new-scope advisory, override, deferred-plan human checkpoint, or standalone phase-declared probe script was found. The decision-coverage query found no structured decisions. The prose decision record matches the implemented and held paths. Phase 22 concerns workflow-script effort and does not transfer skill effort inheritance out of this phase. [Discussion](15-DISCUSSION-LOG.md) · [Phase 22 roadmap](../../ROADMAP.md#phase-22-workflows)
 
-Ordinary built-in fallback, unsaved or unproven child parent links, waiting MCP grants, grouped background results, effort inheritance and structured search results still depend on supported integration paths. Worktrees await the Phase 13 dependency and the maintainer's closure decision. The nested-fork guard stays in place until a supported route can enforce depth, transitive limits and cycle prevention together. These holds leave the five requirements pending. [Context](15-CONTEXT.md) · [Companion trials](15-RESEARCH.md#companion-trials-on-marbles)
+Ordinary built-in fallback, unsaved or unproven child parent links, waiting MCP grants, grouped background results, effort inheritance and structured search results still depend on supported integration paths. Phase 13 closed the direct hook dependency. The maintainer's decision on agent-file isolation and the remaining native isolation differences still block PAGT-08. D-CPL13-03 defers workflow creator support. The nested-fork guard stays in place until a supported route can enforce depth, transitive limits and cycle prevention together. These holds leave the five requirements pending. [Context](15-CONTEXT.md) · [Companion trials](15-RESEARCH.md#companion-trials-on-marbles)
 
-_Verified 2027-01-02T03:01:48Z by the GSD verifier._
+_Verified 2027-01-02T15:07:47Z by the GSD verifier._
