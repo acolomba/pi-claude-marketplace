@@ -28,6 +28,8 @@ import type { ClaudePluginVars } from "../../shared/vars.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { SpawnPlan } from "./spawn-helpers.ts";
 
+const DEFAULT_HOOK_ENV_OPTIONS = Object.freeze({ plan: Object.freeze({}) });
+
 /** The dispatch facts the env contract reads. */
 export interface HookEnvContext {
   readonly cwd: string;
@@ -132,7 +134,7 @@ export async function prepareHookEnv(
     readonly plan: Pick<SpawnPlan, "powerShell">;
     readonly extra?: NodeJS.ProcessEnv | undefined;
     readonly platform?: NodeJS.Platform | undefined;
-  } = { plan: {} },
+  } = DEFAULT_HOOK_ENV_OPTIONS,
 ): Promise<NodeJS.ProcessEnv> {
   const vars = hookPathVars(entry, transCtx, loc);
   const pluginData = await pluginDataOf(entry, vars, loc);
