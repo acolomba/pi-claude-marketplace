@@ -15,7 +15,7 @@ export interface PluginMonitor {
 }
 
 const SKILL_PREFIX = "on-skill-invoke:";
-const TEXT = Type.String({ pattern: "\\S" });
+const TEXT = Type.String({ pattern: String.raw`\S` });
 const MONITOR = Compile(
   Type.Object(
     {
@@ -23,7 +23,10 @@ const MONITOR = Compile(
       command: TEXT,
       description: TEXT,
       when: Type.Optional(
-        Type.Union([Type.Literal("always"), Type.String({ pattern: "^on-skill-invoke:\\S+$" })]),
+        Type.Union([
+          Type.Literal("always"),
+          Type.String({ pattern: String.raw`^on-skill-invoke:\S+$` }),
+        ]),
       ),
     },
     { additionalProperties: false },
