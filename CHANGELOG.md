@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Plugins can now run monitors and, with your permission, start a turn when a channel receives a message. (#427)
+
+  - Pi includes monitor output with your next prompt.
+  - Incoming messages require pi-mcp-adapter. Enable `allowChannels` for only one plugin per message source to avoid duplicate turns.
+
 - Plugins can now run hooks when a watched file appears, changes or disappears. (#426)
 
   - `InstructionsLoaded` reports the instruction files Pi selected before the first prompt and after each successful compaction.
