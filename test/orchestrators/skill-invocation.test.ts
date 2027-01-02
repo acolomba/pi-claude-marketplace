@@ -2328,3 +2328,22 @@ describe("stagedSkillName", () => {
     });
   }
 });
+
+test("A typed skill and a read of the same skill identify its staged file to monitors", async () => {
+  const content = skillFile("Check the build.");
+  const starts: string[] = [];
+  const ports = {
+    ...dependencies({ [PROJECT_SKILL]: content }),
+    skillStarted: (file: string) => {
+      starts.push(file);
+    },
+  };
+
+  await invokeBridgedSkill(request(), ports);
+  await fillSkillRead(
+    readRequest({ text: content, file: PROJECT_SKILL, commands: request().commands }),
+    ports,
+  );
+
+  assert.deepStrictEqual(starts, [PROJECT_SKILL, PROJECT_SKILL]);
+});

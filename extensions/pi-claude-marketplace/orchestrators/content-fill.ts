@@ -71,6 +71,8 @@ export type ShellPreflight = (input: ShellCheck) => Promise<InjectionDecision>;
 
 /** The side effects of an explicit skill or command invocation. */
 export interface ContentStartDependencies extends StagedFileReads {
+  /** Arms the owning plugin's monitors on a successful skill dispatch. */
+  readonly skillStarted?: (file: string) => void;
   /** The machine facts that choose a shell and give the commands their environment. */
   readonly host: PromptShellHost;
   readonly runShell: PromptShellRunner;
@@ -87,7 +89,7 @@ export interface ContentStartDependencies extends StagedFileReads {
 
 /** The side effects of a start by the model. */
 export type ModelContentDependencies = StagedFileReads &
-  Pick<ContentStartDependencies, "optionsOf" | "token">;
+  Pick<ContentStartDependencies, "optionsOf" | "token" | "skillStarted">;
 
 export const STAGED_FILES: StagedFileReads = {
   getAgentDir,

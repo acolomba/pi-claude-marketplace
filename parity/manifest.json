@@ -5,26 +5,59 @@
     {
       "id": "manifest.channels.displayName",
       "capability": "Names a channel in the dialog that asks the user for its options.",
-      "state": "open",
-      "requirement": "PKND-04",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels",
+      "scenarios": [
+        "features/mcp-server/channels.feature :: A user enables channel messages from an installed plugin",
+        "features/mcp-server/channels.feature :: A channel stays silent by default",
+        "features/mcp-server/channels.feature :: A project cannot enable a user plugin's channel",
+        "features/mcp-server/channels.feature :: Pi keeps the channel server's tools without accepting its messages"
+      ],
+      "limits": [
+        {
+          "text": "Only pi-mcp-adapter delivers incoming messages. The user grants persistent consent with allowChannels on a user plugin. Built-in MCP keeps the server tools and options.",
+          "decision": "D-CPL23-02"
+        }
+      ]
     },
     {
       "id": "manifest.channels.server",
       "capability": "Names the MCP server of the plugin whose messages arrive in the session through the channel.",
-      "state": "open",
-      "requirement": "PKND-04",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels",
+      "scenarios": [
+        "features/mcp-server/channels.feature :: A user enables channel messages from an installed plugin",
+        "features/mcp-server/channels.feature :: A channel stays silent by default",
+        "features/mcp-server/channels.feature :: A project cannot enable a user plugin's channel",
+        "features/mcp-server/channels.feature :: Pi keeps the channel server's tools without accepting its messages"
+      ],
+      "limits": [
+        {
+          "text": "Only pi-mcp-adapter delivers incoming messages. The user grants persistent consent with allowChannels on a user plugin. Built-in MCP keeps the server tools and options.",
+          "decision": "D-CPL23-02"
+        }
+      ]
     },
     {
       "id": "manifest.channels.userConfig",
       "capability": "Declares the options that a channel asks the user for, such as the token of a chat bot, and hands the values to the environment of its server.",
-      "state": "open",
-      "requirement": "PKND-04",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels",
+      "scenarios": [
+        "features/mcp-server/channels.feature :: A user enables channel messages from an installed plugin",
+        "features/mcp-server/channels.feature :: A channel stays silent by default",
+        "features/mcp-server/channels.feature :: A project cannot enable a user plugin's channel",
+        "features/mcp-server/channels.feature :: Pi keeps the channel server's tools without accepting its messages"
+      ],
+      "limits": [
+        {
+          "text": "Only pi-mcp-adapter delivers incoming messages. The user grants persistent consent with allowChannels on a user plugin. Built-in MCP keeps the server tools and options.",
+          "decision": "D-CPL23-02"
+        }
+      ]
     },
     {
       "id": "manifest.command.allowedTools",
@@ -132,10 +165,21 @@
     {
       "id": "manifest.plugin.channels",
       "capability": "Declares the channels of a plugin, through which a chat app or another service can send a message into a running session.",
-      "state": "open",
-      "requirement": "PKND-04",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#channels",
+      "scenarios": [
+        "features/mcp-server/channels.feature :: A user enables channel messages from an installed plugin",
+        "features/mcp-server/channels.feature :: A channel stays silent by default",
+        "features/mcp-server/channels.feature :: A project cannot enable a user plugin's channel",
+        "features/mcp-server/channels.feature :: Pi keeps the channel server's tools without accepting its messages"
+      ],
+      "limits": [
+        {
+          "text": "Only pi-mcp-adapter delivers incoming messages. The user grants persistent consent with allowChannels on a user plugin. Built-in MCP keeps the server tools and options.",
+          "decision": "D-CPL23-02"
+        }
+      ]
     },
     {
       "id": "manifest.plugin.commands",
@@ -250,11 +294,22 @@
     {
       "id": "manifest.plugin.experimental",
       "capability": "Holds the kinds of components whose form can still change: themes, monitors, and evals.",
-      "state": "open",
-      "requirement": "PKND-03",
-      "note": "Of these kinds, only the monitors are planned. The themes and the evals have rows of their own.",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields",
+      "scenarios": [
+        "features/monitor/lifecycle.feature :: A session monitor sends each line to the next model turn",
+        "features/monitor/lifecycle.feature :: Reload replaces a running monitor",
+        "features/monitor/lifecycle.feature :: Disabling the plugin stops its monitor immediately",
+        "features/monitor/lifecycle.feature :: Uninstalling the plugin stops its monitor immediately",
+        "features/monitor/lifecycle.feature :: Quitting Pi stops the monitor"
+      ],
+      "limits": [
+        {
+          "text": "In terminal and RPC sessions, the next prompt receives up to 65,536 characters per monitor. Output alone starts no turn.",
+          "decision": "D-CPL23-01"
+        }
+      ]
     },
     {
       "id": "manifest.plugin.experimental.evals",
@@ -268,10 +323,22 @@
     {
       "id": "manifest.plugin.experimental.monitors",
       "capability": "Declares shell commands that run in the background of a session, and each line that one prints reaches the model.",
-      "state": "open",
-      "requirement": "PKND-03",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#monitors"
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#monitors",
+      "scenarios": [
+        "features/monitor/lifecycle.feature :: A session monitor sends each line to the next model turn",
+        "features/monitor/lifecycle.feature :: Reload replaces a running monitor",
+        "features/monitor/lifecycle.feature :: Disabling the plugin stops its monitor immediately",
+        "features/monitor/lifecycle.feature :: Uninstalling the plugin stops its monitor immediately",
+        "features/monitor/lifecycle.feature :: Quitting Pi stops the monitor"
+      ],
+      "limits": [
+        {
+          "text": "In terminal and RPC sessions, the next prompt receives up to 65,536 characters per monitor. Output alone starts no turn.",
+          "decision": "D-CPL23-01"
+        }
+      ]
     },
     {
       "id": "manifest.plugin.experimental.themes",

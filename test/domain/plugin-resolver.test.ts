@@ -114,11 +114,6 @@ function strictConflictContext(hasManifest: boolean): ResolveContext {
 
 const unsupportedConventionScenarios = [
   { kind: "lspServers", relativePath: ".lsp.json", stat: { contents: "{}" } },
-  {
-    kind: "monitors",
-    relativePath: path.join("monitors", "monitors.json"),
-    stat: { contents: "[]" },
-  },
   { kind: "themes", relativePath: "themes", stat: "dir" },
   { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
   {
@@ -2052,7 +2047,26 @@ describe("resolveStrict", () => {
     });
   }
 
-  test("PR-3 experimental themes/monitors declarations are unsupported", async () => {
+  test("a plugin with only a conventional monitor installs without partial consent", async () => {
+    // arrange
+    const root = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [root]: "dir",
+      [path.join(root, "monitors", "monitors.json")]: {
+        contents: JSON.stringify([{ name: "status", command: "status", description: "Status" }]),
+      },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.deepStrictEqual(plugin.supported, ["monitors"]);
+    assert.deepStrictEqual(plugin.unsupported, []);
+  });
+
+  test("only themes count as unsupported beside a missing monitor file", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
@@ -2074,7 +2088,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains monitors", "contains themes"],
+      notes: ["contains themes"],
     });
   });
 
@@ -3107,7 +3121,7 @@ describe("resolveStrict", () => {
 
     // act
     const resolvedPlugin = await resolveStrict(
-      pluginEntry({ source: "./local", themes: { dark: {} }, monitors: { m: "x" } }),
+      pluginEntry({ source: "./local", themes: { dark: {} }, outputStyles: "./styles" }),
       context,
     );
 
@@ -3116,7 +3130,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains monitors", "contains themes"],
+      notes: ["contains themes", "contains outputStyles"],
     });
   });
 
@@ -6346,6 +6360,30 @@ describe("resolveStrict userConfig", () => {
       ...extraFiles,
     });
   }
+
+  test("the channel and plugin can declare the same key with distinct values", async () => {
+    // arrange
+    const context = withManifest({
+      userConfig: { mode: modeOption },
+      channels: [
+        { server: "chat", displayName: "Chat", userConfig: { mode: requiredOption("Mode") } },
+      ],
+      mcpServers: { chat: { command: "notify", env: { MODE: "${user_config.mode}" } } },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.deepStrictEqual(plugin.declaredUserConfig, {
+      mode: modeOption,
+      "chat.mode": { ...requiredOption("Mode"), title: "Chat · Mode" },
+    });
+    assert.deepStrictEqual(plugin.mcpServers, {
+      chat: { command: "notify", env: { MODE: "${user_config.chat.mode}" } },
+    });
+  });
 
   test("D-PG10-04: options that all have a default resolve installable and carry the schema", async () => {
     // arrange

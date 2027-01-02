@@ -50,6 +50,7 @@ import {
   USER_CONFIG_MALFORMED_NOTE,
 } from "../shared/probe-classifiers.ts";
 
+import { resolveChannels } from "./channels.ts";
 import { collectStrictComponentPaths, type ComponentPathResolution } from "./component-paths.ts";
 import { manifestFault, type PluginEntry } from "./components/plugin.ts";
 import { resolveHooks, type HooksResolution } from "./hooks-resolution.ts";
@@ -63,6 +64,7 @@ import { MANIFEST_CANDIDATES } from "./manifest-path.ts";
 import { entryFaultOf } from "./manifest.ts";
 import { effectiveMcpCompatibility, type ActiveMcpImplementation } from "./mcp-implementation.ts";
 import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
+import { readMonitors } from "./monitors.ts";
 import {
   assertSafeName,
   componentPrefix,
@@ -804,13 +806,20 @@ async function addUnsupportedKindNotes(
   ctx: ResolveContext,
   partial: PartialResolution,
 ): Promise<boolean> {
-  const settings = await readPluginSettings(boundary, manifest, async (candidate) => {
+  const readText = async (candidate: string) => {
     if (!(await manifestCandidateIsFile(ctx, candidate))) {
-      throw Object.assign(new Error("No regular settings file"), { code: "ENOENT" });
+      throw Object.assign(new Error("No regular component file"), { code: "ENOENT" });
     }
 
     return readFileTextOf(ctx)(candidate);
-  });
+  };
+
+  const settings = await readPluginSettings(boundary, manifest, readText);
+  const monitors = await readMonitors(boundary.pluginRoot, { manifest, readText });
+  if (monitors.length > 0) {
+    partial.supported.push("monitors");
+  }
+
   let dirty = false;
   const kinds = await collectUnsupportedKinds(
     {
@@ -880,9 +889,10 @@ export async function resolveStrict(
   partial.boundary = boundary;
   const dirty = await runStructuralStages({ prefix, entry, ctx, pluginRoot, manifest, partial });
   const optionsDirty = resolveUserConfig(entry, manifest, partial);
+  resolveChannels(manifest?.channels, partial);
 
   // Step 9 (PR-3 / PR-4): unsupported components declared explicitly or via
-  // Claude Code default locations (.lsp.json, monitors/monitors.json, etc.).
+  // Claude Code default locations (.lsp.json, themes/, etc.).
   // `settings` comes from the honored keys in settings.json or plugin.json.
   // `mod` comes from the hooks stage's `declaresHookModule` fact.
   // `hooks` is not in UNSUPPORTED_COMPONENT_KINDS -- HOOK-01 admission is
@@ -1047,7 +1057,7 @@ function unsupportedKindNotes(partial: PartialResolution): string[] {
  *
  * A plugin with an unsupported kind and no supported component also resolves
  * `unavailable`. A supported component is a kind in `supported` (skills,
- * commands, agents, workflows, hooks) or a declared MCP server that at least
+ * commands, agents, workflows, hooks, monitors) or a declared MCP server that at least
  * one MCP implementation runs (D-P3-01). The notes of this arm name each
  * unsupported kind, so a row can show the kind's own reason (D-90-05). Claude
  * Code installs such a plugin because it hosts LSP servers and hook modules.

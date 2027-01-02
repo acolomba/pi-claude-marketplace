@@ -29,7 +29,7 @@
  * its log from.
  */
 
-import { appendFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
+import { appendFileSync, rmSync, unwatchFile, watchFile, writeFileSync, writeSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -167,7 +167,11 @@ function initializeResult(params: unknown): unknown {
       : FALLBACK_PROTOCOL_VERSION;
   return {
     protocolVersion: version,
-    capabilities: stubResource() === undefined ? { tools: {} } : { tools: {}, resources: {} },
+    capabilities: {
+      tools: {},
+      ...(stubResource() === undefined ? {} : { resources: {} }),
+      ...(process.env.STUB_CHANNEL === undefined ? {} : { experimental: { "claude/channel": {} } }),
+    },
     serverInfo: { name: "stub", version: "1.0.0" },
   };
 }
@@ -274,6 +278,27 @@ function refuse(): void {
   process.exit(1);
 }
 
+// The scenario signals a connected server once the model script is ready.
+// A receipt after the write lets even a silent channel prove the server sent it.
+function armChannel(harness: string, content: string): void {
+  const marker = path.join(harness, "send-channel");
+  watchFile(marker, { interval: 50 }, (file) => {
+    if (file.nlink === 0) {
+      return;
+    }
+
+    unwatchFile(marker);
+    const notification = {
+      jsonrpc: "2.0",
+      method: "notifications/claude/channel",
+      params: { content },
+    };
+    process.stdout.write(`${JSON.stringify(notification)}\n`, () => {
+      appendFileSync(path.join(harness, "channel-sent.jsonl"), `${JSON.stringify(content)}\n`);
+    });
+  });
+}
+
 // The stub: logs each message, answers each one that has an id, and leaves
 // when its stdin closes.
 function serve(plugin: string, server: string, tool: string): void {
@@ -285,6 +310,10 @@ function serve(plugin: string, server: string, tool: string): void {
   const harness = harnessDirectory(home);
   recordEnvironment(harness);
   refuse();
+  if (process.env.STUB_CHANNEL !== undefined) {
+    armChannel(harness, process.env.STUB_CHANNEL);
+  }
+
   const log = path.join(harness, REQUESTS_FILE);
   const pidFile = path.join(harness, `mcp-stub-${process.pid}.pid`);
   writeFileSync(pidFile, `${process.pid}\n`, { flag: "wx" });

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 12
-current_phase_name: Skill Text and Its Shell Commands
-status: paused
-stopped_at: Phase 12 verified and reviewed on features/gaps16.
-last_updated: "2027-01-02T03:23:24Z"
-last_activity: 2027-01-01
-last_activity_desc: "Phase 12 passed the full check on Marbles. Stopped at the requested phase."
-state_head: f47c98191241ef17e0eb0a8e133b9379f3cb6c52
+current_phase: 13
+current_phase_name: Model, Message, and Worktree Hooks
+status: ready_to_plan
+stopped_at: Phase 12 verified. Phase 13 is next on the shared roadmap.
+last_updated: "2027-01-02T03:25:43Z"
+last_activity: 2027-01-02
+last_activity_desc: "Phase 12 verified. Phase 21 remains open for PMCP-03."
+state_head: c1ad0295efdcc253d56fec80c88cbb2c2d4053f8
 progress:
   total_phases: 24
-  completed_phases: 18
-  total_plans: 122
-  completed_plans: 122
-  percent: 75
+  completed_phases: 19
+  total_plans: 124
+  completed_plans: 124
+  percent: 79
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 12 verified and reviewed.
+**Current focus:** Phase 12 verified and reviewed. Phase 13 is next on the shared roadmap.
 
 ## Current Position
 
-Phase: 12 — Skill Text and Its Shell Commands
-Plan: 9/9 complete
-Status: Phase 12 verified
-Last activity: 2027-01-01 -- Full check passed on features/gaps16.
+Phase: 13 — Model, Message, and Worktree Hooks
+Plan: Not started
+Status: Ready to plan
+Last activity: 2027-01-02 -- Phase 12 verified on features/gaps16. Phase 21 remains open for PMCP-03.
 
 
 ## Known Snags for the Next Close
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-02T03:23:24Z
-Stopped at: Phase 12 verified. No later phase started.
+Last session: 2027-01-02T03:25:43Z
+Stopped at: Phase 12 verified. Phase 13 is next on the shared roadmap.
 Resume file: None

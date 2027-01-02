@@ -3,7 +3,10 @@ import { chmod, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 
-import { walkMcpSources } from "../../../extensions/pi-claude-marketplace/bridges/mcp/collision-slots.ts";
+import {
+  projectServerKeys,
+  walkMcpSources,
+} from "../../../extensions/pi-claude-marketplace/bridges/mcp/collision-slots.ts";
 import {
   createHermeticEnvironment,
   enterHermeticEnvironment,
@@ -351,4 +354,34 @@ test("AFILE-05: does not repeat an ancestor path that is already a global source
     path.join(cwd, ".pi", "mcp.json"),
     path.join(cwd, ".pi", "mcp-adapter.json"),
   ]);
+});
+
+test("Channel ownership excludes project overrides even if they only change server arguments", async (t) => {
+  const { home, agentDir, cwd } = await allocateAncestorProject(t);
+  await writeSource(
+    path.join(agentDir, "mcp-adapter.json"),
+    ancestorRootsSetting([path.join(home, "work")]),
+  );
+  await writeSource(
+    path.join(home, "work", ".mcp.json"),
+    JSON.stringify({ mcpServers: { ancestor: { args: ["changed"] } } }),
+  );
+  await writeSource(
+    path.join(cwd, ".mcp.json"),
+    JSON.stringify({ mcpServers: { local: { command: "node" } } }),
+  );
+  await writeSource(
+    path.join(cwd, ".pi", "mcp.json"),
+    JSON.stringify({ mcpServers: { pi: { env: { MODE: "other" } } } }),
+  );
+  assert.deepStrictEqual(await projectServerKeys(cwd), new Set(["ancestor", "local", "pi"]));
+});
+
+test("Imported project servers leave channel ownership unknown", async (t) => {
+  const { cwd } = await allocateAncestorProject(t);
+  const file = path.join(cwd, ".pi", "mcp-adapter.json");
+  await writeSource(file, JSON.stringify({ imports: [] }));
+  assert.deepStrictEqual(await projectServerKeys(cwd), new Set());
+  await writeSource(file, JSON.stringify({ imports: ["opencode"] }));
+  await assert.rejects(projectServerKeys(cwd), /imports/u);
 });

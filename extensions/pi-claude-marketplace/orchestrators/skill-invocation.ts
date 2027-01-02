@@ -277,6 +277,7 @@ async function fillSkill(
     dependencies.host.env.CLAUDE_CODE_DISABLE_ULTRATHINK,
   );
   const fork = forkFrontmatterOf(parsed.frontmatter);
+  dependencies.skillStarted?.(skill.location);
   return {
     kind: "ok",
     hooks: skillHooksStartOf(skill.name, skill.location, parsed.frontmatter),
@@ -600,7 +601,9 @@ async function filledRead(
       argumentNames: parseArgumentNames(frontmatter.arguments),
       variables: invocationVariables(request, skill, frontmatter),
     });
-    return { kind: "filled", skill, frontmatter, content, head: lines.head, body: fill(body) };
+    const filled = fill(body);
+    dependencies.skillStarted?.(skill.location);
+    return { kind: "filled", skill, frontmatter, content, head: lines.head, body: filled };
   } catch (err) {
     if (err instanceof InvocationTooLargeError) {
       logKeptRead(skill, "substitute", err);

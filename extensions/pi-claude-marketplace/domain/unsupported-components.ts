@@ -24,7 +24,7 @@ import type { StatKindReader } from "./resolver-types.ts";
  *
  * `syntaxHighlighting` adds highlight.js languages to the terminal
  * UI, like `themes`. It and `outputStyles` also count when nested under
- * `experimental`, as `themes` and `monitors` do.
+ * `experimental`, as `themes` does.
  *
  * D-CPL16-01: only a usable subagent status line needs a partial install.
  *
@@ -44,10 +44,8 @@ import type { StatKindReader } from "./resolver-types.ts";
  */
 const UNSUPPORTED_COMPONENT_KINDS = [
   "lspServers",
-  "monitors",
   "themes",
   "outputStyles",
-  "channels",
   "settings",
   "syntaxHighlighting",
   "mod",
@@ -64,7 +62,6 @@ const UNSUPPORTED_COMPONENT_CONVENTIONS: Partial<
   >
 > = {
   lspServers: [{ relativePath: ".lsp.json", kind: "file" }],
-  monitors: [{ relativePath: path.join("monitors", "monitors.json"), kind: "file" }],
   themes: [{ relativePath: "themes", kind: "dir" }],
   outputStyles: [{ relativePath: "output-styles", kind: "dir" }],
 };
@@ -73,7 +70,6 @@ const UNSUPPORTED_COMPONENT_CONVENTIONS: Partial<
 // while older manifests may still use top-level fields.
 const EXPERIMENTAL_KINDS: ReadonlySet<UnsupportedComponentKind> = new Set([
   "themes",
-  "monitors",
   "outputStyles",
   "syntaxHighlighting",
 ]);

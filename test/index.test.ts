@@ -519,6 +519,32 @@ function captured<T>(matcher: { readonly value: T | undefined }): T {
   return matcher.value;
 }
 
+function expectPluginEvents(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on("resources_discover", It.willCapture<DiscoverListener>("plugin events"));
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "before_agent_start",
+        It.willCapture<EventListener<BeforeAgentStartEvent>>("monitor output"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "session_shutdown",
+        It.willCapture<EventListener<SessionShutdownEvent>>("plugin events shutdown"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+  }
+}
+
 // The runtime registers before either tool limit listener in a detached Pi.
 function expectChildRuntimeListeners(pi: ExtensionAPI): void {
   if (process.env.PI_SUBAGENT_CHILD !== "1") {
@@ -867,6 +893,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectPluginEvents(pi);
   const backgroundInputListener =
     It.willCapture<BackgroundInputListener>("background update input");
   when(() => {
