@@ -11,7 +11,7 @@
       ],
       "limits": [
         {
-          "text": "The model rule matches the requested string. Pi can also use provider-specific IDs, so a rule naming a Claude tier such as opus does not cover every way of requesting a model in that tier.",
+          "text": "The checks cover parameters visible in `subagent` and `subagent_launch`. Workflow children that do not expose their requests can escape the checks. The model rule matches the requested string. Pi can also use provider-specific IDs, so a rule naming a Claude tier such as opus does not cover every way of requesting a model in that tier.",
           "requirement": "PSKL-02"
         }
       ],
