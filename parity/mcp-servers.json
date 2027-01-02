@@ -319,7 +319,7 @@
       "limits": [
         {
           "text": "Only matching declarations within one plugin are combined, before variable expansion. Another plugin or a user configuration can still start the same server.",
-          "requirement": "PMCP-03"
+          "decision": "D-CPL21-13"
         }
       ]
     },
