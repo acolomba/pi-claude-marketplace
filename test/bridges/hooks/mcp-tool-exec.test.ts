@@ -59,6 +59,7 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
   SessionStart: { source: "clear" },
   UserPromptSubmit: { text: "hello" },
   PreToolUse: EVENT,
+  PreSkillShellCommand: { ...EVENT, commandName: "demo:status", invokedBy: "user" },
   PostToolUse: TOOL_RESULT,
   PostToolUseFailure: TOOL_RESULT,
   PreCompact: { reason: "manual" },
@@ -67,10 +68,21 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
   Stop: { last_assistant_message: "Done.", stop_hook_active: false },
   StopFailure: { error: "server_error" },
   UserPromptExpansion: { command_name: "demo:hello", command_args: "" },
+  PreModelSwitch: { to_model: "model", source: "command" },
   PostModelSwitch: { to_model: "model", source: "command" },
   SubagentStart: { agent_id: "child", agent_type: "editor" },
   SubagentStop: { agent_id: "child", agent_type: "editor", stop_hook_active: false },
+  WorktreeCreate: { name: "review" },
+  PostToolBatch: { tool_calls: [TOOL_RESULT] },
+  Interrupt: { source: "user", via: "client" },
+  PermissionRequest: EVENT,
   Notification: { message: "waiting", notification_type: "idle_prompt" },
+  FileChanged: { file_path: "/project/.env", event: "change" },
+  InstructionsLoaded: {
+    file_path: "/project/AGENTS.md",
+    memory_type: "Project",
+    load_reason: "session_start",
+  },
 };
 
 function textAnswer(...texts: string[]) {
@@ -732,6 +744,7 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   UserPromptSubmit: NO_OUTPUT_BLOCK,
   UserPromptExpansion: NO_OUTPUT_BLOCK,
   SessionStart: { kind: "mutate", additionalContext: "looks fine" },
+  PreModelSwitch: { kind: "noop" },
   PostModelSwitch: { kind: "mutate", additionalContext: "looks fine" },
   PostToolUse: { kind: "noop" },
   PostToolUseFailure: { kind: "noop" },
@@ -742,7 +755,14 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   StopFailure: { kind: "noop" },
   SubagentStart: { kind: "noop" },
   SubagentStop: { kind: "noop" },
+  WorktreeCreate: { kind: "mutate", worktreePath: "looks fine" },
+  PostToolBatch: { kind: "noop" },
+  Interrupt: { kind: "noop" },
+  PermissionRequest: { kind: "noop" },
   Notification: { kind: "noop" },
+  FileChanged: { kind: "noop" },
+  InstructionsLoaded: { kind: "noop" },
+  PreSkillShellCommand: { kind: "noop" },
 };
 
 for (const claudeEvent of BUCKET_A_EVENTS) {
@@ -911,6 +931,7 @@ for (const claudeEvent of [
   "SessionEnd",
   "Stop",
   "StopFailure",
+  "PreModelSwitch",
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
@@ -1221,4 +1242,27 @@ test("D-FCH-02: a foreground child's project MCP tool hook saves its long contex
   // assert
   const directory = join(cwd, ".pi", "pi-claude-marketplace", "data", "_shared", "hook-output");
   assert.strictEqual((await readdir(directory)).length, 1);
+});
+
+test("an MCP guard sees the embedded command and can deny it", async () => {
+  // arrange
+  const { requests, run } = setup(() => Promise.resolve(textAnswer(DENIAL)));
+
+  // act
+  const decision = await run({
+    claudeEvent: "PreSkillShellCommand",
+    event: EVENTS.PreSkillShellCommand,
+    fields: { input: { text: "${command_name}: ${tool_input.command}" } },
+  });
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "policy denied" });
+  assert.deepStrictEqual(requests, [
+    {
+      version: 1,
+      tool: "check",
+      args: { text: "demo:status: date" },
+      server: "plugin_policy_guard",
+    },
+  ]);
 });

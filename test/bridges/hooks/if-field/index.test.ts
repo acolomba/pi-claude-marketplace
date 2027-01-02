@@ -478,6 +478,7 @@ for (const event of [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PreModelSwitch",
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",
@@ -2046,4 +2047,15 @@ test("D-RG4-01: an if of Agent selects no Bash call", () => {
 
   // assert
   assert.strictEqual(fired, false);
+});
+
+test("compiles a command filter for a skill shell hook", () => {
+  // arrange
+  const context = { homedir: "/home", cwd: "/work", projectRoot: "/work" };
+
+  // act
+  const rule = compileIfPredicate("Bash(git status)", "PreSkillShellCommand", context);
+
+  // assert
+  assert.strictEqual(rule.kind, "bash");
 });

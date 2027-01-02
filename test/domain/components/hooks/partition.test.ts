@@ -7,6 +7,100 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("keeps prompt and agent declarations that block skill shell commands", () => {
+    // arrange
+    const hooks = [
+      { type: "prompt", prompt: "Check" },
+      { type: "agent", prompt: "Check" },
+    ];
+    const config = { PreSkillShellCommand: [{ matcher: "Bash", hooks }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, { supported: config, dropped: [], mismatched: [] });
+  });
+
+  test("an invalid matcher for a blocking model hook still requires --partial", () => {
+    // arrange
+    const hooks = [{ type: "agent", prompt: "Check" }];
+    const config = { PreSkillShellCommand: [{ matcher: "[", hooks }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreSkillShellCommand", matcher: "[", cond: "regex" }],
+      mismatched: [],
+    });
+  });
+
+  test("keeps instruction hooks for startup and compaction and drops an unknown reason", () => {
+    // arrange
+    const hooks = [{ type: "command", command: "record" }];
+    const config = {
+      InstructionsLoaded: [
+        { matcher: "compact", hooks },
+        { matcher: "session_start", hooks },
+        { matcher: "manual", hooks },
+      ],
+    };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {
+        InstructionsLoaded: [
+          { matcher: "compact", hooks },
+          { matcher: "session_start", hooks },
+        ],
+      },
+      dropped: [
+        { kind: "group", event: "InstructionsLoaded", matcher: "manual", cond: "closed-set" },
+      ],
+      mismatched: [],
+    });
+  });
+
+  test("drops an invalid FileChanged pattern and keeps both ways to match every file", () => {
+    // arrange
+    const hooks = [{ type: "command", command: "refresh" }];
+    const config = { FileChanged: [{ hooks }, { matcher: "[", hooks }, { matcher: "*", hooks }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { FileChanged: [{ hooks }, { matcher: "*", hooks }] },
+      dropped: [{ kind: "group", event: "FileChanged", matcher: "[", cond: "regex" }],
+      mismatched: [],
+    });
+  });
+
+  test("keeps the file names and command of a FileChanged hook and rejects a prompt", () => {
+    // arrange
+    const matcher = ".envrc|.env";
+    const command = { type: "command", command: "refresh" };
+    const prompt = { type: "prompt", prompt: "Check the file." };
+    const config = { FileChanged: [{ matcher, hooks: [command, prompt] }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: { FileChanged: [{ matcher, hooks: [command] }] },
+      dropped: [],
+      mismatched: [{ event: "FileChanged", matcher, handlerType: "prompt" }],
+    });
+  });
+
   test("retains duplicate agents and a matching prompt in declaration order", () => {
     // arrange
     const agent = { type: "agent", prompt: "Check the call." };
@@ -272,7 +366,7 @@ describe("partitionHooks", () => {
   test("drops an unknown event", () => {
     // arrange
     const config = {
-      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionDenied: [{ hooks: [{ type: "command", command: "notify" }] }],
     };
 
     // act
@@ -281,7 +375,7 @@ describe("partitionHooks", () => {
     // assert
     assert.deepStrictEqual(partition, {
       supported: {},
-      dropped: [{ kind: "event", event: "PermissionRequest" }],
+      dropped: [{ kind: "event", event: "PermissionDenied" }],
       mismatched: [],
     });
   });
@@ -673,7 +767,7 @@ describe("partitionHooks", () => {
   test("orders rejected events, handlers, and groups by their input positions", () => {
     // arrange
     const config = {
-      PermissionRequest: [{ hooks: [{ type: "command", command: "notify" }] }],
+      PermissionDenied: [{ hooks: [{ type: "command", command: "notify" }] }],
       PreToolUse: [
         {
           matcher: "Edit",
@@ -702,7 +796,7 @@ describe("partitionHooks", () => {
         ],
       },
       dropped: [
-        { kind: "event", event: "PermissionRequest" },
+        { kind: "event", event: "PermissionDenied" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future" },
         { kind: "handler", event: "PreToolUse", matcher: "Edit", handlerType: "future_type" },
         { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
@@ -736,7 +830,7 @@ describe("partitionHooks", () => {
     });
   });
 
-  test("D-RG13-04: drops an agent handler on SubagentStop, which only Claude Code runs", () => {
+  test("PHRN-12: keeps an agent handler on SubagentStop", () => {
     // arrange
     const config = {
       SubagentStop: [{ matcher: "reviewer", hooks: [{ type: "agent", prompt: "Check the end." }] }],
@@ -747,10 +841,8 @@ describe("partitionHooks", () => {
 
     // assert
     assert.deepStrictEqual(partition, {
-      supported: {},
-      dropped: [
-        { kind: "handler", event: "SubagentStop", matcher: "reviewer", handlerType: "agent" },
-      ],
+      supported: config,
+      dropped: [],
       mismatched: [],
     });
   });
@@ -963,12 +1055,12 @@ describe("matcherMismatchedHooks", () => {
     ]);
   });
 
-  test("D-RG9-03: lists the PostModelSwitch handlers first, then each handler under a Notification matcher that cannot match idle_prompt", () => {
+  test("D-RG9-03: lists the PostModelSwitch handlers first, then each handler under a Notification matcher that matches neither supported type", () => {
     // arrange
     const config = {
       Notification: [
         {
-          matcher: "permission_prompt",
+          matcher: "auth_success",
           hooks: [
             { type: "command", command: "first" },
             { type: "command", command: "second" },
@@ -984,15 +1076,18 @@ describe("matcherMismatchedHooks", () => {
     // assert
     assert.deepStrictEqual(matcherMismatched, [
       { event: "PostModelSwitch", matcher: "opus" },
-      { event: "Notification", matcher: "permission_prompt" },
-      { event: "Notification", matcher: "permission_prompt" },
+      { event: "Notification", matcher: "auth_success" },
+      { event: "Notification", matcher: "auth_success" },
     ]);
   });
 
-  test("D-RG9-03: a Notification matcher that selects idle_prompt is never a matcher mismatch", () => {
+  test("D-RG9-03: accepts both idle and permission notification matchers", () => {
     // arrange
     const config = {
-      Notification: [{ matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] }],
+      Notification: [
+        { matcher: "idle_prompt", hooks: [{ type: "command", command: "idle" }] },
+        { matcher: "permission_prompt", hooks: [{ type: "command", command: "permission" }] },
+      ],
     };
 
     // act

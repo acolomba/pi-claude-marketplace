@@ -65,6 +65,7 @@ export async function runPromptTurn(
   prompt: string,
   start: TurnStart,
   images?: { type: "image"; data: string; mimeType: string }[],
+  expectedAbort = false,
 ): Promise<PromptTurn> {
   const { response } = await pi.request({
     type: "prompt",
@@ -76,14 +77,19 @@ export async function runPromptTurn(
     assert.fail(`Pi refused the prompt: ${JSON.stringify(response)}`);
   }
 
-  return finishPromptTurn(pi, harness, prompt, disposition, start);
+  if (expectedAbort) {
+    assert.strictEqual(disposition, "started", JSON.stringify(response));
+  }
+
+  return finishPromptTurn(pi, harness, prompt, disposition, start, [], expectedAbort);
 }
 
 /**
  * Waits for the end of the turn of `prompt`, which Pi took with
  * `disposition`, and returns the turn from `start` on. Fails when the turn
- * ends aborted, faults, or calls the model past the end of its script.
+ * ends unexpectedly, faults, or calls the model past the end of its script.
  * `expected` names the faults that the turn must hold, one record for each.
+ * A hook that stops the run sets `expectedAbort` and must leave no fault.
  */
 export async function finishPromptTurn(
   pi: PiProcess,
@@ -92,6 +98,7 @@ export async function finishPromptTurn(
   disposition: string,
   start: TurnStart,
   expected: readonly string[] = [],
+  expectedAbort = false,
 ): Promise<PromptTurn> {
   if (disposition !== "handled") {
     const settled = await pi.waitForRecord(
@@ -99,7 +106,7 @@ export async function finishPromptTurn(
       (record) => record.type === "agent_settled",
       MODEL_TURN_TIMEOUT_MS,
     );
-    assert.strictEqual(settled.aborted, false, JSON.stringify(settled));
+    assert.strictEqual(settled.aborted, expectedAbort, JSON.stringify(settled));
   }
 
   const records = pi.recordsSince(start.from);

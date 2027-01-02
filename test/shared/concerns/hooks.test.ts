@@ -20,10 +20,15 @@ void ([
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PreModelSwitch",
   "PostModelSwitch",
+  "WorktreeCreate",
   "SubagentStart",
   "SubagentStop",
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
+  "PreSkillShellCommand",
 ] as const satisfies readonly ClaudeHookEvent[]);
 void ([
   "PreToolUse",
@@ -38,9 +43,6 @@ void ([
 
 // @ts-expect-error Elicitation is not a closed Claude hook event
 void ("Elicitation" satisfies ClaudeHookEvent);
-
-// @ts-expect-error HEVT-04: PreModelSwitch is not admitted, as Pi has no event before a model change
-void ("PreModelSwitch" satisfies ClaudeHookEvent);
 
 // @ts-expect-error SessionStart is not a tool event
 void ("SessionStart" satisfies HookSummaryToolEvent);
@@ -148,7 +150,7 @@ test("appends mixed entries in caller order with exact indentation", () => {
     { event: "StopFailure" },
     {
       kind: "lenient",
-      event: "PermissionRequest",
+      event: "PermissionDenied",
       supported: false,
       matcher: "Bash",
     },
@@ -158,7 +160,7 @@ test("appends mixed entries in caller order with exact indentation", () => {
     "    hooks:",
     "      PostToolUseFailure(Edit|Write)",
     "      StopFailure",
-    "      PermissionRequest(Bash) (unsupported)",
+    "      PermissionDenied(Bash) (unsupported)",
   ];
 
   // act

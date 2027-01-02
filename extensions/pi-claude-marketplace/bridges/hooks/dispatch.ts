@@ -57,7 +57,11 @@
 import { homedir } from "node:os";
 import { isDeepStrictEqual } from "node:util";
 
-import { closedSetMatcherValues, MATCHER_RULES } from "../../domain/components/hook-events.ts";
+import {
+  closedSetMatcherValues,
+  MATCHER_RULES,
+  PERMISSION_NOTIFICATION_TYPE,
+} from "../../domain/components/hook-events.ts";
 import {
   EQUIVALENT_TOOL_NAMES,
   mapPiToClaudeToolName,
@@ -129,7 +133,12 @@ import {
   sentArguments,
 } from "./proxied-call.ts";
 import { onceCopiesOf, spendOnceHooks } from "./skill-hook-overlay.ts";
-import { decideEditBatch, editPairToolUseId, editPairViews } from "./tool-batch.ts";
+import {
+  decodePairProposal,
+  decideEditBatch,
+  editPairToolUseId,
+  editPairViews,
+} from "./tool-batch.ts";
 import { uncheckedCallNotice } from "./unchecked-calls.ts";
 
 import type { BucketAEvent, DispatchableEvent } from "../../domain/components/hook-events.ts";
@@ -160,6 +169,7 @@ import type { HookExecResult, HookFailure } from "./exec-result.ts";
 import type { HookBlock } from "./hook-labels.ts";
 import type { HookToolView } from "./mcp-tool-view.ts";
 import type { ReachedToolName, ReachingCall } from "./open-calls.ts";
+import type { InterruptEvent } from "./payloads/interrupt.ts";
 import type { ClaudeSessionEndEvent } from "./payloads/session-end.ts";
 import type { ClaudeSessionStartEvent } from "./payloads/session-start.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
@@ -281,6 +291,8 @@ export function matcherFiresOnClosedSetValue(entry: RoutingEntry, value: string)
 export interface BucketOutcome {
   readonly entry: RoutingEntry;
   readonly result: HookExecResult;
+  /** Spends the skill's once hooks when the event accepts this answer. */
+  readonly spendOnAcceptance?: () => void;
 }
 
 /**
@@ -335,6 +347,23 @@ function matchingHooks(
         matcherFires(entry) && ifFires(entry.ifPredicate, event, ctx, entry.claudeEvent, tool),
     ),
   );
+}
+
+/** A successful once hook may have spent its slot while the skill remains active. */
+export function watchOwnerActive(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  entry: RoutingEntry,
+): boolean {
+  if (entry.scope === "project" && !ctx.isProjectTrusted()) {
+    return false;
+  }
+
+  return entry.origin.kind === "skill"
+    ? modelRegistered(runtime, entry)
+    : runtime
+        .getRoutingBucket(entry.claudeEvent)
+        .some((candidate) => candidate.handlerDecl === entry.handlerDecl);
 }
 
 const MAX_CONCURRENT_MODEL_CHECKS = 12;
@@ -531,10 +560,20 @@ function eventExecutor(
   }
 
   return (entry: RoutingEntry, event: unknown) => {
-    // D-RG13-04, D-FCH-05: no agent check starts inside a child.
+    if (
+      entry.claudeEvent === "PreSkillShellCommand" &&
+      (entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent")
+    ) {
+      return Promise.resolve<HookExecResult>({
+        kind: "block",
+        reason: "prompt and agent hooks don't run on PreSkillShellCommand",
+      });
+    }
+
+    // A background runner has no structured delegation bridge for itself or its children.
     if (
       entry.handlerDecl.type === "agent" &&
-      (runtime.backgroundChild || runtime.foregroundChild)
+      (runtime.backgroundChild || (runtime.foregroundChild && !runtime.acquireAgentGuard))
     ) {
       if (!reportedSkip) {
         const lane = runtime.backgroundChild ? "background" : "foreground";
@@ -554,6 +593,32 @@ function eventExecutor(
   };
 }
 
+/** Returns whether the event waits for the hook's answer. */
+export function waitsForAnswer({ entry, result }: BucketOutcome): boolean {
+  const { handlerDecl } = entry;
+  return (
+    handlerDecl.type !== "command" ||
+    !(
+      handlerDecl.async === true ||
+      handlerDecl.asyncRewake === true ||
+      (result.kind === "noop" && result.asyncOnStdout === true)
+    )
+  );
+}
+
+// D-RG10-03: a successful run can still need the user's approval or a valid directory.
+function needsAcceptance(entry: RoutingEntry, result: HookExecResult): boolean {
+  if (entry.claudeEvent === "WorktreeCreate") {
+    return waitsForAnswer({ entry, result });
+  }
+
+  return (
+    entry.claudeEvent === "PreModelSwitch" &&
+    result.kind === "mutate" &&
+    result.permissionDecision === "ask"
+  );
+}
+
 /**
  * D-CF5-09: schedule every hook and keep the outcomes in routing order,
  * or `undefined` when the generation changed while they ran.
@@ -571,6 +636,16 @@ async function runHooks(
       // with the entry's, so a rebuild that keeps the share still spends the
       // hook that ran, and a run of an earlier start never spends a later one.
       if ("succeeded" in result) {
+        if (needsAcceptance(entry, result)) {
+          return {
+            entry,
+            result,
+            spendOnAcceptance() {
+              spendOnceHooks(runtime, entry);
+            },
+          };
+        }
+
         spendOnceHooks(runtime, entry);
       }
 
@@ -666,11 +741,15 @@ function lastSet(
   );
 }
 
-// The permission decision of a fold of mutations: the first `ask` asks, else
-// any `allow` allows, else none.
+// A denial already won as a block. Of the remaining decisions, defer beats
+// ask, and the first ask beats allow.
 function foldedPermission(
   mutations: readonly MutateOutcome[],
 ): Pick<MutateResult, "permissionDecision" | "permissionDecisionReason"> {
+  if (mutations.some(({ result }) => result.permissionDecision === "defer")) {
+    return { permissionDecision: "defer" };
+  }
+
   const ask = mutations.find(({ result }) => result.permissionDecision === "ask")?.result;
   if (ask !== undefined) {
     return ask.permissionDecisionReason === undefined
@@ -884,8 +963,7 @@ async function runAndFold(
   executor: HookExecutor,
   matcherFires: (entry: RoutingEntry) => boolean,
 ): Promise<FoldedBucket> {
-  const { event } = view;
-  const hooks = matchingHooks(bucket, event, ctx, matcherFires, view.tool);
+  const hooks = matchingHooks(bucket, view.matchEvent ?? view.event, ctx, matcherFires, view.tool);
   for (const entry of hooks) {
     view.ran?.add(hookDedupeKey(entry));
   }
@@ -906,7 +984,13 @@ async function runAndFold(
  * PostModelSwitch's too (HEVT-03).
  */
 type NoticeEvent =
-  CompositeDispatchEvent | "PostToolUse" | "PostToolUseFailure" | "PostModelSwitch";
+  | CompositeDispatchEvent
+  | "PermissionRequest"
+  | "PostToolBatch"
+  | "PostToolUse"
+  | "PostToolUseFailure"
+  | "PreModelSwitch"
+  | "PostModelSwitch";
 
 /**
  * The events whose failure notices `failureNotices` builds: Stop's too, and
@@ -915,8 +999,11 @@ type NoticeEvent =
  */
 export type FailureNoticeEvent =
   | CompositeDispatchEvent
+  | "PermissionRequest"
+  | "PostToolBatch"
   | "PostToolUse"
   | "PostToolUseFailure"
+  | "PreModelSwitch"
   | "PostModelSwitch"
   | "Stop"
   | "SubagentStart"
@@ -935,10 +1022,13 @@ function showsSystemMessages(claudeEvent: NoticeEvent): boolean {
   switch (claudeEvent) {
     case "PreToolUse":
     case "PostToolUse":
+    case "PermissionRequest":
+    case "PostToolBatch":
     case "PostToolUseFailure":
     case "UserPromptSubmit":
     case "UserPromptExpansion":
     case "SessionStart":
+    case "PreModelSwitch":
     case "PostModelSwitch":
       return true;
     case "SessionEnd":
@@ -1020,8 +1110,11 @@ function blockNotices(
     case "PostModelSwitch":
       return modelSwitchBlockNotices(label, folded.outcomes);
 
+    case "PreModelSwitch":
     case "PreToolUse":
     case "PostToolUse":
+    case "PermissionRequest":
+    case "PostToolBatch":
     case "PostToolUseFailure":
       return [];
   }
@@ -1121,11 +1214,14 @@ function showsFailures(claudeEvent: FailureNoticeEvent): boolean {
     case "SubagentStop":
     case "PreToolUse":
     case "PostToolUse":
+    case "PermissionRequest":
+    case "PostToolBatch":
     case "PostToolUseFailure":
     case "UserPromptSubmit":
     case "UserPromptExpansion":
     case "SessionStart":
     case "PreCompact":
+    case "PreModelSwitch":
     case "PostModelSwitch":
     case "SessionEnd":
       return true;
@@ -1309,7 +1405,7 @@ function hookNotices(
  * (D-PG5-12). The main session shows the notices of a foreground child
  * (D-FCH-02).
  */
-function showHookNotices(
+export function showHookNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -1418,10 +1514,18 @@ export type CompositeDispatchEvent = Exclude<
   | "PostToolUseFailure"
   | "Stop"
   | "StopFailure"
+  | "WorktreeCreate"
+  | "PreModelSwitch"
   | "PostModelSwitch"
   | "SubagentStart"
   | "SubagentStop"
+  | "PostToolBatch"
+  | "Interrupt"
+  | "PermissionRequest"
   | "Notification"
+  | "FileChanged"
+  | "InstructionsLoaded"
+  | "PreSkillShellCommand"
 >;
 
 /**
@@ -1484,6 +1588,134 @@ function monotonicNow(): number {
   return performance.now();
 }
 
+async function permissionView(
+  event: ToolCallEvent,
+  result: MutateResult,
+  context: HookAdapterContext,
+): Promise<HookEventView> {
+  const { ctx, tool } = context;
+  const request = { ...event, input: { ...event.input } };
+  if (event.toolName === "edit" && result.updatedInput !== undefined) {
+    const edit = decodePairProposal(result.updatedInput, ctx.cwd, homedir());
+    if (edit.kind === "accepted") {
+      request.input = {
+        file_path: edit.target,
+        old_string: edit.oldText,
+        new_string: edit.newText,
+      };
+    }
+  } else if (result.updatedInput !== undefined) {
+    await adaptToolCallResult(
+      { kind: "mutate", updatedInput: result.updatedInput },
+      request,
+      context,
+    );
+  }
+
+  // Each Edit hook reads one Claude pair. Its path condition uses Pi's path key.
+  const matchEvent =
+    event.toolName === "edit"
+      ? { ...request, input: { path: (request.input as Record<string, unknown>).file_path } }
+      : request;
+  return { event: request, tool, matchEvent };
+}
+
+// The extension owns this question. The MCP broker also reports calls for which
+// no approval dialog opens, so it cannot supply a PermissionRequest event.
+async function resolvePermission(
+  pre: FoldedBucket,
+  event: ToolCallEvent,
+  context: HookAdapterContext,
+  executor: HookExecutor,
+): Promise<FoldedBucket> {
+  const { runtime, ctx, pi } = context;
+  const { result } = pre;
+  if (result.kind !== "mutate" || result.permissionDecision !== "ask") {
+    return pre;
+  }
+
+  if (ctx.signal?.aborted) {
+    return { ...pre, result: { kind: "block" } };
+  }
+
+  const hooks = runtime.getRoutingBucket("PermissionRequest");
+  if (hooks.length === 0) {
+    return pre;
+  }
+
+  const view = await permissionView(event, result, context);
+  const answer = await runAndFold(runtime, hooks, view, ctx, pi, executor, (entry) =>
+    entryFires("PreToolUse", entry, view),
+  );
+  if (ctx.signal?.aborted) {
+    return { ...answer, result: { kind: "block" } };
+  }
+
+  const label = hookEventLabel("PermissionRequest", event.toolName);
+  showHookNotices(runtime, ctx, pi, hookNotices("PermissionRequest", label, answer));
+  if (answer.result.kind === "stop" || answer.result.kind === "block") {
+    recordPermissionStop(answer.result, context, executor);
+    return answer;
+  }
+
+  if (answer.result.kind !== "mutate" || answer.result.permissionDecision !== "allow") {
+    return pre;
+  }
+
+  return {
+    ...answer,
+    result: { ...result, ...answer.result },
+    outcomes: [...pre.outcomes, ...answer.outcomes],
+  };
+}
+
+function recordPermissionStop(
+  decision: Extract<HookExecResult, { kind: "stop" | "block" }>,
+  context: HookAdapterContext,
+  executor: HookExecutor,
+): void {
+  const { runtime, ctx, pi } = context;
+  if (decision.kind === "stop") {
+    runtime.hookStopped = true;
+  } else if (decision.endsTurn === true && !runtime.hookStopped) {
+    // Several calls or edit pairs can refuse permission in the same turn.
+    runtime.hookStopped = true;
+    if (!runtime.childSession()) {
+      dispatchInterrupt(runtime, ctx, pi, executor, { source: "system" });
+    }
+  }
+}
+
+function permissionWatcher(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI | undefined,
+  executor: HookExecutor,
+): () => void {
+  const generation = runtime.currentGeneration();
+  return () => {
+    if (generation !== runtime.currentGeneration() || ctx.signal?.aborted) {
+      return;
+    }
+
+    const event = {
+      message: "Claude needs your permission",
+      notification_type: PERMISSION_NOTIFICATION_TYPE,
+    };
+    collectBucketOutcomes(
+      runtime,
+      runtime.getRoutingBucket("Notification"),
+      event,
+      ctx,
+      pi,
+      (entry) => matcherFiresOnCommandName(entry.matcher, PERMISSION_NOTIFICATION_TYPE),
+      executor,
+    ).catch((error: unknown) => {
+      hookDebugLog(`Notification: permission hook run failed: ${errorMessage(error)}`);
+    });
+  };
+}
+
 /**
  * D-59-01 / D-60-03: six-uniform composite handler factory.
  *
@@ -1539,9 +1771,18 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       )) as CompositeReturnFor<E>;
     }
 
+    const files = runtime.fileEvents;
     const folded = await runAndFold(runtime, bucket, view, ctx, pi, executor, (entry) =>
       entryFires(claudeEvent, entry, view),
     );
+    if (claudeEvent === "SessionStart") {
+      await files?.update(
+        folded.outcomes
+          .filter(({ entry }) => watchOwnerActive(runtime, ctx, entry))
+          .flatMap(({ result }) => result.watchPaths ?? []),
+      );
+    }
+
     const label = noticeLabel(claudeEvent, view.event);
     showHookNotices(
       runtime,
@@ -1567,7 +1808,15 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       tool: view.tool,
       otherServers: view.tool?.proxied?.otherServers === true,
     };
-    return (await adaptForEvent(claudeEvent, folded, view.event, context)) as CompositeReturnFor<E>;
+    const resolved =
+      claudeEvent === "PreToolUse"
+        ? await resolvePermission(folded, view.event as ToolCallEvent, context, executor)
+        : folded;
+    return (await adaptForEvent(claudeEvent, resolved, view.event, {
+      ...context,
+      attributedTo: resolved.attributedTo,
+      onPermissionWait: permissionWatcher(runtime, ctx, pi, executor),
+    })) as CompositeReturnFor<E>;
   };
 
   const handler = async (
@@ -1651,6 +1900,13 @@ function passedOnExit<V, R>(
       runtime.openCalls.pass(call.toolCallId, () => sentArguments(call, tools));
     } else {
       runtime.openCalls.end(call.toolCallId);
+      // Pi forwards a nested termination only to the enclosing tool.
+      if ((answer as ToolCallEventResult).terminate && !ctx.signal?.aborted) {
+        runtime.hookStopped = true;
+        if (call.parentToolCallId !== undefined) {
+          runtime.nestedHookStopped = true;
+        }
+      }
     }
 
     return answer as R;
@@ -1915,22 +2171,34 @@ async function authorizeEditPairs(
   capturedGeneration: number,
   ctx: ExtensionContext,
 ): Promise<ToolCallEventResult | undefined> {
+  // A known refusal decides the entire native call. Never prompt for a sibling.
+  const blocked = pairRuns.some(
+    ({ folded: { result } }) => result.kind === "stop" || result.kind === "block",
+  );
   const decisions = await Promise.all(
-    pairRuns.map(({ event, folded }) =>
-      folded.result.kind === "mutate"
-        ? adaptToolCallResult(
-            { ...folded.result, updatedInput: undefined },
-            event,
-            contextFor(folded),
-          )
-        : Promise.resolve(undefined),
-    ),
+    pairRuns
+      .filter(
+        ({ folded: { result } }) =>
+          !blocked || result.kind !== "mutate" || result.permissionDecision !== "ask",
+      )
+      .map(({ event, folded }) =>
+        adaptToolCallResult(
+          folded.result.kind === "mutate"
+            ? { ...folded.result, updatedInput: undefined }
+            : folded.result,
+          event,
+          contextFor(folded),
+        ),
+      ),
   );
   if (capturedGeneration !== runtime.currentGeneration() || ctx.signal?.aborted) {
     return undefined;
   }
 
-  return decisions.find((decision) => decision?.block);
+  const first = decisions.find((decision) => decision?.block);
+  return first && decisions.some((decision) => decision?.terminate)
+    ? { ...first, terminate: true }
+    : first;
 }
 
 // Each pair carries its own tool use id, while hook stdin sees one Claude Edit
@@ -1991,7 +2259,9 @@ async function runEditPreflight(
 
   const contextFor = (folded: FoldedBucket): HookAdapterContext => ({
     ...adapterBase,
+    tool: view.tool,
     attributedTo: folded.attributedTo,
+    onPermissionWait: permissionWatcher(runtime, ctx, pi, executor),
   });
   const decisive =
     pairRuns.find(({ folded }) => folded.result.kind === "stop") ??
@@ -2001,8 +2271,14 @@ async function runEditPreflight(
     return adaptToolCallResult(decision, decisive.event, contextFor(decisive.folded));
   }
 
+  const authorizedPairs = await Promise.all(
+    pairRuns.map(async ({ event, folded }) => ({
+      event,
+      folded: await resolvePermission(folded, event, contextFor(folded), executor),
+    })),
+  );
   const authorization = await authorizeEditPairs(
-    pairRuns,
+    authorizedPairs,
     contextFor,
     runtime,
     capturedGeneration,
@@ -2018,8 +2294,12 @@ async function runEditPreflight(
 
   const decision = decideEditBatch(
     batch,
-    pairRuns.map(({ folded: { outcomes } }) =>
-      outcomes.map(({ result }) => (result.kind === "mutate" ? result.updatedInput : undefined)),
+    authorizedPairs.map(({ folded }) =>
+      folded.result.kind === "mutate" && folded.result.permissionDecision === "defer"
+        ? []
+        : folded.outcomes.map(({ result }) =>
+            result.kind === "mutate" ? result.updatedInput : undefined,
+          ),
     ),
     ctx.cwd,
     homedir(),
@@ -2028,6 +2308,17 @@ async function runEditPreflight(
     case "block":
       return { block: true, reason: "PreToolUse:Edit hook error: conflicting edit targets" };
     case "original":
+      if (
+        authorizedPairs.some(
+          ({ folded }) => folded.attributedTo?.claudeEvent === "PermissionRequest",
+        )
+      ) {
+        return {
+          block: true,
+          reason: "The permission hook allowed only a replacement edit that Pi cannot use.",
+        };
+      }
+
       notifyIgnoredToolInputRewrite(nativeEvent, contextFor(NOOP_FOLD), decision.category);
       return undefined;
     case "accepted":
@@ -2155,7 +2446,8 @@ export function toolResultCompositeHandler(
     const event = routedToolResult(piEvent, tools);
     const claudeEvent = event.isError ? "PostToolUseFailure" : "PostToolUse";
     const bucket = runtime.getRoutingBucket(claudeEvent);
-    if (bucket.length === 0) {
+    const batchHooks = runtime.getRoutingBucket("PostToolBatch");
+    if (bucket.length + batchHooks.length === 0) {
       return undefined;
     }
 
@@ -2167,18 +2459,14 @@ export function toolResultCompositeHandler(
     const verified = event.isError ? undefined : adapterResultTool(event.details);
     const check = equivalentTool(event, tools, pi, ctx.cwd);
     const equivalent = check === undefined ? undefined : await check;
-    if (equivalent?.name === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
-      return undefined;
-    }
-
-    const seen = toolResultView(runtime, event, tools, {
+    const seen = resultForHooks(runtime, event, tools, {
+      verified,
+      equivalent,
       nested,
       asked,
-      equivalent,
       reached,
-      verified,
     });
-    if (seen === undefined || neverRan(event, seen.tool, tools)) {
+    if (!seen || bucket.length === 0) {
       return undefined;
     }
 
@@ -2211,6 +2499,30 @@ export function toolResultCompositeHandler(
 
     return acceptedToolOutput(folded.outcomes, view.event, view.tool, adapterContext);
   };
+}
+
+// Individual hooks and the batch use the same translated tool identity and input.
+function resultForHooks(
+  runtime: HooksRuntime,
+  event: ToolResultEvent,
+  tools: HookToolView,
+  facts: ToolResultFacts,
+): ToolEventView<ToolResultEvent> | undefined {
+  const { equivalent } = facts;
+  if (equivalent?.name === AGENT_TOOL_NAME && event.toolName === SUBAGENT_LAUNCH_TOOL_NAME) {
+    return undefined;
+  }
+
+  const seen = toolResultView(runtime, event, tools, facts);
+  if (seen === undefined || neverRan(event, seen.tool, tools)) {
+    return undefined;
+  }
+
+  if (runtime.getRoutingBucket("PostToolBatch").length > 0) {
+    runtime.batchInputs.set(seen.event.toolCallId, seen.event);
+  }
+
+  return seen;
 }
 
 // D-PG6-06: the call's duration, taken on entry, so its mark is removed
@@ -2421,6 +2733,7 @@ function matchValue(claudeEvent: CompositeDispatchEvent, event: unknown): string
  * none; for a tool event, the event as the hooks see it and its tool.
  */
 interface HookEventView {
+  readonly matchEvent?: unknown;
   readonly event: unknown;
   readonly tool: McpToolIdentity | undefined;
   /** D-PO5-04: the runs of the hooks for the call, when it can run a hook again. */
@@ -2799,4 +3112,25 @@ function noticeLabel(claudeEvent: CompositeDispatchEvent, event: unknown): strin
   return claudeEvent === "PreToolUse"
     ? hookEventLabel(claudeEvent, value)
     : hookMatchLabel(claudeEvent, value);
+}
+
+/** Interrupt observes a stopped turn. The next prompt need not wait for it. */
+export function dispatchInterrupt(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI | undefined,
+  executor: HookExecutor | undefined,
+  event: InterruptEvent,
+): void {
+  collectBucketOutcomes(
+    runtime,
+    runtime.getRoutingBucket("Interrupt"),
+    event,
+    ctx,
+    pi,
+    (entry) => matcherFiresOnCommandName(entry.matcher, event.source),
+    executor,
+  ).catch((error: unknown) => {
+    hookDebugLog(`Interrupt hook failed: ${errorMessage(error)}`);
+  });
 }

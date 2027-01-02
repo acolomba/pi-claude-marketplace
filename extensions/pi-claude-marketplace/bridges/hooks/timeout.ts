@@ -83,10 +83,18 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   Stop: undefined,
   StopFailure: undefined,
   UserPromptExpansion: undefined,
+  PreModelSwitch: 30,
   PostModelSwitch: 30,
+  WorktreeCreate: undefined,
   SubagentStart: undefined,
   SubagentStop: undefined,
+  PostToolBatch: undefined,
+  Interrupt: 30,
+  PermissionRequest: undefined,
   Notification: undefined,
+  FileChanged: undefined,
+  InstructionsLoaded: undefined,
+  PreSkillShellCommand: undefined,
 };
 
 function timeoutLabel(handlerType: ClaudeHandlerType, raw: unknown): string {

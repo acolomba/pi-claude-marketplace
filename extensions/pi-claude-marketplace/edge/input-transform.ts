@@ -4,19 +4,19 @@ import type { InputEvent, InputEventResult } from "../platform/pi-api.ts";
 const NO_EXPANSION_PREFIX = "\u200B";
 
 /**
- * The `transform` result that sends `text` to the model as it is, with the
- * images of `event`. Pi runs its skill and template expansion again on the
- * text an input handler returns, so a finished text that starts with `/`
- * would be expanded a second time. One zero-width space before it keeps the
- * slash line literal, as Claude Code sends a command body that starts with
- * `/` (D-CF2-10 item 6).
+ * Sends `text` to the model with the user's images first, followed by the
+ * images the skill or command mentions. Pi expands skills and templates in
+ * the text an input handler returns. A zero-width space before a leading
+ * `/` keeps the line literal (D-CF2-10 item 6).
  */
 export function finishedTransform(
   text: string,
   event: InputEvent,
+  mentioned: NonNullable<InputEvent["images"]> = [],
 ): Extract<InputEventResult, { action: "transform" }> {
   const literal = text.startsWith("/") ? `${NO_EXPANSION_PREFIX}${text}` : text;
-  return event.images === undefined
+  const images = mentioned.length === 0 ? event.images : [...(event.images ?? []), ...mentioned];
+  return images === undefined
     ? { action: "transform", text: literal }
-    : { action: "transform", text: literal, images: event.images };
+    : { action: "transform", text: literal, images };
 }

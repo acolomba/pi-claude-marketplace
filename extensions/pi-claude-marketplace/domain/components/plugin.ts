@@ -16,7 +16,7 @@ import { Compile } from "typebox/compile";
 
 import { parseDeclaredDependencies } from "../dependencies.ts";
 import { parseSnapshotSource } from "../source.ts";
-import { parseUserConfig } from "../user-config.ts";
+import { parseUserConfig, type UserConfigSchema } from "../user-config.ts";
 
 import { isClaudeHookEvent } from "./hooks/claude-hook-events.ts";
 import { isMcpBundle, MCP_SERVERS_SCHEMA } from "./mcp.ts";
@@ -150,6 +150,47 @@ const isAuthor: Holds = (value) => isMap(value) && isText(value.name) && value.n
 
 type FieldRules = readonly (readonly [field: string, rule: FieldRule])[];
 
+const CHANNEL = Compile(
+  Type.Object(
+    {
+      server: Type.String({ minLength: 1 }),
+      displayName: Type.Optional(Type.String()),
+      userConfig: Type.Optional(Type.Unknown()),
+    },
+    { additionalProperties: false },
+  ),
+);
+
+export interface Channel {
+  readonly server: string;
+  readonly displayName: string;
+  readonly options: UserConfigSchema;
+}
+
+/** Validates all channel declarations before the resolver or a session uses any of them. */
+export function parseChannels(declared: unknown): readonly Channel[] | undefined {
+  if (!Array.isArray(declared)) {
+    return undefined;
+  }
+
+  const channels: Channel[] = [];
+  for (const declaration of declared) {
+    if (!CHANNEL.Check(declaration)) {
+      return undefined;
+    }
+
+    const { server, displayName = server, userConfig = {} } = declaration;
+    const parsed = parseUserConfig(userConfig);
+    if (parsed.kind === "malformed") {
+      return undefined;
+    }
+
+    channels.push({ server, displayName, options: parsed.schema });
+  }
+
+  return channels;
+}
+
 /** The fields that a plugin.json and a catalog entry share, with one shape at both places. */
 const SHARED_RULES: FieldRules = [
   ["version", TEXT],
@@ -167,13 +208,7 @@ const SHARED_RULES: FieldRules = [
   ["hooks", PATHS_OR_MAPS],
   ["mcpServers", PATHS_OR_MAPS],
   ["lspServers", PATHS_OR_MAPS],
-  [
-    "channels",
-    rule(
-      listOf((value) => isMap(value) && isText(value.server)),
-      INVALID_INPUT,
-    ),
-  ],
+  ["channels", rule((value) => parseChannels(value) !== undefined, INVALID_INPUT)],
 ];
 
 const EXPERIMENTAL_RULES: FieldRules = [

@@ -70,7 +70,10 @@ import type { ChildMarks, ChildReports, HooksHost, HooksRuntime } from "./runtim
 export type ChildLaunchRead =
   | {
       readonly kind: "launch";
-      readonly launch: { readonly hooks?: { readonly claudeAgent: string } };
+      readonly launch: {
+        readonly rules: readonly string[];
+        readonly hooks?: { readonly claudeAgent: string };
+      };
     }
   | { readonly kind: "missing" }
   | { readonly kind: "unreadable" };
@@ -79,6 +82,9 @@ export type ChildLaunchRead =
 export interface ChildHooksDeps {
   /** The main session's own readers. */
   readonly hydration: HooksHydrationDeps;
+  /** Only the main process can delegate a guarded agent check. */
+  readonly guardFor?:
+    ((limits: () => readonly string[]) => HooksRuntime["acquireAgentGuard"]) | undefined;
   /** The main session, or `undefined` once it closed. */
   readonly host: () => HooksHost | undefined;
   /** Whether pi-subagents loads this extension's entry in a child that starts now. */
@@ -120,6 +126,7 @@ interface KeptReport {
 // name of a fork's agent.
 interface LaneOwner {
   readonly reportKey: string;
+  readonly rules: readonly string[];
   readonly claudeAgent: string | undefined;
 }
 
@@ -259,6 +266,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
 
     return {
       reportKey: asker === "fork" ? agent : sessionManager.getSessionId(),
+      rules: read.kind === "launch" ? read.launch.rules : [],
       claudeAgent,
     };
   }
@@ -292,6 +300,7 @@ export function createChildHooks(deps: ChildHooksDeps): ChildHooks {
     let heldRun = Promise.resolve();
     const runWaiters: Array<() => void> = [];
     const runtime = createHooksRuntime({
+      acquireAgentGuard: deps.guardFor?.(() => lane?.rules ?? []),
       foreground: {
         root: {
           sessionId: sessionManager.getSessionId(),

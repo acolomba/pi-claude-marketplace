@@ -279,7 +279,6 @@ for (const [label, entry] of [
     },
   ],
   ["unsupported event", { ...ENTRY, claudeEvent: "SessionStart" }],
-  ["event that no session can check", { ...ENTRY, claudeEvent: "SubagentStop" }],
   ["different handler", { ...ENTRY, handlerDecl: { type: "prompt", prompt: "check" } }],
   ["untrusted project", { ...ENTRY, scope: "project" }],
 ] as const) {

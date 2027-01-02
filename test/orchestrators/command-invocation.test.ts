@@ -473,6 +473,40 @@ describe("invokeStagedCommand", () => {
     });
   });
 
+  test("a hook sees the command name and actual shell when PowerShell is off", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("!`echo $ARGUMENTS`", ["shell: powershell"]),
+    };
+    const checks: unknown[] = [];
+
+    // act
+    const outcome = await invokeStagedCommand(request(), {
+      ...dependencies(files),
+      preflight: (input) => {
+        checks.push(input);
+        return Promise.resolve({ kind: "block", reason: "quiet" });
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      text: "[not run: blocked by hook: quiet]",
+      settings: undefined,
+      fork: undefined,
+    });
+    assert.deepStrictEqual(checks, [
+      {
+        commandName: "demo:greet",
+        toolName: "Bash",
+        command: "echo Ada",
+        displayCommand: "echo Ada",
+        index: 1,
+      },
+    ]);
+  });
+
   test("D-CF1-02: replaces a context command with its output, run by the chosen shell in the session directory", async () => {
     // arrange
     const files = { [PROJECT_COMMAND]: commandFile("Status: !`printf ok`", ["shell: bash"]) };
@@ -903,6 +937,27 @@ describe("invokeStagedCommand", () => {
     });
   });
 
+  test("returns a picture from a command separately from its text", async () => {
+    // arrange
+    const files = { [PROJECT_COMMAND]: commandFile("Show @chart.png to $0.") };
+    // A NUL byte marks the file as binary.
+    const mentions = recordingMentions({ "/work/chart.png": "\0" });
+    const chart = { type: "image", data: "Yg==", mimeType: "image/png" } as const;
+    const start = dependencies(files, { ...mentions.reader, image: () => Promise.resolve(chart) });
+
+    // act
+    const outcome = await invokeStagedCommand(request(), start);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "send",
+      fork: undefined,
+      settings: undefined,
+      text: "Show @chart.png to Ada.",
+      images: [chart],
+    });
+  });
+
   test("D-PG11-02: reads only the literal placeholder of a mention that an argument fills", async () => {
     // arrange
     const files = { [PROJECT_COMMAND]: commandFile("@$ARGUMENTS") };
@@ -1042,24 +1097,35 @@ describe("expandStagedCommand", () => {
       ]),
     };
 
+    const shell = recordingShell({
+      kind: "exited",
+      code: 0,
+      stdout: "ran",
+      stderr: "",
+      shell: "bash",
+    });
+
     // act
-    const outcome = await expandStagedCommand(request(), "run_plugin_command", dependencies(files));
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      runShell: shell.runShell,
+    });
 
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
-      text: "Review Ada. Status: !`printf ran`",
+      text: "Review Ada. Status: ran",
       settings: { effort: "low", limits: [] },
       fork: {
         frontmatter: { agent: undefined, waits: false },
-        task: "Review Ada. Status: !`printf ran`",
+        task: "Review Ada. Status: ran",
       },
     });
   });
 
   test("D-PG11-07: asks the mention reader for nothing for a body that mentions a file", async () => {
     // arrange
-    const files = { [PROJECT_COMMAND]: commandFile("Review @/work/x.md") };
+    const files = { [PROJECT_COMMAND]: commandFile("Review @/work/x.md and @chart.png") };
     const mentions = recordingMentions({ "/work/x.md": "Check." });
 
     // act
@@ -1073,7 +1139,7 @@ describe("expandStagedCommand", () => {
     assert.deepStrictEqual(outcome, {
       kind: "send",
       fork: undefined,
-      text: "Review @/work/x.md",
+      text: "Review @/work/x.md and @chart.png",
       settings: undefined,
     });
     assert.deepStrictEqual(mentions.asked, []);
@@ -1101,7 +1167,26 @@ describe("expandStagedCommand", () => {
     });
   });
 
-  test("D-CF3-01: fills the body with the arguments and variables and leaves its context command literal", async () => {
+  test("a hook stop refuses a model command before the shell or fork starts", async () => {
+    // arrange
+    const files = {
+      [PROJECT_COMMAND]: commandFile("!`echo $ARGUMENTS`", ["context: fork"]),
+    };
+
+    // act
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      preflight: () => Promise.resolve({ kind: "stop", reason: "paused" }),
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "refuse",
+      message: "Operation stopped by hook: paused",
+    });
+  });
+
+  test("D-CPL12-01: fills arguments and variables and runs the authored shell command", async () => {
     // arrange
     const files = {
       [PROJECT_COMMAND]: commandFile(
@@ -1110,15 +1195,26 @@ describe("expandStagedCommand", () => {
       ),
     };
 
+    const shell = recordingShell({
+      kind: "exited",
+      code: 0,
+      stdout: "ran",
+      stderr: "",
+      shell: "bash",
+    });
+
     // act
-    const outcome = await expandStagedCommand(request(), "run_plugin_command", dependencies(files));
+    const outcome = await expandStagedCommand(request(), "run_plugin_command", {
+      ...dependencies(files),
+      runShell: shell.runShell,
+    });
 
     // assert
     assert.deepStrictEqual(outcome, {
       kind: "send",
       fork: undefined,
       settings: undefined,
-      text: "Greet Ada in /work at medium. Status: !`printf ran`",
+      text: "Greet Ada in /work at medium. Status: ran",
     });
   });
 

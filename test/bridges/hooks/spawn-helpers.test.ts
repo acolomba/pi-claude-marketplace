@@ -8,6 +8,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/spawn-helpers.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { NODE_PROMPT_SHELL_HOST } from "../../../extensions/pi-claude-marketplace/platform/prompt-shell.ts";
 import {
   RefusedPluginOptionError,
   ShellFormOptionReferenceError,
@@ -172,6 +173,39 @@ const OTHER_VARIABLE_TEXTS = [
 ] as const;
 
 describe("planSpawn", () => {
+  test("selects Windows PowerShell when a file hook omits the shell and Git Bash is absent", () => {
+    // arrange
+    const entry = {
+      ...execEntry("check", []),
+      claudeEvent: "FileChanged",
+      handlerDecl: { type: "command", command: "check" },
+    } satisfies RoutingEntry;
+
+    // act
+    const plan = planSpawn(entry, PATH_VARS, {
+      ...NODE_PROMPT_SHELL_HOST,
+      platform: "win32",
+      env: {},
+      isFile: () => false,
+    });
+
+    // assert
+    assert.deepStrictEqual(plan, {
+      command: String.raw`C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`,
+      args: [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "check\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }",
+      ],
+      shell: false,
+      powerShell: true,
+      blockWithoutBash: false,
+    });
+  });
+
   test("fills Claude's three path variables into exec-form arguments and leaves other placeholders literal", () => {
     // arrange
     const entry = execEntry("/usr/bin/hook", [

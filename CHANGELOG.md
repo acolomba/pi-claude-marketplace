@@ -10,6 +10,36 @@
 
 - Set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` to make Pi wait for forked plugin skills and commands.
 
+- Plugins can now respond to model switches and choose a folder for a local subagent that requests a worktree. Skills can use these hooks too. (#429)
+
+  - If a `PreModelSwitch` hook refuses the switch, the extension tries to restore the previous session model. Pi may already have saved the new default.
+  - For direct subagent calls, the first successful synchronous `WorktreeCreate` hook in registration order chooses the folder. If any synchronous hook fails, the child does not start.
+
+- Typed plugin skills and commands can include folder listings, images and PDF text. (#428)
+
+  - When the model calls `run_plugin_command`, embedded shell commands now run. Set `disableSkillShellExecution` to `true` to block them for both typed and model calls. Reading a skill file runs no commands.
+  - If the same command produces the same text again, the model gets a short reminder.
+  - In a plugin skill or command, `ultrathink` asks the model to think more deeply. Set `CLAUDE_CODE_DISABLE_ULTRATHINK=1` to turn this off.
+  - A `PreSkillShellCommand` hook can block one embedded command or stop all of them before they run.
+  - Bash and PowerShell preserve output order. Searches can return no matches, and long results include a preview and a file path.
+
+- Plugins can now run monitors and, with your permission, start a turn when a channel receives a message. (#427)
+
+  - Pi includes monitor output with your next prompt.
+  - Incoming messages require pi-mcp-adapter. Enable `allowChannels` for only one plugin per message source to avoid duplicate turns.
+
+- Plugins can now run hooks when a watched file appears, changes or disappears. (#426)
+
+  - `InstructionsLoaded` reports the instruction files Pi selected before the first prompt and after each successful compaction.
+  - Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. Pi's native shell tools do not import this file.
+
+- A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run. (#425)
+
+  - A post-tool hook can stop the turn. A deferred call stops a headless run before the tool starts.
+  - Hooks can answer the extension's permission questions, report a waiting dialog and observe interruptions.
+  - Agent hooks can check a waiting subagent's tool calls and ask it to revise its answer.
+  - A `SubagentStop` hook can keep a foreground or background subagent working even when the hook takes longer than one second.
+
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)
 
   - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.

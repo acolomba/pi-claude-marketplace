@@ -6580,3 +6580,11 @@ Investigate whether pi-subagents can expose the selected scope and file identity
 ## PLUGINSIZE-01: Show the size of installed plugin data
 
 2027-01-01 · D-CPL20-09. Consider `list --data-size [plugin@marketplace]` for checking disk usage across plugins or for one installation. [Claude Code](https://code.claude.com/docs/en/plugins/cli-reference#plugin-list) uses the flag only with JSON output. Evaluate a terminal display independently of PLUGINJSON-01.
+
+## WFWORKTREE-01: Investigate per-child workflow directories in pi-subagents
+
+2027-01-01 · D-CPL13-03, PHEV-11. Investigate how pi-subagents can let a `WorktreeCreate` hook choose the directory for a workflow child. Direct local plugin agents already support this. The [launch trial](phases/13-model-message-and-worktree-hooks/13-WORKTREE-TRIAL.md) showed that pi-subagents 0.91.0 ignores a new `cwd` on `subagent_launch`. A symlink redirects project discovery and loses native tracking. This work is separate from AGTWORKTREE-01, which concerns when an agent requests isolation.
+
+Recheck the [pi-subagents proposal](upstream/pi-subagents-worktree-create.md) against the installed release. Test a per-child callback after permission and placement checks and before git starts. Verify foreground and background tasks and scripts with a marker file in the chosen directory. A refusal must prevent launch, skipped children must never invoke the hook, and no answer must preserve native handling. Check that the companion leaves hook-owned directories intact.
+
+For dynamic workflows, the [resume trial](phases/13-model-message-and-worktree-hooks/13-DYNAMIC-TRIAL.md) lost a callback stored in script arguments. Check the [engine proposal](upstream/pi-dynamic-workflows-worktree-create.md) for a host callback and persisted directory ownership. Verify that a resumed child reuses the original directory without another hook call. Both proposals are local drafts.

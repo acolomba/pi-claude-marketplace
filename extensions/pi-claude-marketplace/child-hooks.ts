@@ -17,11 +17,9 @@
 // agent, and the first ones show each later event to the hooks as the model
 // wrote the call.
 //
-// A background child loads the entry too. It loads the whole extension as
-// well, which runs its hooks and these handlers, so the entry does nothing
-// there.
+// A background child also offers its hooks to children in its own process.
+// Its own entry loads before the offer exists, so it attaches nothing twice.
 
-import { isSubagentChild } from "./platform/subagent-child.ts";
 import { registerOfferedStarts } from "./shared/agent-model-slot.ts";
 import { attachChildHooks } from "./shared/child-hooks-slot.ts";
 
@@ -30,18 +28,12 @@ import type { ExtensionAPI } from "./platform/pi-api.ts";
 /**
  * Registers the plugin hooks of a child, with the handlers of its calls that
  * start agents, on `pi` through the main session's functions. `slot` holds the
- * functions, and `env` is the child's environment. Pi's loader passes only
- * `pi`, so production reads `globalThis` and `process.env`.
+ * functions. Pi's loader passes only `pi`, so production reads `globalThis`.
  */
 export default async function childHooks(
   pi: ExtensionAPI,
   slot: object = globalThis,
-  env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
-  if (isSubagentChild(env)) {
-    return;
-  }
-
   const registerLast = registerOfferedStarts(pi, slot);
   await attachChildHooks(pi, "child", slot);
   registerLast();

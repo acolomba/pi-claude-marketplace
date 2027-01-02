@@ -13,12 +13,19 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { backgroundAgentId } from "./background-agent.ts";
 import { TOOL_CONTEXT } from "./hook-session.ts";
+import { translateFileChanged } from "./payloads/file-changed.ts";
+import { translateInstructionsLoaded } from "./payloads/instructions-loaded.ts";
+import { translateInterrupt } from "./payloads/interrupt.ts";
 import { translateNotification } from "./payloads/notification.ts";
+import { translatePermissionRequest } from "./payloads/permission-request.ts";
 import { translatePostCompact } from "./payloads/post-compact.ts";
 import { translatePostModelSwitch } from "./payloads/post-model-switch.ts";
+import { translatePostToolBatch } from "./payloads/post-tool-batch.ts";
 import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
 import { translatePostToolUse } from "./payloads/post-tool-use.ts";
 import { translatePreCompact } from "./payloads/pre-compact.ts";
+import { translatePreModelSwitch } from "./payloads/pre-model-switch.ts";
+import { translatePreSkillShellCommand } from "./payloads/pre-skill-shell-command.ts";
 import { translatePreToolUse } from "./payloads/pre-tool-use.ts";
 import { translateSessionEnd } from "./payloads/session-end.ts";
 import { translateSessionStart } from "./payloads/session-start.ts";
@@ -28,6 +35,7 @@ import { translateSubagentStart } from "./payloads/subagent-start.ts";
 import { translateSubagentStop } from "./payloads/subagent-stop.ts";
 import { translateUserPromptExpansion } from "./payloads/user-prompt-expansion.ts";
 import { translateUserPromptSubmit } from "./payloads/user-prompt-submit.ts";
+import { translateWorktreeCreate } from "./payloads/worktree-create.ts";
 
 import type { DispatchableEvent } from "../../domain/components/hook-events.ts";
 import type { TranslationContext } from "./translation-context.ts";
@@ -54,10 +62,18 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   Stop: translateStop,
   StopFailure: translateStopFailure,
   UserPromptExpansion: translateUserPromptExpansion,
+  PreModelSwitch: translatePreModelSwitch,
   PostModelSwitch: translatePostModelSwitch,
+  WorktreeCreate: translateWorktreeCreate,
   SubagentStart: translateSubagentStart,
   SubagentStop: translateSubagentStop,
+  PostToolBatch: translatePostToolBatch,
+  Interrupt: translateInterrupt,
+  PermissionRequest: translatePermissionRequest,
   Notification: translateNotification,
+  FileChanged: translateFileChanged,
+  InstructionsLoaded: translateInstructionsLoaded,
+  PreSkillShellCommand: translatePreSkillShellCommand,
 };
 
 /**
@@ -83,10 +99,18 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   Stop: [],
   StopFailure: [],
   UserPromptExpansion: ["command_name", "command_args"],
+  PreModelSwitch: ["to_model", "source"],
   PostModelSwitch: ["to_model", "source"],
+  WorktreeCreate: ["name"],
   SubagentStart: ["agent_id", "agent_type"],
   SubagentStop: ["agent_id", "agent_type", "stop_hook_active"],
+  PostToolBatch: ["tool_calls"],
+  Interrupt: ["source"],
+  PermissionRequest: ["toolName", "input"],
   Notification: ["message", "notification_type"],
+  FileChanged: ["file_path", "event"],
+  InstructionsLoaded: ["file_path", "memory_type", "load_reason"],
+  PreSkillShellCommand: ["toolName", "input", "toolCallId", "commandName", "invokedBy"],
 };
 
 /**

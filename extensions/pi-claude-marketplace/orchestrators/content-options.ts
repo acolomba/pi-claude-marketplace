@@ -18,6 +18,7 @@
 
 import { homedir } from "node:os";
 
+import { loadDisableSkillShellExecution } from "../persistence/config-merge.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { optionOwnerOf } from "../persistence/option-owner.ts";
 import { sessionRecords } from "../persistence/project-disables.ts";
@@ -70,6 +71,8 @@ export interface ContentOptionsHolder {
    * @throws ContentOptionsUnavailableError when no record gives them.
    */
   readonly optionsOf: (item: ContentItem) => Promise<ContentOptions>;
+  /** Reads the shell policy with Pi's trust decision for this invocation. */
+  readonly shellDisabled: (cwd: string, projectTrusted: boolean) => Promise<boolean>;
 }
 
 /** What the holder reads. */
@@ -242,6 +245,12 @@ export function createContentOptions(deps: ContentOptionsDependencies): ContentO
           await holdScopes(heldIn);
         }
       },
+
+    shellDisabled: (cwd, projectTrusted) =>
+      loadDisableSkillShellExecution(
+        locationsFor("user", cwd),
+        projectTrusted ? locationsFor("project", cwd) : undefined,
+      ),
 
     optionsOf: async (item) => {
       const { extensionRoot } = locationsFor(item.scope, item.cwd);

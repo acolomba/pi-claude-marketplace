@@ -98,7 +98,10 @@ export function registerCommandInvocation(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "expect">,
   forks: ForkRunner,
-  invoke: (request: CommandInvocationRequest) => Promise<CommandInvocationOutcome>,
+  invoke: (
+    request: CommandInvocationRequest,
+    ctx: ExtensionContext,
+  ) => Promise<CommandInvocationOutcome>,
   createInvocationId: () => string = randomUUID,
 ): void {
   // T-01-24: a refused command is a `usage-error` whose origin names the
@@ -125,7 +128,7 @@ export function registerCommandInvocation(
     const projectTrusted = await projectScopeLoads(request.cwd, piTrusts);
     let outcome: CommandInvocationOutcome;
     try {
-      outcome = await invoke({ ...request, projectTrusted });
+      outcome = await invoke({ ...request, projectTrusted }, ctx);
     } catch (error) {
       outcome = { kind: "refuse", message: errorMessage(error) };
     }
@@ -138,9 +141,9 @@ export function registerCommandInvocation(
       return PASS_THROUGH;
     }
 
-    const { text, settings, fork } = outcome;
+    const { text, images, settings, fork } = outcome;
     const inline = (target?: PiModel): InputEventResult => {
-      const result = finishedTransform(text, event);
+      const result = finishedTransform(text, event, images);
       if (settings !== undefined) {
         record.expect(result.text, settings, target);
       }

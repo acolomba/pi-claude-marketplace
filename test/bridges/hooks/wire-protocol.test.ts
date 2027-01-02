@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parseHookStdout } from "../../../extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts";
+import {
+  normalizeClaudeStdout,
+  parseHookStdout,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts";
 import { BUCKET_A_EVENTS } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
@@ -169,8 +172,21 @@ describe("the exit 2 of a missing script (D-PG5-08)", () => {
     });
   }
 
+  test("leaves PermissionRequest unanswered on exit 2", () => {
+    // act
+    const outcome = parseHookStdout(2, "", "stop echo", "PermissionRequest");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
+
   for (const claudeEvent of BUCKET_A_EVENTS.filter(
-    (event) => event !== "Stop" && event !== "SubagentStop" && event !== "UserPromptSubmit",
+    (event) =>
+      event !== "Stop" &&
+      event !== "SubagentStop" &&
+      event !== "UserPromptSubmit" &&
+      event !== "WorktreeCreate" &&
+      event !== "PermissionRequest",
   )) {
     test(`keeps the exit-2 block of a missing script on ${claudeEvent}`, () => {
       // act
@@ -400,6 +416,197 @@ test("adds no context for UserPromptSubmit stdout that is braced but not JSON", 
 
   // assert
   assert.deepStrictEqual(hookOutcome, INVALID_JSON);
+});
+
+describe("parseHookStdout", () => {
+  test("keeps exit 2 stderr when a model refusal supplies no reason", () => {
+    // arrange
+    const stdout =
+      '{"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"deny"}}';
+
+    // act
+    const outcome = parseHookStdout(2, stdout, "quota exceeded\n", "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "block", reason: "quota exceeded", fromStderr: true });
+  });
+
+  test("ignores plain PreModelSwitch output on success", () => {
+    // arrange
+    const stdout = "deny";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
+
+  test("reads the last nonblank WorktreeCreate line after it removes terminal colors", () => {
+    // arrange
+    const stdout = "/work/first\r\n  \u001b[32m/work/my topic\u001b[0m\r\n \u001b[0m\n";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "WorktreeCreate");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "mutate", worktreePath: "/work/my topic" });
+  });
+
+  test("reports a missing path when WorktreeCreate prints only blank lines", () => {
+    // arrange
+    const stdout = " \n\t\n";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "WorktreeCreate");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "noop",
+      failure: { kind: "output", error: "WorktreeCreate returned no path" },
+    });
+  });
+
+  for (const exitCode of [1, 2, null]) {
+    test(`rejects WorktreeCreate JSON when the exit code is ${String(exitCode)}`, () => {
+      // arrange
+      const stdout =
+        '{"hookSpecificOutput":{"hookEventName":"WorktreeCreate","worktreePath":"/work/topic"}}';
+
+      // act
+      const outcome = parseHookStdout(exitCode, stdout, "failed\n", "WorktreeCreate");
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "noop",
+        failure: { kind: "exit", stderr: "failed\n" },
+      });
+    });
+  }
+});
+
+describe("normalizeClaudeStdout", () => {
+  for (const { response, expected } of [
+    { response: { continue: false }, expected: { kind: "noop" } },
+    {
+      response: { decision: "block", continue: false },
+      expected: { kind: "block" },
+    },
+    {
+      response: {
+        reason: "policy",
+        hookSpecificOutput: {
+          hookEventName: "PreModelSwitch",
+          permissionDecision: "deny",
+          permissionDecisionReason: "",
+        },
+      },
+      expected: { kind: "block", reason: "policy" },
+    },
+    {
+      response: {
+        hookSpecificOutput: { hookEventName: "PreModelSwitch", additionalContext: "ignored" },
+      },
+      expected: { kind: "noop" },
+    },
+    {
+      response: {
+        hookSpecificOutput: { hookEventName: "PreModelSwitch", permissionDecision: "ask" },
+      },
+      expected: { kind: "mutate", permissionDecision: "ask" },
+    },
+  ]) {
+    test(`reads the model switch decision in ${JSON.stringify(response)}`, () => {
+      // arrange
+      const event = "PreModelSwitch";
+
+      // act
+      const outcome = normalizeClaudeStdout(response, event);
+
+      // assert
+      assert.deepStrictEqual(outcome, expected);
+    });
+  }
+
+  test("blocks a model switch with the denial reason", () => {
+    // arrange
+    const response = {
+      continue: false,
+      reason: "fallback",
+      systemMessage: "quota",
+      hookSpecificOutput: {
+        hookEventName: "PreModelSwitch",
+        permissionDecision: "deny",
+        permissionDecisionReason: "over budget",
+      },
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "block",
+      reason: "over budget",
+      systemMessage: "quota",
+    });
+  });
+
+  for (const permissionDecision of ["allow", "ask"]) {
+    test(`keeps a PreModelSwitch ${permissionDecision} and its reason without changing tool input`, () => {
+      // arrange
+      const response = {
+        hookSpecificOutput: {
+          hookEventName: "PreModelSwitch",
+          permissionDecision,
+          permissionDecisionReason: "cache cost",
+          updatedInput: { model: "another" },
+        },
+      };
+
+      // act
+      const outcome = normalizeClaudeStdout(response, "PreModelSwitch");
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "mutate",
+        permissionDecision,
+        permissionDecisionReason: "cache cost",
+      });
+    });
+  }
+
+  test("reads the path from a WorktreeCreate HTTP response", () => {
+    // arrange
+    const response = {
+      continue: false,
+      hookSpecificOutput: { hookEventName: "WorktreeCreate", worktreePath: "/work/topic" },
+      systemMessage: "Ready",
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "WorktreeCreate");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "mutate",
+      worktreePath: "/work/topic",
+      systemMessage: "Ready",
+    });
+  });
+
+  test("ignores a worktree path on a different event", () => {
+    // arrange
+    const response = {
+      hookSpecificOutput: { hookEventName: "SubagentStart", worktreePath: "/work/topic" },
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "SubagentStart");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
 });
 
 test("uses plain PreCompact stdout as instructions for this summary", () => {
@@ -1076,35 +1283,22 @@ test("rejects a non-string system message and context", () => {
   assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
-test("ignores a defer decision and reports it (D-CF5-11)", (t) => {
+test("PHRN-11: keeps a deferred call without forwarding its private reason or rewrite", () => {
   // arrange
-  const debugKey = "PI_CLAUDE_MARKETPLACE_DEBUG";
-  const hadDebug = Object.hasOwn(process.env, debugKey);
-  const previousDebug = process.env[debugKey];
-  process.env[debugKey] = "1";
-  t.after(() => {
-    if (hadDebug) {
-      process.env[debugKey] = previousDebug;
-    } else {
-      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-    }
+  const stdout = JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "defer",
+      permissionDecisionReason: "later",
+      updatedInput: { command: "changed" },
+    },
   });
-  const consoleErrorSpy = t.mock.method(console, "error", () => undefined);
 
   // act
-  const hookOutcome = parseHookStdout(
-    0,
-    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer","permissionDecisionReason":"later"}}',
-    "ignored stderr",
-    "PreToolUse",
-  );
+  const result = parseHookStdout(0, stdout, "", "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
-  assert.deepStrictEqual(
-    consoleErrorSpy.mock.calls.map(({ arguments: consoleArguments }) => consoleArguments),
-    [["[hooks] wire-protocol: permissionDecision defer ignored (the call is not put off)"]],
-  );
+  assert.deepStrictEqual(result, { kind: "mutate", permissionDecision: "defer" });
 });
 
 test("keeps a top-level block and message but no context from a different event", () => {
@@ -1186,6 +1380,21 @@ test("blocks a PreToolUse denial without a reason", () => {
   assert.deepStrictEqual(decision, { kind: "block" });
 });
 
+for (const hookEventName of ["SessionStart", "FileChanged"] as const) {
+  test(`keeps the watch list from ${hookEventName}`, () => {
+    // arrange
+    const stdout = JSON.stringify({
+      hookSpecificOutput: { hookEventName, watchPaths: ["/one", "/two"] },
+    });
+
+    // act
+    const result = parseHookStdout(0, stdout, "", hookEventName);
+
+    // assert
+    assert.deepStrictEqual(result, { kind: "noop", watchPaths: ["/one", "/two"] });
+  });
+}
+
 test("keeps the session actions of a start hook alongside the context", () => {
   // arrange
   const stdout =
@@ -1225,4 +1434,101 @@ test("a terminal sequence survives an otherwise empty hook answer", () => {
 
   // assert
   assert.deepStrictEqual(result, { kind: "noop", terminalSequence: "\u001b]0;Build\u0007" });
+});
+
+for (const { decision, expected } of [
+  { decision: { behavior: "allow" }, expected: { kind: "mutate", permissionDecision: "allow" } },
+  {
+    decision: { behavior: "allow", updatedInput: { command: "date" } },
+    expected: { kind: "mutate", permissionDecision: "allow", updatedInput: { command: "date" } },
+  },
+  { decision: { behavior: "deny" }, expected: { kind: "block" } },
+  {
+    decision: { behavior: "deny", interrupt: true, message: "stop" },
+    expected: { kind: "block", reason: "stop", endsTurn: true },
+  },
+]) {
+  test(`reads the PermissionRequest decision ${JSON.stringify(decision)}`, () => {
+    // arrange
+    const stdout = JSON.stringify({
+      hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+    });
+
+    // act
+    const answer = parseHookStdout(0, stdout, "", "PermissionRequest");
+
+    // assert
+    assert.deepStrictEqual(answer, expected);
+  });
+}
+
+test("uses only stderr for a FileChanged exit 2", () => {
+  // arrange
+  const stdout = '{"decision":"block","reason":"ignored","systemMessage":"hidden"}';
+
+  // act
+  const warning = parseHookStdout(2, stdout, " warning ", "FileChanged");
+  const silent = parseHookStdout(2, stdout, "", "FileChanged");
+
+  // assert
+  assert.deepStrictEqual(warning, { kind: "block", fromStderr: true, reason: "warning" });
+  assert.deepStrictEqual(silent, { kind: "noop" });
+});
+
+for (const hookEventName of ["PreSkillShellCommand", "PreToolUse"]) {
+  test(`rejects ${hookEventName} input changes before spending a skill hook`, () => {
+    // arrange
+    const updatedInput = { command: "echo changed" };
+    const answer = JSON.stringify({
+      hookSpecificOutput: { hookEventName, updatedInput, permissionDecision: "allow" },
+    });
+
+    // act
+    const result = parseHookStdout(0, answer, "", "PreSkillShellCommand");
+
+    // assert
+    assert.deepStrictEqual(result, {
+      kind: "block",
+      reason: "the hook changed the command, which isn't supported here",
+    });
+  });
+}
+
+for (const [fields, expected] of [
+  [{ permissionDecision: "allow", additionalContext: "ignore" }, { kind: "noop" }],
+  [{ permissionDecision: "deny" }, { kind: "block" }],
+  [
+    { permissionDecision: "ask", permissionDecisionReason: "check first" },
+    { kind: "block", reason: "check first" },
+  ],
+  [
+    { permissionDecision: "defer" },
+    { kind: "block", reason: "the hook asked for approval, which a skill can't wait for" },
+  ],
+] as const) {
+  test(`a skill shell hook answers ${fields.permissionDecision} with a user message`, () => {
+    // arrange
+    const hookEventName = "PreSkillShellCommand";
+    const answer = JSON.stringify({
+      systemMessage: "checked",
+      hookSpecificOutput: { hookEventName, ...fields },
+    });
+
+    // act
+    const result = parseHookStdout(0, answer, "", hookEventName);
+
+    // assert
+    assert.deepStrictEqual(result, { ...expected, systemMessage: "checked" });
+  });
+}
+
+test("a skill shell hook can stop the entire invocation", () => {
+  // arrange
+  const answer = JSON.stringify({ continue: false, stopReason: "stop" });
+
+  // act
+  const result = parseHookStdout(0, answer, "", "PreSkillShellCommand");
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "stop", stopReason: "stop" });
 });

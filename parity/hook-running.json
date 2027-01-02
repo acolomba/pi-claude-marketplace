@@ -48,8 +48,10 @@
     {
       "id": "hook.behavior.async-on-interrupt",
       "capability": "Ignores `async` on an `Interrupt` hook.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
     },
@@ -104,19 +106,23 @@
     {
       "id": "hook.behavior.default-timeout-of-message-display",
       "capability": "Stops a `MessageDisplay` hook after 10 seconds when the hook sets no `timeout`.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.behavior.default-timeout-of-pre-model-switch-and-interrupt",
       "capability": "Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`.",
-      "state": "open",
-      "requirement": "PHEV-06",
-      "note": "PHEV-06 covers `PreModelSwitch`. The part about `Interrupt` waits for PHEV-09.",
+      "state": "shipped",
+      "note": "The scenarios wait for a real command hook to start and check when its process exits.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "scenarios": [
+        "features/hook/model-switch.feature :: PreModelSwitch stops a hook after 30 seconds by default",
+        "features/hook/interrupt.feature :: Interrupt stops a hook after 30 seconds by default"
+      ]
     },
     {
       "id": "hook.behavior.default-timeout-of-prompt-submit-and-model-switch",
@@ -448,8 +454,8 @@
     {
       "id": "hook.exit.ConfigChange",
       "capability": "Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -489,35 +495,44 @@
     },
     {
       "id": "hook.exit.FileChanged",
-      "capability": "Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "capability": "Shows the stderr of a synchronous `FileChanged` command that exits with code 2 to the user only.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Only the user sees a file hook's exit 2 error"
+      ],
+      "note": "An explicit asyncRewake hook follows the separate wake contract (D-BG-201 and D-BG-202). Its error output can reach the model.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.InstructionsLoaded",
       "capability": "Ignores the exit code of an `InstructionsLoaded` hook.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.Interrupt",
       "capability": "Ignores the exit code and the output of an `Interrupt` hook, except `terminalSequence`.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.MessageDisplay",
       "capability": "Shows the original text when a `MessageDisplay` hook exits with code 2.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.exit.Notification",
@@ -532,8 +547,15 @@
     {
       "id": "hook.exit.PermissionDenied",
       "capability": "Ignores the exit code and the stderr of a `PermissionDenied` hook, because the call is already denied.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
@@ -541,8 +563,10 @@
     {
       "id": "hook.exit.PermissionRequest",
       "capability": "Does not read exit code 2 of a `PermissionRequest` hook as a decision. Only the `decision` object denies the request.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A PermissionRequest hook that exits 2 leaves the original question unanswered"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -571,8 +595,10 @@
     {
       "id": "hook.exit.PostToolBatch",
       "capability": "Stops the run before the next model call when a `PostToolBatch` hook exits with code 2.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: A batch hook stops the next model call and shows its reason with <answer>"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -609,16 +635,26 @@
     {
       "id": "hook.exit.PreModelSwitch",
       "capability": "Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason"
+      ],
+      "limits": [
+        {
+          "text": "Pi activates the model before the hook runs. The bridge restores the previous session model when available and reports a refusal. An explicitly saved default and the model history survive the reversal.",
+          "decision": "D-CPL13-01"
+        }
+      ]
     },
     {
       "id": "hook.exit.PreSkillShellCommand",
       "capability": "Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: An exit code of two blocks the embedded command and names the hook plugin"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -662,8 +698,9 @@
     {
       "id": "hook.exit.Setup",
       "capability": "Ignores the exit code and the stderr of a `Setup` hook.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -709,10 +746,6 @@
         {
           "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working.",
           "requirement": "PLDG-09"
-        },
-        {
-          "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
-          "requirement": "PHRN-15"
         }
       ],
       "claudeCode": "2.1.358",
@@ -765,10 +798,12 @@
     {
       "id": "hook.exit.WorktreeCreate",
       "capability": "Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: A failed WorktreeCreate hook stops the subagent"
+      ]
     },
     {
       "id": "hook.exit.WorktreeRemove",

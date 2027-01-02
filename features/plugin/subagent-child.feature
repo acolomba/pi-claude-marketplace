@@ -561,10 +561,10 @@ Feature: Plugin subagent child
   @mcp
   Scenario: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more
     Given the plugin of the real children also has these hooks, each recording its runs:
-      | name          | event         | matcher     | form   | on reentry | output                                                                                              |
-      | start-context | SubagentStart | demo:runner | script |            | {"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Use the house style."}} |
-      | start-other   | SubagentStart | demo:other  |        |            |                                                                                                     |
-      | stop-check    | SubagentStop  | demo:runner | script | allow      | {"decision":"block","reason":"Add a summary line."}                                                 |
+      | name          | event         | matcher     | form   | on reentry | output                                                                                              | sleep |
+      | start-context | SubagentStart | demo:runner | script |            | {"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Use the house style."}} |       |
+      | start-other   | SubagentStart | demo:other  |        |            |                                                                                                     |       |
+      | stop-check    | SubagentStop  | demo:runner | script | allow      | {"decision":"block","reason":"Add a summary line."}                                                 | 2     |
     When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
       | name   | background | tools | tool calls |
       | runner | true       |       | bash       |
@@ -732,10 +732,10 @@ Feature: Plugin subagent child
   @mcp
   Scenario: A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more
     Given the plugin of the real children also has these hooks, each recording its runs:
-      | name          | event         | matcher     | form   | on reentry | output                                                                                              |
-      | start-context | SubagentStart | demo:runner | script |            | {"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Use the house style."}} |
-      | start-other   | SubagentStart | demo:other  |        |            |                                                                                                     |
-      | stop-check    | SubagentStop  | demo:runner | script | allow      | {"decision":"block","reason":"Add a summary line."}                                                 |
+      | name          | event         | matcher     | form   | on reentry | output                                                                                              | sleep |
+      | start-context | SubagentStart | demo:runner | script |            | {"hookSpecificOutput":{"hookEventName":"SubagentStart","additionalContext":"Use the house style."}} |       |
+      | start-other   | SubagentStart | demo:other  |        |            |                                                                                                     |       |
+      | stop-check    | SubagentStop  | demo:runner | script | allow      | {"decision":"block","reason":"Add a summary line."}                                                 | 2     |
     When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
       | name   | background | tools | tool calls |
       | runner |            | Bash  | bash       |
@@ -1203,3 +1203,18 @@ Feature: Plugin subagent child
       | main    | PostToolUse  | Bash      | demo:plain | first    | session file of main | main                   |                  |                       |
       | main    | SubagentStop |           | demo:plain | first    | session file of main | main                   | false            | session file of first |
       | main    | SubagentStop |           | demo:plain | first    | session file of main | main                   | false            | session file of first |
+
+  @mcp
+  Scenario: A plugin checks tool calls in the waiting child of a background agent
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name   | event              | matcher | form   | on reentry | output                                                                                                                       |
+      | guard  | PreToolUse         | Bash    | script |            | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"No child Bash"}} |
+      | passed | PostToolUse        | Write   | script |            | {"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Check the notes."}}                                |
+      | failed | PostToolUseFailure | Read    | script |            | {"hookSpecificOutput":{"hookEventName":"PostToolUseFailure","additionalContext":"Ask for the file."}}                        |
+    When a background agent asks a waiting subagent to run bash, write notes and read a missing file
+    Then the waiting subagent receives the tool error "PreToolUse:Bash hook error: No child Bash"
+    Then the waiting subagent receives these user texts on its last request:
+      | text                                                               |
+      | Task: [pg3-task-worker]: run the tools.                            |
+      | PostToolUse:Write hook additional context: Check the notes.        |
+      | PostToolUseFailure:Read hook additional context: Ask for the file. |

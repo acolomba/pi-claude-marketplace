@@ -26,8 +26,8 @@
 // the SECOND `session_shutdown` expectation.
 //
 // D-FCH-01, D-FCH-02: the offer of the hooks to foreground children registers
-// a `tool_call` and a `session_shutdown` listener before the final agent handlers, and none
-// in a background child. The context of the notification boundary has no
+// a `tool_call` and a `session_shutdown` listener in every process.
+// The context of the notification boundary has no
 // session manager, so an offer from it fails and leaves nothing behind. The
 // cases about the offer load the factory on `makeMockPi` with a real session
 // manager, because they run the listeners of an event in order, as Pi does.
@@ -115,6 +115,7 @@ import type {
   ExtensionContext,
   InputEvent,
   InputEventResult,
+  MessageEndEvent,
   MessageStartEvent,
   ModelSelectEvent,
   ResourcesDiscoverEvent,
@@ -480,17 +481,23 @@ function expectIdleClockListeners(pi: ExtensionAPI): void {
     .times(1);
 }
 
+function expectChildStopListener(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD === "1") {
+    when(() => {
+      pi.on("message_end", It.willCapture<EventListener<MessageEndEvent>>("child stop"));
+    })
+      .thenReturn()
+      .times(1);
+  }
+}
+
 // D-FCH-01, D-FCH-02: the two listeners of the offer to foreground children,
-// which the factory registers last, and none in a pi-subagents child.
+// which the factory registers in each process.
 function expectChildHooksListeners(
   pi: ExtensionAPI,
   toolCall: EventListener<ToolCallEvent>,
   shutdown: EventListener<SessionShutdownEvent>,
 ): void {
-  if (process.env.PI_SUBAGENT_CHILD === "1") {
-    return;
-  }
-
   when(() => {
     pi.on("tool_call", toolCall);
   })
@@ -510,6 +517,32 @@ function captured<T>(matcher: { readonly value: T | undefined }): T {
   }
 
   return matcher.value;
+}
+
+function expectPluginEvents(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on("resources_discover", It.willCapture<DiscoverListener>("plugin events"));
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "before_agent_start",
+        It.willCapture<EventListener<BeforeAgentStartEvent>>("monitor output"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "session_shutdown",
+        It.willCapture<EventListener<SessionShutdownEvent>>("plugin events shutdown"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+  }
 }
 
 // The runtime registers before either tool limit listener in a detached Pi.
@@ -875,6 +908,8 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectChildStopListener(pi);
+
   when(() => {
     pi.on(
       "agent_before_settle",
@@ -912,6 +947,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectPluginEvents(pi);
   const backgroundInputListener =
     It.willCapture<BackgroundInputListener>("background update input");
   when(() => {
@@ -1043,6 +1079,11 @@ async function loadExtension(
   expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
   expectLastAgentStartListener(pi);
   expectNamedRuns(pi);
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("worktree creation"));
+  })
+    .thenReturn()
+    .times(1);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 
@@ -2090,7 +2131,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     runtimeConstructions.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, childReports: childHooks?.reports, })',
+      'buildRuntime({ claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined, backgroundChild: child, acquireAgentGuard, childReports: childHooks.reports, })',
     ],
   );
   assert.deepStrictEqual(cacheConstructions, ["createCompletionCache()"]);
@@ -4036,13 +4077,19 @@ test("D-PO2-01: a typed skill reads the value that the user saved for an option 
   verifyBoundary();
 });
 
-test("D-PO2-01: a typed command reads the value that the user saved for an option of its plugin", async (t) => {
+test("a typed command fills saved options when the trusted project disables shell execution", async (t) => {
   // arrange
   const { agentDir, cwd } = await createHermeticScope(t, "options-typed-command");
   await seedUserOptionPlugin(agentDir, { prompts: ["plug:greet"] });
+  await mkdir(path.join(cwd, ".pi"), { recursive: true });
+  await writeFile(
+    path.join(cwd, ".pi", "claude-plugins.json"),
+    '{"disableSkillShellExecution":true}',
+  );
   await writeFile(
     path.join(agentDir, "claude-plugins.json"),
     JSON.stringify({
+      disableSkillShellExecution: false,
       pluginConfigs: {
         [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: { options: { mode: "slow" } },
       },
@@ -4053,7 +4100,7 @@ test("D-PO2-01: a typed command reads the value that the user saved for an optio
     "prompt",
     "plug:greet",
     "prompts/plug:greet.md",
-    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}. !`echo ran`",
   );
   const { pi, commandInvocation, verifyBoundary } = await loadExtension(0, 0);
   when(() => pi.getCommands())
@@ -4070,7 +4117,10 @@ test("D-PO2-01: a typed command reads the value that the user saved for an optio
   );
 
   // assert
-  assert.deepStrictEqual(outcome, { action: "transform", text: "Mode: slow." });
+  assert.deepStrictEqual(outcome, {
+    action: "transform",
+    text: "Mode: slow. [shell command execution disabled by policy]",
+  });
   verifyBoundary();
 });
 
@@ -4675,7 +4725,7 @@ async function runChild(
       ...(parentSession === undefined ? {} : { parentSession }),
     }),
   });
-  await entry(pi, globalThis, {});
+  await entry(pi, globalThis);
   const answers: unknown[] = [];
   for (const payload of [
     { type: "session_start", reason: "startup" },
@@ -5018,12 +5068,12 @@ for (const { label, launchedWith, answers } of [
       setForkLaunch("pcm-fork-1", launchedWith);
     }
 
-    const bothEntries: typeof childHooks = async (pi, slot, env) => {
-      await forkChild(pi, slot, env);
+    const bothEntries: typeof childHooks = async (pi, slot) => {
+      await forkChild(pi, slot, {});
       pi.on("before_agent_start", () => {
         deleteForkLaunch("pcm-fork-1");
       });
-      await childHooks(pi, slot, env);
+      await childHooks(pi, slot);
     };
 
     // act
@@ -5144,7 +5194,7 @@ for (const { label, end } of [
   });
 }
 
-test("D-FCH-02: a pi-subagents background child offers nothing and reads no reports", async (t) => {
+test("PHRN-14: a background child offers its hooks to its own waiting child", async (t) => {
   // arrange
   const cwd = await offeringProject(t);
   setEnvForCase(t, { PI_SUBAGENT_CHILD: "1" });
@@ -5153,11 +5203,12 @@ test("D-FCH-02: a pi-subagents background child offers nothing and reads no repo
   // act
   await child.start();
   await child.fire(SUBAGENT_TOOL_CALL);
+  const answers = await childCall(cwd, "grandchild");
 
   // assert
-  assert.strictEqual(Reflect.get(globalThis, CHILD_HOOKS_SLOT), undefined);
-  assert.strictEqual(requiredEntries(), undefined);
-  assert.strictEqual(child.runtime.childReports, undefined);
+  assert.deepStrictEqual(requiredEntries(), { "background-child": CHILD_HOOKS_ENTRY });
+  assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+  assert.strictEqual(child.runtime.childReports?.of("grandchild")?.sessionId, "grandchild");
 });
 
 for (const { words, env, offers } of [

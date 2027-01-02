@@ -148,9 +148,10 @@
     {
       "id": "skill.behavior.folder-reference",
       "capability": "Gives the model a listing of a folder that the text of a skill or command names with `@<path>`.",
-      "state": "open",
-      "requirement": "PSKL-04",
-      "note": "Today such a reference stays as text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill lists its referenced folder once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/common-workflows"
     },
@@ -318,10 +319,19 @@
     {
       "id": "skill.behavior.hooks-on-the-events-that-we-add",
       "capability": "Runs the hooks of a skill for each other event that Claude Code runs for a plugin, and not only for the events that work today.",
-      "state": "open",
-      "requirement": "PHEV-13",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
+      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents",
+      "note": "Active skills use the same event handlers and limits as plugins for PermissionRequest, Interrupt, PostToolBatch, FileChanged, InstructionsLoaded, PreSkillShellCommand, PreModelSwitch and WorktreeCreate. The four exclusions in skill.behavior.hook-events-that-never-run still apply.",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: Only the active skill denies permission and receives the system interrupt",
+        "features/hook/post-tool-batch.feature :: Only the active skill receives the batch of tool results",
+        "features/hook/file-events.feature :: A skill's FileChanged hook sees matching edits only after the skill starts",
+        "features/hook/file-events.feature :: A skill's InstructionsLoaded hook sees compaction without a replay of session start",
+        "features/hook/skill-shell.feature :: A skill's own shell hook becomes active after the first expansion",
+        "features/hook/model-switch.feature :: A skill keeps its once PreModelSwitch guard after an unanswered confirmation",
+        "features/hook/worktree-create.feature :: A skill retries only the WorktreeCreate hook that returned an invalid directory"
+      ]
     },
     {
       "id": "skill.behavior.hooks-size-limit",
@@ -356,9 +366,19 @@
     {
       "id": "skill.behavior.image-and-pdf-reference",
       "capability": "Gives the model an image or a PDF file that the text of a skill or command names with `@<path>`.",
-      "state": "open",
-      "requirement": "PSKL-04",
-      "note": "Today such a reference stays as text.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill sends its own image alongside the one the user supplied",
+        "features/slash-command/invocation.feature :: A command sends the image named in its body",
+        "features/skill/invocation.feature :: A skill includes the pages of an authored PDF",
+        "features/slash-command/invocation.feature :: A command skips an unreadable PDF and keeps the next reference"
+      ],
+      "limits": [
+        {
+          "text": "Typed starts attach supported images to the current conversation. A fork receives only text. A PDF supplies text from up to 100 pages. Files and extracted text each have a 262,144-byte limit.",
+          "decision": "D-CPL12-05"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/common-workflows"
     },
@@ -403,9 +423,10 @@
     {
       "id": "skill.behavior.long-shell-output-goes-to-a-file",
       "capability": "Saves the output of a `!` command that is too long for the text, and puts the path of the file and a short preview in its place.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "Today the whole output goes into the text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/invocation.feature :: A long shell result gives the model a preview and the saved file"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#how-injected-commands-run"
     },
@@ -479,46 +500,69 @@
     {
       "id": "skill.behavior.search-with-no-match",
       "capability": "Takes exit code 1 of a search or comparison command, such as `grep`, as a result with no match. The skill starts all the same.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "Today every exit code but 0 stops the start of the skill.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A search with no matches lets the skill start"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#when-an-injected-command-fails"
     },
     {
       "id": "skill.behavior.second-start-with-the-same-content",
       "capability": "Adds a short note when the model starts a skill again whose text did not change, in place of a second copy of the text.",
-      "state": "open",
-      "requirement": "PSKL-08",
-      "note": "Today each start sends the whole text again.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model gets a reminder until the command produces different output"
+      ],
+      "limits": [
+        {
+          "text": "Only explicit run_plugin_command calls get the reminder. Reading SKILL.md again returns its text.",
+          "decision": "D-CPL12-01"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#skill-content-lifecycle"
     },
     {
       "id": "skill.behavior.several-skills-in-one-message",
       "capability": "Starts up to six skills whose names stand one after the other at the start of one message, and gives each of them the words that follow.",
-      "state": "open",
-      "requirement": "PSKL-08",
-      "note": "Today the first name starts its skill, and the rest of the line is its arguments.",
+      "state": "declined",
+      "decision": "D-CPL12-03",
+      "note": "Pi starts the first skill and passes the rest of the message to it as arguments, including any later skill names.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#stack-several-skills-in-one-message"
     },
     {
       "id": "skill.behavior.shell-block-in-the-text",
       "capability": "Runs a fenced block that has `!` after its opening fence as one shell script when the user starts the skill, and puts the output in the place of the block before the model reads the text.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
-        "features/skill/invocation.feature :: A fenced block in a skill runs as one script and its output replaces the block"
+        "features/skill/invocation.feature :: A fenced block in a skill runs as one script and its output replaces the block",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context"
+      "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context",
+      "limits": [
+        {
+          "text": "The extension treats a fenced script as one command. It skips inline matches inside the script so a hook can block the entire script.",
+          "decision": "D-CPL12-06"
+        }
+      ]
     },
     {
       "id": "skill.behavior.shell-command-in-a-start-by-the-model",
       "capability": "Runs the `!` commands in the text of a skill or command also when the model starts it.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "Today the model gets these commands as text.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/slash-command/model-runs.feature :: The model gets the command arguments and the current shell output through the tool",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
+      "limits": [
+        {
+          "text": "The model can start a plugin command explicitly. Reading SKILL.md does not run shell commands. The Skill tool remains deferred.",
+          "decision": "D-CPL12-01"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context"
     },
@@ -535,9 +579,11 @@
     {
       "id": "skill.behavior.shell-output-with-stderr",
       "capability": "Mixes the standard error of a `!` command into its standard output, in the order in which the command writes them.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "Today the whole error text stands after the output.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/invocation.feature :: A skill receives standard output and errors in write order",
+        "features/slash-command/invocation.feature :: A command that declares shell powershell runs its context command through PowerShell when the user turns that tool on"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#how-injected-commands-run"
     },
@@ -586,9 +632,9 @@
     {
       "id": "skill.behavior.skills-after-a-compaction",
       "capability": "Puts the skills that the session started back into the conversation after a compaction, with up to 5,000 tokens for each and 25,000 for all.",
-      "state": "open",
-      "requirement": "PSKL-08",
-      "note": "The hooks of a started skill go on after a compaction today. Its text does not come back.",
+      "state": "declined",
+      "decision": "D-CPL12-04",
+      "note": "Pi keeps its summary and recent messages. The extension leaves active skill hooks in place and does not add earlier skill text back into the conversation.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#skill-content-lifecycle"
     },
@@ -676,8 +722,18 @@
     {
       "id": "skill.behavior.ultrathink",
       "capability": "Asks the model for deeper thinking in one run when a prompt or the text of a skill holds the word `ultrathink`.",
-      "state": "open",
-      "requirement": "PSKL-05",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/run-effort.feature :: Ultrathink in a skill asks for deeper reasoning and keeps the session thinking level",
+        "features/slash-command/run-effort.feature :: Ultrathink in a typed command asks for deeper reasoning",
+        "features/slash-command/run-effort.feature :: Ultrathink in a command asks for deeper reasoning when the model runs it"
+      ],
+      "limits": [
+        {
+          "text": "The instruction applies to installed skill and command bodies. It leaves Pi effort and ordinary prompts unchanged.",
+          "decision": "D-CPL12-02"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/model-config#use-ultrathink-for-one-off-deep-reasoning"
     },

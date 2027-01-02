@@ -42,6 +42,36 @@ function skillEntry(overrides: Partial<RoutingEntry> = {}): RoutingEntry {
 }
 
 describe("endedResult", () => {
+  test("a pre-switch command or request timeout refuses even without onFailure", () => {
+    // arrange
+    const entry = skillEntry({ claudeEvent: "PreModelSwitch" });
+    const facts = { ...SUCCESS, timedOut: true, exitCode: null };
+    const refusal = { kind: "block", reason: "A hook timed out before it could answer." };
+
+    // act
+    const command = endedResult(entry, facts, NOOP, undefined);
+    const request = requestFailure(entry, facts, {
+      kind: "noop",
+      failure: { kind: "http", error: "timeout" },
+    });
+
+    // assert
+    assert.deepStrictEqual(command, refusal);
+    assert.deepStrictEqual(request, refusal);
+  });
+
+  test("a model switch timeout preserves the configured onFailure explanation", () => {
+    // arrange
+    const entry = skillEntry({ claudeEvent: "PreModelSwitch" });
+    const strict = { kind: "block", reason: "strict timeout" } as const;
+
+    // act
+    const result = endedResult(entry, { ...SUCCESS, timedOut: true }, NOOP, strict);
+
+    // assert
+    assert.deepStrictEqual(result, strict);
+  });
+
   for (const { answer, ended } of [
     { answer: NOOP, ended: { kind: "noop", succeeded: true } },
     {
@@ -160,6 +190,8 @@ const STRICT = { type: "http", url: "http://local.test/", once: true, onFailure:
 describe("requestFailure", () => {
   for (const claudeEvent of [
     "Notification",
+    "FileChanged",
+    "InstructionsLoaded",
     "StopFailure",
     "SessionEnd",
     "SubagentStart",

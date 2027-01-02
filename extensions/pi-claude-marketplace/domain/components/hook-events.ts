@@ -31,7 +31,7 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
 
 /**
  * The supported Claude hook events (bucket A). A plugin declaring hooks
- * under any other event key (an inapplicable event, `PreModelSwitch`, or
+ * under any other event key (an inapplicable event or
  * `DirectoryAdded`, which Pi has no event for) trips
  * TOOL-02(c): the hooks of that event drop, the plugin reads
  * `(partially-available) {unsupported hooks}`, and info lists the event as
@@ -45,13 +45,15 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * `none` rule like `UserPromptSubmit`; `StopFailure`: the closed error-type
  * set like `SessionStart`). `UserPromptExpansion` comes
  * next (D-PG6-21): its matcher selects on `command_name` by the rules
- * of a tool matcher, with no tool name map (D-PG6-19). The matcher of
- * `PostModelSwitch` selects on the canonical model name (D-RG3-01).
+ * of a tool matcher, with no tool name map (D-PG6-19). Both model switch
+ * hooks select on the canonical model name (D-RG3-01).
  * `SubagentStart` and `SubagentStop` match the child's agent type (D-RG4-04).
- * `Notification` is last, and its matcher selects on `notification_type`, the
- * one type `idle_prompt` that the idle clock raises (D-RG9-03). Every admitted
- * event currently has a dispatch translator; each dispatch owner pins that
- * invariant with an exhaustive record keyed by `DispatchableEvent`.
+ * `Notification` selects on `notification_type` (D-RG9-03).
+ * `FileChanged` matches the basename of the changed file.
+ * `InstructionsLoaded` matches the reason Pi loaded the file.
+ * `PreSkillShellCommand` matches the shell name before a plugin runs a command.
+ * Each dispatch owner uses an exhaustive record keyed by `DispatchableEvent`
+ * so that every admitted event has a translator.
  */
 const ADMITTED_EVENT_NAMES = [
   "SessionStart",
@@ -65,10 +67,18 @@ const ADMITTED_EVENT_NAMES = [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PreModelSwitch",
   "PostModelSwitch",
+  "WorktreeCreate",
   "SubagentStart",
   "SubagentStop",
+  "PostToolBatch",
+  "Interrupt",
+  "PermissionRequest",
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
+  "PreSkillShellCommand",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -114,7 +124,7 @@ export const BUCKET_A_EVENTS = ADMITTED_EVENT_NAMES satisfies readonly Exclude<
 export type BucketAEvent = (typeof BUCKET_A_EVENTS)[number];
 
 /**
- * The three bucket-A events whose matcher targets a Claude tool name
+ * The bucket-A events whose matcher targets a Claude tool name
  * (translated to Pi form at parse time via the TOOL-01 reverse map in
  * `hook-tool-names.ts`). Every other bucket-A event is a non-tool event
  * whose matcher targets a `source` / `reason` / `trigger` field on the
@@ -124,6 +134,7 @@ export const TOOL_EVENTS = [
   "PreToolUse",
   "PostToolUse",
   "PostToolUseFailure",
+  "PermissionRequest",
 ] as const satisfies readonly BucketAEvent[];
 
 /**
@@ -165,10 +176,13 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * | Stop             | (none)         | (none -- no upstream matcher support)                        |
  * | StopFailure      | `error`        | `stopReason` error-type classification                       |
  * | UserPromptExpansion | `command_name` | the Claude-form name of the typed command (D-PG6-19)      |
+ * | PreModelSwitch   | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
  * | PostModelSwitch  | `to_model`     | the canonical Claude Code name of the target model (D-RG3-01) |
  * | SubagentStart    | `agent_type`   | the child's agent name (D-RG4-04)                            |
  * | SubagentStop     | `agent_type`   | the child's agent name (D-RG4-04)                            |
  * | Notification     | `notification_type` | the fixed idle_prompt of the idle clock (D-RG9-03) |
+ * | FileChanged      | `file_path`    | basename of the watched file                                 |
+ * | InstructionsLoaded | `load_reason` | first prompt or successful compaction                       |
  *
  * D-CF5-01, D-CF5-02, D-CF5-03, D-CF5-04, D-CF5-21: dispatch compares a
  * matcher with the mapped value, never with Pi's own value.
@@ -186,7 +200,7 @@ type MatcherRule = "tool" | "closed-set" | "name" | "model-name" | "notification
  * regular expression, which `parseNameMatcher` reads. Only an expression that
  * does not compile drops its group.
  *
- * A `model-name` matcher (`PostModelSwitch`) is read as a `name` matcher and
+ * A `model-name` matcher (either model switch event) is read as a `name` matcher and
  * tested against the canonical name of the target model (D-RG3-01). No group
  * drops for its matcher, an invalid pattern included: Claude Code stages such
  * a hook and runs it only for a model it has no name for (D-RG3-02).
@@ -207,17 +221,25 @@ export const MATCHER_RULES = {
   Stop: "none",
   StopFailure: "closed-set",
   UserPromptExpansion: "name",
+  PreModelSwitch: "model-name",
   PostModelSwitch: "model-name",
+  WorktreeCreate: "none",
   SubagentStart: "name",
   SubagentStop: "name",
+  PostToolBatch: "none",
+  Interrupt: "name",
+  PermissionRequest: "tool",
   Notification: "notification-type",
+  FileChanged: "name",
+  InstructionsLoaded: "closed-set",
+  PreSkillShellCommand: "name",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**
- * The one notification type that Pi raises, the idle clock's, which a
- * Notification matcher is tested against (D-RG9-01, D-RG9-03).
+ * The notification types used to test a Notification matcher at install time.
  */
 export const IDLE_NOTIFICATION_TYPE = "idle_prompt";
+export const PERMISSION_NOTIFICATION_TYPE = "permission_prompt";
 
 /**
  * Compatibility name for the exact admitted event union and the key domain
@@ -309,6 +331,11 @@ const SESSION_END_REASONS = ["clear", "resume", "logout", "prompt_input_exit", "
 /** Literal union of SessionEnd `reason` values, derived from the tuple above. */
 export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
 
+const INSTRUCTION_LOAD_REASONS = ["session_start", "compact"] as const;
+
+/** Reasons Pi can report for loading an instruction file. */
+export type InstructionLoadReason = (typeof INSTRUCTION_LOAD_REASONS)[number];
+
 /**
  * Closed set of Claude-side matcher values admissible per non-tool
  * bucket-A event. A matcher is a list of values (`closedSetMatcherValues`,
@@ -357,7 +384,7 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *   - **SubagentStart** and **SubagentStop**: omitted entirely. An agent type
  *     is an open name.
  *
- *   - **PostModelSwitch**: omitted entirely. Its matcher selects on a model
+ *   - **PreModelSwitch** and **PostModelSwitch** select on a model
  *     name (D-RG3-01), and a closed set would drop a matcher that names no
  *     model in it, which Claude Code keeps (D-RG3-02).
  *
@@ -379,11 +406,12 @@ export const NON_TOOL_EVENT_CLOSED_SETS = {
   // `overflow` both project to `auto`.
   PreCompact: new Set(["manual", "auto"]),
   PostCompact: new Set(["manual", "auto"]),
+  InstructionsLoaded: new Set<string>(INSTRUCTION_LOAD_REASONS),
   // UserPromptSubmit and Stop intentionally omitted -- their `none` rule in
   // MATCHER_RULES is their no-matcher-support disposition.
   // UserPromptExpansion is omitted too: its command name has no closed set.
   // SubagentStart and SubagentStop are omitted too: an agent type is open.
-  // PostModelSwitch is omitted too: its model name has no closed set.
+  // Model names have no closed set for either model switch event.
   // Notification is omitted too: no group drops for its matcher (D-RG9-03).
   // SFAIL-03: the closed error-type vocabulary for StopFailure, built from
   // the `STOP_FAILURE_ERROR_TYPES` single source of truth above. Membership

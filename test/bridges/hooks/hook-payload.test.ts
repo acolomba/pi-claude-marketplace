@@ -41,6 +41,50 @@ interface PayloadCase {
 
 const PAYLOAD_CASES: readonly PayloadCase[] = [
   {
+    claudeEvent: "PreSkillShellCommand",
+    diagnosedOmissions: ["toolName", "input", "toolCallId", "commandName", "invokedBy"],
+    benignOmission: "type",
+    envelope: () => ({
+      type: "tool_call",
+      toolName: "bash",
+      input: { command: "echo hello" },
+      toolCallId: "id:preamble-1",
+      commandName: "demo:run",
+      invokedBy: "claude",
+    }),
+    payloadFields: {
+      tool_name: "Bash",
+      tool_input: { command: "echo hello" },
+      tool_use_id: "id:preamble-1",
+      command_name: "demo:run",
+      invoked_by: "claude",
+      command_source: "plugin",
+    },
+  },
+  {
+    claudeEvent: "InstructionsLoaded",
+    diagnosedOmissions: ["file_path", "memory_type", "load_reason"],
+    benignOmission: "content",
+    envelope: () => ({
+      file_path: "/workspace/AGENTS.md",
+      memory_type: "Project",
+      load_reason: "compact",
+      content: "private",
+    }),
+    payloadFields: {
+      file_path: "/workspace/AGENTS.md",
+      memory_type: "Project",
+      load_reason: "compact",
+    },
+  },
+  {
+    claudeEvent: "FileChanged",
+    diagnosedOmissions: ["file_path", "event"],
+    benignOmission: "content",
+    envelope: () => ({ file_path: "/workspace/.env", event: "change", content: "private" }),
+    payloadFields: { file_path: "/workspace/.env", event: "change" },
+  },
+  {
     claudeEvent: "SessionStart",
     diagnosedOmissions: [],
     benignOmission: "source",
@@ -158,6 +202,13 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
     },
   },
   {
+    claudeEvent: "PreModelSwitch",
+    diagnosedOmissions: ["to_model", "source"],
+    benignOmission: "from_model",
+    envelope: () => ({ to_model: "next", requested_model: "next", source: "sdk" }),
+    payloadFields: { to_model: "next", requested_model: "next", source: "sdk" },
+  },
+  {
     claudeEvent: "PostModelSwitch",
     diagnosedOmissions: ["to_model", "source"],
     benignOmission: "from_model",
@@ -202,6 +253,13 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
       last_assistant_message: "Reviewed.",
       agent_transcript_path: "/sessions/child-session.jsonl",
     },
+  },
+  {
+    claudeEvent: "WorktreeCreate",
+    diagnosedOmissions: ["name"],
+    benignOmission: "agent",
+    envelope: () => ({ name: "review", agent: "demo:reviewer" }),
+    payloadFields: { name: "review" },
   },
   {
     claudeEvent: "Notification",

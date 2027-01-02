@@ -23,7 +23,7 @@ export type EditBatchDecision =
   | { readonly kind: "original"; readonly category: "shape" | "field" | "value" }
   | { readonly kind: "accepted"; readonly input: NativeInput };
 
-type PairProposal =
+export type PairProposal =
   | {
       readonly kind: "accepted";
       readonly target: string;
@@ -32,7 +32,7 @@ type PairProposal =
     }
   | { readonly kind: "ignored"; readonly category: "shape" | "field" | "value" };
 
-function decodePairProposal(value: unknown, cwd: string, home: string): PairProposal {
+export function decodePairProposal(value: unknown, cwd: string, home: string): PairProposal {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return { kind: "ignored", category: "shape" };
   }

@@ -60,22 +60,24 @@ test("preserves a positive fractional timeout", () => {
   assert.strictEqual(timeoutSeconds, 0.25);
 });
 
-test("defaults a blocking UserPromptSubmit timeout to 30 seconds", () => {
-  // arrange
-  const options = {
-    raw: undefined,
-    event: "UserPromptSubmit",
-    pluginId: "prompt-plugin",
-    lane: "blocking",
-    handlerType: "command",
-  } as const;
+for (const event of ["UserPromptSubmit", "PreModelSwitch"] as const) {
+  test(`defaults a blocking ${event} timeout to 30 seconds`, () => {
+    // arrange
+    const options = {
+      raw: undefined,
+      event,
+      pluginId: "prompt-plugin",
+      lane: "blocking",
+      handlerType: "command",
+    } as const;
 
-  // act
-  const timeoutSeconds = resolveTimeoutSeconds(options);
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
 
-  // assert
-  assert.strictEqual(timeoutSeconds, 30);
-});
+    // assert
+    assert.strictEqual(timeoutSeconds, 30);
+  });
+}
 
 test("defaults a blocking SessionEnd timeout to 1.5 seconds", () => {
   // arrange
@@ -163,6 +165,25 @@ test("D-RG9-02: defaults a blocking Notification command hook timeout to the han
   // assert
   assert.strictEqual(timeoutSeconds, 600);
 });
+
+for (const event of ["FileChanged", "InstructionsLoaded", "PreSkillShellCommand"] as const) {
+  test(`uses the default command timeout of 600 seconds for ${event}`, () => {
+    // arrange
+    const options = {
+      raw: undefined,
+      event,
+      pluginId: "watch",
+      lane: "blocking",
+      handlerType: "command",
+    } as const;
+
+    // act
+    const timeoutSeconds = resolveTimeoutSeconds(options);
+
+    // assert
+    assert.strictEqual(timeoutSeconds, 600);
+  });
+}
 
 test("defaults a background event timeout to 600 seconds", () => {
   // arrange

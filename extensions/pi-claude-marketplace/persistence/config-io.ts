@@ -55,6 +55,7 @@ const MARKETPLACE_CONFIG_ENTRY_SCHEMA = Type.Object({
  * machine fact owned by `state.json`.
  */
 const PLUGIN_CONFIG_ENTRY_SCHEMA = Type.Object({
+  allowChannels: Type.Optional(Type.Boolean()),
   enabled: Type.Optional(Type.Boolean()),
 });
 
@@ -79,6 +80,7 @@ const CONFIG_SCHEMA = Type.Object({
   plugins: Type.Optional(Type.Record(Type.String(), PLUGIN_CONFIG_ENTRY_SCHEMA)),
   autoapply: Type.Optional(Type.Boolean()),
   disableAllHooks: Type.Optional(Type.Boolean()),
+  disableSkillShellExecution: Type.Optional(Type.Boolean()),
   allowedHttpHookUrls: Type.Optional(Type.Array(Type.String())),
   httpHookAllowedEnvVars: Type.Optional(Type.Array(Type.String())),
 });

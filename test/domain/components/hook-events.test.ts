@@ -18,14 +18,14 @@ import type { ClaudeHookEvent } from "../../../extensions/pi-claude-marketplace/
 void ("SessionStart" satisfies BucketAEvent);
 void ("Notification" satisfies BucketAEvent);
 // @ts-expect-error Events outside bucket A are not admitted.
-void ("PermissionRequest" satisfies BucketAEvent);
+void ("PermissionDenied" satisfies BucketAEvent);
 void ("PreToolUse" satisfies ToolEvent);
 // @ts-expect-error A non-tool event is not a ToolEvent.
 void ("SessionStart" satisfies ToolEvent);
 void ("StopFailure" satisfies DispatchableEvent);
 void ("Notification" satisfies DispatchableEvent);
 // @ts-expect-error Events outside bucket A are not dispatchable.
-void ("PermissionRequest" satisfies DispatchableEvent);
+void ("PermissionDenied" satisfies DispatchableEvent);
 void ("rate_limit" satisfies StopFailureErrorType);
 // @ts-expect-error Error types use the closed vocabulary.
 void ("timeout" satisfies StopFailureErrorType);
@@ -53,10 +53,18 @@ describe("BUCKET_A_EVENTS", () => {
       "Stop",
       "StopFailure",
       "UserPromptExpansion",
+      "PreModelSwitch",
       "PostModelSwitch",
+      "WorktreeCreate",
       "SubagentStart",
       "SubagentStop",
+      "PostToolBatch",
+      "Interrupt",
+      "PermissionRequest",
       "Notification",
+      "FileChanged",
+      "InstructionsLoaded",
+      "PreSkillShellCommand",
     ] as const;
 
     // act
@@ -70,7 +78,12 @@ describe("BUCKET_A_EVENTS", () => {
 describe("TOOL_EVENTS", () => {
   test("publishes the complete tool-event subset", () => {
     // arrange
-    const expectedEvents = ["PreToolUse", "PostToolUse", "PostToolUseFailure"] as const;
+    const expectedEvents = [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+    ] as const;
 
     // act
     const events = TOOL_EVENTS;
@@ -81,7 +94,12 @@ describe("TOOL_EVENTS", () => {
 
   test("retains tool events in their admitted-event relative order", () => {
     // arrange
-    const expectedEvents = ["PreToolUse", "PostToolUse", "PostToolUseFailure"] as const;
+    const expectedEvents = [
+      "PreToolUse",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "PermissionRequest",
+    ] as const;
     const toolEventMembers: ReadonlySet<string> = new Set(TOOL_EVENTS);
 
     // act
@@ -120,10 +138,18 @@ describe("MATCHER_RULES", () => {
       Stop: "none",
       StopFailure: "closed-set",
       UserPromptExpansion: "name",
+      PreModelSwitch: "model-name",
       PostModelSwitch: "model-name",
+      WorktreeCreate: "none",
       SubagentStart: "name",
       SubagentStop: "name",
+      PostToolBatch: "none",
+      Interrupt: "name",
+      PermissionRequest: "tool",
       Notification: "notification-type",
+      FileChanged: "name",
+      InstructionsLoaded: "closed-set",
+      PreSkillShellCommand: "name",
     } as const;
 
     // act
@@ -142,6 +168,7 @@ describe("NON_TOOL_EVENT_CLOSED_SETS", () => {
       SessionEnd: new Set(["clear", "resume", "logout", "prompt_input_exit", "other"]),
       PreCompact: new Set(["manual", "auto"]),
       PostCompact: new Set(["manual", "auto"]),
+      InstructionsLoaded: new Set(["session_start", "compact"]),
       StopFailure: new Set([
         "rate_limit",
         "overloaded",
@@ -168,6 +195,17 @@ describe("NON_TOOL_EVENT_CLOSED_SETS", () => {
 });
 
 describe("closedSetMatcherValues", () => {
+  test("an instruction matcher for compaction excludes session startup", () => {
+    // arrange
+    const matcher = "^compact$";
+
+    // act
+    const reasons = closedSetMatcherValues("InstructionsLoaded", matcher);
+
+    // assert
+    assert.deepStrictEqual(reasons, ["compact"]);
+  });
+
   for (const { event, matcher, expectedValues } of [
     { event: "StopFailure", matcher: "rate_limit", expectedValues: ["rate_limit"] },
     {

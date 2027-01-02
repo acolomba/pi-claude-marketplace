@@ -126,8 +126,10 @@
     {
       "id": "env.var.CLAUDE_CODE_DISABLE_ULTRATHINK",
       "capability": "Turns off the word `ultrathink`, which asks for deeper thinking.",
-      "state": "open",
-      "requirement": "PSKL-05",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/run-effort.feature :: The user can disable the ultrathink instruction for a command"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -867,9 +869,10 @@
     {
       "id": "setting.key.disableSkillShellExecution",
       "capability": "Stops the shell commands that a skill or a command holds in its text. A fixed sentence stands in their place.",
-      "state": "open",
-      "requirement": "PSKL-03",
-      "note": "The setting has no effect here today, and these commands run.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/invocation.feature :: A trusted project stops inline and fenced shell commands in an installed slash command"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disableskillshellexecution"
     },

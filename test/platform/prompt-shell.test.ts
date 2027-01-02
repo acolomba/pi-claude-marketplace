@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { fstatSync } from "node:fs";
+import { mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -286,7 +287,7 @@ describe("createPromptShellRunner", () => {
     assert.deepStrictEqual(launches, [
       [
         "bash",
-        ["-c", "git status"],
+        ["-c", "exec 2>&1; git status"],
         {
           cwd: "/work",
           env: { HOME: "/home/user" },
@@ -349,7 +350,7 @@ describe("createPromptShellRunner", () => {
       host: windowsHost({}, [GIT_BASH]),
       shell: "bash",
       file: GIT_BASH,
-      args: ["-c", "Get-Date"],
+      args: ["-c", "exec 2>&1; Get-Date"],
       detached: false,
     },
   ] satisfies ReadonlyArray<{
@@ -433,6 +434,115 @@ describe("createPromptShellRunner", () => {
       );
     });
   }
+
+  test("PowerShell writes both streams to one private descriptor with no name left on disk", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(tmpdir(), "prompt-powershell-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const dataRoot = path.join(scopeRoot, "pi-claude-marketplace", "data");
+    const command = "Write-Output 'literal $value'";
+    const script = [
+      "const fs = require('node:fs');",
+      "fs.writeSync(1, 'A');",
+      "fs.writeSync(2, 'λ');",
+      "fs.writeSync(1, 'C');",
+      "process.exitCode = 27;",
+    ].join("\n");
+    const launches: Launch[] = [];
+    const run = createPromptShellRunner({
+      host: windowsHost({}, []),
+      spawn: (file, args, options) => {
+        launches.push([file, args, options]);
+        return NODE_PROMPT_SHELL_SPAWN(process.execPath, ["-e", script], options);
+      },
+    });
+
+    // act
+    const result = await run({
+      command,
+      shell: "powershell",
+      cwd: scopeRoot,
+      env: {},
+      capture: { scopeRoot, dataRoot },
+    });
+
+    // assert
+    assert.deepStrictEqual(result, {
+      kind: "exited",
+      shell: "powershell",
+      code: 27,
+      stdout: "AλC",
+      stderr: "",
+    });
+    assert.deepStrictEqual(
+      launches.map(([file, args]) => [file, ...args]),
+      [["powershell.exe", "-NoProfile", "-Command", command]],
+    );
+    assert.deepStrictEqual(await readdir(path.join(dataRoot, "_shared", "hook-output")), []);
+  });
+
+  test("PowerShell refuses a linked output folder before starting the command", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(tmpdir(), "prompt-powershell-link-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const dataRoot = path.join(scopeRoot, "pi-claude-marketplace");
+    await symlink(scopeRoot, dataRoot, "dir");
+    let launches = 0;
+    const run = createPromptShellRunner({
+      host: linuxHost(),
+      spawn: () => {
+        launches++;
+        throw new Error("unexpected launch");
+      },
+    });
+
+    // act
+    const result = await run({
+      command: "Write-Output hi",
+      shell: "powershell",
+      cwd: scopeRoot,
+      env: {},
+      capture: { scopeRoot, dataRoot },
+    });
+
+    // assert
+    assert.strictEqual(result.kind, "not-started");
+    assert.strictEqual(launches, 0);
+    assert.deepStrictEqual(await readdir(scopeRoot), ["pi-claude-marketplace"]);
+  });
+
+  test("PowerShell closes its private output descriptor if the launch fails", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(tmpdir(), "prompt-powershell-missing-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const dataRoot = path.join(scopeRoot, "pi-claude-marketplace", "data");
+    let fd = -1;
+    const run = createPromptShellRunner({
+      host: linuxHost(),
+      spawn: (_file, _args, options) => {
+        const [, output, errors] = options.stdio;
+        assert.strictEqual(typeof output, "number");
+        assert.strictEqual(errors, output);
+        fd = Number(output);
+        assert.strictEqual(fstatSync(fd).mode & 0o777, 0o600);
+        assert.strictEqual(fstatSync(fd).nlink, 0);
+        throw new Error("spawn pwsh ENOENT");
+      },
+    });
+
+    // act
+    const result = await run({
+      command: "Get-Date",
+      shell: "powershell",
+      cwd: scopeRoot,
+      env: {},
+      capture: { scopeRoot, dataRoot },
+    });
+
+    // assert
+    assert.deepStrictEqual(result, { kind: "not-started", message: "spawn pwsh ENOENT" });
+    assert.throws(() => fstatSync(fd), { code: "EBADF" });
+  });
 
   test("D-CF1-02: decodes a character split across output chunks whole", async () => {
     // arrange

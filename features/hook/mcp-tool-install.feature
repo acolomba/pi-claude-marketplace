@@ -146,7 +146,7 @@ Feature: Hook MCP tool install
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name  | event             | matcher | type     | server | tool | input                            |
       | guard | PreToolUse        | Bash    | mcp_tool | guard  | echo | {"text":"${tool_input.command}"} |
-      | ask   | PermissionRequest | Bash    | command  |        |      |                                  |
+      | ask   | PermissionDenied | Bash    | command  |        |      |                                  |
     When the user runs "/claude:plugin apply --scope user"
     Then the result has these fields:
       | kind           | reconcile-applied-cascade           |

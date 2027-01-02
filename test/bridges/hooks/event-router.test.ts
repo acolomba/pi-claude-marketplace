@@ -3146,16 +3146,23 @@ test("registered turn_end sends a follow-up's context before the agent reads it 
   assert.deepStrictEqual(runtime.drainFollowUpContext(), []);
 });
 
-test("rebuildRoutingTables preserves stable plugin and declaration order in all fifteen buckets", () => {
+test("rebuildRoutingTables preserves stable plugin and declaration order in every bucket", () => {
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
+    "FileChanged",
+    "InstructionsLoaded",
+    "Interrupt",
     "Notification",
+    "PermissionRequest",
     "PostCompact",
     "PostModelSwitch",
+    "PostToolBatch",
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
     "PreToolUse",
     "SessionEnd",
     "SessionStart",
@@ -3165,6 +3172,7 @@ test("rebuildRoutingTables preserves stable plugin and declaration order in all 
     "SubagentStop",
     "UserPromptExpansion",
     "UserPromptSubmit",
+    "WorktreeCreate",
   ] satisfies readonly BucketAEvent[];
   const configFor = (label: string): HooksConfig =>
     Object.fromEntries(
@@ -3879,6 +3887,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     SessionStart: byTool,
     UserPromptSubmit: ignored,
     PreToolUse: byTool,
+    PreSkillShellCommand: byName,
     PostToolUse: byTool,
     PostToolUseFailure: byTool,
     PreCompact: byTool,
@@ -3887,9 +3896,16 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     Stop: ignored,
     StopFailure: byTool,
     UserPromptExpansion: byName,
+    PreModelSwitch: byName,
     PostModelSwitch: byName,
+    WorktreeCreate: ignored,
     SubagentStart: byName,
     SubagentStop: byName,
+    PostToolBatch: ignored,
+    Interrupt: byName,
+    InstructionsLoaded: byTool,
+    FileChanged: byName,
+    PermissionRequest: byTool,
     Notification: byName,
   };
   const config: HooksConfig = Object.fromEntries(
@@ -3986,12 +4002,19 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
 
   // assert
   assert.deepStrictEqual(table, [
+    { event: "FileChanged", commands: [] },
+    { event: "InstructionsLoaded", commands: [] },
+    { event: "Interrupt", commands: [] },
     { event: "Notification", commands: [] },
+    { event: "PermissionRequest", commands: [] },
     { event: "PostCompact", commands: [] },
     { event: "PostModelSwitch", commands: [] },
+    { event: "PostToolBatch", commands: [] },
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
+    { event: "PreModelSwitch", commands: [] },
+    { event: "PreSkillShellCommand", commands: [] },
     { event: "PreToolUse", commands: ["kept-handler"] },
     { event: "SessionEnd", commands: [] },
     { event: "SessionStart", commands: [] },
@@ -4001,6 +4024,7 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
     { event: "SubagentStop", commands: [] },
     { event: "UserPromptExpansion", commands: [] },
     { event: "UserPromptSubmit", commands: [] },
+    { event: "WorktreeCreate", commands: [] },
   ]);
 });
 
@@ -8705,6 +8729,45 @@ test("holds the SessionStart context of a compaction between two turns when the 
   ]);
 });
 
+test("PHRN-11: a stopped tool ends a mixed batch once and a single call needs no abort", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-defer-");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeRecordingPi();
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, { cwd: root });
+  const end = registeredHandler(registrations, "turn_end");
+  const controller = new AbortController();
+  const context = makeContext(root, root);
+  const abort = t.mock.fn(() => {
+    controller.abort();
+  });
+  Object.assign(context, { signal: controller.signal, abort });
+  const mixed = { ...RUN_EVENTS.tool_turn_end, toolResults: [{}, {}] };
+  runtime.hookStopped = true;
+
+  // act
+  await end({ ...mixed, toolResults: [{}] }, context);
+  const afterSingle = abort.mock.callCount();
+  runtime.nestedHookStopped = true;
+  await end({ ...mixed, toolResults: [{}] }, context);
+  const nested = abort.mock.callCount();
+  runtime.nestedHookStopped = false;
+  Object.assign(context, {
+    signal: new AbortController().signal,
+    abort: () => {
+      abort();
+      Object.assign(context, { signal: controller.signal });
+    },
+  });
+  await end(mixed, context);
+  await end(mixed, context);
+
+  // assert
+  assert.strictEqual(afterSingle, 0);
+  assert.strictEqual(nested, 1);
+  assert.strictEqual(abort.mock.callCount(), 2);
+});
+
 test("starts a new registration's run idle, so its compaction holds the SessionStart context (HKRL-03)", async (t) => {
   // arrange
   const { root } = await createHermeticEnvironment(t, "hooks-router-compaction-reregister-");
@@ -9186,10 +9249,14 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
   if (child) {
     return (
       [
+        "PreSkillShellCommand",
         "PreToolUse",
         "PostToolUse",
         "PostToolUseFailure",
+        "PostToolBatch",
+        "PermissionRequest",
         "StopFailure",
+        "WorktreeCreate",
         "SubagentStart",
         "SubagentStop",
       ] as BucketAEvent[]
@@ -9286,8 +9353,152 @@ async function fireIdle(run: PolicyRun): Promise<void> {
   }
 }
 
+for (const [condition, reason] of [
+  ["no hooks", undefined],
+  ["no worktree", undefined],
+  ["foreign tool", undefined],
+  ["no agent name", undefined],
+  ["unknown placement", undefined],
+  ["original pin", undefined],
+  ["reload between handlers", "The session changed before WorktreeCreate ran."],
+  ["reload before hook", "The session changed before WorktreeCreate ran."],
+  ["reload during hook", "The session changed while WorktreeCreate ran."],
+  ["new source pin", "WorktreeCreate could not verify the local agent in the selected directory."],
+  ["other placement", "WorktreeCreate could not verify the local agent in the selected directory."],
+  ["local", undefined],
+] as const) {
+  test(`checks worktree placement after tool limits with ${condition}`, async (t) => {
+    // arrange
+    const { root } = await createHermeticEnvironment(t, "hooks-worktree-placement-");
+    const runtime = createHooksRuntime();
+    const { pi, registrations } = makeRecordingPi();
+    Object.assign(pi, { getAllTools: condition === "foreign tool" ? () => [] : worktreeTools });
+    const dispatched: BucketAEvent[] = [];
+    const bridge = await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+      cwd: root,
+      executor: (entry) => {
+        dispatched.push(entry.claudeEvent);
+        if (condition === "reload during hook") {
+          runtime.advanceGeneration();
+        }
+
+        return Promise.resolve({
+          kind: "mutate",
+          worktreePath: condition === "new source pin" ? path.dirname(root) : root,
+        });
+      },
+    });
+    let checked = 0;
+    bridge.registerWorktrees((_name, cwd) => {
+      checked += 1;
+      if (condition === "reload before hook") {
+        runtime.advanceGeneration();
+      }
+
+      if (
+        condition === "unknown placement" ||
+        (condition === "new source pin" && cwd === root && dispatched.length > 0)
+      ) {
+        return Promise.resolve(undefined);
+      }
+
+      return Promise.resolve(
+        (condition === "other placement" || condition === "original pin") && checked === 2
+          ? "different-agent"
+          : "original-agent",
+      );
+    });
+    if (condition !== "no hooks") {
+      runtime.setRoutingBucket("WorktreeCreate", [
+        routeEntry("WorktreeCreate", "", "create", root),
+      ]);
+    }
+
+    const input = {
+      agent: condition === "no agent name" ? 12 : "demo:reviewer",
+      task: "Review",
+      worktree: condition !== "no worktree",
+      ...(condition === "original pin" ? { cwd: "remote" } : {}),
+    };
+
+    // act
+    const event = { type: "tool_call", toolCallId: "worktree", toolName: "subagent", input };
+    const context = makeContext(root, root);
+    await registeredHandler(registrations, "tool_call")(event, context);
+    if (condition === "reload between handlers") {
+      runtime.advanceGeneration();
+    }
+
+    const result = await registeredHandler(registrations, "tool_call", 1)(event, context);
+
+    // assert
+    assert.deepStrictEqual(
+      dispatched,
+      ["local", "other placement", "new source pin", "reload during hook"].includes(condition)
+        ? ["WorktreeCreate"]
+        : [],
+    );
+    assert.deepStrictEqual(result, reason === undefined ? undefined : { block: true, reason });
+    assert.strictEqual(event.input.worktree, condition !== "no worktree" && condition !== "local");
+  });
+}
+
+function worktreeTools() {
+  return [{ name: "subagent", sourceInfo: { path: "<inline:pi-subagents:fanout-child>" } }];
+}
+
+for (const foreign of [true, false]) {
+  test(
+    foreign
+      ? "leaves a different extension's subagent tool alone"
+      : "blocks a worktree request when the session changes during preflight",
+    async (t) => {
+      // arrange
+      const { root } = await createHermeticEnvironment(t, "hooks-worktree-preflight-");
+      const runtime = createHooksRuntime();
+      const { pi, registrations } = makeRecordingPi();
+      Object.assign(pi, { getAllTools: foreign ? () => [] : worktreeTools });
+      const dispatched: BucketAEvent[] = [];
+      await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+        cwd: root,
+        executor: (entry) => {
+          dispatched.push(entry.claudeEvent);
+          if (!foreign) {
+            runtime.advanceGeneration();
+          }
+
+          return Promise.resolve({ kind: "noop" });
+        },
+      });
+      runtime.setRoutingBucket("PreToolUse", [routeEntry("PreToolUse", "*", "guard", root)]);
+      runtime.setRoutingBucket("WorktreeCreate", [
+        routeEntry("WorktreeCreate", "", "create", root),
+      ]);
+      const input = { agent: "demo:reviewer", task: "Review", worktree: true };
+
+      // act
+      const result = await registeredHandler(registrations, "tool_call")(
+        { type: "tool_call", toolCallId: "worktree", toolName: "subagent", input },
+        makeContext(root, root),
+      );
+
+      // assert
+      assert.deepStrictEqual(dispatched, ["PreToolUse"]);
+      assert.deepStrictEqual(
+        result,
+        foreign
+          ? undefined
+          : { block: true, reason: "The session changed before WorktreeCreate ran." },
+      );
+    },
+  );
+}
+
 // The Pi events that would run each admitted event's hooks.
-const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
+const POLICY_FIRES: Record<
+  Exclude<BucketAEvent, "PreSkillShellCommand">,
+  (run: PolicyRun) => Promise<void>
+> = {
   SessionStart: async ({ registrations, context }) => {
     await registeredHandler(registrations, "session_start")(
       { type: "session_start", reason: "new" },
@@ -9314,6 +9525,20 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
       context,
     );
   },
+  PostToolBatch: async (run) => {
+    await fireToolResult(run, false);
+    await registeredHandler(run.registrations, "turn_end")(
+      {
+        type: "turn_end",
+        message: { role: "assistant", stopReason: "toolUse", content: [] },
+        context: { pendingMessages: [] },
+        toolResults: [
+          { role: "toolResult", toolCallId: "policy-call", toolName: "bash", content: [] },
+        ],
+      },
+      run.context,
+    );
+  },
   PostToolUse: (run) => fireToolResult(run, false),
   PostToolUseFailure: (run) => fireToolResult(run, true),
   PreCompact: async ({ registrations, context }) => {
@@ -9337,6 +9562,17 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
   },
   Stop: (run) => fireSettle(run, "stop"),
   StopFailure: (run) => fireSettle(run, "error"),
+  WorktreeCreate: async ({ registrations, context }) => {
+    const event = {
+      type: "tool_call",
+      toolCallId: "policy-call",
+      toolName: "subagent",
+      input: { agent: "demo:reviewer", task: "Review", worktree: true },
+    };
+    await registeredHandler(registrations, "tool_call")(event, context);
+    await registeredHandler(registrations, "tool_call", 1)(event, context);
+  },
+  PreModelSwitch: fireModelSelect,
   PostModelSwitch: fireModelSelect,
   // HEVT-05, HEVT-06: the run start of a named agent runs SubagentStart, and
   // its stop boundary runs SubagentStop, both in a child only.
@@ -9348,13 +9584,51 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
     await fireSettle(run, "stop");
   },
   // D-RG9-01: the idle clock runs it in the main terminal session only.
+  Interrupt: async ({ registrations, context }) => {
+    await registeredHandler(
+      registrations,
+      "agent_settled",
+      1,
+    )({ type: "agent_settled", aborted: true }, context);
+  },
+  PermissionRequest: (run) => POLICY_FIRES.PreToolUse(run),
   Notification: fireIdle,
+  InstructionsLoaded: async (run) => {
+    await POLICY_FIRES.SessionStart(run);
+    await registeredHandler(run.registrations, "before_agent_start")(
+      {
+        ...PROMPT_TURN,
+        systemPromptOptions: {
+          contextFiles: [{ path: path.join(run.context.cwd, "AGENTS.md"), content: "hello" }],
+        },
+      },
+      run.context,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+  },
+  FileChanged: async (run) => {
+    await POLICY_FIRES.SessionStart(run);
+    await fs.promises.writeFile(path.join(run.context.cwd, "observed"), "hello");
+    for (
+      let turn = 0;
+      turn < 100 && run.dispatched.length === 0 && process.env.PI_SUBAGENT_CHILD !== "1";
+      turn++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    await registeredHandler(
+      run.registrations,
+      "session_shutdown",
+      1,
+    )({ type: "session_shutdown", reason: "quit" }, run.context);
+  },
 };
 
 for (const child of [false, true]) {
   for (const claudeEvent of BUCKET_A_EVENTS) {
     test(
-      `${child ? "child" : "main"} routes ${claudeEvent} by the fifteen-event policy`,
+      `${child ? "child" : "main"} routes ${claudeEvent} by the event policy`,
       { concurrency: false },
       async (t) => {
         const { root } = await createHermeticEnvironment(t, "hooks-router-event-policy-");
@@ -9368,28 +9642,37 @@ for (const child of [false, true]) {
         });
         const runtime = createHooksRuntime();
         const { pi, registrations, messages } = makeRecordingPi();
+        Object.assign(pi, { getAllTools: worktreeTools });
         const dispatched: BucketAEvent[] = [];
         const idleTimers: Array<() => void> = [];
-        await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
-          cwd: root,
-          executor: (entry) => {
-            dispatched.push(entry.claudeEvent);
-            return Promise.resolve({ kind: "noop" });
-          },
-          resolveTypedExpansion: () =>
-            Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
-          idleNotification: {
-            delayMs: 60_000,
-            timer: (fire) => {
-              idleTimers.push(fire);
-              return () => undefined;
+        const bridge = await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(
+          pi,
+          {
+            cwd: root,
+            executor: (entry) => {
+              if (claudeEvent === "PermissionRequest" && entry.claudeEvent === "PreToolUse") {
+                return Promise.resolve({ kind: "mutate", permissionDecision: "ask" });
+              }
+
+              dispatched.push(entry.claudeEvent);
+              return Promise.resolve({ kind: "noop" });
             },
-            backgroundRuns: {
-              backgroundRunning: () => false,
-              onBackgroundIdle: () => () => undefined,
+            resolveTypedExpansion: () =>
+              Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
+            idleNotification: {
+              delayMs: 60_000,
+              timer: (fire) => {
+                idleTimers.push(fire);
+                return () => undefined;
+              },
+              backgroundRuns: {
+                backgroundRunning: () => false,
+                onBackgroundIdle: () => () => undefined,
+              },
             },
           },
-        });
+        );
+        bridge.registerWorktrees(() => Promise.resolve("agent"));
         const entry: RoutingEntry = {
           ...preToolUseEntry("policy-plugin", root),
           scope: "user",
@@ -9398,16 +9681,30 @@ for (const child of [false, true]) {
           rawMatcher: "",
         };
         runtime.setRoutingBucket(claudeEvent, [entry]);
-        if (claudeEvent === "SessionStart") {
+        if (
+          claudeEvent === "SessionStart" ||
+          claudeEvent === "FileChanged" ||
+          claudeEvent === "InstructionsLoaded"
+        ) {
           seedPluginConfig(
             runtime,
             "user",
             "catalog",
             "policy-plugin",
             entry.resolvedSource,
-            makeConfig([{ event: "SessionStart", handlers: 1 }]),
+            makeConfig([
+              {
+                event: claudeEvent,
+                matcher: claudeEvent === "FileChanged" ? "observed" : "",
+                handlers: 1,
+              },
+            ]),
             new Map(),
           );
+        }
+
+        if (claudeEvent === "PermissionRequest") {
+          runtime.setRoutingBucket("PreToolUse", [{ ...entry, claudeEvent: "PreToolUse" }]);
         }
 
         if (claudeEvent === "PostCompact") {
@@ -9415,12 +9712,26 @@ for (const child of [false, true]) {
         }
 
         process.env.PI_SUBAGENT_CHILD = child ? "1" : "0";
-        await POLICY_FIRES[claudeEvent]({
-          registrations,
-          context: makeContext(root, root),
-          dispatched,
-          idleTimers,
-        });
+        if (claudeEvent === "PreSkillShellCommand") {
+          await bridge.shellPreflight(makeContext(root, root))({
+            command: "echo test",
+            displayCommand: "echo test",
+            commandName: "demo:deploy",
+            toolName: "Bash",
+            index: 1,
+          });
+        } else {
+          await POLICY_FIRES[claudeEvent]({
+            registrations,
+            context: makeContext(root, root),
+            dispatched,
+            idleTimers,
+          });
+        }
+
+        if (claudeEvent === "FileChanged") {
+          assert.strictEqual(Boolean(runtime.fileEvents), !child);
+        }
 
         assert.deepStrictEqual(dispatched, policyRuns(claudeEvent, child));
         assert.deepStrictEqual(messages, []);
@@ -10763,6 +11074,7 @@ for (const claudeEvent of [
   "UserPromptExpansion",
   "PreCompact",
   "PostCompact",
+  "PreModelSwitch",
   "PostModelSwitch",
   "Stop",
   "Notification",
@@ -11186,4 +11498,36 @@ test("captures configured server metadata under the current project trust withou
   // assert
   assert.deepStrictEqual(runtime.configuredMcpServer?.(tool), origin);
   assert.strictEqual(runtime.mcpServerFor(tool), undefined);
+});
+
+test("shell checks stay with the generation that owns the invocation", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "shell-preflight-");
+  const { pi } = makeRecordingPi();
+  const hydration = createHooksHydration(runtime, EMPTY_STATE_READER);
+  const ctx = makeContext(root, root);
+  const bridge = await hydration.registerHooksBridge(pi, { cwd: root });
+  const input = {
+    command: "echo demo",
+    displayCommand: "echo demo",
+    toolName: "Bash",
+    commandName: "demo:echo",
+    index: 1,
+  } as const;
+  const user = bridge.shellPreflight(ctx);
+  const model = bridge.shellPreflight(ctx, "call-1");
+
+  // act
+  const first = await user(input);
+  const second = await model(input);
+  const cancelled = await bridge.shellPreflight(ctx, "call-2", AbortSignal.abort())(input);
+  await hydration.registerHooksBridge(pi, { cwd: root });
+  const stale = await user(input);
+
+  // assert
+  assert.deepStrictEqual(first, { kind: "allow" });
+  assert.deepStrictEqual(second, { kind: "allow" });
+  assert.deepStrictEqual(cancelled, { kind: "stop", reason: "The command was cancelled." });
+  assert.deepStrictEqual(stale, { kind: "stop", reason: "The plugin session ended." });
 });

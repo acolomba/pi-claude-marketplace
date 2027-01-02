@@ -295,9 +295,8 @@ Feature: Hook configuration
 
     Examples:
       | hook event        |
-      | PermissionRequest |
+      | PermissionDenied |
       | DirectoryAdded    |
-      | PreModelSwitch    |
 
   Scenario: Info on a plugin with a UserPromptExpansion hook names the plugin available
     Given the marketplace "fixtures" is published as a dir source
@@ -522,7 +521,7 @@ Feature: Hook configuration
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
 
-  Scenario: Info on a plugin with a PreModelSwitch hook and a PostModelSwitch hook names only PreModelSwitch unsupported
+  Scenario: Info on a plugin with a PreModelSwitch hook and a PostModelSwitch hook names both events as supported
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -534,20 +533,20 @@ Feature: Hook configuration
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info                                                                                 |
-      | marketplace details autoupdate | false                                                                                       |
-      | marketplace name               | fixtures                                                                                    |
-      | marketplace scope              | project                                                                                     |
-      | needs reload                   | false                                                                                       |
-      | plugin components hooks        | [{"event":"PostModelSwitch"},{"kind":"lenient","event":"PreModelSwitch","supported":false}] |
-      | plugin components resolved     | true                                                                                        |
-      | plugin components skills       | demo-skill                                                                                  |
-      | plugin id                      | demo@fixtures                                                                               |
-      | plugin name                    | demo                                                                                        |
-      | plugin reasons                 | unsupported hooks                                                                           |
-      | plugin status                  | partially-available                                                                         |
-      | plugin version                 | 1.0.0                                                                                       |
-      | severity                       | info                                                                                        |
+      | kind                           | plugin-info                                              |
+      | marketplace details autoupdate | false                                                    |
+      | marketplace name               | fixtures                                                 |
+      | marketplace scope              | project                                                  |
+      | needs reload                   | false                                                    |
+      | plugin components hooks        | [{"event":"PreModelSwitch"},{"event":"PostModelSwitch"}] |
+      | plugin components resolved     | true                                                     |
+      | plugin components skills       | demo-skill                                               |
+      | plugin id                      | demo@fixtures                                            |
+      | plugin name                    | demo                                                     |
+      | plugin reasons                 |                                                          |
+      | plugin status                  | available                                                |
+      | plugin version                 | 1.0.0                                                    |
+      | severity                       | info                                                     |
 
   Scenario: A plugin with an unsupported hook event still runs its supported hooks after a partial install
     Given pi runs with the scripted model
@@ -558,7 +557,7 @@ Feature: Hook configuration
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name   | event             | matcher |
       | guard  | PreToolUse        | Bash    |
-      | notice | PermissionRequest |         |
+      | notice | PermissionDenied |         |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
     Given the user has reloaded pi

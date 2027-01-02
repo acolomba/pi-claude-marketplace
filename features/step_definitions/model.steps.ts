@@ -420,10 +420,16 @@ async function keepTerminalSwitchTurn(
   world: ScenarioWorld,
   keys: string,
   count: number,
+  question?: string,
 ): Promise<void> {
   const tui = world.requireTuiSession();
   const lengths = await readLogLengths(world.profileHarness());
   tui.typeText(keys);
+  if (question !== undefined) {
+    await tui.waitForText(question, SWITCH_HOOK_RUNS_TIMEOUT_MS);
+    tui.typeText("\r");
+  }
+
   const logs = await waitForSwitchRuns(world, lengths, count);
   world.recordTurn({ prompt: keys, disposition: "interactive", records: [], logs });
 }
@@ -597,6 +603,14 @@ When(
 );
 
 When(
+  "the user types {string} in pi's terminal, confirms {string} and waits for {int} hook run(s)",
+  { timeout: SWITCH_HOOK_RUNS_TIMEOUT_MS * 2 + 5000 },
+  async function (this: ScenarioWorld, line: string, question: string, count: number) {
+    await keepTerminalSwitchTurn(this, `${line}\r`, count, question);
+  },
+);
+
+When(
   "the user presses ctrl+p in pi's terminal and waits for {int} hook run(s)",
   async function (this: ScenarioWorld, count: number) {
     await keepTerminalSwitchTurn(this, CTRL_P, count);
@@ -727,6 +741,27 @@ When(
     await promptAndSteerWhileToolRuns(this, text, typed, marker, "handled");
   },
 );
+
+Then("the model receives the user image before the plugin image", function (this: ScenarioWorld) {
+  const call = numberedModelCall(this.requireTurn().logs, 1);
+  assert.partialDeepStrictEqual(call.messages, [
+    {
+      role: "user",
+      content: [
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==",
+        },
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4z8DwHwAFAAH/cpxSZwAAAABJRU5ErkJggg==",
+        },
+      ],
+    },
+  ]);
+});
 
 Then("the model receives these calls:", function (this: ScenarioWorld, table: DataTable) {
   const rows = callMessageRows(modelCallsOf(this.requireTurn().logs)).map(([call, role, text]) => [

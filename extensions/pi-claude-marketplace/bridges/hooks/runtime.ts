@@ -24,8 +24,10 @@ import type { BashCapture } from "./bash-changes.ts";
 import type { CallRuns } from "./call-runs.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
+import type { FileEvents } from "./file-events.ts";
 import type { McpServerEntry } from "./mcp-server-table.ts";
 import type { OpenCalls } from "./open-calls.ts";
+import type { BatchInput } from "./payloads/post-tool-batch.ts";
 import type { HookMcpServer } from "./payloads/tool-event-facts.ts";
 import type {
   CacheEntry,
@@ -203,6 +205,9 @@ export type SkillHookChange = {
  * first runtime's routes, settle state, children, or persistence ordering.
  */
 export interface HooksRuntime {
+  hookStopped: boolean;
+  nestedHookStopped: boolean;
+  fileEvents?: FileEvents;
   readonly sessionOutput: SessionOutput;
   readonly hookSession: HookSession;
   readonly backgroundChild: boolean;
@@ -435,6 +440,8 @@ export interface HooksRuntime {
   readonly recordNestedCall: (toolCallId: string) => void;
   /** D-PO5-04: what `recordProxiedCall` kept for the call `toolCallId`. */
   readonly proxiedCall: (toolCallId: string) => ProxiedCall | undefined;
+  /** The inputs for the current model message, keyed by Pi's tool call id. */
+  readonly batchInputs: Map<string, BatchInput>;
   /** D-PO5-04: the MCP tool calls that have not ended, and the hooks that ran for them. */
   readonly bashCaptures: Map<string, BashCapture>;
   readonly openCalls: OpenCalls;
@@ -631,6 +638,7 @@ export function createHooksRuntime({
   let capNotifiedThisSession = false;
   const shownStartFailures = new Set<string>();
   let promptStart: number | undefined;
+  const batchInputs = new Map<string, BatchInput>();
   const bashCaptures = new Map<string, BashCapture>();
   const toolCallMarks = new Map<string, number>();
   const proxiedCalls = new Map<string, ProxiedCall>();
@@ -669,6 +677,7 @@ export function createHooksRuntime({
 
   function clearToolCallMarks(): void {
     toolCallMarks.clear();
+    batchInputs.clear();
     bashCaptures.clear();
     promptStart = undefined;
     proxiedCalls.clear();
@@ -699,8 +708,11 @@ export function createHooksRuntime({
     childReports,
     startSignal: foreground?.ended,
     childSession,
+    batchInputs,
     bashCaptures,
     openCalls,
+    hookStopped: false,
+    nestedHookStopped: false,
     sessionOutput: new SessionOutput(),
     isOpen(): boolean {
       return foreground?.isOpen() ?? true;

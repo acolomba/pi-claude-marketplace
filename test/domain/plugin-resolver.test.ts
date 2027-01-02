@@ -114,11 +114,6 @@ function strictConflictContext(hasManifest: boolean): ResolveContext {
 
 const unsupportedConventionScenarios = [
   { kind: "lspServers", relativePath: ".lsp.json", stat: { contents: "{}" } },
-  {
-    kind: "monitors",
-    relativePath: path.join("monitors", "monitors.json"),
-    stat: { contents: "[]" },
-  },
   { kind: "themes", relativePath: "themes", stat: "dir" },
   { kind: "outputStyles", relativePath: "output-styles", stat: "dir" },
   {
@@ -451,7 +446,7 @@ describe("resolveStrict", () => {
       [
         "---",
         "hooks:",
-        "  PreSkillShellCommand:",
+        "  ConfigChange:",
         "    - hooks: [{type: command, command: check}]",
         "  PreToolUse:",
         "    - hooks: [{type: http, url: 'http://LOCALHOST:8080/check'}]",
@@ -470,7 +465,7 @@ describe("resolveStrict", () => {
     assert.strictEqual(plugin.state, "partially-available");
     assert.deepStrictEqual(plugin.supported, ["skills"]);
     assert.deepStrictEqual(plugin.unsupported, ["hooks"]);
-    assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "PreSkillShellCommand" }]);
+    assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "ConfigChange" }]);
     assert.deepStrictEqual(plugin.skillHttpHookHosts, ["localhost:8080"]);
     assert.strictEqual(plugin.hooksValue, undefined);
   });
@@ -975,7 +970,7 @@ describe("resolveStrict", () => {
       [localRoot]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
         contents: JSON.stringify({
-          PermissionRequest: [{ hooks: [{ type: "command", command: "echo n" }] }],
+          PermissionDenied: [{ hooks: [{ type: "command", command: "echo n" }] }],
         }),
       },
     });
@@ -989,7 +984,7 @@ describe("resolveStrict", () => {
       installable: false,
       name: "p1",
       notes: ["contains hooks"],
-      hooksDeclaredEvents: ["PermissionRequest"],
+      hooksDeclaredEvents: ["PermissionDenied"],
     });
   });
 
@@ -1395,7 +1390,7 @@ describe("resolveStrict", () => {
   // ADMIT-02 (edge: empty): a Stop-only plugin (ralph-wiggum fixture, no other
   // bucket-A event) resolves fully `installable` with a NON-empty supported
   // subset -- `hooks` in supported, hooksValue recorded. This is the
-  // counterpoint to the PermissionRequest-only empty-subset case below (which drops to
+  // counterpoint to the PermissionDenied-only empty-subset case below (which drops to
   // `partially-available` with no hooksValue): a Stop-only config is admitted
   // because Stop IS bucket-A, so its subset is non-empty.
   test("ADMIT-02: ralph-wiggum fixture (Stop-only) -> installable with a non-empty supported subset", async () => {
@@ -1480,18 +1475,18 @@ describe("resolveStrict", () => {
   });
 
   // PHOOK-02 / D-71-03: a hooks.json that PARSES but drops a non-bucket-A
-  // event (here `PermissionRequest`) while keeping a supported group resolves the
+  // event (here `PermissionDenied`) while keeping a supported group resolves the
   // `partially-available` arm, NOT `unavailable`. The kept group still
   // materializes (hooksValue recorded, `"hooks"` in supported) and the
-  // dropped `PermissionRequest` is enumerated in droppedHooks. `"hooks"` is
+  // dropped `PermissionDenied` is enumerated in droppedHooks. `"hooks"` is
   // intentionally a member of BOTH supported and unsupported (dual membership).
-  test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped PermissionRequest event -> unsupported", async () => {
+  test("PHOOK-02 / D-71-03: hooks.json with a kept group + dropped PermissionDenied event -> unsupported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
-        contents: await fixture("hooks-posttooluse-and-permission-request"),
+        contents: await fixture("hooks-posttooluse-and-permission-denied"),
       },
     });
 
@@ -1516,7 +1511,7 @@ describe("resolveStrict", () => {
       );
       assert.deepStrictEqual(Object.keys(resolvedPlugin.hooksValue ?? {}), ["PostToolUse"]);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "event", event: "PermissionRequest" },
+        { kind: "event", event: "PermissionDenied" },
       ]);
     }
   });
@@ -1564,18 +1559,18 @@ describe("resolveStrict", () => {
     }
   });
 
-  // D-71-03: a PermissionRequest-only config filters to the EMPTY subset. It
+  // D-71-03: a PermissionDenied-only config filters to the EMPTY subset. It
   // still resolves `partially-available` (droppedHooks recorded) but stages
   // nothing: no hooksValue and `"hooks"` is absent from supported (mirrors
   // the LSP-only precedent where a partial install stages nothing).
-  test("D-71-03: PermissionRequest-only config (empty subset) -> unsupported, no hooksValue, hooks absent from supported", async () => {
+  test("D-71-03: PermissionDenied-only config (empty subset) -> unsupported, no hooksValue, hooks absent from supported", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const context = resolveContext(marketplaceRoot, {
       [localRoot]: "dir",
       [path.join(localRoot, "skills")]: "dir",
       [path.join(localRoot, "hooks", "hooks.json")]: {
-        contents: await fixture("hooks-permission-request-only"),
+        contents: await fixture("hooks-permission-denied-only"),
       },
     });
 
@@ -1600,7 +1595,7 @@ describe("resolveStrict", () => {
       );
       assert.strictEqual(resolvedPlugin.hooksValue, undefined);
       assert.deepStrictEqual(resolvedPlugin.droppedHooks, [
-        { kind: "event", event: "PermissionRequest" },
+        { kind: "event", event: "PermissionDenied" },
       ]);
     }
   });
@@ -2052,7 +2047,26 @@ describe("resolveStrict", () => {
     });
   }
 
-  test("PR-3 experimental themes/monitors declarations are unsupported", async () => {
+  test("a plugin with only a conventional monitor installs without partial consent", async () => {
+    // arrange
+    const root = pathUnderMarketplace("./local");
+    const context = resolveContext(marketplaceRoot, {
+      [root]: "dir",
+      [path.join(root, "monitors", "monitors.json")]: {
+        contents: JSON.stringify([{ name: "status", command: "status", description: "Status" }]),
+      },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.deepStrictEqual(plugin.supported, ["monitors"]);
+    assert.deepStrictEqual(plugin.unsupported, []);
+  });
+
+  test("only themes count as unsupported beside a missing monitor file", async () => {
     // arrange
     const localRoot = pathUnderMarketplace("./local");
     const manifestPath = path.join(localRoot, ".claude-plugin", "plugin.json");
@@ -2074,7 +2088,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains monitors", "contains themes"],
+      notes: ["contains themes"],
     });
   });
 
@@ -3107,7 +3121,7 @@ describe("resolveStrict", () => {
 
     // act
     const resolvedPlugin = await resolveStrict(
-      pluginEntry({ source: "./local", themes: { dark: {} }, monitors: { m: "x" } }),
+      pluginEntry({ source: "./local", themes: { dark: {} }, outputStyles: "./styles" }),
       context,
     );
 
@@ -3116,7 +3130,7 @@ describe("resolveStrict", () => {
       state: "unavailable",
       installable: false,
       name: "p1",
-      notes: ["contains monitors", "contains themes"],
+      notes: ["contains themes", "contains outputStyles"],
     });
   });
 
@@ -6346,6 +6360,30 @@ describe("resolveStrict userConfig", () => {
       ...extraFiles,
     });
   }
+
+  test("the channel and plugin can declare the same key with distinct values", async () => {
+    // arrange
+    const context = withManifest({
+      userConfig: { mode: modeOption },
+      channels: [
+        { server: "chat", displayName: "Chat", userConfig: { mode: requiredOption("Mode") } },
+      ],
+      mcpServers: { chat: { command: "notify", env: { MODE: "${user_config.mode}" } } },
+    });
+
+    // act
+    const plugin = await resolveStrict(pluginEntry(), context);
+
+    // assert
+    assert.strictEqual(plugin.state, "installable");
+    assert.deepStrictEqual(plugin.declaredUserConfig, {
+      mode: modeOption,
+      "chat.mode": { ...requiredOption("Mode"), title: "Chat · Mode" },
+    });
+    assert.deepStrictEqual(plugin.mcpServers, {
+      chat: { command: "notify", env: { MODE: "${user_config.chat.mode}" } },
+    });
+  });
 
   test("D-PG10-04: options that all have a default resolve installable and carry the schema", async () => {
     // arrange

@@ -22,20 +22,20 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Agents](agents.md) | 6 | 16 | 0 | 5 | 0 | 12 | 37 |
 | [Commands](commands.md) | 2 | 17 | 3 | 12 | 19 | 7 | 16 |
-| [Hook events](hook-events.md) | 13 | 15 | 0 | 13 | 0 | 0 | 0 |
-| [Hook handlers](hook-handlers.md) | 11 | 18 | 0 | 4 | 0 | 7 | 65 |
-| [Hook input of the other events](hook-input-other-events.md) | 57 | 0 | 0 | 40 | 0 | 0 | 0 |
+| [Hook events](hook-events.md) | 0 | 20 | 2 | 14 | 2 | 0 | 3 |
+| [Hook handlers](hook-handlers.md) | 4 | 18 | 3 | 4 | 1 | 7 | 68 |
+| [Hook input of the other events](hook-input-other-events.md) | 0 | 9 | 6 | 46 | 5 | 0 | 31 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 1 | 3 | 0 | 0 | 0 | 0 | 31 |
 | [Hook input](hook-input.md) | 0 | 30 | 0 | 0 | 1 | 1 | 33 |
-| [Hook matchers and conditions](hook-matchers.md) | 12 | 14 | 0 | 7 | 1 | 0 | 27 |
-| [Hook output](hook-output.md) | 29 | 16 | 0 | 10 | 0 | 3 | 37 |
-| [How hooks run](hook-running.md) | 20 | 6 | 0 | 8 | 3 | 1 | 38 |
-| [Tool names and notification types in hooks](hook-tool-names.md) | 3 | 6 | 0 | 43 | 2 | 20 | 13 |
-| [The plugin manifest](manifest.md) | 9 | 3 | 0 | 0 | 6 | 12 | 30 |
+| [Hook matchers and conditions](hook-matchers.md) | 0 | 13 | 2 | 7 | 3 | 0 | 36 |
+| [Hook output](hook-output.md) | 0 | 18 | 3 | 12 | 1 | 3 | 58 |
+| [How hooks run](hook-running.md) | 5 | 7 | 1 | 10 | 5 | 1 | 47 |
+| [Tool names and notification types in hooks](hook-tool-names.md) | 2 | 7 | 0 | 43 | 2 | 20 | 13 |
+| [The plugin manifest](manifest.md) | 3 | 9 | 0 | 0 | 6 | 12 | 30 |
 | [Marketplaces](marketplaces.md) | 0 | 16 | 0 | 0 | 2 | 13 | 63 |
 | [MCP servers](mcp-servers.md) | 7 | 14 | 0 | 3 | 16 | 1 | 22 |
-| [Components and options of a plugin](plugin-components.md) | 6 | 6 | 0 | 0 | 10 | 0 | 27 |
-| [Settings and environment variables](settings-and-variables.md) | 37 | 10 | 0 | 1 | 34 | 26 | 10 |
+| [Components and options of a plugin](plugin-components.md) | 3 | 9 | 0 | 0 | 10 | 0 | 27 |
+| [Settings and environment variables](settings-and-variables.md) | 35 | 10 | 0 | 1 | 34 | 26 | 12 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 2 | 11 | 0 | 0 | 0 | 11 | 42 |
-| [Skills](skills.md) | 17 | 10 | 0 | 2 | 2 | 3 | 28 |
+| [Skills](skills.md) | 6 | 15 | 0 | 2 | 4 | 3 | 32 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

@@ -291,7 +291,7 @@ test("D-RG14-04: an MCP tool hook on an event that does not run here records no 
   const supported = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
   const hooks = {
     ...supported,
-    PreSkillShellCommand: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+    ConfigChange: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
   };
 
   // act
@@ -307,7 +307,7 @@ test("D-RG14-04: an MCP tool hook on an event that does not run here records no 
     unsupported: ["hooks"],
     notes: [],
     hooksValue: supported,
-    droppedHooks: [{ kind: "event", event: "PreSkillShellCommand" }],
+    droppedHooks: [{ kind: "event", event: "ConfigChange" }],
   });
 });
 
@@ -467,7 +467,7 @@ test("omits materialization when every hook is dropped", async () => {
   // arrange
   const resolution = emptyResolution();
   const contents = JSON.stringify({
-    PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    PermissionDenied: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
   });
 
   // act
@@ -482,8 +482,8 @@ test("omits materialization when every hook is dropped", async () => {
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
-    hooksDeclaredEvents: ["PermissionRequest"],
+    droppedHooks: [{ kind: "event", event: "PermissionDenied" }],
+    hooksDeclaredEvents: ["PermissionDenied"],
   });
 });
 
@@ -716,7 +716,7 @@ test("parallel resolutions keep independent deterministic state", async () => {
     SessionStart: [{ hooks: [{ type: "command", command: "echo start" }] }],
   });
   const droppedContents = JSON.stringify({
-    PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+    PermissionDenied: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
   });
 
   // act
@@ -753,8 +753,8 @@ test("parallel resolutions keep independent deterministic state", async () => {
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
-    hooksDeclaredEvents: ["PermissionRequest"],
+    droppedHooks: [{ kind: "event", event: "PermissionDenied" }],
+    hooksDeclaredEvents: ["PermissionDenied"],
   });
 });
 
@@ -1357,7 +1357,7 @@ test("D-CF5-20: reports unsupported hooks once for a refused entry form beside a
   const resolution = emptyResolution();
   const files = fileTree({
     [DEFAULT_HOOKS_PATH]: JSON.stringify({
-      PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+      PermissionDenied: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
     }),
   });
 
@@ -1378,8 +1378,8 @@ test("D-CF5-20: reports unsupported hooks once for a refused entry form beside a
     supported: [],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
-    hooksDeclaredEvents: ["PermissionRequest"],
+    droppedHooks: [{ kind: "event", event: "PermissionDenied" }],
+    hooksDeclaredEvents: ["PermissionDenied"],
     hooksEntryFormRefused: true,
   });
 });
@@ -1389,7 +1389,7 @@ test("reports unsupported hooks once, for the event the standard file drops, bes
   const resolution = emptyResolution();
   const files = fileTree({
     [DEFAULT_HOOKS_PATH]: JSON.stringify({
-      PermissionRequest: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
+      PermissionDenied: [{ hooks: [{ type: "command", command: "echo ignored" }] }],
     }),
     [NAMED_HOOKS_PATH]: NAMED_HOOKS,
   });
@@ -1411,7 +1411,7 @@ test("reports unsupported hooks once, for the event the standard file drops, bes
     supported: ["hooks"],
     unsupported: ["hooks"],
     notes: [],
-    droppedHooks: [{ kind: "event", event: "PermissionRequest" }],
+    droppedHooks: [{ kind: "event", event: "PermissionDenied" }],
     hooksValue: { PreToolUse: [NAMED_GROUP] },
     hooksNamedFiles: [path.join("extra", "hooks.json")],
   });
