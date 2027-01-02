@@ -510,9 +510,9 @@
     {
       "id": "skill.behavior.several-skills-in-one-message",
       "capability": "Starts up to six skills whose names stand one after the other at the start of one message, and gives each of them the words that follow.",
-      "state": "open",
-      "requirement": "PSKL-08",
-      "note": "Today the first name starts its skill, and the rest of the line is its arguments.",
+      "state": "declined",
+      "decision": "D-CPL12-03",
+      "note": "Pi starts the first skill and passes the rest of the message to it as arguments, including any later skill names.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#stack-several-skills-in-one-message"
     },

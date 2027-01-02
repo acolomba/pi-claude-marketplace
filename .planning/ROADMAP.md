@@ -510,8 +510,8 @@ Plans:
   2. A `!` command gives mixed output, a file and a preview for a long output, and no failure for a search with no match. One setting turns these commands off (PSKL-03).
   3. `@folder` gives a listing, `@image` gives the image, and `@pdf` gives its text (PSKL-04).
   4. `ultrathink` asks for deeper reasoning in installed plugin text only. Its variable turns that off. Pi effort stays unchanged (PSKL-05, D-CPL12-02).
-  5. One message starts several skills, a repeated start gives a short note, and started skills are back after a compaction (PSKL-08).
-**Plans**: 9 plans. Independent work in 12-01 through 12-04 passed checks with PowerShell ordering still open. 12-07 and the independent parts of 12-09 passed focused checks. Hook integration, routing and compaction remain open. See 12-VERIFICATION.md.
+  5. Pi starts one skill per message (D-CPL12-03). Repeated identical command results get a short note, and started skills are back after a compaction (PSKL-08).
+**Plans**: 9 plans. Independent work in 12-01 through 12-04 passed checks with PowerShell ordering still open. 12-07 and the independent parts of 12-09 passed focused checks. Hook integration and compaction remain open. See 12-VERIFICATION.md.
 
 #### Phase 13: Model, Message, and Worktree Hooks
 

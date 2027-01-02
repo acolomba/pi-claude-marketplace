@@ -14,7 +14,7 @@ wave_0_complete: false
 | PSKL-04 | mention-attachments and invocation handlers | Directory names, image blocks and PDF text reach the scripted model. Dynamic references stay inert. |
 | PHEV-07 | hook dispatch and content-fill | Denial or rewrite prevents execution. Stop prevents all launches. |
 | PSKL-05 | run effort | Request deeper reasoning in plugin bodies only. Honor opt-out without altering Pi effort (D-CPL12-02). |
-| PSKL-08 | invocation and session context | Verify six names, repeat behavior and compaction after review. |
+| PSKL-08 | invocation and session context | Preserve single-skill invocation under D-CPL12-03. Check repeat behavior and review compaction separately. |
 
 Run each changed pair with npm run test:coverage:direct. Lock every focused Cucumber profile run and npm run check on Marbles with the shared full-cucumber.lock. Require clean commits, review and all gates before handoff.
 

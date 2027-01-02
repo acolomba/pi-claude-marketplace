@@ -6,7 +6,7 @@ Only installed skill and command expansion is in scope. Phase 11 shipped. Phase 
 
 <decisions>
 - The maintainer authorized independent text, reference and output work. Keep Pi unchanged. Prefer its native content types and established libraries. Work only on features/gaps16 in this checkout.
-- D-CPL-03 defers the Skill tool. D-CPL12-01 limits BD-14 and IN-08 to explicit run_plugin_command calls. D-CPL12-02 limits ultrathink to an instruction in installed bodies, with opt-out and no effort change. Preserve read behavior. Ask before changing ordinary prompts, input routing or compaction.
+- D-CPL-03 defers the Skill tool. D-CPL12-01 limits BD-14 and IN-08 to explicit run_plugin_command calls. D-CPL12-02 limits ultrathink to an instruction in installed bodies, with opt-out and no effort change. D-CPL12-03 keeps Pi’s native single-skill invocation. Preserve read behavior and ordinary prompts. Ask before changing compaction.
 - PSKL-04 extends D-PG11-06 for authored references. Keep D-PG11-02 and D-PO2-04. User arguments and shell output cannot introduce attachments.
 - OH-36 blocks a command even when updatedInput accompanies allow. Never execute the replacement. See docs/research/claude-hooks-vs-pi-events.md lines 276–330.
 
