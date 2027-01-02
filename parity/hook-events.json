@@ -108,10 +108,18 @@
     {
       "id": "hook.event.MessageDisplay",
       "capability": "Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay",
+      "note": "The maintainer chose to skip this hook (D-CPL13-02).",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "A display callback that can wait for a replacement and identify each assistant text block before rendering.",
+          "read": "In 13-MESSAGE-TRIAL.md the terminal showed the original before a slow answer and reused the second replacement for both identical blocks. dist/modes/print-mode.js bypasses the Markdown transformer."
+        }
+      ]
     },
     {
       "id": "hook.event.Notification",

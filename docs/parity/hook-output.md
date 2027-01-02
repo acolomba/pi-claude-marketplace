@@ -6,7 +6,7 @@ Each row is one field that a hook can answer with, for one event or for every ev
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (24)
+## Open (22)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -14,8 +14,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | --- | --- | --- | --- |
 | `hook.output.FileChanged.hookEventName` | Names `FileChanged` as the event that the answer is for, beside its `watchPaths`. The event does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
 | `hook.output.FileChanged.watchPaths` | Replaces the list of files to watch, for example with files that the changed file names. The event does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
-| `hook.output.MessageDisplay.displayContent` | Shows the user another text in place of the part of the message that the hook got. The event does not run yet. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
-| `hook.output.MessageDisplay.hookEventName` | Names `MessageDisplay` as the event that the answer is for, beside its `displayContent`. The event does not run yet. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
 | `hook.output.PermissionDenied.hookEventName` | Names `PermissionDenied` as the event that the answer is for, beside its `retry`. The event does not run yet. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-decision-control) |
 | `hook.output.PermissionDenied.retry` | Tells Claude that it may try the denied tool call again. The denial itself stands. The event does not run yet. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-decision-control) |
 | `hook.output.PermissionRequest.decision` | Holds the answer of the hook to a permission question, in place of the answer of the user. The event does not run yet. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-decision-control) |
@@ -61,7 +59,15 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.output.UserPromptSubmit.additionalContext` | Gives Claude a text beside the prompt of the user. | A prompt that the user queues for the end of a run loses the text in these cases: the hook still runs when the run ends, the prompt comes after the last turn has ended, a tool ends the run, or Pi's setting `followUpMode` is `all`. Reason: PLDG-07<br>A skill or command that the user queues for the end of a run always loses the text. Reason: PLDG-07<br>[A prompt hook's additional context reaches the model beside the prompt](../../features/hook/additional-context.feature)<br>[A prompt hook's additional context for a steer reaches the model on the turn that reads the steer](../../features/hook/additional-context.feature)<br>[A prompt hook's additional context for a follow-up reaches the model on the turn that reads the follow-up](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control) |
 | `hook.output.UserPromptSubmit.suppressOriginalPrompt` | Leaves the prompt out of the message that tells the user about a block. | The field counts only beside a `decision` of `block`. When the hook blocks with exit code 2, the message still shows the text. Reason: PLDG-07<br>[A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice](../../features/hook/messages.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control) |
 
-## Deferred (10)
+## Not possible today (1)
+
+No public API of Pi or of a companion extension lets the extension carry this or build it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.output.MessageDisplay.displayContent` | Shows the user another text in place of the part of the message that the hook got. The maintainer chose to skip this hook (D-CPL13-02). | @earendil-works/pi-coding-agent 1.11.0 lacks this: A display callback that can wait for a replacement and identify each assistant text block before rendering. (read: In 13-MESSAGE-TRIAL.md the terminal showed the original before a slow answer and reused the second replacement for both identical blocks. dist/modes/print-mode.js bypasses the Markdown transformer.) | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
+
+## Deferred (11)
 
 The maintainer put this off. It does not count as closed.
 
@@ -75,6 +81,7 @@ The maintainer put this off. It does not count as closed.
 | `hook.output.ElicitationResult.action` | Changes what the MCP server gets after the user has answered: `accept` with other values, `decline`, or `cancel`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
 | `hook.output.ElicitationResult.content` | Holds the values that the MCP server gets in place of the ones that the user gave. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
 | `hook.output.ElicitationResult.hookEventName` | Names `ElicitationResult` as the event that the answer is for, beside its `action`. The MCP clients handle server questions without exposing the hook to this extension. | D-CPL21-04 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitationresult-output) |
+| `hook.output.MessageDisplay.hookEventName` | Names `MessageDisplay` as the event that the answer is for, beside its `displayContent`. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
 | `hook.output.PermissionRequest.decision.updatedPermissions` | Changes the permission rules or the permission mode with an `allow`, so that Claude Code does not ask again. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#permission-update-entries) |
 | `hook.output.PostToolUse.classifierContext` | Gives the model that judges tool calls in auto mode a note about the result of this call. Claude does not read it. The note does nothing without auto mode, which Pi does not have. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier) |
 

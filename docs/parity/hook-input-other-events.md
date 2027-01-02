@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (45)
+## Open (39)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -26,12 +26,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.Interrupt.reason` | Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.Interrupt.source` | Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value. Pi can supply only `user`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.Interrupt.via` | Says where the interrupt came from: `terminal` for the session's own terminal, or `client` for an app or a service. The field can be missing. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
-| `hook.input.MessageDisplay.delta` | Holds the new lines of the message since the part before. In a run without a terminal it holds the whole message. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.MessageDisplay.final` | Is `true` for the last part of a message, so that a script knows that the message is complete. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.MessageDisplay.hook_event_name` | Names the event, `MessageDisplay`, so that one script can serve several events. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.MessageDisplay.index` | Counts the parts of one message from 0, so that a script knows the place of this part. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.MessageDisplay.message_id` | Identifies the message on the screen with a UUID, which stays the same for every part of that message. It is not the message id of the API. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
-| `hook.input.MessageDisplay.turn_id` | Identifies the current turn with a UUID, so that a script can keep the messages of one turn together. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.PermissionDenied.hook_event_name` | Names the event, `PermissionDenied`, so that one script can serve several events. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
 | `hook.input.PermissionDenied.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
 | `hook.input.PermissionDenied.reason` | Says why auto mode denied the call, such as the rule that matched, or that the check itself was unavailable. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
@@ -71,7 +65,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.input.PreModelSwitch.requested_model` | Gives the name with which the user asked for the model, such as `opus`, or `null` for the default model. | The value is always the id of the new model, and never the short name that the user typed, because Pi does not give that name to an extension. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.source` | Says where the request came from: `command`, `picker`, or `sdk`. | A choice in the list of Pi's `/model` command gives `command` and not `picker`, because Pi reports both in the same way. Only the keys that go to the next model give `picker`. Reason: PLDG-09<br>[A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature)<br>[The user confirms a PreModelSwitch request in the terminal](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 
-## Deferred (40)
+## Deferred (46)
 
 The maintainer put this off. It does not count as closed.
 
@@ -99,6 +93,12 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.InstructionsLoaded.globs` | Lists the path patterns from the `paths` field of the rule file, when a file that matches them made Claude Code load it. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.parent_file_path` | Gives the path of the instruction file that includes this one, when the file was loaded through an include. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.trigger_file_path` | Gives the path of the file whose use made Claude Code load the instruction file later in the session. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.MessageDisplay.delta` | Holds the new lines of the message since the part before. In a run without a terminal it holds the whole message. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
+| `hook.input.MessageDisplay.final` | Is `true` for the last part of a message, so that a script knows that the message is complete. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
+| `hook.input.MessageDisplay.hook_event_name` | Names the event, `MessageDisplay`, so that one script can serve several events. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
+| `hook.input.MessageDisplay.index` | Counts the parts of one message from 0, so that a script knows the place of this part. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
+| `hook.input.MessageDisplay.message_id` | Identifies the message on the screen with a UUID, which stays the same for every part of that message. It is not the message id of the API. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
+| `hook.input.MessageDisplay.turn_id` | Identifies the current turn with a UUID, so that a script can keep the messages of one turn together. The bridge skips MessageDisplay because Pi cannot reliably replace each block before display. | D-CPL13-02 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.PermissionRequest.permission_suggestions` | Lists the changes of the permission settings that Claude Code suggests for this request, such as a new allow rule. A hook can return one of them as it is. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.TaskCompleted.hook_event_name` | Names the event, `TaskCompleted`, so that one script can serve several events. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcompleted-input) |
 | `hook.input.TaskCompleted.task_description` | Holds the longer description of the task that is being completed. The field can be missing. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcompleted-input) |

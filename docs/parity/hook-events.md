@@ -6,7 +6,7 @@ Each row is one hook event of Claude Code. Its state says whether a plugin's hoo
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (11)
+## Open (10)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -16,7 +16,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.event.FileChanged` | Runs a hook when a watched file changes on disk, whatever program changed it, and the hook can change the list of watched files. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged) |
 | `hook.event.InstructionsLoaded` | Runs a hook in the background when an instruction file, such as CLAUDE.md or a rule file, goes into the context, at the session start or later. PHEV-03 covers the files that load at the session start and after a compaction. The other load reasons have rows of their own: `hook.event.InstructionsLoaded.include`, `hook.event.InstructionsLoaded.nested_traversal`, and `hook.event.InstructionsLoaded.path_glob_match`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded) |
 | `hook.event.Interrupt` | Runs a hook when an interrupt, such as the Esc key, ends the turn of the main conversation. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt) |
-| `hook.event.MessageDisplay` | Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay) |
 | `hook.event.PermissionDenied` | Runs a hook when auto mode denies a tool call, and the hook can tell the model that it may try the call again. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied) |
 | `hook.event.PermissionRequest` | Runs a hook when Claude Code is about to ask the user for permission to use a tool, and the hook can allow or deny for the user. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest) |
 | `hook.event.PostToolBatch` | Runs a hook once after every tool call of a batch has ended and before the next model call, and the hook can add context or stop the run. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch) |
@@ -46,6 +45,14 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `hook.event.SubagentStop` | Runs a hook when a subagent has finished its answer, and the hook can make it continue. | When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and the hook cannot make it continue. Reason: PLDG-09<br>A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer. Reason: PHRN-15<br>The hook does not run for the agents of a workflow of the plugin. Reason: PWFL-02<br>A subagent that cannot load this extension's hooks gets no end event in three cases: another extension started it, it moved to the background, or pi-subagents did not report the end of a workflow's agent. Reason: PLDG-07<br>[A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more](../../features/plugin/subagent-child.feature)<br>[A real foreground child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#subagentstop) |
 | `hook.event.UserPromptExpansion` | Runs a hook when a command that the user typed expands into a prompt, and the hook can block the expansion or add context. | A skill or command that the user queues for the end of a run loses the context. Reason: PLDG-07<br>The hook does not run for a prompt of an MCP server. Reason: PLDG-09<br>[An expansion hook with the matcher demo:deploy blocks the typed command](../../features/hook/prompt-expansion.feature)<br>[An expansion hook records the typed plugin \<typed kind>, and the model gets the expanded text](../../features/hook/prompt-expansion.feature)<br>[An expansion hook's context reaches the model after the expanded command](../../features/hook/prompt-expansion.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptexpansion) |
 | `hook.event.UserPromptSubmit` | Runs a hook when a prompt is submitted and before the model reads it, and the hook can block the prompt or add context. | The context for a prompt that the user queues for the end of a run can get lost, and for a queued skill or command it always does. Reason: PLDG-07<br>The hook does not run when the report of a background subagent starts a turn. Reason: PLDG-09<br>[A blocked prompt shows the user why and does not reach the model](../../features/hook/messages.feature)<br>[A prompt hook that blocks with suppressOriginalPrompt leaves the prompt out of the notice](../../features/hook/messages.feature)<br>[A prompt hook's additional context reaches the model beside the prompt](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#userpromptsubmit) |
+
+## Not possible today (1)
+
+No public API of Pi or of a companion extension lets the extension carry this or build it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.event.MessageDisplay` | Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads. The maintainer chose to skip this hook (D-CPL13-02). | @earendil-works/pi-coding-agent 1.11.0 lacks this: A display callback that can wait for a replacement and identify each assistant text block before rendering. (read: In 13-MESSAGE-TRIAL.md the terminal showed the original before a slow answer and reused the second replacement for both identical blocks. dist/modes/print-mode.js bypasses the Markdown transformer.) | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay) |
 
 ## Deferred (13)
 

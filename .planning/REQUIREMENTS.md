@@ -53,7 +53,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-05**: `ConfigChange` hooks run when a config file changes that has the role of a Claude Code settings file on Pi. Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
 - [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12, IE-119.
 - [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
-- [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
+- [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[skipped by maintainer, D-CPL13-02]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
 - [ ] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05, IE-100.
 - [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
 - [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
@@ -232,7 +232,7 @@ The roadmap fills this table.
 | PHEV-05 | Phase 10 | Pending |
 | PHEV-06 | Phase 13 | Pending |
 | PHEV-07 | Phase 12 | Pending |
-| PHEV-08 | Phase 13 | Pending |
+| PHEV-08 | Phase 13 | Skipped by D-CPL13-02 after the display trial |
 | PHEV-09 | Phase 9 | Pending |
 | PHEV-10 | Phase 10 | Pending |
 | PHEV-11 | Phase 13 | Pending |

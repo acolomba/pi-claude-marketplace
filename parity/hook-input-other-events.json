@@ -308,50 +308,56 @@
     {
       "id": "hook.input.MessageDisplay.delta",
       "capability": "Holds the new lines of the message since the part before. In a run without a terminal it holds the whole message.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.input.MessageDisplay.final",
       "capability": "Is `true` for the last part of a message, so that a script knows that the message is complete.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.input.MessageDisplay.hook_event_name",
       "capability": "Names the event, `MessageDisplay`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.input.MessageDisplay.index",
       "capability": "Counts the parts of one message from 0, so that a script knows the place of this part.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.input.MessageDisplay.message_id",
       "capability": "Identifies the message on the screen with a UUID, which stays the same for every part of that message. It is not the message id of the API.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.input.MessageDisplay.turn_id",
       "capability": "Identifies the current turn with a UUID, so that a script can keep the messages of one turn together.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-input",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.input.PermissionDenied.hook_event_name",

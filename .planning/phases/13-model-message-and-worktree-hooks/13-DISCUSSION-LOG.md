@@ -5,3 +5,7 @@ The maintainer authorized parallel independent trials before Phase 12 and reques
 ## Group 1 approved
 
 The maintainer approved session rollback and a visible refusal. Pi may already have saved a new default. Document that exception and leave Pi and its settings alone. The trial shows why substituting the old session model for the old default would be wrong.
+
+## Group 2 approved
+
+The maintainer chose to skip MessageDisplay after reviewing the trial. Pi's synchronous transformer cannot guarantee display-only replacement in the correct block before the first paint. Print bypasses it. D-CPL13-02 records the decision. Leave the implementation unchecked and preserve original messages.

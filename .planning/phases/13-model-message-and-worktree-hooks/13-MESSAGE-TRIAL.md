@@ -39,3 +39,7 @@ To reproduce independently of the scratch files, use this procedure.
 ## Options for review
 
 Record the display gap in the ledger. The bridge can still deliver hook inputs, collect complete lines, and send the whole message in noninteractive mode. A narrower interactive replacement could show only completed answers for a single block, with an explicit limitation for ambiguous blocks and print. That scope needs a decision before implementation. This trial used a timer in place of a hook process and did not exercise JSON, RPC, reload, timeout or exit-code handling. No Pi or bridge behavior changed.
+
+## Decision
+
+The maintainer chose to skip this hook (D-CPL13-02). The ledger records the missing display API and defers the remaining protocol rows. No replacement is attempted. A future implementation needs a stable block identifier and an asynchronous display callback before rendering, including in print mode.

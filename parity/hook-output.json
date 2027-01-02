@@ -334,20 +334,27 @@
     {
       "id": "hook.output.MessageDisplay.displayContent",
       "capability": "Shows the user another text in place of the part of the message that the hook got.",
-      "state": "open",
-      "requirement": "PHEV-08",
-      "note": "The event does not run yet.",
+      "state": "gap",
+      "note": "The maintainer chose to skip this hook (D-CPL13-02).",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-output"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-output",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "A display callback that can wait for a replacement and identify each assistant text block before rendering.",
+          "read": "In 13-MESSAGE-TRIAL.md the terminal showed the original before a slow answer and reused the second replacement for both identical blocks. dist/modes/print-mode.js bypasses the Markdown transformer."
+        }
+      ]
     },
     {
       "id": "hook.output.MessageDisplay.hookEventName",
       "capability": "Names `MessageDisplay` as the event that the answer is for, beside its `displayContent`.",
-      "state": "open",
-      "requirement": "PHEV-08",
-      "note": "The event does not run yet.",
+      "state": "deferred",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-output"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-output",
+      "decision": "D-CPL13-02"
     },
     {
       "id": "hook.output.Notification.additionalContext",

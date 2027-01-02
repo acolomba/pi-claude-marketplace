@@ -104,10 +104,11 @@
     {
       "id": "hook.behavior.default-timeout-of-message-display",
       "capability": "Stops a `MessageDisplay` hook after 10 seconds when the hook sets no `timeout`.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.behavior.default-timeout-of-pre-model-switch-and-interrupt",
@@ -514,10 +515,11 @@
     {
       "id": "hook.exit.MessageDisplay",
       "capability": "Shows the original text when a `MessageDisplay` hook exits with code 2.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.exit.Notification",
