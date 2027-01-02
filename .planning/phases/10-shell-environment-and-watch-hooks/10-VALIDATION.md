@@ -1,7 +1,7 @@
 ---
 phase: 10
 slug: shell-environment-and-watch-hooks
-status: gaps_found
+status: passed
 nyquist_compliant: false
 wave_0_complete: false
 ---
@@ -17,7 +17,7 @@ Use the Marbles lock for every Cucumber run, including dry runs and checks conta
 | PENF-01 | Explicit and implicit PowerShell exclusion, both spawn lanes, FileChanged delivery and native import limits |
 | PHEV-03 | One dispatch per path on first run and successful compaction, no repeats, no fabricated paths |
 | PHEV-04 | Static and dynamic targets, external create, rewrite, replacement, deletion, stale replies and disposal |
-| PHEV-05 | Pending maintainer review |
+| PHEV-05 | D-CPL10-04 declines the event and all five related rows. No observation or veto. |
 
 ## Focused evidence
 
@@ -29,4 +29,8 @@ After the guard changes at d59a403c all eight focused adapter cases and 135 step
 
 ## Combined gate
 
-On Marbles, Node v24.15.0, `npm run check` exited 0 at `d015462eb16ceb22d7ab2762ccc3e95c588459d8` with the shared lock. The combined Phase 9 and 10 inputs passed static checks, unpaired tests, integration and all direct coverage checks (651 LCOV records). The adapter run passed 5,494 cases and skipped the five Windows-only cases (seed 676459). The builtin run passed all 401 cases (seed 563306). The phase stays open for PHEV-05. No integration marker is authorized by this result.
+On Marbles, Node v24.15.0, `npm run check` exited 0 at `d015462eb16ceb22d7ab2762ccc3e95c588459d8` with the shared lock. The combined Phase 9 and 10 inputs passed static checks, unpaired tests, integration and all direct coverage checks (651 LCOV records). The adapter run passed 5,494 cases and skipped the five Windows-only cases (seed 676459). The builtin run passed all 401 cases (seed 563306). That run preceded the decision on PHEV-05.
+
+## ConfigChange decision verification
+
+On Marbles, Node v24.15.0, `npm run check` exited 0 under the shared lock at `0d79e3ff0156c7b5ccd100b425cc948b04bdc387`. Static checks, unpaired tests, integration and direct coverage passed. Adapter reported 5499 scenarios (5494 passed, 5 skipped). Builtin reported 401 scenarios (401 passed). The five skipped Windows cases provide no native Windows evidence.

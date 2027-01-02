@@ -180,7 +180,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there (completed 2026-12-31)
 - [x] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title (completed 2027-01-01)
 - [x] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
-- [ ] **Phase 10: Shell Environment and Watch Hooks** - Eligible hooks receive `CLAUDE_ENV_FILE` and hooks run on loaded instructions and changed files
+- [x] **Phase 10: Shell Environment and Watch Hooks** - Eligible hooks receive `CLAUDE_ENV_FILE` and hooks run on loaded instructions and changed files
 - [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
 - [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
@@ -900,7 +900,7 @@ The maintainer declined ConfigChange under D-CPL10-04.
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
 | 9. Stop, Batch, and Permission Hooks | 1/1 | Complete | 2027-01-01 |
-| 10. Shell Environment and Watch Hooks | 5/5 | Verifying | - |
+| 10. Shell Environment and Watch Hooks | 5/5 | Complete | 2027-01-01 |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |

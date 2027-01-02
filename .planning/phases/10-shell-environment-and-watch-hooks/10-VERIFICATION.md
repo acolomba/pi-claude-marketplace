@@ -1,36 +1,21 @@
 ---
 phase: 10-shell-environment-and-watch-hooks
-verified: 2027-01-01T23:00:04Z
-status: gaps_found
-score: 16/17 must-haves verified
+verified: 2027-01-02T00:06:20Z
+status: passed
+score: 17/17 must-haves verified
 covered_files: [".planning/phases/10-shell-environment-and-watch-hooks/10-01-PLAN.md",".planning/phases/10-shell-environment-and-watch-hooks/10-01-SUMMARY.md",".planning/phases/10-shell-environment-and-watch-hooks/10-02-PLAN.md",".planning/phases/10-shell-environment-and-watch-hooks/10-02-SUMMARY.md",".planning/phases/10-shell-environment-and-watch-hooks/10-03-PLAN.md",".planning/phases/10-shell-environment-and-watch-hooks/10-03-SUMMARY.md",".planning/phases/10-shell-environment-and-watch-hooks/10-04-PLAN.md",".planning/phases/10-shell-environment-and-watch-hooks/10-04-SUMMARY.md",".planning/phases/10-shell-environment-and-watch-hooks/10-05-PLAN.md",".planning/phases/10-shell-environment-and-watch-hooks/10-05-SUMMARY.md","docs/env-vars.md","docs/hooks-compatibility.md","docs/parity/README.md","docs/parity/hook-events.md","docs/parity/hook-handlers.md","docs/parity/hook-input-other-events.md","docs/parity/hook-matchers.md","docs/parity/hook-output.md","docs/parity/hook-running.md","extensions/pi-claude-marketplace/bridges/hooks/async-rewake/registry.ts","extensions/pi-claude-marketplace/bridges/hooks/async-rewake/rewake-text.ts","extensions/pi-claude-marketplace/bridges/hooks/dispatch-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts","extensions/pi-claude-marketplace/bridges/hooks/ended-result.ts","extensions/pi-claude-marketplace/bridges/hooks/event-router.ts","extensions/pi-claude-marketplace/bridges/hooks/exec-result.ts","extensions/pi-claude-marketplace/bridges/hooks/file-events.ts","extensions/pi-claude-marketplace/bridges/hooks/handler-router.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-env.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-payload.ts","extensions/pi-claude-marketplace/bridges/hooks/hook-shell.ts","extensions/pi-claude-marketplace/bridges/hooks/http-exec.ts","extensions/pi-claude-marketplace/bridges/hooks/payloads/file-changed.ts","extensions/pi-claude-marketplace/bridges/hooks/payloads/instructions-loaded.ts","extensions/pi-claude-marketplace/bridges/hooks/runtime.ts","extensions/pi-claude-marketplace/bridges/hooks/spawn-helpers.ts","extensions/pi-claude-marketplace/bridges/hooks/timeout.ts","extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts","extensions/pi-claude-marketplace/domain/components/hook-events.ts","extensions/pi-claude-marketplace/domain/components/hooks/claude-hook-events.ts","extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts","extensions/pi-claude-marketplace/domain/components/hooks/hook-output.ts","extensions/pi-claude-marketplace/domain/components/hooks/matcher.ts","extensions/pi-claude-marketplace/domain/components/hooks/partition.ts","extensions/pi-claude-marketplace/platform/hook-watcher.ts","extensions/pi-claude-marketplace/shared/concerns/hooks.ts","features/hook/async.feature","features/hook/configuration.feature","features/hook/file-events.feature","features/hook/shells.feature","features/step_definitions/hook/file-events.steps.ts","parity/hook-events.json","parity/hook-handlers.json","parity/hook-input-other-events.json","parity/hook-matchers.json","parity/hook-output.json","parity/hook-running.json","scripts/claude-code-release.json","test/architecture/closed-set-enrollment.test.ts","test/architecture/hooks-translators.test.ts","test/bridges/hooks/async-rewake/registry.test.ts","test/bridges/hooks/async-rewake/rewake-text.test.ts","test/bridges/hooks/dispatch-exec.test.ts","test/bridges/hooks/dispatch.test.ts","test/bridges/hooks/ended-result.test.ts","test/bridges/hooks/event-router.test.ts","test/bridges/hooks/file-events.test.ts","test/bridges/hooks/handler-router.test.ts","test/bridges/hooks/hook-env.test.ts","test/bridges/hooks/hook-payload.test.ts","test/bridges/hooks/hook-shell.test.ts","test/bridges/hooks/http-exec.test.ts","test/bridges/hooks/mcp-tool-exec.test.ts","test/bridges/hooks/payloads/file-changed.test.ts","test/bridges/hooks/payloads/instructions-loaded.test.ts","test/bridges/hooks/spawn-helpers.test.ts","test/bridges/hooks/timeout.test.ts","test/bridges/hooks/wire-protocol.test.ts","test/domain/components/hook-events.test.ts","test/domain/components/hooks/handler-types.test.ts","test/domain/components/hooks/hook-output.test.ts","test/domain/components/hooks/matcher.test.ts","test/domain/components/hooks/partition.test.ts","test/platform/hook-watcher.test.ts","test/shared/concerns/hooks.test.ts"]
-covered_digest: "v5:sha256:c65d401da907f7fed09c9389bf2fc3a8ff2fdde14fb1225f73d9756e2348e1ac"
+covered_digest: "v5:sha256:3db92b92ba36e210e7b4aa0de85b186076912e8a50bf0f5c05fea8761ee70309"
 behavior_unverified: 0
 overrides_applied: 0
 decision_coverage: {honored: 0, total: 0, not_honored: []}
-gaps:
-  - truth: "A ConfigChange hook runs when one of Pi's settings files changes (PHEV-05, roadmap criterion 4)."
-    status: failed
-    reason: "The maintainer decision on sources and veto behavior is pending. ConfigChange appears in the known vocabulary only. No route delivers settings changes."
-    artifacts:
-      - path: "extensions/pi-claude-marketplace/domain/components/hook-events.ts"
-        issue: "No admission or source matcher for ConfigChange."
-      - path: "extensions/pi-claude-marketplace/bridges/hooks/hook-payload.ts"
-        issue: "No ConfigChange translator for source and file_path."
-      - path: "extensions/pi-claude-marketplace/bridges/hooks/file-events.ts"
-        issue: "No settings observation or ConfigChange dispatch."
-      - path: "parity/hook-events.json"
-        issue: "The event and five related PHEV-05 ledger rows remain open."
-    missing:
-      - "Obtain the maintainer decision on which settings and resource paths qualify and what a blocking reply can affect. Preserve explicit reload and autoapply while the decision is pending."
-      - "Plan the approved event contract, trusted observation, dispatch, exit handling, scenarios and ledger evidence. Record any approved Pi limitations."
+gaps: []
 ---
 
 # Phase 10 verification — Shell Environment and Watch Hooks
 
-**Blocked by PHEV-05.** The goal is to run hooks on loaded instructions, changed files and changed settings, and give eligible hooks their environment file while preserving native shell tools. The extension still has no way to deliver `ConfigChange`. The roadmap assigns this outcome to Phase 10. No later phase explicitly assumes it.
+The revised Phase 10 goal passes. D-CPL10-04 closes PHEV-05 by decision. ConfigChange remains unsupported.
 
-Initial verification at 2027-01-01T23:00:04Z on Marbles, `features/gaps15`. The implementation is `d59a403c`, including the Phase 9 merge at `beab967e`. The subsequent `d015462e` changes only phase records. No previous verification or override existed. Validation already records `nyquist_compliant: false`. The parent owns the full check and all test execution. This report makes no claim that the phase gate passed.
+The first review at d59a403c held ConfigChange for the maintainer. The follow-up review at 0d79e3ff confirmed all six declines and the revised roadmap criterion. Phase 9 is included through beab967e.
 
 ## Goal achievement
 
@@ -44,7 +29,7 @@ The score counts the two independent parts of roadmap criterion 4 separately. It
 | SC2 | The ledger explains why native Bash cannot receive the three hook variables through Pi's API. | VERIFIED | `parity/hook-handlers.json:40–53` names the variables and the missing per-call API. D-CPL10-02 records the tool registration and permission conflicts. |
 | SC3 | Each selected instruction file is reported once at startup and again after successful compaction, with path and reason. | VERIFIED | D-CPL10-03 defines startup as the first agent run. `event-router.ts:491,2060` and `file-events.ts:159–205` use the selected paths, deduplicate and queue early compactions. The two instruction scenarios check two prompts, fabricated text, both paths and the compact replay. No prompt means no startup report. |
 | SC4a | FileChanged observes additions, changes and removals and lets a hook replace the watch list. | VERIFIED | `hook-watcher.ts:136–169`, `file-events.ts:115–156` and the first three file scenarios exercise external writes, atomic replacement, unlink and switching targets. See the empty-list qualification below. |
-| SC4b | ConfigChange runs when a Pi settings file changes. | **FAILED — BLOCKER** | The sole production reference is `domain/components/hooks/claude-hook-events.ts:32`. Admission, matching, translation, observation and dispatch are absent. All six ledger rows remain open. |
+| SC4b | The ledger records the decision to skip ConfigChange. | VERIFIED | D-CPL10-04 covers the event, three input fields, matcher and exit status. |
 | SC5 | Setup is declined and Pi's CLI remains unchanged. | VERIFIED | D-CPL10-01 covers seven declined rows. No startup substitute or flag registration appears in the Phase 9 to 10 diff. |
 | 01a | File matchers test the basename. | VERIFIED | `file-events.ts:140` passes `path.basename(file)` to the matcher. The external edit hits `notes` and excludes `revision`. |
 | 01b | Instruction matchers test the load reason. | VERIFIED | `hook-events.ts:325–330,400–401`, `file-events.ts:173` and the two reason-specific scenario tables. |
@@ -58,7 +43,7 @@ The score counts the two independent parts of roadmap criterion 4 separately. It
 | 04b | New dynamic targets preserve literal matcher targets. | VERIFIED | `file-events.ts:86–125` combines static names with the latest usable list. The replacement scenario waits for a completion notice before editing old, new and anchor. |
 | 05 | Newly shipped claims cite passing public scenarios. | VERIFIED | The 17 shipped rows and one new limited row cite seven distinct scenario titles in the focused adapter run. The generated ledger and feature checks passed in the parent's log. |
 
-**16/17 truths verified.** One failed. All implemented transitions have test coverage in the recorded runs. The score excludes ConfigChange and conveys no finding about the availability of a native Windows runner or upstream 2.1.358 empty-list behavior.
+**17/17 truths verified against the revised scope.** No claim of ConfigChange implementation or native Windows execution.
 
 ### Required artifacts
 
@@ -101,11 +86,11 @@ The literal-path query recognized two links and reported “Target not reference
 | Validated synchronous outcomes | SessionStart and FileChanged update | FLOWING — usable paths replace the dynamic list, then current literal targets are merged. |
 | Scope, own session ID and resolved shell | Synchronous and background spawn | FLOWING — the child environment gets the eligible file path. |
 | Synchronous exit 2 stderr | fileNotices and showHookNotices | FLOWING — the user receives the notice. The scenario also checks the next model input. |
-| Settings changes | ConfigChange | DISCONNECTED — there is no event producer or consumer. |
+| Settings changes | ConfigChange | Declined under D-CPL10-04. No observation or reload change. |
 
 ### Behavioral spot-checks
 
-I inspected the parent's existing logs and the exact test bodies. I ran no duplicate tests, Cucumber jobs or project checks. The parent reserved that work. The phase records identify Node v24.15.0 for the focused evidence. The following results apply to the named behaviors only.
+On Marbles, Node v24.15.0, `npm run check` exited 0 under the shared lock at `0d79e3ff0156c7b5ccd100b425cc948b04bdc387`. Static checks, unpaired tests, integration and direct coverage passed. Adapter reported 5499 scenarios (5494 passed, 5 skipped). Builtin reported 401 scenarios (401 passed). The five skipped Windows cases provide no native Windows evidence.
 
 | Behavior | Recorded command or evidence | Result | Status |
 | --- | --- | --- | --- |
@@ -128,14 +113,14 @@ No plan or summary declares a shell probe. Discovery found no `scripts/**/tests/
 | PENF-02 | 03, 04, 05 | SATISFIED by D-CPL10-02 | SC2, 03b. Commands of hooks retain the variables. |
 | PHEV-03 | 01, 04, 05 | SATISFIED with D-CPL10-03 timing | SC3, 01b–c. No prompt gives no startup report. |
 | PHEV-04 | 01, 02, 04, 05 | SATISFIED for local updates | SC4a, 01a, 02a–c, 04a–b. Baseline parity for empty replies needs confirmation. |
-| PHEV-05 | None assigned. Held in 01–04 | **ORPHANED, BLOCKED** | SC4b. Six open rows in hook-events, hook-input-other-events, hook-matchers and hook-running. |
+| PHEV-05 | Decision | DECLINED under D-CPL10-04 | SC4b. Six declined rows. |
 | PHEV-10 | 03, 04, 05 | SATISFIED by D-CPL10-01 | SC5. Seven declined rows. |
 
 ### Decision coverage
 
 Decision coverage verify (warning): could not parse decisions — possible format mismatch. Check the formatting of the CONTEXT.md decisions block (accepted forms: `- **D-NN:** text`, `- **D4-NN:** text` (phase-prefixed), `- **D-NN — title** body`).
 
-The automated 0/0 count supplies no evidence. Manual comparison with PROJECT.md lines 3464–3466 found the Setup, native shell and instruction decisions in SC5, SC2 and SC3. The session-owned watcher preserves static targets. The pending settings decision has no recorded resolution.
+Manual review matched the four decisions at PROJECT.md lines 3464–3467 to SC5, SC2, SC3 and SC4b. The automated count supplies no evidence.
 
 ### Test quality audit
 
@@ -153,19 +138,19 @@ No disabled proof or circular expected-output generation was found. Fixture writ
 
 | File | Location | Severity | Finding |
 | --- | --- | --- | --- |
-| domain/components/hook-events.ts | Admitted event list | BLOCKER | ConfigChange has a known name but no dispatch path. |
+| domain/components/hook-events.ts | Admitted event list | Expected | ConfigChange remains outside admission under D-CPL10-04. |
 | docs/hooks-compatibility.md | 712 | WARNING | The explicit empty-list result is documented for 2.1.332 only. The current ledger baseline is 2.1.358. |
 
 No unresolved debt marker, placeholder implementation or hardcoded output was found in the changed implementation, test and documentation files. The initially empty watch list receives live outcomes. No plan contains a deferred human-check block or separate prohibition.
 
 ### Human verification required
 
-1. **Decide ConfigChange scope and veto behavior.** Identify the eligible settings and resource paths and any reload action a block may affect. Explicit Pi reload and autoapply remain unchanged pending the decision.
+1. ConfigChange review closed under D-CPL10-04.
 2. **Confirm empty FileChanged watchPaths on 2.1.358.** Seed a dynamic path, return an explicit empty list, then edit that path and an independent matcher target. Pi retains both because `file-events.ts:115–124` replaces only a nonempty valid list. The unit case at `file-events.test.ts:183` calls update directly. It cannot establish the upstream behavior. Record whether the baseline retains the dynamic path. Do not infer clearing from CwdChanged.
 3. **Check native Windows behavior.** Exercise the PowerShell fallback without Git Bash. Confirm that neither event receives CLAUDE_ENV_FILE even when the parent supplied a differently cased spelling. Linux stand-ins cannot exercise native Windows process creation.
 
 ### Gaps summary
 
-The one implementation blocker is PHEV-05. The hold in the plans preserves the maintainer's decision authority and leaves the roadmap goal incomplete. No later phase has a specific commitment to close it. The phase must remain open.
+No open implementation gaps remain within the revised phase scope. The empty-list compatibility question and platform limits are recorded above.
 
-_Verified by gsd-verifier at 2027-01-01T23:00:04Z._
+_Rechecked by gsd-verifier at 0d79e3ff. Combined gate recorded by the orchestrator._

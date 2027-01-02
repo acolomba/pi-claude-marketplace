@@ -29,7 +29,7 @@ Add instruction and file events to the verified Phase 9 bridge. Preserve MCP app
 
 ### Config changes
 
-- Pending group 4. Hold the observation scope and any veto behavior until reviewed. Keep Pi's explicit reload and autoapply unchanged.
+- D-CPL10-04 declines ConfigChange entirely, including observation without a veto. Keep Pi's explicit reload and autoapply unchanged.
 
 ### Decided autonomously
 
