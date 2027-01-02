@@ -134,3 +134,7 @@ I reviewed the Phase 13 diff against `origin/main` on `features/gaps17` after th
 _Reviewed: 2027-01-02T04:13:49Z_
 _Reviewer: the agent (gsd-code-reviewer)_
 _Depth: standard_
+
+## Follow-up on a236bf97
+
+The reviewer found CR-01 through CR-03 addressed on the second pass. The executor records an actual move to the background. Explicit revision requests keep native isolation. Both source and destination must still resolve to the same local agent after the hook runs. The worktree and router pairs passed direct coverage. The maintainer review of the retry and revision choices is separate.

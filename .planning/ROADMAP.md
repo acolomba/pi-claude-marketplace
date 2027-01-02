@@ -531,11 +531,11 @@ The maintainer declined ConfigChange under D-CPL10-04.
 **Trial first**: PHEV-08 (does the hook hold up the text, and does the first text show before the change). The research also asks for a trial of the way back in PHEV-06 (does it change the saved default model, EV-34) and of the changed call in PHEV-11 (EV-29).
 **Notes**: `PreModelSwitch` runs after Pi changed the model and puts it back, so the new model is active while the hook runs. The ledger row names that limit. PHEV-13 closes here because this is the last phase that adds an event. Phase 15 uses the worktree event. `01-GAP-REVIEW.md` section 6 holds the routes for the agents of a workflow.
 **Success Criteria** (what must be TRUE):
-  1. When a `PreModelSwitch` hook refuses a switch, the session has its former model again, the saved default did not change, and the user reads the reason (PHEV-06).
+  1. When a `PreModelSwitch` hook refuses a switch, the session has its former model again, the user reads the reason, and Pi retains any default it already saved (D-CPL13-01) (PHEV-06).
   2. A `MessageDisplay` hook gets the model's text as it arrives and changes what the user sees, not what the model later reads. If the trial fails, the ledger names the gap (PHEV-08).
-  3. A subagent call that asks for a worktree runs in the folder that a `WorktreeCreate` hook names, and a hook that fails stops the call (PHEV-11).
+  3. An eligible direct local plugin subagent that asks for a worktree runs in the folder that a `WorktreeCreate` hook names, and a hook that fails stops the call (PHEV-11).
   4. A skill whose frontmatter has a hook on any event that Phases 9, 10, 12, or 13 added runs that hook while the skill is active (PHEV-13).
-**Plans**: TBD
+**Plans**: 4 plans verified. Maintainer review pending. MessageDisplay was skipped under D-CPL13-02. Workflow worktrees are deferred under D-CPL13-03.
 
 #### Phase 14: Agent Fields and Context
 
@@ -903,7 +903,7 @@ The maintainer declined ConfigChange under D-CPL10-04.
 | 10. Shell Environment and Watch Hooks | 5/5 | Complete | 2027-01-01 |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 9/9 | Complete | 2027-01-01 |
-| 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
+| 13. Model, Message, and Worktree Hooks | 4/4 | Awaiting review | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
 | 16. Plugin Agents and Skill Listings | 3/3 | Complete    | 2026-12-31 |

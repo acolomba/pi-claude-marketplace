@@ -1,6 +1,6 @@
 ---
 phase: 13-model-message-and-worktree-hooks
-status: in_progress
+status: verified
 ---
 
 # Validation on Marbles

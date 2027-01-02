@@ -21,3 +21,9 @@ When several synchronous creators succeed, use the first directory in registrati
 ## Group 5 approved
 
 Keep direct worktree replacement limited to verified local plugin agents without a machine pin. D-CPL13-05 protects placement and identity across the change of directory. The companion handles other requests.
+
+## Integration and open review
+
+Phase 12 landed at ac13e4816. The shared registrations now include all eight new events on active skills. Notification remains excluded under D-RG10-03.
+
+Two candidate choices still need review. Keeping synchronous creators armed together preserves the first directory on retry but can repeat side effects. Spending a successful sibling immediately avoids that repetition and can change which directory wins. An explicit options.baseRef currently stays with pi-subagents because the hook cannot honor the revision. A visible refusal would stop the launch instead.
