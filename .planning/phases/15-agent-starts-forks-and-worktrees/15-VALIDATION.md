@@ -43,3 +43,9 @@ On clean 857532a14eaaec9aafe698d8721883e4770da0bb the serialized npm run check e
 The local Claude Code trial is in 15-RESEARCH.md. Five new denial cases failed on the previous implementation. Direct coverage for start-limits.ts passed after the change. The test harness originally collapsed the new refusal text to a generic error (seed 708992). After teaching its result projection to preserve these two refusal formats, both parameter scenarios failed on 857532a1 (seed 474297) and the eight focused scenarios passed with the change (seed 340216). See tmp/before12.log and tmp/after12.log.
 
 The verification review found stale upgrade and warning guidance. The guide now names a plugin update or reinstall with --keep-data, then reload, and warns that either replaces local edits. An already-enabled installation is a steady state for apply.
+
+## Combined gate after IN-12
+
+On clean 7ffd533953b49ef113073f6b0257b4e3ff7e30e9, the first locked npm run check had one adapter failure (seed 133423). In features/plugin/tui/configure.feature:500 the browser still showed Checking configuration when the test expected Installing app. All 12 scenarios in the file passed under seed 992237. No code or tests changed between runs.
+
+The complete locked retry exited 0 on Node 24.15.0 with 673 direct coverage records (tmp/full12retry.log). Adapter passed 5,572 scenarios with five skips (seed 17005). Builtin passed 402 (seed 385338). The verified marker was updated. Independent review confirmed the explicit parameter cases and upgrade correction. The guide and ledger now describe the workflow visibility limit.
