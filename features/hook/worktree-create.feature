@@ -105,9 +105,10 @@ Feature: Hook worktree create
       | 2    | tool result | subagent failed: Agent type 'demo:reviewer' has been denied by permission rule 'Agent(demo:reviewer)' from command.                                                                                                                                       |
     Then the hooks record no runs
 
-  Scenario: An active skill chooses the WorktreeCreate directory on retry after an invalid path
+  Scenario: A skill retries only the WorktreeCreate hook that returned an invalid directory
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with these hooks, each recording its runs:
       | name   | event          | matcher | form   | output | once |
+      | first  | WorktreeCreate |         | script | .      | true |
       | create | WorktreeCreate |         | script | review | true |
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "other" with these hooks, each recording its runs:
       | name   | event          | matcher | form   | exit code |

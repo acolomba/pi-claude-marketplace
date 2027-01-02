@@ -257,7 +257,7 @@ test("a skill's once hook retries an invalid path and stops after a valid direct
   assert.deepStrictEqual(next, call());
 });
 
-test("retries both once hooks when the second path fails and uses the first directory", async (t) => {
+test("retries only the once hook whose directory was invalid", async (t) => {
   // arrange
   const root = await workspace(t);
   const { pi, runtime, ctx } = hostWithOnceHook(root);
@@ -291,10 +291,10 @@ test("retries both once hooks when the second path fails and uses the first dire
   });
   assert.deepStrictEqual(
     retained.map((hook) => hook.handlerDecl.command),
-    ["create", "audit"],
+    ["audit"],
   );
   assert.strictEqual(accepted, undefined);
-  assert.deepStrictEqual(retry.input, { agent: "demo:review", worktree: false, cwd: root });
+  assert.deepStrictEqual(retry.input, { agent: "demo:review", worktree: false, cwd: second });
   assert.deepStrictEqual(runtime.getRoutingBucket("WorktreeCreate"), []);
 });
 

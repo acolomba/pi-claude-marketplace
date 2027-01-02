@@ -1912,7 +1912,7 @@ A project plugin's skill can register hooks only if Pi trusts the project (D-LOC
 
 After activation, a skill can respond to `PermissionRequest`, `Interrupt`, `PostToolBatch`, `FileChanged`, `InstructionsLoaded`, `PreSkillShellCommand`, `PreModelSwitch` and `WorktreeCreate`. The bridge does not replay earlier events. For example, a skill can see instruction files loaded during compaction without seeing the files from session start. Its shell hook can check later expansions, including another invocation of the same skill.
 
-A one-time model confirmation stays active if the user declines or Pi cannot ask. A one-time worktree hook also stays active after an invalid directory so the next attempt still checks the requested folder. When several synchronous creators run, they all stay active until the directories and agent placement pass validation.
+A one-time model confirmation stays active if the user declines or Pi cannot ask. A one-time worktree hook also stays active after an invalid directory so the next attempt still checks the requested folder. If one creator returns a usable directory and another fails, the launch stops. On retry, only the failed one-time hook runs again. The first remaining synchronous hook in registration order chooses the directory (D-CPL13-06).
 
 Under pi-mcp-adapter, a skill can run [MCP tool hooks](#mcp-tool-hooks) on the same events (D-RG14-03). With `once: true`, Pi removes the hook after a call that succeeds and lets the action proceed. A failed call or a block keeps it.
 

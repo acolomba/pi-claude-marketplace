@@ -330,7 +330,7 @@
         "features/hook/file-events.feature :: A skill's InstructionsLoaded hook sees compaction without a replay of session start",
         "features/hook/skill-shell.feature :: A skill's own shell hook becomes active after the first expansion",
         "features/hook/model-switch.feature :: A skill keeps its once PreModelSwitch guard after an unanswered confirmation",
-        "features/hook/worktree-create.feature :: An active skill chooses the WorktreeCreate directory on retry after an invalid path"
+        "features/hook/worktree-create.feature :: A skill retries only the WorktreeCreate hook that returned an invalid directory"
       ]
     },
     {

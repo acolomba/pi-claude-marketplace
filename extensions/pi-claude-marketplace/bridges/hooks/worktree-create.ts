@@ -94,6 +94,15 @@ async function directoryFor(answer: HookExecResult, cwd: string): Promise<string
   return { block: true, reason: INVALID_PATH };
 }
 
+// D-CPL13-06: a failed sibling must not repeat a successful creator's side effects.
+function spendValidCreators(outcomes: BucketOutcome[], directories: (string | Refusal)[]): void {
+  for (const [index, outcome] of outcomes.entries()) {
+    if (typeof directories[index] === "string") {
+      outcome.spendOnAcceptance?.();
+    }
+  }
+}
+
 /** Lets a WorktreeCreate hook choose the folder of a direct subagent call after PreToolUse. */
 export async function createWorktreeForCall(
   pi: ExtensionAPI,
@@ -140,6 +149,7 @@ export async function createWorktreeForCall(
 
   const refusal = directories.find((directory) => typeof directory !== "string");
   if (refusal !== undefined) {
+    spendValidCreators(foreground, directories);
     return refusal;
   }
 
@@ -157,9 +167,7 @@ export async function createWorktreeForCall(
     }
 
     Object.assign(event.input, { cwd: first, worktree: false });
-    for (const outcome of foreground) {
-      outcome.spendOnAcceptance?.();
-    }
+    spendValidCreators(foreground, directories);
   }
 
   return undefined;

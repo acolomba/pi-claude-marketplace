@@ -651,7 +651,7 @@
       ],
       "limits": [
         {
-          "text": "Only direct calls to verified local plugin agents without a machine pin or an explicit base revision can replace the native worktree. The same installed agent must resolve in both directories.",
+          "text": "Only direct calls to verified local plugin agents without a machine pin or an explicit base revision (D-CPL13-07) can replace the native worktree. The same installed agent must resolve in both directories.",
           "decision": "D-CPL13-05"
         }
       ]
