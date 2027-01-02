@@ -1,8 +1,8 @@
 ---
 phase: 15-agent-starts-forks-and-worktrees
-verified: 2027-01-02T17:07:18Z
+verified: 2027-01-02T17:41:30Z
 status: gaps_found
-score: 24/29 must-haves verified
+score: 25/30 must-haves verified
 covered_files: [
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-01-PLAN.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-01-SUMMARY.md",
@@ -28,6 +28,8 @@ covered_files: [
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-11-SUMMARY.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-12-PLAN.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-12-SUMMARY.md",
+  ".planning/phases/15-agent-starts-forks-and-worktrees/15-13-PLAN.md",
+  ".planning/phases/15-agent-starts-forks-and-worktrees/15-13-SUMMARY.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-CONTEXT.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-DISCUSSION-LOG.md",
   ".planning/phases/15-agent-starts-forks-and-worktrees/15-RESEARCH.md",
@@ -42,6 +44,8 @@ covered_files: [
   "docs/parity/skill-and-command-fields.md",
   "docs/parity/skills.md",
   "docs/prd/pi-claude-marketplace-prd.md",
+  "docs/research/claude-skill-hooks.md",
+  "docs/research/claude-skill-run-settings.md",
   "docs/skills-commands-compatibility.md",
   "extensions/pi-claude-marketplace/bridges/agents/convert.ts",
   "extensions/pi-claude-marketplace/bridges/agents/frontmatter.ts",
@@ -62,6 +66,7 @@ covered_files: [
   "extensions/pi-claude-marketplace/edge/agent-names.ts",
   "extensions/pi-claude-marketplace/edge/agent-runtime.ts",
   "extensions/pi-claude-marketplace/edge/child-tool-limits.ts",
+  "extensions/pi-claude-marketplace/edge/command-tool.ts",
   "extensions/pi-claude-marketplace/edge/handlers/plugin/apply.ts",
   "extensions/pi-claude-marketplace/edge/run-settings.ts",
   "extensions/pi-claude-marketplace/edge/skill-read.ts",
@@ -98,6 +103,8 @@ covered_files: [
   "features/slash-command/run-tool-limits.feature",
   "features/step_definitions/hook/worktree-create.steps.ts",
   "features/step_definitions/project.steps.ts",
+  "package-lock.json",
+  "package.json",
   "parity/agents.json",
   "parity/hook-events.json",
   "parity/settings-and-variables.json",
@@ -114,6 +121,7 @@ covered_files: [
   "test/edge/agent-model.test.ts",
   "test/edge/agent-names.test.ts",
   "test/edge/child-tool-limits.test.ts",
+  "test/edge/command-tool.test.ts",
   "test/index.test.ts",
   "test/orchestrators/agent-models/agent-discovery.test.ts",
   "test/orchestrators/agent-models/agent-file.test.ts",
@@ -125,22 +133,21 @@ covered_files: [
   "test/orchestrators/run-settings/start-limits.test.ts",
   "test/orchestrators/run-settings/tool-limits.test.ts"
 ]
-covered_digest: "v5:sha256:68c5df9e9837b2cca0f0650c8ad6c90a982afa16d3ce60087ca483a851c52c8f"
+covered_digest: "v5:sha256:feec9d84506aac669a0bff9cceff8ac25335269fc37d9e90e12bfbf67e597428"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: gaps_found
-  previous_score: 23/28
+  previous_score: 24/29
   gaps_closed:
-    - "IN-12 explicit model and worktree requests visible to the companion launch judge."
-    - "Worktree upgrade and warning guidance corrected."
+    - "Group 10 ordering investigation and native same-message command timing under D-CPL15-03."
   gaps_remaining:
     - "Ordinary built-in agent fallback (PAGT-06)"
     - "Unsupported isolation launch routes and native checkout, revision and retention differences (PAGT-08)"
     - "Effort inheritance, provider ID and workflow visibility limits, and child limits without a proven parent (PSKL-02, PHRN-09)"
     - "Waiting-fork MCP, nested forks and background completion text (PSKL-10)"
     - "Search-result filtering and remaining Bash and linked-path limits (PHRN-09)"
-    - "Same-message skill hooks and tool limits (PHRN-09, FM-02)"
+    - "Same-message skill hooks and tool limits after parallel built-in reads (PHRN-09, FM-02)"
   regressions: []
 gaps:
   - truth: "The model names installed agents without a search, an @agent mention starts one, a named agent receives later messages, and the built-in names resolve in ordinary calls (PAGT-06)."
@@ -199,21 +206,21 @@ gaps:
       - "Structured search result paths and path-rule filtering for grep and find, plus a resolution of remaining shell and link limits."
   - truth: "A skill's hooks and tool limits cover later calls in the same model message as the skill start (PHRN-09, FM-02)."
     status: failed
-    reason: "D-RG5-05 and D-RG10-01 apply settings and hooks after successful activation. Pi may already have judged sibling tool calls. The Group 10 disposition is pending."
+    reason: "Group 10 is resolved. D-CPL15-03 uses Pi native sequential execution for the extension's command and retains FM-02 for parallel skill reads. Pi prepares parallel calls before the read succeeds. The built-in reader exposes no supported per-request ordering option."
     artifacts:
-      - path: extensions/pi-claude-marketplace/index.ts
-        issue: "Wires model-originated skill activation to the completed skill read."
+      - path: extensions/pi-claude-marketplace/edge/skill-read.ts
+        issue: "Hooks and run settings follow a successful staged read result, which may arrive after sibling calls were judged."
       - path: parity/skills.json
-        issue: "Same-message hook activation remains open under PHRN-09."
+        issue: "The parallel read limit remains recorded under PHRN-09."
     missing:
-      - "Same-message activation with behavior evidence for successful and failed starts, or a maintainer disposition of the remaining timing limit."
+      - "A supported Pi ordering path for staged skill reads that respects successful activation and keeps failed reads and earlier calls unaffected."
 ---
 
 # Phase 15 · Agent Starts, Forks, and Worktrees Verification
 
 **Goal** — The model and the user can start and name an agent as in Claude Code, and a skill's limits and a fork hold in every child.
 
-**Verdict** — `gaps_found`. All 24 plan truths have evidence, including explicit Agent parameter rules. All five broader roadmap criteria remain incomplete. This re-verification covers Marbles, `features/gaps18`, at `7ffd533953b49ef113073f6b0257b4e3ff7e30e9`. Phases 13 and 14 passed. The agreed runtime scope is verified and the worktree upgrade guide is corrected. Group 10 still awaits the maintainer's FM-02 disposition. [Roadmap](../../ROADMAP.md#phase-15-agent-starts-forks-and-worktrees) · [Phase 13 verification](../13-model-message-and-worktree-hooks/13-VERIFICATION.md) · [Phase 14 verification](../14-agent-fields-and-context/14-VERIFICATION.md)
+**Verdict** — `gaps_found`. All 25 plan truths have evidence, and all five broader roadmap criteria remain incomplete. The agreed work is ready for integration. This re-verification covers Marbles, `features/gaps18`, at `8a41c4ec53d1af6b87df27bf5cc2e69a6521a519`. Phases 13 and 14 passed. Group 10 is resolved under D-CPL15-03, with FM-02 open for parallel reads. [Roadmap](../../ROADMAP.md#phase-15-agent-starts-forks-and-worktrees) · [Phase 13 verification](../13-model-message-and-worktree-hooks/13-VERIFICATION.md) · [Phase 14 verification](../14-agent-fields-and-context/14-VERIFICATION.md)
 
 ## Roadmap criteria
 
@@ -253,10 +260,11 @@ gaps:
 | 27 | 15-10 | An explicit worktree call retains the linked parent's file limits in a hook-selected folder. | VERIFIED | The foreground child starts after the hook selects `review`. Its read of `../private/key` is denied by the original parent's rule. Its read of `notes` returns the file in `review`. The case uses a saved session and the real peer. [Scenario](../../../features/skill/run-tool-limits.feature#L2143) · [Child hookup](../../../extensions/pi-claude-marketplace/index.ts#L221) |
 | 28 | 15-11 | Verified direct local agents with `isolation: worktree` use `WorktreeCreate` or the native companion fallback. | VERIFIED | The final handler checks the winning local agent file, preserves explicit settings and applies the marker only to eligible calls. The hook scenario checks its request and the child folder. The native scenario checks a linked checkout and the original tree. Owner cases check opt-out, machine and revision pins, lookup and session changes. [Hook scenario](../../../features/agent/worktree-isolation.feature#L19) · [Native scenario](../../../features/agent/worktree-isolation.feature#L38) · [Owner](../../../test/bridges/hooks/event-router.test.ts#L9360) |
 | 29 | 15-12 | Skill Agent and Task parameter rules deny matching explicit model and worktree requests on companion starts. | VERIFIED | The late judge matches visible input before agent defaults and preserves existing tool ownership checks. The two companion scenarios assert the exact refusal. Owner cases exercise both rule spellings, visible `subagent_launch` inputs, case-sensitive stars, and passing controls for omitted or unrelated values. [Scenario](../../../features/skill/run-tool-limits.feature#L1867) · [Owner](../../../test/orchestrators/run-settings/start-limits.test.ts#L1259) · [Isolated Claude Code trial](15-RESEARCH.md#in-12-skill-rules-on-agent-input-parameters) |
+| 30 | 15-13 | Pi orders the extension's own command natively, and the staged skill read gap is measured and documented. | VERIFIED | The tool definition requests sequential execution. The same-message scenario verifies the earlier write succeeds, the command returns its body, and the later write is denied. Temporary controls show that an unknown command leaves the later write allowed, a parallel staged read misses it, and an independently sequential batch lets the skill rule deny it. [Tool registration](../../../extensions/pi-claude-marketplace/edge/command-tool.ts#L317) · [Scenario](../../../features/slash-command/run-tool-limits.feature#L453) · [Ordering evidence](../../../docs/research/claude-skill-run-settings.md#tool-order-within-one-model-message) |
 
 ## Artifacts, wiring and data flow
 
-All 17 artifact declarations passed existence and substance checks. The key-link query reported thirteen misses on full target paths. Inspection confirmed the imports and calls, including the plan 15-11 link mediated by `index.ts`. The linked handlers consume live session state, tool input or companion results.
+All 18 artifact declarations passed existence and substance checks. The key-link query reported fourteen misses on full target paths. Inspection confirmed the production and test links, including the indexed worktree registration and the command test's assertion on the registered tool definition. The linked handlers consume live session state, tool input or companion results.
 
 | Plan | Required artifacts | Verified link |
 | --- | --- | --- |
@@ -272,6 +280,7 @@ All 17 artifact declarations passed existence and substance checks. The key-link
 | 15-10 | `features/skill/run-tool-limits.feature` | The merged registration keeps the early and late child judges around the attached hooks. The worktree bridge runs after parent tool checks. The child judge applies the saved parent's rules when the header matches. |
 | 15-11 | `features/agent/worktree-isolation.feature` | Agent conversion emits `claudeWorktree`. `index.ts` passes `localPluginAgent` to `registerWorktrees` after the preceding tool checks. The late handler reads the verified file and either uses the hook result or leaves the request for pi-subagents. [Registration](../../../extensions/pi-claude-marketplace/index.ts#L978) |
 | 15-12 | `features/skill/run-tool-limits.feature` | The late tool-limit handler calls `judgeAgentCall` with the live call after hooks and before final agent model selection and worktree defaults. The judgment uses explicit parameters and existing ownership proof. [Late handler](../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts#L398) · [Registration order](../../../extensions/pi-claude-marketplace/index.ts#L971) |
+| 15-13 | `features/slash-command/run-tool-limits.feature` | The owner test asserts the registered `executionMode`. The real Pi scenario uses the tool, which starts the current run's limits after successful expansion. Pi completes each sequential call and its result before preparing the next one. [Owner](../../../test/edge/command-tool.test.ts#L320) · [Command execution](../../../extensions/pi-claude-marketplace/edge/command-tool.ts#L291) |
 
 ## Requirements coverage
 
@@ -280,15 +289,17 @@ All 17 artifact declarations passed existence and substance checks. The key-link
 | PAGT-06 | 15-06 | BLOCKED | AR-05, AR-07 and AR-11 have evidence. AR-12 can follow a run by label through companion resume, with full retained context tracked separately in the ledger. AR-19 ordinary built-in lookup remains open. [Agent ledger](../../../parity/agents.json) |
 | PAGT-08 | 15-10, 15-11 | BLOCKED | The direct local default is shipped with limits under D-CPL15-02. AF-24 remains open beyond that scope. The workflow deferral and the remaining native isolation differences stay in the ledger. [Agent ledger](../../../parity/agents.json#L722) |
 | PSKL-02 | 15-02, 15-07, 15-09, 15-10, 15-12 | BLOCKED | SK-12 user MCP routes and proven foreground links have evidence. IN-12 visible explicit parameters are shipped with provider-ID and workflow visibility limits. SK-17 child effort and unproven child routes remain open. [Parameter ledger](../../../parity/skills.json#L5) · [Effort ledger](../../../parity/skill-and-command-fields.json#L640) |
-| PHRN-09 | 15-03, 15-04, 15-05, 15-07, 15-08, 15-10 | BLOCKED | FM-07 Stop lifetime is verified for omitted `once`. FM-10 and SK-13 now cover children linked to a saved parent, with other in-process routes open. FM-02 remains a documented Pi timing gap with Group 10 pending. Search results and remaining shell and path limits are open. [Skill ledger](../../../parity/skills.json#L348) · [Child limits ledger](../../../parity/skill-and-command-fields.json#L707) |
+| PHRN-09 | 15-03, 15-04, 15-05, 15-07, 15-08, 15-10, 15-13 | BLOCKED | FM-07 Stop lifetime is verified for omitted `once`. FM-10 and SK-13 now cover children linked to a saved parent, with other in-process routes open. D-CPL15-03 verifies same-message command limits. FM-02 remains open for parallel staged skill reads. Search results and remaining shell and path limits are open. [Skill ledger](../../../parity/skills.json#L352) · [Child limits ledger](../../../parity/skill-and-command-fields.json#L707) |
 | PSKL-10 | 15-01 | BLOCKED | FK-05 landed. FK-12, FK-13 and FK-14 remain open. [Settings ledger](../../../parity/settings-and-variables.json) · [Skill ledger](../../../parity/skills.json#L99) |
 
 ## Behavioral evidence
 
 | Recorded check | Result |
 | --- | --- |
+| Locked `npm run check` on clean `8a41c4ec` | Exit 0 on Node 24.15.0 with 673 direct coverage records. Adapter passed 5,573 with five skips, seed 467195. Builtin passed 402, seed 268641. `tmp/fm10full.log` |
+| Focused Group 10 ordering checks | The previous command and parallel staged read each allowed the later write, seed 222724. The new command scenario and three temporary controls passed within the focused run of 169 scenarios and 2,511 steps, seed 84854. `tmp/fm10red.log`, `tmp/fm10focused.log` |
 | Locked `npm run check` retry on clean `7ffd5339` | Exit 0 on Node 24.15.0 and 673 direct coverage records. Adapter passed 5,572 with five skips, seed 17005. Builtin passed 402, seed 385338. `tmp/full12retry.log` |
-| Earlier full run and focused TUI retry on the same inputs | The first adapter run had one browser-status mismatch in `features/plugin/tui/configure.feature:500`, seed 133423. The focused file passed all 12 scenarios, seed 992237, followed by the full pass. `tmp/full12.log`, `tmp/tui12.log` |
+| Earlier full run and focused TUI retry at `7ffd5339` | The first adapter run had one browser-status mismatch in `features/plugin/tui/configure.feature:500`, seed 133423. The focused file passed all 12 scenarios, seed 992237, followed by the full pass. `tmp/full12.log`, `tmp/tui12.log` |
 | Focused Agent parameter scenarios | Both parameter scenarios failed on the earlier commit, seed 474297. All eight focused scenarios passed with the implementation, seed 340216. The isolated Claude Code 2.1.332 trial supplies the requested-text, glob and omitted-default controls. `tmp/before12.log`, `tmp/after12.log`. [Trial](15-RESEARCH.md#in-12-skill-rules-on-agent-input-parameters) |
 | Worktree default regression | All three scenarios failed before implementation (seed 374519) and passed afterward (seed 687157). The broader focused runs passed 203 adapter and 16 builtin scenarios. `tmp/isolation15-red.log`, `tmp/isolation15-green.log`, `tmp/isolation15-focus.log`, `tmp/isolation15-builtin.log` |
 | Focused worktree and linked child scenarios | Six scenarios and 103 steps passed, seed 754639, including the explicit hook-selected worktree regression. `tmp/focus10.log` |
@@ -306,10 +317,10 @@ Ordinary built-in fallback, unsaved or unproven child parent links, waiting MCP 
 
 ## Integration readiness
 
-The approved implementation has no other material integration blocker in the inspected code and recorded checks. The worktree guide now removes the stale warning and gives existing users the plugin update or reinstall with `--keep-data` route, followed by reload. It states that restaging replaces local edits to the generated agent file. The guide and ledger describe provider-ID and hidden workflow request limits for IN-12. [Agent guide](../../../docs/agents-compatibility.md#worktree-isolation) · [Skill guide](../../../docs/skills-commands-compatibility.md#disallowed-tools)
+The agreed changes are ready for integration. I found no material blocker outside the recorded compatibility deferrals. The worktree guide gives the supported restaging paths, and the skill guide describes the provider-ID and workflow visibility limits for IN-12. [Agent guide](../../../docs/agents-compatibility.md#worktree-isolation) · [Skill guide](../../../docs/skills-commands-compatibility.md#disallowed-tools)
 
-FM-02 remains open under PHRN-09. Pi may judge sibling calls before a successful skill read or command result activates the settings and hooks. D-RG5-05 and D-RG10-01 document the boundary. Group 10 asks whether to retain it. The recorded behavior remains in effect while that decision is pending. [Skill read registration](../../../extensions/pi-claude-marketplace/edge/skill-read.ts#L353) · [Settings decision](../../PROJECT.md#L3261) · [Hook decision](../../PROJECT.md#L3288)
+Group 10 is resolved under D-CPL15-03. On the installed Pi 1.11.0, a sequential tool definition orders the entire top-level assistant batch that includes it, even if the command later fails. The command activates settings only after successful expansion. Nested tool calls use separate scheduling rules. The extension changes neither Pi's reader nor session scheduling. FM-02 stays open when Pi prepares a parallel batch before the built-in read completes. The ledger retains that limit. [Decision](../../PROJECT.md#L3506) · [Ordering trials](../../../docs/research/claude-skill-run-settings.md#tool-order-within-one-model-message) · [Skill ledger](../../../parity/skills.json#L352)
 
-The one TUI failure did not recur in the focused run or the locked full retry on the same tree. Both that failure and the passing retry are retained above. [Validation](15-VALIDATION.md)
+The earlier TUI failure stayed absent from the focused retest and the full retry on `7ffd5339`. The final locked run on `8a41c4ec` also passed. [Validation](15-VALIDATION.md)
 
-_Verified 2027-01-02T17:07:18Z by the GSD verifier._
+_Verified 2027-01-02T17:41:30Z by the GSD verifier._

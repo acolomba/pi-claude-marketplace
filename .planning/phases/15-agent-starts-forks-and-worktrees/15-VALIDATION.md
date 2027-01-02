@@ -49,3 +49,9 @@ The verification review found stale upgrade and warning guidance. The guide now 
 On clean 7ffd533953b49ef113073f6b0257b4e3ff7e30e9, the first locked npm run check had one adapter failure (seed 133423). In features/plugin/tui/configure.feature:500 the browser still showed Checking configuration when the test expected Installing app. All 12 scenarios in the file passed under seed 992237. No code or tests changed between runs.
 
 The complete locked retry exited 0 on Node 24.15.0 with 673 direct coverage records (tmp/full12retry.log). Adapter passed 5,572 scenarios with five skips (seed 17005). Builtin passed 402 (seed 385338). The verified marker was updated. Independent review confirmed the explicit parameter cases and upgrade correction. The guide and ledger now describe the workflow visibility limit.
+
+## Group 10 native ordering
+
+The existing command and the built-in read each allowed the later write in a parallel batch (tmp/fm10red.log, seed 222724). After registering the extension command with Pi's sequential mode, the locked adapter run passed 169 scenarios and 2,511 steps (tmp/fm10focused.log, seed 84854). The command regression asserts ordered tool results and file absence. Temporary controls in tmp/fm10.feature confirmed that an unknown command leaves the write allowed, an ordinary parallel skill read still permits the write, and an independently sequential batch lets the skill deny the write. FM-02 stays open.
+
+On clean 8a41c4ec53d1af6b87df27bf5cc2e69a6521a519 the serialized npm run check on Node 24.15.0 exited 0 (tmp/fm10full.log). The gate recorded 673 direct coverage records. Adapter passed 5,573 scenarios with five skipped (seed 467195). Builtin passed 402 (seed 268641). The clean verified marker was updated. Independent review found no integration blocker for the agreed work. Broader parity requirements remain open.
