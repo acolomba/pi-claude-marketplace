@@ -33,8 +33,8 @@ Feature: Hook skill shell
       | event                | session | tool name | tool use id  | tool input                 | command name | command source | invoked by | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreSkillShellCommand | first   | Bash      | {tool use 1} | {"command":"printf ready"} | demo:status  | plugin         | user       | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
-      | call | role | text |
-      | 1 | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: ready\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                             |
+      | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: ready\n</skill> |
 
   Scenario: An allowed rewrite blocks only the original command and never runs its replacement
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "check" described as "Checks the build." with this body:
@@ -42,7 +42,7 @@ Feature: Hook skill shell
       First: !`touch original` Other: !`printf kept`
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name  | event                | matcher | if            | form   | output |
+      | name  | event                | matcher | if            | form   | output                                                                                                                            |
       | guard | PreSkillShellCommand | Bash    | Bash(touch *) | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"command":"touch replacement"}}} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
@@ -52,8 +52,8 @@ Feature: Hook skill shell
       | Done. |
     When the user prompts "/demo:check"
     Then the model receives these calls:
-      | call | role | text |
-      | 1 | user | First: [not run: blocked by hook: the hook changed the command, which isn't supported here] Other: kept |
+      | call | role | text                                                                                                    |
+      | 1    | user | First: [not run: blocked by hook: the hook changed the command, which isn't supported here] Other: kept |
     Then the project has no file "original"
     Then the project has no file "replacement"
 
@@ -63,7 +63,7 @@ Feature: Hook skill shell
       First: !`touch first` Second: !`touch second`
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name  | event                | matcher | if                 | form   | output                                        |
+      | name  | event                | matcher | if                 | form   | output                                       |
       | guard | PreSkillShellCommand | Bash    | Bash(touch second) | script | {"continue":false,"stopReason":"No writes."} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
@@ -87,7 +87,7 @@ Feature: Hook skill shell
       ```
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name  | event                | matcher | if | form   | output |
+      | name  | event                | matcher | if           | form   | output                                                                                                                             |
       | guard | PreSkillShellCommand | Bash    | Bash(echo *) | script | {"hookSpecificOutput":{"hookEventName":"PreSkillShellCommand","permissionDecision":"deny","permissionDecisionReason":"read only"}} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
@@ -98,13 +98,13 @@ Feature: Hook skill shell
       | Done. |                    |                           |
     When the user prompts "Run the report."
     Then the hooks record these runs:
-      | event                | session | tool name | tool use id  | tool input                 | command name | command source | invoked by | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | event                | session | tool name | tool use id  | tool input                            | command name | command source | invoked by | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PreSkillShellCommand | first   | Bash      | {tool use 1} | {"command":"echo ' !`touch nested`'"} | demo:report  | plugin         | claude     | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
-      | call | role        | text |
-      | 1    | user        | Run the report. |
-      | 2    | user        | Run the report. |
-      | 2    | assistant   | tool call run_plugin_command {"command":"demo:report"} |
+      | call | role        | text                                                                        |
+      | 1    | user        | Run the report.                                                             |
+      | 2    | user        | Run the report.                                                             |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:report"}                      |
       | 2    | tool result | run_plugin_command returned: Report:\n[not run: blocked by hook: read only] |
     Then the project has no file "nested"
 
@@ -124,8 +124,8 @@ Feature: Hook skill shell
       | Done. |
     When the user prompts "/demo:report"
     Then the model receives these calls:
-      | call | role | text |
-      | 1 | user | Report: [not run: blocked by hook: paused This hook comes from the demo@fixtures plugin.] |
+      | call | role | text                                                                                      |
+      | 1    | user | Report: [not run: blocked by hook: paused This hook comes from the demo@fixtures plugin.] |
     Then the project has no file "report"
 
   Scenario: A disabled shell command runs neither the hook nor the command
@@ -149,8 +149,8 @@ Feature: Hook skill shell
     When the user prompts "/demo:report"
     Then the hooks record no runs
     Then the model receives these calls:
-      | call | role | text |
-      | 1 | user | Report: [shell command execution disabled by policy] |
+      | call | role | text                                                 |
+      | 1    | user | Report: [shell command execution disabled by policy] |
     Then the project has no file "report"
 
   Scenario: A skill's own shell hook becomes active after the first expansion
@@ -177,11 +177,11 @@ Feature: Hook skill shell
       | Done. |
     When the user prompts "/demo:review"
     Then the model receives these calls:
-      | call | role | text |
-      | 1 | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview: now\n</skill> |
+      | call | role | text                                                                                                                                                                                                                                           |
+      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview: now\n</skill> |
     When the user prompts "/demo:review"
     Then the model receives these calls:
-      | call | role | text |
-      | 1 | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview: now\n</skill> |
-      | 1 | assistant | Done. |
-      | 1 | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview: [not run: blocked by hook: later]\n</skill> |
+      | call | role      | text                                                                                                                                                                                                                                                                         |
+      | 2    | user      | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview: now\n</skill>                               |
+      | 2    | assistant | Done.                                                                                                                                                                                                                                                                        |
+      | 2    | user      | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview: [not run: blocked by hook: later]\n</skill> |
