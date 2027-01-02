@@ -161,7 +161,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - [x] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
 - [x] **PMCP-02**: Support local and HTTPS bundles, their options and legacy oauth.xaa. Reject bare paths. Defer WebSockets, keep the literal tilde refusal and accept --config for both bundle forms (D-CPL21-04, D-CPL21-11, D-CPL21-12). Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
-- [ ] **PMCP-03**: Keep the first matching launch within a plugin. Cross-source deduplication remains open for plugins and user configurations. Rows: P-30.
+- [x] **PMCP-03**: Keep the first matching launch within a plugin. Deduplication across plugins and user configurations is in the backlog under D-CPL21-13. Rows: P-30.
 - [x] **PMCP-04**: Use native resource tools. Omit resource mentions and server skills (D-CPL21-10). Rows: P-39, P-41.
 - [x] **PMCP-05**: Keep native timeouts and process environment rules (D-CPL21-11). Rows: N-18, N-19, N-20, N-25, P-18.
 - [x] **PMCP-06**: Keep native tool controls and the warnings for unenforced plugin rules (D-CPL21-08, ANAME-07). **[closed by decision]** Rows: P-21, P-22, P-49.
@@ -310,7 +310,7 @@ The roadmap fills this table.
 | PCMD-07 | Phase 20 | Complete |
 | PMCP-01 | Phase 21 | Implemented with D-CPL21-05 |
 | PMCP-02 | Phase 21 | Implemented with limits |
-| PMCP-03 | Phase 21 | Partial, cross-source work open |
+| PMCP-03 | Phase 21 | Complete within plugins, cross-source work deferred (D-CPL21-13) |
 | PMCP-04 | Phase 21 | Native controls D-CPL21-10 |
 | PMCP-05 | Phase 21 | Native controls D-CPL21-11 |
 | PMCP-06 | Phase 21 | Declined by D-CPL21-08 |

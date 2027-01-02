@@ -191,7 +191,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 18: Marketplace Sources and Plugin Folders** - Marketplace source fields work. D-CPL18-01 retains the existing plugin folders. (completed 2026-12-30)
 - [x] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight (completed 2026-12-30)
 - [x] **Phase 20: Plugin Commands** - Filter plugins, disable all, control project visibility and limit startup transfers
-- [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
+- [x] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
 - [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
 - [x] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
 - [ ] **Phase 24: Close** - The ledger is the one place for state, and no row is left open
@@ -683,11 +683,11 @@ The maintainer declined ConfigChange under D-CPL10-04.
 **Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13, PMCP-14
 **Decisions**: D-CPL21-08 keeps native tool controls and the ANAME-07 warnings after the plugin trial (PMCP-06). D-CPL21-01 covers HTTPS bundles (P-29, NFR-5). D-CPL21-09 keeps native call and result behavior (PMCP-07 through PMCP-10).
 **Trial first**: PHEV-14. D-CPL21-04 leaves WebSockets and elicitation interception to the upstream clients after the relay trial. D-CPL21-05 runs header helpers at session registration.
-**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. D-CPL21-10 keeps native resource, prompt and task support. PMCP-03 remains open across sources.
+**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. D-CPL21-10 keeps native resource, prompt and task support. D-CPL21-13 moves deduplication across sources to the backlog.
 **Success Criteria** (what must be TRUE):
   1. A server with `headersHelper` connects under pi-mcp-adapter and under Pi's built-in MCP, and `docs/mcp-compatibility.md` names the difference (PMCP-01).
   2. Run packaged and HTTPS bundles, accept --config for both and tolerate oauth.xaa. Preserve the leading tilde refusal under D-CPL21-11 and D-CPL21-12 (PMCP-02).
-  3. A server that the user and a plugin both declare connects once (PMCP-03).
+  3. Within one plugin, keep the first matching URL or stdio launch (PMCP-03, D-CPL21-13).
   4. Use native resource tools and document the missing mentions and skills under D-CPL21-10 (PMCP-04).
   5. Document native timeout, environment and tool controls under D-CPL21-08 and D-CPL21-11 (PMCP-05, PMCP-06).
   6. Keep the existing adapter hook path and record the client limitations under D-CPL21-04 and D-CPL21-06 (PHEV-14).
@@ -911,7 +911,7 @@ The maintainer declined ConfigChange under D-CPL10-04.
 | 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |
 | 19. Plugin Options | 7/7 | Complete | 2026-12-30 |
 | 20. Plugin Commands | 4/4 | Complete | 2027-01-01 |
-| 21. MCP Servers | 5/5 | PMCP-03 open | - |
+| 21. MCP Servers | 5/5 | Complete | 2027-01-02 |
 | 22. Workflows | 0/TBD | Not started | - |
 | 23. Monitors and Channels | 2/2 | Complete | 2027-01-01 |
 | 24. Close | 0/TBD | Not started | - |

@@ -6588,3 +6588,9 @@ Investigate whether pi-subagents can expose the selected scope and file identity
 Recheck the [pi-subagents proposal](upstream/pi-subagents-worktree-create.md) against the installed release. Test a per-child callback after permission and placement checks and before git starts. Verify foreground and background tasks and scripts with a marker file in the chosen directory. A refusal must prevent launch, skipped children must never invoke the hook, and no answer must preserve native handling. Check that the companion leaves hook-owned directories intact.
 
 For dynamic workflows, the [resume trial](phases/13-model-message-and-worktree-hooks/13-DYNAMIC-TRIAL.md) lost a callback stored in script arguments. Check the [engine proposal](upstream/pi-dynamic-workflows-worktree-create.md) for a host callback and persisted directory ownership. Verify that a resumed child reuses the original directory without another hook call. Both proposals are local drafts.
+
+## PMCP-03: Deduplicate MCP servers across plugins and user configurations
+
+Deferred from Phase 21 on 2027-01-02 under D-CPL21-13. Within a plugin the first matching URL or stdio launch wins. Separate sources can still start the same server and deliver a channel message twice.
+
+Test both registration orders for two plugins and for a plugin plus a user configuration with both MCP clients. Keep a single connection for equivalent launches. When the winning source disappears, restore the other registration without rewriting the user's configuration. See the [Phase 21 evidence](phases/21-mcp-servers/21-VERIFICATION.md) and [channel guidance](../docs/mcp-compatibility.md#incoming-channel-messages).
