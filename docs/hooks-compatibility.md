@@ -424,7 +424,9 @@ When a direct local `subagent` call requests `worktree: true`, the hook chooses 
 
 The hook receives a generated `name`. Create the directory and print its path on the last nonblank line of command output. An HTTP hook returns `hookSpecificOutput` with `hookEventName` set to `WorktreeCreate` and the path in `worktreePath`. Relative paths start at the project folder.
 
-A nonzero exit, missing path or inaccessible directory stops the child. The hook owns the folder. Pi passes it to pi-subagents as the child's working directory, so the companion skips its own git worktree setup and cleanup. Only verified local plugin agents qualify. A background Pi child can also request one. A foreground child in the same process and workflow children still use the companion's worktree handling.
+All matching hooks run. A nonzero exit, missing path or inaccessible directory from any synchronous hook stops the child. When several synchronous hooks succeed, the first in registration order chooses the directory, regardless of which finishes first. Background commands cannot choose a directory (D-CPL13-04).
+
+The hook owns the folder. Pi passes it to pi-subagents as the child's working directory, so the companion skips its own git worktree setup and cleanup. Only verified local plugin agents without a machine pin qualify. The bridge checks that the same agent file resolves in both folders (D-CPL13-05). A background Pi child can also request one. A foreground child in the same process and workflow children still use the companion's worktree handling.
 
 ### Subagent hooks
 

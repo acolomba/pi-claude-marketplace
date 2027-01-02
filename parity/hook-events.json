@@ -594,13 +594,19 @@
     {
       "id": "hook.event.WorktreeCreate",
       "capability": "Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns.",
-      "state": "shipped",
-      "note": "This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06).",
+      "state": "shipped-with-limit",
+      "note": "When several synchronous hooks succeed, the first in registration order chooses the directory (D-CPL13-04). The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#worktreecreate",
       "scenarios": [
         "features/hook/worktree-create.feature :: A WorktreeCreate hook chooses the folder for a subagent",
         "features/hook/worktree-create.feature :: A failed WorktreeCreate hook stops the subagent"
+      ],
+      "limits": [
+        {
+          "text": "Only direct calls to verified local plugin agents without a machine pin can replace the native worktree. The same installed agent must resolve in both directories.",
+          "decision": "D-CPL13-05"
+        }
       ]
     },
     {

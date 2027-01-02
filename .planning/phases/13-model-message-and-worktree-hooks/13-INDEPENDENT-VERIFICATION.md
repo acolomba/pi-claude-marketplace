@@ -157,3 +157,7 @@ The trial harnesses and installed host code support these limitations. Raw model
 ## Display decision
 
 On Marbles at `0eb1ee13987eb80697e9756d991cef1c470d5d9a`, Node 24.15.0, the parity and commit checks passed. The shared lock covered the combined check (`npm run check:merge`, 647 direct records) and the adapter profile for features/hook/configuration.feature (35 scenarios, 387 steps, seed 550316). Both exited 0. The 11 MessageDisplay rows record two Pi gaps and nine deferred protocol details under D-CPL13-02. No display implementation is claimed.
+
+## Workflow decision
+
+On Marbles at `73e3c0a31f5a4d86a777d73eaff3ae370d2b9222`, Node 24.15.0, the commit and parity checks passed. Under the shared lock, `npm run check:merge` passed with 647 direct coverage records. The adapter profile then passed features/hook/worktree-create.feature and features/workflow/agent-steps.feature (14 scenarios, 213 steps, seed 690649). Both exited 0. Workflow agents continue to use native isolation. The companion investigation is open as WFWORKTREE-01.

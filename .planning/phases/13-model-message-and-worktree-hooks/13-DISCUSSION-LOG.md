@@ -13,3 +13,11 @@ The maintainer chose to skip MessageDisplay after reviewing the trial. Pi's sync
 ## Group 3 approved
 
 Defer workflow children and investigate directory selection in pi-subagents. See [WFWORKTREE-01](../../BACKLOG.md#wfworktree-01-investigate-per-child-workflow-directories-in-pi-subagents). Keep direct subagent support. No companion changes or external submissions.
+
+## Group 4 approved
+
+When several synchronous creators succeed, use the first directory in registration order. A failed or invalid answer still stops the launch. D-CPL13-04 records why completion order should not matter.
+
+## Group 5 approved
+
+Keep direct worktree replacement limited to verified local plugin agents without a machine pin. D-CPL13-05 protects placement and identity across the change of directory. The companion handles other requests.
