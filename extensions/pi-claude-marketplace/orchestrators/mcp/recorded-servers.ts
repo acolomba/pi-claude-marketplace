@@ -26,6 +26,11 @@ import { lstat } from "node:fs/promises";
 import path from "node:path";
 
 import { isPluginCloneKey, snapshotKeyOf } from "../../domain/clone-key.ts";
+import {
+  copyManifestBoundary,
+  inPlaceManifestBoundary,
+  type ManifestBoundary,
+} from "../../domain/manifest-containment.ts";
 import { recordLocations } from "../../persistence/scope-roots.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -48,7 +53,7 @@ export async function recordedMcpServers(
 ): Promise<RecordedMcpServers> {
   // UF-1 / NFR-10: stored servers name commands and arguments from the
   // plugin's own files, so they are trusted only for a contained root.
-  if (!(await isPluginRootContained(source))) {
+  if ((await recordedManifestBoundary(source)) === undefined) {
     hookDebugLog(
       `recorded MCP servers unreadable: cannot read the MCP servers of ${source.pluginName}@${source.marketplace.name}: uncontained`,
       "mcp",
@@ -213,21 +218,25 @@ async function owningRoot(source: RecordedServersSource): Promise<string> {
 }
 
 /**
- * UF-1 / NFR-10: whether the plugin root of `source`'s record lies inside its
+ * UF-1 / NFR-10: the manifest boundary when the plugin root lies inside its
  * owning clone root, the record's `plugin-clones/<key>/` entry or its
  * marketplace root. A source whose store does not hold records of the scope
  * its marketplace record names is never contained. Reads no file but the path
  * segments it walks and, for a record of the other scope, those of the two
  * scope roots.
  */
-async function isPluginRootContained(source: RecordedServersSource): Promise<boolean> {
+export async function recordedManifestBoundary(
+  source: RecordedServersSource,
+): Promise<ManifestBoundary | undefined> {
   try {
     const root = await owningRoot(source);
     await assertPathInside(root, source.record.resolvedSource, "plugin root");
-    return true;
+    return root === source.marketplace.marketplaceRoot
+      ? inPlaceManifestBoundary(source.record.resolvedSource, root)
+      : copyManifestBoundary(source.record.resolvedSource);
   } catch {
     // Any refusal, a traversal, a path outside, a symlinked segment, or a
     // root the record cannot own, leaves the plugin root uncontained.
-    return false;
+    return undefined;
   }
 }

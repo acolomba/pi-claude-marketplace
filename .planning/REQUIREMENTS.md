@@ -186,8 +186,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - **PKND-01** (deferred to OUTSTYLE-01, D-CPL16-02). Output style selection and coding instructions. Rows: C-15, C-16, G-24.
 - **PKND-02** (deferred to OUTSTYLE-01, D-CPL16-02). Forced plugin styles. Rows: C-17.
-- [ ] **PKND-03**: A plugin's monitors start with the session or with their skill, their output reaches the model, and they stop with the session (D-CPL-02). Rows: C-04, C-05, C-06.
-- [ ] **PKND-04**: A channel of a plugin can start a turn, only after the user turned that channel on (D-CPL-02). This works under each MCP implementation. Rows: C-07, C-08, C-09.
+- [x] **PKND-03**: A plugin's monitors start with the session or with their skill, their output reaches the model, and they stop with the session (D-CPL-02). Rows: C-04, C-05, C-06.
+- [x] **PKND-04**: With pi-mcp-adapter, a plugin channel can start a turn only after the user opts in. Both MCP implementations keep server tools and options (D-CPL-02, D-CPL23-02). Rows: C-07, C-08, C-09.
 
 ## Closed by decision
 
@@ -329,5 +329,5 @@ The roadmap fills this table.
 | PWFL-05 | Phase 22 | Pending |
 | PKND-01 | OUTSTYLE-01 | Deferred |
 | PKND-02 | OUTSTYLE-01 | Deferred |
-| PKND-03 | Phase 23 | Pending |
-| PKND-04 | Phase 23 | Pending |
+| PKND-03 | Phase 23 | Complete |
+| PKND-04 | Phase 23 | Complete |

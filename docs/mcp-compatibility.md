@@ -14,6 +14,31 @@ This extension does not run MCP servers itself. Each install writes one entry fo
 
 With pi-mcp-adapter, this extension needs pi-mcp-adapter 7.0.1 or later. The declared range has no upper bound, and the tests run 7.0.1 (D-CPR-02). Version 7.0.1 registers a tool name over 64 characters under a shortened name, which this extension models (D-PG1-01). pi-mcp-adapter does not follow a server URL that redirects to another host, so a plugin server with such a URL does not connect. A redirect from `http` to `https` on the same host still works.
 
+## Incoming channel messages
+
+A channel lets an MCP server send a message that starts a model turn in a running terminal or RPC session. Both MCP implementations support the server's tools and configuration. Only pi-mcp-adapter exposes incoming channel messages to this extension. See [the channel scenarios](../features/mcp-server/channels.feature).
+
+To accept messages, install the plugin in user scope. Set `allowChannels` on its entry in `~/.pi/agent/claude-plugins.json`, then run `/reload`. Keep the other entries in the file.
+
+```json
+{
+  "plugins": {
+    "telegram@claude-plugins-official": {
+      "enabled": true,
+      "allowChannels": true
+    }
+  }
+}
+```
+
+This grant covers all declared channels of that plugin across sessions. Only grant access if you trust the server and its sender controls. The server handles pairing. A message can start a turn while you are away. To revoke access, set `allowChannels` to `false` and run `/reload`. If the field is absent, access is off. A value in the user's `claude-plugins.local.json` takes precedence. Project files cannot grant access.
+
+The extension subscribes once per registered server name. If two plugins with channel access forward the same message from the same service under different server names, Pi can start two model turns. Both turns can incur costs. To avoid duplicate delivery, enable `allowChannels` for only one plugin per message source.
+
+A project override blocks messages from the affected server. If you use `--mcp-config` or a trusted project imports MCP servers, the extension cannot verify which server would send each message. It skips all incoming channels for that load.
+
+If a channel asks for a configuration value, use the server name and the option name, for example `chat.message`. The plugin's server receives the value in its environment.
+
 ## Choosing an implementation
 
 This extension picks the implementation from what Pi loads. When Pi loads pi-mcp-adapter, pi-mcp-adapter runs the plugin servers. When Pi does not load pi-mcp-adapter and runs its built-in MCP, Pi's built-in MCP runs them. When Pi runs neither, no plugin server runs. The same installed plugin works under each, with no plugin command in between (`features/mcp-server/implementation-switch.feature`).

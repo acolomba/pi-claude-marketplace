@@ -100,6 +100,8 @@ export interface ProcessLauncher {
 export interface OutputCapture {
   readonly limit: number;
   readonly keep: "head" | "tail";
+  /** Receives UTF-8 text as it arrives, before the capture limit applies. */
+  readonly onText?: (text: string, end: boolean) => void;
 }
 
 /** One process to run. */
@@ -109,8 +111,8 @@ export interface ProcessRequest {
   readonly cwd: string;
   /** The complete child environment. */
   readonly env: NodeJS.ProcessEnv;
-  /** Milliseconds before a running process gets SIGTERM. */
-  readonly timeoutMs: number;
+  /** Milliseconds before SIGTERM, or null for a session process stopped by its owner. */
+  readonly timeoutMs: number | null;
   /** Milliseconds after SIGTERM before a process that is still running gets SIGKILL. */
   readonly killGraceMs: number;
   /** Stops the process and its process tree when the owning operation is cancelled. */
@@ -180,7 +182,9 @@ function append(
   stream: OutputStream,
   text: string,
   capture: OutputCapture,
+  end = false,
 ): void {
+  capture.onText?.(text, end);
   if (captured[stream].length + text.length > capture.limit) {
     captured.truncated.add(stream);
   }
@@ -232,11 +236,14 @@ function startKillTimers(
     }, request.killGraceMs);
   };
 
-  timers.timeout = setTimeout(() => {
-    captured.timedOut = true;
-    terminate();
-  }, request.timeoutMs);
-  timers.timeout.unref();
+  if (request.timeoutMs !== null) {
+    timers.timeout = setTimeout(() => {
+      captured.timedOut = true;
+      terminate();
+    }, request.timeoutMs);
+    timers.timeout.unref();
+  }
+
   return {
     cancel: () => {
       clearTimeout(timers.timeout);
@@ -252,6 +259,7 @@ function watchProcess(
   child: RunningProcess,
   request: ProcessRequest,
   resolve: (run: ProcessRun) => void,
+  reapGroup: boolean,
   stop: (signal: KillSignal) => void,
 ): void {
   const { signal } = request;
@@ -292,7 +300,7 @@ function watchProcess(
 
     settled = true;
     for (const stream of OUTPUT_STREAMS) {
-      append(captured, stream, decoders[stream].end(), request[stream]);
+      append(captured, stream, decoders[stream].end(), request[stream], /* end= */ true);
     }
 
     killTimers.cancel();
@@ -320,6 +328,12 @@ function watchProcess(
   child.on("close", (code: number | null) => {
     closeCode = code;
     if (!killTimers.isTerminating()) {
+      // A session shell can leave children with redirected pipes. Reap its
+      // POSIX group now, before the shell PID can be reused at shutdown.
+      if (reapGroup) {
+        stop("SIGKILL");
+      }
+
       settle(code);
     }
   });
@@ -432,7 +446,9 @@ export function runProcess(
     }
 
     // taskkill reads no input, so its launch closes stdin.
-    watchProcess(child, request, resolve, (signal) => {
+    const reapGroup =
+      request.timeoutMs === null && spawnOptions.detached && child.pid !== undefined;
+    watchProcess(child, request, resolve, reapGroup, (signal) => {
       stopTree(child, signal, launcher, {
         ...spawnOptions,
         stdio: ["ignore", "pipe", "pipe"],

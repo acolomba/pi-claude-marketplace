@@ -24,6 +24,7 @@ import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSecretResults } from "./edge/secret-results.ts";
+import { registerSessionEvents } from "./edge/session-events.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import {
@@ -815,6 +816,9 @@ export default async function claudeMarketplaceExtension(
     }
   });
 
+  const events = registerSessionEvents(pi, child, runtimeServers);
+  const skillContent = { ...contentStart, skillStarted: events.skillStarted };
+
   // AUP-01 / D-PL8-01 / D-PL8-13: the first message arms one background
   // autoupdate pass. It is a separate run, not a load, so `resources_discover`
   // still changes no installation state (APL-D1). The listeners come after
@@ -823,16 +827,18 @@ export default async function claudeMarketplaceExtension(
   const backgroundUpdate = createBackgroundUpdate({
     gate: backgroundGate,
     // D-PO2-01: a plugin that the pass updated gets the option values of that moment.
-    pass: contentOptions.followAfter(
-      createBackgroundPass({
-        pi,
-        gate: backgroundGate,
-        completionCache,
-        beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
-        updateMarketplace,
-        installMissingDependencies,
-        runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
-      }),
+    pass: events.followAfter(
+      contentOptions.followAfter(
+        createBackgroundPass({
+          pi,
+          gate: backgroundGate,
+          completionCache,
+          beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
+          updateMarketplace,
+          installMissingDependencies,
+          runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
+        }),
+      ),
     ),
     env: process.env,
     random: Math.random,
@@ -870,13 +876,15 @@ export default async function claudeMarketplaceExtension(
       // option values of that moment for its skills and commands.
       runForeground: (command) =>
         backgroundGate.runForeground(
-          contentOptions.followAfter(async () => {
-            try {
-              await command();
-            } finally {
-              await applyOptionVariablesWith(optionVariables.applyAgain);
-            }
-          }),
+          events.followAfter(
+            contentOptions.followAfter(async () => {
+              try {
+                await command();
+              } finally {
+                await applyOptionVariablesWith(optionVariables.applyAgain);
+              }
+            }),
+          ),
         ),
     },
   );
@@ -886,7 +894,7 @@ export default async function claudeMarketplaceExtension(
     runRecord,
     forks,
     pluginNames,
-    (request) => invokeBridgedSkill(request, contentStart),
+    (request) => invokeBridgedSkill(request, skillContent),
     randomUUID,
     skillHookStarter,
   );
@@ -911,7 +919,7 @@ export default async function claudeMarketplaceExtension(
     runRecord,
     forks,
     pluginNames,
-    defaultSkillReadPorts(contentStart, skillHookStarter),
+    defaultSkillReadPorts(skillContent, skillHookStarter),
   );
   // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
   // call for a command that forks waits for its child. D-PO2-01: its text shows

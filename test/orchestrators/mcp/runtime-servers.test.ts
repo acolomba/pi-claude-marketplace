@@ -287,6 +287,8 @@ describe("atSessionStart", () => {
 
     // assert
     const { excludeTools, ...definition } = adapter.servers.get(KEY) ?? {};
+    assert.equal(runtimeServers.userOwnerOf(KEY), "demo@mp");
+    assert.equal(runtimeServers.userOwnerOf("absent"), undefined);
     assert.deepStrictEqual(keys, new Set([KEY]));
     assert.deepStrictEqual(definition, {
       command: "node",
