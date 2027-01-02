@@ -55,3 +55,7 @@ The command was `timeout 22 /claude -p /limit --model sonnet --no-session-persis
 | Agent(isolation:*) | isolation worktree | Denied using isolation:* |
 
 For the default control, config/agents/probe.md set name probe, description Check., model opus and isolation worktree. With subagent_type probe and no explicit model or isolation, each of the exact and wildcard model and isolation rules reached worktree setup, which reported no Git repository. Agent inputs with full model IDs or uppercase OPUS failed upstream input validation. Pi can request other model strings. Match explicit text with the existing star matcher and translate worktree true to isolation worktree. Do not infer a Claude tier from an arbitrary provider ID or apply rules to file defaults.
+
+## FM-02
+
+The [ordering trials](../../../docs/research/claude-skill-run-settings.md#tool-order-within-one-model-message) record the Claude Code fixtures, controls and Pi results. On Pi 1.11.0, agent-loop.js lines 372-450 choose batch mode before preflight. The tool definition wrapper forwards executionMode. The public extension API has no per-call override for read. The successful read's result handler starts the run record and skill hooks. Pi's normal parallel preflight has already judged sibling calls then. Changing the reader, introducing a scheduler or changing Pi session settings is outside scope. The native command option applies to top-level batches containing the registered tool.

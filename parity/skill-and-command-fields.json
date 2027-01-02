@@ -187,15 +187,12 @@
       "capability": "Refuses the calls of the named tools from the start of the command until the next message of the user, also when the model starts the command. `*` names every tool.",
       "state": "shipped-with-limit",
       "scenarios": [
+        "features/slash-command/run-tool-limits.feature :: A command limits later calls in the same model message and leaves earlier calls alone",
         "features/slash-command/run-tool-limits.feature :: A command typed or run with run_plugin_command refuses the tool it limits until its run ends",
         "features/slash-command/run-tool-limits.feature :: A command that limits every tool with a bare * has each call of its run refused (D-RG17-09)",
         "features/slash-command/run-tool-limits.feature :: A command whose Read rule names a file has a write of that file refused"
       ],
       "limits": [
-        {
-          "text": "When the model starts the command, a tool call in the same message as the start is not refused.",
-          "requirement": "PHRN-09"
-        },
         {
           "text": "A rule with a path, such as `Read(secrets/**)`, does not hide the files of the folder from a search that starts above it or names no path. Claude Code leaves them out of the results.",
           "requirement": "PHRN-09"
@@ -464,7 +461,7 @@
       ],
       "limits": [
         {
-          "text": "When the model starts the skill by reading its file, a tool call in the same message as the read is not refused.",
+          "text": "In a parallel batch, Pi checks later calls before the skill file read succeeds. The new limits cannot refuse those calls. Claude Code enforces them after a successful Skill call in the same message.",
           "requirement": "PHRN-09"
         },
         {

@@ -1937,7 +1937,7 @@ A skill hook that Claude Code would run but Pi cannot run makes the plugin parti
 #### Differences from Claude Code
 
 - Pi has no `Skill` tool. The staged read stands in for that call. Claude Code ignores a plain `Read` (D-RG10-01).
-- A tool call in the same model message as the read has no protection from the new hooks, because they start at the result of the read. Not built yet (`skill.behavior.hooks-start-with-the-skill`).
+- Pi checks a parallel batch before the read returns. New skill hooks cannot block other calls in that batch. In a sequential batch, later calls see the hooks after a successful read. Not built yet (`skill.behavior.hooks-start-with-the-skill`).
 - A bad value leaves the other run settings intact. Claude Code also drops `allowed-tools`, which grants permissions there. Pi's tool limits restrict the run (D-RG10-04).
 - Install names what does not run so you can spot a missing hook. Claude Code showed no warning in the output of the recorded runs (D-RG10-04).
 - Pi puts plugin hooks first in routing order so that a shared handler takes the skill's environment. Matching hooks still start in parallel. Claude Code's log order varied (D-RG10-03, `features/skill/hooks.feature:58`).

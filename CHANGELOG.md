@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Pi now runs tool calls in order when a model message includes `run_plugin_command`. An inline command's limits apply to later calls in that message. Reading a skill file in a parallel batch still leaves other calls in that batch outside its limits.
+
 - Skills and commands can deny explicit subagent requests with `Agent(model:opus)` and `Agent(isolation:worktree)` in `disallowed-tools`. The rules also accept `Task` and star patterns.
 
 - A plugin agent with `isolation: worktree` now requests a worktree on verified direct local calls. A `WorktreeCreate` hook can choose the folder. Otherwise pi-subagents requires a clean checkout and returns edits as a patch.

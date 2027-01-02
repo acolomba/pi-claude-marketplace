@@ -449,3 +449,36 @@ Feature: Slash command run tool limits
       | server     | rule                  |
       | srv        | mcp__srv__*           |
       | srv__files | mcp__srv__files__echo |
+
+  Scenario: A command limits later calls in the same model message and leaves earlier calls alone
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      disallowed-tools: Write
+      ---
+
+      Deploy the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model requests these tools in one message and then replies "Done.":
+      | tool               | arguments                           |
+      | write              | {"path":"before","content":"first"} |
+      | run_plugin_command | {"command":"demo:deploy"}           |
+      | write              | {"path":"after","content":"last"}   |
+    When the user prompts "Deploy it."
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                           |
+      | user        | Deploy it.                                                                                                                                                     |
+      | assistant   | tool call write {"path":"before","content":"first"}\ntool call run_plugin_command {"command":"demo:deploy"}\ntool call write {"path":"after","content":"last"} |
+      | tool result | write returned: Successfully wrote to before                                                                                                                   |
+      | tool result | run_plugin_command returned: Deploy the branch.                                                                                                                |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                         |
+    Then the project has no file "after"

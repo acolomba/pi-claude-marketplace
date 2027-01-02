@@ -320,12 +320,14 @@ test("D-CF3-01: registers the tool with the listed commands at the first start o
     {
       name: definition.value?.name,
       label: definition.value?.label,
+      executionMode: definition.value?.executionMode,
       description: definition.value?.description,
       parameters: definition.value?.parameters,
     },
     {
       name: "run_plugin_command",
       label: "Run Plugin Command",
+      executionMode: "sequential",
       description: DESCRIPTION,
       parameters: {
         type: "object",

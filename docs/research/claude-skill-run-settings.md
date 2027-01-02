@@ -396,8 +396,44 @@ No scenario of this extension pins an item of these lists.
 
 ### From the runs of the research
 
-- When Claude Code starts the settings for a call that runs in parallel in the same message as the start of a skill.
 - The anchor of a path rule that starts with one `/` in a skill's own `disallowed-tools`.
 - The `PowerShell` refusal text.
 - What Claude Code does under `*` in a `context: fork` skill, in a background child, and in the check of an `agent` hook. The runs of 2.1.357 typed a skill in the main session.
 - `*` in a value with a specifier, such as `*(x)`.
+
+## Tool order within one model message
+
+The [skill reference](https://code.claude.com/docs/en/skills#restrict-tool-access) describes the duration of a restriction. The following local trials checked when it begins within one assistant message.
+
+### Claude Code 2.1.332
+
+On Marbles, each trial ran with a temporary home, a fresh config directory, a dummy key and a scripted model on loopback inside a network namespace with no external interfaces. The binary was older than the ledger baseline of 2.1.358. The command was `timeout 20 /claude -p 'Run limit' --model sonnet --no-session-persistence --max-turns 4 --allowedTools 'Skill(limit)'`. The approval control omitted the final option. All runs exited 0.
+
+The fixture in `$CLAUDE_CONFIG_DIR/skills/limit/SKILL.md` had name `limit`, description `Check.` and body `Review.`. One version set `disallowed-tools: Read`. The other set a `PreToolUse` hook matching `Read` with the command `echo HOOK_GUARD >&2; exit 2`. Two local text files held distinct contents. The first assistant response called Skill and Read in the order below. The next response requested another read. The scripted model recorded both tool results.
+
+| First response         | Read in that response | Read in the next response |
+| ---------------------- | --------------------- | ------------------------- |
+| Skill(limit), Read     | Denied                | Denied                    |
+| Read, Skill(limit)     | Returned contents     | Denied                    |
+| Unknown skill, Read    | Returned contents     | Returned contents         |
+| Unapproved skill, Read | Returned contents     | Returned contents         |
+
+The denied tool returned `Permission to use Read has been denied.` in the first fixture. The second returned a PreToolUse hook error with `HOOK_GUARD`. An earlier call was unaffected in both fixtures.
+
+### Pi 1.11.0
+
+The agent loop in `@earendil-works/pi-agent-core/dist/agent-loop.js` chooses the mode before it starts a batch. In parallel mode, it completes every call's preflight before executing any tool. Waiting for the read result inside a later preflight would prevent the read from starting. Activating settings on the request alone would also activate them for failed reads.
+
+The extension API lets a tool definition request `executionMode: "sequential"`. Pi then finishes each top-level call, including result handlers, before checking the next one. The extension owns `run_plugin_command`. It cannot opt a single call to Pi's built-in `read` into this mode. Pi's nested tool API has separate ordering rules.
+
+The scripted Pi model requested a write, a start and another write in one message. Both starts used an inline body limiting Write. The following results came from the model's tool results and the file on disk.
+
+| Start                                                                | Earlier write | Later write |
+| -------------------------------------------------------------------- | ------------- | ----------- |
+| Command before the native mode change                                | Allowed       | Allowed     |
+| Command with native sequential execution                             | Allowed       | Denied      |
+| Unknown command                                                      | Allowed       | Allowed     |
+| Staged skill read in a parallel batch                                | Allowed       | Allowed     |
+| Same read with a separate sequential command at the end of the batch | Allowed       | Denied      |
+
+In the last control the final command limited Bash only. Its presence selected Pi's sequential mode for the batch. The skill's read result activated the Write limit before the command ran. FM-02 remains open for parallel reads.

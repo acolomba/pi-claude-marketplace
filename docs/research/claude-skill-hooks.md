@@ -116,7 +116,7 @@ For each removal on a tool event, the debug log has a line such as `Removing one
 
 ## What the extension does
 
-**Model reads.** The staged read stands in for `Skill`. Even a read for another purpose counts. A call in the same model message falls outside the protection of the hook (D-RG10-01, SKILLMODEL-01).
+**Model reads.** The staged read stands in for `Skill`. Even a read for another purpose counts. A later call in the same parallel batch falls outside the protection of the new PreToolUse hook (D-RG10-01, SKILLMODEL-01).
 
 **Commands.** Neither typing a command nor calling `run_plugin_command` starts hooks. Install still lists `hooks` as dropped for a command (D-RG10-01).
 

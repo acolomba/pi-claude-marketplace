@@ -317,6 +317,8 @@ export function registerCommandTool(
     pi.registerTool({
       name: RUN_PLUGIN_COMMAND_TOOL,
       label: "Run Plugin Command",
+      // A successful inline command can restrict later calls in this message.
+      executionMode: "sequential",
       description: toolDescription(commands),
       parameters: PARAMETERS,
       execute: async (id, params, signal, _onUpdate, toolCtx) => run(id, params, toolCtx, signal),

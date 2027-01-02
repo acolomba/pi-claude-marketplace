@@ -362,7 +362,7 @@
       ],
       "limits": [
         {
-          "text": "When the model starts a skill by reading its file, the hooks run from the next message on. A tool call in the same message as the read is not covered.",
+          "text": "In a parallel batch, Pi checks later calls before the skill file read succeeds. The new hooks cannot guard those calls. Claude Code runs them after a successful Skill call in the same message.",
           "requirement": "PHRN-09"
         }
       ],
