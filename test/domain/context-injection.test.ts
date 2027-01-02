@@ -595,3 +595,27 @@ test("a stop without a reason ends the checks and gives the plain stop message",
   });
   assert.deepStrictEqual(events, ["check one"]);
 });
+
+test("D-CPL12-06: checks the whole script once and runs only the allowed outside command", async () => {
+  // arrange
+  const events: string[] = [];
+  const run = tableRun({ outside: "ok" }, events);
+  const script = "echo ' !`nested`'";
+  const body = ["```!", script, "```", "!`outside`"].join("\n");
+
+  // act
+  const result = await expandContextInjections(body, run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve(output),
+    preflight: ({ command }) => {
+      events.push("check " + command);
+      return Promise.resolve(
+        command === script ? { kind: "block", reason: "blocked" } : { kind: "allow" },
+      );
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(events, ["check " + script, "check outside", "outside"]);
+  assert.strictEqual(result, "[not run: blocked by hook: blocked]\nok");
+});

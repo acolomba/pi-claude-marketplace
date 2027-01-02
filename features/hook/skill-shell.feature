@@ -83,12 +83,12 @@ Feature: Hook skill shell
       """
       Report:
       ```!
-      touch report
+      echo ' !`touch nested`'
       ```
       """
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
-      | name  | event                | matcher | form   | output |
-      | guard | PreSkillShellCommand | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreSkillShellCommand","permissionDecision":"deny","permissionDecisionReason":"read only"}} |
+      | name  | event                | matcher | if | form   | output |
+      | guard | PreSkillShellCommand | Bash    | Bash(echo *) | script | {"hookSpecificOutput":{"hookEventName":"PreSkillShellCommand","permissionDecision":"deny","permissionDecisionReason":"read only"}} |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has reloaded pi
@@ -99,14 +99,14 @@ Feature: Hook skill shell
     When the user prompts "Run the report."
     Then the hooks record these runs:
       | event                | session | tool name | tool use id  | tool input                 | command name | command source | invoked by | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreSkillShellCommand | first   | Bash      | {tool use 1} | {"command":"touch report"} | demo:report  | plugin         | claude     | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreSkillShellCommand | first   | Bash      | {tool use 1} | {"command":"echo ' !`touch nested`'"} | demo:report  | plugin         | claude     | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the model receives these calls:
       | call | role        | text |
       | 1    | user        | Run the report. |
       | 2    | user        | Run the report. |
       | 2    | assistant   | tool call run_plugin_command {"command":"demo:report"} |
       | 2    | tool result | run_plugin_command returned: Report:\n[not run: blocked by hook: read only] |
-    Then the project has no file "report"
+    Then the project has no file "nested"
 
   Scenario: An exit code of two blocks the embedded command and names the hook plugin
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "report" described as "Reports progress." with this body:

@@ -526,12 +526,19 @@
     {
       "id": "skill.behavior.shell-block-in-the-text",
       "capability": "Runs a fenced block that has `!` after its opening fence as one shell script when the user starts the skill, and puts the output in the place of the block before the model reads the text.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
-        "features/skill/invocation.feature :: A fenced block in a skill runs as one script and its output replaces the block"
+        "features/skill/invocation.feature :: A fenced block in a skill runs as one script and its output replaces the block",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
       ],
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context"
+      "source": "https://code.claude.com/docs/en/skills#inject-dynamic-context",
+      "limits": [
+        {
+          "text": "The extension treats a fenced script as one command. It skips inline matches inside the script so a hook can block the entire script.",
+          "decision": "D-CPL12-06"
+        }
+      ]
     },
     {
       "id": "skill.behavior.shell-command-in-a-start-by-the-model",

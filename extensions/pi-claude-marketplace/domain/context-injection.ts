@@ -140,8 +140,21 @@ function inlineInjections(text: string): Injection[] {
 
 // Fenced blocks first, then inline patterns, skipping empty commands.
 function findInjections(text: string): Injection[] {
+  const fences = fencedInjections(text);
   const inline = text.includes("!`") ? inlineInjections(text) : [];
-  return [...fencedInjections(text), ...inline].filter((injection) => injection.command !== "");
+  // D-CPL12-06: discard overlaps before hooks or execution. Both scans are
+  // in source order, so each fence only needs to be passed once.
+  let index = 0;
+  const outside = inline.filter(({ start, raw }) => {
+    let fence = fences[index];
+    while (fence !== undefined && fence.start + fence.raw.length <= start) {
+      index += 1;
+      fence = fences[index];
+    }
+
+    return fence === undefined || start + raw.length <= fence.start;
+  });
+  return [...fences, ...outside].filter((injection) => injection.command !== "");
 }
 
 // Fenced commands start first. Copy the text in source order so a literal
@@ -155,11 +168,6 @@ function replaceInjections(
   const parts: string[] = [];
   let cursor = 0;
   for (const [index, pattern] of ordered) {
-    // A fence can already cover an inline pattern.
-    if (pattern.start < cursor) {
-      continue;
-    }
-
     parts.push(text.slice(cursor, pattern.start), outputAt(index));
     cursor = pattern.start + pattern.raw.length;
   }
