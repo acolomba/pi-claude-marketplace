@@ -477,12 +477,10 @@ Feature: Slash command invocation
     Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
       """
       #!/bin/bash
-      Write-Output() {
-        printf '%s ' "$*"
-        printf 'with ' >&2
-        printf 'diagnostics'
-      }
-      eval "$3"
+      [[ "$3" == "[Console]::Out.Write('ran '); [Console]::Error.Write('with '); [Console]::Out.Write('diagnostics')" ]] || exit 1
+      printf 'ran '
+      printf 'with ' >&2
+      printf 'diagnostics'
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "pwsh" with this command file:
       """
@@ -491,7 +489,7 @@ Feature: Slash command invocation
       shell: powershell
       ---
 
-      Shell: !`Write-Output ran`
+      Shell: !`[Console]::Out.Write('ran '); [Console]::Error.Write('with '); [Console]::Out.Write('diagnostics')`
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
