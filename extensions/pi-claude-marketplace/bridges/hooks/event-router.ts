@@ -45,6 +45,7 @@
 // command-time writer reads that record. The skip is silent; the reason goes
 // to the OBS-01 debug log.
 
+import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -105,6 +106,8 @@ import {
   sendDueFollowUpContext,
   userMessageText,
 } from "./event-adapters.ts";
+import { createFileEvents } from "./file-events.ts";
+import { routeHookHandler } from "./handler-router.ts";
 import { FILE_SYSTEM_SWEEP_OPS, sweepHookOutput } from "./hook-output-files.ts";
 import { registerIdleNotification } from "./idle-notification.ts";
 import { compileIfPredicate, MATCH_ALL_IF } from "./if-field/index.ts";
@@ -123,6 +126,7 @@ import { modelSelectHandlerFor, resumeModelSwitchFor } from "./model-switch.ts";
 import { claudeSessionEndReason } from "./payloads/session-end.ts";
 import { claudeSessionStartSource } from "./payloads/session-start.ts";
 import { withToolFacts } from "./payloads/tool-event-facts.ts";
+import { postToolBatch } from "./post-tool-batch.ts";
 import {
   createRoutingStateOperations,
   PLUGIN_HOOK_ORIGIN,
@@ -140,6 +144,7 @@ import {
   agentEndCacheHandler,
   beforeSettleHandlerFor,
   inputResetHandlerFor,
+  prepareChildStops,
   resetSettleState,
   settleHandlerFor,
   type StopLane,
@@ -153,6 +158,11 @@ import {
   type SkillHooksInput,
   type SkillHooksStartOutcome,
 } from "./skill-hook-overlay.ts";
+import {
+  preSkillShellCommand,
+  type SkillShellDecision,
+  type SkillShellRequest,
+} from "./skill-shell.ts";
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 import { createWorktreeForCall, requestsLocalWorktree } from "./worktree-create.ts";
@@ -180,6 +190,7 @@ import type {
   SessionShutdownEvent,
   SessionStartEvent,
   ToolCallEvent,
+  TurnEndEvent,
 } from "../../platform/pi-api.ts";
 import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -234,6 +245,7 @@ const CHILD_EVENT_POLICY = {
   SessionStart: "SubagentStart",
   UserPromptSubmit: "suppress",
   PreToolUse: "dispatch",
+  PreSkillShellCommand: "dispatch",
   PostToolUse: "dispatch",
   PostToolUseFailure: "dispatch",
   PreCompact: "suppress",
@@ -254,8 +266,13 @@ const CHILD_EVENT_POLICY = {
   // a child does not hide them.
   SubagentStart: "dispatch",
   SubagentStop: "dispatch",
+  PostToolBatch: "dispatch",
+  Interrupt: "suppress",
+  PermissionRequest: "dispatch",
   // D-RG9-01: Claude Code raises idle_prompt in the main terminal session only.
   Notification: "suppress",
+  FileChanged: "suppress",
+  InstructionsLoaded: "suppress",
 } as const satisfies Record<BucketAEvent, ChildEventOutcome>;
 
 const CHILD_IDENTITY_DIAGNOSTIC =
@@ -422,6 +439,10 @@ async function readAndCachePluginHooksWith(
 // Hook additionalContext bridge (D-CF5-13)
 // ──────────────────────────────────────────────────────────────────────────
 
+function selectedInstructions(event: Partial<BeforeAgentStartEvent>) {
+  return event.systemPromptOptions?.contextFiles ?? [];
+}
+
 /**
  * Factory: build the `before_agent_start` handler closure registered on
  * Pi at `registerHooksBridge` time. The registration wrapper checks its
@@ -477,6 +498,8 @@ function createBeforeAgentStartHandler(
 ) => Promise<BeforeAgentStartEventResult | undefined> {
   return async (event, ctx) => {
     const sessionId = ctx.sessionManager.getSessionId();
+    runtime.fileEvents?.instructions(selectedInstructions(event));
+
     runtime.captureChildIdentity(event, sessionId);
     const identity = runtime.childIdentityFor(sessionId);
     if (identity.kind === "unavailable") {
@@ -749,6 +772,11 @@ export interface HooksRouting {
  */
 export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReader): HooksRouting {
   const routingState = createRoutingStateOperations(runtime);
+  function rebuildRoutingTables(): void {
+    rebuildRoutingTablesWith(routingState);
+    void runtime.fileEvents?.refresh();
+  }
+
   return {
     hookNameClaims: () => Array.from(routingState.parsedConfigEntries().values(), hookClaim),
     async readAndCachePluginHooks(opts: ReadAndCachePluginHooksOptions): Promise<void> {
@@ -763,17 +791,15 @@ export function createHooksRouting(runtime: HooksRuntime, reader: HooksFileReade
       routingState.deleteParsedConfig(cacheKey(scope, marketplace, pluginId));
       dropPluginSkillHooks(runtime, scope, marketplace, pluginId);
     },
-    rebuildRoutingTables(): void {
-      rebuildRoutingTablesWith(routingState);
-    },
+    rebuildRoutingTables,
     startSkillHooks(input: SkillHooksInput): SkillHooksStartOutcome {
       const outcome = storeSkillHooks(routingState, input);
-      rebuildRoutingTablesWith(routingState);
+      rebuildRoutingTables();
       return outcome;
     },
     endSkillHooks(scope: Scope, skill: string): void {
       endSkillHookShares(routingState, scope, skill);
-      rebuildRoutingTablesWith(routingState);
+      rebuildRoutingTables();
     },
     pluginHookDrops: runtime.pluginHookDrops,
   };
@@ -828,7 +854,7 @@ function routedMatcher(claudeEvent: BucketAEvent, rawMatcher: string): ParsedMat
     case "name":
     case "model-name":
     case "notification-type":
-      return parseNameMatcher(rawMatcher);
+      return parseNameMatcher(rawMatcher, claudeEvent);
   }
 }
 
@@ -1210,6 +1236,15 @@ export interface HooksBridge {
   readonly registerWorktrees: (
     localAgent: (name: string, cwd: string, trusted: boolean) => Promise<string | undefined>,
   ) => void;
+
+  readonly shellPreflight: (
+    ctx: ExtensionContext,
+    toolCallId?: string,
+    signal?: AbortSignal,
+  ) => (
+    input: Omit<SkillShellRequest, "invokedBy" | "toolCallId"> & { readonly index: number },
+  ) => Promise<SkillShellDecision>;
+
   readonly runLateSessionStart: (
     reason: ResourcesDiscoverEvent["reason"],
     ctx: ExtensionContext,
@@ -1892,6 +1927,7 @@ function lateSessionStartRun(
   return async (reason, ctx) => {
     try {
       const bucket = runtime.getRoutingBucket("SessionStart");
+      await runtime.fileEvents?.refresh();
       const owed = takeOwedRuns(ledger, bucket, reason, ctx);
       if (owed.length === 0) {
         return;
@@ -1931,6 +1967,7 @@ function sessionShutdownCallback(
 ): (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<undefined> {
   return async (event, ctx) => {
     stopFollowing();
+    runtime.fileEvents?.close();
     runtime.sessionOutput.close();
     runtime.cancelAgentChecks();
     try {
@@ -2043,8 +2080,29 @@ function sessionCompactCallback(
       return undefined;
     }
 
+    runtime.fileEvents?.compact();
     return handlers.postCompact(event, ctx);
   };
+}
+
+async function startFileEvents(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  pi: ExtensionAPI,
+  executor: HookExecutor | undefined,
+): Promise<void> {
+  if (!dispatchesInCurrentSession(runtime, "FileChanged")) {
+    return;
+  }
+
+  runtime.fileEvents = createFileEvents({
+    runtime,
+    ctx,
+    pi,
+    executor: executor ?? routeHookHandler,
+    agentDir: locationsFor("user", ctx.cwd).scopeRoot,
+  });
+  await runtime.fileEvents.refresh();
 }
 
 /**
@@ -2109,6 +2167,7 @@ async function registerHooksBridgeWith(
   opts: RegisterHooksBridgeOptions,
 ): Promise<HooksBridge> {
   const routingState = createRoutingStateOperations(runtime);
+  runtime.fileEvents?.close();
   const capturedGeneration = runtime.advanceGeneration();
   const generationIsCurrent = (): boolean => runtime.currentGeneration() === capturedGeneration;
   // What this generation's SessionStart dispatch saw, for the load after it
@@ -2220,6 +2279,7 @@ async function registerHooksBridgeWith(
       const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
       return async (event, ctx) => {
         try {
+          runtime.fileEvents?.close();
           runtime.startSession(ctx.sessionManager, event.reason);
 
           requireNotificationMode(ctx.mode);
@@ -2267,6 +2327,8 @@ async function registerHooksBridgeWith(
           if (!(await prepareSessionStartDataDirs(runtime, ctx, generationIsCurrent))) {
             return;
           }
+
+          await startFileEvents(runtime, ctx, pi, opts.executor);
 
           // D-CF5-03: Pi `/reload` keeps the session, as upstream
           // `/reload-plugins`, so it runs no SessionStart; the hydrate, the
@@ -2519,10 +2581,20 @@ async function registerHooksBridgeWith(
   // context is held to that turn's end instead.
   pi.on(
     "turn_end",
-    bindWithMode(() => (event: FollowUpTurnEnd) => {
+    bindWithMode(() => (event: TurnEndEvent, ctx: ExtensionContext) => {
       runPhase.turnEnded(event);
       sendDueFollowUpContext(event, runtime, pi);
-      return Promise.resolve(undefined);
+      // Pi honors terminate only when every call in a batch requested it.
+      // Let the sibling tools finish, then stop before the next model call.
+      if (
+        runtime.hookStopped &&
+        (runtime.nestedHookStopped || event.toolResults.length > 1) &&
+        !ctx.signal?.aborted
+      ) {
+        ctx.abort();
+      }
+
+      return postToolBatch(event, ctx, runtime, pi, opts.executor);
     }),
   );
   // Turn-boundary dispatch: agent_end caches the run's last-assistant
@@ -2545,10 +2617,24 @@ async function registerHooksBridgeWith(
       };
     }),
   );
+  const childStops = prepareChildStops(runtime, capturedGeneration, pi, stopLaneOf, opts.executor);
+  if (runtime.childSession()) {
+    pi.on(
+      "message_end",
+      bindWithMode(() => childStops.prepare),
+    );
+  }
+
   pi.on(
     "agent_before_settle",
     bind((generation) => {
-      const handler = beforeSettleHandlerFor(runtime, generation, pi, opts.executor);
+      const handler = beforeSettleHandlerFor(
+        runtime,
+        generation,
+        pi,
+        opts.executor,
+        childStops.takePrepared,
+      );
       return (event, ctx) => {
         const lane = stopLaneOf(runtime, ctx);
         return lane === undefined ? Promise.resolve(undefined) : handler(event, ctx, lane);
@@ -2563,6 +2649,8 @@ async function registerHooksBridgeWith(
         try {
           await handler(event, ctx);
         } finally {
+          runtime.hookStopped = false;
+          runtime.nestedHookStopped = false;
           runtime.sessionOutput.settled();
         }
       };
@@ -2651,6 +2739,30 @@ async function registerHooksBridgeWith(
         runtime.recordToolCallPrepared(event.toolCallId, event.parentToolCallId, performance.now());
         return refusal;
       });
+    },
+    shellPreflight(ctx, toolCallId, signal) {
+      const id = toolCallId ?? `${randomUUID()}:inner`;
+      return async ({ index, ...input }) => {
+        if (signal?.aborted) {
+          return { kind: "stop", reason: "The command was cancelled." };
+        }
+
+        if (!generationIsCurrent() || !runtime.isOpen()) {
+          return { kind: "stop", reason: "The plugin session ended." };
+        }
+
+        return preSkillShellCommand(
+          runtime,
+          pi,
+          ctx,
+          {
+            ...input,
+            invokedBy: toolCallId === undefined ? "user" : "claude",
+            toolCallId: `${id}:preamble-${index}`,
+          },
+          opts.executor,
+        );
+      };
     },
     runLateSessionStart: lateSessionStartRun(
       lateSessionStart,

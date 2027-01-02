@@ -69,6 +69,8 @@ export function endedResult(
 // A failed request never blocks these events, whatever `onFailure` says.
 const NEVER_BLOCKED: ReadonlySet<BucketAEvent> = new Set<BucketAEvent>([
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
   "StopFailure",
   "SessionEnd",
   "SubagentStart",

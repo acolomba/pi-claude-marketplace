@@ -12,6 +12,7 @@ import {
   agentEndCacheHandler,
   beforeSettleHandlerFor,
   inputResetHandlerFor,
+  prepareChildStops,
   resetSettleState,
   runStopFailureEvent,
   settleHandlerFor,
@@ -3153,6 +3154,94 @@ for (const { lane, childFields } of [
   });
 }
 
+test("PHRN-15: a child checks its last answer before the runner sees it and uses the verdict once at settlement", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const generation = runtime.currentGeneration();
+  const { ctx, pi } = createPromptRegistry(piModel(false));
+  const ending = agentEnd("stop");
+  const [user, message] = ending.messages;
+  assert.ok(message?.role === "assistant");
+  Object.assign(ctx, { hasPendingMessages: () => false });
+  Object.assign(ctx.sessionManager, { buildSessionProjection: () => ({ messages: [user] }) });
+  const checks: unknown[] = [];
+  const executor: HookExecutor = (entry) => {
+    checks.push(entry.promptHistory);
+    return Promise.resolve({ kind: "block", reason: "More detail." });
+  };
+
+  runtime.setRoutingBucket("SubagentStop", [registerPrompt(runtime, CHILD_LANE)]);
+  const { prepare, takePrepared } = prepareChildStops(
+    runtime,
+    generation,
+    pi,
+    () => CHILD_LANE,
+    executor,
+  );
+  const settle = beforeSettleHandlerFor(runtime, generation, pi, executor, takePrepared);
+
+  // act
+  // Another handler replaced the message before this one saw it.
+  await prepare({ type: "message_end", message: { ...message } }, ctx);
+  const beforeEnd = checks.slice();
+  agentEndCacheHandler(runtime, generation)(ending);
+  const result = await settle(boundaryEvent, ctx, CHILD_LANE);
+
+  // assert
+  assert.deepStrictEqual(beforeEnd, [ending.messages]);
+  assert.deepStrictEqual(checks, beforeEnd);
+  assert.strictEqual(takePrepared(), undefined);
+  assert.deepStrictEqual(result, continuation("judge", "More detail."));
+});
+
+test("PHRN-15: a child with unfinished work, no identity or a stale bridge runs no early check", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const generation = runtime.currentGeneration();
+  const { ctx, pi } = createPromptRegistry(piModel(false));
+  const [user, message] = agentEnd("stop").messages;
+  assert.ok(user && message?.role === "assistant");
+  const { executor, runs } = recordingExecutor({});
+  let lane: StopLane | undefined = undefined;
+  let pending = false;
+  Object.assign(ctx, { hasPendingMessages: () => pending });
+  const { prepare, takePrepared } = prepareChildStops(
+    runtime,
+    generation,
+    pi,
+    () => lane,
+    executor,
+  );
+  const end = { type: "message_end", message } as const;
+
+  // act
+  await prepare(end, ctx);
+  lane = CHILD_LANE;
+  await prepare(end, ctx);
+  runtime.setRoutingBucket("SubagentStop", [subagentStopEntry("guard")]);
+  await prepare({ ...end, message: user }, ctx);
+  await prepare({ ...end, message: { ...message, stopReason: "aborted" } }, ctx);
+  await prepare(
+    {
+      ...end,
+      message: {
+        ...message,
+        content: [{ type: "toolCall", name: "read", arguments: {}, id: "id" }],
+      },
+    },
+    ctx,
+  );
+  pending = true;
+  await prepare(end, ctx);
+  pending = false;
+  runtime.advanceGeneration();
+  await prepare(end, ctx);
+
+  // assert
+  assert.deepStrictEqual(runs, []);
+  assert.strictEqual(takePrepared(), undefined);
+});
+
 function scriptedBoundary(text: string, provider = "main") {
   const model = { ...piModel(false), provider };
   const registry = createPromptRegistry(model);
@@ -3339,3 +3428,32 @@ for (const { title, identity, expected } of [
     assert.deepStrictEqual(ran, expected);
   });
 }
+
+test("Interrupt observes an external abort and skips a hook stop", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("Interrupt", [{ ...stopEntry("watch"), claudeEvent: "Interrupt" }]);
+  const events: unknown[] = [];
+  const settle = settleHandlerFor(
+    runtime,
+    runtime.currentGeneration(),
+    makePi().pi,
+    (_entry, event) => {
+      events.push(event);
+      return Promise.resolve({ kind: "noop" });
+    },
+  );
+  const event = { ...settledEvent, aborted: true };
+
+  // act
+  await settle(event, makeContext().ctx);
+  await settle(event, emptyContext);
+  runtime.hookStopped = true;
+  await settle(event, emptyContext);
+
+  // assert
+  assert.deepStrictEqual(events, [
+    { source: "user", via: "terminal" },
+    { source: "user", via: "client" },
+  ]);
+});

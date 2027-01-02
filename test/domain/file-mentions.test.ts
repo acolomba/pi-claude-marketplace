@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   appendFileBlocks,
   findFileMentions,
+  renderDirectoryBlock,
   renderMentionBlock,
 } from "../../extensions/pi-claude-marketplace/domain/file-mentions.ts";
 
@@ -247,6 +248,47 @@ function numberedLines(count: number): string[] {
 function ranged(start: number, end: number): FileMention {
   return { text: `a.md#L${start}-${end}`, path: "a.md", lines: { start, end } };
 }
+
+describe("renderDirectoryBlock", () => {
+  test("sorts names without regard to case and keeps dotfiles", () => {
+    // arrange
+    const names = ["README.md", "drafts/", ".ignore"];
+
+    // act
+    const block = renderDirectoryBlock("/work/docs", names);
+
+    // assert
+    assert.strictEqual(block, '<file name="/work/docs">\n.ignore\ndrafts/\nREADME.md\n</file>');
+  });
+
+  test("labels an empty directory", () => {
+    // arrange
+    const names: string[] = [];
+
+    // act
+    const block = renderDirectoryBlock("/work/docs", names);
+
+    // assert
+    assert.strictEqual(block, '<file name="/work/docs">\n(empty directory)\n</file>');
+  });
+
+  for (const { count, note } of [
+    { count: 500, note: "" },
+    { count: 501, note: "\n\n[500 entries limit reached]" },
+  ]) {
+    test(`reports whether a listing of ${count} entries fits`, () => {
+      // arrange
+      const names = Array.from({ length: count }, (_, index) => `item-${index + 100}`);
+      const expected = names.slice(0, 500).join("\n");
+
+      // act
+      const block = renderDirectoryBlock("/work/docs", names);
+
+      // assert
+      assert.strictEqual(block, `<file name="/work/docs">\n${expected}${note}\n</file>`);
+    });
+  }
+});
 
 describe("renderMentionBlock", () => {
   for (const { title, bytes, mention, expected } of [

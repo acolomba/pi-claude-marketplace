@@ -784,7 +784,7 @@ Feature: Skill hooks
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
       | name  | event                | matcher |
-      | guard | PreSkillShellCommand |         |
+      | guard | ConfigChange |         |
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the results list these marketplaces and plugins:
@@ -806,7 +806,7 @@ Feature: Skill hooks
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with the frontmatter "context: fork" and these hooks, each recording its runs:
       | name  | event                | matcher |
-      | guard | PreSkillShellCommand |         |
+      | guard | ConfigChange |         |
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the results list these marketplaces and plugins:
@@ -823,7 +823,7 @@ Feature: Skill hooks
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
       | name  | event                | matcher |
-      | guard | PreSkillShellCommand |         |
+      | guard | ConfigChange |         |
       | check | PreToolUse           | Bash    |
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
@@ -833,7 +833,7 @@ Feature: Skill hooks
       | marketplace name               | fixtures                                                              |
       | marketplace scope              | project                                                               |
       | needs reload                   | false                                                                 |
-      | plugin components hooks        | [{"kind":"lenient","event":"PreSkillShellCommand","supported":false}] |
+      | plugin components hooks        | [{"kind":"lenient","event":"ConfigChange","supported":false}] |
       | plugin components resolved     | true                                                                  |
       | plugin components skills       | demo-skill, guard                                                     |
       | plugin id                      | demo@fixtures                                                         |
@@ -855,7 +855,7 @@ Feature: Skill hooks
       | demo | 2.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
       | name  | event                | matcher |
-      | guard | PreSkillShellCommand |         |
+      | guard | ConfigChange |         |
     When the user runs "/claude:plugin update demo@fixtures --scope project"
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status               | reasons           | hint           | scope   | version |

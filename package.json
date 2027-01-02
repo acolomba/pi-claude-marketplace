@@ -12,6 +12,7 @@
     "semver": "^7.8.5",
     "strip-json-comments": "^5.0.3",
     "tar-stream": "3.3.0",
+    "unpdf": "3.1.1",
     "write-file-atomic": "^8.0.0",
     "yauzl": "3.4.0"
   },

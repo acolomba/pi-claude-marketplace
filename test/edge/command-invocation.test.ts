@@ -30,7 +30,10 @@ type InputListener = (
   event: InputEvent,
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
-type CommandInvoker = (request: CommandInvocationRequest) => Promise<CommandInvocationOutcome>;
+type CommandInvoker = (
+  request: CommandInvocationRequest,
+  ctx: ExtensionContext,
+) => Promise<CommandInvocationOutcome>;
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
 type PendingStarts = Pick<RunRecord, "expect">;
 
@@ -208,7 +211,12 @@ for (const { mode, reloadCommand } of [
   test(`RELOADCMD-D1: a ${mode} command request carries ${String(reloadCommand)} as its reload command`, async () => {
     // arrange
     const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-    when(() => invoke({ ...greetRequest("Ada"), reloadCommand }))
+    when(() =>
+      invoke(
+        { ...greetRequest("Ada"), reloadCommand },
+        It.willCapture<ExtensionContext>("context"),
+      ),
+    )
       .thenResolve({ kind: "not-staged" })
       .times(1);
     const ctx = invocationContext(mode);
@@ -229,7 +237,7 @@ for (const { mode, reloadCommand } of [
 test("D-CF1-03: passes a prompt command the invocation finds not staged through", async () => {
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada")))
+  when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "not-staged" })
     .times(1);
   const ctx = invocationContext();
@@ -253,7 +261,7 @@ for (const source of ["interactive", "rpc"] as const) {
   test(`D-CF3-06: sends a staged command from ${source} input through the invocation`, async () => {
     // arrange
     const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-    when(() => invoke(greetRequest("Ada  'New York'")))
+    when(() => invoke(greetRequest("Ada  'New York'"), It.willCapture<ExtensionContext>("context")))
       .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
       .times(1);
     const ctx = invocationContext();
@@ -283,7 +291,12 @@ for (const { relation, agentDir, projectTrusted } of [
     restoreEnvironmentAfter(t, ["PI_CODING_AGENT_DIR"]);
     process.env.PI_CODING_AGENT_DIR = agentDir;
     const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-    when(() => invoke({ ...greetRequest("Ada"), projectTrusted }))
+    when(() =>
+      invoke(
+        { ...greetRequest("Ada"), projectTrusted },
+        It.willCapture<ExtensionContext>("context"),
+      ),
+    )
       .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
       .times(1);
     const ctx = invocationContext();
@@ -307,7 +320,7 @@ for (const { relation, agentDir, projectTrusted } of [
 test("D-CF3-06: sends an empty argument string when nothing follows the command", async () => {
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("")))
+  when(() => invoke(greetRequest(""), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "send", text: "Greet someone.", settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext();
@@ -324,12 +337,19 @@ test("D-CF3-06: sends an empty argument string when nothing follows the command"
   verify(invoke);
 });
 
-test("D-CF3-06: keeps the images of the typed prompt in the transformed input", async () => {
+test("D-CF3-06: sends the user's images before the command's images", async () => {
   // arrange
   const image = { type: "image", data: "aW1hZ2U=", mimeType: "image/png" } as const;
+  const chart = { type: "image", data: "YQ==", mimeType: "image/webp" } as const;
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada")))
-    .thenResolve({ kind: "send", text: "Greet Ada.", settings: undefined, fork: undefined })
+  when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
+    .thenResolve({
+      kind: "send",
+      text: "Greet Ada.",
+      images: [chart],
+      settings: undefined,
+      fork: undefined,
+    })
     .times(1);
   const ctx = invocationContext();
   const { pi, input } = register(invoke);
@@ -342,7 +362,11 @@ test("D-CF3-06: keeps the images of the typed prompt in the transformed input", 
   );
 
   // assert
-  assert.deepStrictEqual(outcome, { action: "transform", text: "Greet Ada.", images: [image] });
+  assert.deepStrictEqual(outcome, {
+    action: "transform",
+    text: "Greet Ada.",
+    images: [image, chart],
+  });
   verify(pi);
   verify(ctx);
   verify(invoke);
@@ -351,7 +375,7 @@ test("D-CF3-06: keeps the images of the typed prompt in the transformed input", 
 test("prefixes a sent body that starts with another command with a zero-width space, so pi does not expand it again", async () => {
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada")))
+  when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "send", text: "/demo:other Ada", settings: undefined, fork: undefined })
     .times(1);
   const ctx = invocationContext();
@@ -374,7 +398,7 @@ test("prefixes a sent body that starts with another command with a zero-width sp
 test("FMRUN-01: keeps the run settings of a command as a pending start keyed on the text it sends", async () => {
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada")))
+  when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({
       kind: "send",
       text: "/demo:other Ada",
@@ -436,7 +460,7 @@ test("FMRUN-05 / D-RG7-01: a typed command with a model keeps the model it resol
   const haiku = registryModel("claude-haiku-5-5");
   const settings = { effort: undefined, limits: [], model: "haiku" };
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada")))
+  when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: undefined })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -493,7 +517,12 @@ test("D-RG7-03: a typed command with a model pi does not have warns about the ty
   const session = registryModel("faux-1");
   const settings = { effort: undefined, limits: [], model: "banana" };
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invoke(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: undefined })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -555,7 +584,12 @@ test("NFR-2: a typed command whose model warning throws still starts on the sess
   const session = registryModel("faux-1");
   const settings = { effort: undefined, limits: [], model: "banana" };
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invoke(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: undefined })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -602,7 +636,12 @@ test("NFR-2: a typed command whose model warning throws still starts on the sess
 test("FMRUN-01: a refused command leaves no pending start", async () => {
   // arrange
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invoke(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "refuse", message: "Cannot run /demo:greet in an untrusted project." })
     .times(1);
   const record = mock<PendingStarts>({ exactParams: true, name: "run record" });
@@ -640,7 +679,12 @@ test("T-01-24: reports a refused command as a usage error entry over RPC and han
   // arrange
   const message = 'Shell command failed for pattern "!`exit 3`": partial';
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada", "/claude:plugin reload")))
+  when(() =>
+    invoke(
+      greetRequest("Ada", "/claude:plugin reload"),
+      It.willCapture<ExtensionContext>("context"),
+    ),
+  )
     .thenResolve({ kind: "refuse", message })
     .times(1);
   const ctx = invocationContext("rpc");
@@ -678,7 +722,7 @@ for (const { title, arrange, message } of [
   {
     title: "shows a refused command's message alone in the terminal UI",
     arrange: (invoke: CommandInvoker) => {
-      when(() => invoke(greetRequest("Ada")))
+      when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
         .thenResolve({ kind: "refuse", message: "Cannot read the command /demo:greet." })
         .times(1);
     },
@@ -687,7 +731,7 @@ for (const { title, arrange, message } of [
   {
     title: "reports an invocation that fails unexpectedly as a usage error",
     arrange: (invoke: CommandInvoker) => {
-      when(() => invoke(greetRequest("Ada")))
+      when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
         .thenReject(new Error("spawn failed"))
         .times(1);
     },
@@ -760,7 +804,7 @@ function forkingInvocation(
   waitUi: ExtensionContext["ui"];
 } {
   const invoke = mock<CommandInvoker>({ exactParams: true, name: "command invocation" });
-  when(() => invoke(greetRequest("Ada")))
+  when(() => invoke(greetRequest("Ada"), It.willCapture<ExtensionContext>("context")))
     .thenResolve({ kind: "send", text: "Greet Ada.", settings, fork: REVIEW_FORK })
     .times(1);
   const ctx = invocationContext();

@@ -2,7 +2,7 @@
 //
 // D-PO2-02: how the option values go into a skill or a command.
 //
-// `renderTypedContent` is the order of a typed skill and a typed command, from
+// `renderInvocationContent` is the order of a typed skill and a typed command, from
 // the text with its arguments to the text for the model:
 //
 // 1. Each option reference with a value becomes a mark.
@@ -13,20 +13,25 @@
 // 4. The files that the body and the values in it mention follow the text
 //    (D-PG11-02, D-PO2-04).
 //
-// `modelContentFill` serves the starts by the model: its read of a skill, and
-// `run_plugin_command`. They run no command and attach no file (D-CF1-03,
-// D-CF3-01), so the values go in after the arguments, and nothing reads the
-// text after that.
+// D-CPL12-01: explicit run_plugin_command calls share steps 1 through 3.
+// Only passive skill reads use modelContentFill. They run no commands.
 //
 // D-PO2-07 / D-PO3-04: `isStartRefusal` names every error that stops a start
 // with a message for the user. Any other error is a fault of the extension.
 
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 
+import { capShellOutput } from "../bridges/hooks/context-cap.ts";
+import { saveHookOutput } from "../bridges/hooks/hook-output-files.ts";
 import { InvocationTooLargeError } from "../domain/argument-substitution.ts";
-import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
+import {
+  ContextInjectionError,
+  expandContextInjections,
+  SHELL_TOOL_NAMES,
+} from "../domain/context-injection.ts";
 import { createOptionMarks, namesOption, UNMARKED } from "../domain/option-fill.ts";
+import { locationsFor } from "../persistence/locations.ts";
 import { getAgentDir } from "../platform/pi-api.ts";
 import {
   createPromptShellRunner,
@@ -43,9 +48,10 @@ import {
 
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
 
-import type { ShellRun } from "../domain/context-injection.ts";
+import type { InjectionCheck, InjectionDecision } from "../domain/context-injection.ts";
 import type { OptionMarks } from "../domain/option-fill.ts";
-import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
+import type { InputEvent } from "../platform/pi-api.ts";
+import type { PromptShell, PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ContentItem, ContentOptionsHolder } from "./content-options.ts";
 import type { MentionFileReader } from "./mention-attachments.ts";
 
@@ -55,11 +61,24 @@ export interface StagedFileReads {
   readonly readFile: (file: string) => Promise<string>;
 }
 
-/** The side effects of a typed start. */
+export interface ShellCheck extends InjectionCheck {
+  readonly commandName: string;
+  readonly toolName: "Bash" | "PowerShell";
+}
+
+/** Ask installed hooks whether this invocation can run one command. */
+export type ShellPreflight = (input: ShellCheck) => Promise<InjectionDecision>;
+
+/** The side effects of an explicit skill or command invocation. */
 export interface ContentStartDependencies extends StagedFileReads {
+  /** Arms the owning plugin's monitors on a successful skill dispatch. */
+  readonly skillStarted?: (file: string) => void;
   /** The machine facts that choose a shell and give the commands their environment. */
   readonly host: PromptShellHost;
   readonly runShell: PromptShellRunner;
+  readonly preflight?: ShellPreflight;
+  readonly signal?: AbortSignal | undefined;
+  readonly shellDisabled?: ContentOptionsHolder["shellDisabled"];
   /** D-PG11-08: the reads of the files a typed body mentions. */
   readonly mentions: MentionFileReader;
   /** D-PO2-01: the option values of the plugin that owns an item. */
@@ -70,7 +89,7 @@ export interface ContentStartDependencies extends StagedFileReads {
 
 /** The side effects of a start by the model. */
 export type ModelContentDependencies = StagedFileReads &
-  Pick<ContentStartDependencies, "optionsOf" | "token">;
+  Pick<ContentStartDependencies, "optionsOf" | "token" | "skillStarted">;
 
 export const STAGED_FILES: StagedFileReads = {
   getAgentDir,
@@ -82,10 +101,12 @@ const TOKEN_BYTES = 16;
 /** The side effects of a running Pi: its agent directory, the filesystem, and this machine's shells. */
 export function createContentStartDependencies(
   optionsOf: ContentOptionsHolder["optionsOf"],
+  shellDisabled?: ContentOptionsHolder["shellDisabled"],
 ): ContentStartDependencies {
   const host = NODE_PROMPT_SHELL_HOST;
   return {
     ...STAGED_FILES,
+    ...(shellDisabled && { shellDisabled }),
     host,
     runShell: createPromptShellRunner({ host, spawn: NODE_PROMPT_SHELL_SPAWN }),
     mentions: NODE_MENTION_FILE_READER,
@@ -108,35 +129,85 @@ async function marksOf(
     : UNMARKED;
 }
 
-/** The texts of one typed start, and what runs its commands. */
-export interface TypedContent {
-  /** The body with its variables filled and no argument substituted (D-PG11-02). */
-  readonly authored: string;
+/** The texts of one invocation, and what runs its commands. */
+export interface InvocationContent {
+  readonly commandName: string;
+  readonly shell: PromptShell;
+  readonly projectTrusted: boolean;
+  readonly images?: NonNullable<InputEvent["images"]>;
+  /** The body with its variables filled and no argument substituted, absent for tool calls. */
+  readonly authored: string | undefined;
   /** The body with its variables and the typed arguments filled. */
   readonly substituted: string;
   readonly item: ContentItem;
-  readonly run: ShellRun;
 }
 
 /**
- * Gives the text that the model receives for a typed start. Throws the errors
+ * Gives the text that the model receives for an invocation. Throws the errors
  * that `isStartRefusal` names.
  */
-export async function renderTypedContent(
-  content: TypedContent,
-  dependencies: Pick<ContentStartDependencies, "optionsOf" | "token" | "mentions">,
+export async function renderInvocationContent(
+  content: InvocationContent,
+  dependencies: Pick<
+    ContentStartDependencies,
+    | "optionsOf"
+    | "token"
+    | "mentions"
+    | "shellDisabled"
+    | "preflight"
+    | "runShell"
+    | "host"
+    | "signal"
+  >,
 ): Promise<string> {
   const marks = await marksOf(content.substituted, content.item, dependencies);
+  const { preflight, signal } = dependencies;
   const expanded = await expandContextInjections(
     marks.mark(content.substituted),
-    content.run,
+    (command) =>
+      dependencies.runShell({
+        command,
+        shell: content.shell,
+        cwd: content.item.cwd,
+        env: dependencies.host.env,
+        ...(signal && { signal }),
+        ...(content.shell === "powershell" && {
+          capture: locationsFor(content.item.scope, content.item.cwd),
+        }),
+      }),
     marks,
+    {
+      ...(preflight && {
+        preflight: (input) =>
+          preflight({
+            ...input,
+            commandName: content.commandName,
+            toolName: SHELL_TOOL_NAMES[content.shell],
+          }),
+      }),
+      disabled: async () =>
+        (await dependencies.shellDisabled?.(content.item.cwd, content.projectTrusted)) ?? false,
+      format: (output) =>
+        capShellOutput(output, (text) =>
+          saveHookOutput(
+            locationsFor(content.item.scope, content.item.cwd),
+            `shell-${randomUUID()}`,
+            "stdout",
+            text,
+          ),
+        ),
+    },
   );
+  if (content.authored === undefined) {
+    return marks.fill(expanded);
+  }
+
   return appendMentionedFiles(
     {
       authored: marks.mark(content.authored),
       fill: marks.fill,
       rendered: marks.fill(expanded),
+      ...(content.images && { images: content.images }),
       cwd: content.item.cwd,
     },
     dependencies.mentions,

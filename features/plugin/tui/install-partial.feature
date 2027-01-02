@@ -212,10 +212,10 @@ Feature: Plugin TUI install partial
     Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
       | name    | event             | matcher |
       | config  | ConfigChange      |         |
-      | request | PermissionRequest |         |
+      | request | PermissionDenied |         |
       | idle    | TeammateIdle      |         |
       | done    | TaskCompleted     |         |
-      | create  | WorktreeCreate    |         |
+      | create  | TaskCreated    |         |
       | remove  | WorktreeRemove    |         |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
@@ -227,7 +227,7 @@ Feature: Plugin TUI install partial
       ⊖ app@tools
       Status: partially available · Version: 1.0.0
       ⊖ Hook: ConfigChange · unsupported
-      ⊖ Hook: PermissionRequest · unsupported
+      ⊖ Hook: PermissionDenied · unsupported
       ⊖ Hook: TeammateIdle · unsupported
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
@@ -242,7 +242,7 @@ Feature: Plugin TUI install partial
       """
       ‹ Install · app
       ⊖ Hook: TaskCompleted · unsupported
-      ⊖ Hook: WorktreeCreate · unsupported
+      ⊖ Hook: TaskCreated · unsupported
       ⊖ Hook: WorktreeRemove · unsupported
       Skills · supported
       ⊘ unsupported hooks
@@ -261,7 +261,7 @@ Feature: Plugin TUI install partial
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
-      ⊖ Hook: WorktreeCreate · unsupported
+      ⊖ Hook: TaskCreated · unsupported
       ⊖ Hook: WorktreeRemove · unsupported
       Skills · supported
       ⊘ unsupported hooks

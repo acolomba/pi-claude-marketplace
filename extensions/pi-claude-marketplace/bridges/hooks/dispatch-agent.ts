@@ -136,6 +136,7 @@ export async function dispatchAgentHook(
       return { kind: "noop" };
     }
 
+    const host = runtime.host({ pi, ctx });
     const check: AgentCheck = {
       task,
       seconds,
@@ -144,11 +145,11 @@ export async function dispatchAgentHook(
       current: owner.current,
       // A source that could not be read proves nothing against pi-subagents.
       companionLoaded: async () =>
-        (await createHookToolView(pi).agentToolProof("subagent")) !== "foreign",
+        (await createHookToolView(host.pi).agentToolProof("subagent")) !== "foreign",
       signal: owner.signal,
       track: entry.trackPrompt,
     };
-    const result = await delegateAgent(pi.events, ctx, runtime, check);
+    const result = await delegateAgent(host.pi.events, ctx, runtime, check);
     if (!owner.current() || result === undefined) {
       return { kind: "noop" };
     }

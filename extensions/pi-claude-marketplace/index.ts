@@ -24,6 +24,7 @@ import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSecretResults } from "./edge/secret-results.ts";
+import { registerSessionEvents } from "./edge/session-events.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import {
@@ -169,6 +170,7 @@ function createChildHooksOffering(
   pi: ExtensionAPI,
   held: Parameters<typeof createChildHooks>[0]["held"],
   readFill: SkillReadFillPorts,
+  openLimits: (() => readonly string[]) | undefined,
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
     id: "pi-claude-marketplace",
@@ -195,6 +197,7 @@ function createChildHooksOffering(
     hydration: HOOKS_HYDRATION,
     host,
     expected: entry.registered,
+    guardFor: openLimits && ((extraLimits) => createAgentGuard(openLimits, { extraLimits })),
     held,
     readLaunch: readForkLaunch,
     isFork: isForkChild,
@@ -368,7 +371,10 @@ export default async function claudeMarketplaceExtension(
   // D-PO2-01: one holder of the option values that content uses per extension
   // load. Creating it reads nothing.
   const contentOptions = createContentOptions({ loadState, readSavedOptions });
-  const contentStart = createContentStartDependencies(contentOptions.optionsOf);
+  const contentStart = createContentStartDependencies(
+    contentOptions.optionsOf,
+    contentOptions.shellDisabled,
+  );
   // D-RG5-07: a pi-subagents background child reads the tool limits of the
   // run that started it once, here, and only a child reads them, so a `pi`
   // that a Bash command starts ignores the variable. D-RG6-04: a fork's child
@@ -398,18 +404,22 @@ export default async function claudeMarketplaceExtension(
   // its own model_select changes nothing.
   const ownModelSwitches = createOwnModelSwitches();
   const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
-  // D-FCH-01, D-FCH-02: a background child offers nothing, because each child
-  // has a Pi of its own there.
-  const childHooks = child
-    ? undefined
-    : createChildHooksOffering(pi, heldHooks, skillReadFillPorts(contentStart));
-  const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
+  // A background process can host waiting children, but pi-subagents only
+  // registers its structured delegation bridge in the main process.
+  const openLimits = child ? undefined : runRecord.limits;
+  const childHooks = createChildHooksOffering(
+    pi,
+    heldHooks,
+    skillReadFillPorts(contentStart),
+    openLimits,
+  );
+  const acquireAgentGuard = openLimits && childHooks.offeredFirst(createAgentGuard(openLimits));
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
     claudeAgent: typeof binding === "object" ? binding.claudeAgent : undefined,
     backgroundChild: child,
     acquireAgentGuard,
-    childReports: childHooks?.reports,
+    childReports: childHooks.reports,
   });
 
   // The offer is made before the runtime, and a child asks only later.
@@ -452,13 +462,10 @@ export default async function claudeMarketplaceExtension(
     openLimits: runRecord.limits,
     hooks: createForkHookObserver(hooksRuntime, pi),
     binding,
-    offersHooks: childHooks?.stands,
+    offersHooks: childHooks.stands,
     warnFallback: agentModelNotice.warn,
   });
-  const forks: ForkRunner =
-    childHooks === undefined
-      ? forkRunner
-      : { ...forkRunner, run: childHooks.offeredFirst(forkRunner.run) };
+  const forks: ForkRunner = { ...forkRunner, run: childHooks.offeredFirst(forkRunner.run) };
   // D-PG6-18: one plugin name cache, which the bridge's resolver of a typed
   // line, the typed refusal, the skill alias handler, and the tool limit
   // judge share, so all see the same table. Creating it calls nothing on Pi.
@@ -735,7 +742,7 @@ export default async function claudeMarketplaceExtension(
 
       // D-FCH-01: at the end of the load, every extension of the session has
       // registered with pi-subagents what it wants to.
-      childHooks?.offer(ctx);
+      childHooks.offer(ctx);
 
       try {
         // T-02-17: Pi withholds an untrusted project's own `.pi/skills` and
@@ -813,6 +820,9 @@ export default async function claudeMarketplaceExtension(
     }
   });
 
+  const events = registerSessionEvents(pi, child, runtimeServers);
+  const skillContent = { ...contentStart, skillStarted: events.skillStarted };
+
   // AUP-01 / D-PL8-01 / D-PL8-13: the first message arms one background
   // autoupdate pass. It is a separate run, not a load, so `resources_discover`
   // still changes no installation state (APL-D1). The listeners come after
@@ -821,16 +831,18 @@ export default async function claudeMarketplaceExtension(
   const backgroundUpdate = createBackgroundUpdate({
     gate: backgroundGate,
     // D-PO2-01: a plugin that the pass updated gets the option values of that moment.
-    pass: contentOptions.followAfter(
-      createBackgroundPass({
-        pi,
-        gate: backgroundGate,
-        completionCache,
-        beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
-        updateMarketplace,
-        installMissingDependencies,
-        runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
-      }),
+    pass: events.followAfter(
+      contentOptions.followAfter(
+        createBackgroundPass({
+          pi,
+          gate: backgroundGate,
+          completionCache,
+          beginPluginUpdateRun: pluginUpdateOperations.beginPluginUpdateRun,
+          updateMarketplace,
+          installMissingDependencies,
+          runWithAbortSignal: composePackageInstallAbortScope(runWithGitAbortSignal),
+        }),
+      ),
     ),
     env: process.env,
     random: Math.random,
@@ -868,23 +880,30 @@ export default async function claudeMarketplaceExtension(
       // option values of that moment for its skills and commands.
       runForeground: (command) =>
         backgroundGate.runForeground(
-          contentOptions.followAfter(async () => {
-            try {
-              await command();
-            } finally {
-              await applyOptionVariablesWith(optionVariables.applyAgain);
-            }
-          }),
+          events.followAfter(
+            contentOptions.followAfter(async () => {
+              try {
+                await command();
+              } finally {
+                await applyOptionVariablesWith(optionVariables.applyAgain);
+              }
+            }),
+          ),
         ),
     },
   );
   registerClaudeMarketplaceTools(pi, completionCache);
+  const startsFor = (ctx: ExtensionContext, toolCallId?: string, signal?: AbortSignal) => ({
+    ...skillContent,
+    signal,
+    preflight: hooksBridge.shellPreflight(ctx, toolCallId, signal),
+  });
   registerSkillAliases(
     pi,
     runRecord,
     forks,
     pluginNames,
-    (request) => invokeBridgedSkill(request, contentStart),
+    (request, ctx) => invokeBridgedSkill(request, startsFor(ctx)),
     randomUUID,
     skillHookStarter,
   );
@@ -894,8 +913,8 @@ export default async function claudeMarketplaceExtension(
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
   // FMRUN-04: a typed command that forks runs through the same runner.
-  registerCommandInvocation(pi, runRecord, forks, (request) =>
-    invokeStagedCommand(request, contentStart),
+  registerCommandInvocation(pi, runRecord, forks, (request, ctx) =>
+    invokeStagedCommand(request, startsFor(ctx)),
   );
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
@@ -909,12 +928,12 @@ export default async function claudeMarketplaceExtension(
     runRecord,
     forks,
     pluginNames,
-    defaultSkillReadPorts(contentStart, skillHookStarter),
+    defaultSkillReadPorts(skillContent, skillHookStarter),
   );
   // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
   // call for a command that forks waits for its child. D-PO2-01: its text shows
   // the option values.
-  registerCommandTool(pi, runRecord, forks, commandToolPorts(contentStart));
+  registerCommandTool(pi, runRecord, forks, commandToolPorts(startsFor));
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.
@@ -923,9 +942,7 @@ export default async function claudeMarketplaceExtension(
   registerRunSettings(pi, runRecord, toolLimitJudge);
   // D-FCH-01, D-FCH-04: last, so the hooks of a session's end still find what
   // its children reported.
-  if (childHooks !== undefined) {
-    registerChildHooksOffering(pi, childHooks);
-  }
+  registerChildHooksOffering(pi, childHooks);
 
   registerLastOfAgentCalls();
   hooksBridge.registerWorktrees(localPluginAgent);

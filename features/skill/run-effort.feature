@@ -529,3 +529,29 @@ Feature: Skill run effort
       | call | thinking level |
       | 1    | high           |
       | 2    | high           |
+
+  Scenario: Ultrathink in a skill asks for deeper reasoning and keeps the session thinking level
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" described as "Reviews the change." with this body:
+      """
+      Review the change. ultrathink
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has set the thinking level "medium"
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                               |
+      | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview the change. ultrathink\n\nThink deeply about this task before answering.\n</skill> |
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | medium         |
+    Then pi's thinking level is "medium"

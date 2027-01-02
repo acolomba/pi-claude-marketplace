@@ -735,6 +735,64 @@ When(
   },
 );
 
+When(
+  "a background agent asks a waiting subagent to run bash, write notes and read a missing file",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const launch = (agent: string, background: boolean) => ({
+      tool: "subagent",
+      arguments: { agent: `demo:${agent}`, task: realStarts.taskText(agent), async: background },
+    });
+    const { nested } = await realStarts.run({
+      ...(await realChildFixture(this)),
+      agents: [
+        {
+          name: "manager",
+          frontmatter: [["tools", "Agent"]],
+          body: "Delegate the task.",
+          calls: [],
+        },
+        {
+          name: "worker",
+          frontmatter: [["tools", "Bash, Write, Read"]],
+          body: "Run the tools.",
+          calls: [],
+        },
+      ],
+      starts: {
+        nested: {
+          calls: [launch("manager", true)],
+          children: {
+            [realStarts.taskMarker("manager")]: [launch("worker", false)],
+            [realStarts.taskMarker("worker")]: [
+              { tool: "bash", arguments: { command: "echo hello" } },
+              { tool: "write", arguments: { path: "notes.txt", content: "Notes." } },
+              { tool: "read", arguments: { path: "missing.txt" } },
+            ],
+          },
+        },
+      },
+    });
+    assert.ok(nested);
+    this.nestedChildResults = nested.childResults;
+    this.nestedChildTexts = nested.lastChildTexts[realStarts.taskMarker("worker")] ?? [];
+  },
+);
+
+Then(
+  "the waiting subagent receives the tool error {string}",
+  function (this: ScenarioWorld, error: string) {
+    assert.ok(this.nestedChildResults.includes(error), JSON.stringify(this.nestedChildResults));
+  },
+);
+
+Then(
+  "the waiting subagent receives these user texts on its last request:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual([["text"], ...this.nestedChildTexts.map((text) => [text])], table.raw());
+  },
+);
+
 // D-PG3-09: the installed pi-subagents launches each child; the main Pi's
 // model names no launch mode, so the agent and pi-subagents' asyncByDefault
 // decide it. A setting of `unset` writes no pi-subagents configuration, so

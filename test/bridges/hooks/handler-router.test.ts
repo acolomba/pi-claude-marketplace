@@ -605,7 +605,8 @@ test("a prompt hook names the session without terminal controls", async (t) => {
   );
 });
 
-for (const [mode, terminalSequence, allowed] of [
+for (const [mode, terminalSequence, allowed, event] of [
+  ["tui", "\u001b]0;Ignored\u0007", false, "InstructionsLoaded"],
   ["tui", "\u001b]0;Build\u0007", true],
   ["tui", "\u001b]2;Review\u001b\\", true],
   ["tui", "\u0007\u001b]1;Icon\u0007\u001b]9;Done\u0007", true],
@@ -659,7 +660,7 @@ for (const [mode, terminalSequence, allowed] of [
 
       // act
       await routeHookHandler(
-        entry,
+        event ? { ...entry, claudeEvent: event } : entry,
         toolCallEvent(),
         { ...ctx, mode },
         undefined,
@@ -699,6 +700,40 @@ test("shutdown during a pending transcript write cancels the invocation", async 
 
   // assert
   assert.deepStrictEqual(late, { kind: "noop" });
+  assert.deepStrictEqual(outcome, { kind: "noop" });
+  assert.strictEqual(answer.mock.callCount(), 0);
+});
+
+test("a file hook retired during transcript preparation cannot launch", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "router-retired-");
+  const ctx = { ...makeCtx(cwd).ctx, sessionManager: SessionManager.inMemory(cwd) };
+  const runtime = createHooksRuntime();
+  runtime.startSession(ctx.sessionManager, "startup");
+  const entry = routingEntry("watch", { type: "command", command: "check" });
+  const answer = t.mock.fn<HandlerExecutor>(() => Promise.resolve({ kind: "noop" }));
+  let current = true;
+
+  // act
+  const pending = routeHookHandler(
+    { ...entry, claudeEvent: "FileChanged", isCurrentFileEvent: () => current },
+    { file_path: "/file", event: "change" },
+    ctx,
+    undefined,
+    runtime,
+    {
+      command: answer,
+      http: answer,
+      prompt: answer,
+      agent: answer,
+      mcp_tool: answer,
+    },
+  );
+  current = false;
+  const outcome = await pending;
+  await runtime.hookSession.close();
+
+  // assert
   assert.deepStrictEqual(outcome, { kind: "noop" });
   assert.strictEqual(answer.mock.callCount(), 0);
 });

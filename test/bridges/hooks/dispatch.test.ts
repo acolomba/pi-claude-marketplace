@@ -9,6 +9,7 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 
 import {
   collectBucketOutcomes,
+  dispatchInterrupt,
   compositeHandlerFor,
   failureNotices,
   matcherFiresOnClosedSetValue,
@@ -16,6 +17,7 @@ import {
   showOutcomeNotices,
   toolResultCompositeHandler,
   uncheckedCallReporterFor,
+  watchOwnerActive,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
@@ -280,6 +282,56 @@ function finishDeferredExecution(
 }
 
 describe("compositeHandlerFor", () => {
+  for (const source of ["startup", "resume", "compact"] as const) {
+    test(`collects the watch paths from every ${source} hook`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const updates: Array<readonly string[]> = [];
+      runtime.fileEvents = {
+        update: (paths) => {
+          updates.push(paths);
+          return Promise.resolve();
+        },
+      } as NonNullable<typeof runtime.fileEvents>;
+      runtime.setRoutingBucket(
+        "SessionStart",
+        ["one", "two", "three", "four"].map((pluginId, declarationIndex) =>
+          createRoutingEntry({
+            pluginId,
+            scope: pluginId === "two" ? "project" : "user",
+            claudeEvent: "SessionStart",
+            rawMatcher: "",
+            declarationIndex,
+          }),
+        ),
+      );
+      const executor = createRecordingExecutor(
+        {
+          one: { kind: "noop", watchPaths: ["/a"] },
+          two: { kind: "noop", watchPaths: ["/untrusted"] },
+          three: { kind: "noop", watchPaths: ["/b"] },
+          four: { kind: "noop" },
+        },
+        [],
+      );
+      const handler = compositeHandlerFor(
+        runtime,
+        "SessionStart",
+        runtime.advanceGeneration(),
+        undefined,
+        executor,
+      );
+
+      // act
+      const ctx = createExtensionContext("/project");
+      Object.assign(ctx, { isProjectTrusted: () => false });
+      await handler({ source }, ctx);
+
+      // assert
+      assert.deepStrictEqual(updates, [["/a", "/b"]]);
+    });
+  }
+
   test("routes SessionStart context through only the supplied runtime", async () => {
     // arrange
     const owningRuntime = createHooksRuntime();
@@ -611,6 +663,34 @@ function collectPolicyReads(reads: Promise<unknown>[]): HookExecutor {
 }
 
 describe("collectBucketOutcomes", () => {
+  test("a prompt or agent hook blocks a skill shell command without calling a model", async () => {
+    // arrange
+    const entries = [
+      ...promptChecks("PreSkillShellCommand", 1),
+      { ...agentCheck("agent"), claudeEvent: "PreSkillShellCommand" as const },
+    ];
+
+    // act
+    const outcomes = await collectBucketOutcomes(
+      createHooksRuntime(),
+      entries,
+      {},
+      createExtensionContext("/project"),
+      undefined,
+      () => true,
+    );
+
+    // assert
+    const block = {
+      kind: "block",
+      reason: "prompt and agent hooks don't run on PreSkillShellCommand",
+    };
+    assert.deepStrictEqual(
+      outcomes.map(({ result }) => result),
+      [block, block],
+    );
+  });
+
   test("shares one trusted read per event and preserves the routing entries", async (t) => {
     // arrange
     const { agentDir, cwd } = await createHermeticEnvironment(t, "dispatch-http-");
@@ -1895,6 +1975,29 @@ describe("composite dispatch closure partitions", () => {
 const ADAPTER_TOOL = "mcp__plugin_demo_stub__echo";
 
 describe("toolResultCompositeHandler", () => {
+  test("a batch hook alone keeps the input of a tool result for the end of the turn", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const context = createExtensionContext("/workspace/batch");
+    runtime.setRoutingBucket("PostToolBatch", [
+      createRoutingEntry({
+        pluginId: "batch",
+        claudeEvent: "PostToolBatch",
+        rawMatcher: "",
+        declarationIndex: 0,
+      }),
+    ]);
+    const handler = toolResultCompositeHandler(runtime, runtime.currentGeneration());
+    const event = createToolResultEvent(false);
+
+    // act
+    const output = await handler(event, context);
+
+    // assert
+    assert.equal(output, undefined);
+    assert.deepStrictEqual(runtime.batchInputs.get(event.toolCallId), event);
+  });
+
   test("returns undefined from a stale tool-result closure without dispatching", async () => {
     // arrange
     const runtime = createHooksRuntime();
@@ -2427,11 +2530,16 @@ describe("toolResultCompositeHandler", () => {
     assert.deepStrictEqual(executorCalls, expectedCalls);
   });
 
-  test("drops a tool-result stop after terminating the bucket", async () => {
+  test("a failed tool hook stops the run even without a notice channel", async () => {
     // arrange
     const runtime = createHooksRuntime();
     runtime.advanceGeneration();
     const context = createExtensionContext("/workspace/tool-result-stop");
+    const aborted: boolean[] = [];
+    context.abort = () => {
+      aborted.push(runtime.hookStopped);
+    };
+
     const entry = createRoutingEntry({
       pluginId: "result-stop",
       claudeEvent: "PostToolUseFailure",
@@ -2461,6 +2569,7 @@ describe("toolResultCompositeHandler", () => {
     // assert
     assert.deepStrictEqual(output, expectedOutput);
     assert.deepStrictEqual(executorCalls, expectedCalls);
+    assert.deepStrictEqual(aborted, [true]);
   });
 
   test("starts no hook for a failed result under an aborted turn signal (D-BG-402)", async (t) => {
@@ -5287,6 +5396,31 @@ describe("mcp proxy calls (D-CF5-12, MHK-02)", () => {
 });
 
 describe("routing-order fold of mutations", () => {
+  test("PHRN-11: defer wins over ask and allow in a headless run", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const generation = runtime.advanceGeneration();
+    runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["asker", "holder", "approver"]));
+    const executor = createRecordingExecutor(
+      {
+        asker: { kind: "mutate", permissionDecision: "ask" },
+        holder: { kind: "mutate", permissionDecision: "defer" },
+        approver: { kind: "mutate", permissionDecision: "allow" },
+      },
+      [],
+    );
+    const handler = compositeHandlerFor(runtime, "PreToolUse", generation, undefined, executor);
+
+    // act
+    const result = await handler(
+      createToolCallEvent("bash", { command: "inspect" }),
+      createExtensionContext("/workspace/defer"),
+    );
+
+    // assert
+    assert.deepStrictEqual(result, { block: true, terminate: true });
+  });
+
   test("allows with the last input rewrite in routing order", async () => {
     // arrange
     const runtime = createHooksRuntime();
@@ -7285,7 +7419,7 @@ describe("agent registration during dispatch", () => {
     assert.deepStrictEqual(diagnostics, ["[hooks] agent: skipped check in a background child"]);
   });
 
-  test("D-FCH-05: a foreground child skips agent hooks with one debug line per event and runs the others", async (t) => {
+  test("PHRN-12: a child without a delegation bridge skips agent hooks and runs the others", async (t) => {
     // arrange
     const runtime = foregroundRuntime();
     const command = createRoutingEntry({
@@ -14277,3 +14411,496 @@ for (const [label, runtimeFor, expected] of [
     assert.deepStrictEqual(runtime.bashCaptures.get("dispatch-call"), expected);
   });
 }
+
+for (const backgroundChild of [false, true]) {
+  test(`two permission denials that interrupt one run report the system interrupt ${backgroundChild ? "never in a child" : "once"}`, async () => {
+    // arrange
+    const runtime = createHooksRuntime({ backgroundChild });
+    runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["ask"]));
+    runtime.setRoutingBucket("PermissionRequest", [
+      createRoutingEntry({
+        pluginId: "deny",
+        claudeEvent: "PermissionRequest",
+        rawMatcher: "Bash",
+        declarationIndex: 0,
+      }),
+    ]);
+    runtime.setRoutingBucket("Interrupt", [
+      {
+        ...createRoutingEntry({
+          pluginId: "observe",
+          claudeEvent: "Interrupt",
+          rawMatcher: "system",
+          declarationIndex: 0,
+        }),
+        matcher: parseNameMatcher("system"),
+      },
+    ]);
+    const calls: RecordedCall[] = [];
+    const executor = createRecordingExecutor(
+      {
+        ask: { kind: "mutate", permissionDecision: "ask" },
+        deny: { kind: "block", endsTurn: true },
+        observe: { kind: "noop" },
+      },
+      calls,
+    );
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      executor,
+    );
+    const ctx = createExtensionContext("/work");
+
+    // act
+    await Promise.all(
+      ["a", "b"].map((toolCallId) => handler({ ...createToolCallEvent(), toolCallId }, ctx)),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      calls.filter(({ pluginId }) => pluginId === "observe"),
+      backgroundChild ? [] : [{ pluginId: "observe", event: { source: "system" } }],
+    );
+  });
+}
+
+describe("permission requests", () => {
+  function setup(answer: HookExecResult, preInput?: object) {
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["ask"]));
+    runtime.setRoutingBucket("PermissionRequest", [
+      createRoutingEntry({
+        pluginId: "check",
+        claudeEvent: "PermissionRequest",
+        rawMatcher: "Bash",
+        declarationIndex: 0,
+      }),
+      createRoutingEntry({
+        pluginId: "other",
+        claudeEvent: "PermissionRequest",
+        rawMatcher: "Read",
+        declarationIndex: 1,
+      }),
+    ]);
+    const calls: RecordedCall[] = [];
+    const executor = createRecordingExecutor(
+      {
+        ask: { kind: "mutate", permissionDecision: "ask", updatedInput: preInput },
+        check: answer,
+      },
+      calls,
+    );
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      executor,
+    );
+    return { runtime, handler, calls };
+  }
+
+  test("asks about the rewritten input before replacing it with the granted input", async () => {
+    // arrange
+    const { handler, calls } = setup(
+      {
+        kind: "mutate",
+        permissionDecision: "allow",
+        updatedInput: { command: "echo granted" },
+      },
+      { command: "echo proposed" },
+    );
+    const event = createToolCallEvent();
+
+    // act
+    const decision = await handler(event, createExtensionContext("/work"));
+
+    // assert
+    assert.strictEqual(decision, undefined);
+    assert.deepStrictEqual(event.input, { command: "echo granted" });
+    assert.deepStrictEqual(calls, [
+      { pluginId: "ask", event: createToolCallEvent() },
+      { pluginId: "check", event: createToolCallEvent("bash", { command: "echo proposed" }) },
+    ]);
+  });
+
+  for (const { answer, expected, stopped } of [
+    {
+      answer: { kind: "block", reason: "no" },
+      expected: { block: true, reason: "PermissionRequest:Bash hook error: no" },
+      stopped: false,
+    },
+    {
+      answer: { kind: "block", reason: "no", endsTurn: true },
+      expected: { block: true, reason: "PermissionRequest:Bash hook error: no", terminate: true },
+      stopped: true,
+    },
+    {
+      answer: { kind: "stop", stopReason: "wait" },
+      expected: { block: true, reason: "wait", terminate: true },
+      stopped: true,
+    },
+    { answer: { kind: "noop" }, expected: { block: true }, stopped: false },
+    {
+      answer: { kind: "mutate", additionalContext: "quiet" },
+      expected: { block: true },
+      stopped: false,
+    },
+  ] as const) {
+    test(`keeps a headless question closed for ${JSON.stringify(answer)}`, async () => {
+      // arrange
+      const { handler, runtime } = setup(answer);
+      const event = createToolCallEvent();
+
+      // act
+      const decision = await handler(event, createExtensionContext("/work"));
+
+      // assert
+      assert.deepStrictEqual(decision, expected);
+      assert.deepStrictEqual(event, createToolCallEvent());
+      assert.strictEqual(runtime.hookStopped, stopped);
+    });
+  }
+});
+
+for (const state of ["active", "reloaded", "failed", "aborted"] as const) {
+  test(`reports a pending permission once after six quiet seconds when the session is ${state}`, async (t) => {
+    // arrange
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["ask"]));
+    runtime.setRoutingBucket(
+      "Notification",
+      ["idle_prompt", "permission_prompt"].map((name, declarationIndex) => ({
+        ...createRoutingEntry({
+          pluginId: name,
+          claudeEvent: "Notification",
+          rawMatcher: name,
+          declarationIndex,
+        }),
+        matcher: parseNameMatcher(name),
+      })),
+    );
+    const calls: RecordedCall[] = [];
+    const executor: HookExecutor = (entry, event) => {
+      if (entry.pluginId === "ask") {
+        return Promise.resolve({ kind: "mutate", permissionDecision: "ask" });
+      }
+
+      calls.push({ pluginId: entry.pluginId, event });
+      return state === "failed"
+        ? Promise.reject(new Error("hook failed"))
+        : Promise.resolve({ kind: "noop" });
+    };
+
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      executor,
+    );
+    const reply = deferred<boolean>();
+    const stop = new AbortController();
+    const remove = t.mock.fn();
+    const ctx = Object.defineProperties(createExtensionContext("/work"), {
+      mode: { value: "tui" },
+      signal: { value: stop.signal },
+      ui: {
+        value: {
+          confirm: () => reply.promise,
+          onTerminalInput: () => remove,
+        },
+      },
+    });
+
+    // act
+    const pending = handler(createToolCallEvent(), ctx);
+    await settleStartedHooks();
+
+    if (state === "reloaded") {
+      runtime.advanceGeneration();
+    }
+
+    if (state === "aborted") {
+      stop.abort();
+    }
+
+    t.mock.timers.tick(6000);
+    reply.resolve(false);
+    const result = await pending;
+
+    // assert
+    const expected =
+      state === "reloaded" || state === "aborted"
+        ? []
+        : [
+            {
+              pluginId: "permission_prompt",
+              event: {
+                message: "Claude needs your permission",
+                notification_type: "permission_prompt",
+              },
+            },
+          ];
+    assert.deepStrictEqual(result, { block: true });
+    assert.deepStrictEqual(calls, expected);
+    assert.strictEqual(remove.mock.callCount(), 1);
+  });
+}
+
+test("blocks the original edit when a permission hook grants an invalid replacement", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const entry = createRoutingEntry({
+    pluginId: "ask",
+    claudeEvent: "PreToolUse",
+    rawMatcher: "Edit",
+    declarationIndex: 0,
+  });
+  runtime.setRoutingBucket("PreToolUse", [entry]);
+  runtime.setRoutingBucket("PermissionRequest", [
+    { ...entry, pluginId: "check", claudeEvent: "PermissionRequest" },
+  ]);
+  const event = createToolCallEvent("edit", structuredClone(EDIT_INPUT));
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    undefined,
+    createRecordingExecutor(
+      {
+        ask: { kind: "mutate", permissionDecision: "ask" },
+        check: {
+          kind: "mutate",
+          permissionDecision: "allow",
+          updatedInput: { file_path: "missing-fields" },
+        },
+      },
+      [],
+    ),
+  );
+
+  // act
+  const decision = await handler(event, createExtensionContext("/work"));
+
+  // assert
+  assert.deepStrictEqual(decision, {
+    block: true,
+    reason: "The permission hook allowed only a replacement edit that Pi cannot use.",
+  });
+  assert.deepStrictEqual(event.input, EDIT_INPUT);
+});
+
+test("Interrupt matches the source and contains failures after settlement", async (t) => {
+  // arrange
+  const debug = observeHookDebug(t);
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("Interrupt", routedEntries("Interrupt", ["observer"]));
+  const events: unknown[] = [];
+
+  // act
+  dispatchInterrupt(
+    runtime,
+    createExtensionContext("/project"),
+    undefined,
+    (_entry, event) => {
+      events.push(event);
+      return Promise.reject(new Error("interrupted observer"));
+    },
+    { source: "user", via: "client" },
+  );
+  await new Promise<void>((resolve) => setImmediate(resolve));
+
+  // assert
+  assert.deepStrictEqual(events, [{ source: "user", via: "client" }]);
+  assert.ok(debug().some((line) => line.includes("Interrupt hook failed: interrupted observer")));
+});
+
+for (const second of ["interrupt", "defer", "unanswered"] as const) {
+  test(`an Edit path denial survives a sibling ${second}`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    const cwd = "/workspace/edit";
+    runtime.setRoutingBucket("PreToolUse", routedEntries("PreToolUse", ["guard"]));
+    runtime.setRoutingBucket("PermissionRequest", [
+      createRoutingEntry({
+        pluginId: "check",
+        claudeEvent: "PermissionRequest",
+        rawMatcher: "Edit",
+        declarationIndex: 0,
+        ifPredicate: compileIfPredicate("Edit(protected.txt)", "PermissionRequest", {
+          homedir: "/home/tester",
+          cwd,
+          projectRoot: cwd,
+        }),
+      }),
+    ]);
+    const event = createToolCallEvent("edit", structuredClone(EDIT_INPUT));
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      (entry, call) => {
+        const input = editInput(call as ToolCallEvent);
+        const first = input.old_string === "first";
+        if (entry.claudeEvent === "PreToolUse") {
+          return Promise.resolve({
+            kind: "mutate",
+            permissionDecision: !first && second === "defer" ? "defer" : "ask",
+            updatedInput: { ...input, file_path: "protected.txt" },
+          });
+        }
+
+        assert.strictEqual(input.file_path, "/workspace/edit/protected.txt");
+        return Promise.resolve(
+          first
+            ? { kind: "block", reason: "protected" }
+            : second === "interrupt"
+              ? { kind: "block", reason: "second", endsTurn: true }
+              : { kind: "noop" },
+        );
+      },
+    );
+    const ctx = createExtensionContext(cwd);
+    if (second === "unanswered") {
+      Object.defineProperty(ctx, "mode", { value: "tui" });
+    }
+
+    // act
+    const answer = await handler(event, ctx);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      block: true,
+      reason: "PermissionRequest:Edit hook error: protected",
+      ...(second === "unanswered" ? {} : { terminate: true }),
+    });
+    assert.deepStrictEqual(event.input, EDIT_INPUT);
+  });
+}
+
+test("a terminal defer ignores sibling rewrites of the same edit pair", async () => {
+  // arrange
+  const run = editPreflight((input) => ({
+    kind: "mutate",
+    permissionDecision: "defer",
+    updatedInput: { ...input, new_string: "changed" },
+  }));
+  Object.defineProperty(run.ctx, "mode", { value: "tui" });
+
+  // act
+  const answer = await run.handler(run.event, run.ctx);
+
+  // assert
+  assert.strictEqual(answer, undefined);
+  assert.deepStrictEqual(run.event.input, EDIT_INPUT);
+});
+
+test("a permission denial after cancellation leaves the external interrupt intact", async () => {
+  // arrange
+  const controller = new AbortController();
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["ask"]));
+  runtime.setRoutingBucket("PermissionRequest", routedEntries("PermissionRequest", ["check"]));
+  const ctx = createExtensionContext("/work");
+  Object.assign(ctx, { signal: controller.signal });
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    undefined,
+    (entry) => {
+      if (entry.claudeEvent === "PreToolUse") {
+        return Promise.resolve({ kind: "mutate", permissionDecision: "ask" });
+      }
+
+      controller.abort();
+      return Promise.resolve({ kind: "block", endsTurn: true });
+    },
+  );
+
+  // act
+  const result = await handler(createToolCallEvent(), ctx);
+
+  // assert
+  assert.strictEqual(result?.block, true);
+  assert.strictEqual(runtime.hookStopped, false);
+});
+
+test("a nested stop survives a wrapper handling the blocked call", async () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["guard"]));
+  const handler = compositeHandlerFor(
+    runtime,
+    "PreToolUse",
+    runtime.currentGeneration(),
+    undefined,
+    () => Promise.resolve({ kind: "stop" }),
+  );
+
+  // act
+  const result = await handler(
+    { ...createToolCallEvent(), parentToolCallId: "outer" },
+    createExtensionContext("/work"),
+  );
+
+  // assert
+  assert.strictEqual(result?.terminate, true);
+  assert.strictEqual(runtime.hookStopped, true);
+  assert.strictEqual(runtime.nestedHookStopped, true);
+});
+
+for (const answer of [{ kind: "stop" }, { kind: "mutate", permissionDecision: "ask" }] as const) {
+  test(`an external abort wins over a late PreToolUse ${answer.kind}`, async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.setRoutingBucket("PreToolUse", preToolUseEntries(["guard"]));
+    const ctx = createExtensionContext("/work");
+    const controller = new AbortController();
+    Object.assign(ctx, { mode: "tui", signal: controller.signal });
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      () => {
+        controller.abort();
+        return Promise.resolve(answer);
+      },
+    );
+
+    // act
+    const result = await handler(createToolCallEvent(), ctx);
+
+    // assert
+    assert.strictEqual(result?.block, true);
+    assert.strictEqual(runtime.hookStopped, false);
+  });
+}
+
+test("rejects watch output from a skill whose share ended", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const ctx = createExtensionContext("/project");
+  const entry = createRoutingEntry({
+    pluginId: "demo",
+    claudeEvent: "FileChanged",
+    rawMatcher: "notes",
+    declarationIndex: 0,
+  });
+
+  // act
+  const active = watchOwnerActive(runtime, ctx, {
+    ...entry,
+    origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+  });
+
+  // assert
+  assert.strictEqual(active, false);
+});

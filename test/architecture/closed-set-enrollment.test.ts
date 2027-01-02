@@ -62,7 +62,7 @@ const UNENROLLED_DEPENDENCIES: AssertNever<UnenrolledDependency>[] = [];
 // `requires pi-mcp-adapter` marker.
 const ADAPTER_MCP: McpDependency = { kind: "mcp", runEvery: "adapter" };
 
-test("SCN-F025: BUCKET_A_EVENTS is the closed 16-entry admitted-event set", () => {
+test("SCN-F025: BUCKET_A_EVENTS admits exactly 23 events", () => {
   // TOOL-02: the admission set opened at 8 events, the closed set
   // `checkMatcherSupportability` reads to decide whether a plugin-declared hook
   // event is admitted at all.
@@ -75,22 +75,23 @@ test("SCN-F025: BUCKET_A_EVENTS is the closed 16-entry admitted-event set", () =
   // HEVT-09: +1 for `Notification` (14 -> 15).
 
   // arrange
-  const expectedEventCount = 17;
+  const expectedEventCount = 23;
 
   // act
   const admittedEvents = BUCKET_A_EVENTS;
 
   // assert
   assert.strictEqual(admittedEvents.length, expectedEventCount);
+  assert.ok(admittedEvents.includes("PreSkillShellCommand"));
 });
 
-test("SCN-F025: TOOL_EVENTS is the closed 3-entry tool-matcher subset", () => {
+test("SCN-F025: TOOL_EVENTS is the closed 4-entry tool-matcher subset", () => {
   // TOOL-01: the subset has held at 3 since the reverse tool-name map was
   // introduced -- these are the events whose matcher targets a Claude tool name
   // rather than a `source` / `reason` / `trigger` payload field.
 
   // arrange
-  const expectedToolEventCount = 3;
+  const expectedToolEventCount = 4;
 
   // act
   const toolEvents = TOOL_EVENTS;

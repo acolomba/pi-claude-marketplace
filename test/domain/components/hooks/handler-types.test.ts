@@ -49,8 +49,14 @@ describe("classifyHandler", () => {
       PostModelSwitch: noModel,
       WorktreeCreate: noModel,
       SubagentStart: noModel,
-      SubagentStop: { ...every, agent: "not-yet" },
+      SubagentStop: every,
+      PostToolBatch: every,
+      Interrupt: noModel,
+      PermissionRequest: { ...noModel, prompt: "runs" },
       Notification: noModel,
+      FileChanged: noModel,
+      InstructionsLoaded: noModel,
+      PreSkillShellCommand: noModel,
     };
 
     // act

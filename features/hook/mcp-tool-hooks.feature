@@ -584,3 +584,36 @@ Feature: Hook MCP tool hooks
     Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
       | tool | arguments                |
       | echo | {"text":"touch blocked"} |
+
+  @adapter-only
+  Scenario: An MCP hook checks the actual command before a plugin starts its shell
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "check" described as "Checks progress." with this body:
+      """
+      Status: !`touch $ARGUMENTS`
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server            | tool | input                            |
+      | guard | PreSkillShellCommand | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"${tool_input.command}"} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                                                                                                         | characters | error | delay seconds |
+      | {"hookSpecificOutput":{"hookEventName":"PreSkillShellCommand","permissionDecision":"deny","permissionDecisionReason":"policy denied"}} |            |       |               |
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "/demo:check blocked"
+    Then the model receives these calls:
+      | call | role | text                                              |
+      | 1    | user | Status: [not run: blocked by hook: policy denied] |
+    Then the project has no file "blocked"
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments                |
+      | echo | {"text":"touch blocked"} |

@@ -735,7 +735,7 @@ async function seedPathMarketplaceWithPlugin(opts: {
    * D-64-06: declare unsupported component kinds in the plugin's own
    * plugin.json so `resolveStrict` returns `state: "partially-available"` with NO
    * structural defect. E.g.
-   * `{ themes: "./themes", monitors: "./monitors.json" }`. The referenced paths
+   * `{ themes: "./themes", outputStyles: "./styles" }`. The referenced paths
    * need not exist -- the declaration alone drives the `partially-available` arm.
    */
   experimental?: object;
@@ -2219,7 +2219,7 @@ test("OUT-04 / WARN-01 / FSTAT-07: the install-disabled row names the degradatio
         // will produce -- unlike the soft-dep markers, whose runtime concern is
         // suspended while the plugin is disabled.
         skills: [{ sourceName: "bad", frontmatterName: "'one' two", body: "# Bad\n" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -9574,7 +9574,7 @@ test("D-03-INV :: install invalidates plugin cache for the target marketplace", 
 // change to install-outcome.ts / stage.ts -- the subset is inherited from the partition.
 // ───────────────────────────────────────────────────────────────────────────
 
-test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped PermissionRequest event absent, supported PostToolUse group present", async () => {
+test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped PermissionDenied event absent, supported PostToolUse group present", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-phook04-event-"));
     try {
@@ -9586,15 +9586,15 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped P
         marketplaceName: "mp",
         pluginName: "hook-plugin",
         skills: [{ sourceName: "helper-skill" }],
-        // A supported PostToolUse(Edit) group plus a non-bucket-A `PermissionRequest`
+        // A supported PostToolUse(Edit) group plus a non-bucket-A `PermissionDenied`
         // event. The partition keeps the PostToolUse group and drops the whole
-        // PermissionRequest event (event-level drop, D-71-01).
+        // PermissionDenied event (event-level drop, D-71-01).
         hooksJson: {
           hooks: {
             PostToolUse: [
               { matcher: "Edit", hooks: [{ type: "command", command: "echo posttooluse" }] },
             ],
-            PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+            PermissionDenied: [{ hooks: [{ type: "command", command: "echo notification" }] }],
           },
         },
       });
@@ -9614,7 +9614,7 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped P
 
       // assert
       // Read the staged file the bridge wrote and assert the strict-subset
-      // property: the dropped `PermissionRequest` event is ABSENT, the supported
+      // property: the dropped `PermissionDenied` event is ABSENT, the supported
       // `PostToolUse` group is PRESENT (PHOOK-04 / V5 output containment).
       // The bridge stages the bare events map (`parseHooksConfig` unwraps the
       // `{hooks:{...}}` wrapper and returns the filtered subset).
@@ -9622,9 +9622,9 @@ test("PHOOK-04: install --partial stages a strict-subset hooks.json -- dropped P
       const staged = JSON.parse(await readFile(stagedPath, "utf8")) as Record<string, unknown>;
       assert.ok("PostToolUse" in staged, "supported PostToolUse group must be staged");
       assert.equal(
-        "PermissionRequest" in staged,
+        "PermissionDenied" in staged,
         false,
-        "dropped PermissionRequest event must NOT be staged",
+        "dropped PermissionDenied event must NOT be staged",
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -9710,7 +9710,7 @@ test("SEV-01 / SEV-02 / FSTAT-07 / D-71-06: partial-hook install blocks without 
             PostToolUse: [
               { matcher: "Edit", hooks: [{ type: "command", command: "echo posttooluse" }] },
             ],
-            PermissionRequest: [{ hooks: [{ type: "command", command: "echo notification" }] }],
+            PermissionDenied: [{ hooks: [{ type: "command", command: "echo notification" }] }],
           },
         },
       });
@@ -9761,7 +9761,7 @@ test("SEV-01 / SEV-02 / FSTAT-07 / D-71-06: partial-hook install blocks without 
 
       // act
       // SEV-01 / D-71-06: with `--partial` the supported components install, the
-      // PermissionRequest event degrades, and the success row reads `(partially-installed)
+      // PermissionDenied event degrades, and the success row reads `(partially-installed)
       // {unsupported hooks}` at info severity with NO summary line (the body
       // begins at the marketplace header, not a `... failed.` / `... attention.`
       // summary). FSTAT-07: the row reads `partially-installed`.
@@ -12801,7 +12801,7 @@ test("FORCE-01: force on an unsupported plugin installs the supported components
         // Supported component (a skill) alongside experimental unsupported
         // kinds -> the resolver returns the `partially-available` arm.
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -12840,8 +12840,8 @@ test("FORCE-01: force on an unsupported plugin installs the supported components
         `unsupported should include themes: ${record.compatibility.unsupported.join(" / ")}`,
       );
       assert.ok(
-        record.compatibility.unsupported.includes("monitors"),
-        `unsupported should include monitors: ${record.compatibility.unsupported.join(" / ")}`,
+        record.compatibility.unsupported.includes("outputStyles"),
+        `unsupported should include outputStyles: ${record.compatibility.unsupported.join(" / ")}`,
       );
     } finally {
       await rm(cwd, { recursive: true, force: true });
@@ -12912,7 +12912,7 @@ test("FSTAT-07 / D-66-04: a partial install of a partially-available plugin emit
         // D-64-06: experimental unsupported kinds drive the
         // `partially-available` arm; the success row reports (partially-installed) with the
         // dropped-component detail rather than (installed).
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -12960,7 +12960,7 @@ test("WR-03: the installed outcome of a partial install carries the dropped kind
         pluginVersion: "1.0.0",
         pluginJsonVersion: "1.0.0",
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
       await seedPathMarketplaceWithPlugin({
         cwd: cleanCwd,
@@ -13031,7 +13031,7 @@ test("WR-03: a (partially-installed) success row renders soft-dep markers when a
         agents: [{ sourceName: "bot" }],
         // D-64-06: experimental unsupported kinds drive the `partially-available`
         // arm -> the row is (partially-installed) {unsupported component}.
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       // Default run: pi-subagents is NOT loaded,
@@ -13127,7 +13127,7 @@ test("FORCE-03: without force an unsupported plugin still blocks and writes no s
         marketplaceName: "mp",
         pluginName: "p1",
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();
@@ -13168,7 +13168,7 @@ test("FORCE-04: the partial-degrade path emits no warning-severity notification 
         marketplaceName: "mp",
         pluginName: "p1",
         skills: [{ sourceName: "tool" }],
-        experimental: { themes: "./themes", monitors: "./monitors.json" },
+        experimental: { themes: "./themes", outputStyles: "./styles" },
       });
 
       const { ctx, run, notifications } = makeCtx();

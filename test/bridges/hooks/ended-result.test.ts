@@ -190,6 +190,8 @@ const STRICT = { type: "http", url: "http://local.test/", once: true, onFailure:
 describe("requestFailure", () => {
   for (const claudeEvent of [
     "Notification",
+    "FileChanged",
+    "InstructionsLoaded",
     "StopFailure",
     "SessionEnd",
     "SubagentStart",

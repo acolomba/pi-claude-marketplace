@@ -79,8 +79,8 @@ Shared parts come before the phases that use them:
   so they depend on each other and never run side by side.
 - Phase 9 builds the stop of a run and the use of the permission dialogs. Its
   own events and Phase 22 use them.
-- Phase 10 builds one step for bash calls. `CLAUDE_ENV_FILE` and the three
-  bash variables use it.
+- Phase 10 keeps native shell tools. D-CPL10-02 records the missing
+  per-call environment API.
 - Phase 11 builds one rule for symbolic links. Skills, commands, agents, and
   hooks files use it.
 - Phase 14 extends our code in a child session. Phase 15 uses it.
@@ -179,10 +179,10 @@ Only the last slice closes the milestone.
 - [x] **Phase 6: Hook Matching and Sources** - Match hook events and tools, preserve existing installation rules and let users turn off plugin hooks. (completed 2026-12-30)
 - [x] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there (completed 2026-12-31)
 - [x] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title (completed 2027-01-01)
-- [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
-- [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
+- [x] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
+- [x] **Phase 10: Shell Environment and Watch Hooks** - Eligible hooks receive `CLAUDE_ENV_FILE` and hooks run on loaded instructions and changed files
 - [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
-- [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
+- [x] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
@@ -193,7 +193,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 20: Plugin Commands** - Filter plugins, disable all, control project visibility and limit startup transfers
 - [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
 - [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
-- [ ] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
+- [x] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
 - [ ] **Phase 24: Close** - The ledger is the one place for state, and no row is left open
 
 #### Phase 1: The Ledger and Its Gate
@@ -455,32 +455,42 @@ Plans:
 **Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12, PHRN-13, PHRN-14, PHRN-15
 **Decision first**: None.
 **Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
-**Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
+**Notes**: The stop of a run comes first in the phase. A hook stop raises no user interrupt. An explicit permission interruption reports a system denial. D-CPL9-01 preserves pi-mcp-adapter approval. Phase 2 settles which other notification types PHEV-12 covers.
 **Success Criteria** (what must be TRUE):
   1. A `PostToolUse` hook that answers `continue: false` ends the turn, and the user reads its reason (PHIO-05).
   2. A `PostToolBatch` hook runs once after all tool calls of one model message, its context reaches the next model call, and its block stops that call (PHEV-01).
-  3. A `PermissionRequest` hook runs at our `ask` dialog and at the approval of pi-mcp-adapter, and its decision settles the dialog without the user. A `PreToolUse` hook that allows an MCP call keeps that approval from opening (PHEV-02, PHIO-08).
+  3. A `PermissionRequest` hook can answer our `ask` dialog, including a question about an MCP tool. An explicit allow leaves adapter approval unchanged under D-CPL9-01 (PHEV-02, PHIO-08).
   4. A `Notification` hook for `permission_prompt` runs when a permission dialog waits for the user (PHEV-12).
-  5. An `Interrupt` hook runs when the user stops a run, and not when a hook ended it (PHEV-09).
+  5. An `Interrupt` hook runs for a user stop. An explicit permission interruption reports a system denial and other hook stops raise no interrupt (PHEV-09).
   6. A `PermissionDenied` hook runs when a permission rule of pi-subagents lets a model deny a call of a subagent, or the trial names the gap (PHEV-15).
   7. A `SubagentStop` hook that needs more than one second still keeps the subagent working (PHRN-15).
-**Plans**: TBD
+**Plans**: 1 plan
+
+- [x] 09-01-PLAN.md — Stop, batch, permission and child hooks
 
 #### Phase 10: Shell Environment and Watch Hooks
 
-**Goal**: What a hook writes to `CLAUDE_ENV_FILE` is set in the later shell calls of the session, and hooks run on setup, loaded instructions, changed files, and changed settings.
+**Goal**: Run hooks on loaded instructions and watched files. Give eligible hooks their environment file while preserving native shell tools.
 **Depends on**: Phase 9
 **Requirements**: PENF-01, PENF-02, PHEV-03, PHEV-04, PHEV-05, PHEV-10
-**Decision first**: Ask about the flags that `Setup` adds to Pi's command line (`--init`, `--init-only`, `--maintenance`), before the plan (EV-02).
-**Trial first**: PENF-01. Two routes exist: a bash tool of our own with a `spawnHook`, and a line in front of the command. The trial shows what happens beside a bash tool of another extension and in a pi-subagents child.
-**Notes**: The bash step lands before the events, because `Setup` and `FileChanged` hooks also write to the file (EN-17). PENF-02 uses the same step. This reopens D-RG1-03.
+**Decision first**: The maintainer declined Setup flags and dispatch (D-CPL10-01, EV-02).
+**Trial first**: The PENF-01 trial found conflicts with other Bash tools, child command controls and permission checks. See D-CPL10-02.
+**Notes**: Hook-side file delivery remains in scope. D-CPL10-02 confirms D-RG1-03.
 **Success Criteria** (what must be TRUE):
-  1. A variable that a `SessionStart`, `Setup`, or `FileChanged` hook writes to `CLAUDE_ENV_FILE` is set in every later bash call of the session, and a plain assignment also in a PowerShell call (PENF-01).
-  2. A bash call sees `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION` (PENF-02).
-  3. An `InstructionsLoaded` hook runs once for each instruction file at the start of a session and after a compaction, with its path and the reason (PHEV-03).
-  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, a hook can change the list, and a `ConfigChange` hook runs when one of Pi's settings files changes (PHEV-04, PHEV-05).
-  5. A `Setup` hook runs in the cases that the maintainer approved, with its trigger (PHEV-10).
-**Plans**: TBD
+  1. Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. PowerShell hooks receive no file. The ledger documents the native shell import gap (PENF-01).
+  2. The ledger documents why Bash tool calls cannot receive the three hook variables through Pi’s native API (PENF-02, D-CPL10-02).
+  3. An `InstructionsLoaded` hook runs once for each instruction file at the first agent run and after a successful compaction, with its path and reason (PHEV-03, D-CPL10-03).
+  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, and a hook can change the list (PHEV-04). The ledger records the decision to skip `ConfigChange` (PHEV-05, D-CPL10-04).
+  5. The ledger records the decision to leave Pi’s CLI unchanged and decline `Setup` (PHEV-10, D-CPL10-01).
+**Plans**: Five plans share one checkout. Run the independent parts in parallel. Wait for the event contract before using FileChanged and for all three owners before integration.
+
+- [x] 10-01 Hook contracts and payloads
+- [x] 10-02 Local file watcher
+- [x] 10-03 Hook process environments
+- [x] 10-04 Session lifecycle and public scenarios
+- [x] 10-05 Ledger and evidence
+
+The maintainer declined ConfigChange under D-CPL10-04.
 
 #### Phase 11: Skill and Command Discovery
 
@@ -502,16 +512,16 @@ Plans:
 **Goal**: The text that a skill or command puts in front of the model is the text that Claude Code gives, and a hook can stop each `!` command in it.
 **Depends on**: Phase 10, Phase 11
 **Requirements**: PHEV-07, PSKL-03, PSKL-04, PSKL-05, PSKL-08
-**Decision first**: Ask about two rows that lean in part on the `Skill` tool, which D-CPL-03 defers: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). The maintainer picks a route without the tool or defers the row. PSKL-04 also amends D-PG11-06.
+**Decision first**: D-CPL12-01 approves explicit command calls only for two rows that lean in part on the deferred `Skill` tool: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). Ordinary skill reads keep their existing behavior. PSKL-04 also amends D-PG11-06.
 **Trial first**: No.
 **Notes**: `platform/prompt-shell.ts` runs each `!` command, so the hook and the output rules change one place. OH-36 says that Claude Code never applies `updatedInput` of `PreSkillShellCommand` and stops the command instead. Pin that before the plan, because PHEV-07 says "change or stop".
 **Success Criteria** (what must be TRUE):
   1. A `PreSkillShellCommand` hook runs before each `!` command of a skill or command, knows who started it, and can stop it with a reason (PHEV-07).
   2. A `!` command gives mixed output, a file and a preview for a long output, and no failure for a search with no match. One setting turns these commands off (PSKL-03).
   3. `@folder` gives a listing, `@image` gives the image, and `@pdf` gives its text (PSKL-04).
-  4. `ultrathink` raises the effort for that run only, and its variable turns that off (PSKL-05).
-  5. One message starts several skills, a repeated start gives a short note, and started skills are back after a compaction (PSKL-08).
-**Plans**: TBD
+  4. `ultrathink` asks for deeper reasoning in installed plugin text only. Its variable turns that off. Pi effort stays unchanged (PSKL-05, D-CPL12-02).
+  5. Pi starts one skill per message (D-CPL12-03). Repeated identical command results get a short note. Pi keeps its summary and recent messages after compaction (PSKL-08, D-CPL12-04).
+**Plans**: 9/9 complete. See [verification](phases/12-skill-text-and-its-shell-commands/12-VERIFICATION.md) for all five requirements. D-CPL10-02 keeps session variables on hooks. D-CPL12-05 preserves text-only forks. D-CPL12-06 treats each fenced script as one command.
 
 #### Phase 13: Model, Message, and Worktree Hooks
 
@@ -702,17 +712,17 @@ Plans:
 #### Phase 23: Monitors and Channels
 
 **Goal**: A plugin can feed the session from outside, and nothing from outside starts a turn unless the user allowed it.
-**Depends on**: Phase 19, Phase 21
+**Depends on**: Phase 19 and the MCP support shipped in Phase 21 (PR #417). Cross-source deduplication (PMCP-03) remains deferred (D-CPL23-03).
 **Requirements**: PKND-03, PKND-04
-**Decision first**: Ask how the user turns a channel on, with a start option, a saved setting, or both (C-09). D-CPL-02 already says that a channel is off until then.
-**Trial first**: No. The research read the protocol event of pi-mcp-adapter and did not run it (C-07), so the first plan of channels tries it.
+**Decision**: The user opts in per plugin through allowChannels (D-CPL23-02).
+**Trial**: See 23-RESEARCH.md for the adapter and built-in results.
 **Notes**: A monitor is a process that runs as long as the session, so its end on `/reload`, disable, uninstall, and session end belongs to the first plan. The text of a channel comes from a remote sender, so the threat model covers it. Claude Code starts no monitor in print mode.
 **Success Criteria** (what must be TRUE):
   1. A plugin's monitor starts with the session, or at the first run of the skill that it names, and each line of its output reaches the model (PKND-03).
   2. When the session ends, or the plugin is disabled or uninstalled, no monitor process is left (PKND-03).
   3. A message on a channel that the user did not turn on starts no turn. After the user turned it on, the same message does (PKND-04).
-  4. The channel works under pi-mcp-adapter and under Pi's built-in MCP (PKND-04).
-**Plans**: TBD
+  4. Both implementations support channel options and tools. Only pi-mcp-adapter receives channel messages (PKND-04, D-CPL23-02).
+**Plans**: 23-01 monitors, 23-02 channels
 
 #### Phase 24: Close
 
@@ -889,10 +899,10 @@ Plans:
 | 6. Hook Matching and Sources | 4/4 | Complete    | 2026-12-30 |
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
-| 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
-| 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
+| 9. Stop, Batch, and Permission Hooks | 1/1 | Complete | 2027-01-01 |
+| 10. Shell Environment and Watch Hooks | 5/5 | Complete | 2027-01-01 |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
-| 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
+| 12. Skill Text and Its Shell Commands | 9/9 | Complete | 2027-01-01 |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
@@ -903,7 +913,7 @@ Plans:
 | 20. Plugin Commands | 4/4 | Complete | 2027-01-01 |
 | 21. MCP Servers | 5/5 | PMCP-03 open | - |
 | 22. Workflows | 0/TBD | Not started | - |
-| 23. Monitors and Channels | 0/TBD | Not started | - |
+| 23. Monitors and Channels | 2/2 | Complete | 2027-01-01 |
 | 24. Close | 0/TBD | Not started | - |
 
 ## Carried Forward

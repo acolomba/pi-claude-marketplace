@@ -755,7 +755,7 @@ Feature: Skill options
       | kind         | usage-error                                                                                                                     |
       | severity     | error                                                                                                                           |
       | needs reload | false                                                                                                                           |
-      | message      | Shell command failed for pattern "!`printf ${user_config.word}`": [stderr]\nbash: line 1: ${user_config.word}: bad substitution |
+      | message      | Shell command failed for pattern "!`printf ${user_config.word}`": bash: line 1: ${user_config.word}: bad substitution |
       | usage        |                                                                                                                                 |
 
   Scenario: A typed skill that needs an unset required option does not start (D-PO3-04)

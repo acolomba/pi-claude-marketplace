@@ -67,9 +67,11 @@ export function createAgentGuard(
   openLimits: () => readonly string[],
   {
     slot = globalThis,
+    extraLimits = () => [],
     entryExists = () => statSync(CHILD_ENTRY).isFile(),
   }: {
     readonly slot?: object;
+    readonly extraLimits?: () => readonly string[];
     readonly entryExists?: () => boolean;
   } = {},
 ): NonNullable<HooksRuntime["acquireAgentGuard"]> {
@@ -84,7 +86,7 @@ export function createAgentGuard(
         return refused("the loaded marks cannot be trusted");
       }
 
-      const active = snapshot(openLimits);
+      const active = [...snapshot(openLimits), ...snapshot(extraLimits)];
       const native = inspectionTools(active, ctx);
       // D-RG17-06: the launch holds the rules that `*` stands for and not `*`,
       // under which the child's judge would refuse the result tool too, so the
@@ -112,7 +114,7 @@ export function createAgentGuard(
         subagentOnlyExtensions: [CHILD_ENTRY],
         current(): boolean {
           try {
-            const live = snapshot(openLimits);
+            const live = [...snapshot(openLimits), ...snapshot(extraLimits)];
             return (
               ownsLaunch() &&
               live.length === active.length &&

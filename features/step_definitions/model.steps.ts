@@ -742,6 +742,27 @@ When(
   },
 );
 
+Then("the model receives the user image before the plugin image", function (this: ScenarioWorld) {
+  const call = numberedModelCall(this.requireTurn().logs, 1);
+  assert.partialDeepStrictEqual(call.messages, [
+    {
+      role: "user",
+      content: [
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==",
+        },
+        {
+          type: "image",
+          mimeType: "image/png",
+          data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQI12P4z8DwHwAFAAH/cpxSZwAAAABJRU5ErkJggg==",
+        },
+      ],
+    },
+  ]);
+});
+
 Then("the model receives these calls:", function (this: ScenarioWorld, table: DataTable) {
   const rows = callMessageRows(modelCallsOf(this.requireTurn().logs)).map(([call, role, text]) => [
     call,

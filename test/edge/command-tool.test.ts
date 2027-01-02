@@ -36,6 +36,7 @@ import type {
   SessionStartEvent,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
+type Branch = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
 type PiCommand = ReturnType<ExtensionAPI["getCommands"]>[number];
 type ToolDefinition = Parameters<ExtensionAPI["registerTool"]>[0];
 type StartListener = (event: BeforeAgentStartEvent, ctx: ExtensionContext) => Promise<void>;
@@ -61,7 +62,7 @@ const LISTED: readonly ModelCommand[] = [
 const DESCRIPTION = [
   "Run a slash command of an installed Claude Code plugin when the user's request matches it. " +
     "The result is the command's instructions with the arguments filled in. Follow them as if " +
-    "the user had typed the command. Its !`command` lines are not run.",
+    "the user had typed the command. Its !`command` lines run unless disabled.",
   "",
   "The following commands are available:",
   "- demo:deploy: Deploys the branch.",
@@ -85,7 +86,14 @@ interface Registration {
 test("D-PO2-01: the production ports list the staged commands of Pi, and expand a call through the given reads", async () => {
   // arrange
   const asked: string[] = [];
-  const ports = commandToolPorts({
+  const ports = commandToolPorts(() => ({
+    host: { platform: "linux", env: {}, isFile: () => false, signalGroup: () => assert.fail() },
+    runShell: () => Promise.reject(new Error("Unexpected shell call")),
+    mentions: {
+      stat: () => Promise.reject(new Error("Unexpected stat")),
+      read: () => Promise.reject(new Error("Unexpected read")),
+      homeDir: () => "/home",
+    },
     getAgentDir: () => "/agent",
     readFile: (file) => {
       asked.push(file);
@@ -96,7 +104,7 @@ test("D-PO2-01: the production ports list the staged commands of Pi, and expand 
       return Promise.reject(new RefusedPluginOptionError("target", "a reason."));
     },
     token: () => "0f0f",
-  });
+  }));
   const request: CommandInvocationRequest = {
     commands: [DEPLOY],
     name: "demo:deploy",
@@ -111,7 +119,13 @@ test("D-PO2-01: the production ports list the staged commands of Pi, and expand 
 
   // act
   const listed = await ports.list({ commands: [], cwd: "/workspace", projectTrusted: true });
-  const outcome = await ports.expand(request, "run_plugin_command");
+  const outcome = await ports.expand(
+    request,
+    "run_plugin_command",
+    listContext(0),
+    "call-1",
+    undefined,
+  );
 
   // assert
   assert.deepStrictEqual(listed, []);
@@ -182,6 +196,7 @@ function callContext(
   mode: "tui" | "rpc" | "json" = "tui",
   model?: PiModel,
   projectTrusted = false,
+  branch: Branch = [],
 ): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "call context" });
   const sessionManager = mock<ExtensionContext["sessionManager"]>({
@@ -196,6 +211,9 @@ function callContext(
     .times(1);
   when(() => ctx.sessionManager)
     .thenReturn(sessionManager)
+    .times(1);
+  when(() => sessionManager.getBranch())
+    .thenReturn(branch)
     .times(1);
   when(() => sessionManager.getSessionId())
     .thenReturn("session-1")
@@ -368,7 +386,15 @@ for (const { relation, agentDir, projectTrusted } of [
       .thenResolve(LISTED)
       .times(1);
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
-    when(() => expand(callRequest({ projectTrusted }), "run_plugin_command"))
+    when(() =>
+      expand(
+        callRequest({ projectTrusted }),
+        "run_plugin_command",
+        It.willCapture<ExtensionContext>("context"),
+        "call-1",
+        undefined,
+      ),
+    )
       .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
     const definition = It.willCapture<ToolDefinition>("tool");
@@ -397,7 +423,7 @@ for (const { relation, agentDir, projectTrusted } of [
     // assert
     assert.deepStrictEqual(outcome, {
       content: [{ type: "text", text: "Deploy now." }],
-      details: { command: "demo:deploy" },
+      details: { command: "demo:deploy", commandBody: true },
     });
     verify(pi);
     verify(ctx);
@@ -452,9 +478,16 @@ for (const { params, name, expandedArgs } of [
 ]) {
   test(`D-CF3-01: returns the expanded body for the call ${JSON.stringify(params)}`, async () => {
     // arrange
+    const { signal } = new AbortController();
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
     when(() =>
-      expand(callRequest({ name, typed: `/${name}`, args: expandedArgs }), "run_plugin_command"),
+      expand(
+        callRequest({ name, typed: `/${name}`, args: expandedArgs }),
+        "run_plugin_command",
+        It.willCapture<ExtensionContext>("context"),
+        "call-1",
+        signal,
+      ),
     )
       .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
@@ -466,7 +499,7 @@ for (const { params, name, expandedArgs } of [
     const outcome = await tool.execute(
       "call-1",
       params,
-      undefined,
+      signal,
       undefined,
       ctx as Parameters<ToolDefinition["execute"]>[4],
     );
@@ -474,7 +507,7 @@ for (const { params, name, expandedArgs } of [
     // assert
     assert.deepStrictEqual(outcome, {
       content: [{ type: "text", text: "Deploy now." }],
-      details: { command: "demo:deploy" },
+      details: { command: "demo:deploy", commandBody: true },
     });
     verify(pi);
     verify(ctx);
@@ -489,7 +522,15 @@ for (const { mode, reloadCommand } of [
   test(`RELOADCMD-D1: a ${mode} call carries ${String(reloadCommand)} as its reload command`, async () => {
     // arrange
     const expand = mock<CommandToolPorts["expand"]>({ exactParams: true, name: "expand" });
-    when(() => expand(callRequest({ reloadCommand }), "run_plugin_command"))
+    when(() =>
+      expand(
+        callRequest({ reloadCommand }),
+        "run_plugin_command",
+        It.willCapture<ExtensionContext>("context"),
+        "call-1",
+        undefined,
+      ),
+    )
       .thenResolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined })
       .times(1);
     const { pi, tool } = await registeredTool(expand);
@@ -508,7 +549,7 @@ for (const { mode, reloadCommand } of [
     // assert
     assert.deepStrictEqual(outcome, {
       content: [{ type: "text", text: "Deploy now." }],
-      details: { command: "demo:deploy" },
+      details: { command: "demo:deploy", commandBody: true },
     });
     verify(pi);
     verify(ctx);
@@ -560,6 +601,124 @@ for (const { title, expand, text } of [
   });
 }
 
+const DEPLOY_RESULT = {
+  type: "message",
+  id: "previous",
+  parentId: null,
+  timestamp: "2026-12-01T12:00:00Z",
+  message: {
+    role: "toolResult",
+    toolCallId: "call-0",
+    toolName: "run_plugin_command",
+    details: { command: "demo:deploy", commandBody: true },
+    content: [{ type: "text", text: "Deploy now." }],
+    isError: false,
+    timestamp: 0,
+  },
+} satisfies Branch[number];
+
+const COMPACTION = {
+  type: "compaction",
+  id: "summary",
+  parentId: "previous",
+  timestamp: "2026-12-01T12:01:00Z",
+  summary: "Ready.",
+  firstKeptEntryId: "next",
+  tokensBefore: 1000,
+} satisfies Branch[number];
+
+for (const { title, branch, reminder } of [
+  {
+    title: "an identical body on this branch",
+    branch: [COMPACTION, DEPLOY_RESULT],
+    reminder: true,
+  },
+  { title: "a body before compaction", branch: [DEPLOY_RESULT, COMPACTION], reminder: false },
+  {
+    title: "changed output",
+    branch: [
+      {
+        ...DEPLOY_RESULT,
+        message: { ...DEPLOY_RESULT.message, content: [{ type: "text", text: "Wait." }] },
+      },
+    ],
+    reminder: false,
+  },
+  {
+    title: "a failed call",
+    branch: [{ ...DEPLOY_RESULT, message: { ...DEPLOY_RESULT.message, isError: true } }],
+    reminder: false,
+  },
+  {
+    title: "a fork result",
+    branch: [
+      {
+        ...DEPLOY_RESULT,
+        message: { ...DEPLOY_RESULT.message, details: { command: "demo:deploy" } },
+      },
+    ],
+    reminder: false,
+  },
+  {
+    title: "another command",
+    branch: [
+      {
+        ...DEPLOY_RESULT,
+        message: { ...DEPLOY_RESULT.message, details: { command: "demo:test", commandBody: true } },
+      },
+    ],
+    reminder: false,
+  },
+  {
+    title: "another tool",
+    branch: [{ ...DEPLOY_RESULT, message: { ...DEPLOY_RESULT.message, toolName: "read" } }],
+    reminder: false,
+  },
+  {
+    title: "a user message",
+    branch: [{ ...DEPLOY_RESULT, message: { role: "user", content: "Deploy now.", timestamp: 0 } }],
+    reminder: false,
+  },
+  {
+    title: "a settings change",
+    branch: [{ ...DEPLOY_RESULT, type: "thinking_level_change", thinkingLevel: "high" }],
+    reminder: false,
+  },
+] satisfies { title: string; branch: Branch; reminder: boolean }[]) {
+  test(`The model gets ${reminder ? "a reminder" : "full instructions"} after ${title}`, async () => {
+    // arrange
+    const { pi, tool } = await registeredTool(() =>
+      Promise.resolve({ kind: "send", text: "Deploy now.", settings: undefined, fork: undefined }),
+    );
+    armCall(pi);
+    const ctx = callContext("tui", undefined, false, branch);
+
+    // act
+    const result = await tool.execute(
+      "call-1",
+      { command: "demo:deploy" },
+      undefined,
+      undefined,
+      ctx as Parameters<ToolDefinition["execute"]>[4],
+    );
+
+    // assert
+    assert.deepStrictEqual(result, {
+      content: [
+        {
+          type: "text",
+          text: reminder ? 'Command "demo:deploy" is already loaded.' : "Deploy now.",
+        },
+      ],
+      details: reminder
+        ? { command: "demo:deploy" }
+        : { command: "demo:deploy", commandBody: true },
+    });
+    verify(ctx);
+    verify(pi);
+  });
+}
+
 const HIGH: RunSettings = { effort: "high", limits: [] };
 
 const MODEL = { id: "model-1" } as PiModel;
@@ -591,7 +750,7 @@ test("FMRUN-01: a call that returns a command with settings starts them for the 
   // assert
   assert.deepStrictEqual(outcome, {
     content: [{ type: "text", text: "Deploy now." }],
-    details: { command: "demo:deploy" },
+    details: { command: "demo:deploy", commandBody: true },
   });
   verify(record);
   verify(ctx);
@@ -624,7 +783,7 @@ test("NFR-2: a start that throws leaves the result as it was, with one debug lin
   // assert
   assert.deepStrictEqual(outcome, {
     content: [{ type: "text", text: "Deploy now." }],
-    details: { command: "demo:deploy" },
+    details: { command: "demo:deploy", commandBody: true },
   });
   assert.deepStrictEqual(diagnostics, [
     "[run-settings] run_plugin_command start failed: RangeError",
@@ -923,7 +1082,7 @@ test("D-RG6-05: a call whose fork pi-subagents does not take returns the body an
   // assert
   assert.deepStrictEqual(outcome, {
     content: [{ type: "text", text: "Deploy now." }],
-    details: { command: "demo:deploy" },
+    details: { command: "demo:deploy", commandBody: true },
   });
   verify(record);
   verify(pi);
@@ -1049,7 +1208,7 @@ test("D-RG7-06: a call whose fork with a model ends in the session starts its se
   // assert
   assert.deepStrictEqual(result, {
     content: [{ type: "text", text: "Deploy now." }],
-    details: { command: "demo:deploy" },
+    details: { command: "demo:deploy", commandBody: true },
   });
   verify(record);
   verify(registry);
@@ -1136,7 +1295,7 @@ test("D-RG7-03: a call for a command that does not fork with a model pi does not
   // assert
   assert.deepStrictEqual(result, {
     content: [{ type: "text", text: "Deploy now." }],
-    details: { command: "demo:deploy" },
+    details: { command: "demo:deploy", commandBody: true },
   });
   verify(record);
   verify(pi);

@@ -63,6 +63,7 @@ import {
 } from "../domain/argument-substitution.ts";
 import { forkFrontmatterOf, skillForkTask } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
+import { withUltrathink } from "../domain/ultrathink.ts";
 import { spellsTrue } from "../domain/user-invocable.ts";
 import { parseFrontmatter, readToolReturns } from "../platform/pi-api.ts";
 import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
@@ -72,14 +73,14 @@ import { errorMessage } from "../shared/errors.ts";
 import {
   isStartRefusal,
   modelContentFill,
-  renderTypedContent,
+  renderInvocationContent,
   STAGED_FILES,
 } from "./content-fill.ts";
 import { skillHooksStartOf } from "./skill-hooks.ts";
 
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
-import type { ExtensionAPI } from "../platform/pi-api.ts";
+import type { ExtensionAPI, InputEvent } from "../platform/pi-api.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type {
   ContentStartDependencies,
@@ -123,6 +124,7 @@ export type SkillInvocationOutcome =
       readonly kind: "ok";
       readonly hooks: SkillHooksStart | undefined;
       readonly text: string;
+      readonly images?: NonNullable<InputEvent["images"]>;
       readonly settings: RunSettings | undefined;
       readonly fork: ForkInvocation | undefined;
     }
@@ -229,7 +231,7 @@ interface ParsedSkill {
  * frontmatter `shell` chooses (D-CF1-01, D-CF1-02). D-PO2-02: then fills the
  * option values. PG-SKILL-01: then puts the files that the body with only its
  * variables filled mentions inside the skill block (D-PG11-02, D-PG11-05).
- * Throws the errors of `renderTypedContent`.
+ * Throws the errors of `renderInvocationContent`.
  */
 async function fillSkill(
   request: SkillInvocationRequest,
@@ -256,26 +258,31 @@ async function fillSkill(
   }
 
   const { cwd } = request;
-  const filled = await renderTypedContent(
+  const images: NonNullable<InputEvent["images"]> = [];
+  const rendered = await renderInvocationContent(
     {
+      commandName: readSkillRecord(parsed.frontmatter)?.names[0] ?? skill.name,
+      shell: choice.shell,
       authored,
       substituted,
+      images,
+      projectTrusted: request.projectTrusted,
       item: contentItemOf(skill, cwd),
-      run: (command) =>
-        dependencies.runShell({
-          command,
-          shell: choice.shell,
-          cwd,
-          env: dependencies.host.env,
-        }),
     },
     dependencies,
   );
+  const filled = withUltrathink(
+    body,
+    rendered,
+    dependencies.host.env.CLAUDE_CODE_DISABLE_ULTRATHINK,
+  );
   const fork = forkFrontmatterOf(parsed.frontmatter);
+  dependencies.skillStarted?.(skill.location);
   return {
     kind: "ok",
     hooks: skillHooksStartOf(skill.name, skill.location, parsed.frontmatter),
     text: skillBlock(skill, filled),
+    ...(images.length === 0 ? {} : { images }),
     settings: runSettingsOf(parsed.frontmatter),
     fork:
       fork === undefined
@@ -594,7 +601,9 @@ async function filledRead(
       argumentNames: parseArgumentNames(frontmatter.arguments),
       variables: invocationVariables(request, skill, frontmatter),
     });
-    return { kind: "filled", skill, frontmatter, content, head: lines.head, body: fill(body) };
+    const filled = fill(body);
+    dependencies.skillStarted?.(skill.location);
+    return { kind: "filled", skill, frontmatter, content, head: lines.head, body: filled };
   } catch (err) {
     if (err instanceof InvocationTooLargeError) {
       logKeptRead(skill, "substitute", err);

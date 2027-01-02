@@ -72,7 +72,13 @@ export type ClaudeHookEvent =
   | "WorktreeCreate"
   | "SubagentStart"
   | "SubagentStop"
-  | "Notification";
+  | "PostToolBatch"
+  | "Interrupt"
+  | "PermissionRequest"
+  | "Notification"
+  | "FileChanged"
+  | "InstructionsLoaded"
+  | "PreSkillShellCommand";
 
 /**
  * The tool-event subset of `ClaudeHookEvent` -- the events that statically
@@ -86,7 +92,8 @@ export type ClaudeHookEvent =
  * from `domain/` (the import-direction fence), which is why the literal union
  * is restated here.
  */
-export type HookSummaryToolEvent = "PreToolUse" | "PostToolUse" | "PostToolUseFailure";
+export type HookSummaryToolEvent =
+  "PermissionRequest" | "PreToolUse" | "PostToolUse" | "PostToolUseFailure";
 
 export type HookSummaryEntry =
   | { readonly event: HookSummaryToolEvent; readonly matcher: string }

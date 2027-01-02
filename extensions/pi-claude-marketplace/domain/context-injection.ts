@@ -5,20 +5,17 @@
 // block runs as a shell command and its output replaces the pattern before the
 // content reaches the model. A command that fails aborts the invocation with a
 // `ContextInjectionError`, and nothing reaches the model; the edge reports the
-// error through the notify chokepoint (IL-2). Pi has no permission modes, so
-// every command runs, as in Claude Code's `bypassPermissions` mode.
+// error through the notify chokepoint (IL-2). Hooks check each enabled command
+// before any command starts. A stop cancels the whole invocation.
 //
 // The command runner is a port (`ShellRun`), so this module never starts a
 // process; the edge passes a runner built by platform/prompt-shell.ts.
-// D-CF1-03: only user-invoked skills and commands reach this module. A skill
-// file that the model reads by itself gets its variables filled, but its `!`
-// commands never run.
+// D-CPL12-01: typed starts and explicit plugin command calls reach this
+// module. A model reading a skill file never runs its commands.
 //
 // The parser, the order, the replacement, and the texts follow Claude Code
-// (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Residual differences recorded
-// under D-CF1-02: Claude Code's Bash tool merges stderr into stdout and may
-// add an exit-code note to the failure text, and it caps a long output; here
-// the runner keeps the two streams apart and nothing is truncated.
+// (`FUr`, `TGe`, `d$o`, `qTn`, `MRr`). Bash joins its streams before execution.
+// PowerShell can also supply separate diagnostics.
 
 /** What happened to one command. */
 export type ShellRunResult =
@@ -69,17 +66,36 @@ const CODE_SPAN = /`[^`\n]+`/g;
 // The blank lines at the start of a command's stdout.
 const LEADING_BLANK_LINES = /^(\s*\n)+/;
 
-const SHELL_TOOL_NAMES = { bash: "Bash", powershell: "PowerShell" } as const;
+/** The hook tool name of the selected shell. */
+export const SHELL_TOOL_NAMES = { bash: "Bash", powershell: "PowerShell" } as const;
 
 interface Injection {
+  readonly start: number;
   readonly raw: string;
   readonly command: string;
 }
+
+/** A hook checks the exact command. User notices keep option references intact. */
+export interface InjectionCheck {
+  readonly command: string;
+  readonly displayCommand: string;
+  /** One-based position in launch order. */
+  readonly index: number;
+}
+
+/** A veto applies to one command. A stop applies to the entire invocation. */
+export type InjectionDecision =
+  | { readonly kind: "allow" }
+  | { readonly kind: "block"; readonly reason: string }
+  | { readonly kind: "stop"; readonly reason: string };
+
+export type CheckCommand = (input: InjectionCheck) => Promise<InjectionDecision>;
 
 // A command that is ready to run.
 interface BuiltInjection extends Injection {
   // The pattern as its author wrote it, for a message.
   readonly pattern: string;
+  readonly displayCommand: string;
   // Whether the command holds an option value (D-PO2-03).
   readonly holdsValue: boolean;
 }
@@ -92,8 +108,8 @@ function maskCodeSpans(text: string): string {
   });
 }
 
-function toInjection(raw: string, command: string): Injection {
-  return { raw, command: command.trim().replaceAll("\r\n", "\n") };
+function toInjection(start: number, raw: string, command: string): Injection {
+  return { start, raw, command: command.trim().replaceAll("\r\n", "\n") };
 }
 
 function fencedInjections(text: string): Injection[] {
@@ -106,7 +122,9 @@ function fencedInjections(text: string): Injection[] {
     }
 
     const end = close + FENCE_CLOSE.length;
-    found.push(toInjection(text.slice(open, end), text.slice(open + FENCE_OPEN.length, close)));
+    found.push(
+      toInjection(open, text.slice(open, end), text.slice(open + FENCE_OPEN.length, close)),
+    );
     open = text.indexOf(FENCE_OPEN, end);
   }
 
@@ -116,14 +134,46 @@ function fencedInjections(text: string): Injection[] {
 // Group 1 always takes part in a match, so String() only narrows the type.
 function inlineInjections(text: string): Injection[] {
   return [...maskCodeSpans(text).matchAll(INLINE_PATTERN)].map((match) =>
-    toInjection(match[0], String(match[1])),
+    toInjection(match.index, match[0], String(match[1])),
   );
 }
 
 // Fenced blocks first, then inline patterns, skipping empty commands.
 function findInjections(text: string): Injection[] {
+  const fences = fencedInjections(text);
   const inline = text.includes("!`") ? inlineInjections(text) : [];
-  return [...fencedInjections(text), ...inline].filter((injection) => injection.command !== "");
+  // D-CPL12-06: discard overlaps before hooks or execution. Both scans are
+  // in source order, so each fence only needs to be passed once.
+  let index = 0;
+  const outside = inline.filter(({ start, raw }) => {
+    let fence = fences[index];
+    while (fence !== undefined && fence.start + fence.raw.length <= start) {
+      index += 1;
+      fence = fences[index];
+    }
+
+    return fence === undefined || start + raw.length <= fence.start;
+  });
+  return [...fences, ...outside].filter((injection) => injection.command !== "");
+}
+
+// Fenced commands start first. Copy the text in source order so a literal
+// example or the output of another command cannot take a match.
+function replaceInjections(
+  text: string,
+  patterns: readonly Injection[],
+  outputAt: (index: number) => string,
+): string {
+  const ordered = [...patterns.entries()].sort(([, left], [, right]) => left.start - right.start);
+  const parts: string[] = [];
+  let cursor = 0;
+  for (const [index, pattern] of ordered) {
+    parts.push(text.slice(cursor, pattern.start), outputAt(index));
+    cursor = pattern.start + pattern.raw.length;
+  }
+
+  parts.push(text.slice(cursor));
+  return parts.join("");
 }
 
 function successOutput(stdout: string, stderr: string, shell: "bash" | "powershell"): string {
@@ -161,11 +211,50 @@ const VALUE_FAILURE: Readonly<Record<"failed" | "not-started", FailureText>> = {
     "because the command holds the value of a plugin option",
 };
 
-function outputOf({ pattern, holdsValue }: BuiltInjection, result: ShellRunResult): string {
+// Only a single search or comparison may treat exit 1 as a normal result.
+const COMMON_SEARCH = /^(?:[ef]?grep|rg|git[ \t]+(?:diff|grep))(?:[ \t]|$)/u;
+const BASH_SEARCH = /^(?:find|diff|test|\[)(?:[ \t]|$)/u;
+const POWERSHELL_SEARCH = /^findstr(?:[ \t]|$)/iu;
+
+// A pipe or ampersand can belong to a redirection such as 2>&1. Read both
+// characters together so an escaped > cannot hide a following separator.
+function hasSeparator(command: string, shell: "bash" | "powershell"): boolean {
+  const escape = shell === "bash" ? "\\" : "`";
+  const redirects = shell === "bash" ? [">&", "<&", "&>", ">|"] : [">&"];
+  let quote = "";
+  for (let index = 0; index < command.length; index++) {
+    const character = command.charAt(index);
+    if (character === escape && quote !== "'") {
+      index++;
+    } else if (quote !== "") {
+      if (character === quote) {
+        quote = "";
+      }
+    } else if (character === '"' || character === "'") {
+      quote = character;
+    } else if (redirects.includes(command.slice(index, index + 2))) {
+      index++;
+    } else if (";&|\r\n".includes(character)) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+function acceptsMiss(command: string, shell: "bash" | "powershell"): boolean {
+  const specific = shell === "bash" ? BASH_SEARCH : POWERSHELL_SEARCH;
+  return (COMMON_SEARCH.test(command) || specific.test(command)) && !hasSeparator(command, shell);
+}
+
+function outputOf(
+  { command, pattern, holdsValue }: BuiltInjection,
+  result: ShellRunResult,
+): string {
   const failure = holdsValue ? VALUE_FAILURE : PLAIN_FAILURE;
   switch (result.kind) {
     case "exited":
-      if (result.code === 0) {
+      if (result.code === 0 || (result.code === 1 && acceptsMiss(command, result.shell))) {
         return successOutput(result.stdout, result.stderr, result.shell);
       }
 
@@ -200,10 +289,7 @@ async function runInjection(injection: BuiltInjection, run: ShellRun): Promise<s
  * pattern's token, as it does after the output.
  */
 export function withoutContextInjections(text: string): string {
-  return findInjections(text).reduce(
-    (stripped, injection) => stripped.replace(injection.raw, "!"),
-    text,
-  );
+  return replaceInjections(text, findInjections(text), () => "!");
 }
 
 /** How a text whose option values are marks gives its commands (D-PO2-03). */
@@ -217,18 +303,46 @@ export interface CommandMarks {
 function buildInjection(injection: Injection, marks: CommandMarks): BuiltInjection {
   const command = marks.command(injection.command);
   return {
-    raw: injection.raw,
+    ...injection,
     command,
     pattern: marks.authored(injection.raw),
+    displayCommand: marks.authored(injection.command),
     holdsValue: command !== injection.command,
   };
 }
 
+// A stop cancels the invocation immediately. A block still lets siblings run.
+async function checkCommands(
+  injections: readonly BuiltInjection[],
+  check: CheckCommand,
+): Promise<InjectionDecision[]> {
+  const answers: InjectionDecision[] = [];
+  for (const [index, injection] of injections.entries()) {
+    // eslint-disable-next-line no-await-in-loop -- a stop prevents all later hook calls
+    const answer = await check({
+      command: injection.command,
+      displayCommand: injection.displayCommand,
+      index: index + 1,
+    });
+    if (answer.kind === "stop") {
+      const detail = answer.reason === "" ? "" : `: ${answer.reason}`;
+      throw new ContextInjectionError(
+        injection.pattern,
+        "not-started",
+        `Operation stopped by hook${detail}`,
+      );
+    }
+
+    answers.push(answer);
+  }
+
+  return answers;
+}
+
 /**
- * D-CF1-02: runs every `!` command in `text` through `run`, all at once, and
- * replaces the first remaining occurrence of each pattern with its output,
- * fenced blocks first. Rejects with a `ContextInjectionError` when a command
- * fails, is interrupted, or cannot start.
+ * D-CF1-02: starts all `!` commands together, fenced blocks first, and puts
+ * each output in the place of its command. Rejects with a `ContextInjectionError`
+ * when a command fails, is interrupted, or cannot start.
  *
  * D-PO2-03: every command is built through `marks` before the first one runs,
  * so an option value that a command cannot take stops all of them. The error
@@ -239,12 +353,33 @@ export async function expandContextInjections(
   text: string,
   run: ShellRun,
   marks: CommandMarks,
+  policy?: {
+    readonly disabled: () => Promise<boolean>;
+    readonly preflight?: CheckCommand;
+    readonly format: (output: string) => Promise<string>;
+  },
 ): Promise<string> {
-  const injections = findInjections(text).map((injection) => buildInjection(injection, marks));
-  const outputs = await Promise.all(injections.map((injection) => runInjection(injection, run)));
-  // A replacer function keeps `$&` and similar sequences in an output literal.
-  return injections.reduce(
-    (expanded, injection, index) => expanded.replace(injection.raw, () => String(outputs[index])),
-    text,
+  const patterns = findInjections(text);
+  if (patterns.length === 0) {
+    return text;
+  }
+
+  if (await policy?.disabled()) {
+    return replaceInjections(text, patterns, () => "[shell command execution disabled by policy]");
+  }
+
+  const injections = patterns.map((injection) => buildInjection(injection, marks));
+  const answers = policy?.preflight ? await checkCommands(injections, policy.preflight) : [];
+  const outputs = await Promise.all(
+    injections.map(async (injection, index) => {
+      const answer = answers[index];
+      if (answer?.kind === "block") {
+        return `[not run: blocked by hook: ${answer.reason}]`;
+      }
+
+      const output = await runInjection(injection, run);
+      return policy ? policy.format(output) : output;
+    }),
   );
+  return replaceInjections(text, patterns, (index) => String(outputs[index]));
 }

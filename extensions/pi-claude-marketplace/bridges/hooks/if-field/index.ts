@@ -141,7 +141,7 @@ export type CompileIfPredicateContext = ResolveHookIfContext;
  */
 const IF_PREFIX_REGEX = /^[A-Za-z_]\w*\(.*\)$/;
 
-const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
+const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>([...TOOL_EVENTS, "PreSkillShellCommand"]);
 
 // A parameter condition never selects a hook. Only field names count here,
 // so a search for a URL or a command with a colon remains a literal pattern.

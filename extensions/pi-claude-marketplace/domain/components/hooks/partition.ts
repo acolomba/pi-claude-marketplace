@@ -2,6 +2,7 @@ import {
   BUCKET_A_EVENTS,
   closedSetMatcherValues,
   IDLE_NOTIFICATION_TYPE,
+  PERMISSION_NOTIFICATION_TYPE,
   MATCHER_RULES,
   NON_TOOL_EVENT_CLOSED_SETS,
   type BucketAEvent,
@@ -36,7 +37,7 @@ export interface MismatchedHook {
  * A handler that runs under a matcher that selects none of the names of its
  * event: a model switch matcher that matches no Claude Code model name, so
  * it runs only for a model that Claude Code has no name for (D-RG3-02), or a
- * Notification matcher that cannot match `idle_prompt`, so it never runs
+ * Notification matcher that matches neither supported type, so it never runs
  * (D-RG9-03).
  */
 export interface MatcherMismatchedHook {
@@ -104,8 +105,7 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
     case "none":
       return null;
     case "name":
-      // D-PG6-19: a command name has no closed set; only an invalid pattern drops.
-      return parseNameMatcher(rawMatcher).kind === "invalid-pattern" ? "regex" : null;
+      return parseNameMatcher(rawMatcher, event).kind === "invalid-pattern" ? "regex" : null;
     case "model-name":
       // D-RG3-02: Claude Code stages every model-name matcher, an invalid
       // pattern included, and runs it for a model it has no name for.
@@ -117,6 +117,12 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
   }
 }
 
+function admissionFor(event: BucketAEvent, type: string): ReturnType<typeof classifyHandler> {
+  const admission = classifyHandler(event, type);
+  // A matching model hook blocks a skill shell command without calling a model.
+  return event === "PreSkillShellCommand" && admission === "type-mismatch" ? "runs" : admission;
+}
+
 function partitionHandlers(
   event: BucketAEvent,
   matcher: string,
@@ -126,7 +132,7 @@ function partitionHandlers(
 ): HooksConfig[string][number] | undefined {
   const supportedHandlers: HookHandlerEntry[] = [];
   for (const handler of group.hooks) {
-    const admission = classifyHandler(event, handler.type);
+    const admission = admissionFor(event, handler.type);
     if (admission === "runs") {
       supportedHandlers.push(handler);
     } else if (admission === "type-mismatch") {
@@ -150,7 +156,7 @@ function dropUnusableGroup(
 ): void {
   let mismatches = 0;
   for (const handler of group.hooks) {
-    if (classifyHandler(event, handler.type) === "type-mismatch") {
+    if (admissionFor(event, handler.type) === "type-mismatch") {
       mismatched.push({ event, matcher, handlerType: handler.type as ClaudeHandlerType });
       mismatches += 1;
     }
@@ -231,7 +237,7 @@ function eventMatchers(
  * HEVT-02 / D-RG3-02 / D-RG9-03: each handler of `supported`, the running
  * hooks of a partition, whose matcher selects none of the names of its event:
  * a model switch matcher that matches no Claude Code model name, then a
- * Notification matcher that cannot match `idle_prompt`, each in declaration
+ * Notification matcher that matches neither supported type, each in declaration
  * order. A prompt handler under the same matcher is not running, so it is not
  * listed. The regular expressions of all three events share one time limit
  * (`matchersMatchingNoName`).
@@ -240,7 +246,10 @@ export function matcherMismatchedHooks(supported: HooksConfig): readonly Matcher
   const lists = matchersMatchingNoName([
     eventMatchers(supported, "PreModelSwitch", CLAUDE_MODEL_NAME_LIST),
     eventMatchers(supported, "PostModelSwitch", CLAUDE_MODEL_NAME_LIST),
-    eventMatchers(supported, "Notification", [IDLE_NOTIFICATION_TYPE]),
+    eventMatchers(supported, "Notification", [
+      IDLE_NOTIFICATION_TYPE,
+      PERMISSION_NOTIFICATION_TYPE,
+    ]),
   ]);
   return lists.flatMap(({ event, groups, selectingNoName }) =>
     groups.flatMap((group) => {

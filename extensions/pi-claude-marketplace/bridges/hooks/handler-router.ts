@@ -176,7 +176,7 @@ async function executeHook(
   const identity = runtime.childIdentityFor(ctx.sessionManager.getSessionId());
   const input = await runtime.hookSession.prepare(ctx, event, identity, entry.claudeEvent);
   // Shutdown waits for these writes and then removes the files.
-  if (runtime.hookSession.state !== "active") {
+  if (runtime.hookSession.state !== "active" || entry.isCurrentFileEvent?.() === false) {
     return { kind: "noop" };
   }
 
@@ -219,6 +219,10 @@ export async function routeHookHandler(
 
   try {
     const result = await executeHook(execute, entry, event, ctx, pi, runtime);
+    if (entry.claudeEvent === "InstructionsLoaded") {
+      return result;
+    }
+
     if (result.terminalSequence && ctx.mode === "tui") {
       showSequence(ctx, result.terminalSequence);
     }

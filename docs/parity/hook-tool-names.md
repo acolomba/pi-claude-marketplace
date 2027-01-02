@@ -6,7 +6,7 @@ Each row is a name of Claude Code that a hook can match: a tool, or the type of 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (3)
+## Open (2)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -14,15 +14,15 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | --- | --- | --- | --- |
 | `hook.notification.auth_storage_failure` | Runs the hook when a sign-in succeeds but its credentials cannot be saved. Proposed: declined. This is rare, and Pi shows the user the error itself. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.notification.auth_success` | Runs the hook when a sign-in is complete. Proposed: deferred. A plugin gains little from it. PHEV-12 adds it when the maintainer wants it. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
-| `hook.notification.permission_prompt` | Runs the hook when a question for permission to use a tool has waited about six seconds for the user. | PHEV-12 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 
-## Works, with a limit (6)
+## Works, with a limit (7)
 
 It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `hook.notification.idle_prompt` | Runs the hook when Claude finished its answer about 60 seconds ago and the user has typed nothing since. The scenarios set a shorter time. A unit test checks the 60 seconds. | After a reload or a restart of Pi, the hook does not wait for a background subagent that was started before. Reason: PLDG-07<br>A key that another extension takes for itself does not count as typing, so the hook can run although the user is typing. Reason: PLDG-09<br>[A Notification hook whose matcher names another notification type does not run beside one for idle\_prompt](../../features/hook/idle-notification.feature)<br>[A Notification hook for idle\_prompt runs once after a run ends and the terminal stays idle](../../features/hook/idle-notification.feature)<br>[The first key after a run ends cancels the Notification hook for idle\_prompt](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
+| `hook.notification.permission_prompt` | Runs the hook when a question for permission to use a tool has waited about six seconds for the user. | Only the extension's own permission dialog is observable. Reason: pi-mcp-adapter 7.0.1 lacks this: The broker cannot tell whether a tool needs a prompt before settings and grants are checked. (read: tool-approval.ts, requestBrokerApproval and McpToolApprovalRequest)<br>[A Notification hook runs once while a permission question waits for the user](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.tool.Agent` | Selects the calls of the tool that starts a subagent. In Pi this is the tool `subagent` of pi-subagents. One of its calls can start several agents. `PreToolUse` then runs once for each agent, and no `PostToolUse` hook on `Agent` runs. | A hook sees no start of an agent by a workflow that a background subagent runs, or by a workflow in a session whose list of tools leaves out `subagent_launch`, so it blocks none of them. Reason: PLDG-09<br>[A single Agent call under a tool allowlist without subagent\_launch reaches the tool hooks as Agent](../../features/hook/agent-tool.feature)<br>[A failed Agent call reaches PostToolUseFailure as Agent](../../features/hook/agent-tool.feature)<br>[An if of Agent or Task that names no agent runs on an Agent call and not on a call of another tool](../../features/hook/agent-tool.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference#agent-tool-behavior) |
 | `hook.tool.ListMcpResourcesTool` | Selects the calls of the tool that lists the resources of the connected MCP servers. | Only built-in MCP exposes this operation as a separate tool. pi-mcp-adapter exposes individual resources instead. Reason: D-CPL-06<br>[ToolSearch and resource hooks distinguish tool discovery, resource lists and reads](../../features/hook/equivalent-tools.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference) |
 | `hook.tool.ReadMcpResourceTool` | Selects the calls of the tool that reads one resource of an MCP server. | Only built-in MCP exposes this operation as a separate tool. pi-mcp-adapter exposes individual resources instead. Reason: D-CPL-06<br>[ToolSearch and resource hooks distinguish tool discovery, resource lists and reads](../../features/hook/equivalent-tools.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference) |

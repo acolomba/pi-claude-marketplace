@@ -47,8 +47,30 @@ describe("hookOutputStatus", () => {
     });
   }
 
+  test("accepts a tool response for a skill shell hook only in that direction", () => {
+    // arrange
+    const answer = (hookEventName: string, permissionDecision: string) => ({
+      hookSpecificOutput: { hookEventName, permissionDecision },
+    });
+
+    // act
+    const status = [
+      hookOutputStatus(answer("PreToolUse", "deny"), "PreSkillShellCommand"),
+      hookOutputStatus(answer("PreSkillShellCommand", "ask"), "PreSkillShellCommand"),
+      hookOutputStatus(answer("PreSkillShellCommand", "ask"), "PreToolUse"),
+      hookOutputStatus(answer("PreSkillShellCommand", "maybe"), "PreSkillShellCommand"),
+    ];
+
+    // assert
+    assert.deepStrictEqual(status, ["usable", "usable", "wrong-event", "invalid"]);
+  });
+
   for (const { output, expected } of [
     { output: {}, expected: "usable" },
+    {
+      output: { hookSpecificOutput: { hookEventName: "FileChanged", watchPaths: ["one", 42] } },
+      expected: "invalid",
+    },
     { output: { reason: "alone" }, expected: "none" },
     { output: { info: 1 }, expected: "none" },
     { output: { continue: true }, expected: "usable" },
@@ -79,6 +101,12 @@ describe("hookOutputStatus", () => {
     },
     {
       output: { hookSpecificOutput: { hookEventName: "UserPromptSubmit", sessionTitle: 1 } },
+      expected: "invalid",
+    },
+    {
+      output: {
+        hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "ask" } },
+      },
       expected: "invalid",
     },
     { output: { hookSpecificOutput: { hookEventName: "Unknown" } }, expected: "invalid" },

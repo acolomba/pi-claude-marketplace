@@ -17,8 +17,9 @@ export interface AgentHookFlags {
 }
 
 function hasAgentHook(config: HooksConfig | undefined): boolean {
-  return Object.values(config ?? {})
-    .flat()
+  // A model hook on this event is a local refusal. It starts no subagent.
+  return Object.entries(config ?? {})
+    .flatMap(([event, groups]) => (event === "PreSkillShellCommand" ? [] : groups))
     .some((group) => group.hooks.some((handler) => handler.type === "agent"));
 }
 

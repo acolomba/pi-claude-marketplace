@@ -206,10 +206,14 @@ Then(
 );
 
 // HAR-03: the turn keeps every record and log line from the prompt on.
-async function promptTurn(world: ScenarioWorld, prompt: string): Promise<void> {
+async function promptTurn(
+  world: ScenarioWorld,
+  prompt: string,
+  expectedAbort = false,
+): Promise<void> {
   const harness = world.profileHarness();
   const start = await readTurnStart(world.pi, harness);
-  world.recordTurn(await runPromptTurn(world.pi, harness, prompt, start));
+  world.recordTurn(await runPromptTurn(world.pi, harness, prompt, start, undefined, expectedAbort));
 }
 
 When(
@@ -218,7 +222,7 @@ When(
     const harness = this.profileHarness();
     const start = await readTurnStart(this.pi, harness);
     const data =
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+sHf8AAAAASUVORK5CYII=";
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYPj/HwADAgH/5ncLrgAAAABJRU5ErkJggg==";
     this.recordTurn(
       await runPromptTurn(this.pi, harness, text, start, [
         { type: "image", data, mimeType: "image/png" },
@@ -230,6 +234,13 @@ When(
 When("the user prompts {string}", async function (this: ScenarioWorld, text: string) {
   await promptTurn(this, expandTokens(text, this.tokens));
 });
+
+When(
+  "the user prompts {string} and a hook stops the run",
+  async function (this: ScenarioWorld, text: string) {
+    await promptTurn(this, expandTokens(text, this.tokens), /* expectedAbort= */ true);
+  },
+);
 
 // The text goes to pi as written, so it can hold a reference in braces, which
 // `expandTokens` refuses as an unknown token.
