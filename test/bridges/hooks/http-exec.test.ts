@@ -1879,3 +1879,41 @@ test("a retired file subscription cannot send a pending HTTP request", async () 
   // assert
   assert.deepStrictEqual(decision, { kind: "noop" });
 });
+
+test("an HTTP guard sees the embedded command and can deny it", async () => {
+  // arrange
+  const claudeEvent = "PreSkillShellCommand";
+  const event = {
+    toolName: "bash",
+    toolCallId: "call:preamble-1",
+    commandName: "demo:status",
+    input: { command: "date" },
+    invokedBy: "claude",
+  };
+  const sent: unknown[] = [];
+  const response = {
+    hookSpecificOutput: {
+      hookEventName: claudeEvent,
+      permissionDecision: "deny",
+      permissionDecisionReason: "no date",
+    },
+  };
+
+  // act
+  const decision = await dispatch(
+    "http://local.test/",
+    ({ body }) => {
+      const request = JSON.parse(body) as Record<string, unknown>;
+      sent.push(request.hook_event_name, request.command_name, request.tool_input);
+      return Promise.resolve({ status: 200, body: JSON.stringify(response) });
+    },
+    undefined,
+    "/project",
+    createHooksRuntime(),
+    { claudeEvent, event },
+  );
+
+  // assert
+  assert.deepStrictEqual(decision, { kind: "block", reason: "no date" });
+  assert.deepStrictEqual(sent, [claudeEvent, "demo:status", { command: "date" }]);
+});

@@ -3161,6 +3161,7 @@ test("rebuildRoutingTables preserves stable plugin and declaration order in all 
     "PostToolUse",
     "PostToolUseFailure",
     "PreCompact",
+    "PreSkillShellCommand",
     "PreToolUse",
     "SessionEnd",
     "SessionStart",
@@ -3884,6 +3885,7 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     SessionStart: byTool,
     UserPromptSubmit: ignored,
     PreToolUse: byTool,
+    PreSkillShellCommand: byName,
     PostToolUse: byTool,
     PostToolUseFailure: byTool,
     PreCompact: byTool,
@@ -4007,6 +4009,7 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
     { event: "PostToolUse", commands: [] },
     { event: "PostToolUseFailure", commands: [] },
     { event: "PreCompact", commands: [] },
+    { event: "PreSkillShellCommand", commands: [] },
     { event: "PreToolUse", commands: ["kept-handler"] },
     { event: "SessionEnd", commands: [] },
     { event: "SessionStart", commands: [] },
@@ -9240,6 +9243,7 @@ function policyRuns(claudeEvent: BucketAEvent, child: boolean): BucketAEvent[] {
   if (child) {
     return (
       [
+        "PreSkillShellCommand",
         "PreToolUse",
         "PostToolUse",
         "PostToolUseFailure",
@@ -9343,7 +9347,10 @@ async function fireIdle(run: PolicyRun): Promise<void> {
 }
 
 // The Pi events that would run each admitted event's hooks.
-const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
+const POLICY_FIRES: Record<
+  Exclude<BucketAEvent, "PreSkillShellCommand">,
+  (run: PolicyRun) => Promise<void>
+> = {
   SessionStart: async ({ registrations, context }) => {
     await registeredHandler(registrations, "session_start")(
       { type: "session_start", reason: "new" },
@@ -9478,30 +9485,33 @@ for (const child of [false, true]) {
         const { pi, registrations, messages } = makeRecordingPi();
         const dispatched: BucketAEvent[] = [];
         const idleTimers: Array<() => void> = [];
-        await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
-          cwd: root,
-          executor: (entry) => {
-            if (claudeEvent === "PermissionRequest" && entry.claudeEvent === "PreToolUse") {
-              return Promise.resolve({ kind: "mutate", permissionDecision: "ask" });
-            }
+        const bridge = await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(
+          pi,
+          {
+            cwd: root,
+            executor: (entry) => {
+              if (claudeEvent === "PermissionRequest" && entry.claudeEvent === "PreToolUse") {
+                return Promise.resolve({ kind: "mutate", permissionDecision: "ask" });
+              }
 
-            dispatched.push(entry.claudeEvent);
-            return Promise.resolve({ kind: "noop" });
-          },
-          resolveTypedExpansion: () =>
-            Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
-          idleNotification: {
-            delayMs: 60_000,
-            timer: (fire) => {
-              idleTimers.push(fire);
-              return () => undefined;
+              dispatched.push(entry.claudeEvent);
+              return Promise.resolve({ kind: "noop" });
             },
-            backgroundRuns: {
-              backgroundRunning: () => false,
-              onBackgroundIdle: () => () => undefined,
+            resolveTypedExpansion: () =>
+              Promise.resolve({ commandName: "demo:deploy", commandArgs: "staging" }),
+            idleNotification: {
+              delayMs: 60_000,
+              timer: (fire) => {
+                idleTimers.push(fire);
+                return () => undefined;
+              },
+              backgroundRuns: {
+                backgroundRunning: () => false,
+                onBackgroundIdle: () => () => undefined,
+              },
             },
           },
-        });
+        );
         const entry: RoutingEntry = {
           ...preToolUseEntry("policy-plugin", root),
           scope: "user",
@@ -9541,12 +9551,22 @@ for (const child of [false, true]) {
         }
 
         process.env.PI_SUBAGENT_CHILD = child ? "1" : "0";
-        await POLICY_FIRES[claudeEvent]({
-          registrations,
-          context: makeContext(root, root),
-          dispatched,
-          idleTimers,
-        });
+        if (claudeEvent === "PreSkillShellCommand") {
+          await bridge.shellPreflight(makeContext(root, root))({
+            command: "echo test",
+            displayCommand: "echo test",
+            commandName: "demo:deploy",
+            toolName: "Bash",
+            index: 1,
+          });
+        } else {
+          await POLICY_FIRES[claudeEvent]({
+            registrations,
+            context: makeContext(root, root),
+            dispatched,
+            idleTimers,
+          });
+        }
 
         if (claudeEvent === "FileChanged") {
           assert.strictEqual(Boolean(runtime.fileEvents), !child);
@@ -11316,4 +11336,36 @@ test("captures configured server metadata under the current project trust withou
   // assert
   assert.deepStrictEqual(runtime.configuredMcpServer?.(tool), origin);
   assert.strictEqual(runtime.mcpServerFor(tool), undefined);
+});
+
+test("shell checks stay with the generation that owns the invocation", async (t) => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const { root } = await createHermeticEnvironment(t, "shell-preflight-");
+  const { pi } = makeRecordingPi();
+  const hydration = createHooksHydration(runtime, EMPTY_STATE_READER);
+  const ctx = makeContext(root, root);
+  const bridge = await hydration.registerHooksBridge(pi, { cwd: root });
+  const input = {
+    command: "echo demo",
+    displayCommand: "echo demo",
+    toolName: "Bash",
+    commandName: "demo:echo",
+    index: 1,
+  } as const;
+  const user = bridge.shellPreflight(ctx);
+  const model = bridge.shellPreflight(ctx, "call-1");
+
+  // act
+  const first = await user(input);
+  const second = await model(input);
+  const cancelled = await bridge.shellPreflight(ctx, "call-2", AbortSignal.abort())(input);
+  await hydration.registerHooksBridge(pi, { cwd: root });
+  const stale = await user(input);
+
+  // assert
+  assert.deepStrictEqual(first, { kind: "allow" });
+  assert.deepStrictEqual(second, { kind: "allow" });
+  assert.deepStrictEqual(cancelled, { kind: "stop", reason: "The command was cancelled." });
+  assert.deepStrictEqual(stale, { kind: "stop", reason: "The plugin session ended." });
 });

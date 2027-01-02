@@ -752,6 +752,43 @@ describe("invokeBridgedSkill", () => {
     };
   }
 
+  test("a hook sees the canonical skill name and the chosen shell before a fork", async () => {
+    // arrange
+    const files = {
+      [PROJECT_SKILL]: skillFile("!`echo $ARGUMENTS`", [
+        RECORD,
+        "shell: powershell",
+        "context: fork",
+      ]),
+    };
+    const checks: unknown[] = [];
+
+    // act
+    const outcome = await invokeBridgedSkill(request(), {
+      ...dependencies(files),
+      host: { ...host, platform: "win32", env: {} },
+      preflight: (input) => {
+        checks.push(input);
+        return Promise.resolve({ kind: "stop", reason: "review first" });
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "abort",
+      message: "Operation stopped by hook: review first",
+    });
+    assert.deepStrictEqual(checks, [
+      {
+        commandName: "demo:greet",
+        toolName: "PowerShell",
+        command: "echo Ada",
+        displayCommand: "echo Ada",
+        index: 1,
+      },
+    ]);
+  });
+
   test("D-CF1-02: replaces a context command with its output, run by the chosen shell in the session directory", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: skillFile("Status: !`printf ok`", ["shell: bash"]) };
@@ -992,6 +1029,29 @@ describe("invokeBridgedSkill", () => {
     assert.deepStrictEqual(mentions.asked, ["stat /work/x.md", "read /work/x.md"]);
   });
 
+  test("returns only the pictures that this skill mentions", async () => {
+    // arrange
+    const files = { [PROJECT_SKILL]: skillFile("Compare @logo.png with $0") };
+    // A NUL byte marks the file as binary.
+    const mentions = recordingMentions({ "/work/logo.png": "\0", "/work/photo.png": "\0" });
+    const logo = { type: "image", data: "YQ==", mimeType: "image/png" } as const;
+    const start = dependencies(files, { ...mentions.reader, image: () => Promise.resolve(logo) });
+
+    // act
+    const outcome = await invokeBridgedSkill(request({ args: "@photo.png" }), start);
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "ok",
+      hooks: undefined,
+      fork: undefined,
+      settings: undefined,
+      text: block(PROJECT_SKILL, PROJECT_SKILL_DIR, "Compare @logo.png with @photo.png"),
+      images: [logo],
+    });
+    assert.deepStrictEqual(mentions.asked, ["stat /work/logo.png", "read /work/logo.png"]);
+  });
+
   test("D-PG11-02: reads only the literal placeholder of a mention that an argument fills", async () => {
     // arrange
     const files = { [PROJECT_SKILL]: skillFile("@$ARGUMENTS") };
@@ -1172,7 +1232,7 @@ const VARIABLES_FRONTMATTER = [
 describe("fillSkillRead", () => {
   test("D-PG11-07: asks the mention reader for nothing for a body that mentions a file", async () => {
     // arrange
-    const content = skillFile("Review @/work/x.md");
+    const content = skillFile("Review @/work/x.md and @logo.png");
     const files = { [PROJECT_SKILL]: content };
     const mentions = recordingMentions({ "/work/x.md": "Check." });
 

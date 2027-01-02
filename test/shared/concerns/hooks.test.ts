@@ -26,6 +26,7 @@ void ([
   "Notification",
   "FileChanged",
   "InstructionsLoaded",
+  "PreSkillShellCommand",
 ] as const satisfies readonly ClaudeHookEvent[]);
 void ([
   "PreToolUse",

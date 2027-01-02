@@ -52,7 +52,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
 - [x] **PHEV-05**: D-CPL10-04 declines `ConfigChange`, including observation without a reload veto. **[closed by decision]** Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
 - [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12, IE-119.
-- [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
+- [x] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
 - [x] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05, IE-100.
 - [x] **PHEV-10**: D-CPL10-01 declines the Setup launch flags and `Setup` hooks. **[closed by decision]** Rows: EV-02, IE-60, EX-29, MA-19.
@@ -115,12 +115,12 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - [x] **PSKL-01**: The run fields of a skill or command take each spelling that Claude Code takes, and the size limit and the YAML alias rule apply. Rows: SK-07, CM-07, SK-21, SK-29, SK-30.
 - [ ] **PSKL-02**: The limits and the effort of a skill reach the user's own MCP servers and the children that it starts. Rows: SK-12, SK-17, IN-12.
-- [ ] **PSKL-03**: A `!` command gives the text that Claude Code gives: mixed output, a file for a long output, a search with no match, and a start by the model. A user can turn these commands off. Rows: BD-11 to BD-14, BD-22, G-22.
-- [ ] **PSKL-04**: An `@` reference in a body reads a folder, an image, and a PDF file. Rows: BD-17, BD-18.
-- [ ] **PSKL-05**: `ultrathink` raises the effort of the run, and its variable turns that off. Rows: BD-20, BD-21.
+- [x] **PSKL-03**: A `!` command gives the text that Claude Code gives: mixed output, a file for a long output, a search with no match, and a start by the model. A user can turn these commands off. Rows: BD-11 to BD-14, BD-22, G-22.
+- [x] **PSKL-04**: An `@` reference in a body reads a folder, an image, and a PDF file. Rows: BD-17, BD-18.
+- [x] **PSKL-05**: `ultrathink` requests deeper reasoning in installed skill and command text without changing Pi effort. Its variable turns that off (D-CPL12-02). Rows: BD-20, BD-21.
 - [x] **PSKL-06**: Discovery finds a `SKILL.md` at the plugin root, dot-named command files, and a linked skill, command, or agent whose target stays inside the plugin or its marketplace (amends SK-5 and D-14). Rows: DN-03, DN-04, DN-05, DN-06, DN-09.
 - [x] **PSKL-07**: Pi lists marketplace skills natively. Preserve full descriptions and ignore Claude Code listing budgets and overrides (D-CPL16-03). Rows: DN-17, DN-18, G-23.
-- [ ] **PSKL-08**: A message can start several skills, a repeated start gives a short note, and started skills come back after a compaction. Rows: IN-03, IN-08, IN-09.
+- [x] **PSKL-08**: Repeated identical inline command results get a short note (IN-08). Pi keeps single-skill invocation and native compaction (IN-03 and IN-09 declined under D-CPL12-03 and D-CPL12-04).
 - [x] **PSKL-09**: An item with `user-invocable: false` does not show in the `/` menu (amends D-RG8-04). **[decision]** Rows: SK-09, CM-09.
 - [ ] **PSKL-10**: A fork waits when background tasks are off, offers the plugin's MCP tools, ends with Claude Code's text, and can start another fork. Rows: FK-05, FK-12, FK-13, FK-14.
 
@@ -231,7 +231,7 @@ The roadmap fills this table.
 | PHEV-04 | Phase 10 | Complete |
 | PHEV-05 | Phase 10 | Declined by D-CPL10-04 |
 | PHEV-06 | Phase 13 | Pending |
-| PHEV-07 | Phase 12 | Pending |
+| PHEV-07 | Phase 12 | Complete |
 | PHEV-08 | Phase 13 | Pending |
 | PHEV-09 | Phase 9 | Complete |
 | PHEV-10 | Phase 10 | Declined by D-CPL10-01 |
@@ -279,12 +279,12 @@ The roadmap fills this table.
 | PAGT-08 | Phase 15 | Pending |
 | PSKL-01 | Phase 11 | Complete |
 | PSKL-02 | Phase 15 | Pending |
-| PSKL-03 | Phase 12 | Pending |
-| PSKL-04 | Phase 12 | Pending |
-| PSKL-05 | Phase 12 | Pending |
+| PSKL-03 | Phase 12 | Complete |
+| PSKL-04 | Phase 12 | Complete |
+| PSKL-05 | Phase 12 | Complete |
 | PSKL-06 | Phase 11 | Complete |
 | PSKL-07 | Phase 16 | Complete |
-| PSKL-08 | Phase 12 | Pending |
+| PSKL-08 | Phase 12 | Complete |
 | PSKL-09 | Phase 11 | Complete |
 | PSKL-10 | Phase 15 | Pending |
 | PMNF-01 | Phase 5 | Complete |

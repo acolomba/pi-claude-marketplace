@@ -1,6 +1,6 @@
 {
   "title": "Hook input of the other events",
-  "about": "Each row is a field that an event gives its hooks. The extension does not run these events yet.",
+  "about": "Each row describes a field sent to a hook for its event.",
   "rows": [
     {
       "id": "hook.input.ConfigChange.file_path",
@@ -696,56 +696,88 @@
     {
       "id": "hook.input.PreSkillShellCommand.command_name",
       "capability": "Names the skill or command that is loading, such as `my-plugin:deploy`.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },
     {
       "id": "hook.input.PreSkillShellCommand.command_source",
       "capability": "Says where the skill or command comes from, such as `userSettings`, `projectSettings`, `plugin`, or `builtin`.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },
     {
       "id": "hook.input.PreSkillShellCommand.hook_event_name",
       "capability": "Names the event, `PreSkillShellCommand`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },
     {
       "id": "hook.input.PreSkillShellCommand.invoked_by",
       "capability": "Says who started the skill or command: `user`, `claude`, or `other`, such as a subagent that loads the skill at its start.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
+      "limits": [
+        {
+          "text": "Preloaded plugin skills stay as text in an agent prompt. They start no shell command and send no `other` invocation.",
+          "gap": {
+            "package": "pi-subagents",
+            "version": "0.91.0",
+            "missing": "Agent preloads provide skill references in the prompt without an invocation callback for the extension.",
+            "read": "src/agents/skills.js, buildSkillInjection and src/runs/foreground/execution.js, resolveSkillsWithFallback"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },
     {
       "id": "hook.input.PreSkillShellCommand.tool_input",
       "capability": "Holds the shell command in its field `command`, as it would run, with the arguments filled in.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },
     {
       "id": "hook.input.PreSkillShellCommand.tool_name",
       "capability": "Names the shell tool that is about to run the command: `Bash` or `PowerShell`. A matcher selects by this name.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },
     {
       "id": "hook.input.PreSkillShellCommand.tool_use_id",
       "capability": "Identifies this command. The id belongs to no tool call in the transcript.",
-      "state": "open",
-      "requirement": "PHEV-07",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/skill-shell.feature :: A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command",
+        "features/hook/skill-shell.feature :: A shell hook denies a fenced command that the model starts explicitly"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-input"
     },

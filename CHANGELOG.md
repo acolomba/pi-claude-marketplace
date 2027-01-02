@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Typed plugin skills and commands can include folder listings, images and PDF text. (#428)
+
+  - When the model calls `run_plugin_command`, embedded shell commands now run. Set `disableSkillShellExecution` to `true` to block them for both typed and model calls. Reading a skill file runs no commands.
+  - If the same command produces the same text again, the model gets a short reminder.
+  - In a plugin skill or command, `ultrathink` asks the model to think more deeply. Set `CLAUDE_CODE_DISABLE_ULTRATHINK=1` to turn this off.
+  - A `PreSkillShellCommand` hook can block one embedded command or stop all of them before they run.
+  - Bash and PowerShell preserve output order. Searches can return no matches, and long results include a preview and a file path.
+
 - Plugins can now run monitors and, with your permission, start a turn when a channel receives a message. (#427)
 
   - Pi includes monitor output with your next prompt.

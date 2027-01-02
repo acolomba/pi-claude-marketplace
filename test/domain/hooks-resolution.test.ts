@@ -291,7 +291,7 @@ test("D-RG14-04: an MCP tool hook on an event that does not run here records no 
   const supported = { Stop: [{ hooks: [{ type: "command", command: "true" }] }] };
   const hooks = {
     ...supported,
-    PreSkillShellCommand: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
+    PreModelSwitch: [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }],
   };
 
   // act
@@ -307,7 +307,7 @@ test("D-RG14-04: an MCP tool hook on an event that does not run here records no 
     unsupported: ["hooks"],
     notes: [],
     hooksValue: supported,
-    droppedHooks: [{ kind: "event", event: "PreSkillShellCommand" }],
+    droppedHooks: [{ kind: "event", event: "PreModelSwitch" }],
   });
 });
 

@@ -37,6 +37,7 @@ const MATCH_FIELDS: Record<DispatchableEvent, string | undefined> = {
   Notification: "notification_type",
   FileChanged: undefined,
   InstructionsLoaded: "load_reason",
+  PreSkillShellCommand: "tool_name",
 };
 
 /**

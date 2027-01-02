@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   capCompactionInstructions,
   capHookContext,
+  capShellOutput,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/context-cap.ts";
 
 const SAVED_PATH = "/data/hook-1-additionalContext.txt";
@@ -229,5 +230,65 @@ describe("capHookContext when the write fails", () => {
 
     // assert
     assert.strictEqual(capped, "x".repeat(10_000 - marker.length) + marker);
+  });
+});
+
+describe("capShellOutput", () => {
+  test("keeps 30000 characters inline without a write", async () => {
+    // arrange
+    const output = "x".repeat(30_000);
+
+    // act
+    const text = await capShellOutput(output, () => assert.fail("unexpected write"));
+
+    // assert
+    assert.strictEqual(text, output);
+  });
+
+  test("saves the entire result and previews a safe prefix", async () => {
+    // arrange
+    const head = "x".repeat(1_999);
+    const output = head + GRINNING_FACE + "z".repeat(28_000);
+    const writes: string[] = [];
+
+    // act
+    const text = await capShellOutput(output, (full) => {
+      writes.push(full);
+      return Promise.resolve(SAVED_PATH);
+    });
+
+    // assert
+    assert.deepStrictEqual(writes, [output]);
+    assert.strictEqual(
+      text,
+      `<persisted-output>\nOutput too large (29.3KB). Full output saved to: ${SAVED_PATH}\n\nPreview (first 2KB):\n${head}\n...\n</persisted-output>`,
+    );
+  });
+
+  test("counts escaped tags toward the shell preview limit", async () => {
+    // arrange
+    const output = "<persisted-output>" + "x".repeat(30_000);
+
+    // act
+    const text = await capShellOutput(output, () => Promise.resolve(SAVED_PATH));
+
+    // assert
+    assert.strictEqual(
+      text,
+      wrapper("29.3KB", SAVED_PATH, "<\\persisted-output>" + "x".repeat(1_981)),
+    );
+  });
+
+  test("keeps a bounded prefix without leaking the write error", async () => {
+    // arrange
+    const marker = "\n\n[Shell output truncated because the file could not be saved]";
+
+    // act
+    const text = await capShellOutput("x".repeat(30_001), () =>
+      Promise.reject(new Error("private")),
+    );
+
+    // assert
+    assert.strictEqual(text, "x".repeat(30_000 - marker.length) + marker);
   });
 });

@@ -51,6 +51,7 @@ import type { ClaudeHookEvent } from "../../shared/concerns/hooks.ts";
  * `Notification` selects on `notification_type` (D-RG9-03).
  * `FileChanged` matches the basename of the changed file.
  * `InstructionsLoaded` matches the reason Pi loaded the file.
+ * `PreSkillShellCommand` matches the shell name before a plugin runs a command.
  * Each dispatch owner uses an exhaustive record keyed by `DispatchableEvent`
  * so that every admitted event has a translator.
  */
@@ -75,6 +76,7 @@ const ADMITTED_EVENT_NAMES = [
   "Notification",
   "FileChanged",
   "InstructionsLoaded",
+  "PreSkillShellCommand",
 ] as const satisfies readonly ClaudeHookEvent[];
 
 /**
@@ -225,6 +227,7 @@ export const MATCHER_RULES = {
   Notification: "notification-type",
   FileChanged: "name",
   InstructionsLoaded: "closed-set",
+  PreSkillShellCommand: "name",
 } as const satisfies Readonly<Record<BucketAEvent, MatcherRule>>;
 
 /**

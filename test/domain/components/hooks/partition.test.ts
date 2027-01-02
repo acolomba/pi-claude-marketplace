@@ -7,6 +7,37 @@ import {
 } from "../../../../extensions/pi-claude-marketplace/domain/components/hooks/partition.ts";
 
 describe("partitionHooks", () => {
+  test("keeps prompt and agent declarations that block skill shell commands", () => {
+    // arrange
+    const hooks = [
+      { type: "prompt", prompt: "Check" },
+      { type: "agent", prompt: "Check" },
+    ];
+    const config = { PreSkillShellCommand: [{ matcher: "Bash", hooks }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, { supported: config, dropped: [], mismatched: [] });
+  });
+
+  test("an invalid matcher for a blocking model hook still requires --partial", () => {
+    // arrange
+    const hooks = [{ type: "agent", prompt: "Check" }];
+    const config = { PreSkillShellCommand: [{ matcher: "[", hooks }] };
+
+    // act
+    const partition = partitionHooks(config);
+
+    // assert
+    assert.deepStrictEqual(partition, {
+      supported: {},
+      dropped: [{ kind: "group", event: "PreSkillShellCommand", matcher: "[", cond: "regex" }],
+      mismatched: [],
+    });
+  });
+
   test("keeps instruction hooks for startup and compaction and drops an unknown reason", () => {
     // arrange
     const hooks = [{ type: "command", command: "record" }];

@@ -219,7 +219,7 @@ These Pi events are not in the cross-mapping above. All but `model_select` have 
 
 ## Two events outside the scope
 
-Claude Code added `PreSkillShellCommand` in 2.1.332 and `Interrupt` in 2.1.335. The bridge runs neither, so a plugin that hooks one of them is reported as `{unsupported hooks}` (D-CF5-19). This section records what each event does. No draft for a change in Pi follows from either (D-RG17-04).
+Claude Code added `PreSkillShellCommand` in 2.1.332 and `Interrupt` in 2.1.335. At the time of these probes, the bridge reported both events as `{unsupported hooks}` (D-CF5-19). For current support, see [Embedded shell commands](../hooks-compatibility.md#embedded-shell-commands) and [Interrupt](../hooks-compatibility.md#interrupt). This section records what each event does. No draft for a change in Pi follows from either (D-RG17-04).
 
 `[probe]` marks a run of Claude Code 2.1.357 on 2026-12-23. `[docs]` marks Claude Code's [hooks page](https://code.claude.com/docs/en/hooks), read on the same day. Each run had its own network namespace with loopback only, a temporary home and a stub model, and it used `claude -p` with streamed JSON input. No run used the interactive terminal.
 

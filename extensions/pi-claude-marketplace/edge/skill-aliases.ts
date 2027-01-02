@@ -214,7 +214,7 @@ function inputResult(
 ): InputEventResult {
   switch (outcome.kind) {
     case "ok": {
-      const result = finishedTransform(outcome.text, event);
+      const result = finishedTransform(outcome.text, event, outcome.images);
       if (outcome.settings !== undefined) {
         record.expect(result.text, outcome.settings, target);
       }
@@ -256,7 +256,10 @@ export function registerSkillAliases(
   record: Pick<RunRecord, "expect">,
   forks: ForkRunner,
   names: PluginNamesCache,
-  invokeSkill: (request: SkillInvocationRequest) => Promise<SkillInvocationOutcome>,
+  invokeSkill: (
+    request: SkillInvocationRequest,
+    ctx: ExtensionContext,
+  ) => Promise<SkillInvocationOutcome>,
   createInvocationId: () => string = randomUUID,
   startHooks: SkillHookStarter = NO_SKILL_HOOK_STARTER,
 ): void {
@@ -297,17 +300,20 @@ export function registerSkillAliases(
     const projectTrusted = await projectScopeLoads(cwd, piTrusts);
     let outcome: SkillInvocationOutcome;
     try {
-      outcome = await invokeSkill({
-        commands,
-        generatedName,
-        typed,
-        args: event.text.slice(token.length + 1).trim(),
-        cwd,
-        projectTrusted,
-        sessionId,
-        thinkingLevel: pi.getThinkingLevel(),
-        reloadCommand: reloadCommandFor(mode, ctx),
-      });
+      outcome = await invokeSkill(
+        {
+          commands,
+          generatedName,
+          typed,
+          args: event.text.slice(token.length + 1).trim(),
+          cwd,
+          projectTrusted,
+          sessionId,
+          thinkingLevel: pi.getThinkingLevel(),
+          reloadCommand: reloadCommandFor(mode, ctx),
+        },
+        ctx,
+      );
     } catch (error) {
       outcome = { kind: "abort", message: errorMessage(error) };
     }

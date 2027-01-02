@@ -41,6 +41,27 @@ interface PayloadCase {
 
 const PAYLOAD_CASES: readonly PayloadCase[] = [
   {
+    claudeEvent: "PreSkillShellCommand",
+    diagnosedOmissions: ["toolName", "input", "toolCallId", "commandName", "invokedBy"],
+    benignOmission: "type",
+    envelope: () => ({
+      type: "tool_call",
+      toolName: "bash",
+      input: { command: "echo hello" },
+      toolCallId: "id:preamble-1",
+      commandName: "demo:run",
+      invokedBy: "claude",
+    }),
+    payloadFields: {
+      tool_name: "Bash",
+      tool_input: { command: "echo hello" },
+      tool_use_id: "id:preamble-1",
+      command_name: "demo:run",
+      invoked_by: "claude",
+      command_source: "plugin",
+    },
+  },
+  {
     claudeEvent: "InstructionsLoaded",
     diagnosedOmissions: ["file_path", "memory_type", "load_reason"],
     benignOmission: "content",

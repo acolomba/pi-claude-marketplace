@@ -19,8 +19,6 @@
 //   lists quoted mentions before unquoted ones.
 // - D-PG11-05: an attached file is Pi's own file block appended to the body.
 //   Claude Code sends a Read call and its result as separate messages.
-// - D-PG11-06: only a file of text qualifies. Claude Code attaches a directory
-//   as a listing.
 //
 // As in Claude Code, Markdown is not read: a mention inside fenced code or a
 // code span is a mention (D-PG11-03).
@@ -56,6 +54,9 @@ const PATH_END = /\w/;
 
 // Claude Code's line range, verbatim from `sls`.
 const LINE_RANGE = /^([^#]+)(?:#L(\d+)(?:-(\d+))?)?(?:#[^#]*)?$/;
+
+/** The number of entries to show for a directory, as in Pi's ls tool. */
+export const MENTION_DIRECTORY_LIMIT = 500;
 
 // D-PG11-06: Claude Code's `maxSizeBytes`, the largest file a mention
 // attaches.
@@ -171,6 +172,23 @@ function linesOf(content: string): string[] {
 
 function fileBlock(absolutePath: string, content: string): string {
   return `<file name="${absolutePath}">\n${content}\n</file>`;
+}
+
+/** Lists the immediate children of a mentioned directory in a Pi file block. */
+export function renderDirectoryBlock(absolutePath: string, names: readonly string[]): string {
+  if (names.length === 0) {
+    return fileBlock(absolutePath, "(empty directory)");
+  }
+
+  const listing = names
+    .slice(0, MENTION_DIRECTORY_LIMIT)
+    .sort((left, right) => left.toLowerCase().localeCompare(right.toLowerCase()))
+    .join("\n");
+  const note =
+    names.length > MENTION_DIRECTORY_LIMIT
+      ? `\n\n[${MENTION_DIRECTORY_LIMIT} entries limit reached]`
+      : "";
+  return fileBlock(absolutePath, listing + note);
 }
 
 // D-PG11-06: Claude Code's truncation note, with Pi's read tool.

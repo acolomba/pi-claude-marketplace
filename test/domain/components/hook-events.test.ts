@@ -62,6 +62,7 @@ describe("BUCKET_A_EVENTS", () => {
       "Notification",
       "FileChanged",
       "InstructionsLoaded",
+      "PreSkillShellCommand",
     ] as const;
 
     // act
@@ -144,6 +145,7 @@ describe("MATCHER_RULES", () => {
       Notification: "notification-type",
       FileChanged: "name",
       InstructionsLoaded: "closed-set",
+      PreSkillShellCommand: "name",
     } as const;
 
     // act

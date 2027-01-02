@@ -62,3 +62,70 @@ Feature: Slash command run effort
       | 1    | medium         |
       | 2    | high           |
     Then pi's thinking level is "medium"
+
+  Scenario: Ultrathink in a typed command asks for deeper reasoning
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "review" described as "Reviews the change." with this body:
+      """
+      Review the change. ultrathink
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/demo:review"
+    Then the model receives these calls:
+      | call | role | text                                                                            |
+      | 1    | user | Review the change. ultrathink\n\nThink deeply about this task before answering. |
+
+  Scenario: The user can disable the ultrathink instruction for a command
+    Given pi runs with the scripted model and the environment variable "CLAUDE_CODE_DISABLE_ULTRATHINK" set to "1"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "review" described as "Reviews the change." with this body:
+      """
+      Review the change. ultrathink
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/demo:review"
+    Then the model receives these calls:
+      | call | role | text                          |
+      | 1    | user | Review the change. ultrathink |
+
+  Scenario: Ultrathink in a command asks for deeper reasoning when the model runs it
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "review" described as "Reviews the change." with this body:
+      """
+      Review the change. ultrathink
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool               | arguments                 |
+      |           | run_plugin_command | {"command":"demo:review"} |
+      | Reviewed. |                    |                           |
+    When the user prompts "Review this change."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                         |
+      | 1    | user        | Review this change.                                                                                          |
+      | 2    | user        | Review this change.                                                                                          |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:review"}                                                       |
+      | 2    | tool result | run_plugin_command returned: Review the change. ultrathink\n\nThink deeply about this task before answering. |

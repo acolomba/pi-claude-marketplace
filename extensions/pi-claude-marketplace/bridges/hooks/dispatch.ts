@@ -558,6 +558,16 @@ function eventExecutor(
   }
 
   return (entry: RoutingEntry, event: unknown) => {
+    if (
+      entry.claudeEvent === "PreSkillShellCommand" &&
+      (entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent")
+    ) {
+      return Promise.resolve<HookExecResult>({
+        kind: "block",
+        reason: "prompt and agent hooks don't run on PreSkillShellCommand",
+      });
+    }
+
     // A background runner has no structured delegation bridge for itself or its children.
     if (
       entry.handlerDecl.type === "agent" &&
@@ -1470,6 +1480,7 @@ export type CompositeDispatchEvent = Exclude<
   | "Notification"
   | "FileChanged"
   | "InstructionsLoaded"
+  | "PreSkillShellCommand"
 >;
 
 /**

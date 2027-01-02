@@ -92,6 +92,7 @@ const BLOCKING_EVENT_DEFAULT_SECONDS: Record<BucketAEvent, number | undefined> =
   Notification: undefined,
   FileChanged: undefined,
   InstructionsLoaded: undefined,
+  PreSkillShellCommand: undefined,
 };
 
 function timeoutLabel(handlerType: ClaudeHandlerType, raw: unknown): string {

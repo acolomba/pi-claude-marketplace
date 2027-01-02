@@ -182,7 +182,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
 - [x] **Phase 10: Shell Environment and Watch Hooks** - Eligible hooks receive `CLAUDE_ENV_FILE` and hooks run on loaded instructions and changed files
 - [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
-- [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
+- [x] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
 - [x] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it (completed 2026-12-30)
 - [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
@@ -512,16 +512,16 @@ The maintainer declined ConfigChange under D-CPL10-04.
 **Goal**: The text that a skill or command puts in front of the model is the text that Claude Code gives, and a hook can stop each `!` command in it.
 **Depends on**: Phase 10, Phase 11
 **Requirements**: PHEV-07, PSKL-03, PSKL-04, PSKL-05, PSKL-08
-**Decision first**: Ask about two rows that lean in part on the `Skill` tool, which D-CPL-03 defers: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). The maintainer picks a route without the tool or defers the row. PSKL-04 also amends D-PG11-06.
+**Decision first**: D-CPL12-01 approves explicit command calls only for two rows that lean in part on the deferred `Skill` tool: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). Ordinary skill reads keep their existing behavior. PSKL-04 also amends D-PG11-06.
 **Trial first**: No.
 **Notes**: `platform/prompt-shell.ts` runs each `!` command, so the hook and the output rules change one place. OH-36 says that Claude Code never applies `updatedInput` of `PreSkillShellCommand` and stops the command instead. Pin that before the plan, because PHEV-07 says "change or stop".
 **Success Criteria** (what must be TRUE):
   1. A `PreSkillShellCommand` hook runs before each `!` command of a skill or command, knows who started it, and can stop it with a reason (PHEV-07).
   2. A `!` command gives mixed output, a file and a preview for a long output, and no failure for a search with no match. One setting turns these commands off (PSKL-03).
   3. `@folder` gives a listing, `@image` gives the image, and `@pdf` gives its text (PSKL-04).
-  4. `ultrathink` raises the effort for that run only, and its variable turns that off (PSKL-05).
-  5. One message starts several skills, a repeated start gives a short note, and started skills are back after a compaction (PSKL-08).
-**Plans**: TBD
+  4. `ultrathink` asks for deeper reasoning in installed plugin text only. Its variable turns that off. Pi effort stays unchanged (PSKL-05, D-CPL12-02).
+  5. Pi starts one skill per message (D-CPL12-03). Repeated identical command results get a short note. Pi keeps its summary and recent messages after compaction (PSKL-08, D-CPL12-04).
+**Plans**: 9/9 complete. See [verification](phases/12-skill-text-and-its-shell-commands/12-VERIFICATION.md) for all five requirements. D-CPL10-02 keeps session variables on hooks. D-CPL12-05 preserves text-only forks. D-CPL12-06 treats each fenced script as one command.
 
 #### Phase 13: Model, Message, and Worktree Hooks
 
@@ -902,7 +902,7 @@ The maintainer declined ConfigChange under D-CPL10-04.
 | 9. Stop, Batch, and Permission Hooks | 1/1 | Complete | 2027-01-01 |
 | 10. Shell Environment and Watch Hooks | 5/5 | Complete | 2027-01-01 |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
-| 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
+| 12. Skill Text and Its Shell Commands | 9/9 | Complete | 2027-01-01 |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
 | 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |

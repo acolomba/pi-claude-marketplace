@@ -10,6 +10,7 @@ import {
   effectiveAutoapply,
   loadAutoapplyFiles,
   loadDisableAllHooks,
+  loadDisableSkillShellExecution,
   loadHttpHookLists,
   loadMergedScopeConfig,
   mergeScopeConfigs,
@@ -919,6 +920,44 @@ describe("effectiveAutoapply", () => {
       assert.equal(describeEffective(effective), expected);
     });
   }
+});
+
+describe("loadDisableSkillShellExecution", () => {
+  test("allows shell commands by default even when hooks are disabled", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "shell-default-");
+    const user = locationsFor("user", cwd);
+    await writeFile(user.baseConfigJsonPath, '{"disableAllHooks":true}');
+
+    // act
+    const disabled = await loadDisableSkillShellExecution(user, undefined);
+
+    // assert
+    assert.strictEqual(disabled, false);
+  });
+
+  test("uses the most specific valid shell setting, including an explicit false", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "shell-policy-");
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    await mkdir(project.scopeRoot);
+    await writeFile(user.localConfigJsonPath, '{"disableSkillShellExecution":true}');
+    await writeFile(project.baseConfigJsonPath, '{"disableSkillShellExecution":false}');
+    await writeFile(project.localConfigJsonPath, '{"disableSkillShellExecution":true}');
+
+    // act
+    const local = await loadDisableSkillShellExecution(user, project);
+    await writeFile(project.localConfigJsonPath, '{"disableSkillShellExecution":"true"}');
+    const fallback = await loadDisableSkillShellExecution(user, project);
+    const userOnly = await loadDisableSkillShellExecution(user, undefined);
+
+    // assert
+    assert.deepStrictEqual(
+      { local, fallback, userOnly },
+      { local: true, fallback: false, userOnly: true },
+    );
+  });
 });
 
 describe("loadDisableAllHooks", () => {

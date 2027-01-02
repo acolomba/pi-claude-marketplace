@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (11)
+## Open (10)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -21,7 +21,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.behavior.hooks-screen` | Lists the hooks of the session, and where each one comes from, on the `/hooks` screen. Proposed: declined. `/claude:plugin info` lists the event and the matcher of each hook of one plugin. No view lists the hooks of all plugins, or what a hook runs. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#the-/hooks-menu) |
 | `hook.exit.MessageDisplay` | Shows the original text when a `MessageDisplay` hook exits with code 2. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreModelSwitch` | Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.PreSkillShellCommand` | Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeCreate` | Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Works, with a limit (6)
@@ -80,7 +79,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (44)
+## Works (45)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -123,6 +122,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.exit.PostToolUse` | Gives the model the stderr of a `PostToolUse` hook that exits with code 2, after the result of the tool. | [A PostToolUse hook that exits 2 sends its stderr to the model after the result of the tool](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PostToolUseFailure` | Gives the model the stderr of a `PostToolUseFailure` hook that exits with code 2, after the error of the tool. | [A PostToolUseFailure hook that exits 2 sends its stderr to the model after the failed result](../../features/hook/tool-failure.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreCompact` | Blocks the compaction when a `PreCompact` hook exits with code 2. | [A PreCompact hook that exits 2 blocks the compaction](../../features/hook/session.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.PreSkillShellCommand` | Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output. | [An exit code of two blocks the embedded command and names the hook plugin](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreToolUse` | Blocks the tool call when a `PreToolUse` hook exits with code 2, and gives the model the stderr of the hook. | [A PreToolUse hook that exits 2 blocks the tool call with its command and stderr](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.SessionStart` | Shows the user the stderr of a `SessionStart` hook that exits with code 2. The session still starts. | [A session start hook that exits 2 shows its error to the user](../../features/hook/messages.feature)<br>[A session start hook's additional context reaches the model when another session start hook exits 2](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Stop` | Keeps the model working when a `Stop` hook exits with code 2, and gives it the stderr of the hook. | [A stop hook that exits 2 sends its command and its stderr as stop hook feedback](../../features/hook/prompt-and-stop.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |

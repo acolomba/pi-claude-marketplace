@@ -83,7 +83,7 @@ These scenarios show it. The first group is in [`features/hook/foreground-childr
 
 ### Which events run in a child
 
-In a child, the individual tool events, `PermissionRequest`, `PostToolBatch`, `StopFailure`, `SubagentStart`, and `SubagentStop` run hooks. The other events belong to the main session, so a child does not run them (D-PG3-04, D-RG4-04). Claude Code also runs plugin tool hooks for the tool calls of a subagent, runs `StopFailure` in a failed subagent, and runs `Stop` only for the main agent.
+In a child, the individual tool events, `PreSkillShellCommand`, `PermissionRequest`, `PostToolBatch`, `StopFailure`, `SubagentStart`, and `SubagentStop` run hooks. The other events belong to the main session, so a child does not run them (D-PG3-04, D-RG4-04). Claude Code also runs plugin tool hooks for the tool calls of a subagent, runs `StopFailure` in a failed subagent, and runs `Stop` only for the main agent.
 
 | Event                 | Main session                                                    | pi-subagents child                                        |
 | --------------------- | --------------------------------------------------------------- | --------------------------------------------------------- |
@@ -189,7 +189,7 @@ A later load of a main session reaps a child's journal only when the child's pro
 | `ConfigChange`                     | ✓           | ✗   | Declined under D-CPL10-04. Pi does not let an extension veto an explicit reload.                                                                                                                                                                                                                              |
 | `Setup`                            | ✓           | ✗   | Pi keeps its own command line. The extension registers none of `--init`, `--init-only` or `--maintenance` (D-CPL10-01).                                                                                                                                                                                       |
 | `InstructionsLoaded`               | ✓           | ⚠   | Reports the files Pi selects for the first prompt and repeats the list after a successful compaction. See [InstructionsLoaded](#instructionsloaded).                                                                                                                                                          |
-| `PreSkillShellCommand`             | ✓           | ✗   | not built yet (`hook.event.PreSkillShellCommand`). This extension runs the `!` commands of a skill or command itself, so nothing checks those commands here, even when a plugin uses the event as a guard. See the [measured contract](research/claude-hooks-vs-pi-events.md#preskillshellcommand) (D-CF1-02) |
+| `PreSkillShellCommand`             | ✓           | ✓   | Checks embedded commands before launch. See [Embedded shell commands](#embedded-shell-commands).                                                                                                                                                                                                              |
 | `Interrupt`                        | ✓           | ⚠   | Runs on an external abort of the main session and when a permission hook interrupts the turn. See [Interrupt](#interrupt).                                                                                                                                                                                    |
 
 A hook on an event that the bridge does not support is never dropped silently. If the plugin has at least one supported component (a supported hook, a skill, a command, an agent, a workflow, or an MCP server that an MCP implementation runs), it reports `(partially-available)` with the reason `{unsupported hooks}`, and `plugin info` lists the hook as `<event> (unsupported)`. You install such a plugin with `--partial`, and its supported hooks then run (D-CF5-19). A plugin with no supported component reports `(unavailable)` with the same reason, and `--partial` does not install it (D-NSC-01).
@@ -688,9 +688,17 @@ Two behaviors stay different from Claude Code:
 
 In print mode, in JSON mode, and in a prompt that an RPC client sends, a text that starts with `!` is a prompt. `UserPromptSubmit` runs for it, as in Claude Code's print mode and JSON input.
 
-The `!` commands in the body of a skill or command are another matter (see [Context commands](skills-commands-compatibility.md#context-commands)). Claude Code runs `PreSkillShellCommand` hooks for them and no `PreToolUse` hook. That event is not built yet (`hook.event.PreSkillShellCommand`), so the bridge runs no hook for them. A plugin that declares a hook on the event is `(partially-available)` with `{unsupported hooks}`, or `(unavailable)` when it has no supported component (see [Events](#events)).
+The [shell line scenario](../features/hook/shell-line.feature) checks that Pi's own shell input runs without prompt or tool hooks.
 
-The [shell line scenario](../features/hook/shell-line.feature) proves that the line runs and that no prompt hook and no tool hook runs for it.
+### Embedded shell commands
+
+`PreSkillShellCommand` checks each enabled [embedded shell command](skills-commands-compatibility.md#context-commands) before any of them start. It runs for typed plugin skills and commands, including those that fork, and for explicit `run_plugin_command` calls. Reading a skill file or preloading skill text into an agent starts no shell command. A skill's own hooks become active after its first inline expansion.
+
+Match `Bash` or `PowerShell` with `matcher`. Use `if` to select the filled command, for example `Bash(git status *)`. The input carries the shell in `tool_name`, the command in `tool_input.command`, a separate `tool_use_id` for each command, the plugin-qualified `command_name`, `command_source` set to `plugin`, and `invoked_by` set to `user` or `claude`. The bridge emits no separate tool events for the embedded shell.
+
+Command, HTTP and MCP tool hooks can answer with `PreSkillShellCommand` or `PreToolUse` as the response event name. The default timeout is 600 seconds. A denial, a request for approval, a deferral, exit code 2 or an attempted `updatedInput` blocks that command. The model gets the reason in its place. Prompt and agent handlers block without calling a model. A failed hook or timeout lets the command run unless `onFailure` is `block`. A `continue: false` response stops the whole invocation before any shell command starts.
+
+See the [shell hook scenarios](../features/hook/skill-shell.feature) and the [upstream probes](research/claude-hooks-vs-pi-events.md#preskillshellcommand).
 
 ### FileChanged
 
@@ -729,8 +737,6 @@ The parity ledger records the reason for each event that the bridge leaves out. 
 **Not built yet** -- there is a way to build each of these events:
 
 - `PermissionDenied` -- pi-subagents returns the same error for a fixed rule and a model decision. The extension cannot tell which one refused the call (`hook.event.PermissionDenied`).
-
-- `PreSkillShellCommand` -- the hook does not run, so it guards nothing here. This extension runs the `!` commands of skills and commands itself, so Pi lacks nothing for this event (`hook.event.PreSkillShellCommand`).
 
 - `MessageDisplay` -- Pi lets an extension change the Markdown of a message before it appears (`hook.event.MessageDisplay`).
 

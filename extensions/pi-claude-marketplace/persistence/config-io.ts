@@ -80,6 +80,7 @@ const CONFIG_SCHEMA = Type.Object({
   plugins: Type.Optional(Type.Record(Type.String(), PLUGIN_CONFIG_ENTRY_SCHEMA)),
   autoapply: Type.Optional(Type.Boolean()),
   disableAllHooks: Type.Optional(Type.Boolean()),
+  disableSkillShellExecution: Type.Optional(Type.Boolean()),
   allowedHttpHookUrls: Type.Optional(Type.Array(Type.String())),
   httpHookAllowedEnvVars: Type.Optional(Type.Array(Type.String())),
 });

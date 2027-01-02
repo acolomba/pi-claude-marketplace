@@ -27,8 +27,10 @@ export {
   compact,
   convertToLlm,
   DefaultPackageManager,
+  detectSupportedImageMimeTypeFromFile,
   getAgentDir,
   parseArgs as parsePiArgs,
+  resizeImage,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 

@@ -29,6 +29,7 @@ describe("rewakeLabel", () => {
     ["Notification", { notification_type: "idle_prompt" }, "Notification:idle_prompt"],
     ["FileChanged", { file_path: "/work/.env" }, "FileChanged"],
     ["InstructionsLoaded", { load_reason: "compact" }, "InstructionsLoaded:compact"],
+    ["PreSkillShellCommand", { tool_name: "Bash" }, "PreSkillShellCommand:Bash"],
     ["PreToolUse", { tool_name: 7 }, "PreToolUse"],
     ["SessionStart", {}, "SessionStart"],
     ["SessionStart", null, "SessionStart"],

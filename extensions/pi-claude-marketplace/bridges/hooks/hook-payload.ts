@@ -24,6 +24,7 @@ import { translatePostToolBatch } from "./payloads/post-tool-batch.ts";
 import { translatePostToolUseFailure } from "./payloads/post-tool-use-failure.ts";
 import { translatePostToolUse } from "./payloads/post-tool-use.ts";
 import { translatePreCompact } from "./payloads/pre-compact.ts";
+import { translatePreSkillShellCommand } from "./payloads/pre-skill-shell-command.ts";
 import { translatePreToolUse } from "./payloads/pre-tool-use.ts";
 import { translateSessionEnd } from "./payloads/session-end.ts";
 import { translateSessionStart } from "./payloads/session-start.ts";
@@ -68,6 +69,7 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   Notification: translateNotification,
   FileChanged: translateFileChanged,
   InstructionsLoaded: translateInstructionsLoaded,
+  PreSkillShellCommand: translatePreSkillShellCommand,
 };
 
 /**
@@ -102,6 +104,7 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   Notification: ["message", "notification_type"],
   FileChanged: ["file_path", "event"],
   InstructionsLoaded: ["file_path", "memory_type", "load_reason"],
+  PreSkillShellCommand: ["toolName", "input", "toolCallId", "commandName", "invokedBy"],
 };
 
 /**

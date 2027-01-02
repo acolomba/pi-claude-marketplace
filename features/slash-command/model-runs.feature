@@ -1,8 +1,8 @@
 Feature: Slash command model runs
 
-  Protects how the model runs a bridged command on its own, as Claude Code's Skill tool does: a tool
-  lists the described commands and returns a command's filled body without running its context
-  commands. A local marketplace and a scripted model stand in for published and real ones.
+  The model can run an installed command, receive its current shell output and avoid
+  duplicate instructions. A local marketplace and a scripted model stand in for published
+  plugins and a live model.
 
   Background:
     Given pi runs with the scripted model
@@ -53,14 +53,14 @@ Feature: Slash command model runs
       | 1    | user | hello |
     Then the model call 1 is offered the tool "run_plugin_command" with this description:
       """
-      Run a slash command of an installed Claude Code plugin when the user's request matches it. The result is the command's instructions with the arguments filled in. Follow them as if the user had typed the command. Its !`command` lines are not run.
+      Run a slash command of an installed Claude Code plugin when the user's request matches it. The result is the command's instructions with the arguments filled in. Follow them as if the user had typed the command. Its !`command` lines run unless disabled.
 
       The following commands are available:
       - demo:advise: Give advice. - Use when the user asks for advice.
       - demo:deploy: Deploys the branch.
       """
 
-  Scenario: The model runs a command through the tool and gets its filled body with its context command not run
+  Scenario: The model gets the command arguments and the current shell output through the tool
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
@@ -74,7 +74,66 @@ Feature: Slash command model runs
       | 1    | user        | Deploy to production.                                                      |
       | 2    | user        | Deploy to production.                                                      |
       | 2    | assistant   | tool call run_plugin_command {"command":"demo:deploy","args":"production"} |
-      | 2    | tool result | run_plugin_command returned: Deploy production now. Status: !`printf ran`  |
+      | 2    | tool result | run_plugin_command returned: Deploy production now. Status: ran            |
+
+  Scenario: The model gets a reminder until the command produces different output
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "status" described as "Checks progress." with this body:
+      """
+      Status: !`printf x >> progress; if [ "$(wc -c < progress)" -lt 3 ]; then printf waiting; else printf complete; fi`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool               | arguments                 |
+      |       | run_plugin_command | {"command":"demo:status"} |
+      |       | run_plugin_command | {"command":"demo:status"} |
+      |       | run_plugin_command | {"command":"demo:status"} |
+      | Done. |                    |                           |
+    When the user prompts "Check progress three times."
+    Then the model receives these calls:
+      | call | role        | text                                                                  |
+      | 1    | user        | Check progress three times.                                           |
+      | 2    | user        | Check progress three times.                                           |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:status"}                |
+      | 2    | tool result | run_plugin_command returned: Status: waiting                          |
+      | 3    | user        | Check progress three times.                                           |
+      | 3    | assistant   | tool call run_plugin_command {"command":"demo:status"}                |
+      | 3    | tool result | run_plugin_command returned: Status: waiting                          |
+      | 3    | assistant   | tool call run_plugin_command {"command":"demo:status"}                |
+      | 3    | tool result | run_plugin_command returned: Command "demo:status" is already loaded. |
+      | 4    | user        | Check progress three times.                                           |
+      | 4    | assistant   | tool call run_plugin_command {"command":"demo:status"}                |
+      | 4    | tool result | run_plugin_command returned: Status: waiting                          |
+      | 4    | assistant   | tool call run_plugin_command {"command":"demo:status"}                |
+      | 4    | tool result | run_plugin_command returned: Command "demo:status" is already loaded. |
+      | 4    | assistant   | tool call run_plugin_command {"command":"demo:status"}                |
+      | 4    | tool result | run_plugin_command returned: Status: complete                         |
+
+  Scenario: The model cannot run a shell command that the project disabled
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "report" described as "Reports progress." with this body:
+      """
+      Status: !`touch report-ran`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope project and layer local, with this text:
+      """
+      {"disableSkillShellExecution":true}
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool               | arguments                 |
+      |        | run_plugin_command | {"command":"demo:report"} |
+      | Noted. |                    |                           |
+    When the user prompts "Report progress."
+    Then the model receives these calls:
+      | call | role        | text                                                                              |
+      | 1    | user        | Report progress.                                                                  |
+      | 2    | user        | Report progress.                                                                  |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:report"}                            |
+      | 2    | tool result | run_plugin_command returned: Status: [shell command execution disabled by policy] |
+    Then the project has no file "report-ran"
 
   Scenario: The model gets the project directory of a user-scope command through the tool (PG-CORE-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the slash command "where" with this command file:

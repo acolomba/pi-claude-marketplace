@@ -138,6 +138,28 @@ test("D-CF1-02: keeps a $& sequence in the output literal", async () => {
   assert.strictEqual(expanded, "Cost: $& and $1");
 });
 
+test("replaces only the matched command when a literal example comes first", async () => {
+  // arrange
+  const run = tableRun({ pwd: "/work" }, []);
+
+  // act
+  const expanded = await expandContextInjections("literal!`pwd` and !`pwd`", run, NO_MARKS);
+
+  // assert
+  assert.strictEqual(expanded, "literal!`pwd` and /work");
+});
+
+test("keeps a later command literal in the output of an earlier command", async () => {
+  // arrange
+  const run = tableRun({ example: "!`pwd`", pwd: "/work" }, []);
+
+  // act
+  const expanded = await expandContextInjections("!`example` then !`pwd`", run, NO_MARKS);
+
+  // assert
+  assert.strictEqual(expanded, "!`pwd` then /work");
+});
+
 test("D-CF1-02: runs a fenced command with LF line ends and no surrounding space", async () => {
   // arrange
   const commands: string[] = [];
@@ -340,6 +362,16 @@ for (const { title, text, expected } of [
     text: "Use `@a.md` here",
     expected: "Use `@a.md` here",
   },
+  {
+    title: "keeps a literal example when it masks file mentions in a command",
+    text: "literal!`cat @a.md` and !`cat @a.md`",
+    expected: "literal!`cat @a.md` and !",
+  },
+  {
+    title: "uses one placeholder for a fence that contains an inline pattern",
+    text: "```!\necho ' !`pwd`'\n``` and @b.md",
+    expected: "! and @b.md",
+  },
 ]) {
   test(title, () => {
     // arrange
@@ -352,3 +384,238 @@ for (const { title, text, expected } of [
     assert.strictEqual(stripped, expectedText);
   });
 }
+
+for (const shell of ["bash", "powershell"] as const) {
+  const common = [
+    "grep x",
+    "rg x",
+    "egrep x",
+    "fgrep x",
+    "git grep x",
+    "git diff",
+    "grep missing /dev/null 2>&1",
+    "grep 'a&b' \"c;d|e\"",
+  ];
+  const bash = ["find .", "diff a b", "test -e x", "[ -e x ]"];
+  const bashArguments = [
+    "rg a\\|b",
+    "grep missing &>/dev/null",
+    "grep missing <&0",
+    "grep missing >|out",
+    'grep "a\\";b"',
+  ];
+  const powershell = ["findstr x"];
+  const specific = shell === "bash" ? [...bash, ...bashArguments] : powershell;
+  for (const command of [...common, ...specific]) {
+    test(`keeps output when ${command} exits 1 in ${shell}`, async () => {
+      // arrange
+      const run: ShellRun = () =>
+        Promise.resolve({ kind: "exited", code: 1, stdout: "difference\n", stderr: "", shell });
+
+      // act
+      const expanded = await expandContextInjections("!`" + command + "`", run, NO_MARKS);
+
+      // assert
+      assert.strictEqual(expanded, "difference");
+    });
+  }
+
+  for (const command of [
+    "grepper x",
+    "git status",
+    "grep x; false",
+    "rg x | other",
+    "grep x && false",
+    "grep x\nfalse",
+    "grep x 2>&1; false",
+    "grep x 2>&1 && false",
+    ...(shell === "bash"
+      ? ['grep \\"; false # "', "grep a\\\\; false", "grep a\\>& false", "grep 'a\\'; false"]
+      : ["rg a\\|b"]),
+    ...(shell === "bash" ? powershell : bash),
+  ]) {
+    test(`rejects exit 1 from ${JSON.stringify(command)} in ${shell}`, async () => {
+      // arrange
+      const run: ShellRun = () =>
+        Promise.resolve({ kind: "exited", code: 1, stdout: "", stderr: "failed", shell });
+
+      // act & assert
+      await assert.rejects(
+        expandContextInjections("!`" + command + "`", run, NO_MARKS),
+        ContextInjectionError,
+      );
+    });
+  }
+}
+
+test("keeps output when a PowerShell backtick escapes a pipe in a search", async () => {
+  // arrange
+  const run: ShellRun = () =>
+    Promise.resolve({ kind: "exited", code: 1, stdout: "miss", stderr: "", shell: "powershell" });
+
+  // act
+  const expanded = await expandContextInjections("```!\nrg a`|b\n```", run, NO_MARKS);
+
+  // assert
+  assert.strictEqual(expanded, "miss");
+});
+
+test("rejects a grep error even when a miss would be valid", async () => {
+  // arrange
+  const run: ShellRun = () => Promise.resolve(bashExit("", "unreadable", 2));
+
+  // act & assert
+  await assert.rejects(
+    expandContextInjections("!`grep x file`", run, NO_MARKS),
+    ContextInjectionError,
+  );
+});
+
+test("disabled patterns bypass option expansion and execution", async () => {
+  // arrange
+  const deny = () => assert.fail("disabled pattern evaluated");
+  const replacement = "[shell command execution disabled by policy]";
+
+  // act
+  const text = await expandContextInjections(
+    "literal!`echo x` a !`echo x` b ```!\necho y\n```",
+    deny,
+    {
+      command: deny,
+      authored: deny,
+    },
+    { disabled: () => Promise.resolve(true), format: deny, preflight: deny },
+  );
+
+  // assert
+  assert.strictEqual(text, `literal!\`echo x\` a ${replacement} b ${replacement}`);
+});
+
+test("formats each successful shell result separately", async () => {
+  // arrange
+  const calls: string[] = [];
+  const run = tableRun({ one: "1", two: "2" }, calls);
+
+  // act
+  const text = await expandContextInjections("!`one` !`two`", run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve("[" + output + "]"),
+  });
+
+  // assert
+  assert.strictEqual(text, "[1] [2]");
+  assert.deepStrictEqual(calls, ["one", "two"]);
+});
+
+test("checks every command before launch and replaces only the blocked command", async () => {
+  // arrange
+  const events: string[] = [];
+  const run = tableRun({ first: "one", last: "three" }, events);
+
+  // act
+  const text = await expandContextInjections(
+    "!`print <m>` !`last`\n```!\nfirst\n```",
+    run,
+    ONE_MARK,
+    {
+      disabled: () => Promise.resolve(false),
+      format: (output) => Promise.resolve("[" + output + "]"),
+      preflight: async ({ command, displayCommand, index }) => {
+        if (index === 2) {
+          await Promise.resolve();
+        }
+
+        events.push(`check ${index} ${command} (${displayCommand})`);
+        return index === 2 ? { kind: "block", reason: "no printing" } : { kind: "allow" };
+      },
+    },
+  );
+
+  // assert
+  assert.strictEqual(text, "[not run: blocked by hook: no printing] [three]\n[one]");
+  assert.deepStrictEqual(events, [
+    "check 1 first (first)",
+    "check 2 print value (print ${user_config.word})",
+    "check 3 last (last)",
+    "first",
+    "last",
+  ]);
+});
+
+test("a late hook stop prevents all commands from launching", async () => {
+  // arrange
+  const commands: string[] = [];
+  const run = tableRun({ one: "one", two: "two" }, commands);
+
+  // act
+  const expanding = expandContextInjections("!`one` !`two`", run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve(output),
+    preflight: async ({ index }) => {
+      if (index === 2) {
+        await Promise.resolve();
+        return { kind: "stop", reason: "maintenance" };
+      }
+
+      return { kind: "allow" };
+    },
+  });
+
+  // assert
+  await assert.rejects(expanding, {
+    name: "ContextInjectionError",
+    pattern: "!`two`",
+    reason: "not-started",
+    message: "Operation stopped by hook: maintenance",
+  });
+  assert.deepStrictEqual(commands, []);
+});
+
+test("a stop without a reason ends the checks and gives the plain stop message", async () => {
+  // arrange
+  const events: string[] = [];
+  const run = tableRun({}, events);
+
+  // act
+  const expanding = expandContextInjections("!`one` !`two`", run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve(output),
+    preflight: ({ command }) => {
+      events.push(`check ${command}`);
+      return Promise.resolve({ kind: "stop", reason: "" });
+    },
+  });
+
+  // assert
+  await assert.rejects(expanding, {
+    name: "ContextInjectionError",
+    pattern: "!`one`",
+    reason: "not-started",
+    message: "Operation stopped by hook",
+  });
+  assert.deepStrictEqual(events, ["check one"]);
+});
+
+test("D-CPL12-06: checks the whole script once and runs only the allowed outside command", async () => {
+  // arrange
+  const events: string[] = [];
+  const run = tableRun({ outside: "ok" }, events);
+  const script = "echo ' !`nested`'";
+  const body = ["```!", script, "```", "!`outside`"].join("\n");
+
+  // act
+  const result = await expandContextInjections(body, run, NO_MARKS, {
+    disabled: () => Promise.resolve(false),
+    format: (output) => Promise.resolve(output),
+    preflight: ({ command }) => {
+      events.push("check " + command);
+      return Promise.resolve(
+        command === script ? { kind: "block", reason: "blocked" } : { kind: "allow" },
+      );
+    },
+  });
+
+  // assert
+  assert.deepStrictEqual(events, ["check " + script, "check outside", "outside"]);
+  assert.strictEqual(result, "[not run: blocked by hook: blocked]\nok");
+});

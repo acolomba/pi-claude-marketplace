@@ -1279,3 +1279,61 @@ test("uses only stderr for a FileChanged exit 2", () => {
   assert.deepStrictEqual(warning, { kind: "block", fromStderr: true, reason: "warning" });
   assert.deepStrictEqual(silent, { kind: "noop" });
 });
+
+for (const hookEventName of ["PreSkillShellCommand", "PreToolUse"]) {
+  test(`rejects ${hookEventName} input changes before spending a skill hook`, () => {
+    // arrange
+    const updatedInput = { command: "echo changed" };
+    const answer = JSON.stringify({
+      hookSpecificOutput: { hookEventName, updatedInput, permissionDecision: "allow" },
+    });
+
+    // act
+    const result = parseHookStdout(0, answer, "", "PreSkillShellCommand");
+
+    // assert
+    assert.deepStrictEqual(result, {
+      kind: "block",
+      reason: "the hook changed the command, which isn't supported here",
+    });
+  });
+}
+
+for (const [fields, expected] of [
+  [{ permissionDecision: "allow", additionalContext: "ignore" }, { kind: "noop" }],
+  [{ permissionDecision: "deny" }, { kind: "block" }],
+  [
+    { permissionDecision: "ask", permissionDecisionReason: "check first" },
+    { kind: "block", reason: "check first" },
+  ],
+  [
+    { permissionDecision: "defer" },
+    { kind: "block", reason: "the hook asked for approval, which a skill can't wait for" },
+  ],
+] as const) {
+  test(`a skill shell hook answers ${fields.permissionDecision} with a user message`, () => {
+    // arrange
+    const hookEventName = "PreSkillShellCommand";
+    const answer = JSON.stringify({
+      systemMessage: "checked",
+      hookSpecificOutput: { hookEventName, ...fields },
+    });
+
+    // act
+    const result = parseHookStdout(0, answer, "", hookEventName);
+
+    // assert
+    assert.deepStrictEqual(result, { ...expected, systemMessage: "checked" });
+  });
+}
+
+test("a skill shell hook can stop the entire invocation", () => {
+  // arrange
+  const answer = JSON.stringify({ continue: false, stopReason: "stop" });
+
+  // act
+  const result = parseHookStdout(0, answer, "", "PreSkillShellCommand");
+
+  // assert
+  assert.deepStrictEqual(result, { kind: "stop", stopReason: "stop" });
+});

@@ -370,23 +370,25 @@ describe("loadConfig", () => {
     });
   });
 
-  test("rejects a string in disableAllHooks", async (t) => {
-    // arrange
-    const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-hooks-"));
-    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
-    const filePath = path.join(scopeRoot, "claude-plugins.json");
-    await writeFile(filePath, '{"disableAllHooks":"false"}');
+  for (const setting of ["disableAllHooks", "disableSkillShellExecution"]) {
+    test(`rejects a string in ${setting}`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(tmpdir(), "config-io-policy-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      await writeFile(filePath, JSON.stringify({ [setting]: "false" }));
 
-    // act
-    const loadedConfig = await loadConfig(filePath);
+      // act
+      const loadedConfig = await loadConfig(filePath);
 
-    // assert
-    assert.deepStrictEqual(loadedConfig, {
-      status: "invalid",
-      filePath,
-      error: "schema validation failed: /disableAllHooks: must be boolean",
+      // assert
+      assert.deepStrictEqual(loadedConfig, {
+        status: "invalid",
+        filePath,
+        error: `schema validation failed: /${setting}: must be boolean`,
+      });
     });
-  });
+  }
 
   for (const autoapply of [true, false]) {
     test(`AAP-01: keeps an autoapply of ${String(autoapply)}`, async (t) => {

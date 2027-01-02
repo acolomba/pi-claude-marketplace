@@ -54,6 +54,7 @@ describe("classifyHandler", () => {
       Notification: noModel,
       FileChanged: noModel,
       InstructionsLoaded: noModel,
+      PreSkillShellCommand: noModel,
     };
 
     // act

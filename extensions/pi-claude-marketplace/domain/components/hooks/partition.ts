@@ -117,6 +117,12 @@ function matcherCondition(event: BucketAEvent, rawMatcher: string): MatcherCondi
   }
 }
 
+function admissionFor(event: BucketAEvent, type: string): ReturnType<typeof classifyHandler> {
+  const admission = classifyHandler(event, type);
+  // A matching model hook blocks a skill shell command without calling a model.
+  return event === "PreSkillShellCommand" && admission === "type-mismatch" ? "runs" : admission;
+}
+
 function partitionHandlers(
   event: BucketAEvent,
   matcher: string,
@@ -126,7 +132,7 @@ function partitionHandlers(
 ): HooksConfig[string][number] | undefined {
   const supportedHandlers: HookHandlerEntry[] = [];
   for (const handler of group.hooks) {
-    const admission = classifyHandler(event, handler.type);
+    const admission = admissionFor(event, handler.type);
     if (admission === "runs") {
       supportedHandlers.push(handler);
     } else if (admission === "type-mismatch") {
@@ -150,7 +156,7 @@ function dropUnusableGroup(
 ): void {
   let mismatches = 0;
   for (const handler of group.hooks) {
-    if (classifyHandler(event, handler.type) === "type-mismatch") {
+    if (admissionFor(event, handler.type) === "type-mismatch") {
       mismatched.push({ event, matcher, handlerType: handler.type as ClaudeHandlerType });
       mismatches += 1;
     }

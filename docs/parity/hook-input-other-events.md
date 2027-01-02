@@ -2,11 +2,11 @@
 
 # Hook input of the other events
 
-Each row is a field that an event gives its hooks. The extension does not run these events yet.
+Each row describes a field sent to a hook for its event.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (25)
+## Open (18)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -28,17 +28,10 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PreModelSwitch.requested_model` | Gives the name with which the user asked for the model, such as `opus`, or `null` for the default model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.source` | Says where the request came from: `command`, `picker`, or `sdk`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
 | `hook.input.PreModelSwitch.to_model` | Names the model that the session would use after the switch. A matcher selects by the canonical name of this model. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-input) |
-| `hook.input.PreSkillShellCommand.command_name` | Names the skill or command that is loading, such as `my-plugin:deploy`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.PreSkillShellCommand.command_source` | Says where the skill or command comes from, such as `userSettings`, `projectSettings`, `plugin`, or `builtin`. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.PreSkillShellCommand.hook_event_name` | Names the event, `PreSkillShellCommand`, so that one script can serve several events. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.PreSkillShellCommand.invoked_by` | Says who started the skill or command: `user`, `claude`, or `other`, such as a subagent that loads the skill at its start. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.PreSkillShellCommand.tool_input` | Holds the shell command in its field `command`, as it would run, with the arguments filled in. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.PreSkillShellCommand.tool_name` | Names the shell tool that is about to run the command: `Bash` or `PowerShell`. A matcher selects by this name. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.PreSkillShellCommand.tool_use_id` | Identifies this command. The id belongs to no tool call in the transcript. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 
-## Works, with a limit (2)
+## Works, with a limit (3)
 
 It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
 
@@ -46,6 +39,7 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | --- | --- | --- | --- |
 | `hook.input.Interrupt.reason` | Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`. | A stop by another extension looks like a user stop. A permission hook can report a system denial directly. Reason: @earendil-works/pi-coding-agent 1.11.0 lacks this: The abort flag identifies neither the caller nor the reason. (read: dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext)<br>[Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature)<br>[A permission denial that ends the turn runs the system Interrupt hook once](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.Interrupt.source` | Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value. | A stop by another extension looks like a user stop. A permission hook can report a system denial directly. Reason: @earendil-works/pi-coding-agent 1.11.0 lacks this: The abort flag identifies neither the caller nor the reason. (read: dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext)<br>[Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature)<br>[A permission denial that ends the turn runs the system Interrupt hook once](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
+| `hook.input.PreSkillShellCommand.invoked_by` | Says who started the skill or command: `user`, `claude`, or `other`, such as a subagent that loads the skill at its start. | Preloaded plugin skills stay as text in an agent prompt. They start no shell command and send no `other` invocation. Reason: pi-subagents 0.91.0 lacks this: Agent preloads provide skill references in the prompt without an invocation callback for the extension. (read: src/agents/skills.js, buildSkillInjection and src/runs/foreground/execution.js, resolveSkillsWithFallback)<br>[A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 
 ## Not possible today (6)
 
@@ -119,7 +113,7 @@ The maintainer decided against this.
 | `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 
-## Works (19)
+## Works (25)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -144,3 +138,9 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.input.PostToolBatch.tool_calls.tool_name` | Names the tool of one call in the batch, such as `Read` or `mcp__<server>__<tool>`. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PostToolBatch.tool_calls.tool_response` | Holds the result of one call as the model reads it: a text or a list of content blocks, and not the object that a `PostToolUse` hook gets. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
 | `hook.input.PostToolBatch.tool_calls.tool_use_id` | Identifies one call in the batch. | [One batch hook sees both results and adds context to the next model call](../../features/hook/post-tool-batch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
+| `hook.input.PreSkillShellCommand.command_name` | Names the skill or command that is loading, such as `my-plugin:deploy`. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
+| `hook.input.PreSkillShellCommand.command_source` | Says where the skill or command comes from, such as `userSettings`, `projectSettings`, `plugin`, or `builtin`. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
+| `hook.input.PreSkillShellCommand.hook_event_name` | Names the event, `PreSkillShellCommand`, so that one script can serve several events. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
+| `hook.input.PreSkillShellCommand.tool_input` | Holds the shell command in its field `command`, as it would run, with the arguments filled in. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
+| `hook.input.PreSkillShellCommand.tool_name` | Names the shell tool that is about to run the command: `Bash` or `PowerShell`. A matcher selects by this name. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
+| `hook.input.PreSkillShellCommand.tool_use_id` | Identifies this command. The id belongs to no tool call in the transcript. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature)<br>[A shell hook denies a fenced command that the model starts explicitly](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |

@@ -53,9 +53,13 @@ export async function atomicWriteSecretJson(filePath: string, value: unknown): P
  * hooks bridge saves a context string over the model's limit with it
  * (D-PG5-15).
  */
-export async function atomicWriteText(filePath: string, text: string): Promise<void> {
+export async function atomicWriteText(
+  filePath: string,
+  text: string,
+  mode?: number,
+): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFileAtomic(filePath, text, { encoding: "utf8" });
+  await writeFileAtomic(filePath, text, { encoding: "utf8", ...(mode !== undefined && { mode }) });
 }
 
 /**

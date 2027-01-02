@@ -22,20 +22,20 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Agents](agents.md) | 9 | 16 | 0 | 5 | 0 | 12 | 34 |
 | [Commands](commands.md) | 2 | 17 | 3 | 12 | 19 | 7 | 16 |
-| [Hook events](hook-events.md) | 5 | 18 | 1 | 13 | 2 | 0 | 2 |
+| [Hook events](hook-events.md) | 4 | 18 | 1 | 13 | 2 | 0 | 3 |
 | [Hook handlers](hook-handlers.md) | 4 | 18 | 3 | 4 | 1 | 7 | 68 |
-| [Hook input of the other events](hook-input-other-events.md) | 25 | 2 | 6 | 40 | 5 | 0 | 19 |
+| [Hook input of the other events](hook-input-other-events.md) | 18 | 3 | 6 | 40 | 5 | 0 | 25 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 1 | 3 | 0 | 0 | 0 | 0 | 31 |
 | [Hook input](hook-input.md) | 0 | 30 | 0 | 0 | 1 | 1 | 33 |
-| [Hook matchers and conditions](hook-matchers.md) | 3 | 13 | 2 | 7 | 3 | 0 | 33 |
-| [Hook output](hook-output.md) | 11 | 17 | 2 | 11 | 1 | 3 | 50 |
-| [How hooks run](hook-running.md) | 11 | 6 | 1 | 8 | 5 | 1 | 44 |
+| [Hook matchers and conditions](hook-matchers.md) | 1 | 13 | 2 | 7 | 3 | 0 | 35 |
+| [Hook output](hook-output.md) | 7 | 17 | 2 | 11 | 1 | 3 | 54 |
+| [How hooks run](hook-running.md) | 10 | 6 | 1 | 8 | 5 | 1 | 45 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 2 | 7 | 0 | 43 | 2 | 20 | 13 |
 | [The plugin manifest](manifest.md) | 3 | 9 | 0 | 0 | 6 | 12 | 30 |
 | [Marketplaces](marketplaces.md) | 0 | 16 | 0 | 0 | 2 | 13 | 63 |
 | [MCP servers](mcp-servers.md) | 7 | 14 | 0 | 3 | 16 | 1 | 22 |
 | [Components and options of a plugin](plugin-components.md) | 3 | 9 | 0 | 0 | 10 | 0 | 27 |
-| [Settings and environment variables](settings-and-variables.md) | 38 | 10 | 0 | 1 | 34 | 26 | 9 |
+| [Settings and environment variables](settings-and-variables.md) | 36 | 10 | 0 | 1 | 34 | 26 | 11 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 3 | 11 | 0 | 0 | 0 | 11 | 41 |
-| [Skills](skills.md) | 18 | 10 | 0 | 2 | 2 | 3 | 27 |
+| [Skills](skills.md) | 8 | 15 | 0 | 2 | 4 | 3 | 30 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |
