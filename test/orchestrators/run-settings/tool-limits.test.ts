@@ -201,6 +201,26 @@ test("D-RG5-03: compiles a record's path rules again when the session's director
   verify(second);
 });
 
+test("resolves inherited rules from the parent and the read operand from the child", async () => {
+  // arrange
+  const ctx = projectContext(6);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(./private)"), {
+    inheritedCwd: "/parent",
+  });
+  const rules = ["Read(./own)"];
+
+  // act
+  const refusals = [
+    await judge.early(toolCall("read", { path: "../parent/private" }), ctx, rules),
+    await judge.early(toolCall("read", { path: "private" }), ctx, rules),
+    await judge.early(toolCall("read", { path: "own" }), ctx, rules),
+  ];
+
+  // assert
+  assert.deepStrictEqual(refusals, [PATH_DENIED, undefined, PATH_DENIED]);
+  verify(ctx);
+});
+
 /** The refusal of a call that changes a file under a `Read` rule. */
 function readRuleDenied(change: string): { block: boolean; reason: string } {
   return {
@@ -1790,4 +1810,23 @@ test("D-RG5-07: while the run's limits are too large for the variable, a call th
   assert.strictEqual(refusal, undefined);
   verify(pi);
   verify(view);
+});
+
+test("Bash can read a file whose normalized namesake is in a different denied folder", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 2);
+  await mkdir(join(root, "public", "sub"), { recursive: true });
+  await symlink("public/sub", join(root, "alias"), "dir");
+  await writeFile(join(root, "public", "key"), "visible");
+  await writeFile(join(root, "key"), "secret");
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+
+  // act
+  const refusal = await judge.early(toolCall("bash", { command: "cat alias/../key" }), ctx, [
+    "Read(/key)",
+  ]);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(ctx);
 });

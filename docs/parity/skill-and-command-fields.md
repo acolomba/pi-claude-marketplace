@@ -13,7 +13,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `skill.behavior.effort-reaches-a-child` | Runs a subagent that the model starts during a skill at the `effort` of the skill, when neither the agent nor the call sets a level. Today such a subagent does not get the level. The subagent of a fork gets the `effort` of its own skill. | PSKL-02 | [2.1.358](https://code.claude.com/docs/en/model-config#effort-level-of-subagents-and-teammates) |
-| `skill.behavior.tool-limits-in-an-in-process-child` | Refuses the tools that the `disallowed-tools` of a skill or command names also in a subagent that the model starts during the run. Today such a call runs in a subagent of Pi's own process, for example in one that the conversation waits for. In a subagent that runs in the background, and in the fork of a skill, the call is refused. | PHRN-09 | [2.1.358](https://code.claude.com/docs/en/skills#frontmatter-reference) |
+| `skill.behavior.tool-limits-in-an-in-process-child` | Refuses the tools that the `disallowed-tools` of a skill or command names also in a subagent that the model starts during the run. A foreground child whose header identifies the saved parent session inherits its active rules. Children without a matching parent file, including children of in-memory sessions, still lack this check. | PHRN-09 | [2.1.358](https://code.claude.com/docs/en/skills#frontmatter-reference) |
 
 ## Works, with a limit (11)
 

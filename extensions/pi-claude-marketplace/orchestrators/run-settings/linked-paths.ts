@@ -1,5 +1,5 @@
 import { promises as fs } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { isErrnoException } from "../../shared/errors.ts";
 import { isPathInside } from "../../shared/path-containment.ts";
@@ -104,5 +104,57 @@ export function createPathMatcher(
       targets.some((target) => glob.testAbsolute(target)) ||
       matchesThroughRule(glob, targets, platform)
     );
+  };
+}
+
+// A Bash file operand follows links before stepping through a parent directory. A lexical
+// collapse can therefore name a file in a completely different directory.
+async function bashSpellings(file: string, cwd: string): Promise<string[]> {
+  const written = isAbsolute(file) ? file : cwd + sep + file;
+  const normalized = resolve(cwd, file);
+  if (written === normalized) {
+    return [written];
+  }
+
+  const both = [written, normalized];
+  if (!written.includes(sep + ".." + sep) || basename(written) !== basename(normalized)) {
+    return both;
+  }
+
+  try {
+    const parent = await fs.realpath(dirname(written));
+    const [actual, folded] = await Promise.all([
+      fs.stat(parent, { bigint: true }),
+      fs.stat(dirname(normalized), { bigint: true }),
+    ]);
+    if (
+      actual.isDirectory() &&
+      folded.isDirectory() &&
+      actual.ino &&
+      folded.ino &&
+      (actual.dev !== folded.dev || actual.ino !== folded.ino)
+    ) {
+      return [written, join(parent, basename(written))];
+    }
+  } catch {
+    // A missing or unreadable parent cannot prove two different destinations.
+  }
+
+  return both;
+}
+
+/** Resolves the spellings of literal Bash operands once per judgment. */
+export function createBashPathMatcher(
+  files: readonly string[],
+  cwd: string,
+): ReturnType<typeof createPathMatcher> {
+  let matches: ReturnType<typeof createPathMatcher> | undefined;
+  return async (glob) => {
+    if (!matches) {
+      const names = await Promise.all(files.map((file) => bashSpellings(file, cwd)));
+      matches = createPathMatcher(names.flat(), process.platform);
+    }
+
+    return matches(glob);
   };
 }

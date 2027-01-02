@@ -706,7 +706,7 @@
       "capability": "Refuses the tools that the `disallowed-tools` of a skill or command names also in a subagent that the model starts during the run.",
       "state": "open",
       "requirement": "PHRN-09",
-      "note": "Today such a call runs in a subagent of Pi's own process, for example in one that the conversation waits for. In a subagent that runs in the background, and in the fork of a skill, the call is refused.",
+      "note": "A foreground child whose header identifies the saved parent session inherits its active rules. Children without a matching parent file, including children of in-memory sessions, still lack this check.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },

@@ -44,7 +44,6 @@
 // limit must not fail open (D-RG5-04).
 
 import { homedir } from "node:os";
-import { isAbsolute, resolve, sep } from "node:path";
 
 import { literalBashPaths } from "../../bridges/hooks/if-field/bash-paths.ts";
 import { commandLimitFires, scriptLimitFires } from "../../bridges/hooks/if-field/index.ts";
@@ -54,7 +53,7 @@ import { mapPiToClaudeToolName, type PiToolName } from "../../domain/components/
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
 import { createLimitCompiler, denied, hasSpecifier, WHOLE_AGENT_LIMIT } from "./limit-rules.ts";
-import { createPathMatcher } from "./linked-paths.ts";
+import { createBashPathMatcher, createPathMatcher } from "./linked-paths.ts";
 import { mcpRefusal, noSuchTool } from "./mcp-limits.ts";
 import {
   agentStart,
@@ -211,15 +210,8 @@ function bashMatchers(event: ToolCallEvent, ctx: ExtensionContext): Map<string, 
 
   const cwd = ctx.cwd;
   for (const access of ["Read", "Edit"] as const) {
-    // Bash follows a directory link before stepping through .., while
-    // path.resolve folds the parent step before the filesystem sees it.
-    const files = paths[access].flatMap((file) => {
-      const written = isAbsolute(file) ? file : cwd + sep + file;
-      const normalized = resolve(cwd, file);
-      return written === normalized ? [written] : [written, normalized];
-    });
-    if (files.length > 0) {
-      matchers.set(access, createPathMatcher(files, process.platform));
+    if (paths[access].length > 0) {
+      matchers.set(access, createBashPathMatcher(paths[access], cwd));
     }
   }
 
@@ -293,8 +285,9 @@ async function rewritePathRefusal(
 /**
  * Creates the judge of one extension load. Creating it reads nothing from
  * `pi` or `pluginNames`; `pluginNames` is the factory's one plugin name
- * table (D-PG6-19), `inherited` holds what a background child inherited from
- * the run that started it (D-RG5-07), `view` places an MCP tool and proves a
+ * table (D-PG6-19), `inherited` holds what a child inherited from the run
+ * that started it (D-RG5-07), and `inheritedCwd` anchors those rules when
+ * the parent supplies its directory. `view` places an MCP tool and proves a
  * `subagent` tool's source at the call, and `home` anchors a read path that
  * starts with `~`. `memoryServers` is the live set of the keys that this
  * session registered with pi-mcp-adapter in memory, for the view that the judge
@@ -317,14 +310,16 @@ export function createToolLimitJudge(
     memoryServers = new Set(),
     view = createHookToolView(pi, { memoryServers }),
     home = homedir,
+    inheritedCwd,
   }: {
     readonly memoryServers?: ReadonlySet<string>;
     readonly view?: HookToolView;
     readonly home?: () => string;
+    readonly inheritedCwd?: string;
   } = {},
 ): ToolLimitJudge {
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
-  const compileLimits = createLimitCompiler(inheritedRules, home);
+  const compileLimits = createLimitCompiler(inheritedRules, home, inheritedCwd);
 
   // D-RG5-07: an inherited whole `Skill`, `Workflow`, or `Agent` rule, with
   // the child text. A PreToolUse hook can rewrite a call that starts nothing into one

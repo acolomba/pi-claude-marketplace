@@ -26,6 +26,9 @@ Feature: Agent project trust
       | The README has no problems.     |          |                                                                                                        |
       | The reviewer found no problems. |          |                                                                                                        |
     When the user prompts "Ask the reviewer to check the README."
+    Then the system prompt of model call 1 has these counts of the given texts:
+      | text                                                                   | count |
+      | {"name":"demo:reviewer","description":"Reviews the files it is given."} | 1     |
     Then the model receives these calls:
       | call | role        | text                                                                                                                      |
       | 1    | user        | Ask the reviewer to check the README.                                                                                     |
@@ -55,6 +58,9 @@ Feature: Agent project trust
       |                                       | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"options":{"agentScope":"project"}} |
       | The reviewer needs a trusted project. |          |                                                                                                        |
     When the user prompts "Ask the reviewer to check the README."
+    Then the system prompt of model call 1 has these counts of the given texts:
+      | text                                                                   | count |
+      | {"name":"demo:reviewer","description":"Reviews the files it is given."} | 0     |
     Then the model receives these calls:
       | call | role        | text                                                                                                                      |
       | 1    | user        | Ask the reviewer to check the README.                                                                                     |
@@ -84,6 +90,9 @@ Feature: Agent project trust
       | The README has no problems.     |          |                                                                     |
       | The reviewer found no problems. |          |                                                                     |
     When the user prompts "Ask the reviewer to check the README."
+    Then the system prompt of model call 1 has these counts of the given texts:
+      | text                                                                   | count |
+      | {"name":"demo:reviewer","description":"Reviews the files it is given."} | 1     |
     Then the model receives these calls:
       | call | role        | text                                                                                   |
       | 1    | user        | Ask the reviewer to check the README.                                                  |
@@ -114,6 +123,9 @@ Feature: Agent project trust
       | The README has no problems.     |          |                                                                     |
       | The reviewer found no problems. |          |                                                                     |
     When the user prompts "Ask the reviewer to check the README."
+    Then the system prompt of model call 1 has these counts of the given texts:
+      | text                                                                   | count |
+      | {"name":"demo:reviewer","description":"Reviews the files it is given."} | 1     |
     Then the model receives these calls:
       | call | role        | text                                                                                   |
       | 1    | user        | Ask the reviewer to check the README.                                                  |

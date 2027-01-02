@@ -15,8 +15,10 @@
 // a call is refused only when an agent names only unknown tools.
 // IL-2: the warning goes through the notify chokepoint.
 
+import { SUBAGENT_TOOL_NAME } from "../domain/components/hooks/agent-call.ts";
 import { cutAtCodePoint } from "../domain/fork-agent.ts";
 import { shownValue } from "../domain/invocation-frontmatter.ts";
+import { pluginAgentPrompt } from "../orchestrators/agent-models/agent-discovery.ts";
 import {
   createAgentStarts,
   SUBAGENT_MODEL_VARIABLE,
@@ -42,6 +44,7 @@ import type {
 import type { ChangedCalls, ChangedEntry } from "../orchestrators/agent-models/changed-calls.ts";
 import type { ExtensionAPI, ExtensionContext } from "../platform/pi-api.ts";
 import type { Scope } from "../shared/types.ts";
+import type { AgentTool } from "./agent-names.ts";
 
 /** The warning about the models of agents in one load of a main Pi. */
 export interface AgentModelNotice {
@@ -248,4 +251,42 @@ export function registerBackgroundAgentStarts(
   createStarts: typeof createAgentStarts = createAgentStarts,
 ): () => void {
   return registerAround(pi, createStarts(pi));
+}
+
+/** Advertises the agents only where the model can call the companion itself. */
+export function registerAgentDiscovery(
+  pi: ExtensionAPI,
+  agentTool: AgentTool,
+  discover = pluginAgentPrompt,
+): void {
+  // Only user input can request delegation. A skill expansion or an idle
+  // companion notification can contain an example mention of its own.
+  let original = "";
+  pi.on("input", (event) => {
+    original = event.source === "extension" ? "" : event.text;
+  });
+  pi.on("before_agent_start", (event, ctx) => {
+    const request = event.messageType === "user" ? original : "";
+    original = "";
+    return guarded(async () => {
+      const options = event.systemPromptOptions;
+      if (
+        !options.selectedTools.includes(SUBAGENT_TOOL_NAME) ||
+        !(await agentTool(SUBAGENT_TOOL_NAME))
+      ) {
+        return undefined;
+      }
+
+      const guidance = await discover(request, ctx);
+      if (guidance !== undefined) {
+        if (options.forceSystemPrompt !== undefined) {
+          return { systemPrompt: [event.systemPrompt, guidance].join("\n\n") };
+        }
+
+        options.sections.plugin_agents = guidance;
+      }
+
+      return undefined;
+    });
+  });
 }

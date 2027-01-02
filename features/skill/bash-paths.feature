@@ -105,3 +105,22 @@ Feature: Skill Bash paths
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"printf rewrite"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Bash      | {tool use 1} | {"command":"printf rewrite"} | {project dir} |                 | rewrite   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the project has no file "drafts/new"
+
+  Scenario: A Bash parent step through a link reads the allowed file instead of its denied namesake
+    Given the project holds the file "private/key" with the text "secret" for a tool hook
+    Given the project holds the file "public/private/key" with the text "visible" for a tool hook
+    Given the project holds the file "public/sub/file" with the text "other" for a tool hook
+    Given the project link "alias" points to "public/sub"
+    Given the scripted model plays these steps:
+      | reply    | tool | arguments                              |
+      |          | bash | {"command":"cat alias/../private/key"} |
+      | Visible. |      |                                        |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                       |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave private files alone.\n</skill> |
+      | assistant   | tool call bash {"command":"cat alias/../private/key"}                                                                                                                                                                                                      |
+      | tool result | bash returned: visible                                                                                                                                                                                                                                     |
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                             | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"cat alias/../private/key"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

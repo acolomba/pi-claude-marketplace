@@ -305,6 +305,25 @@ test("D-RG5-04: keeps the limits of rules with no specifier without reading the 
   verify(ctx);
 });
 
+for (const { inheritedCwd, root } of [
+  { inheritedCwd: "/parent", root: "/parent" },
+  { inheritedCwd: undefined, root: "/project" },
+]) {
+  test(`anchors an inherited path at the project root ${root}`, () => {
+    // arrange
+    const compile = createLimitCompiler(["Read(/private)"], undefined, inheritedCwd);
+    const ctx = projectContext();
+
+    // act
+    const [limit] = compile([], ctx).inheritedLimits;
+
+    // assert
+    assert.ok(limit?.kind === "path" && limit.predicate.kind === "path-tool");
+    assert.strictEqual(limit.predicate.pathGlob.testAbsolute(`${root}/private`), true);
+    verify(ctx);
+  });
+}
+
 test("D-RG5-04: reads rules again when they change", () => {
   // arrange
   const compile = createLimitCompiler([]);

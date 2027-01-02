@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   createAgentModelNotice,
+  registerAgentDiscovery,
   registerAgentStarts,
   registerBackgroundAgentStarts,
 } from "../../extensions/pi-claude-marketplace/edge/agent-model.ts";
@@ -676,5 +677,79 @@ describe("registerBackgroundAgentStarts", () => {
     assert.deepStrictEqual(input, { tasks: [{ agent: "a", model: "faux/scripted" }] });
     assert.deepStrictEqual(child.events(), AROUND);
     assert.deepStrictEqual(logged, []);
+  });
+});
+
+describe("registerAgentDiscovery", () => {
+  test("reads the prompt only for a selected companion and preserves earlier instructions", async () => {
+    // arrange
+    const main = handlerPi();
+    const prompts: string[] = [];
+    let own = false;
+    registerAgentDiscovery(
+      main.pi,
+      (name) => Promise.resolve(own && name === "subagent"),
+      (prompt) => {
+        prompts.push(prompt);
+        return Promise.resolve(prompt === "empty" ? undefined : "Agents");
+      },
+    );
+    const sections = { prior: "Earlier" };
+    const selectedTools: string[] = [];
+    const start = async (text: string, forceSystemPrompt?: string) => {
+      await main.fire("input", { source: "rpc", text }, CTX);
+      return main.fire(
+        "before_agent_start",
+        {
+          messageType: "user",
+          prompt: "Expanded text",
+          systemPrompt: "Earlier",
+          systemPromptOptions: { sections, selectedTools, forceSystemPrompt },
+        },
+        CTX,
+      );
+    };
+
+    // act
+    const inactive = await start("inactive");
+    selectedTools.push("subagent");
+    const foreign = await start("foreign");
+    own = true;
+    const empty = await start("empty");
+    const forced = await start("list", "Earlier");
+    const listed = await start("request");
+
+    // assert
+    assert.deepStrictEqual(prompts, ["empty", "list", "request"]);
+    assert.deepStrictEqual(
+      [inactive, foreign, empty, listed],
+      [[undefined], [undefined], [undefined], [undefined]],
+    );
+    assert.deepStrictEqual(forced, [{ systemPrompt: "Earlier\n\nAgents" }]);
+    assert.deepStrictEqual(sections, { prior: "Earlier", plugin_agents: "Agents" });
+  });
+
+  test("does not treat a custom message or extension input as an explicit mention", async () => {
+    // arrange
+    const main = handlerPi();
+    const prompts: string[] = [];
+    registerAgentDiscovery(
+      main.pi,
+      () => Promise.resolve(true),
+      (prompt) => {
+        prompts.push(prompt);
+        return Promise.resolve(undefined);
+      },
+    );
+    const systemPromptOptions = { selectedTools: ["subagent"], sections: {} };
+
+    // act
+    await main.fire("input", { source: "interactive", text: "earlier" }, CTX);
+    await main.fire("before_agent_start", { messageType: "custom", systemPromptOptions }, CTX);
+    await main.fire("input", { source: "extension", text: "generated" }, CTX);
+    await main.fire("before_agent_start", { messageType: "user", systemPromptOptions }, CTX);
+
+    // assert
+    assert.deepStrictEqual(prompts, ["", ""]);
   });
 });

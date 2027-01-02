@@ -12,6 +12,10 @@ As in Claude Code, pi-subagents knows a plugin agent as `<plugin>:<agent>`. The 
 
 For settings such as `subagents.agentOverrides`, use that name or the file name without `.md`, `pi-claude-marketplace-<plugin>-<agent>`. If the name contains a comma, use only `<plugin>:<agent>`. The pi-subagents extension reads commas as separators between aliases.
 
+When the `subagent` tool from pi-subagents is active, the main model sees the names and descriptions of enabled plugin agents. To ask for one explicitly, write `@agent-demo:reviewer please check the README.` The model gets the whole message and instructions to delegate to `demo:reviewer`. It chooses the task text.
+
+For a single plugin run in the current folder with the default scope, the model can set `label` to a unique name such as `review`. In the same session it can then use `"id":"review"` with `subagent_steer` while the agent runs or `subagent_resume` after it finishes. A duplicate label becomes ambiguous. Use the run ID in that case or after a reload. Labels made up entirely of hexadecimal digits and hyphens are reserved for run IDs.
+
 ## Model
 
 An agent runs on the `model` of its file, as in Claude Code, and no flag is needed (D-CPL4-01). A larger model than that of the conversation costs more, and a smaller one costs less. The ledger rows are `frontmatter.agent.model` and `agent.behavior.model-by-family`.

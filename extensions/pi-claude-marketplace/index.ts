@@ -12,12 +12,16 @@ import {
   readHooksJson,
   startUnrefIdleTimer,
 } from "./bridges/hooks/index.ts";
+import { createHookToolView } from "./bridges/hooks/mcp-tool-view.ts";
 import {
   createAgentModelNotice,
+  registerAgentDiscovery,
   registerAgentStarts,
   registerBackgroundAgentStarts,
 } from "./edge/agent-model.ts";
+import { registerAgentNames } from "./edge/agent-names.ts";
 import { registerAgentRuntime } from "./edge/agent-runtime.ts";
+import { registerChildToolLimits } from "./edge/child-tool-limits.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
@@ -168,6 +172,7 @@ function createChildHooksOffering(
   pi: ExtensionAPI,
   held: Parameters<typeof createChildHooks>[0]["held"],
   readFill: SkillReadFillPorts,
+  limits: () => readonly string[],
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
     id: "pi-claude-marketplace",
@@ -208,7 +213,13 @@ function createChildHooksOffering(
       }
 
       registerAgentRuntime(api, { lane, projectTrusted: session.ctx.isProjectTrusted() });
-      await attach(api, lane);
+      const registerLast =
+        lane === "child" ? registerChildToolLimits(api, session.ctx, limits()) : undefined;
+      try {
+        await attach(api, lane);
+      } finally {
+        registerLast?.();
+      }
     },
     reports: children.reports,
     isOpen: stands,
@@ -328,6 +339,21 @@ async function loadWorkflowDirs(event: ResourcesDiscoverEvent): Promise<Director
   }
 }
 
+// Capture user mentions before expansion. Resolve names after hooks and limits
+// have seen the original tool call. Children use the companion's own tools.
+function registerParentAgents(pi: ExtensionAPI, child: boolean): (() => void) | undefined {
+  if (child) {
+    return undefined;
+  }
+
+  const tools = createHookToolView(pi);
+  const agentTool = tools.agentTool.bind(tools);
+  registerAgentDiscovery(pi, agentTool);
+  return () => {
+    registerAgentNames(pi, agentTool);
+  };
+}
+
 /**
  * Registers the extension's Pi hooks, tools, and slash command surface.
  */
@@ -401,7 +427,7 @@ export default async function claudeMarketplaceExtension(
   // has a Pi of its own there.
   const childHooks = child
     ? undefined
-    : createChildHooksOffering(pi, heldHooks, skillReadFillPorts(contentStart));
+    : createChildHooksOffering(pi, heldHooks, skillReadFillPorts(contentStart), runRecord.limits);
   const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({
@@ -467,6 +493,8 @@ export default async function claudeMarketplaceExtension(
   // extension and stops at its `handled`: a refused line reaches no run
   // setting, hook, alias, command, or model call.
   registerTypedRefusal(pi, createTypedRefusalResolver(pi, pluginNames));
+  const registerNames = registerParentAgents(pi, child);
+
   // D-PO5-04: the one live set of the keys of the MCP servers that this session
   // registered with pi-mcp-adapter in memory. `runtimeServers` fills it, and the
   // tool limits and the hooks bridge read it. No two keys of the set may have
@@ -927,6 +955,7 @@ export default async function claudeMarketplaceExtension(
   }
 
   registerLastOfAgentCalls();
+  registerNames?.();
 
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
   // refuses every tool call until this mark says that the whole extension

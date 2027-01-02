@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { test } from "node:test";
+import { describe, test } from "node:test";
 
 import {
   runsAgentFile,
   runsOutsidePi,
   usesPiRunner,
+  winningAgentDescriptions,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-file.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
@@ -22,6 +23,45 @@ function agentText(...lines: readonly string[]): string {
 }
 
 const NAMED = agentText(`name: ${AGENT}`, "description: Mine");
+
+describe("winningAgentDescriptions", () => {
+  test("shows the winning plugin file and omits foreign files and external runners", async (t) => {
+    // arrange
+    const { root, cwd } = await createHermeticEnvironment(t, "agent-list-");
+    const marker = "provenance:\n  generatedBy: pi-claude-marketplace";
+    await writeAgentFiles(root, {
+      files: {
+        [PLUGIN_FILE]: agentText(`name: ${AGENT}`, "description: User", marker),
+        [`${PROJECT_AGENTS}/review.md`]: agentText(
+          `name: ${AGENT}`,
+          "description: |-\n  Local",
+          marker,
+        ),
+        [`${PROJECT_AGENTS}/mine.md`]: agentText("name: mine", "description: Mine"),
+        [`${PROJECT_AGENTS}/other.md`]: agentText(
+          "name: other",
+          "description: Other",
+          "runner: {type: external-cli}",
+          marker,
+        ),
+      },
+    });
+
+    // act
+    const descriptions = winningAgentDescriptions({
+      projectRoot: cwd,
+      settings: { user: undefined },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      descriptions,
+      new Map([
+        [path.join(root, PROJECT_AGENTS, "review.md"), { name: AGENT, description: "Local" }],
+      ]),
+    );
+  });
+});
 
 /** One layout of agent files, and whether the file of the plugin's agent runs in it. */
 interface AgentFileCase {

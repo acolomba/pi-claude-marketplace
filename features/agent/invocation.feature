@@ -4,7 +4,7 @@ Feature: Agent invocation
   prompt is the agent's body. A scripted model stands in for a real one, and
   a local marketplace for a published one.
 
-  Scenario: A foreground agent run starts a child whose system prompt is the agent body
+  Scenario Outline: A foreground agent run starts a child whose system prompt is the agent body
     Given pi runs with the scripted model and these companions:
       | companion    |
       | pi-subagents |
@@ -24,18 +24,28 @@ Feature: Agent invocation
       |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | The README has no problems.     |          |                                                                     |
       | The reviewer found no problems. |          |                                                                     |
-    When the user prompts "Ask the reviewer to check the README."
+    When the user prompts "<request>"
+    Then the system prompt of model call 1 has these counts of the given texts:
+      | text                                                                       | count     |
+      | {"name":"demo:reviewer","description":"Reviews the files it is given."}    | 1         |
+      | The user requested demo:reviewer. Call subagent with agent "demo:reviewer" | <mention> |
     Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-demo-reviewer.md" of the user scope, which reads:
       """
       Review the files named in the task and report every problem you find.
       """
     Then the model receives these calls:
       | call | role        | text                                                                                   |
-      | 1    | user        | Ask the reviewer to check the README.                                                  |
+      | 1    | user        | <request>                                                                              |
       | 2    | user        | task Review the README.                                                                |
-      | 3    | user        | Ask the reviewer to check the README.                                                  |
+      | 3    | user        | <request>                                                                              |
       | 3    | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | 3    | tool result | subagent returned: The README has no problems.                                         |
+
+    Examples:
+      | request                                        | mention |
+      | Ask the reviewer to check the README.          | 0       |
+      | @agent-demo:reviewer please check the README.  | 1       |
+      | Please check the README, @agent-demo:reviewer. | 1       |
 
   Scenario: An agent that names a skill by the plugin.json name runs with the content of that skill
     Given pi runs with the scripted model and these companions:
@@ -1627,3 +1637,35 @@ Feature: Agent invocation
       |       | 1     |
       | false | 1     |
       | true  | 0     |
+
+  Scenario: The model resumes a plugin agent by the label it gave the run
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                  | tool            | arguments                                                                          |
+      |                        | subagent        | {"agent":"demo:reviewer","task":"Read the README.","label":"review","async":false} |
+      | I read it.             |                 |                                                                                    |
+      |                        | subagent_resume | {"id":"review","message":"Check the examples too."}                                |
+      | I asked for a recheck. |                 |                                                                                    |
+      | The review ended.      |                 |                                                                                    |
+    When the user prompts "Read the README and follow up about its examples.", and the model answers 5 calls
+    Then the last message of model call 5 is pi-subagents' notice that the agent "demo:reviewer" ended
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+      | 4    | faux/faux-1 |
+      | 5    | faux/faux-1 |

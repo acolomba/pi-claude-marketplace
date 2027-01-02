@@ -9,3 +9,7 @@ Phase 15 covers PAGT-06, PAGT-08, PSKL-02, PSKL-10 and PHRN-09. Phase 14 passed.
 - FK-05 uses the existing waiting path for skills and commands. Keep the ordinary lane rules when the variable is off.
 - Keep requirements open until all their rows have evidence. Review questions one group at a time.
 </decisions>
+
+<follow_up>
+The maintainer approved prompt discovery, explicit user mentions and per-session labels through the existing peer. Leave ordinary built-in names open until fallback lookup is safe. Child limits require a proven parent link through existing registration. Nested forks require depth, limits and cycle detection together. Keep the current launch for waiting MCP, effort inheritance and background completion. Preserve search output pending structured paths. Keep the observed skill Stop default. Drop unrelated normalized Bash candidates only after checking parent identity. Narrow adapter denials only for proven identities and preserve D-CPL16-04.
+</follow_up>

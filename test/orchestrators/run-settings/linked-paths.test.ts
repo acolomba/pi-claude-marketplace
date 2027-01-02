@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 
 import { compilePathGlob } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/glob.ts";
-import { createPathMatcher } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/linked-paths.ts";
+import {
+  createBashPathMatcher,
+  createPathMatcher,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/linked-paths.ts";
 
 async function project(t: TestContext) {
   const directory = await mkdtemp(join(tmpdir(), "linked-paths-"));
@@ -122,4 +125,39 @@ test("a filesystem rule through a link stops at the directory boundary", async (
 
   // assert
   assert.deepStrictEqual(blocked, [true, false]);
+});
+
+test("Bash keeps a linked destination and omits its unrelated normalized namesake", async (t) => {
+  // arrange
+  const { root, deny } = await project(t);
+  await mkdir(join(root, "public", "sub"), { recursive: true });
+  await symlink("public/sub", join(root, "alias"), "dir");
+  await symlink("other", join(root, "public", "key"));
+  await writeFile(join(root, "public", "other"), "visible");
+  const matches = createBashPathMatcher(["alias/../key"], root);
+
+  // act
+  const results = [
+    await matches(deny("/key")),
+    await matches(deny("/public/key")),
+    await matches(deny("/public/other")),
+  ];
+
+  // assert
+  assert.deepStrictEqual(results, [false, true, true]);
+});
+
+test("Bash retains normalized names when a parent is the same or unknown", async (t) => {
+  // arrange
+  const { root, deny } = await project(t);
+  await mkdir(join(root, "sub"));
+  const names = ["sub/../key", "unknown/../key", "./key", join(root, "key"), "sub/../."];
+
+  // act
+  const results = await Promise.all(
+    names.map((name) => createBashPathMatcher([name], root)(deny("/key"))),
+  );
+
+  // assert
+  assert.deepStrictEqual(results, [true, true, true, true, false]);
 });

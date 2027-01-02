@@ -1,6 +1,6 @@
 Feature: Skill run tool limits
 
-  A skill's disallowed-tools limits last for its run and pass to background children.
+  A skill's disallowed-tools limits apply during its run and in linked children.
   Limited tools stay listed, including those on the user's MCP servers (OWNSERVERLIMIT-01).
   A local marketplace, a scripted model, stub servers and a Pi child stand in for a
   published marketplace, a real model, the user's servers and a background child.
@@ -1956,7 +1956,7 @@ Feature: Skill run tool limits
       | stub__files__read | stub__files | read        |
 
   @adapter-only
-  Scenario: A skill refuses a direct tool of the user's MCP server
+  Scenario Outline: A skill refuses a direct tool of the user's MCP server
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -1966,46 +1966,52 @@ Feature: Skill run tool limits
       ---
       name: guard
       description: Guards the stub.
-      disallowed-tools: mcp__srv__echo
+      disallowed-tools: mcp__<server>__echo
       ---
 
       Leave the stub alone.
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given the user has configured the hooks' stub mcp server "srv" in the mcp-adapter.json file of the user scope
-    Given the user has written these fields on the mcp server "srv" in the mcp-adapter.json file of the user scope:
+    Given the user has configured the hooks' stub mcp server "<server>" in the mcp-adapter.json file of the user scope
+    Given the user has written these fields on the mcp server "<server>" in the mcp-adapter.json file of the user scope:
       """
-      { "directTools": true }
+      { "directTools": true, "toolPrefix": "<prefix>" }
       """
     Given pi runs with the scripted model and the mcp implementation
-    Given pi-mcp-adapter has listed the hooks' stub mcp server "srv" of the plugin "user"
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "<server>" of the plugin "user"
     Given the scripted model plays these steps:
-      | reply | tool     | arguments       |
-      |       | srv_echo | {"text":"ping"} |
-      | Done. |          |                 |
-      |       | srv_echo | {"text":"ping"} |
-      | Done. |          |                 |
+      | reply | tool   | arguments       |
+      |       | <name> | {"text":"ping"} |
+      | Done. |        |                 |
+      |       | <name> | {"text":"ping"} |
+      | Done. |        |                 |
     When the user prompts "/skill:demo-guard"
-    Then the model call 1 is offered the tool "srv_echo"
+    Then the model call 1 is offered the tool "<name>"
     Then the last model call receives this failed tool result:
       """
-      Error: No such tool available: srv_echo
+      Error: No such tool available: <name>
       """
-    Then the hooks' stub mcp server "srv" of the plugin "user" has received no tool call
+    Then the hooks' stub mcp server "<server>" of the plugin "user" has received no tool call
     When the user prompts "Call it again."
     Then the model call 4 receives these messages:
       | role        | text                                                                                                                                                                                                                                      |
       | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the stub alone.\n</skill> |
-      | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
-      | tool result | srv_echo failed: Error: No such tool available: srv_echo                                                                                                                                                                                  |
+      | assistant   | tool call <name> {"text":"ping"}                                                                                                                                                                                                          |
+      | tool result | <name> failed: Error: No such tool available: <name>                                                                                                                                                                                      |
       | assistant   | Done.                                                                                                                                                                                                                                     |
       | user        | Call it again.                                                                                                                                                                                                                            |
-      | assistant   | tool call srv_echo {"text":"ping"}                                                                                                                                                                                                        |
-      | tool result | srv_echo returned: echo:ping                                                                                                                                                                                                              |
-    Then the hooks' stub mcp server "srv" of the plugin "user" has received these tool calls:
+      | assistant   | tool call <name> {"text":"ping"}                                                                                                                                                                                                          |
+      | tool result | <name> returned: echo:ping                                                                                                                                                                                                                |
+    Then the hooks' stub mcp server "<server>" of the plugin "user" has received these tool calls:
       | tool | arguments       |
       | echo | {"text":"ping"} |
+
+    Examples:
+      | server  | prefix | name          |
+      | srv     | server | srv_echo      |
+      | srv     | mcp    | mcp__srv_echo |
+      | srv-mcp | short  | srv_echo      |
 
   @adapter-only
   Scenario: A skill refuses a named tool through the user's MCP gateway
@@ -2047,3 +2053,89 @@ Feature: Skill run tool limits
     Then the hooks' stub mcp server "spare" of the plugin "user" has received these tool calls:
       | tool | arguments       |
       | echo | {"text":"ping"} |
+
+  Scenario: A saved session passes the skill's tool and file limits to its foreground agent
+    Given pi saves the session with the scripted model and the agent hook companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "runner" described as "Runs the given task." with this body:
+      """
+      Run the task you are given and report what happened.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the runner.
+      disallowed-tools: Bash(echo *), Read(/private/**)
+      ---
+
+      Check the files without a shell.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "private/key.txt" with the text "secret" for a tool hook
+    Given the project holds the file "open.txt" with the text "public" for a tool hook
+    Given the scripted model plays these steps:
+      | reply    | tool     | arguments                                                       |
+      |          | subagent | {"agent":"demo:runner","task":"Check the files.","async":false} |
+      |          | bash     | {"command":"echo changed > out.txt"}                            |
+      |          | read     | {"path":"private/key.txt"}                                      |
+      |          | read     | {"path":"open.txt"}                                             |
+      | Public.  |          |                                                                 |
+      | Checked. |          |                                                                 |
+    When the user prompts "/skill:demo-guard"
+    Then the project has no file "out.txt"
+    Then the model call 5 receives these messages:
+      | role        | text                                                                                     |
+      | user        | task Check the files.                                                                    |
+      | assistant   | tool call bash {"command":"echo changed > out.txt"}                                      |
+      | tool result | bash failed: Permission to use Bash with command echo changed > out.txt has been denied. |
+      | assistant   | tool call read {"path":"private/key.txt"}                                                |
+      | tool result | read failed: File is in a directory that is denied by your permission settings.          |
+      | assistant   | tool call read {"path":"open.txt"}                                                       |
+      | tool result | read returned: public                                                                    |
+
+  @adapter-only
+  Scenario Outline: A skill permits an MCP call whose name only looks like a denied tool
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: <rule>
+      ---
+
+      Leave the stub alone.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has configured the hooks' stub mcp server "<server>" in the mcp-adapter.json file of the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "<server>" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool    | arguments   |
+      |       | <route> | <arguments> |
+      | Done. |         |             |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                      |
+      | user        | <skill name="demo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call <route> <arguments>                                                                                                                                                                                                             |
+      | tool result | <route> returned: echo:ping                                                                                                                                                                                                               |
+    Then the hooks' stub mcp server "<server>" of the plugin "user" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"ping"} |
+
+    Examples:
+      | rule           | server   | route         | arguments                                             |
+      | mcp__srv__cho  | srv      | mcp           | {"tool":"echo","server":"srv","args":{"text":"ping"}} |
+      | mcp__srv__echo | srv_echo | mcp__srv_echo | {"tool":"echo","args":{"text":"ping"}}                |
+      | mcp__srv__cho  | srv      | mcp__srv      | {"tool":"echo","args":{"text":"ping"}}                |

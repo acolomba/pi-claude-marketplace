@@ -15,7 +15,7 @@
 // Secret redaction and agent-start listeners register before the hooks bridge.
 //
 // The same holds for the background update's two listeners: its `input`
-// listener is the SEVENTH `input` expectation and its `session_shutdown`
+// listener is the EIGHTH `input` expectation and its `session_shutdown`
 // listener is the THIRD `session_shutdown` one, both declared where `index.ts`
 // registers them, after the session-environment listener. The option step's
 // `session_shutdown` listener is the next one (D-PO1-06). The idle clock's
@@ -26,7 +26,7 @@
 // the SECOND `session_shutdown` expectation.
 //
 // D-FCH-01, D-FCH-02: the offer of the hooks to foreground children registers
-// a `tool_call` and a `session_shutdown` listener after all others, and none
+// a `tool_call` and a `session_shutdown` listener before the final agent handlers, and none
 // in a background child. The context of the notification boundary has no
 // session manager, so an offer from it fails and leaves nothing behind. The
 // cases about the offer load the factory on `makeMockPi` with a real session
@@ -543,6 +543,58 @@ function expectChildRuntimeListeners(pi: ExtensionAPI): void {
     .times(1);
 }
 
+function expectDiscovery(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on("input", It.willCapture<EventListener<InputEvent>>("agent mention"));
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "before_agent_start",
+        It.willCapture<EventListener<BeforeAgentStartEvent>>("agent discovery"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+  }
+}
+
+function expectNamedRuns(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on(
+        "session_start",
+        It.willCapture<EventListener<SessionStartEvent>>("agent names session_start"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "session_shutdown",
+        It.willCapture<EventListener<SessionShutdownEvent>>("agent names session_shutdown"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent names tool_call"));
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on(
+        "tool_result",
+        It.willCapture<EventListener<ToolResultEvent>>("agent names tool_result"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+  }
+}
+
 // D-CPL4-04: the handlers of the calls that start agents that come before the
 // hooks bridge. A main session also offers handlers to its children.
 function expectAgentStartListeners(pi: ExtensionAPI): void {
@@ -693,6 +745,8 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectDiscovery(pi);
+
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
     pi.on("session_start", runSettingsHealListener);
@@ -988,6 +1042,7 @@ async function loadExtension(
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
   expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
   expectLastAgentStartListener(pi);
+  expectNamedRuns(pi);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 
@@ -4481,6 +4536,7 @@ async function offeringSession(
   cwd: string,
   sessionId: string,
   tools: readonly unknown[] = [],
+  sessionManager = SessionManager.inMemory(cwd, { id: sessionId }),
 ): Promise<OfferingSession> {
   const sourceInfo = {
     path: forkSkillFile(cwd),
@@ -4510,7 +4566,6 @@ async function offeringSession(
       registered.set(tool.name, tool.execute);
     },
   });
-  const sessionManager = SessionManager.inMemory(cwd, { id: sessionId });
   let replaced = false;
   const ctx = Object.defineProperty(
     Object.assign(makeCtx(cwd).ctx, { mode: "print", isIdle: () => true }),
@@ -4609,12 +4664,16 @@ async function runChild(
   cwd: string,
   sessionId: string,
   { entry = childHooks, agent = "demo:runner", calls = [] as readonly object[] } = {},
+  parentSession?: string,
 ): Promise<unknown[]> {
   const { pi, events } = makeMockPi([]);
   Object.assign(pi, { getThinkingLevel: () => "off" });
   const ctx = Object.assign(makeCtx(cwd).ctx, {
     mode: "print",
-    sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
+    sessionManager: SessionManager.inMemory(cwd, {
+      id: sessionId,
+      ...(parentSession === undefined ? {} : { parentSession }),
+    }),
   });
   await entry(pi, globalThis, {});
   const answers: unknown[] = [];
@@ -4776,6 +4835,32 @@ for (const { label, launch, outcome } of VISIBLE_LAUNCHES) {
     assert.deepStrictEqual(launched, { outcome, entries: { "main-session": CHILD_HOOKS_ENTRY } });
   });
 }
+
+test("a linked foreground child inherits a skill's Write limit from the offering session", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const parent = SessionManager.create(cwd, cwd, { id: "main-session" });
+  const main = await offeringSession(t, cwd, "main-session", [], parent);
+  await main.start();
+  await main.limit();
+
+  // act
+  const answers = await runChild(
+    cwd,
+    "child-1",
+    { calls: [WRITE_TOOL_CALL] },
+    parent.getSessionFile(),
+  );
+
+  // assert
+  assert.deepStrictEqual(answers, [
+    {
+      block: true,
+      reason:
+        "Error: No such tool available: write. write is disabled for this session, in subagents as well as here.",
+    },
+  ]);
+});
 
 test("D-RG6-04: a fork in a run with a tool limit holds the run's limits", async (t) => {
   // arrange
