@@ -23,3 +23,7 @@ Marbles, features/gaps18, 38fd4fe35b35513925f56870680cf9db579917b9. The commit h
 The locked focused run in tmp/focus8.log passed 245 scenarios across the agent, foreground child and skill limit features. The linked child created out.txt without the rule handoff and was refused with it (tmp/child6-before.log and tmp/child6-after.log). The MCP regression run reproduced four failures. The corrected implementation passed all 88 adapter scenarios for skill and command limits (tmp/green-mcp9.log). The earlier local implicit Stop retry probe passed 16 steps under seed 135870 (tmp/implicit-retry4.log).
 
 The approved follow-ups leave all five requirements open. Phase 13 has not landed in this tree. No integration marker was written.
+
+## Phase 13 merge
+
+The two parents of dda4bf29329f1280be641b0aeb11263472a81cea are the verified Phase 15 tree 0a36ddb2 and origin/main e264e2ab6. Dependency refresh added unpdf 3.1.1 from the merged lock file. Commit hooks, the locked merge check and the locked full check passed on Node 24.15.0 with NODE_OPTIONS=--max-old-space-size=8192. The full run recorded 673 direct coverage records, 5,567 adapter scenarios passed and five skipped (seed 302997), and all 402 builtin scenarios passed (seed 231769). See tmp/full429.log. The clean verified marker was updated.

@@ -11,3 +11,4 @@ Autonomous smart discussion (CTRL-03) applies the maintainer's explicit scope an
 - Group 6 confirmed the observed skill Stop prompt default. Explicit false stays unchanged.
 - Group 7 requested a narrower Bash check. Omit a normalized candidate only when the written traversal and normalization demonstrably reach different parent directories.
 - Group 8 approved matching adapter names by proven identity while keeping every plausible Claude name split under D-CPL16-04.
+- Group 9. PR #429 supplies WorktreeCreate for verified direct local plugin calls. Keep the existing machine, base revision, identity and workflow boundaries. An explicit worktree request can be tested independently of a new agent-file default.

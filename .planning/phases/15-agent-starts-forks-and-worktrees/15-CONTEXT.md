@@ -1,7 +1,7 @@
 # Agent starts, forks and worktrees
 
 <domain>
-Phase 15 covers PAGT-06, PAGT-08, PSKL-02, PSKL-10 and PHRN-09. Phase 14 passed. Phase 13 is pending. Keep the shared roadmap pointer intact.
+Phase 15 covers PAGT-06, PAGT-08, PSKL-02, PSKL-10 and PHRN-09. Phases 13 and 14 passed. Phase 13 landed through PR #429 at e264e2ab6. Keep the shared roadmap pointer intact.
 </domain>
 
 <decisions>

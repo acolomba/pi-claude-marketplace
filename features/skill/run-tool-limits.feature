@@ -2139,3 +2139,46 @@ Feature: Skill run tool limits
       | mcp__srv__cho  | srv      | mcp           | {"tool":"echo","server":"srv","args":{"text":"ping"}} |
       | mcp__srv__echo | srv_echo | mcp__srv_echo | {"tool":"echo","args":{"text":"ping"}}                |
       | mcp__srv__cho  | srv      | mcp__srv      | {"tool":"echo","args":{"text":"ping"}}                |
+
+  Scenario: A foreground agent keeps its parent skill's file limits in a hook-selected folder
+    Given the project is a git repository with one commit
+    Given pi saves the session with the scripted model and the agent hook companion
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | Review the files named in the task. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Keep the project key private.
+      disallowed-tools: Read(/private/**)
+      ---
+
+      Review the notes.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has a worktree hook that prints the project folder "review" last and exits with code 0 and stderr ""
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "private/key" with the text "secret" for a tool hook
+    Given the project holds the file "review/notes" with the text "visible" for a tool hook
+    Given the scripted model plays these steps:
+      | reply     | tool     | arguments                                                                          |
+      |           | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false,"worktree":true} |
+      |           | read     | {"path":"../private/key"}                                                         |
+      |           | read     | {"path":"notes"}                                                                  |
+      | Reviewed. |          |                                                                                   |
+      | Done.     |          |                                                                                   |
+    When the user prompts "/skill:demo-guard"
+    Then the worktree hook receives one request with hook_event_name and a short name
+    Then the model call 4 receives these messages:
+      | role        | text                                                                            |
+      | user        | task Review the notes.                                                          |
+      | assistant   | tool call read {"path":"../private/key"}                                        |
+      | tool result | read failed: File is in a directory that is denied by your permission settings. |
+      | assistant   | tool call read {"path":"notes"}                                                 |
+      | tool result | read returned: visible                                                          |
