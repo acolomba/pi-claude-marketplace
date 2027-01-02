@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- A plugin agent with `isolation: worktree` now requests a worktree on verified direct local calls. A `WorktreeCreate` hook can choose the folder. Otherwise pi-subagents requires a clean checkout and returns edits as a patch.
+
 - Skill and command path rules now check literal files in Bash calls to `cat`, `head`, `tail` and `tee`, plus common redirections. Scripts and dynamic paths can still bypass these checks.
 
 - Skill and command tool limits now check user-configured MCP servers and follow symbolic links in file paths. Pi opens files after the check, so a link can still change before use.

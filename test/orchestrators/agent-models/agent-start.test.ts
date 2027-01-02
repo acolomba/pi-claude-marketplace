@@ -241,9 +241,29 @@ describe("localPluginAgent", () => {
       const local = await localPluginAgent(REVIEW.agent, child, trusted);
 
       // assert
-      assert.strictEqual(local, expectedFile);
+      assert.deepStrictEqual(
+        local,
+        expectedFile ? { file: expectedFile, worktree: false } : undefined,
+      );
     });
   }
+
+  test("reads the worktree default of the verified file", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-worktree-");
+    await installAgents("project", cwd, [NO_MODEL_ROW]);
+    const file = path.join(locationsFor("project", cwd).agentsDir, `${GENERATED}.md`);
+    await writeFile(
+      file,
+      REVIEWER_FILE.replace("description:", "claudeWorktree: true\ndescription:"),
+    );
+
+    // act
+    const local = await localPluginAgent(REVIEW.agent, cwd, true);
+
+    // assert
+    assert.deepStrictEqual(local, { file, worktree: true });
+  });
 
   for (const line of ["machine: other", "runner: { type: external-cli }", "package: team"]) {
     test(`rejects an installed file that sets ${line}`, async (t) => {

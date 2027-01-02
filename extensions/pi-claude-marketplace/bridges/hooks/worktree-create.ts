@@ -36,8 +36,14 @@ const SESSION_CHANGED: Refusal = {
 };
 
 /** Only a direct local launch can use the hook's directory. */
-export function requestsLocalWorktree(event: ToolCallEvent): boolean {
-  if (event.toolName !== SUBAGENT_TOOL_NAME || event.input.worktree !== true) {
+export function requestsLocalWorktree(
+  event: ToolCallEvent,
+  allowDefault = false,
+): event is ToolCallEvent & { toolName: typeof SUBAGENT_TOOL_NAME } {
+  if (
+    event.toolName !== SUBAGENT_TOOL_NAME ||
+    (event.input.worktree !== true && !(allowDefault && event.input.worktree === undefined))
+  ) {
     return false;
   }
 

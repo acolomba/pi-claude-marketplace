@@ -27,6 +27,16 @@ describe("readAgentFrontmatter", () => {
 
   for (const { description, agentFile, expectedAgentFile } of [
     {
+      description: "a quoted worktree isolation mode",
+      agentFile: '---\nisolation: "worktree"\n---\nBody.\n',
+      expectedAgentFile: { raw: { isolation: "worktree" }, body: "Body." },
+    },
+    {
+      description: "a list of isolation modes as an invalid request",
+      agentFile: "---\nisolation: [worktree]\n---\nBody.\n",
+      expectedAgentFile: { raw: { isolation: "" }, body: "Body." },
+    },
+    {
       description:
         "a repaired description and the tool list on lines that end with a lone carriage return",
       agentFile: "---\rdescription: Reviews: code.\rtools: Read\r---\rReview.",
@@ -1355,6 +1365,20 @@ provenance:
     - first warning
 ---
 `;
+
+  test("writes the worktree default as a top-level boolean", () => {
+    // arrange
+    const fields = { ...agentFields.frontmatter, claudeWorktree: true } as const;
+
+    // act
+    const block = emitGeneratedAgentFrontmatter({ ...agentFields, frontmatter: fields });
+
+    // assert
+    assert.strictEqual(
+      block,
+      expectedFrontmatter.replace("provenance:", "claudeWorktree: true\nprovenance:"),
+    );
+  });
 
   test("An agent can omit both the user and project instructions", () => {
     // arrange

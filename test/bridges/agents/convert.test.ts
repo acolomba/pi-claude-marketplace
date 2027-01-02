@@ -4325,6 +4325,42 @@ test("An agent with omitClaudeMd set to true inherits neither instruction file",
   assert.match(agent.frontmatter, /^inheritProjectContext: false\ninheritGlobalContext: false$/mu);
 });
 
+for (const { label, raw, expectedWorktree, droppedFields } of [
+  {
+    label: "requests a worktree",
+    raw: { isolation: "worktree" },
+    expectedWorktree: true,
+    droppedFields: [],
+  },
+  {
+    label: "requests an unknown isolation mode",
+    raw: { isolation: "container" },
+    expectedWorktree: undefined,
+    droppedFields: ["isolation"],
+  },
+  {
+    label: "copies the generated marker",
+    raw: { claudeWorktree: "true" },
+    expectedWorktree: undefined,
+    droppedFields: ["claudeWorktree"],
+  },
+]) {
+  test(`sets the worktree default to ${String(expectedWorktree)} when an agent ${label}`, () => {
+    // arrange
+    const source = { description: "Review files", tools: "Read", ...raw };
+
+    // act
+    const agent = convertMcpAgent(source, []);
+
+    // assert
+    const { frontmatter } = parseFrontmatter(agent.fileContent);
+    assert.strictEqual(frontmatter.claudeWorktree, expectedWorktree);
+    assert.strictEqual(frontmatter.isolation, undefined);
+    assert.deepStrictEqual(agent.droppedFields, droppedFields);
+    assert.deepStrictEqual(agent.warnings, []);
+  });
+}
+
 test("keeps only positive turns, supported windows and cache durations", () => {
   for (const [maxTurns, autoCompactWindow, experimental, expected] of [
     ["2", "100000", "5m", [2, 100000, "5m"]],
