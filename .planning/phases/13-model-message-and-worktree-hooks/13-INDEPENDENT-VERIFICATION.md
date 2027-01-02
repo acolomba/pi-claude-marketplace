@@ -161,3 +161,11 @@ On Marbles at `0eb1ee13987eb80697e9756d991cef1c470d5d9a`, Node 24.15.0, the pari
 ## Workflow decision
 
 On Marbles at `73e3c0a31f5a4d86a777d73eaff3ae370d2b9222`, Node 24.15.0, the commit and parity checks passed. Under the shared lock, `npm run check:merge` passed with 647 direct coverage records. The adapter profile then passed features/hook/worktree-create.feature and features/workflow/agent-steps.feature (14 scenarios, 213 steps, seed 690649). Both exited 0. Workflow agents continue to use native isolation. The companion investigation is open as WFWORKTREE-01.
+
+## Reviewed direct worktree scope
+
+On Marbles at `f8dbc7b89b12e3a86426f08ab8ec293529979b7f`, Node 24.15.0, commit and parity checks passed. Under the shared lock, `npm run check:merge` passed with 647 direct coverage records. The adapter profile then passed worktree-create, agent-tool, configuration and workflow/agent-steps (70 scenarios, 920 steps, seed 776616). Both exited 0. D-CPL13-04 and D-CPL13-05 preserve the verified runtime behavior.
+
+## Integration hold
+
+The Phase 9 additions and verified Phase 10 branch are absent from this tree. The Phase 12 verification record on features/gaps16 still holds PHEV-07 for integration. Keep the shared Interrupt timeout row and skill matrix open. After the prerequisites land, check each event's enrollment, matcher and child policy, run the skill scenarios and complete the locked phase check before final verification. No ready marker was written.
