@@ -71,6 +71,8 @@ const PLAIN_STDOUT_IS_CONTEXT = {
   Interrupt: false,
   PermissionRequest: false,
   Notification: false,
+  FileChanged: false,
+  InstructionsLoaded: false,
 } as const satisfies Readonly<Record<BucketAEvent, boolean>>;
 
 // D-PG5-08: Claude Code reads an exit 2 of a hook on these events as
@@ -179,6 +181,11 @@ function stdoutObject(stdout: string): object | undefined {
 function exitTwoResult(stdout: string, stderr: string, claudeEvent: BucketAEvent): HookExecResult {
   if (claudeEvent === "PermissionRequest") {
     return { kind: "noop" };
+  }
+
+  if (claudeEvent === "FileChanged") {
+    const message = stderr.trim();
+    return message ? { kind: "block", fromStderr: true, reason: message } : { kind: "noop" };
   }
 
   if (isMissingScriptExit(claudeEvent, stdout, stderr)) {
@@ -293,6 +300,7 @@ interface HookOutputs {
   sessionTitle?: string;
   initialUserMessage?: string;
   reloadSkills?: boolean;
+  watchPaths?: readonly string[];
 }
 
 function hookOutputs(parsed: object): HookOutputs {
@@ -310,6 +318,13 @@ function hookOutputs(parsed: object): HookOutputs {
   const hso = obj.hookSpecificOutput as (HookOutputs & { hookEventName: string }) | undefined;
   if (hso?.additionalContext !== undefined) {
     outputs.additionalContext = hso.additionalContext;
+  }
+
+  if (
+    (hso?.hookEventName === "SessionStart" || hso?.hookEventName === "FileChanged") &&
+    hso.watchPaths !== undefined
+  ) {
+    outputs.watchPaths = hso.watchPaths;
   }
 
   if (hso?.hookEventName === "SessionStart") {

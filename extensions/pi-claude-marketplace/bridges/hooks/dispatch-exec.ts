@@ -10,19 +10,10 @@
 //      (`./hook-payload.ts`, PAYL-01 / D-60-04, HTYP-01).
 //   2. Serialize the translated payload to JSON, truncating at 256 KB with a
 //      top-level `_truncated: true` marker (EXEC-02 stdin cap).
-//   3. Prepare the env: `process.env` without the token and telemetry
-//      variables (D-CPL4-08) + `CLAUDE_PROJECT_DIR`,
-//      `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` (HOOK-05; containment-
-//      guarded via `assertPathInside` per NFR-10) + (SessionStart only)
-//      `CLAUDE_ENV_FILE = <dataRoot>/_shared/claude-env-<sessionId>.env`
-//      (D-60-06). `CLAUDE_CODE_REMOTE` is intentionally UNSET (Pi runs
-//      locally).
-//   4. Pick exec-form vs shell-form per EXEC-04: `entry.handlerDecl.args
-//      !== undefined` -> `spawn(command, args, { ..., shell: false })`;
-//      otherwise -> `spawn(command, [], { ..., shell: entry.handlerDecl.shell
-//      ?? true })`. Note: `args: []` is exec-form -- the discriminator is
-//      "args defined" not "args non-empty". The exec form gets the three
-//      path variables substituted into `command` and `args` (D-CF5-15).
+//   3. Select the interpreter before preparing the environment. Even an
+//      empty argument list selects direct execution (EXEC-04).
+//   4. Spawn the hook with its own environment (HOOK-05). The selected
+//      interpreter determines whether it can receive CLAUDE_ENV_FILE.
 //      Off Windows the hook is spawned `detached`, so it leads its own
 //      process group.
 //   5. Arm the SIGTERM -> 5s -> SIGKILL ladder (EXEC-02) against that
@@ -94,7 +85,7 @@ import { buildPayload } from "./hook-payload.ts";
 import { MissingGuardShellError } from "./hook-shell.ts";
 import { onFailureBlock } from "./on-failure.ts";
 import { asGroupLeader } from "./process-group.ts";
-import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
+import { planSpawn, serializeWithTruncation, type SpawnPlan } from "./spawn-helpers.ts";
 import { startErrorText } from "./start-error.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
@@ -103,10 +94,10 @@ import { parseHookStdout } from "./wire-protocol.ts";
 
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
-import type { ClaudePluginVars } from "../../shared/vars.ts";
 import type { HookIdentity, RunningHook, SpawnDeps } from "./async-rewake/registry.ts";
 import type { HookContextSource } from "./context-cap.ts";
 import type { HookExecResult } from "./exec-result.ts";
+import type { HookInvocation } from "./http-exec.ts";
 import type { HookExitFacts } from "./on-failure.ts";
 import type { RoutingEntry } from "./routing-state.ts";
 import type { HooksRuntime } from "./runtime.ts";
@@ -148,7 +139,7 @@ import type { HooksRuntime } from "./runtime.ts";
  * which is what this parameter replaced.
  */
 export async function dispatchHookExec(
-  entry: RoutingEntry,
+  entry: HookInvocation,
   event: unknown,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -217,19 +208,18 @@ export async function dispatchHookExec(
             capturedGeneration: runtime.currentGeneration(),
             sessionId: transCtx.ownSessionId,
           };
-    const env = await prepareHookEnv(
-      entry,
-      transCtx,
-      loc,
-      background && { [MARKER_ENV]: background.dispatchId },
-    );
-    const vars = hookPathVars(entry, transCtx, loc);
+    const plan = planSpawn(entry, hookPathVars(entry, transCtx, loc), deps.shellHost);
+    const env = await prepareHookEnv(entry, transCtx, loc, {
+      plan,
+      platform: deps.shellHost?.platform,
+      extra: background && { [MARKER_ENV]: background.dispatchId },
+    });
     // D-FCH-02: a foreground child that ended starts no start hook, and its
     // running one ends with it.
     const stop = entry.claudeEvent === "SubagentStart" ? runtime.startSignal : undefined;
     return stop?.aborted === true
       ? { kind: "noop" }
-      : await spawnAndCollect(entry, vars, env, stdinJson, loc, deps, { stop, background });
+      : await spawnAndCollect(entry, plan, env, stdinJson, loc, deps, { stop, background });
   } catch (err) {
     return runFailed(
       entry,
@@ -322,8 +312,8 @@ function timeoutResult(entry: RoutingEntry, seconds: number): HookExecResult {
 }
 
 async function spawnAndCollect(
-  entry: RoutingEntry,
-  vars: ClaudePluginVars,
+  entry: HookInvocation,
+  plan: SpawnPlan,
   env: NodeJS.ProcessEnv,
   stdinJson: string,
   loc: ScopedLocations,
@@ -334,7 +324,6 @@ async function spawnAndCollect(
   }: { stop: AbortSignal | undefined; background: BackgroundDispatch | undefined },
 ): Promise<HookExecResult> {
   const spawnImpl = deps.spawnImpl ?? spawn;
-  const plan = planSpawn(entry, vars);
   const timeoutSeconds = resolveTimeoutSeconds({
     raw: entry.handlerDecl.timeout,
     event: entry.claudeEvent,
@@ -345,6 +334,10 @@ async function spawnAndCollect(
     handlerType: "command",
   });
   const ladderLabel = `${entry.pluginId}/${entry.claudeEvent}`;
+
+  if (entry.isCurrentFileEvent?.() === false) {
+    return { kind: "noop" };
+  }
 
   let child: ChildProcessWithoutNullStreams;
   try {

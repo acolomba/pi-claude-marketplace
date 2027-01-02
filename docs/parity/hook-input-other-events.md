@@ -6,22 +6,12 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (37)
+## Open (25)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `hook.input.ConfigChange.file_path` | Gives the path of the configuration file that changed. The field can be missing. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.ConfigChange.hook_event_name` | Names the event, `ConfigChange`, so that one script can serve several events. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.ConfigChange.source` | Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.FileChanged.event` | Says what happened to the file: `change` for a changed file, `add` for a new one, or `unlink` for a deleted one. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
-| `hook.input.FileChanged.file_path` | Gives the absolute path of the watched file that changed. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
-| `hook.input.FileChanged.hook_event_name` | Names the event, `FileChanged`, so that one script can serve several events. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
-| `hook.input.InstructionsLoaded.file_path` | Gives the absolute path of the instruction file that went into the context. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.InstructionsLoaded.hook_event_name` | Names the event, `InstructionsLoaded`, so that one script can serve several events. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.InstructionsLoaded.load_reason` | Says why the file was loaded: `session_start`, `compact`, `nested_traversal`, `path_glob_match`, or `include`. A matcher selects by this value. PHEV-03 covers `session_start` and `compact`. The other three values have their own rows, such as `hook.event.InstructionsLoaded.include`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.InstructionsLoaded.memory_type` | Says to whom the instruction file belongs: `User`, `Project`, `Local`, or `Managed`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.MessageDisplay.delta` | Holds the new lines of the message since the part before. In a run without a terminal it holds the whole message. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.final` | Is `true` for the last part of a message, so that a script knows that the message is complete. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
 | `hook.input.MessageDisplay.hook_event_name` | Names the event, `MessageDisplay`, so that one script can serve several events. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-input) |
@@ -45,8 +35,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PreSkillShellCommand.tool_input` | Holds the shell command in its field `command`, as it would run, with the arguments filled in. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.PreSkillShellCommand.tool_name` | Names the shell tool that is about to run the command: `Bash` or `PowerShell`. A matcher selects by this name. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.PreSkillShellCommand.tool_use_id` | Identifies this command. The id belongs to no tool call in the transcript. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
-| `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
-| `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 
@@ -119,12 +107,31 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 | `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 
-## Works (12)
+## Declined (5)
+
+The maintainer decided against this.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.input.ConfigChange.file_path` | Gives the path of the configuration file that changed. The field can be missing. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
+| `hook.input.ConfigChange.hook_event_name` | Names the event, `ConfigChange`, so that one script can serve several events. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
+| `hook.input.ConfigChange.source` | Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
+| `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
+| `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
+
+## Works (19)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.input.FileChanged.event` | Says what happened to the file: `change` for a changed file, `add` for a new one, or `unlink` for a deleted one. | [An external edit runs the matching hook with its session environment file](../../features/hook/file-events.feature)<br>[A watched file can appear, change and disappear](../../features/hook/file-events.feature)<br>[A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
+| `hook.input.FileChanged.file_path` | Gives the absolute path of the watched file that changed. | [An external edit runs the matching hook with its session environment file](../../features/hook/file-events.feature)<br>[A watched file can appear, change and disappear](../../features/hook/file-events.feature)<br>[A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
+| `hook.input.FileChanged.hook_event_name` | Names the event, `FileChanged`, so that one script can serve several events. | [An external edit runs the matching hook with its session environment file](../../features/hook/file-events.feature)<br>[A watched file can appear, change and disappear](../../features/hook/file-events.feature)<br>[A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
+| `hook.input.InstructionsLoaded.file_path` | Gives the absolute path of the instruction file that went into the context. | [Two prompts report each selected instruction file once](../../features/hook/file-events.feature)<br>[A successful compaction reports the selected instructions again](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.InstructionsLoaded.hook_event_name` | Names the event, `InstructionsLoaded`, so that one script can serve several events. | [Two prompts report each selected instruction file once](../../features/hook/file-events.feature)<br>[A successful compaction reports the selected instructions again](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.InstructionsLoaded.load_reason` | Says why the file was loaded: `session_start`, `compact`, `nested_traversal`, `path_glob_match`, or `include`. A matcher selects by this value. PHEV-03 covers `session_start` and `compact`. The other three values have their own rows, such as `hook.event.InstructionsLoaded.include`. | [Two prompts report each selected instruction file once](../../features/hook/file-events.feature)<br>[A successful compaction reports the selected instructions again](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.InstructionsLoaded.memory_type` | Says to whom the instruction file belongs: `User`, `Project`, `Local`, or `Managed`. | [Two prompts report each selected instruction file once](../../features/hook/file-events.feature)<br>[A successful compaction reports the selected instructions again](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.Interrupt.hook_event_name` | Names the event, `Interrupt`, so that one script can serve several events. | [Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.Interrupt.via` | Says where the interrupt came from: `terminal` for the session's own terminal, or `client` for an app or a service. The field can be missing. | [Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.PermissionRequest.hook_event_name` | Names the event, `PermissionRequest`, so that one script can serve several events. | [A hook receives the hook event name PermissionRequest and grants permission with new arguments](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |

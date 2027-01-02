@@ -126,6 +126,7 @@ export type HookExecResult = {
   readonly sessionTitle?: string;
   readonly initialUserMessage?: string;
   readonly reloadSkills?: boolean;
+  readonly watchPaths?: readonly string[];
   readonly compactionInstructions?: string;
 } & (
   | {

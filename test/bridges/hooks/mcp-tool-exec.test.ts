@@ -74,6 +74,12 @@ const EVENTS: Readonly<Record<BucketAEvent, object>> = {
   Interrupt: { source: "user", via: "client" },
   PermissionRequest: EVENT,
   Notification: { message: "waiting", notification_type: "idle_prompt" },
+  FileChanged: { file_path: "/project/.env", event: "change" },
+  InstructionsLoaded: {
+    file_path: "/project/AGENTS.md",
+    memory_type: "Project",
+    load_reason: "session_start",
+  },
 };
 
 function textAnswer(...texts: string[]) {
@@ -749,6 +755,8 @@ const PLAIN_ANSWER_OUTCOMES: Readonly<Record<BucketAEvent, object>> = {
   Interrupt: { kind: "noop" },
   PermissionRequest: { kind: "noop" },
   Notification: { kind: "noop" },
+  FileChanged: { kind: "noop" },
+  InstructionsLoaded: { kind: "noop" },
 };
 
 for (const claudeEvent of BUCKET_A_EVENTS) {

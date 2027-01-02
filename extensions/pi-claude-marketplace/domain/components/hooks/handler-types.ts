@@ -36,6 +36,8 @@ const EVENT_HANDLER_TYPES: Readonly<Record<BucketAEvent, readonly ClaudeHandlerT
   Interrupt: NO_MODEL_TYPES,
   PermissionRequest: [...NO_MODEL_TYPES, "prompt"],
   Notification: NO_MODEL_TYPES,
+  FileChanged: NO_MODEL_TYPES,
+  InstructionsLoaded: NO_MODEL_TYPES,
 };
 
 /** The handler types that this extension runs (HTYP-01). */

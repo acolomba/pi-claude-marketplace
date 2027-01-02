@@ -6,7 +6,7 @@ Each row is a rule about how hooks are found, run, and timed, or what the exit c
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (15)
+## Open (11)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -19,13 +19,9 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.behavior.default-timeout-of-pre-model-switch-and-interrupt` | Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`. Interrupt has a 30-second default. PreModelSwitch remains open. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.default-timeout-of-prompt-submit-and-model-switch` | Stops a `command`, `http`, or `mcp_tool` hook on `UserPromptSubmit` or `PostModelSwitch` after 30 seconds when the hook sets no `timeout`. This works, and no scenario proves it: a hook on each of the two events with no `timeout` that is stopped after 30 seconds. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/hooks#timeouts) |
 | `hook.behavior.hooks-screen` | Lists the hooks of the session, and where each one comes from, on the `/hooks` screen. Proposed: declined. `/claude:plugin info` lists the event and the matcher of each hook of one plugin. No view lists the hooks of all plugins, or what a hook runs. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/hooks#the-/hooks-menu) |
-| `hook.exit.ConfigChange` | Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.FileChanged` | Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.InstructionsLoaded` | Ignores the exit code of an `InstructionsLoaded` hook. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.MessageDisplay` | Shows the original text when a `MessageDisplay` hook exits with code 2. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreModelSwitch` | Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PreSkillShellCommand` | Blocks the shell command when a `PreSkillShellCommand` hook exits with code 2, and the skill loads without its output. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
-| `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeCreate` | Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Works, with a limit (6)
@@ -64,7 +60,7 @@ The maintainer put this off. It does not count as closed.
 | `hook.exit.TeammateIdle` | Keeps the teammate working when a `TeammateIdle` hook exits with code 2. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.WorktreeRemove` | Fails the removal of the worktree when a `WorktreeRemove` hook exits with any code other than 0 and the folder still exists. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
-## Declined (3)
+## Declined (5)
 
 The maintainer decided against this.
 
@@ -73,6 +69,8 @@ The maintainer decided against this.
 | `hook.behavior.hooks-module` | Loads the `modules` of a hooks file as hooks in program code, which makes the plugin a mod. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/create) |
 | `hook.behavior.one-bad-hook` | Leaves out one malformed hook and runs the others, except on `PreToolUse`, `PermissionRequest`, and `PreSkillShellCommand`, where the whole plugin does not load. An entry that fails validation makes the plugin unavailable on every event. See the invalid HTTP URL cases in features/hook/handler-types.feature. | D-CPL6-02 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-handler-fields) |
 | `hook.behavior.one-bad-source` | Runs the hooks of the other sources when one hooks file or inline object of a plugin is malformed. An invalid source makes the plugin unavailable even beside a valid default file. See the named file schema failure in features/hook/sources.feature. | D-CPL6-02 | [2.1.358](https://code.claude.com/docs/en/plugins/troubleshooting#hooks-fail-to-load) |
+| `hook.exit.ConfigChange` | Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.Setup` | Ignores the exit code and the stderr of a `Setup` hook. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 
 ## Not applicable (1)
 
@@ -82,7 +80,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | --- | --- | --- | --- |
 | `hook.behavior.hooks-of-user-settings` | Runs the hooks of the user's `settings.json` files beside the hooks of the plugins. | These hooks belong to the user and to no plugin.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#hook-locations) |
 
-## Works (42)
+## Works (44)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -114,6 +112,8 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.behavior.stop-block-notice` | Shows the user a notice with the reason when a `Stop` hook keeps the model working. | [Every blocking stop hook's reason reaches the model in one feedback message](../../features/hook/prompt-and-stop.feature) | 2.1.358 (`binary:hook blocking error from command`) |
 | `hook.behavior.two-plugins-with-one-manifest-name` | Runs the `hooks/hooks.json` hooks of only one plugin when two enabled plugins have the same name in `plugin.json`. | [Of two plugins with one plugin.json name, the hooks of the one installed first run](../../features/hook/lifecycle.feature)<br>[Disabling that plugin starts the hooks of the other at once](../../features/hook/lifecycle.feature)<br>[The user scope's copy wins over an earlier project copy](../../features/hook/lifecycle.feature)<br>[The skill hooks of both run](../../features/hook/lifecycle.feature) | [2.1.358](https://code.claude.com/docs/en/plugins/loading#hooks-when-two-enabled-plugins-share-a-name) |
 | `hook.behavior.wait-for-open-output` | Waits at most 10 seconds for a hook whose process has ended while a program that it started still holds its output open. | [A hook that exits with its output open holds the turn for at most ten seconds](../../features/hook/process.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-that-start-a-background-process) |
+| `hook.exit.FileChanged` | Shows the stderr of a synchronous `FileChanged` command that exits with code 2 to the user only. An explicit asyncRewake hook follows the separate wake contract (D-BG-201 and D-BG-202). Its error output can reach the model. | [Only the user sees a file hook's exit 2 error](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
+| `hook.exit.InstructionsLoaded` | Ignores the exit code of an `InstructionsLoaded` hook. | [Two prompts report each selected instruction file once](../../features/hook/file-events.feature)<br>[A successful compaction reports the selected instructions again](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Interrupt` | Ignores the exit code and the output of an `Interrupt` hook, except `terminalSequence`. | [Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2](../../features/hook/interrupt.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.Notification` | Ignores the exit code and the stderr of a `Notification` hook. | [What an idle\_prompt Notification hook prints and exits with changes nothing the user or the model sees](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |
 | `hook.exit.PermissionRequest` | Does not read exit code 2 of a `PermissionRequest` hook as a decision. Only the `decision` object denies the request. | [A PermissionRequest hook that exits 2 leaves the original question unanswered](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event) |

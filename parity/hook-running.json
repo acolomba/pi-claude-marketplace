@@ -450,8 +450,8 @@
     {
       "id": "hook.exit.ConfigChange",
       "capability": "Blocks the reload that follows the change when a `ConfigChange` hook exits with code 2, except for a change of the managed settings.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -491,17 +491,23 @@
     },
     {
       "id": "hook.exit.FileChanged",
-      "capability": "Shows the stderr of a `FileChanged` hook that exits with code 2 to the user only.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "capability": "Shows the stderr of a synchronous `FileChanged` command that exits with code 2 to the user only.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Only the user sees a file hook's exit 2 error"
+      ],
+      "note": "An explicit asyncRewake hook follows the separate wake contract (D-BG-201 and D-BG-202). Its error output can reach the model.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.InstructionsLoaded",
       "capability": "Ignores the exit code of an `InstructionsLoaded` hook.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -677,8 +683,9 @@
     {
       "id": "hook.exit.Setup",
       "capability": "Ignores the exit code and the stderr of a `Setup` hook.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },

@@ -13,6 +13,8 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { backgroundAgentId } from "./background-agent.ts";
 import { TOOL_CONTEXT } from "./hook-session.ts";
+import { translateFileChanged } from "./payloads/file-changed.ts";
+import { translateInstructionsLoaded } from "./payloads/instructions-loaded.ts";
 import { translateInterrupt } from "./payloads/interrupt.ts";
 import { translateNotification } from "./payloads/notification.ts";
 import { translatePermissionRequest } from "./payloads/permission-request.ts";
@@ -64,6 +66,8 @@ const TRANSLATORS: Record<DispatchableEvent, (event: never, ctx: TranslationCont
   Interrupt: translateInterrupt,
   PermissionRequest: translatePermissionRequest,
   Notification: translateNotification,
+  FileChanged: translateFileChanged,
+  InstructionsLoaded: translateInstructionsLoaded,
 };
 
 /**
@@ -96,6 +100,8 @@ const REQUIRED_EVENT_FIELDS: Record<DispatchableEvent, readonly string[]> = {
   Interrupt: ["source"],
   PermissionRequest: ["toolName", "input"],
   Notification: ["message", "notification_type"],
+  FileChanged: ["file_path", "event"],
+  InstructionsLoaded: ["file_path", "memory_type", "load_reason"],
 };
 
 /**

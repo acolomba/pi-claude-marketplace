@@ -24,6 +24,8 @@ void ([
   "SubagentStart",
   "SubagentStop",
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
 ] as const satisfies readonly ClaudeHookEvent[]);
 void ([
   "PreToolUse",

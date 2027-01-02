@@ -1185,6 +1185,21 @@ test("blocks a PreToolUse denial without a reason", () => {
   assert.deepStrictEqual(decision, { kind: "block" });
 });
 
+for (const hookEventName of ["SessionStart", "FileChanged"] as const) {
+  test(`keeps the watch list from ${hookEventName}`, () => {
+    // arrange
+    const stdout = JSON.stringify({
+      hookSpecificOutput: { hookEventName, watchPaths: ["/one", "/two"] },
+    });
+
+    // act
+    const result = parseHookStdout(0, stdout, "", hookEventName);
+
+    // assert
+    assert.deepStrictEqual(result, { kind: "noop", watchPaths: ["/one", "/two"] });
+  });
+}
+
 test("keeps the session actions of a start hook alongside the context", () => {
   // arrange
   const stdout =
@@ -1251,3 +1266,16 @@ for (const { decision, expected } of [
     assert.deepStrictEqual(answer, expected);
   });
 }
+
+test("uses only stderr for a FileChanged exit 2", () => {
+  // arrange
+  const stdout = '{"decision":"block","reason":"ignored","systemMessage":"hidden"}';
+
+  // act
+  const warning = parseHookStdout(2, stdout, " warning ", "FileChanged");
+  const silent = parseHookStdout(2, stdout, "", "FileChanged");
+
+  // assert
+  assert.deepStrictEqual(warning, { kind: "block", fromStderr: true, reason: "warning" });
+  assert.deepStrictEqual(silent, { kind: "noop" });
+});

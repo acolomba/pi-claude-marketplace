@@ -88,12 +88,14 @@ const POST_TOOL_VALIDATOR = Compile(
   Type.Object({ classifierContext: Type.Optional(Type.String()) }),
 );
 
+const WATCH_FIELDS = { watchPaths: Type.Optional(Type.Array(Type.String())) };
+const FILE_VALIDATOR = Compile(Type.Object(WATCH_FIELDS));
 const START_VALIDATOR = Compile(
   Type.Object({
     sessionTitle: Type.Optional(Type.String()),
     initialUserMessage: Type.Optional(Type.String()),
     reloadSkills: Type.Optional(Type.Boolean()),
-    watchPaths: Type.Optional(Type.Array(Type.String())),
+    ...WATCH_FIELDS,
   }),
 );
 
@@ -118,6 +120,8 @@ function validOutput(output: unknown): output is Type.Static<typeof HOOK_OUTPUT_
       return PROMPT_VALIDATOR.Check(specific);
     case "UserPromptExpansion":
       return EXPANSION_VALIDATOR.Check(specific);
+    case "FileChanged":
+      return FILE_VALIDATOR.Check(specific);
     case "SessionStart":
       return START_VALIDATOR.Check(specific);
     default:

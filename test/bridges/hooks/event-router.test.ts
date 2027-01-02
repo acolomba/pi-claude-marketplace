@@ -3150,6 +3150,8 @@ test("rebuildRoutingTables preserves stable plugin and declaration order in all 
   // arrange
   const runtime = createHooksRuntime();
   const eventInventory = [
+    "FileChanged",
+    "InstructionsLoaded",
     "Interrupt",
     "Notification",
     "PermissionRequest",
@@ -3895,6 +3897,8 @@ test("rebuildRoutingTables parses the matchers of every admitted event by the ev
     SubagentStop: byName,
     PostToolBatch: ignored,
     Interrupt: byName,
+    InstructionsLoaded: byTool,
+    FileChanged: byName,
     PermissionRequest: byTool,
     Notification: byName,
   };
@@ -3992,6 +3996,8 @@ test("rebuildRoutingTables tolerates valid record keys and sparse arrays defensi
 
   // assert
   assert.deepStrictEqual(table, [
+    { event: "FileChanged", commands: [] },
+    { event: "InstructionsLoaded", commands: [] },
     { event: "Interrupt", commands: [] },
     { event: "Notification", commands: [] },
     { event: "PermissionRequest", commands: [] },
@@ -9421,6 +9427,36 @@ const POLICY_FIRES: Record<BucketAEvent, (run: PolicyRun) => Promise<void>> = {
   },
   PermissionRequest: (run) => POLICY_FIRES.PreToolUse(run),
   Notification: fireIdle,
+  InstructionsLoaded: async (run) => {
+    await POLICY_FIRES.SessionStart(run);
+    await registeredHandler(run.registrations, "before_agent_start")(
+      {
+        ...PROMPT_TURN,
+        systemPromptOptions: {
+          contextFiles: [{ path: path.join(run.context.cwd, "AGENTS.md"), content: "hello" }],
+        },
+      },
+      run.context,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+  },
+  FileChanged: async (run) => {
+    await POLICY_FIRES.SessionStart(run);
+    await fs.promises.writeFile(path.join(run.context.cwd, "observed"), "hello");
+    for (
+      let turn = 0;
+      turn < 100 && run.dispatched.length === 0 && process.env.PI_SUBAGENT_CHILD !== "1";
+      turn++
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    await registeredHandler(
+      run.registrations,
+      "session_shutdown",
+      1,
+    )({ type: "session_shutdown", reason: "quit" }, run.context);
+  },
 };
 
 for (const child of [false, true]) {
@@ -9474,14 +9510,24 @@ for (const child of [false, true]) {
           rawMatcher: "",
         };
         runtime.setRoutingBucket(claudeEvent, [entry]);
-        if (claudeEvent === "SessionStart") {
+        if (
+          claudeEvent === "SessionStart" ||
+          claudeEvent === "FileChanged" ||
+          claudeEvent === "InstructionsLoaded"
+        ) {
           seedPluginConfig(
             runtime,
             "user",
             "catalog",
             "policy-plugin",
             entry.resolvedSource,
-            makeConfig([{ event: "SessionStart", handlers: 1 }]),
+            makeConfig([
+              {
+                event: claudeEvent,
+                matcher: claudeEvent === "FileChanged" ? "observed" : "",
+                handlers: 1,
+              },
+            ]),
             new Map(),
           );
         }
@@ -9501,6 +9547,10 @@ for (const child of [false, true]) {
           dispatched,
           idleTimers,
         });
+
+        if (claudeEvent === "FileChanged") {
+          assert.strictEqual(Boolean(runtime.fileEvents), !child);
+        }
 
         assert.deepStrictEqual(dispatched, policyRuns(claudeEvent, child));
         assert.deepStrictEqual(messages, []);

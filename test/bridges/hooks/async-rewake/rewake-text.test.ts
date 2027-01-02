@@ -27,6 +27,8 @@ describe("rewakeLabel", () => {
     ["SubagentStop", { agent_type: "worker" }, "SubagentStop:worker"],
     ["PostToolBatch", {}, "PostToolBatch"],
     ["Notification", { notification_type: "idle_prompt" }, "Notification:idle_prompt"],
+    ["FileChanged", { file_path: "/work/.env" }, "FileChanged"],
+    ["InstructionsLoaded", { load_reason: "compact" }, "InstructionsLoaded:compact"],
     ["PreToolUse", { tool_name: 7 }, "PreToolUse"],
     ["SessionStart", {}, "SessionStart"],
     ["SessionStart", null, "SessionStart"],

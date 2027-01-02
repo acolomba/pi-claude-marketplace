@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Plugins can now run hooks when a watched file appears, changes or disappears. (#426)
+
+  - `InstructionsLoaded` reports the instruction files Pi selected before the first prompt and after each successful compaction.
+  - Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. Pi's native shell tools do not import this file.
+
 - A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run. (#425)
 
   - A post-tool hook can stop the turn. A deferred call stops a headless run before the tool starts.

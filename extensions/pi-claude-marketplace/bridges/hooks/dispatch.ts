@@ -347,6 +347,23 @@ function matchingHooks(
   );
 }
 
+/** A successful once hook may have spent its slot while the skill remains active. */
+export function watchOwnerActive(
+  runtime: HooksRuntime,
+  ctx: ExtensionContext,
+  entry: RoutingEntry,
+): boolean {
+  if (entry.scope === "project" && !ctx.isProjectTrusted()) {
+    return false;
+  }
+
+  return entry.origin.kind === "skill"
+    ? modelRegistered(runtime, entry)
+    : runtime
+        .getRoutingBucket(entry.claudeEvent)
+        .some((candidate) => candidate.handlerDecl === entry.handlerDecl);
+}
+
 const MAX_CONCURRENT_MODEL_CHECKS = 12;
 
 function modelCaller(runtime: HooksRuntime, entry: RoutingEntry, ctx: ExtensionContext) {
@@ -1335,7 +1352,7 @@ function hookNotices(
  * (D-PG5-12). The main session shows the notices of a foreground child
  * (D-FCH-02).
  */
-function showHookNotices(
+export function showHookNotices(
   runtime: HooksRuntime,
   ctx: ExtensionContext,
   pi: ExtensionAPI | undefined,
@@ -1451,6 +1468,8 @@ export type CompositeDispatchEvent = Exclude<
   | "Interrupt"
   | "PermissionRequest"
   | "Notification"
+  | "FileChanged"
+  | "InstructionsLoaded"
 >;
 
 /**
@@ -1696,9 +1715,18 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       )) as CompositeReturnFor<E>;
     }
 
+    const files = runtime.fileEvents;
     const folded = await runAndFold(runtime, bucket, view, ctx, pi, executor, (entry) =>
       entryFires(claudeEvent, entry, view),
     );
+    if (claudeEvent === "SessionStart") {
+      await files?.update(
+        folded.outcomes
+          .filter(({ entry }) => watchOwnerActive(runtime, ctx, entry))
+          .flatMap(({ result }) => result.watchPaths ?? []),
+      );
+    }
+
     const label = noticeLabel(claudeEvent, view.event);
     showHookNotices(
       runtime,

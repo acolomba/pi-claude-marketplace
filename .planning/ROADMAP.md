@@ -79,8 +79,8 @@ Shared parts come before the phases that use them:
   so they depend on each other and never run side by side.
 - Phase 9 builds the stop of a run and the use of the permission dialogs. Its
   own events and Phase 22 use them.
-- Phase 10 builds one step for bash calls. `CLAUDE_ENV_FILE` and the three
-  bash variables use it.
+- Phase 10 keeps native shell tools. D-CPL10-02 records the missing
+  per-call environment API.
 - Phase 11 builds one rule for symbolic links. Skills, commands, agents, and
   hooks files use it.
 - Phase 14 extends our code in a child session. Phase 15 uses it.
@@ -180,7 +180,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there (completed 2026-12-31)
 - [x] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title (completed 2027-01-01)
 - [x] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
-- [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
+- [x] **Phase 10: Shell Environment and Watch Hooks** - Eligible hooks receive `CLAUDE_ENV_FILE` and hooks run on loaded instructions and changed files
 - [x] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
 - [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
 - [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
@@ -470,19 +470,27 @@ Plans:
 
 #### Phase 10: Shell Environment and Watch Hooks
 
-**Goal**: What a hook writes to `CLAUDE_ENV_FILE` is set in the later shell calls of the session, and hooks run on setup, loaded instructions, changed files, and changed settings.
+**Goal**: Run hooks on loaded instructions and watched files. Give eligible hooks their environment file while preserving native shell tools.
 **Depends on**: Phase 9
 **Requirements**: PENF-01, PENF-02, PHEV-03, PHEV-04, PHEV-05, PHEV-10
-**Decision first**: Ask about the flags that `Setup` adds to Pi's command line (`--init`, `--init-only`, `--maintenance`), before the plan (EV-02).
-**Trial first**: PENF-01. Two routes exist: a bash tool of our own with a `spawnHook`, and a line in front of the command. The trial shows what happens beside a bash tool of another extension and in a pi-subagents child.
-**Notes**: The bash step lands before the events, because `Setup` and `FileChanged` hooks also write to the file (EN-17). PENF-02 uses the same step. This reopens D-RG1-03.
+**Decision first**: The maintainer declined Setup flags and dispatch (D-CPL10-01, EV-02).
+**Trial first**: The PENF-01 trial found conflicts with other Bash tools, child command controls and permission checks. See D-CPL10-02.
+**Notes**: Hook-side file delivery remains in scope. D-CPL10-02 confirms D-RG1-03.
 **Success Criteria** (what must be TRUE):
-  1. A variable that a `SessionStart`, `Setup`, or `FileChanged` hook writes to `CLAUDE_ENV_FILE` is set in every later bash call of the session, and a plain assignment also in a PowerShell call (PENF-01).
-  2. A bash call sees `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION` (PENF-02).
-  3. An `InstructionsLoaded` hook runs once for each instruction file at the start of a session and after a compaction, with its path and the reason (PHEV-03).
-  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, a hook can change the list, and a `ConfigChange` hook runs when one of Pi's settings files changes (PHEV-04, PHEV-05).
-  5. A `Setup` hook runs in the cases that the maintainer approved, with its trigger (PHEV-10).
-**Plans**: TBD
+  1. Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. PowerShell hooks receive no file. The ledger documents the native shell import gap (PENF-01).
+  2. The ledger documents why Bash tool calls cannot receive the three hook variables through Pi’s native API (PENF-02, D-CPL10-02).
+  3. An `InstructionsLoaded` hook runs once for each instruction file at the first agent run and after a successful compaction, with its path and reason (PHEV-03, D-CPL10-03).
+  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, and a hook can change the list (PHEV-04). The ledger records the decision to skip `ConfigChange` (PHEV-05, D-CPL10-04).
+  5. The ledger records the decision to leave Pi’s CLI unchanged and decline `Setup` (PHEV-10, D-CPL10-01).
+**Plans**: Five plans share one checkout. Run the independent parts in parallel. Wait for the event contract before using FileChanged and for all three owners before integration.
+
+- [x] 10-01 Hook contracts and payloads
+- [x] 10-02 Local file watcher
+- [x] 10-03 Hook process environments
+- [x] 10-04 Session lifecycle and public scenarios
+- [x] 10-05 Ledger and evidence
+
+The maintainer declined ConfigChange under D-CPL10-04.
 
 #### Phase 11: Skill and Command Discovery
 
@@ -892,7 +900,7 @@ Plans:
 | 7. Hook Process, Answers, and Notices | 1/1 | Complete    | 2026-12-31 |
 | 8. Hook Input and Session Output | 1/1 | Complete    | 2027-01-01 |
 | 9. Stop, Batch, and Permission Hooks | 1/1 | Complete | 2027-01-01 |
-| 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
+| 10. Shell Environment and Watch Hooks | 5/5 | Complete | 2027-01-01 |
 | 11. Skill and Command Discovery | 1/1 | Complete | 2026-12-31 |
 | 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
 | 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |

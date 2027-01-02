@@ -7,7 +7,10 @@ import {
 
 import { AGENT_TOOL_NAME } from "./agent-call.ts";
 
+import type { BucketAEvent } from "../hook-events.ts";
+
 const SAFE_MATCHER_CHARS = /^[A-Za-z0-9_ ,|-]+$/;
+const FILE_MATCHER_CHARS = /^[\w|]+$/;
 const MCP_SEGMENT = /^[A-Za-z0-9_-]+$/;
 const CLAUDE_TO_PI_TOOL_NAME_LOOKUP: ReadonlyMap<string, PiToolName> = new Map(
   Object.entries(CLAUDE_TO_PI_TOOL_NAMES),
@@ -78,12 +81,15 @@ export function classifyAlternative(
  * flags or anchors. An invalid regex has a distinct state so admission can
  * drop only its group. An exact list gives `undefined`.
  */
-function parsePattern(raw: string): PatternMatcher | undefined {
+function parsePattern(
+  raw: string,
+  listCharacters = SAFE_MATCHER_CHARS,
+): PatternMatcher | undefined {
   if (raw === "" || raw === "*") {
     return { kind: "match-all" };
   }
 
-  if (SAFE_MATCHER_CHARS.test(raw)) {
+  if (listCharacters.test(raw)) {
     return undefined;
   }
 
@@ -140,12 +146,15 @@ export function parseMatcher(raw: string): ParsedMatcher {
 }
 
 /**
- * D-PG6-19: parses a matcher on a command name by the rules of a tool matcher,
- * with no tool name map. An exact-list member is kept as written,
- * case-sensitive and not normalized.
+ * Parses names without translating them to Pi tool names (D-PG6-19).
+ * For FileChanged, a hyphen, space or comma makes the matcher a regular
+ * expression. The watcher reads its literal targets from the original text.
  */
-export function parseNameMatcher(raw: string): ParsedMatcher {
-  return parsePattern(raw) ?? { kind: "name-set", names: new Set(exactListMembers(raw)) };
+export function parseNameMatcher(raw: string, event?: BucketAEvent): ParsedMatcher {
+  const listCharacters = event === "FileChanged" ? FILE_MATCHER_CHARS : SAFE_MATCHER_CHARS;
+  return (
+    parsePattern(raw, listCharacters) ?? { kind: "name-set", names: new Set(exactListMembers(raw)) }
+  );
 }
 
 /**

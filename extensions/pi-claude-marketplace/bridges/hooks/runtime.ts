@@ -24,6 +24,7 @@ import type { BashCapture } from "./bash-changes.ts";
 import type { CallRuns } from "./call-runs.ts";
 import type { ChildRootSession } from "./child-root-session.ts";
 import type { ChildLike, TimerLadder } from "./exec-timer.ts";
+import type { FileEvents } from "./file-events.ts";
 import type { McpServerEntry } from "./mcp-server-table.ts";
 import type { OpenCalls } from "./open-calls.ts";
 import type { BatchInput } from "./payloads/post-tool-batch.ts";
@@ -206,6 +207,7 @@ export type SkillHookChange = {
 export interface HooksRuntime {
   hookStopped: boolean;
   nestedHookStopped: boolean;
+  fileEvents?: FileEvents;
   readonly sessionOutput: SessionOutput;
   readonly hookSession: HookSession;
   readonly backgroundChild: boolean;

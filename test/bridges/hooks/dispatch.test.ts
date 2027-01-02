@@ -17,6 +17,7 @@ import {
   showOutcomeNotices,
   toolResultCompositeHandler,
   uncheckedCallReporterFor,
+  watchOwnerActive,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
 import {
@@ -281,6 +282,56 @@ function finishDeferredExecution(
 }
 
 describe("compositeHandlerFor", () => {
+  for (const source of ["startup", "resume", "compact"] as const) {
+    test(`collects the watch paths from every ${source} hook`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const updates: Array<readonly string[]> = [];
+      runtime.fileEvents = {
+        update: (paths) => {
+          updates.push(paths);
+          return Promise.resolve();
+        },
+      } as NonNullable<typeof runtime.fileEvents>;
+      runtime.setRoutingBucket(
+        "SessionStart",
+        ["one", "two", "three", "four"].map((pluginId, declarationIndex) =>
+          createRoutingEntry({
+            pluginId,
+            scope: pluginId === "two" ? "project" : "user",
+            claudeEvent: "SessionStart",
+            rawMatcher: "",
+            declarationIndex,
+          }),
+        ),
+      );
+      const executor = createRecordingExecutor(
+        {
+          one: { kind: "noop", watchPaths: ["/a"] },
+          two: { kind: "noop", watchPaths: ["/untrusted"] },
+          three: { kind: "noop", watchPaths: ["/b"] },
+          four: { kind: "noop" },
+        },
+        [],
+      );
+      const handler = compositeHandlerFor(
+        runtime,
+        "SessionStart",
+        runtime.advanceGeneration(),
+        undefined,
+        executor,
+      );
+
+      // act
+      const ctx = createExtensionContext("/project");
+      Object.assign(ctx, { isProjectTrusted: () => false });
+      await handler({ source }, ctx);
+
+      // assert
+      assert.deepStrictEqual(updates, [["/a", "/b"]]);
+    });
+  }
+
   test("routes SessionStart context through only the supplied runtime", async () => {
     // arrange
     const owningRuntime = createHooksRuntime();
@@ -14781,3 +14832,24 @@ for (const answer of [{ kind: "stop" }, { kind: "mutate", permissionDecision: "a
     assert.strictEqual(runtime.hookStopped, false);
   });
 }
+
+test("rejects watch output from a skill whose share ended", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const ctx = createExtensionContext("/project");
+  const entry = createRoutingEntry({
+    pluginId: "demo",
+    claudeEvent: "FileChanged",
+    rawMatcher: "notes",
+    declarationIndex: 0,
+  });
+
+  // act
+  const active = watchOwnerActive(runtime, ctx, {
+    ...entry,
+    origin: { kind: "skill", skill: "review", start: 1, group: 0, handler: 0 },
+  });
+
+  // assert
+  assert.strictEqual(active, false);
+});

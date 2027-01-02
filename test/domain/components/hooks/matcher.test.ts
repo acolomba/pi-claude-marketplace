@@ -360,6 +360,34 @@ describe("exactListMembers", () => {
 });
 
 describe("parseNameMatcher", () => {
+  for (const raw of ["env-local", "env local", "env,local"]) {
+    test(`reads ${raw} as a FileChanged pattern`, () => {
+      // arrange
+      const basename = `prefix-${raw}`;
+
+      // act
+      const matcher = parseNameMatcher(raw, "FileChanged");
+      const matches = [basename, "env", "local"].map((name) =>
+        matcherFiresOnCommandName(matcher, name),
+      );
+
+      // assert
+      assert.deepStrictEqual(matches, [true, false, false]);
+    });
+  }
+
+  test("matches a pipe list of simple file names exactly", () => {
+    // arrange
+    const names = ["Makefile", "README", "README_old", "makefile"];
+
+    // act
+    const matcher = parseNameMatcher("Makefile|README", "FileChanged");
+    const matches = names.map((name) => matcherFiresOnCommandName(matcher, name));
+
+    // assert
+    assert.deepStrictEqual(matches, [true, true, false, false]);
+  });
+
   for (const sentinel of ["", "*"]) {
     test(`D-PG6-19: maps ${JSON.stringify(sentinel)} to match-all`, () => {
       // arrange
@@ -468,7 +496,9 @@ describe("matcherFiresOnCommandName", () => {
 
   test("HEVT-08: a plugin agent's name holds a colon, so its matcher is an unanchored expression", () => {
     // arrange
-    const matchers = ["demo:reviewer", "reviewer", "^reviewer$"].map(parseNameMatcher);
+    const matchers = ["demo:reviewer", "reviewer", "^reviewer$"].map((raw) =>
+      parseNameMatcher(raw),
+    );
 
     // act
     const fires = matchers.map((matcher) =>
@@ -487,7 +517,7 @@ describe("matcherFiresOnCommandName", () => {
 
   test("HEVT-08: a named matcher does not fire on an empty agent type, and an empty or * one does", () => {
     // arrange
-    const matchers = ["demo:reviewer", "reviewer", "", "*"].map(parseNameMatcher);
+    const matchers = ["demo:reviewer", "reviewer", "", "*"].map((raw) => parseNameMatcher(raw));
 
     // act
     const fires = matchers.map((matcher) => matcherFiresOnCommandName(matcher, ""));

@@ -16,6 +16,7 @@ import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/br
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import { NODE_PROMPT_SHELL_HOST } from "../../../extensions/pi-claude-marketplace/platform/prompt-shell.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { useAllowlistedProcessEnvironment } from "../../platform/process-environment.ts";
 
@@ -1411,6 +1412,102 @@ for (const field of ["asyncRewake", "async"] as const) {
     assert.deepStrictEqual(processChild.stdinOrder, []);
     verify(pi);
   });
+}
+
+test("skips a FileChanged command whose registration ends while preparing its environment", async (t) => {
+  // arrange
+  const root = await makeCaseRoot(t, "dispatch-ended-registration-");
+  const registration = new AbortController();
+  const spawnSpy = t.mock.fn((): never => {
+    throw new Error("Unexpected hook launch");
+  });
+
+  // act
+  const pending = dispatchHookExec(
+    {
+      ...makeEntry(root, { claudeEvent: "FileChanged" }),
+      isCurrentFileEvent: () => !registration.signal.aborted,
+    },
+    { file_path: path.join(root, ".env"), event: "change" },
+    makeContext(root),
+    undefined,
+    createHooksRuntime(),
+    { spawnImpl: spawnSpy },
+  );
+  registration.abort();
+
+  // assert
+  assert.deepStrictEqual(await pending, { kind: "noop" });
+  assert.strictEqual(spawnSpy.mock.callCount(), 0);
+});
+
+function dispatchFile(root: string): string {
+  return path.join(
+    root,
+    ".pi",
+    "pi-claude-marketplace",
+    "data",
+    "_shared",
+    "claude-env-dispatch-session.env",
+  );
+}
+
+for (const { claudeEvent, event } of [
+  { claudeEvent: "SessionStart", event: { type: "session_start", reason: "startup" } },
+  { claudeEvent: "FileChanged", event: { file_path: "/project/.env", event: "change" } },
+] as const) {
+  for (const { name, handler, platform, expectedFile } of [
+    {
+      name: "PowerShell",
+      handler: { shell: "powershell" },
+      platform: "linux",
+      expectedFile: () => undefined,
+    },
+    { name: "Windows fallback", handler: {}, platform: "win32", expectedFile: () => undefined },
+    { name: "Bash", handler: { shell: "bash" }, platform: "linux", expectedFile: dispatchFile },
+    {
+      name: "direct",
+      handler: { args: [], shell: "powershell" },
+      platform: "win32",
+      expectedFile: dispatchFile,
+    },
+  ] as const) {
+    test(`sets the environment for a synchronous ${name} ${claudeEvent} hook`, async (t) => {
+      // arrange
+      const caseRoot = await makeCaseRoot(t, "dispatch-start-env-");
+      useAllowlistedProcessEnvironment(t, ["HOME", "PI_CODING_AGENT_DIR"], {
+        CLAUDE_ENV_FILE: "inherited.env",
+      });
+      const processChild = makeInjectedChild(t);
+      const boundary = observeSpawn(t, processChild);
+      const entry = {
+        ...makeEntry(caseRoot, { claudeEvent, ...handler }),
+        isCurrentFileEvent: () => true,
+      };
+
+      // act
+      const outcome = dispatchHookExec(
+        entry,
+        event,
+        makeContext(caseRoot),
+        undefined,
+        createHooksRuntime(),
+        {
+          spawnImpl: boundary.spawnImpl,
+          shellHost: { ...NODE_PROMPT_SHELL_HOST, platform, env: {}, isFile: () => false },
+        },
+      );
+      const call = await boundary.spawned;
+      await processChild.close(0);
+
+      // assert
+      assert.deepStrictEqual(await outcome, { kind: "noop" });
+      assert.strictEqual(call.options.env?.CLAUDE_ENV_FILE, expectedFile(caseRoot));
+      assert.strictEqual(call.options.env?.CLAUDE_CODE_CHILD_SESSION, "1");
+      assert.strictEqual(call.options.env?.CLAUDE_PID, String(process.pid));
+      assert.strictEqual(process.env.CLAUDE_ENV_FILE, "inherited.env");
+    });
+  }
 }
 
 for (const value of ["yes", false]) {

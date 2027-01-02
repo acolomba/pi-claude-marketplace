@@ -28,6 +28,8 @@ const LOCAL_DISPATCHABLE: readonly DispatchableEvent[] = [
   "Interrupt",
   "PermissionRequest",
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
 ];
 
 const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
@@ -49,6 +51,8 @@ const EVENT_TO_KEBAB: Readonly<Record<DispatchableEvent, string>> = {
   Interrupt: "interrupt",
   PermissionRequest: "permission-request",
   Notification: "notification",
+  FileChanged: "file-changed",
+  InstructionsLoaded: "instructions-loaded",
 };
 
 const TOOL_EVENTS: readonly ToolEvent[] = [
@@ -82,6 +86,8 @@ const EVENT_TO_TRANSLATOR_EXPORT: Readonly<Record<DispatchableEvent, string>> = 
   Interrupt: "translateInterrupt",
   PermissionRequest: "translatePermissionRequest",
   Notification: "translateNotification",
+  FileChanged: "translateFileChanged",
+  InstructionsLoaded: "translateInstructionsLoaded",
 };
 
 type Translator = (event: unknown, context: TranslationContext) => unknown;
@@ -135,6 +141,8 @@ test("keeps one translator module for every dispatchable event", async () => {
     { event: "Interrupt", exportType: "function" },
     { event: "PermissionRequest", exportType: "function" },
     { event: "Notification", exportType: "function" },
+    { event: "FileChanged", exportType: "function" },
+    { event: "InstructionsLoaded", exportType: "function" },
   ];
   const expectedAdmission = [
     "SessionStart",
@@ -155,6 +163,8 @@ test("keeps one translator module for every dispatchable event", async () => {
     "Interrupt",
     "PermissionRequest",
     "Notification",
+    "FileChanged",
+    "InstructionsLoaded",
   ];
 
   // act

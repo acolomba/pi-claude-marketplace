@@ -6,14 +6,12 @@ Each row is one field that a hook can answer with, for one event or for every ev
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (15)
+## Open (11)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `hook.output.FileChanged.hookEventName` | Names `FileChanged` as the event that the answer is for, beside its `watchPaths`. The event does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
-| `hook.output.FileChanged.watchPaths` | Replaces the list of files to watch, for example with files that the changed file names. The event does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
 | `hook.output.MessageDisplay.displayContent` | Shows the user another text in place of the part of the message that the hook got. The event does not run yet. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
 | `hook.output.MessageDisplay.hookEventName` | Names `MessageDisplay` as the event that the answer is for, beside its `displayContent`. The event does not run yet. | PHEV-08 | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay-output) |
 | `hook.output.PreModelSwitch.hookEventName` | Names `PreModelSwitch` as the event that the answer is for, beside its `permissionDecision`. The event does not run yet. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#premodelswitch-decision-control) |
@@ -23,8 +21,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.output.PreSkillShellCommand.permissionDecision` | Blocks a `!` command of a skill with `deny`, `ask`, or `defer`. The skill still loads, without the output of the command. The event does not run yet. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control) |
 | `hook.output.PreSkillShellCommand.permissionDecisionReason` | Tells Claude why the command did not run, in the place of its output. The event does not run yet. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control) |
 | `hook.output.PreSkillShellCommand.updatedInput` | Blocks the command, because a hook of this event cannot change it. The event does not run yet. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control) |
-| `hook.output.SessionStart.watchPaths` | Names the files that the `FileChanged` hooks watch in this session. The extension does not read the field, and the event `FileChanged` does not run yet. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) |
-| `hook.output.Setup.hookEventName` | Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away. The event does not run yet. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
 | `hook.output.WorktreeCreate.hookEventName` | Names `WorktreeCreate` as the event that the answer is for, beside its `worktreePath`. The event does not run yet. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
 | `hook.output.WorktreeCreate.worktreePath` | Names the folder of the worktree that the hook has made. A command hook prints the path in place of this field. The event does not run yet. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-output) |
 
@@ -79,6 +75,14 @@ The maintainer put this off. It does not count as closed.
 | `hook.output.PostToolUse.classifierContext` | Gives the model that judges tool calls in auto mode a note about the result of this call. Claude does not read it. The note does nothing without auto mode, which Pi does not have. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier) |
 | `hook.output.PreToolUse.permissionDecision.allow-mcp-approval` | Skips the question whether a tool of an MCP server may run, when the hook answers `allow`. An explicit allow leaves adapter approval unchanged. | D-CPL9-01 | [2.1.358](https://code.claude.com/docs/en/hooks#pretooluse-decision-control) |
 
+## Declined (1)
+
+The maintainer decided against this.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.output.Setup.hookEventName` | Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
+
 ## Not applicable (3)
 
 This has no meaning for a plugin on Pi, and the maintainer approved that answer.
@@ -89,7 +93,7 @@ This has no meaning for a plugin on Pi, and the maintainer approved that answer.
 | `hook.output.PreToolUse.permissionDisplay` | Gives the words that a desktop program shows on its permission card for the call. | Claude Code keeps the field for its own desktop program, and no documentation offers it to a plugin.<br>D-CPL-07 | 2.1.358 (`binary:permissionDisplay`) |
 | `hook.output.Setup.additionalContext` | Is accepted from a `Setup` hook, and Claude Code throws the text away. | The field does nothing in Claude Code.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-decision-control) |
 
-## Works (47)
+## Works (50)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -107,6 +111,8 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.output.*.suppressOutput` | Is accepted and changes nothing. Claude Code documents the field as one without an effect. | [Prompt and tool hooks that print only \<output> change nothing and add nothing for the model](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#json-output) |
 | `hook.output.*.terminalSequence` | Sets the title of the window or of the icon through an escape sequence that Claude Code writes to the terminal for the hook. | [The terminal shows status during a hook and sends its notifications once](../../features/hook/session-display.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#emit-terminal-notifications) |
 | `hook.output.*.terminalSequence.notifications` | Sends a notification of the desktop, a progress display, or the bell to the terminal, in the forms that iTerm2, Kitty, Ghostty, and others read. | [The terminal shows status during a hook and sends its notifications once](../../features/hook/session-display.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#emit-terminal-notifications) |
+| `hook.output.FileChanged.hookEventName` | Names `FileChanged` as the event that the answer is for, beside its `watchPaths`. | [A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
+| `hook.output.FileChanged.watchPaths` | Replaces the list of files to watch, for example with files that the changed file names. | [A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-output) |
 | `hook.output.Notification.hookEventName` | Names `Notification` in the answer of such a hook. The answer cannot block or change the notification. | [What an idle\_prompt Notification hook prints and exits with changes nothing the user or the model sees](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#notification-input) |
 | `hook.output.PermissionRequest.decision` | Holds the answer of the hook to a permission question, in place of the answer of the user. | [A hook receives the hook event name PermissionRequest and grants permission with new arguments](../../features/hook/permission-requests.feature)<br>[A PermissionRequest hook sends its denial to the model](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-decision-control) |
 | `hook.output.PermissionRequest.decision.behavior` | Grants the permission with `allow`, or refuses it with `deny`. | [A hook receives the hook event name PermissionRequest and grants permission with new arguments](../../features/hook/permission-requests.feature)<br>[A PermissionRequest hook sends its denial to the model](../../features/hook/permission-requests.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-decision-control) |
@@ -133,6 +139,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.output.SessionStart.hookEventName` | Names `SessionStart` as the event that the answer is for, beside its `additionalContext`. | [A session start hook's additional context reaches the model on the first turn](../../features/hook/additional-context.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) |
 | `hook.output.SessionStart.reloadSkills` | Reads the folders of the skills and commands again after the hooks have ended, so that a hook can install a skill for the same session. Pi checks enabled local skills and prompts at the next resource discovery. CLI switches and per-scope resource filters still apply. | [A session hook adds a skill and a prompt before the first model call](../../features/hook/session-output.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs) |
 | `hook.output.SessionStart.sessionTitle` | Names the session, as `/rename` does. | [The first prompt sees the title a startup hook gave the session](../../features/hook/session-display.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) |
+| `hook.output.SessionStart.watchPaths` | Names the files that the `FileChanged` hooks watch in this session. | [A hook replaces the session watch list and keeps the matcher files](../../features/hook/file-events.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#sessionstart-decision-control) |
 | `hook.output.Stop.additionalContext` | Gives Claude a text at the end of the turn, and Claude goes on working with it. | [A stop hook's additional context is sent back as stop hook feedback](../../features/hook/prompt-and-stop.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#stop-decision-control) |
 | `hook.output.Stop.hookEventName` | Names `Stop` as the event that the answer is for, beside its `additionalContext`. | [A stop hook's additional context is sent back as stop hook feedback](../../features/hook/prompt-and-stop.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#stop-decision-control) |
 | `hook.output.SubagentStart.hookEventName` | Names `SubagentStart` as the event that the answer is for, beside its `additionalContext`. | [A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more](../../features/plugin/subagent-child.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#subagentstart-input) |

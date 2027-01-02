@@ -48,14 +48,14 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 - [x] **PHEV-01**: `PostToolBatch` hooks run after a batch of tool calls, with their input, their added context, and their blocking rule. Rows: EV-12, IE-82 to IE-85, OH-26, EX-17.
 - [x] **PHEV-02**: `PermissionRequest` hooks run for the extension's own `ask` dialog, including MCP tools (D-CPL9-01). Rows: EV-08, IE-78 to IE-80, OH-37 to OH-40, EX-27, MA-26, IF-03.
-- [ ] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi loads at the session start and after a compaction. Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
-- [ ] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
-- [ ] **PHEV-05**: `ConfigChange` hooks run when a config file changes that has the role of a Claude Code settings file on Pi. Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
+- [x] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi selects, at the first agent run and after successful compaction (D-CPL10-03). Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
+- [x] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
+- [x] **PHEV-05**: D-CPL10-04 declines `ConfigChange`, including observation without a reload veto. **[closed by decision]** Rows: EV-25, IE-101, IE-102, MA-21, EX-19.
 - [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12, IE-119.
 - [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
 - [x] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05, IE-100.
-- [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
+- [x] **PHEV-10**: D-CPL10-01 declines the Setup launch flags and `Setup` hooks. **[closed by decision]** Rows: EV-02, IE-60, EX-29, MA-19.
 - [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
 - [x] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
@@ -96,8 +96,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Shell environment (PENF)
 
-- [ ] **PENF-01**: The variables that a hook writes to `CLAUDE_ENV_FILE` reach the later bash and PowerShell calls of the session. **[trial]** Rows: EN-15, EN-16, EN-17, EN-19.
-- [ ] **PENF-02**: A bash call gets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION`. Rows: EN-20.
+- [x] **PENF-01**: Supply `CLAUDE_ENV_FILE` to eligible `SessionStart` and `FileChanged` hooks. Omit it for PowerShell hooks. Setup is declined (D-CPL10-01). Import into native shell calls is a Pi gap (D-CPL10-02). **[trial]** Rows: EN-15, EN-16, EN-17, EN-19.
+- [x] **PENF-02**: Pi 1.11.0 lacks a per-call environment API for native Bash. Hook processes retain `CLAUDE_EFFORT` when applicable, `CLAUDE_PID` and `CLAUDE_CODE_CHILD_SESSION`. **[Pi gap, D-CPL10-02]** Rows: EN-20.
 - [x] **PENF-03**: A hook process does not get the variables that Claude Code removes, and the shell prefix variable wraps hook commands. Rows: EN-21, EN-22, EN-23.
 
 ### Agents (PAGT)
@@ -227,14 +227,14 @@ The roadmap fills this table.
 | PMDL-04 | Phase 4 | Complete |
 | PHEV-01 | Phase 9 | Complete |
 | PHEV-02 | Phase 9 | Complete |
-| PHEV-03 | Phase 10 | Pending |
-| PHEV-04 | Phase 10 | Pending |
-| PHEV-05 | Phase 10 | Pending |
+| PHEV-03 | Phase 10 | Complete |
+| PHEV-04 | Phase 10 | Complete |
+| PHEV-05 | Phase 10 | Declined by D-CPL10-04 |
 | PHEV-06 | Phase 13 | Pending |
 | PHEV-07 | Phase 12 | Pending |
 | PHEV-08 | Phase 13 | Pending |
 | PHEV-09 | Phase 9 | Complete |
-| PHEV-10 | Phase 10 | Pending |
+| PHEV-10 | Phase 10 | Declined by D-CPL10-01 |
 | PHEV-11 | Phase 13 | Pending |
 | PHEV-12 | Phase 9 | Complete |
 | PHEV-13 | Phase 13 | Pending |
@@ -266,8 +266,8 @@ The roadmap fills this table.
 | PHRN-13 | Phase 9 | Complete |
 | PHRN-14 | Phase 9 | Complete |
 | PHRN-15 | Phase 9 | Complete |
-| PENF-01 | Phase 10 | Pending |
-| PENF-02 | Phase 10 | Pending |
+| PENF-01 | Phase 10 | Complete |
+| PENF-02 | Phase 10 | Pi gap (D-CPL10-02) |
 | PENF-03 | Phase 7 | Complete |
 | PAGT-01 | Phase 14 | Complete |
 | PAGT-02 | Phase 14 | Complete |
