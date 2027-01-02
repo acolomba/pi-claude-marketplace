@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 
-import { Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
 import { publishRecordingHooks } from "../../lib/hook-files.ts";
 import { HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
@@ -50,5 +50,28 @@ Then(
     const name = runs[0]?.stdin.name;
     assert.ok(typeof name === "string");
     assert.match(name, /^[\w-]+$/u);
+  },
+);
+
+Then(
+  "the worktree hooks record these runs by request:",
+  function (this: ScenarioWorld, table: DataTable) {
+    const runs = (this.requireTurn().logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
+    const requests = new Map<string, string[]>();
+    for (const run of runs) {
+      assert.strictEqual(run.stdin.hook_event_name, "WorktreeCreate");
+      const { name } = run.stdin;
+      assert.ok(typeof name === "string");
+      assert.match(name, /^[\w-]+$/u);
+      requests.set(name, [...(requests.get(name) ?? []), run.arguments.join(" ")]);
+    }
+
+    const rows = Array.from(requests.values()).flatMap((hooks, index) =>
+      hooks
+        .sort((left, right) => left.localeCompare(right))
+        .map((hook) => [String(index + 1), hook]),
+    );
+    assert.deepStrictEqual([["request", "hook"], ...rows], table.raw());
+    this.markTurnCompared();
   },
 );

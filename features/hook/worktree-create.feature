@@ -135,3 +135,8 @@ Feature: Hook worktree create
       | user        | task Review the README.               |
       | assistant   | tool call bash {"command":"pwd"}      |
       | tool result | bash returned: {project dir}/review\n |
+    Then the worktree hooks record these runs by request:
+      | request | hook   |
+      | 1       | create |
+      | 1       | first  |
+      | 2       | create |
