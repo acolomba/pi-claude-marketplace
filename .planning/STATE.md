@@ -4,25 +4,21 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 12
 current_phase_name: Skill Text and Its Shell Commands
-status: ready_to_plan
-stopped_at: Phase 10 verified. Phase 12 is next on the shared roadmap.
-last_updated: "2027-01-02T00:57:14Z"
+status: paused
+stopped_at: Phase 12 verified and reviewed on features/gaps16.
+last_updated: "2027-01-02T03:23:24Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 10 review complete. Empty watch lists retain dynamic paths under D-CPL10-05."
-state_head: 0d79e3ff0156c7b5ccd100b425cc948b04bdc387
+last_activity_desc: "Phase 12 passed the full check on Marbles. Stopped at the requested phase."
+state_head: f47c98191241ef17e0eb0a8e133b9379f3cb6c52
 progress:
   total_phases: 24
-  completed_phases: 17
-  total_plans: 113
-  completed_plans: 113
-  percent: 71
+  completed_phases: 18
+  total_plans: 122
+  completed_plans: 122
+  percent: 75
 ---
 
 # Project State
-
-## Parallel Phase 12 checkpoint
-
-On features/gaps16, fdc5b5fa passed the full check. The subsequent command and ultrathink changes at bc2fd73d passed check:merge and 130 focused scenarios. The maintainer retained native routing and compaction under D-CPL12-03 and D-CPL12-04. All five requirements remain open. Resume from 12-VERIFICATION.md after Phase 10 lands here.
 
 ## Project Reference
 
@@ -31,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 10 verified and reviewed. Phase 12 is next on the shared roadmap.
+**Current focus:** Phase 12 verified and reviewed.
 
 ## Current Position
 
 Phase: 12 — Skill Text and Its Shell Commands
-Plan: Not started
-Status: Ready to plan
-Last activity: 2027-01-01 -- Full check passed on features/gaps15.
+Plan: 9/9 complete
+Status: Phase 12 verified
+Last activity: 2027-01-01 -- Full check passed on features/gaps16.
 
 
 ## Known Snags for the Next Close
@@ -166,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-02T00:06:20Z
-Stopped at: Phase 10 verified. Phase 12 is next on the shared roadmap.
+Last session: 2027-01-02T03:23:24Z
+Stopped at: Phase 12 verified. No later phase started.
 Resume file: None

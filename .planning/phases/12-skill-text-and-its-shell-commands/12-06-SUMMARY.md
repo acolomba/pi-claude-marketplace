@@ -2,7 +2,7 @@
 phase: 12-skill-text-and-its-shell-commands
 plan: "06"
 subsystem: hooks
-requirements-completed: []
+requirements-completed: [PHEV-07]
 ---
 
 # PreSkillShellCommand

@@ -1,9 +1,9 @@
 ---
 phase: 12
 slug: skill-text-and-its-shell-commands
-status: partial
-nyquist_compliant: false
-wave_0_complete: false
+status: complete
+nyquist_compliant: true
+wave_0_complete: true
 ---
 
 # Verification map
@@ -18,4 +18,4 @@ wave_0_complete: false
 
 Run each changed pair with npm run test:coverage:direct. Lock every focused Cucumber profile run and npm run check on Marbles with the shared full-cucumber.lock. Require clean commits, review and all gates before handoff.
 
-See 12-VERIFICATION.md for the independent checks at fdc5b5fa and bc2fd73d. Recheck the combined tree after the held plans land.
+See 12-VERIFICATION.md for the independent checks at fdc5b5fa and bc2fd73d. The final combined check passed at f47c9819.

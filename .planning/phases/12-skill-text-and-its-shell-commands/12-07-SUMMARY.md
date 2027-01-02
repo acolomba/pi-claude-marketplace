@@ -2,7 +2,7 @@
 phase: 12-skill-text-and-its-shell-commands
 plan: "07"
 subsystem: skills
-requirements-completed: []
+requirements-completed: [PSKL-05]
 ---
 
 # Deeper reasoning in plugin text
@@ -11,7 +11,7 @@ D-CPL12-02 supersedes the proposed effort override. A standalone ultrathink in a
 
 ## Verification
 
-bc2fd73d passed the commit hook, npm run check:merge and 130 focused scenarios. See 12-VERIFICATION.md for the commands, environment and remaining gaps.
+bc2fd73d passed the commit hook, npm run check:merge and 130 focused scenarios. See 12-VERIFICATION.md for the commands, environment and final results.
 
 ## Threat Flags
 

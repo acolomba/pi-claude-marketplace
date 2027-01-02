@@ -2,7 +2,7 @@
 phase: 12-skill-text-and-its-shell-commands
 plan: "05"
 subsystem: skills
-requirements-completed: []
+requirements-completed: [PSKL-03]
 ---
 
 # Shell checks before launch

@@ -12,7 +12,7 @@ Typed invocations read disableSkillShellExecution with current project trust. Di
 
 ## Verification
 
-Commit fdc5b5fa passed the commit hook, focused scenarios and full check on Node 24.15.0. See 12-VERIFICATION.md for scope and remaining gaps.
+Commit fdc5b5fa passed the commit hook, focused scenarios and full check on Node 24.15.0. See 12-VERIFICATION.md for scope and final results.
 
 ## Threat Flags
 

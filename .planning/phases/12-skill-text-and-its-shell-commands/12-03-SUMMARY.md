@@ -12,7 +12,7 @@ Typed skills and commands use unpdf 3.1.1 to extract authored PDF references. Fi
 
 ## Verification
 
-Commit fdc5b5fa passed the commit hook, focused scenarios and full check on Node 24.15.0. See 12-VERIFICATION.md for scope and remaining gaps.
+Commit fdc5b5fa passed the commit hook, focused scenarios and full check on Node 24.15.0. See 12-VERIFICATION.md for scope and final results.
 
 ## Threat Flags
 
