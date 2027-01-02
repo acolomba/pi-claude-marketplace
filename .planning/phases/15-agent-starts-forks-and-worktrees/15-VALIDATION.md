@@ -15,3 +15,11 @@ The locked npm run check on Node 26.13.1 exposed an unrelated path-dependent EIS
 ## Second verified checkpoint
 
 Marbles, features/gaps18, d34825747392650b5faaccda377006952d5f095d. The commit hook passed for the Bash and MCP changes. The full npm run check under the shared lock exited 0 on Node 24.15.0 with NODE_OPTIONS=--max-old-space-size=8192. Static checks, integration tests and 645 direct coverage records passed. The adapter run (seed 127238) passed 5,479 scenarios and skipped five. The builtin run (seed 267667) passed all 399 scenarios. See tmp/full5.log. The tree was clean when the verified-head marker was written. All five requirements remain open.
+
+## Third verified checkpoint
+
+Marbles, features/gaps18, 38fd4fe35b35513925f56870680cf9db579917b9. The commit hook passed. On Node 24.15.0 with NODE_OPTIONS=--max-old-space-size=8192, the full npm run check under the shared lock exited 0. The merge checks and 648 direct coverage records passed. The adapter suite (seed 543013) passed 5,489 and skipped five. The builtin suite (seed 160285) passed 399. See tmp/full9.log. The working tree was clean when the verified-head marker was written.
+
+The locked focused run in tmp/focus8.log passed 245 scenarios across the agent, foreground child and skill limit features. The linked child created out.txt without the rule handoff and was refused with it (tmp/child6-before.log and tmp/child6-after.log). The MCP regression run reproduced four failures. The corrected implementation passed all 88 adapter scenarios for skill and command limits (tmp/green-mcp9.log). The earlier local implicit Stop retry probe passed 16 steps under seed 135870 (tmp/implicit-retry4.log).
+
+The approved follow-ups leave all five requirements open. Phase 13 has not landed in this tree. No integration marker was written.
