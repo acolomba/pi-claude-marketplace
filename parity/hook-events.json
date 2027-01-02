@@ -606,10 +606,11 @@
     {
       "id": "hook.event.WorktreeCreate.workflow",
       "capability": "Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate",
+      "decision": "D-CPL13-03",
+      "note": "Workflow agents keep native isolation because pi-subagents ignores a changed launch directory and the dynamic workflow engine loses callbacks passed in script arguments on resume (WFWORKTREE-01)."
     },
     {
       "id": "hook.event.WorktreeRemove",

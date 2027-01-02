@@ -9,3 +9,7 @@ The maintainer approved session rollback and a visible refusal. Pi may already h
 ## Group 2 approved
 
 The maintainer chose to skip MessageDisplay after reviewing the trial. Pi's synchronous transformer cannot guarantee display-only replacement in the correct block before the first paint. Print bypasses it. D-CPL13-02 records the decision. Leave the implementation unchecked and preserve original messages.
+
+## Group 3 approved
+
+Defer workflow children and investigate directory selection in pi-subagents. See [WFWORKTREE-01](../../BACKLOG.md#wfworktree-01-investigate-per-child-workflow-directories-in-pi-subagents). Keep direct subagent support. No companion changes or external submissions.

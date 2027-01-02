@@ -702,7 +702,6 @@ The remaining unsupported events fall into three groups. The id at the end of ea
 - `Setup` -- an extension can add a command-line flag to Pi (`hook.event.Setup`).
 - `Elicitation` -- pi-mcp-adapter lets a server ask the user for input (`hook.event.Elicitation`). A server under Pi's built-in MCP has a row of its own (`hook.event.Elicitation.builtin-mcp`).
 - `ElicitationResult` -- it follows `Elicitation` (`hook.event.ElicitationResult`).
-- `WorktreeCreate` for a workflow agent remains open (`hook.event.WorktreeCreate.workflow`).
 
 **Not decided yet** -- each of these events reports a feature of Claude Code that Pi lacks, and someone must decide whether it comes:
 
@@ -711,10 +710,11 @@ The remaining unsupported events fall into three groups. The id at the end of ea
 - `DirectoryAdded` -- Pi has no command that adds a folder, but an extension can register one (`hook.event.DirectoryAdded`).
 - `TeammateIdle` -- Pi has no agent teams, so the teams come first (`hook.event.TeammateIdle`).
 
-**Left for later** -- a project decision puts the task tools of Claude Code off, and these two events belong to them (D-CPL-03):
+The project defers these events until the companion packages support them or the project implements task tools.
 
-- `TaskCreated` (`hook.event.TaskCreated`)
-- `TaskCompleted` (`hook.event.TaskCompleted`)
+- `WorktreeCreate` for workflow agents. pi-subagents ignores a new directory at launch, and dynamic workflows lose callbacks in script arguments on resume (D-CPL13-03).
+- `TaskCreated` (`hook.event.TaskCreated`, D-CPL-03)
+- `TaskCompleted` (`hook.event.TaskCompleted`, D-CPL-03)
 
 `Notification` runs, but only for `idle_prompt` (see [Notification](#notification)). Each of its other types waits for its own reason (`hook.notification.*`).
 

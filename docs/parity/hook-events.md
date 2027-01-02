@@ -6,7 +6,7 @@ Each row is one hook event of Claude Code. Its state says whether a plugin's hoo
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (10)
+## Open (9)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -21,7 +21,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.event.PostToolBatch` | Runs a hook once after every tool call of a batch has ended and before the next model call, and the hook can add context or stop the run. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch) |
 | `hook.event.PreSkillShellCommand` | Runs a hook before a shell command that a skill or command runs while it loads, and the hook can block that command. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand) |
 | `hook.event.Setup` | Runs a hook when Claude Code starts with `--init-only`, or with `--init` or `--maintenance` in print mode, for setup or cleanup work in CI and scripts. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup) |
-| `hook.event.WorktreeCreate.workflow` | Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate) |
 
 ## Works, with a limit (16)
 
@@ -54,7 +53,7 @@ No public API of Pi or of a companion extension lets the extension carry this or
 | --- | --- | --- | --- |
 | `hook.event.MessageDisplay` | Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads. The maintainer chose to skip this hook (D-CPL13-02). | @earendil-works/pi-coding-agent 1.11.0 lacks this: A display callback that can wait for a replacement and identify each assistant text block before rendering. (read: In 13-MESSAGE-TRIAL.md the terminal showed the original before a slow answer and reused the second replacement for both identical blocks. dist/modes/print-mode.js bypasses the Markdown transformer.) | [2.1.358](https://code.claude.com/docs/en/hooks#messagedisplay) |
 
-## Deferred (13)
+## Deferred (14)
 
 The maintainer put this off. It does not count as closed.
 
@@ -72,6 +71,7 @@ The maintainer put this off. It does not count as closed.
 | `hook.event.TaskCompleted` | Runs a hook when a task is marked as completed, and the hook can keep the task open. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcompleted) |
 | `hook.event.TaskCreated` | Runs a hook when the model creates a task with the TaskCreate tool, and the hook can refuse the task. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcreated) |
 | `hook.event.TeammateIdle` | Runs a hook when a teammate of an agent team is about to go idle, and the hook can send it back to work with feedback. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle) |
+| `hook.event.WorktreeCreate.workflow` | Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns. Workflow agents keep native isolation because pi-subagents ignores a changed launch directory and the dynamic workflow engine loses callbacks passed in script arguments on resume (WFWORKTREE-01). | D-CPL13-03 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate) |
 | `hook.event.WorktreeRemove` | Runs a hook when Claude Code removes a worktree that a `WorktreeCreate` hook made, and the hook deletes the folder. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove) |
 
 ## Works (1)

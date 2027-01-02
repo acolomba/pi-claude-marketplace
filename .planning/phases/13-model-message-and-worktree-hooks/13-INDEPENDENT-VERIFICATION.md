@@ -153,3 +153,7 @@ The parent verified the same implementation with Node 24.15.0 and an 8 GiB Node 
 | PHEV-13 | Neither independent plan claims this phase requirement. The shared skill matrix is explicitly held for Phases 9, 10 and 12. Verify active and inactive skills on the combined tree. |
 
 The trial harnesses and installed host code support these limitations. Raw model and terminal runs were unavailable for independent replay from logs. The workflow and model/display decisions remain with the user. Phase 15 consumes the worktree event and does not take over the Phase 13 gaps. No Pi or companion changes, overrides, or phase-state updates were made.
+
+## Display decision
+
+On Marbles at `0eb1ee13987eb80697e9756d991cef1c470d5d9a`, Node 24.15.0, the parity and commit checks passed. The shared lock covered the combined check (`npm run check:merge`, 647 direct records) and the adapter profile for features/hook/configuration.feature (35 scenarios, 387 steps, seed 550316). Both exited 0. The 11 MessageDisplay rows record two Pi gaps and nine deferred protocol details under D-CPL13-02. No display implementation is claimed.

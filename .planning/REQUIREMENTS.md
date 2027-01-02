@@ -56,7 +56,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[skipped by maintainer, D-CPL13-02]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
 - [ ] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05, IE-100.
 - [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
-- [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
+- [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. **[workflow agents deferred by D-CPL13-03, WFWORKTREE-01]** Rows: EV-29, EV-30, IE-109, OH-45, EX-20, W-15.
 - [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for a finished sign-in when the maintainer wants it (NT-09). Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
 - [x] **PHEV-14**: D-CPL21-04 defers interception of `Elicitation` and `ElicitationResult` and associated notifications to the MCP clients. D-CPL21-06 defers built-in tool hook invocation, server error text and cancellation at the server. Existing adapter hooks remain available. **[closed by decision]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
@@ -235,7 +235,7 @@ The roadmap fills this table.
 | PHEV-08 | Phase 13 | Skipped by D-CPL13-02 after the display trial |
 | PHEV-09 | Phase 9 | Pending |
 | PHEV-10 | Phase 10 | Pending |
-| PHEV-11 | Phase 13 | Pending |
+| PHEV-11 | Phase 13 | Direct local calls verified, workflow agents deferred by D-CPL13-03 |
 | PHEV-12 | Phase 9 | Pending |
 | PHEV-13 | Phase 13 | Pending |
 | PHEV-14 | Phase 21 | Deferred by D-CPL21-04 and D-CPL21-06 |
