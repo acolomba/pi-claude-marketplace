@@ -5,9 +5,16 @@
     {
       "id": "skill.behavior.agent-model-and-isolation-rules",
       "capability": "Reads a rule on a parameter, such as `Agent(model:opus)` or `Agent(isolation:worktree)`, and refuses each start of a subagent that asks for that model or that isolation.",
-      "state": "open",
-      "requirement": "PSKL-02",
-      "note": "The page describes these rules for the settings of the user. Nobody has checked yet that Claude Code also reads them in the `disallowed-tools` of a skill.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/run-tool-limits.feature :: The rule <rule> in a skill's disallowed-tools refuses the start that it names"
+      ],
+      "limits": [
+        {
+          "text": "The model rule matches the requested string. Pi can also use provider-specific IDs, so a rule naming a Claude tier such as opus does not cover every way of requesting a model in that tier.",
+          "requirement": "PSKL-02"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/permissions#match-by-input-parameter"
     },

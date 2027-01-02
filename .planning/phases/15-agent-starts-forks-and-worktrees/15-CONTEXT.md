@@ -15,3 +15,5 @@ The maintainer approved prompt discovery, explicit user mentions and per-session
 </follow_up>
 
 The maintainer approved worktree defaults on verified direct local calls (D-CPL15-02). Existing worktree hooks and pi-subagents own placement. No additional runner or worktree manager.
+
+IN-12 is a skill permission contract. On Claude Code 2.1.332, Agent and Task parameter denials matched explicit input, with case-sensitive stars. A named agent's defaults alone did not trigger the rules. See 15-RESEARCH.md for the local controls. Pi exposes explicit model and worktree inputs through the existing companion calls. Preserve the tool ownership checks and the existing agent-name guard. The trial did not establish a mapping from Pi provider IDs to Claude tiers.

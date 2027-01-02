@@ -6,25 +6,25 @@ Each row is a rule for how a skill is found, named, started, filled with its val
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (6)
+## Open (5)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `skill.behavior.agent-model-and-isolation-rules` | Reads a rule on a parameter, such as `Agent(model:opus)` or `Agent(isolation:worktree)`, and refuses each start of a subagent that asks for that model or that isolation. The page describes these rules for the settings of the user. Nobody has checked yet that Claude Code also reads them in the `disallowed-tools` of a skill. | PSKL-02 | [2.1.358](https://code.claude.com/docs/en/permissions#match-by-input-parameter) |
 | `skill.behavior.end-text-of-a-background-fork` | Tells the model in Claude Code's own words that a fork in the background ended, and gives it the result. Today the notice of pi-subagents tells the model about the end, in its own words. | PSKL-10 | [2.1.358](https://code.claude.com/docs/en/skills#run-skills-in-a-subagent) |
 | `skill.behavior.fork-in-a-fork` | Lets the subagent of a fork start another skill that runs in a fork. Today a fork in the background runs the second skill in its own conversation and says so. A fork that the conversation waits for starts no other fork. | PSKL-10 | [2.1.358](https://code.claude.com/docs/en/skills#run-skills-in-a-subagent) |
 | `skill.behavior.fork-offers-the-mcp-tools` | Offers the tools of the plugin's MCP servers in a fork that the conversation waits for. A fork in the background has these tools today. | PSKL-10 | [2.1.358](https://code.claude.com/docs/en/skills#run-skills-in-a-subagent) |
 | `skill.behavior.line-from-another-extension` | Starts a skill only for a line that a person or a program sends to the session. Claude Code has no extensions that could send a line of their own. Proposed: declined. When another extension of Pi sends a line that begins with the name of a skill, the model gets the line as it is, and the skill does not start. Claude Code has nothing to compare this with. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name) |
 | `skill.behavior.root-claude-md-is-not-loaded` | Never loads a `CLAUDE.md` at the root of a plugin as context. A plugin gives its instructions to the model in a skill. This works, and no scenario proves it: a scenario would have to show that the whole system prompt of a session holds no text of that file. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/components#skills) |
 
-## Works, with a limit (15)
+## Works, with a limit (16)
 
 It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `skill.behavior.agent-model-and-isolation-rules` | Reads a rule on a parameter, such as `Agent(model:opus)` or `Agent(isolation:worktree)`, and refuses each start of a subagent that asks for that model or that isolation. | The model rule matches the requested string. Pi can also use provider-specific IDs, so a rule naming a Claude tier such as opus does not cover every way of requesting a model in that tier. Reason: PSKL-02<br>[The rule \<rule> in a skill's disallowed-tools refuses the start that it names](../../features/skill/run-tool-limits.feature) | [2.1.358](https://code.claude.com/docs/en/permissions#match-by-input-parameter) |
 | `skill.behavior.agent-rules-in-disallowed-tools` | Reads the rules `Agent`, `Agent(<type>)`, and `Task(<type>)` in the `disallowed-tools` of a skill, and refuses the start of each subagent that a rule names. | A rule does not know two other names under which pi-subagents starts an agent of the user: the `aliases` of its file, and its `name` alone when the file sets `package`. A call with such a name is not refused. Reason: PLDG-07<br>No hook runs after a rule that names a type, such as `Agent(Explore)`, refused a start. Claude Code runs the `PostToolUseFailure` hooks then. Reason: PLDG-07<br>[An Agent type limit refuses a subagent call for that agent after its PreToolUse hooks](../../features/skill/run-tool-limits.feature)<br>[The rule \<rule> in a skill's disallowed-tools refuses the start that it names](../../features/skill/run-tool-limits.feature)<br>[An Agent limit refuses a resume of a child, and a tasks run when pi has no subagent\_launch to ask before each child](../../features/skill/run-tool-limits.feature) | [2.1.358](https://code.claude.com/docs/en/permissions#agent-subagents) |
 | `skill.behavior.argument-by-position` | Replaces `$ARGUMENTS[N]` and its short form `$N` with the argument at that position, counted from 0. | With more than ten arguments, `$10` and later ones are replaced too. Since version 2.1.347, Claude Code reads one digit only, so that a price such as `$20` in the text stays. Reason: PLDG-07<br>[Arguments fill a skill's placeholders as Claude Code fills them](../../features/skill/invocation.feature) | [2.1.358](https://code.claude.com/docs/en/skills#pass-arguments-to-skills) |
 | `skill.behavior.fork-gives-the-agent-its-memory` | Gives the agent of a fork the notes that it saved before, when the agent has the `memory` field. | A fork reads user or project notes in Pi folders. It skips linked paths and uses the current checkout for project notes. Reason: PLDG-07<br>[A fork gets its agent's instructions, git status and saved notes](../../features/skill/fork.feature) | [2.1.358](https://code.claude.com/docs/en/sub-agents#enable-persistent-memory) |

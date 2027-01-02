@@ -25,3 +25,33 @@ The companion accepts a label on a single call. The structured result provides a
 Nested forks still lack all three guarantees required by the maintainer. In src/extension/index.js the child exits before the main delegation API registers. In src/extension/fanout-child.js the child runtime belongs to its own tools. A request through the parent cannot pass the runtime in src/slash/delegation-request.js. The default depth is zero in src/shared/types.js. The local judge sees inherited limits but a new fork receives the open run's rules only. A binding in fork-launch.ts names the immediate skill without the chain needed to reject A → B → A. The child guard stays in place.
 
 The companion copies a saved parent's session file into a new child's header through src/runs/shared/child-session.js. Missing paths cannot identify a parent. A resumed header can retain an earlier parent. The shared folder and an agent name alone do not establish a link.
+
+## IN-12. Skill rules on agent input parameters
+
+The [Claude Code permission reference](https://code.claude.com/docs/en/permissions#match-by-input-parameter) lists model and isolation examples for permissions. A separate local trial checked the skill field. The installed Claude Code was 2.1.332, older than the ledger baseline 2.1.358. The results describe the tested release.
+
+On Marbles, bwrap --unshare-all gave the binary only loopback, a temporary filesystem, a clean environment, a dummy API key and a scripted local model. Each fixture used a new temporary HOME, with CLAUDE_CONFIG_DIR at HOME/config. Set config/skills/limit/SKILL.md to the following, changing the rule per row.
+
+```yaml
+---
+name: limit
+description: Check.
+disallowed-tools: Agent(model:opus)
+---
+Review.
+```
+
+The command was `timeout 22 /claude -p /limit --model sonnet --no-session-persistence`. The stub requested Agent with description Test, prompt Say done, subagent_type Explore, and the explicit input below. The stub answered done afterward. All decisive runs exited 0. Results come from the tool response in the following model request. A first attempt with an undiscovered project skill failed the Agent(Explore) control and was discarded. The config-directory fixture passed that control.
+
+| Rule | Explicit input | Tool result |
+| --- | --- | --- |
+| Agent(Explore) | model opus | Agent type 'Explore' has been denied by permission rule 'Agent(Explore)' from command. |
+| Agent(model:opus) or Task(model:opus) | model opus | Permission to use Agent with model:opus has been denied. |
+| Agent(isolation:worktree) | isolation worktree | Permission to use Agent with isolation:worktree has been denied. |
+| Agent(model:opus) | model sonnet | Agent launched |
+| Agent(isolation:worktree) | model opus | Agent launched |
+| Agent(model:*) or Agent(model:o*s) | model sonnet or opus respectively | Denied using the rule pattern in the message |
+| Agent(model:OPUS) or Agent(model:op?s) | model opus | Agent launched |
+| Agent(isolation:*) | isolation worktree | Denied using isolation:* |
+
+For the default control, config/agents/probe.md set name probe, description Check., model opus and isolation worktree. With subagent_type probe and no explicit model or isolation, each of the exact and wildcard model and isolation rules reached worktree setup, which reported no Git repository. Agent inputs with full model IDs or uppercase OPUS failed upstream input validation. Pi can request other model strings. Match explicit text with the existing star matcher and translate worktree true to isolation worktree. Do not infer a Claude tier from an arbitrary provider ID or apply rules to file defaults.

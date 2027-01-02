@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Skills and commands can deny explicit subagent requests with `Agent(model:opus)` and `Agent(isolation:worktree)` in `disallowed-tools`. The rules also accept `Task` and star patterns.
+
 - A plugin agent with `isolation: worktree` now requests a worktree on verified direct local calls. A `WorktreeCreate` hook can choose the folder. Otherwise pi-subagents requires a clean checkout and returns edits as a patch.
 
 - Skill and command path rules now check literal files in Bash calls to `cat`, `head`, `tail` and `tee`, plus common redirections. Scripts and dynamic paths can still bypass these checks.

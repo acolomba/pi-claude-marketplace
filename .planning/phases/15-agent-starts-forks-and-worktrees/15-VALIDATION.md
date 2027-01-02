@@ -31,3 +31,15 @@ The two parents of dda4bf29329f1280be641b0aeb11263472a81cea are the verified Pha
 ## Worktree regression
 
 On clean 809a54d5fade300ca236db952d5b739ed526a607, the serialized npm run check exited 0 with 673 direct coverage records. The adapter profile passed 5,568 scenarios with five skipped (seed 132171). The builtin profile passed all 402 (seed 739386). See tmp/full10.log. The focused WorktreeCreate and linked child run passed six scenarios (seed 754639). The new child scenario checks that an explicit worktree call retains the saved parent's rule even after a hook changes the working directory. It does not establish a default for agent frontmatter. The clean verification marker was updated. Integration readiness is pending the maintainer's isolation decision.
+
+## Approved worktree default
+
+The maintainer approved D-CPL15-02 after the explicit worktree regression. The new hook and native fallback scenarios and the updated warning scenario failed before implementation (tmp/isolation15-red.log) and passed afterward (tmp/isolation15-green.log). Focused runs passed all 203 adapter and 16 builtin scenarios. Independent review found no actionable defects. The commit gate caught a tool event type error. After narrowing the event, type checking and the commit gate passed.
+
+On clean 857532a14eaaec9aafe698d8721883e4770da0bb the serialized npm run check exited 0 on Node 24.15.0 with 673 direct coverage records (tmp/full11.log). The adapter profile passed 5,570 scenarios with five skipped (seed 208396). All 402 builtin scenarios passed (seed 579129). The verified marker was updated. This validates the agreed direct local behavior. The ledger keeps PAGT-08 and the other deferred requirements open.
+
+## Parameter checks
+
+The local Claude Code trial is in 15-RESEARCH.md. Five new denial cases failed on the previous implementation. Direct coverage for start-limits.ts passed after the change. The test harness originally collapsed the new refusal text to a generic error (seed 708992). After teaching its result projection to preserve these two refusal formats, both parameter scenarios failed on 857532a1 (seed 474297) and the eight focused scenarios passed with the change (seed 340216). See tmp/before12.log and tmp/after12.log.
+
+The verification review found stale upgrade and warning guidance. The guide now names a plugin update or reinstall with --keep-data, then reload, and warns that either replaces local edits. An already-enabled installation is a steady state for apply.

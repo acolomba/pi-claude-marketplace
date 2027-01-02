@@ -1,6 +1,6 @@
 # Agent compatibility
 
-This page compares how Claude Code and Pi run plugin agents. It covers [agent names](#name), [model selection](#model), [memory](#memory), plugin options, tool permissions and [context and turn limits](#context-and-turn-limits). The extension warns about `memory: local`, `isolation: worktree` and `color`.
+This page compares how Claude Code and Pi run plugin agents. It covers [agent names](#name), [model selection](#model), [memory](#memory), plugin options, tool permissions and [context and turn limits](#context-and-turn-limits). The extension warns about `memory: local` and `color`.
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
@@ -263,7 +263,7 @@ Only the first 32 entries in `skills` count, including missing and repeated name
 
 ## Worktree isolation
 
-With `isolation: worktree`, a direct local `subagent` call requests a worktree by default. Run `/claude:plugin apply` and then `/reload` to refresh previously generated agents. An explicit `worktree: false` opts out. You can request a worktree for one call with `worktree: true`.
+With `isolation: worktree`, a direct local `subagent` call requests a worktree by default. For an older installation, update the plugin to a new version or run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, then `/reload`. Both replace local edits to the generated agent file. An explicit `worktree: false` opts out. You can request a worktree for one call with `worktree: true`.
 
 The extension verifies the same installed plugin agent in the original and requested folders. A synchronous `WorktreeCreate` hook can supply the folder. The first successful folder in registration order wins if all synchronous hooks succeed and the same agent is available there. A failed synchronous hook stops the launch.
 

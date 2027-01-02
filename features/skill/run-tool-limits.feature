@@ -1909,11 +1909,13 @@ Feature: Skill run tool limits
       | tool result | <tool> failed: <refusal>                                                                                                                                                                                                                                     |
 
     Examples:
-      | rule                 | tool               | arguments                                                     | refusal                                                                                        |
-      | Task(demo:runner)    | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Agent type 'demo:runner' has been denied by permission rule 'Task(demo:runner)' from command.  |
-      | Task                 | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false} | Permission to use Agent has been denied.                                                       |
-      | Skill(demo:deploy)   | run_plugin_command | {"command":"demo:deploy"}                                     | Skill execution blocked by permission rules                                                    |
-      | Skill(demo:deploy *) | run_plugin_command | {"command":"demo:deploy","args":"staging"}                    | Skill execution blocked by permission rules                                                    |
+      | rule                      | tool               | arguments                                                              | refusal                                                                                       |
+      | Agent(model:opus)         | subagent           | {"agent":"demo:runner","task":"Review.","model":"opus","async":false}  | Permission to use Agent with model:opus has been denied.                                      |
+      | Agent(isolation:worktree) | subagent           | {"agent":"demo:runner","task":"Review.","worktree":true,"async":false} | Permission to use Agent with isolation:worktree has been denied.                              |
+      | Task(demo:runner)         | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false}          | Agent type 'demo:runner' has been denied by permission rule 'Task(demo:runner)' from command. |
+      | Task                      | subagent           | {"agent":"demo:runner","task":"Run the tests.","async":false}          | Permission to use Agent has been denied.                                                      |
+      | Skill(demo:deploy)        | run_plugin_command | {"command":"demo:deploy"}                                              | Skill execution blocked by permission rules                                                   |
+      | Skill(demo:deploy *)      | run_plugin_command | {"command":"demo:deploy","args":"staging"}                             | Skill execution blocked by permission rules                                                   |
 
   @adapter-only
   Scenario Outline: The rule <rule> refuses <tool> on <server> through the MCP gateway (D-CPL16-04)
