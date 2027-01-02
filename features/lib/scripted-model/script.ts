@@ -29,7 +29,7 @@ import { projectToolResult, projectUserText } from "../upstream/index.ts";
 
 /**
  * One step of a model script: a reply text, which may end with stop reason
- * `length`; one tool call; or an error message that ends the call with stop
+ * `length`; a batch of tool calls; or an error message that ends the call with stop
  * reason `error` (D-BG-06). A reply or a tool call may report the context
  * tokens of its call (D-BG-07, HKRL-03).
  */
@@ -45,6 +45,10 @@ export type ScriptStep =
       readonly tool: string;
       readonly hold?: boolean;
       readonly arguments: Readonly<Record<string, unknown>>;
+      readonly parallel?: ReadonlyArray<{
+        tool: string;
+        arguments: Readonly<Record<string, unknown>>;
+      }>;
       readonly contextTokens?: number;
     }
   | { readonly error: string; readonly delayMs?: number };
@@ -80,6 +84,17 @@ const SCRIPT_VALIDATOR = Compile(
           tool: Type.String(),
           hold: Type.Optional(Type.Boolean()),
           arguments: Type.Record(Type.String(), Type.Unknown()),
+          parallel: Type.Optional(
+            Type.Array(
+              Type.Object(
+                {
+                  tool: Type.String(),
+                  arguments: Type.Record(Type.String(), Type.Unknown()),
+                },
+                { additionalProperties: false },
+              ),
+            ),
+          ),
           contextTokens: Type.Optional(Type.Integer({ minimum: 1 })),
         },
         { additionalProperties: false },

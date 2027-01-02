@@ -379,8 +379,15 @@
     {
       "id": "hook.if.PermissionDenied",
       "capability": "Reads the `if` rule of a hook on `PermissionDenied`, the event of a tool call that auto mode denies.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
@@ -388,8 +395,10 @@
     {
       "id": "hook.if.PermissionRequest",
       "capability": "Reads the `if` rule of a hook on `PermissionRequest`, the event of a question for permission to use a tool.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
     },
@@ -483,8 +492,8 @@
     {
       "id": "hook.matcher.ConfigChange",
       "capability": "Selects by the source of the change: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -517,16 +526,23 @@
     {
       "id": "hook.matcher.FileChanged",
       "capability": "Selects by the name of the file, and the names in the matcher are also the files that Claude Code watches, such as `.envrc|.env`.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged"
     },
     {
       "id": "hook.matcher.InstructionsLoaded",
       "capability": "Selects by the reason of the load: `session_start`, `nested_traversal`, `path_glob_match`, `include`, or `compact`.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "note": "PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` are deferred (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -534,23 +550,21 @@
     {
       "id": "hook.matcher.Interrupt",
       "capability": "Selects by the source of the interrupt: `user`, `session`, or `system`.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
     {
       "id": "hook.matcher.Notification",
       "capability": "Selects by the type of the notification, such as `idle_prompt` or `permission_prompt`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt"
-      ],
-      "limits": [
-        {
-          "text": "Only `idle_prompt` runs a hook: the model has finished, and the user has typed nothing since. The other types run no hook.",
-          "requirement": "PHEV-12"
-        }
+        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt",
+        "features/hook/permission-requests.feature :: A Notification hook runs once while a permission question waits for the user"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -558,8 +572,15 @@
     {
       "id": "hook.matcher.PermissionDenied",
       "capability": "Selects by the name of the tool whose call auto mode denied.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -567,8 +588,10 @@
     {
       "id": "hook.matcher.PermissionRequest",
       "capability": "Selects by the name of the tool that needs a permission.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -663,8 +686,9 @@
     {
       "id": "hook.matcher.Setup",
       "capability": "Selects by the option that started the setup: `init` or `maintenance`.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

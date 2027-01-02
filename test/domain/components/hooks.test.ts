@@ -800,7 +800,7 @@ test("parseHooksConfig accepts the upstream hookify plugin wrapper", async () =>
 test("parseHooksConfig drops an unsupported event from the plugin wrapper", async () => {
   // arrange
   const raw = await readFile(
-    path.resolve(FIXTURE_DIR, "../../fixtures/hooks-permission-request-only.json"),
+    path.resolve(FIXTURE_DIR, "../../fixtures/hooks-permission-denied-only.json"),
     "utf8",
   );
 
@@ -811,7 +811,7 @@ test("parseHooksConfig drops an unsupported event from the plugin wrapper", asyn
   assert.deepStrictEqual(result, {
     ok: true,
     value: {},
-    dropped: [{ kind: "event", event: "PermissionRequest" }],
+    dropped: [{ kind: "event", event: "PermissionDenied" }],
     mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,
@@ -821,7 +821,7 @@ test("parseHooksConfig drops an unsupported event from the plugin wrapper", asyn
 test("parseHooksConfig keeps a supported event while dropping an unsupported sibling", async () => {
   // arrange
   const raw = await readFile(
-    path.resolve(FIXTURE_DIR, "../../fixtures/hooks-posttooluse-and-permission-request.json"),
+    path.resolve(FIXTURE_DIR, "../../fixtures/hooks-posttooluse-and-permission-denied.json"),
     "utf8",
   );
 
@@ -839,7 +839,7 @@ test("parseHooksConfig keeps a supported event while dropping an unsupported sib
         },
       ],
     },
-    dropped: [{ kind: "event", event: "PermissionRequest" }],
+    dropped: [{ kind: "event", event: "PermissionDenied" }],
     mismatched: [],
     ifPredicates: new Map(),
     declaresModule: false,

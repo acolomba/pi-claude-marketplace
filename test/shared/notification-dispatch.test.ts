@@ -5006,7 +5006,7 @@ test("SURF-02: lenient `HookSummaryEntry` arm renders `<event> (unsupported)` wh
       componentsResolved: true,
       components: {
         hooks: [
-          { kind: "lenient", event: "PermissionRequest", supported: false },
+          { kind: "lenient", event: "PermissionDenied", supported: false },
           { kind: "lenient", event: "PostToolUse", supported: true },
         ],
       },
@@ -5024,7 +5024,7 @@ test("SURF-02: lenient `HookSummaryEntry` arm renders `<event> (unsupported)` wh
       "● official [user] <autoupdate>",
       "  ⊘ alpha v1.0.0 (unavailable)",
       "    hooks:",
-      "      PermissionRequest (unsupported)",
+      "      PermissionDenied (unsupported)",
       "      PostToolUse",
     ].join("\n"),
   );

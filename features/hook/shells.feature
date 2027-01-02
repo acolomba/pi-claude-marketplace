@@ -109,6 +109,42 @@ Feature: Hook shells
       | 0       | -ExecutionPolicy Bypass -Command |
       | 1       | -Command                         |
 
+  Scenario: A PowerShell SessionStart hook receives no CLAUDE_ENV_FILE
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name            | value                                                       |
+      | CLAUDE_ENV_FILE | inherited.env                                               |
+      | PATH            | {home}/marketplaces/fixtures/plugins/demo/bin:/usr/bin:/bin |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
+      """
+      #!/bin/sh
+      printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"pwsh: %s"}}' "${CLAUDE_ENV_FILE-unset}"
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionStart": [{
+            "hooks": [{"type": "command", "command": "Write-Output $env:CLAUDE_ENV_FILE", "shell": "powershell"}]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has started a new pi session
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the model receives these calls:
+      | call | role | text                                              |
+      | 1    | user | SessionStart hook additional context: pwsh: unset |
+      | 1    | user | say done                                          |
+
   Scenario: A hook with no shell on Windows with Git Bash runs bash
     Given pi runs on windows with git bash for hook commands
     Given pi runs with the scripted model

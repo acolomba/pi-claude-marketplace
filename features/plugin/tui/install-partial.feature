@@ -212,7 +212,7 @@ Feature: Plugin TUI install partial
     Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
       | name    | event             | matcher |
       | config  | ConfigChange      |         |
-      | request | PermissionRequest |         |
+      | request | PermissionDenied |         |
       | idle    | TeammateIdle      |         |
       | done    | TaskCompleted     |         |
       | create  | WorktreeCreate    |         |
@@ -227,7 +227,7 @@ Feature: Plugin TUI install partial
       ⊖ app@tools
       Status: partially available · Version: 1.0.0
       ⊖ Hook: ConfigChange · unsupported
-      ⊖ Hook: PermissionRequest · unsupported
+      ⊖ Hook: PermissionDenied · unsupported
       ⊖ Hook: TeammateIdle · unsupported
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.

@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 9
-current_phase_name: Stop, Batch, and Permission Hooks
+current_phase: 12
+current_phase_name: Skill Text and Its Shell Commands
 status: ready_to_plan
-stopped_at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
-last_updated: "2027-01-01T17:13:36Z"
+stopped_at: Phase 10 verified. Phase 12 is next on the shared roadmap.
+last_updated: "2027-01-02T00:57:14Z"
 last_activity: 2027-01-01
-last_activity_desc: "Phase 8 passed review and verification."
-state_head: 8ae048c61e3f289011d1a4b30abe4edcb027c773
+last_activity_desc: "Phase 10 review complete. Empty watch lists retain dynamic paths under D-CPL10-05."
+state_head: 0d79e3ff0156c7b5ccd100b425cc948b04bdc387
 progress:
   total_phases: 24
-  completed_phases: 15
-  total_plans: 107
-  completed_plans: 107
-  percent: 63
+  completed_phases: 17
+  total_plans: 113
+  completed_plans: 113
+  percent: 71
 ---
 
 # Project State
@@ -31,14 +31,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 8 verified. Phase 9 is next.
+**Current focus:** Phase 10 verified and reviewed. Phase 12 is next on the shared roadmap.
 
 ## Current Position
 
-Phase: 9 — Stop, Batch, and Permission Hooks
+Phase: 12 — Skill Text and Its Shell Commands
 Plan: Not started
 Status: Ready to plan
-Last activity: 2027-01-01 -- Phase 8 passed review and npm run check on features/gaps12.
+Last activity: 2027-01-01 -- Full check passed on features/gaps15.
 
 
 ## Known Snags for the Next Close
@@ -166,6 +166,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-01T17:13:36Z
-Stopped at: Phase 8 verified on features/gaps12. Phase 9 remains next on the shared roadmap.
+Last session: 2027-01-02T00:06:20Z
+Stopped at: Phase 10 verified. Phase 12 is next on the shared roadmap.
 Resume file: None

@@ -64,6 +64,17 @@ const PERMISSION_VALIDATOR = Compile(
   }),
 );
 
+const REQUEST_VALIDATOR = Compile(
+  Type.Object({
+    decision: Type.Object({
+      behavior: Type.Union([Type.Literal("allow"), Type.Literal("deny")]),
+      updatedInput: Type.Optional(Type.Object({})),
+      interrupt: Type.Optional(Type.Boolean()),
+      message: Type.Optional(Type.String()),
+    }),
+  }),
+);
+
 const PROMPT_FIELDS = { suppressOriginalPrompt: Type.Optional(Type.Boolean()) };
 const EXPANSION_VALIDATOR = Compile(Type.Object(PROMPT_FIELDS));
 const PROMPT_VALIDATOR = Compile(
@@ -77,12 +88,14 @@ const POST_TOOL_VALIDATOR = Compile(
   Type.Object({ classifierContext: Type.Optional(Type.String()) }),
 );
 
+const WATCH_FIELDS = { watchPaths: Type.Optional(Type.Array(Type.String())) };
+const FILE_VALIDATOR = Compile(Type.Object(WATCH_FIELDS));
 const START_VALIDATOR = Compile(
   Type.Object({
     sessionTitle: Type.Optional(Type.String()),
     initialUserMessage: Type.Optional(Type.String()),
     reloadSkills: Type.Optional(Type.Boolean()),
-    watchPaths: Type.Optional(Type.Array(Type.String())),
+    ...WATCH_FIELDS,
   }),
 );
 
@@ -99,12 +112,16 @@ function validOutput(output: unknown): output is Type.Static<typeof HOOK_OUTPUT_
   switch (specific.hookEventName) {
     case "PreToolUse":
       return PERMISSION_VALIDATOR.Check(specific);
+    case "PermissionRequest":
+      return REQUEST_VALIDATOR.Check(specific);
     case "PostToolUse":
       return POST_TOOL_VALIDATOR.Check(specific);
     case "UserPromptSubmit":
       return PROMPT_VALIDATOR.Check(specific);
     case "UserPromptExpansion":
       return EXPANSION_VALIDATOR.Check(specific);
+    case "FileChanged":
+      return FILE_VALIDATOR.Check(specific);
     case "SessionStart":
       return START_VALIDATOR.Check(specific);
     default:

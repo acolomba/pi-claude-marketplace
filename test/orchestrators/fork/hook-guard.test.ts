@@ -47,6 +47,20 @@ for (const { rules, tools, excludeTools } of [
   });
 }
 
+test("a check in a fork respects both the open run and the fork's limits", () => {
+  // arrange
+  const rules = ["Grep"];
+  const acquire = createAgentGuard(() => ["Read"], { slot: {}, extraLimits: () => rules });
+
+  // act
+  const guard = acquire(NAME, quietContext());
+  rules.push("Glob");
+
+  // assert
+  assert.deepStrictEqual(guard?.tools, ["find", "ls"]);
+  assert.strictEqual(guard?.current(), false);
+});
+
 test("a hook guard snapshots the active rules when the child launches", () => {
   // arrange
   const slot = {};

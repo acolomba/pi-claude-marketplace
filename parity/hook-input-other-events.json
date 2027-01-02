@@ -5,24 +5,24 @@
     {
       "id": "hook.input.ConfigChange.file_path",
       "capability": "Gives the path of the configuration file that changed. The field can be missing.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange-input"
     },
     {
       "id": "hook.input.ConfigChange.hook_event_name",
       "capability": "Names the event, `ConfigChange`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange-input"
     },
     {
       "id": "hook.input.ConfigChange.source",
       "capability": "Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-05",
+      "state": "declined",
+      "decision": "D-CPL10-04",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#configchange-input"
     },
@@ -194,32 +194,47 @@
     {
       "id": "hook.input.FileChanged.event",
       "capability": "Says what happened to the file: `change` for a changed file, `add` for a new one, or `unlink` for a deleted one.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-input"
     },
     {
       "id": "hook.input.FileChanged.file_path",
       "capability": "Gives the absolute path of the watched file that changed.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-input"
     },
     {
       "id": "hook.input.FileChanged.hook_event_name",
       "capability": "Names the event, `FileChanged`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-04",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: An external edit runs the matching hook with its session environment file",
+        "features/hook/file-events.feature :: A watched file can appear, change and disappear",
+        "features/hook/file-events.feature :: A hook replaces the session watch list and keeps the matcher files"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#filechanged-input"
     },
     {
       "id": "hook.input.InstructionsLoaded.file_path",
       "capability": "Gives the absolute path of the instruction file that went into the context.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
@@ -234,16 +249,22 @@
     {
       "id": "hook.input.InstructionsLoaded.hook_event_name",
       "capability": "Names the event, `InstructionsLoaded`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
     {
       "id": "hook.input.InstructionsLoaded.load_reason",
       "capability": "Says why the file was loaded: `session_start`, `compact`, `nested_traversal`, `path_glob_match`, or `include`. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "note": "PHEV-03 covers `session_start` and `compact`. The other three values have their own rows, such as `hook.event.InstructionsLoaded.include`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
@@ -251,8 +272,11 @@
     {
       "id": "hook.input.InstructionsLoaded.memory_type",
       "capability": "Says to whom the instruction file belongs: `User`, `Project`, `Local`, or `Managed`.",
-      "state": "open",
-      "requirement": "PHEV-03",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/file-events.feature :: Two prompts report each selected instruction file once",
+        "features/hook/file-events.feature :: A successful compaction reports the selected instructions again"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
@@ -275,33 +299,64 @@
     {
       "id": "hook.input.Interrupt.hook_event_name",
       "capability": "Names the event, `Interrupt`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
     {
       "id": "hook.input.Interrupt.reason",
       "capability": "Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
+      "limits": [
+        {
+          "text": "A stop by another extension looks like a user stop. A permission hook can report a system denial directly.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The abort flag identifies neither the caller nor the reason.",
+            "read": "dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
     {
       "id": "hook.input.Interrupt.source",
       "capability": "Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-09",
-      "note": "Pi can supply only `user`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2",
+        "features/hook/permission-requests.feature :: A permission denial that ends the turn runs the system Interrupt hook once"
+      ],
+      "limits": [
+        {
+          "text": "A stop by another extension looks like a user stop. A permission hook can report a system denial directly.",
+          "gap": {
+            "package": "@earendil-works/pi-coding-agent",
+            "version": "1.11.0",
+            "missing": "The abort flag identifies neither the caller nor the reason.",
+            "read": "dist/core/extensions/types.d.ts, AgentSettledEvent and ExtensionContext"
+          }
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
     {
       "id": "hook.input.Interrupt.via",
       "capability": "Says where the interrupt came from: `terminal` for the session's own terminal, or `client` for an app or a service. The field can be missing.",
-      "state": "open",
-      "requirement": "PHEV-09",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/interrupt.feature :: Escape sends the hook event name Interrupt to a user matcher and ignores exit code 2"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#interrupt-input"
     },
@@ -356,8 +411,15 @@
     {
       "id": "hook.input.PermissionDenied.hook_event_name",
       "capability": "Names the event, `PermissionDenied`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -365,8 +427,15 @@
     {
       "id": "hook.input.PermissionDenied.mcp_server",
       "capability": "Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -374,8 +443,15 @@
     {
       "id": "hook.input.PermissionDenied.reason",
       "capability": "Says why auto mode denied the call, such as the rule that matched, or that the check itself was unavailable.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -383,8 +459,15 @@
     {
       "id": "hook.input.PermissionDenied.tool_input",
       "capability": "Holds the arguments of the denied call.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -392,8 +475,15 @@
     {
       "id": "hook.input.PermissionDenied.tool_name",
       "capability": "Names the tool whose call was denied, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -401,8 +491,15 @@
     {
       "id": "hook.input.PermissionDenied.tool_use_id",
       "capability": "Identifies the denied call.",
-      "state": "open",
-      "requirement": "PHEV-15",
+      "state": "gap",
+      "gaps": [
+        {
+          "package": "pi-subagents",
+          "version": "0.91.0",
+          "missing": "The permission gate returns the same block and reason for a fixed rule and a model denial. It emits no event that identifies the model decision.",
+          "read": "src/runs/shared/subagent-prompt-runtime.js, registerPermissionGate"
+        }
+      ],
       "note": "PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied-input"
@@ -410,16 +507,20 @@
     {
       "id": "hook.input.PermissionRequest.hook_event_name",
       "capability": "Names the event, `PermissionRequest`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
     {
       "id": "hook.input.PermissionRequest.mcp_server",
       "capability": "Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-entry-tools.feature :: PermissionRequest receives the configured MCP server's name and scope when PreToolUse asks"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
@@ -435,64 +536,80 @@
     {
       "id": "hook.input.PermissionRequest.tool_input",
       "capability": "Holds the arguments of the call that needs the permission, so that a script can judge it.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
     {
       "id": "hook.input.PermissionRequest.tool_name",
       "capability": "Names the tool that needs the permission, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name.",
-      "state": "open",
-      "requirement": "PHEV-02",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: A hook receives the hook event name PermissionRequest and grants permission with new arguments"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
     {
       "id": "hook.input.PostToolBatch.hook_event_name",
       "capability": "Names the event, `PostToolBatch`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls",
       "capability": "Lists every tool call of the batch, so that one run of a script can look at all of them.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_input",
       "capability": "Holds the arguments of one call in the batch.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_name",
       "capability": "Names the tool of one call in the batch, such as `Read` or `mcp__<server>__<tool>`.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_response",
       "capability": "Holds the result of one call as the model reads it: a text or a list of content blocks, and not the object that a `PostToolUse` hook gets.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
     {
       "id": "hook.input.PostToolBatch.tool_calls.tool_use_id",
       "capability": "Identifies one call in the batch.",
-      "state": "open",
-      "requirement": "PHEV-01",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/post-tool-batch.feature :: One batch hook sees both results and adds context to the next model call"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-input"
     },
@@ -635,16 +752,18 @@
     {
       "id": "hook.input.Setup.hook_event_name",
       "capability": "Names the event, `Setup`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup-input"
     },
     {
       "id": "hook.input.Setup.trigger",
       "capability": "Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-10",
+      "state": "declined",
+      "decision": "D-CPL10-01",
+      "note": "Pi keeps its own command line. The extension does not register Claude Code's Setup flags.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup-input"
     },

@@ -8,6 +8,8 @@ import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { createHookSession } from "../../../extensions/pi-claude-marketplace/bridges/hooks/hook-session.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
+import type { AssistantMessage } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
 test("shares a private workspace across prompts and removes it at shutdown", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-session-");
@@ -48,7 +50,7 @@ test("keeps the parent and acting agent transcripts separate", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "hook-child-");
   const sessionManager = SessionManager.create(cwd, cwd, { id: "child" });
-  sessionManager.appendMessage({
+  const answer = {
     role: "assistant",
     content: [{ type: "text", text: "reply" }],
     timestamp: 1,
@@ -65,7 +67,7 @@ test("keeps the parent and acting agent transcripts separate", async (t) => {
       totalTokens: 2,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     },
-  });
+  } satisfies AssistantMessage;
   const parent = { sessionId: "parent", transcriptPath: join(cwd, "parent.jsonl") };
   await writeFile(
     parent.transcriptPath,
@@ -81,10 +83,12 @@ test("keeps the parent and acting agent transcripts separate", async (t) => {
   const session = createHookSession();
   session.start();
   const event = { agent_id: "child", stop_hook_active: false };
+  const ctx = { cwd, sessionManager };
 
   // act
+  session.recordChildAnswer(ctx, answer);
   const input = await session.prepare(
-    { cwd, sessionManager },
+    ctx,
     event,
     {
       kind: "known",
@@ -94,6 +98,10 @@ test("keeps the parent and acting agent transcripts separate", async (t) => {
     },
     "SubagentStop",
   );
+  assert.ok(input.agentTranscript);
+  const preview = await readFile(input.agentTranscript, "utf8");
+  const persisted = sessionManager.getBranch();
+  sessionManager.appendMessage(answer);
   const observed = await session.prepare(
     { cwd, sessionManager },
     { agent_id: "other", agent_transcript_path: parent.transcriptPath },
@@ -119,6 +127,9 @@ test("keeps the parent and acting agent transcripts separate", async (t) => {
   const switched = await session.prepare({ cwd, sessionManager }, {}, identity, "Stop");
 
   // assert
+  assert.deepStrictEqual(persisted, []);
+  assert.match(preview, /"text":"reply"/u);
+  assert.doesNotMatch(await readFile(input.transcript, "utf8"), /"text":"reply"/u);
   assert.strictEqual(prompt.providerEffort, undefined);
   assert.strictEqual(changed.providerEffort, undefined);
   assert.strictEqual(switched.providerEffort, undefined);

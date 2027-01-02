@@ -101,9 +101,8 @@ export function hookShell(
   event: BucketAEvent,
   host: PromptShellHost = NODE_PROMPT_SHELL_HOST,
 ): SpawnPlan {
-  const windows = host.platform === "win32";
-  const bash = windows ? windowsGitBash(host) : undefined;
-  const missing = windows && bash === undefined;
+  const bash = host.platform === "win32" ? windowsGitBash(host) : true;
+  const missing = bash === undefined;
   const blockWithoutBash = missing && event === "PreToolUse" && handler.onFailure === undefined;
   if (handler.shell === "powershell" || (missing && handler.shell === undefined)) {
     return {
@@ -113,6 +112,7 @@ export function hookShell(
         powerShellCommand(command, blockWithoutBash, handler.shell === undefined),
       ),
       shell: false,
+      powerShell: true,
       blockWithoutBash,
     };
   }
@@ -128,6 +128,13 @@ export function hookShell(
   const wrapped = prefix ? `${prefix} '${command.replaceAll("'", escapedQuote)}'` : command;
   const shell =
     typeof handler.shell === "string" && handler.shell !== "bash" ? handler.shell : (bash ?? true);
+
+  if (
+    typeof shell === "string" &&
+    /^(?:pwsh|powershell)(?:\.exe)?$/i.test(path.win32.basename(shell))
+  ) {
+    return { command: wrapped, args: [], shell, powerShell: true };
+  }
 
   return { command: wrapped, args: [], shell };
 }

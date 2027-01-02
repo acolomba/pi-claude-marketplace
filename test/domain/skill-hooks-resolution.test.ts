@@ -236,7 +236,7 @@ test("keeps plugin drops and appends the skill's unsupported handler and invalid
     PreToolUse: [{ hooks: [{ type: "future_type" }] }, { matcher: "[", hooks: [command] }],
   });
   plugin.resolution.unsupported.push("hooks");
-  plugin.resolution.droppedHooks = [{ kind: "event", event: "PermissionRequest" }];
+  plugin.resolution.droppedHooks = [{ kind: "event", event: "PermissionDenied" }];
 
   // act
   const dirty = await resolveSkillHooks(plugin, readers);
@@ -245,7 +245,7 @@ test("keeps plugin drops and appends the skill's unsupported handler and invalid
   assert.strictEqual(dirty, false);
   assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
   assert.deepStrictEqual(plugin.resolution.droppedHooks, [
-    { kind: "event", event: "PermissionRequest" },
+    { kind: "event", event: "PermissionDenied" },
     { kind: "handler", event: "PreToolUse", matcher: "", handlerType: "future_type" },
     { kind: "group", event: "PreToolUse", matcher: "[", cond: "regex" },
   ]);

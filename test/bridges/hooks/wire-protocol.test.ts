@@ -169,8 +169,20 @@ describe("the exit 2 of a missing script (D-PG5-08)", () => {
     });
   }
 
+  test("leaves PermissionRequest unanswered on exit 2", () => {
+    // act
+    const outcome = parseHookStdout(2, "", "stop echo", "PermissionRequest");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
+
   for (const claudeEvent of BUCKET_A_EVENTS.filter(
-    (event) => event !== "Stop" && event !== "SubagentStop" && event !== "UserPromptSubmit",
+    (event) =>
+      event !== "Stop" &&
+      event !== "SubagentStop" &&
+      event !== "UserPromptSubmit" &&
+      event !== "PermissionRequest",
   )) {
     test(`keeps the exit-2 block of a missing script on ${claudeEvent}`, () => {
       // act
@@ -1076,35 +1088,22 @@ test("rejects a non-string system message and context", () => {
   assert.deepStrictEqual(hookOutcome, INVALID_ANSWER);
 });
 
-test("ignores a defer decision and reports it (D-CF5-11)", (t) => {
+test("PHRN-11: keeps a deferred call without forwarding its private reason or rewrite", () => {
   // arrange
-  const debugKey = "PI_CLAUDE_MARKETPLACE_DEBUG";
-  const hadDebug = Object.hasOwn(process.env, debugKey);
-  const previousDebug = process.env[debugKey];
-  process.env[debugKey] = "1";
-  t.after(() => {
-    if (hadDebug) {
-      process.env[debugKey] = previousDebug;
-    } else {
-      delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
-    }
+  const stdout = JSON.stringify({
+    hookSpecificOutput: {
+      hookEventName: "PreToolUse",
+      permissionDecision: "defer",
+      permissionDecisionReason: "later",
+      updatedInput: { command: "changed" },
+    },
   });
-  const consoleErrorSpy = t.mock.method(console, "error", () => undefined);
 
   // act
-  const hookOutcome = parseHookStdout(
-    0,
-    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"defer","permissionDecisionReason":"later"}}',
-    "ignored stderr",
-    "PreToolUse",
-  );
+  const result = parseHookStdout(0, stdout, "", "PreToolUse");
 
   // assert
-  assert.deepStrictEqual(hookOutcome, { kind: "noop" });
-  assert.deepStrictEqual(
-    consoleErrorSpy.mock.calls.map(({ arguments: consoleArguments }) => consoleArguments),
-    [["[hooks] wire-protocol: permissionDecision defer ignored (the call is not put off)"]],
-  );
+  assert.deepStrictEqual(result, { kind: "mutate", permissionDecision: "defer" });
 });
 
 test("keeps a top-level block and message but no context from a different event", () => {
@@ -1186,6 +1185,21 @@ test("blocks a PreToolUse denial without a reason", () => {
   assert.deepStrictEqual(decision, { kind: "block" });
 });
 
+for (const hookEventName of ["SessionStart", "FileChanged"] as const) {
+  test(`keeps the watch list from ${hookEventName}`, () => {
+    // arrange
+    const stdout = JSON.stringify({
+      hookSpecificOutput: { hookEventName, watchPaths: ["/one", "/two"] },
+    });
+
+    // act
+    const result = parseHookStdout(0, stdout, "", hookEventName);
+
+    // assert
+    assert.deepStrictEqual(result, { kind: "noop", watchPaths: ["/one", "/two"] });
+  });
+}
+
 test("keeps the session actions of a start hook alongside the context", () => {
   // arrange
   const stdout =
@@ -1225,4 +1239,43 @@ test("a terminal sequence survives an otherwise empty hook answer", () => {
 
   // assert
   assert.deepStrictEqual(result, { kind: "noop", terminalSequence: "\u001b]0;Build\u0007" });
+});
+
+for (const { decision, expected } of [
+  { decision: { behavior: "allow" }, expected: { kind: "mutate", permissionDecision: "allow" } },
+  {
+    decision: { behavior: "allow", updatedInput: { command: "date" } },
+    expected: { kind: "mutate", permissionDecision: "allow", updatedInput: { command: "date" } },
+  },
+  { decision: { behavior: "deny" }, expected: { kind: "block" } },
+  {
+    decision: { behavior: "deny", interrupt: true, message: "stop" },
+    expected: { kind: "block", reason: "stop", endsTurn: true },
+  },
+]) {
+  test(`reads the PermissionRequest decision ${JSON.stringify(decision)}`, () => {
+    // arrange
+    const stdout = JSON.stringify({
+      hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+    });
+
+    // act
+    const answer = parseHookStdout(0, stdout, "", "PermissionRequest");
+
+    // assert
+    assert.deepStrictEqual(answer, expected);
+  });
+}
+
+test("uses only stderr for a FileChanged exit 2", () => {
+  // arrange
+  const stdout = '{"decision":"block","reason":"ignored","systemMessage":"hidden"}';
+
+  // act
+  const warning = parseHookStdout(2, stdout, " warning ", "FileChanged");
+  const silent = parseHookStdout(2, stdout, "", "FileChanged");
+
+  // assert
+  assert.deepStrictEqual(warning, { kind: "block", fromStderr: true, reason: "warning" });
+  assert.deepStrictEqual(silent, { kind: "noop" });
 });

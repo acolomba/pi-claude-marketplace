@@ -24,6 +24,8 @@ void ([
   "SubagentStart",
   "SubagentStop",
   "Notification",
+  "FileChanged",
+  "InstructionsLoaded",
 ] as const satisfies readonly ClaudeHookEvent[]);
 void ([
   "PreToolUse",
@@ -148,7 +150,7 @@ test("appends mixed entries in caller order with exact indentation", () => {
     { event: "StopFailure" },
     {
       kind: "lenient",
-      event: "PermissionRequest",
+      event: "PermissionDenied",
       supported: false,
       matcher: "Bash",
     },
@@ -158,7 +160,7 @@ test("appends mixed entries in caller order with exact indentation", () => {
     "    hooks:",
     "      PostToolUseFailure(Edit|Write)",
     "      StopFailure",
-    "      PermissionRequest(Bash) (unsupported)",
+    "      PermissionDenied(Bash) (unsupported)",
   ];
 
   // act

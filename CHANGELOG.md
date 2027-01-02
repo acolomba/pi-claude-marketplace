@@ -9,6 +9,18 @@
   - In a plugin skill or command, `ultrathink` asks the model to think more deeply. Set `CLAUDE_CODE_DISABLE_ULTRATHINK=1` to turn this off.
   - Bash preserves output order. Searches can return no matches, and long results include a preview and a file path.
 
+- Plugins can now run hooks when a watched file appears, changes or disappears. (#426)
+
+  - `InstructionsLoaded` reports the instruction files Pi selected before the first prompt and after each successful compaction.
+  - Eligible `SessionStart` and `FileChanged` hooks receive `CLAUDE_ENV_FILE`. Pi's native shell tools do not import this file.
+
+- A `PostToolBatch` hook can review all the tool results from one model message and add context or stop the run. (#425)
+
+  - A post-tool hook can stop the turn. A deferred call stops a headless run before the tool starts.
+  - Hooks can answer the extension's permission questions, report a waiting dialog and observe interruptions.
+  - Agent hooks can check a waiting subagent's tool calls and ask it to revise its answer.
+  - A `SubagentStop` hook can keep a foreground or background subagent working even when the hook takes longer than one second.
+
 - Hooks can name your session, show their progress and give Pi instructions for a summary. (#424)
 
   - Hooks can match tool calls to your prompt using a shared ID. Saved sessions also provide a temporary Claude Code transcript.

@@ -25,6 +25,7 @@ import { errorMessage } from "../shared/errors.ts";
 
 export {
   compact,
+  convertToLlm,
   DefaultPackageManager,
   detectSupportedImageMimeTypeFromFile,
   getAgentDir,
@@ -70,6 +71,7 @@ export type {
   InputEvent,
   InputEventResult,
   McpServerConfig,
+  MessageEndEvent,
   MessageStartEvent,
   ModelSelectEvent,
   RegisteredMcpServer,
@@ -83,6 +85,7 @@ export type {
   ToolCallEventResult,
   ToolExecutionUpdateEvent,
   ToolResultEvent,
+  TurnEndEvent,
 } from "@earendil-works/pi-coding-agent";
 export type { AutocompleteProvider } from "@earendil-works/pi-tui";
 
