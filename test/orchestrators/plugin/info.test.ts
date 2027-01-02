@@ -6599,7 +6599,7 @@ test("info lists the skill host and keeps only dropped skill hooks in the breakd
       [
         "---",
         "hooks:",
-        "  PreModelSwitch:",
+        "  ConfigChange:",
         "    - hooks: [{type: command, command: echo}]",
         "  Stop:",
         "    - hooks: [{type: http, url: 'https://localhost:8081/secret'}]",
@@ -6619,7 +6619,7 @@ test("info lists the skill host and keeps only dropped skill hooks in the breakd
           "● mp [user] <no autoupdate>",
           "  ⊖ root v1.0.0 (partially-available) {unsupported hooks}",
           "    hooks:",
-          "      PreModelSwitch (unsupported)",
+          "      ConfigChange (unsupported)",
           "    skills: guard",
           "    note: HTTP hook hosts: localhost:8081",
           "    note: plugin.json has a field that has no effect here: logo",

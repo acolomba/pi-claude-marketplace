@@ -5,6 +5,9 @@ import type {
 
 void ({ kind: "noop" } satisfies HookExecResult);
 void ({ kind: "noop", suppressOutput: true } satisfies HookExecResult);
+void ({ kind: "noop", asyncOnStdout: true, succeeded: true } satisfies HookExecResult);
+// @ts-expect-error a hook that runs in the background cannot supply a directory
+void ({ kind: "mutate", asyncOnStdout: true, worktreePath: "/work" } satisfies HookExecResult);
 
 void ({ kind: "block" } satisfies HookExecResult);
 void ({ kind: "block", endsTurn: true } satisfies HookExecResult);
@@ -26,6 +29,9 @@ void ({
 } satisfies HookExecResult);
 void ({ kind: "mutate", permissionDecision: "deny" } satisfies HookExecResult);
 void ({ kind: "mutate", permissionDecision: "ask" } satisfies HookExecResult);
+void ({ kind: "mutate", worktreePath: "/work/topic" } satisfies HookExecResult);
+// @ts-expect-error the worktree path must be text
+void ({ kind: "mutate", worktreePath: true } satisfies HookExecResult);
 void ({ kind: "mutate", permissionDecision: "defer" } satisfies HookExecResult);
 
 void ({ kind: "noop", additionalContext: "kept", systemMessage: "shown" } satisfies HookExecResult);

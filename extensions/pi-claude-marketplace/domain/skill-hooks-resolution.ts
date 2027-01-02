@@ -43,6 +43,7 @@ function recordMatcherMismatches(
   skillHooks: readonly HooksConfig[],
 ): void {
   const mismatched = matcherMismatchedHooks({
+    PreModelSwitch: skillHooks.flatMap((hooks) => hooks.PreModelSwitch ?? []),
     PostModelSwitch: skillHooks.flatMap((hooks) => hooks.PostModelSwitch ?? []),
   });
   if (mismatched.length > 0) {

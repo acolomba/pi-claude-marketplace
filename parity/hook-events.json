@@ -141,10 +141,18 @@
     {
       "id": "hook.event.MessageDisplay",
       "capability": "Runs a hook on the text of a model message while it appears on the screen, and the hook can change what the user sees but not what the model reads.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "gap",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#messagedisplay"
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay",
+      "note": "The maintainer chose to skip this hook (D-CPL13-02).",
+      "gaps": [
+        {
+          "package": "@earendil-works/pi-coding-agent",
+          "version": "1.11.0",
+          "missing": "A display callback that can wait for a replacement and identify each assistant text block before rendering.",
+          "read": "In 13-MESSAGE-TRIAL.md the terminal showed the original before a slow answer and reused the second replacement for both identical blocks. dist/modes/print-mode.js bypasses the Markdown transformer."
+        }
+      ]
     },
     {
       "id": "hook.event.Notification",
@@ -365,10 +373,20 @@
     {
       "id": "hook.event.PreModelSwitch",
       "capability": "Runs a hook before a model switch that the user or a client asked for, and the hook can refuse the switch or ask the user to confirm it.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#premodelswitch"
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name",
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason",
+        "features/hook/model-switch.feature :: The user confirms a PreModelSwitch request in the terminal"
+      ],
+      "limits": [
+        {
+          "text": "Pi activates the model before the hook runs. The bridge restores the previous session model when available and reports a refusal. An explicitly saved default and the model history survive the reversal.",
+          "decision": "D-CPL13-01"
+        }
+      ]
     },
     {
       "id": "hook.event.PreSkillShellCommand",
@@ -623,19 +641,29 @@
     {
       "id": "hook.event.WorktreeCreate",
       "capability": "Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns.",
-      "state": "open",
-      "requirement": "PHEV-11",
-      "note": "This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06).",
+      "state": "shipped-with-limit",
+      "note": "When several synchronous hooks succeed, the first in registration order chooses the directory (D-CPL13-04). The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06).",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: A WorktreeCreate hook chooses the folder for a subagent",
+        "features/hook/worktree-create.feature :: A failed WorktreeCreate hook stops the subagent"
+      ],
+      "limits": [
+        {
+          "text": "Only direct calls to verified local plugin agents without a machine pin or an explicit base revision (D-CPL13-07) can replace the native worktree. The same installed agent must resolve in both directories.",
+          "decision": "D-CPL13-05"
+        }
+      ]
     },
     {
       "id": "hook.event.WorktreeCreate.workflow",
       "capability": "Runs the hook when a workflow starts an agent in a worktree of its own, and the agent works in the folder that the hook returns.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate",
+      "decision": "D-CPL13-03",
+      "note": "Workflow agents keep native isolation because pi-subagents ignores a changed launch directory and the dynamic workflow engine loses callbacks passed in script arguments on resume (WFWORKTREE-01)."
     },
     {
       "id": "hook.event.WorktreeRemove",

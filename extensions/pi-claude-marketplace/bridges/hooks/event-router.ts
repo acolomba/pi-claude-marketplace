@@ -165,6 +165,7 @@ import {
 } from "./skill-shell.ts";
 import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
+import { createWorktreeForCall, requestsLocalWorktree } from "./worktree-create.ts";
 
 import type { HookNameClaim } from "../../domain/components/hooks/name-holder.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
@@ -258,7 +259,9 @@ const CHILD_EVENT_POLICY = {
   UserPromptExpansion: "suppress",
   // Claude Code runs the event for the session's model only, never for a
   // subagent's model.
+  PreModelSwitch: "suppress",
   PostModelSwitch: "suppress",
+  WorktreeCreate: "dispatch",
   // HEVT-05, HEVT-06: the subagent lanes decide where the two events run, so
   // a child does not hide them.
   SubagentStart: "dispatch",
@@ -1229,6 +1232,11 @@ export interface HooksHydration {
  * its context waits for the next prompt. It never throws (NFR-2).
  */
 export interface HooksBridge {
+  /** Register after tool limits and agent checks have had a chance to refuse the launch. */
+  readonly registerWorktrees: (
+    localAgent: (name: string, cwd: string, trusted: boolean) => Promise<string | undefined>,
+  ) => void;
+
   readonly shellPreflight: (
     ctx: ExtensionContext,
     toolCallId?: string,
@@ -2464,6 +2472,7 @@ async function registerHooksBridgeWith(
       runtime.toolPrompt(false, performance.now());
     }),
   );
+  const pendingWorktrees = new WeakSet<ToolCallEvent>();
   // HEVT-07: a workflow's `subagent_launch` call waits for the ends in
   // progress of its workflow call before its PreToolUse hooks, so the next
   // child starts after the previous child's end, as in Claude Code.
@@ -2478,10 +2487,26 @@ async function registerHooksBridgeWith(
         opts.executor,
         tools,
       );
-      return (event: ToolCallEvent, ctx: ExtensionContext) => {
+      return async (event: ToolCallEvent, ctx: ExtensionContext) => {
         lastContext = ctx;
         const ends = subagents.beforeLaunch(event);
-        return ends === undefined ? handler(event, ctx) : ends.then(() => handler(event, ctx));
+        const hasWorktreeHook = runtime.getRoutingBucket("WorktreeCreate").length > 0;
+        const decision = await (ends === undefined
+          ? handler(event, ctx)
+          : ends.then(() => handler(event, ctx)));
+        if (
+          hasWorktreeHook &&
+          requestsLocalWorktree(event) &&
+          (await tools.agentTool(event.toolName))
+        ) {
+          if (!generationIsCurrent()) {
+            return { block: true, reason: "The session changed before WorktreeCreate ran." };
+          }
+
+          pendingWorktrees.add(event);
+        }
+
+        return decision;
       };
     }),
   );
@@ -2631,8 +2656,7 @@ async function registerHooksBridgeWith(
       };
     }),
   );
-  // HEVT-01: Pi awaits this handler inside its model switch, so the handler
-  // starts the PostModelSwitch hooks and returns before they finish. A
+  // Pi waits for the pre-switch decision. PostModelSwitch runs in the background. A
   // pi-subagents child runs none (D-PG3-08).
   pi.on(
     "model_select",
@@ -2641,9 +2665,9 @@ async function registerHooksBridgeWith(
         ownSwitches: opts.ownModelSwitches,
       });
       return (event: ModelSelectEvent, ctx: ExtensionContext) => {
-        if (dispatchesInCurrentSession(runtime, "PostModelSwitch")) {
-          handler(event, ctx);
-        }
+        return dispatchesInCurrentSession(runtime, "PreModelSwitch")
+          ? handler(event, ctx)
+          : undefined;
       };
     }),
   );
@@ -2668,6 +2692,46 @@ async function registerHooksBridgeWith(
     }),
   );
   return {
+    registerWorktrees(localAgent) {
+      pi.on("tool_call", async (event, ctx) => {
+        if (!pendingWorktrees.delete(event)) {
+          return undefined;
+        }
+
+        if (!generationIsCurrent()) {
+          return { block: true, reason: "The session changed before WorktreeCreate ran." };
+        }
+
+        const input: Record<string, unknown> = event.input;
+        const { agent } = input;
+        if (typeof agent !== "string") {
+          return undefined;
+        }
+
+        const lookup = (cwd: string) => localAgent(agent, cwd, ctx.isProjectTrusted());
+        const original = await lookup(ctx.cwd);
+        const requested =
+          typeof input.cwd === "string" ? await lookup(path.resolve(ctx.cwd, input.cwd)) : original;
+        if (!generationIsCurrent()) {
+          return { block: true, reason: "The session changed before WorktreeCreate ran." };
+        }
+
+        if (original === undefined || requested !== original) {
+          return undefined;
+        }
+
+        const refusal = await createWorktreeForCall(pi, runtime, event, ctx, opts.executor, {
+          sameAgent: async (directory) =>
+            (await lookup(directory)) === original && (await lookup(ctx.cwd)) === original,
+        });
+        if (!generationIsCurrent()) {
+          return { block: true, reason: "The session changed while WorktreeCreate ran." };
+        }
+
+        runtime.recordToolCallPrepared(event.toolCallId, event.parentToolCallId, performance.now());
+        return refusal;
+      });
+    },
     shellPreflight(ctx, toolCallId, signal) {
       const id = toolCallId ?? `${randomUUID()}:inner`;
       return async ({ index, ...input }) => {

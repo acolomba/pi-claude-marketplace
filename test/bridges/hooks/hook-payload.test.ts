@@ -202,6 +202,13 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
     },
   },
   {
+    claudeEvent: "PreModelSwitch",
+    diagnosedOmissions: ["to_model", "source"],
+    benignOmission: "from_model",
+    envelope: () => ({ to_model: "next", requested_model: "next", source: "sdk" }),
+    payloadFields: { to_model: "next", requested_model: "next", source: "sdk" },
+  },
+  {
     claudeEvent: "PostModelSwitch",
     diagnosedOmissions: ["to_model", "source"],
     benignOmission: "from_model",
@@ -246,6 +253,13 @@ const PAYLOAD_CASES: readonly PayloadCase[] = [
       last_assistant_message: "Reviewed.",
       agent_transcript_path: "/sessions/child-session.jsonl",
     },
+  },
+  {
+    claudeEvent: "WorktreeCreate",
+    diagnosedOmissions: ["name"],
+    benignOmission: "agent",
+    envelope: () => ({ name: "review", agent: "demo:reviewer" }),
+    payloadFields: { name: "review" },
   },
   {
     claudeEvent: "Notification",

@@ -420,10 +420,16 @@ async function keepTerminalSwitchTurn(
   world: ScenarioWorld,
   keys: string,
   count: number,
+  question?: string,
 ): Promise<void> {
   const tui = world.requireTuiSession();
   const lengths = await readLogLengths(world.profileHarness());
   tui.typeText(keys);
+  if (question !== undefined) {
+    await tui.waitForText(question, SWITCH_HOOK_RUNS_TIMEOUT_MS);
+    tui.typeText("\r");
+  }
+
   const logs = await waitForSwitchRuns(world, lengths, count);
   world.recordTurn({ prompt: keys, disposition: "interactive", records: [], logs });
 }
@@ -593,6 +599,14 @@ When(
   "the user types {string} in pi's terminal and waits for {int} hook run(s)",
   async function (this: ScenarioWorld, line: string, count: number) {
     await keepTerminalSwitchTurn(this, `${line}\r`, count);
+  },
+);
+
+When(
+  "the user types {string} in pi's terminal, confirms {string} and waits for {int} hook run(s)",
+  { timeout: SWITCH_HOOK_RUNS_TIMEOUT_MS * 2 + 5000 },
+  async function (this: ScenarioWorld, line: string, question: string, count: number) {
+    await keepTerminalSwitchTurn(this, `${line}\r`, count, question);
   },
 );
 

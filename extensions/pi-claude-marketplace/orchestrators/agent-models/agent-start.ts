@@ -28,6 +28,7 @@
 // D-CPL-08: an agent that runs in another program, such as Claude Code, gets the
 // model of its call as the model wrote it, because the name is for that program.
 
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { agentToolRefusal } from "../../bridges/agents/frontmatter.ts";
@@ -429,6 +430,64 @@ async function runningAgent(
 
   const { file, name } = installed;
   return runsAgentFile(file, requested, name, agentFilesOf(place, settingsIn)) ? { installed } : {};
+}
+
+function settingsFields(input: unknown): Fields {
+  if (input === undefined) {
+    return {};
+  }
+
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new TypeError("Invalid subagent settings");
+  }
+
+  return input as Fields;
+}
+
+// A call can select a different provider. Only a local agent under every
+// provider can safely exchange a managed worktree for a local folder.
+function allowsLocalFolder(settings: unknown, name: string): boolean {
+  const subagents = settingsFields(settingsFields(settings).subagents);
+  const providers = settingsFields(subagents.agentOverridesByProvider);
+  return [subagents.agentOverrides, ...Object.values(providers)].every((overrides) => {
+    const agent = settingsFields(settingsFields(overrides)[name]);
+    return (agent.machine === undefined || agent.machine === false) && agent.disabled !== true;
+  });
+}
+
+/**
+ * Returns the installed file when a direct call can run its plugin agent in local Pi.
+ * A machine pin makes the companion interpret the same path on another machine.
+ */
+export async function localPluginAgent(
+  requested: string,
+  cwd: string,
+  projectTrusted: boolean,
+): Promise<string | undefined> {
+  const place = { cwd, projectTrusted };
+  const settingsIn = settingsOnce(readScopeSettings);
+  try {
+    const { installed } = await runningAgent(requested, place, settingsIn);
+    if (
+      installed?.name !== requested ||
+      installed.refusal !== undefined ||
+      !usesPiRunner(requested, agentFilesOf(place, settingsIn))
+    ) {
+      return undefined;
+    }
+
+    const { frontmatter } = parseFrontmatter(await readFile(installed.file, "utf8"));
+    const settings = settingsIn(place);
+    const local =
+      frontmatter.name === requested &&
+      frontmatter.package === undefined &&
+      frontmatter.machine === undefined &&
+      allowsLocalFolder(settings.user, requested) &&
+      allowsLocalFolder(settings.project, requested);
+    return local ? installed.file : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What the handler knows about one agent before a call starts. */

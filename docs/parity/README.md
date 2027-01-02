@@ -22,14 +22,14 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Agents](agents.md) | 9 | 16 | 0 | 5 | 0 | 12 | 34 |
 | [Commands](commands.md) | 2 | 17 | 3 | 12 | 19 | 7 | 16 |
-| [Hook events](hook-events.md) | 4 | 18 | 1 | 13 | 2 | 0 | 3 |
+| [Hook events](hook-events.md) | 0 | 20 | 2 | 14 | 2 | 0 | 3 |
 | [Hook handlers](hook-handlers.md) | 4 | 18 | 3 | 4 | 1 | 7 | 68 |
-| [Hook input of the other events](hook-input-other-events.md) | 18 | 3 | 6 | 40 | 5 | 0 | 25 |
+| [Hook input of the other events](hook-input-other-events.md) | 0 | 9 | 6 | 46 | 5 | 0 | 31 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 1 | 3 | 0 | 0 | 0 | 0 | 31 |
 | [Hook input](hook-input.md) | 0 | 30 | 0 | 0 | 1 | 1 | 33 |
-| [Hook matchers and conditions](hook-matchers.md) | 1 | 13 | 2 | 7 | 3 | 0 | 35 |
-| [Hook output](hook-output.md) | 7 | 17 | 2 | 11 | 1 | 3 | 54 |
-| [How hooks run](hook-running.md) | 10 | 6 | 1 | 8 | 5 | 1 | 45 |
+| [Hook matchers and conditions](hook-matchers.md) | 0 | 13 | 2 | 7 | 3 | 0 | 36 |
+| [Hook output](hook-output.md) | 0 | 18 | 3 | 12 | 1 | 3 | 58 |
+| [How hooks run](hook-running.md) | 5 | 7 | 1 | 10 | 5 | 1 | 47 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 2 | 7 | 0 | 43 | 2 | 20 | 13 |
 | [The plugin manifest](manifest.md) | 3 | 9 | 0 | 0 | 6 | 12 | 30 |
 | [Marketplaces](marketplaces.md) | 0 | 16 | 0 | 0 | 2 | 13 | 63 |
@@ -37,5 +37,5 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Components and options of a plugin](plugin-components.md) | 3 | 9 | 0 | 0 | 10 | 0 | 27 |
 | [Settings and environment variables](settings-and-variables.md) | 36 | 10 | 0 | 1 | 34 | 26 | 11 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 3 | 11 | 0 | 0 | 0 | 11 | 41 |
-| [Skills](skills.md) | 8 | 15 | 0 | 2 | 4 | 3 | 30 |
+| [Skills](skills.md) | 7 | 15 | 0 | 2 | 4 | 3 | 31 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

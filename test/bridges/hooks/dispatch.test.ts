@@ -4621,6 +4621,111 @@ describe("once hooks of a skill (D-RG10-03)", () => {
     ]);
   }
 
+  for (const { event, hook, answer } of [
+    {
+      event: "PreModelSwitch",
+      hook: { type: "command", command: "confirm" },
+      answer: { kind: "mutate", permissionDecision: "ask", succeeded: true },
+    },
+    {
+      event: "WorktreeCreate",
+      hook: { type: "command", command: "create" },
+      answer: { kind: "mutate", worktreePath: "child", succeeded: true },
+    },
+    {
+      event: "WorktreeCreate",
+      hook: { type: "http", url: "https://example.com/create" },
+      answer: { kind: "noop", succeeded: true },
+    },
+  ] as const) {
+    test(`spends both skills' copies of a ${event} ${hook.type} hook only after acceptance`, async () => {
+      // arrange
+      const { runtime, routing } = startedRouting();
+      const hooks = { [event]: [{ hooks: [{ ...hook, once: true }] }] };
+      routing.startSkillHooks({ ...skillStart(runtime), hooks });
+      routing.startSkillHooks({ ...skillStart(runtime), skill: "second", hooks });
+
+      // act
+      const outcomes = await collectBucketOutcomes(
+        runtime,
+        runtime.getRoutingBucket(event),
+        {},
+        createExtensionContext("/workspace/once"),
+        undefined,
+        () => true,
+        () => Promise.resolve(answer),
+      );
+      const before = spentSlots(runtime);
+      outcomes[0]?.spendOnAcceptance?.();
+
+      // assert
+      assert.deepStrictEqual(
+        outcomes.map(({ result }) => result),
+        [answer],
+      );
+      assert.deepStrictEqual(before, [
+        [2, []],
+        [3, []],
+      ]);
+      assert.deepStrictEqual(spentSlots(runtime), [
+        [2, [`${event}|0|0`]],
+        [3, [`${event}|0|0`]],
+      ]);
+      assert.deepStrictEqual(runtime.getRoutingBucket(event), []);
+    });
+  }
+
+  for (const { event, command, answer } of [
+    {
+      event: "PreModelSwitch",
+      command: { command: "allow" },
+      answer: { kind: "mutate", permissionDecision: "allow", succeeded: true },
+    },
+    {
+      event: "PreModelSwitch",
+      command: { command: "observe" },
+      answer: { kind: "noop", succeeded: true },
+    },
+    {
+      event: "WorktreeCreate",
+      command: { command: "observe", async: true },
+      answer: { kind: "noop", succeeded: true },
+    },
+    {
+      event: "WorktreeCreate",
+      command: { command: "wake", asyncRewake: true },
+      answer: { kind: "noop", succeeded: true },
+    },
+    {
+      event: "WorktreeCreate",
+      command: { command: "defer" },
+      answer: { kind: "noop", asyncOnStdout: true, succeeded: true },
+    },
+  ] as const) {
+    test(`spends a successful ${event} ${command.command} hook immediately`, async () => {
+      // arrange
+      const { runtime, routing } = startedRouting();
+      const hooks = { [event]: [{ hooks: [{ type: "command", ...command, once: true }] }] };
+      routing.startSkillHooks({ ...skillStart(runtime), hooks });
+      const bucket = runtime.getRoutingBucket(event);
+
+      // act
+      const outcomes = await collectBucketOutcomes(
+        runtime,
+        bucket,
+        {},
+        createExtensionContext("/workspace/once"),
+        undefined,
+        () => true,
+        () => Promise.resolve(answer),
+      );
+
+      // assert
+      assert.deepStrictEqual(outcomes, [{ entry: bucket[0], result: answer }]);
+      assert.deepStrictEqual(spentSlots(runtime), [[2, [`${event}|0|0`]]]);
+    });
+  }
+
   test("D-RG10-03: runs a skill's once hook for the first event only, after its run succeeded", async () => {
     // arrange
     const { runtime } = startedRouting();
@@ -6125,6 +6230,29 @@ describe("hook notices (HOOK-05 / D-CF5-14)", () => {
 });
 
 const EXIT_FAILURE = { kind: "noop", failure: { kind: "exit", stderr: "boom\n" } } as const;
+
+test("the pre-switch handler owns the refusal and the dispatcher shows the system message once", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  const host = createNoticeHost("/workspace/pre-model-switch-notices");
+  const entry = createRoutingEntry({
+    pluginId: "guard",
+    claudeEvent: "PreModelSwitch",
+    rawMatcher: "",
+    declarationIndex: 0,
+  });
+
+  // act
+  showOutcomeNotices(runtime, host.context, host.pi, "PreModelSwitch", "PreModelSwitch", [
+    { entry, result: { kind: "block", reason: "denied", systemMessage: "Check budget" } },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(host.capture.entries, [
+    hookNoticeEntry("PreModelSwitch says: Check budget"),
+  ]);
+  host.capture.assertValid();
+});
 
 describe("showOutcomeNotices (HEVT-03 / D-RG3-05)", () => {
   const LABEL = "PostModelSwitch:claude-opus-4-6";

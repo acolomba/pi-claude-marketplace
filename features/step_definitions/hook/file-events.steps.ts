@@ -68,8 +68,14 @@ async function sessionRuns(world: ScenarioWorld, expected: number): Promise<read
   return (logs.get(HOOK_RUNS_LOG) ?? []) as readonly HookRun[];
 }
 
-function fileRecord(world: ScenarioWorld, run: HookRun, session: string): Map<string, string> {
+function fileRecord(
+  world: ScenarioWorld,
+  run: HookRun,
+  session: string,
+  owner: "plugin" | "skill",
+): Map<string, string> {
   const { projectDir, home } = world.tokens;
+  const pluginData = path.join(projectDir, ".pi/pi-claude-marketplace/data/fixtures/demo");
   const { CLAUDE_ENV_FILE, ...environment } = run.environment;
   const { session_id, transcript_path, cwd, hook_event_name, ...fields } = projectHookFields(
     run.stdin,
@@ -85,14 +91,7 @@ function fileRecord(world: ScenarioWorld, run: HookRun, session: string): Map<st
     CLAUDE_SESSION_ID: session,
     CLAUDE_PID: String(world.pi.pid),
     CLAUDE_PLUGIN_ROOT: path.join(home, "marketplaces", "fixtures", "plugins", "demo"),
-    CLAUDE_PLUGIN_DATA: path.join(
-      projectDir,
-      ".pi",
-      "pi-claude-marketplace",
-      "data",
-      "fixtures",
-      "demo",
-    ),
+    ...(owner === "plugin" ? { CLAUDE_PLUGIN_DATA: pluginData } : {}),
     CLAUDE_PROJECT_DIR: projectDir,
   });
 
@@ -184,23 +183,38 @@ When(
   },
 );
 
+async function compareSessionRuns(
+  world: ScenarioWorld,
+  table: DataTable,
+  owner: "plugin" | "skill",
+): Promise<void> {
+  const [header, ...expected] = table.raw();
+  assert.ok(header);
+  const runs = await sessionRuns(world, expected.length);
+  const session = runs[0]?.stdin.session_id;
+  assert.ok(typeof session === "string" && session.length > 0);
+  const [columns, ...rows] = recordTable(
+    header,
+    runs.map((run) => fileRecord(world, run, session, owner)),
+  );
+  assert.deepStrictEqual([columns, ...rows.sort()], [header, ...expected.sort()]);
+  assert.deepStrictEqual(
+    world.pi.recordsSince(0).filter((record) => record.type === "extension_error"),
+    [],
+  );
+}
+
 Then(
   "the file hooks record these runs in the session:",
   async function (this: ScenarioWorld, table: DataTable) {
-    const [header, ...expected] = table.raw();
-    assert.ok(header);
-    const runs = await sessionRuns(this, expected.length);
-    const session = runs[0]?.stdin.session_id;
-    assert.ok(typeof session === "string" && session.length > 0);
-    const [columns, ...rows] = recordTable(
-      header,
-      runs.map((run) => fileRecord(this, run, session)),
-    );
-    assert.deepStrictEqual([columns, ...rows.sort()], [header, ...expected.sort()]);
-    assert.deepStrictEqual(
-      this.pi.recordsSince(0).filter((record) => record.type === "extension_error"),
-      [],
-    );
+    await compareSessionRuns(this, table, "plugin");
+  },
+);
+
+Then(
+  "the skill's file hooks record these runs in the session:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    await compareSessionRuns(this, table, "skill");
   },
 );
 

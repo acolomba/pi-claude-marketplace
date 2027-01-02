@@ -478,6 +478,7 @@ for (const event of [
   "Stop",
   "StopFailure",
   "UserPromptExpansion",
+  "PreModelSwitch",
   "PostModelSwitch",
   "SubagentStart",
   "SubagentStop",

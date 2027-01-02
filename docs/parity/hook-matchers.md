@@ -6,14 +6,6 @@ Each row is a rule by which a matcher or an `if` condition selects a hook.
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (1)
-
-This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
-
-| Id | Capability | Evidence | Claude Code |
-| --- | --- | --- | --- |
-| `hook.matcher.PreModelSwitch` | Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`. | PHEV-06 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
-
 ## Works, with a limit (13)
 
 It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
@@ -67,7 +59,7 @@ The maintainer decided against this.
 | `hook.matcher.ConfigChange` | Selects by the source of the change: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. | D-CPL10-04 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.Setup` | Selects by the option that started the setup: `init` or `maintenance`. Pi keeps its own command line. The extension does not register Claude Code's Setup flags. | D-CPL10-01 | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 
-## Works (35)
+## Works (36)
 
 It works, and the behavioral scenarios of the row run it.
 
@@ -101,6 +93,7 @@ It works, and the behavioral scenarios of the row run it.
 | `hook.matcher.PostCompact` | Selects by the cause of the compaction: `manual` when the user asked for it, or `auto` when the context was full. | [A compaction trigger matcher selects the PreCompact and PostCompact runs](../../features/hook/session.feature)<br>[A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction](../../features/hook/compaction.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PostModelSwitch` | Selects by the name of the model that the session switches to, such as `claude-opus-5` or `.*opus.*`. | [A PostModelSwitch hook that names a 5.6 model runs on a switch to that model and one that names the 5.5 model does not](../../features/hook/model-switch.feature)<br>[A PostModelSwitch regular expression runs its hook on a switch to a model whose name it matches](../../features/hook/model-switch.feature)<br>[A plugin whose PostModelSwitch matchers name the 5.6 models installs with no hook matcher mismatch](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreCompact` | Selects by the cause of the compaction: `manual` when the user asked for it, or `auto` when the context is full. | [A compaction trigger matcher selects the PreCompact and PostCompact runs](../../features/hook/session.feature)<br>[A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction](../../features/hook/compaction.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
+| `hook.matcher.PreModelSwitch` | Selects by the name of the model that the session is about to switch to, such as `claude-opus-5` or `.*opus.*`. | [A matching PreModelSwitch hook allows the switch and each hook records its own hook\_event\_name](../../features/hook/model-switch.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.PreSkillShellCommand` | Selects by the tool that runs the command: `Bash` or `PowerShell`. | [A hook receives the hook event name PreSkillShellCommand and matches the shell and filled command](../../features/hook/skill-shell.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.SessionStart` | Selects by the way the session started: `startup`, `resume`, `clear`, `compact`, or `fork`. | [A clear matcher selects the SessionStart run of a new session](../../features/hook/session.feature)<br>[A list matcher selects the SessionStart and SessionEnd runs of a new session](../../features/hook/session.feature)<br>[Continuing with no saved session starts with source startup](../../features/hook/session.feature)<br>[A continued session starts with source resume](../../features/hook/session.feature)<br>[A compaction runs SessionStart with source compact between PreCompact and PostCompact](../../features/hook/session.feature)<br>[A forked session starts with source fork](../../features/hook/session.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |
 | `hook.matcher.Stop` | Has no effect on `Stop`: the hook runs at each end of a turn, whatever the matcher says. | [Prompt and Stop hooks ignore even invalid matchers](../../features/hook/matchers.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#matcher-patterns) |

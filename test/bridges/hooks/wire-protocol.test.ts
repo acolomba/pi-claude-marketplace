@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { parseHookStdout } from "../../../extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts";
+import {
+  normalizeClaudeStdout,
+  parseHookStdout,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/wire-protocol.ts";
 import { BUCKET_A_EVENTS } from "../../../extensions/pi-claude-marketplace/domain/components/hook-events.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
@@ -182,6 +185,7 @@ describe("the exit 2 of a missing script (D-PG5-08)", () => {
       event !== "Stop" &&
       event !== "SubagentStop" &&
       event !== "UserPromptSubmit" &&
+      event !== "WorktreeCreate" &&
       event !== "PermissionRequest",
   )) {
     test(`keeps the exit-2 block of a missing script on ${claudeEvent}`, () => {
@@ -412,6 +416,197 @@ test("adds no context for UserPromptSubmit stdout that is braced but not JSON", 
 
   // assert
   assert.deepStrictEqual(hookOutcome, INVALID_JSON);
+});
+
+describe("parseHookStdout", () => {
+  test("keeps exit 2 stderr when a model refusal supplies no reason", () => {
+    // arrange
+    const stdout =
+      '{"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"deny"}}';
+
+    // act
+    const outcome = parseHookStdout(2, stdout, "quota exceeded\n", "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "block", reason: "quota exceeded", fromStderr: true });
+  });
+
+  test("ignores plain PreModelSwitch output on success", () => {
+    // arrange
+    const stdout = "deny";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
+
+  test("reads the last nonblank WorktreeCreate line after it removes terminal colors", () => {
+    // arrange
+    const stdout = "/work/first\r\n  \u001b[32m/work/my topic\u001b[0m\r\n \u001b[0m\n";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "WorktreeCreate");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "mutate", worktreePath: "/work/my topic" });
+  });
+
+  test("reports a missing path when WorktreeCreate prints only blank lines", () => {
+    // arrange
+    const stdout = " \n\t\n";
+
+    // act
+    const outcome = parseHookStdout(0, stdout, "", "WorktreeCreate");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "noop",
+      failure: { kind: "output", error: "WorktreeCreate returned no path" },
+    });
+  });
+
+  for (const exitCode of [1, 2, null]) {
+    test(`rejects WorktreeCreate JSON when the exit code is ${String(exitCode)}`, () => {
+      // arrange
+      const stdout =
+        '{"hookSpecificOutput":{"hookEventName":"WorktreeCreate","worktreePath":"/work/topic"}}';
+
+      // act
+      const outcome = parseHookStdout(exitCode, stdout, "failed\n", "WorktreeCreate");
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "noop",
+        failure: { kind: "exit", stderr: "failed\n" },
+      });
+    });
+  }
+});
+
+describe("normalizeClaudeStdout", () => {
+  for (const { response, expected } of [
+    { response: { continue: false }, expected: { kind: "noop" } },
+    {
+      response: { decision: "block", continue: false },
+      expected: { kind: "block" },
+    },
+    {
+      response: {
+        reason: "policy",
+        hookSpecificOutput: {
+          hookEventName: "PreModelSwitch",
+          permissionDecision: "deny",
+          permissionDecisionReason: "",
+        },
+      },
+      expected: { kind: "block", reason: "policy" },
+    },
+    {
+      response: {
+        hookSpecificOutput: { hookEventName: "PreModelSwitch", additionalContext: "ignored" },
+      },
+      expected: { kind: "noop" },
+    },
+    {
+      response: {
+        hookSpecificOutput: { hookEventName: "PreModelSwitch", permissionDecision: "ask" },
+      },
+      expected: { kind: "mutate", permissionDecision: "ask" },
+    },
+  ]) {
+    test(`reads the model switch decision in ${JSON.stringify(response)}`, () => {
+      // arrange
+      const event = "PreModelSwitch";
+
+      // act
+      const outcome = normalizeClaudeStdout(response, event);
+
+      // assert
+      assert.deepStrictEqual(outcome, expected);
+    });
+  }
+
+  test("blocks a model switch with the denial reason", () => {
+    // arrange
+    const response = {
+      continue: false,
+      reason: "fallback",
+      systemMessage: "quota",
+      hookSpecificOutput: {
+        hookEventName: "PreModelSwitch",
+        permissionDecision: "deny",
+        permissionDecisionReason: "over budget",
+      },
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "PreModelSwitch");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "block",
+      reason: "over budget",
+      systemMessage: "quota",
+    });
+  });
+
+  for (const permissionDecision of ["allow", "ask"]) {
+    test(`keeps a PreModelSwitch ${permissionDecision} and its reason without changing tool input`, () => {
+      // arrange
+      const response = {
+        hookSpecificOutput: {
+          hookEventName: "PreModelSwitch",
+          permissionDecision,
+          permissionDecisionReason: "cache cost",
+          updatedInput: { model: "another" },
+        },
+      };
+
+      // act
+      const outcome = normalizeClaudeStdout(response, "PreModelSwitch");
+
+      // assert
+      assert.deepStrictEqual(outcome, {
+        kind: "mutate",
+        permissionDecision,
+        permissionDecisionReason: "cache cost",
+      });
+    });
+  }
+
+  test("reads the path from a WorktreeCreate HTTP response", () => {
+    // arrange
+    const response = {
+      continue: false,
+      hookSpecificOutput: { hookEventName: "WorktreeCreate", worktreePath: "/work/topic" },
+      systemMessage: "Ready",
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "WorktreeCreate");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      kind: "mutate",
+      worktreePath: "/work/topic",
+      systemMessage: "Ready",
+    });
+  });
+
+  test("ignores a worktree path on a different event", () => {
+    // arrange
+    const response = {
+      hookSpecificOutput: { hookEventName: "SubagentStart", worktreePath: "/work/topic" },
+    };
+
+    // act
+    const outcome = normalizeClaudeStdout(response, "SubagentStart");
+
+    // assert
+    assert.deepStrictEqual(outcome, { kind: "noop" });
+  });
 });
 
 test("uses plain PreCompact stdout as instructions for this summary", () => {

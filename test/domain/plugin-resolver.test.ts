@@ -446,7 +446,7 @@ describe("resolveStrict", () => {
       [
         "---",
         "hooks:",
-        "  PreModelSwitch:",
+        "  ConfigChange:",
         "    - hooks: [{type: command, command: check}]",
         "  PreToolUse:",
         "    - hooks: [{type: http, url: 'http://LOCALHOST:8080/check'}]",
@@ -465,7 +465,7 @@ describe("resolveStrict", () => {
     assert.strictEqual(plugin.state, "partially-available");
     assert.deepStrictEqual(plugin.supported, ["skills"]);
     assert.deepStrictEqual(plugin.unsupported, ["hooks"]);
-    assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "PreModelSwitch" }]);
+    assert.deepStrictEqual(plugin.droppedHooks, [{ kind: "event", event: "ConfigChange" }]);
     assert.deepStrictEqual(plugin.skillHttpHookHosts, ["localhost:8080"]);
     assert.strictEqual(plugin.hooksValue, undefined);
   });

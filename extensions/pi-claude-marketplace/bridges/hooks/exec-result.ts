@@ -95,8 +95,8 @@ export type AgentFailureCause =
   | "missing-result";
 
 /**
- * D-PG5-10: why a synchronous hook failed without blocking. `exit` holds the
- * stderr of an exit other than 0 and 2, as the hook wrote it;
+ * D-PG5-10: why a synchronous hook failed. `exit` holds the stderr of a
+ * nonzero exit as the hook wrote it. Only WorktreeCreate includes exit 2.
  * `missing-script` holds the stderr of an exit 2 that names a missing script
  * file (D-PG5-08); `spawn` and `run` hold the error text, with absolute paths
  * redacted, of a command that cannot be spawned and of an exception in the
@@ -128,9 +128,12 @@ export type HookExecResult = {
   readonly reloadSkills?: boolean;
   readonly watchPaths?: readonly string[];
   readonly compactionInstructions?: string;
+  readonly worktreePath?: string;
 } & (
   | {
       kind: "noop";
+      /** D-CPL7-06: the first line of stdout asked to run in the background. */
+      readonly asyncOnStdout?: true;
       suppressOutput?: boolean;
       additionalContext?: string;
       systemMessage?: string;

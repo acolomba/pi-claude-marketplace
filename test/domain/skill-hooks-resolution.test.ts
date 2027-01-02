@@ -11,7 +11,7 @@ import type { HooksResolution } from "../../extensions/pi-claude-marketplace/dom
 const readers = { readFileText: (file: string) => readFile(file, "utf8") };
 const command = { type: "command", command: "check", if: "Bash(git *)" };
 const groups = [{ hooks: [command] }];
-const unsupported = { PreModelSwitch: groups };
+const unsupported = { ConfigChange: groups };
 
 async function guardSkill(t: TestContext, hooks: unknown) {
   const pluginRoot = await mkdtemp(path.join(os.tmpdir(), "skill-hooks-"));
@@ -154,7 +154,7 @@ test("D-RG14-04: records the MCP tool hook of a skill beside the fact of the plu
 test("D-RG14-04: a dropped or skipped MCP tool hook of a skill records no fact", async (t) => {
   // arrange
   const checks = [{ hooks: [{ type: "mcp_tool", server: "guard", tool: "echo" }] }];
-  const plugin = await guardSkill(t, { PreModelSwitch: checks, SessionStart: checks });
+  const plugin = await guardSkill(t, { ConfigChange: checks, SessionStart: checks });
   const before = structuredClone(plugin.resolution);
 
   // act
@@ -165,7 +165,7 @@ test("D-RG14-04: a dropped or skipped MCP tool hook of a skill records no fact",
   assert.deepStrictEqual(plugin.resolution, {
     ...before,
     unsupported: ["hooks"],
-    droppedHooks: [{ kind: "event", event: "PreModelSwitch" }],
+    droppedHooks: [{ kind: "event", event: "ConfigChange" }],
   });
 });
 
@@ -205,7 +205,7 @@ test("records an event that Claude Code runs from a skill and pi cannot run", as
   assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
   assert.deepStrictEqual(plugin.resolution.supported, ["skills"]);
   assert.deepStrictEqual(plugin.resolution.droppedHooks, [
-    { kind: "event", event: "PreModelSwitch" },
+    { kind: "event", event: "ConfigChange" },
   ]);
 });
 
@@ -226,7 +226,7 @@ test("only the inline skill contributes a dropped event when another skill forks
   assert.strictEqual(dirty, false);
   assert.deepStrictEqual(plugin.resolution.unsupported, ["hooks"]);
   assert.deepStrictEqual(plugin.resolution.droppedHooks, [
-    { kind: "event", event: "PreModelSwitch" },
+    { kind: "event", event: "ConfigChange" },
   ]);
 });
 
@@ -278,6 +278,7 @@ test("appends type mismatches across skills without requiring partial installati
 test("HEVT-02: appends the matcher mismatches of the skills to those of the plugin", async (t) => {
   // arrange
   const plugin = await guardSkill(t, {
+    PreModelSwitch: [{ matcher: "sonnet", hooks: [command] }],
     PostModelSwitch: [
       { matcher: "opus", hooks: [command, command] },
       { matcher: "claude-opus-4-6", hooks: [command] },
@@ -298,6 +299,7 @@ test("HEVT-02: appends the matcher mismatches of the skills to those of the plug
     ...before,
     hookMatcherMismatches: [
       { event: "Notification", matcher: "auth_success" },
+      { event: "PreModelSwitch", matcher: "sonnet" },
       { event: "PostModelSwitch", matcher: "opus" },
       { event: "PostModelSwitch", matcher: "opus" },
       { event: "PostModelSwitch", matcher: "claude-(opus" },

@@ -40,7 +40,11 @@ import {
   readHookScriptPids,
   recordingHooksText,
 } from "../../lib/hook-files.ts";
-import { HOOK_LIFECYCLE_LOG, HOOK_RUNS_LOG } from "../../lib/hook-recorder.ts";
+import {
+  HOOK_LIFECYCLE_LOG,
+  HOOK_RUNS_LOG,
+  waitForHookLifecycle,
+} from "../../lib/hook-recorder.ts";
 import {
   agentResponseSession,
   hookRunTokens,
@@ -257,3 +261,30 @@ Then("no hook process is running", async function (this: ScenarioWorld) {
   const running = await awaitProcessExits(pids, HOOK_EXIT_TIMEOUT_MS);
   assert.deepStrictEqual(running, [], "these hook processes are still running");
 });
+
+// Both events use a real 30-second deadline. Allow time for the recorder
+// to start and for the process group to exit on a busy worker.
+const DEADLINE_STEP_MS = 45_000;
+const PROCESS_MARGIN_MS = 5_000;
+
+Then(
+  "the waiting hook {string} stops after {int} seconds",
+  { timeout: DEADLINE_STEP_MS },
+  async function (this: ScenarioWorld, name: string, seconds: number) {
+    const started = await waitForHookLifecycle(
+      this.profileHarness(),
+      name,
+      "start",
+      new Map(),
+      PROCESS_MARGIN_MS,
+    );
+    const since = performance.now();
+    const expected = seconds * 1000;
+    const running = await awaitProcessExits([started.pid], expected + PROCESS_MARGIN_MS);
+    assert.deepStrictEqual(running, [], `hook ${name} exceeded its deadline`);
+    assert.ok(
+      performance.now() - since >= expected - PROCESS_MARGIN_MS,
+      `hook ${name} stopped early`,
+    );
+  },
+);

@@ -169,3 +169,34 @@ Feature: Hook permission requests
       | PreToolUse        | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                                | faux-1 |        |                   |
       | PermissionRequest | first   | Bash      |              | {"command":"echo from-model"} | {project dir} |                 | check     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {"context_window_size":128000} | faux-1 |        |                   |
       | Interrupt         | first   |           |              |                               | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {"context_window_size":128000} | faux-1 | system | permission_denied |
+
+  Scenario: Only the active skill denies permission and receives the system interrupt
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                                                                                                       |
+      | guard | PreToolUse | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"please confirm"}} |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with these hooks, each recording its runs:
+      | name  | event             | matcher | form   | output                                                                                                       |
+      | check | PermissionRequest | Bash    | script | {"hookSpecificOutput":{"hookEventName":"PermissionRequest","decision":{"behavior":"deny","interrupt":true}}} |
+      | watch | Interrupt         | system  | script |                                                                                                              |
+      | skip  | Interrupt         | user    | script |                                                                                                              |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "other" with these hooks, each recording its runs:
+      | name         | event             | matcher |
+      | unused-check | PermissionRequest | Bash    |
+      | unused-watch | Interrupt         | system  |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "/skill:demo-review" in pi's terminal and waits for 3 hook runs
+    Then the hooks record these runs:
+      | event             | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | context window                 | model  | source | reason            |
+      | PreToolUse        | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                                | faux-1 |        |                   |
+      | PermissionRequest | first   | Bash      |              | {"command":"echo from-model"} | {project dir} |                 | check     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo |                                                            | first                  | first             | 1          | 1                         | {pi pid}   | {"context_window_size":128000} | faux-1 |        |                   |
+      | Interrupt         | first   |           |              |                               | {project dir} |                 | watch     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo |                                                            | first                  | first             | 1          | 1                         | {pi pid}   | {"context_window_size":128000} | faux-1 | system | permission_denied |

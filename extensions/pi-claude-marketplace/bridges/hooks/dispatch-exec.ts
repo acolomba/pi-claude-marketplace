@@ -255,7 +255,10 @@ function runFailed(entry: RoutingEntry, error: string, blockWithoutBash?: boolea
  * success once its spawn started it, and its end is not waited for. Claude
  * Code's handling of a background `once` hook is not verified.
  */
-function spawnedResult(entry: RoutingEntry, spawned: boolean): HookExecResult {
+function spawnedResult(
+  entry: RoutingEntry,
+  spawned: boolean,
+): Extract<HookExecResult, { kind: "noop" }> {
   return spawned && entry.origin.kind === "skill"
     ? { kind: "noop", succeeded: true }
     : { kind: "noop" };
@@ -442,7 +445,7 @@ async function spawnAndCollect(
           };
           resolve(
             spawnAndRegister(runtime, entry, event, ctx, pi, loc, { ...deps, running }).then(
-              (started) => spawnedResult(entry, started),
+              (started) => ({ ...spawnedResult(entry, started), asyncOnStdout: true }),
             ),
           );
         }

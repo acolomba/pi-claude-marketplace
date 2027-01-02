@@ -106,19 +106,23 @@
     {
       "id": "hook.behavior.default-timeout-of-message-display",
       "capability": "Stops a `MessageDisplay` hook after 10 seconds when the hook sets no `timeout`.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.behavior.default-timeout-of-pre-model-switch-and-interrupt",
       "capability": "Stops a `PreModelSwitch` or `Interrupt` hook after 30 seconds when the hook sets no `timeout`.",
-      "state": "open",
-      "requirement": "PHEV-06",
-      "note": "Interrupt has a 30-second default. PreModelSwitch remains open.",
+      "state": "shipped",
+      "note": "The scenarios wait for a real command hook to start and check when its process exits.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+      "source": "https://code.claude.com/docs/en/hooks#timeouts",
+      "scenarios": [
+        "features/hook/model-switch.feature :: PreModelSwitch stops a hook after 30 seconds by default",
+        "features/hook/interrupt.feature :: Interrupt stops a hook after 30 seconds by default"
+      ]
     },
     {
       "id": "hook.behavior.default-timeout-of-prompt-submit-and-model-switch",
@@ -524,10 +528,11 @@
     {
       "id": "hook.exit.MessageDisplay",
       "capability": "Shows the original text when a `MessageDisplay` hook exits with code 2.",
-      "state": "open",
-      "requirement": "PHEV-08",
+      "state": "deferred",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "decision": "D-CPL13-02",
+      "note": "The bridge skips MessageDisplay because Pi cannot reliably replace each block before display."
     },
     {
       "id": "hook.exit.Notification",
@@ -630,10 +635,18 @@
     {
       "id": "hook.exit.PreModelSwitch",
       "capability": "Blocks the switch of the model when a `PreModelSwitch` hook exits with code 2, and shows the user the stderr of the hook.",
-      "state": "open",
-      "requirement": "PHEV-06",
+      "state": "shipped-with-limit",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A PreModelSwitch refusal in RPC restores the session model and shows the reason"
+      ],
+      "limits": [
+        {
+          "text": "Pi activates the model before the hook runs. The bridge restores the previous session model when available and reports a refusal. An explicitly saved default and the model history survive the reversal.",
+          "decision": "D-CPL13-01"
+        }
+      ]
     },
     {
       "id": "hook.exit.PreSkillShellCommand",
@@ -785,10 +798,12 @@
     {
       "id": "hook.exit.WorktreeCreate",
       "capability": "Fails the creation of the worktree when a `WorktreeCreate` hook exits with any code other than 0.",
-      "state": "open",
-      "requirement": "PHEV-11",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event",
+      "scenarios": [
+        "features/hook/worktree-create.feature :: A failed WorktreeCreate hook stops the subagent"
+      ]
     },
     {
       "id": "hook.exit.WorktreeRemove",

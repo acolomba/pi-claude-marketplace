@@ -73,3 +73,28 @@ Feature: Hook post tool batch
       | a block        | {"decision":"block","reason":"check the file"}   |                | 0    |
       | continue false | {"continue":false,"stopReason":"check the file"} |                | 0    |
       | exit code 2    |                                                  | check the file | 2    |
+
+  Scenario: Only the active skill receives the batch of tool results
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with these hooks, each recording its runs:
+      | name  | event         | matcher |
+      | post  | PostToolUse   | Bash    |
+      | batch | PostToolBatch |         |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "other" with these hooks, each recording its runs:
+      | name   | event         | matcher | form   | exit code | stderr           |
+      | unused | PostToolBatch |         | script | 2         | Unexpected batch |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model requests these tools in one message and then replies "Done.":
+      | tool | arguments                |
+      | bash | {"command":"printf one"} |
+      | bash | {"command":"printf two"} |
+    When the user prompts "/skill:demo-review"
+    Then one hook with hook event name "PostToolBatch" records these tool calls with each original tool use id:
+      | tool name | tool input               | tool response |
+      | Bash      | {"command":"printf one"} | one           |
+      | Bash      | {"command":"printf two"} | two           |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |

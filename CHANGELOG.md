@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Plugins can now respond to model switches and choose a folder for a local subagent that requests a worktree. Skills can use these hooks too. (#429)
+
+  - If a `PreModelSwitch` hook refuses the switch, the extension tries to restore the previous session model. Pi may already have saved the new default.
+  - For direct subagent calls, the first successful synchronous `WorktreeCreate` hook in registration order chooses the folder. If any synchronous hook fails, the child does not start.
+
 - Typed plugin skills and commands can include folder listings, images and PDF text. (#428)
 
   - When the model calls `run_plugin_command`, embedded shell commands now run. Set `disableSkillShellExecution` to `true` to block them for both typed and model calls. Reading a skill file runs no commands.

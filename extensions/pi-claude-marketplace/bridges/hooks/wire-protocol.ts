@@ -10,7 +10,8 @@
 // signal-kill exit codes all map to a `noop` so the dispatch fold cannot
 // crash on bad child output.
 //
-// Wire-protocol branching (D-CF5-11, as Claude Code reads a hook):
+// WorktreeCreate needs a path on the last nonblank line and a zero exit code.
+// The other events follow D-CF5-11:
 //   - exit 2          -> block; the reason is the stdout JSON's block or
 //                        deny reason when it prints one, else the trimmed
 //                        stderr, marked `fromStderr`. On Stop and
@@ -41,6 +42,8 @@
 // D-CF5-14), a block carries `hookSpecificOutput.suppressOriginalPrompt:
 // true` (D-PG6-20). The tool adapter handles `defer` according to Pi's mode.
 
+import { stripVTControlCharacters } from "node:util";
+
 import { hookOutputStatus } from "../../domain/components/hooks/hook-output.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
@@ -64,9 +67,11 @@ const PLAIN_STDOUT_IS_CONTEXT = {
   Stop: false,
   StopFailure: false,
   UserPromptExpansion: true,
+  PreModelSwitch: false,
   PostModelSwitch: true,
   SubagentStart: false,
   SubagentStop: false,
+  WorktreeCreate: false,
   PostToolBatch: false,
   Interrupt: false,
   PermissionRequest: false,
@@ -107,6 +112,10 @@ export function parseHookStdout(
   stderr: string,
   claudeEvent: BucketAEvent,
 ): HookExecResult {
+  if (claudeEvent === "WorktreeCreate") {
+    return worktreeCommandResult(exitCode, stdout, stderr);
+  }
+
   if (exitCode === 2) {
     return exitTwoResult(stdout, stderr, claudeEvent);
   }
@@ -140,6 +149,22 @@ export function parseHookStdout(
 
   // A text that starts with `{`, ends with `}`, and parses is a JSON object.
   return normalizeClaudeStdout(parsed as object, claudeEvent);
+}
+
+function worktreeCommandResult(
+  exitCode: number | null,
+  stdout: string,
+  stderr: string,
+): HookExecResult {
+  if (exitCode !== 0) {
+    return { kind: "noop", failure: { kind: "exit", stderr } };
+  }
+
+  const text = stripVTControlCharacters(stdout).trim();
+  const worktreePath = text.slice(text.lastIndexOf("\n") + 1).trim();
+  return worktreePath === ""
+    ? { kind: "noop", failure: { kind: "output", error: "WorktreeCreate returned no path" } }
+    : { kind: "mutate", worktreePath };
 }
 
 // D-CF5-13: plain stdout on exit 0 can give context or guide a summary.
@@ -270,7 +295,13 @@ export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent)
     return systemMessage === undefined ? answer : { ...answer, systemMessage };
   }
 
-  const decided = decideClaudeStdout(parsed);
+  if (claudeEvent === "PreModelSwitch") {
+    return modelSwitchDecision(parsed);
+  }
+
+  const decided = decideClaudeStdout(
+    claudeEvent === "WorktreeCreate" ? { ...parsed, continue: true } : parsed,
+  );
   return decided.kind === "block" && suppressesOriginalPrompt(parsed, claudeEvent)
     ? { ...decided, suppressOriginalPrompt: true, ...hookOutputs(parsed) }
     : { ...decided, ...hookOutputs(parsed) };
@@ -424,6 +455,42 @@ function matchTopLevelStopOrBlock(obj: Record<string, unknown>): HookExecResult 
   return null;
 }
 
+// The caller has validated the answer. A model selection has no turn to stop,
+// so continue:false leaves the permission decision in force.
+function modelSwitchDecision(answer: {
+  decision?: string;
+  reason?: string;
+  hookSpecificOutput?: {
+    permissionDecision?: "allow" | "ask" | "deny";
+    permissionDecisionReason?: string;
+  };
+}): HookExecResult {
+  const { hookSpecificOutput, ...general } = answer;
+  const outputs = hookOutputs(general);
+  const decision = hookSpecificOutput?.permissionDecision;
+  const reason = hookSpecificOutput?.permissionDecisionReason;
+  if (decision === "deny" || answer.decision === "block") {
+    const denial = decision === "deny" ? reason : undefined;
+    const message = [denial, answer.reason].find(Boolean);
+    return message === undefined
+      ? { kind: "block", ...outputs }
+      : { kind: "block", reason: message, ...outputs };
+  }
+
+  if (decision === undefined) {
+    return { ...decideClaudeStdout({ ...general, continue: true }), ...outputs };
+  }
+
+  return reason === undefined
+    ? { kind: "mutate", permissionDecision: decision, ...outputs }
+    : {
+        kind: "mutate",
+        permissionDecision: decision,
+        permissionDecisionReason: reason,
+        ...outputs,
+      };
+}
+
 /**
  * `hookSpecificOutput.permissionDecision: "deny"` -> block; otherwise
  * accumulate mutate-shaped fields (`updatedInput`, `updatedToolOutput`,
@@ -432,6 +499,10 @@ function matchTopLevelStopOrBlock(obj: Record<string, unknown>): HookExecResult 
  * to the `suppressOutput` / default-noop arms.
  */
 function matchHookSpecificOutput(hso: Record<string, unknown>): HookExecResult | null {
+  if (hso.hookEventName === "WorktreeCreate" && typeof hso.worktreePath === "string") {
+    return { kind: "mutate", worktreePath: hso.worktreePath };
+  }
+
   if (hso.hookEventName === "PermissionRequest") {
     const { behavior, updatedInput, interrupt, message } = hso.decision as {
       behavior: "allow" | "deny";

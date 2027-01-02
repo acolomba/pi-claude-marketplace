@@ -616,15 +616,38 @@ test("NFR-2: a run start whose record rejects returns with one debug line", asyn
 test("D-RG5-02: a model switch reaches the record", () => {
   // arrange
   const { record, calls } = recordingRecord();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const { modelSelect } = register(record);
+  const ctx = runContext(FAUX);
+  const { pi, modelSelect } = register(record);
 
   // act
   modelSelect(MODEL_SELECTED, ctx);
 
   // assert
   assert.deepStrictEqual(calls, ["model selected faux-1"]);
+  verify(ctx);
+  verify(pi);
 });
+
+for (const { cause, live } of [
+  { cause: "a hook restored the previous model", live: HAIKU },
+  { cause: "the live provider differs", live: { ...FAUX, provider: "other" } },
+  { cause: "the session has no live model", live: undefined },
+]) {
+  test(`the record ignores a stale model selection when ${cause}`, () => {
+    // arrange
+    const { record, calls } = recordingRecord();
+    const ctx = runContext(live);
+    const { pi, modelSelect } = register(record);
+
+    // act
+    modelSelect({ ...MODEL_SELECTED, previousModel: HAIKU }, ctx);
+
+    // assert
+    assert.deepStrictEqual(calls, []);
+    verify(ctx);
+    verify(pi);
+  });
+}
 
 test("NFR-2: a model switch whose record throws returns with one debug line", (t) => {
   // arrange
@@ -632,14 +655,16 @@ test("NFR-2: a model switch whose record throws returns with one debug line", (t
   const { record } = recordingRecord(() => {
     throw new RangeError("no level");
   });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const { modelSelect } = register(record);
+  const ctx = runContext(FAUX);
+  const { pi, modelSelect } = register(record);
 
   // act
   modelSelect(MODEL_SELECTED, ctx);
 
   // assert
   assert.deepStrictEqual(diagnostics, ["[run-settings] model_select failed: RangeError"]);
+  verify(ctx);
+  verify(pi);
 });
 
 const WRITE_CALL: ToolCallEvent = {

@@ -4,18 +4,18 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 13
 current_phase_name: Model, Message, and Worktree Hooks
-status: ready_to_plan
-stopped_at: Phase 12 verified. Phase 13 is next on the shared roadmap.
-last_updated: "2027-01-02T03:25:43Z"
+status: verified
+stopped_at: Phase 13 reviewed and verified. Stopped at the requested boundary.
+last_updated: "2027-01-02T13:55:50Z"
 last_activity: 2027-01-02
-last_activity_desc: "Phase 12 verified. Phase 21 remains open for PMCP-03."
-state_head: c1ad0295efdcc253d56fec80c88cbb2c2d4053f8
+last_activity_desc: "Phase 13 reviewed and verified. Phase 21 remains open for PMCP-03."
+state_head: f79785c0d110f4a36ee28189b1cdf756f16e8c68
 progress:
   total_phases: 24
-  completed_phases: 19
-  total_plans: 124
-  completed_plans: 124
-  percent: 79
+  completed_phases: 20
+  total_plans: 128
+  completed_plans: 128
+  percent: 83
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 12 verified and reviewed. Phase 13 is next on the shared roadmap.
+**Current focus:** Phase 13 verified on features/gaps17.
 
 ## Current Position
 
 Phase: 13 — Model, Message, and Worktree Hooks
-Plan: Not started
-Status: Ready to plan
-Last activity: 2027-01-02 -- Phase 12 verified on features/gaps16. Phase 21 remains open for PMCP-03.
+Plan: 4 of 4
+Status: Reviewed and verified
+Last activity: 2027-01-02 -- Phase 13 passed local checks on features/gaps17. Phase 21 remains open for PMCP-03.
 
 
 ## Known Snags for the Next Close
@@ -162,6 +162,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-02T03:25:43Z
-Stopped at: Phase 12 verified. Phase 13 is next on the shared roadmap.
+Last session: 2027-01-02T13:55:50Z
+Stopped at: Phase 13 reviewed and verified. Stopped at the requested boundary.
 Resume file: None

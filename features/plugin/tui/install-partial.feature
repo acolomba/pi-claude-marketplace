@@ -215,7 +215,7 @@ Feature: Plugin TUI install partial
       | request | PermissionDenied |         |
       | idle    | TeammateIdle      |         |
       | done    | TaskCompleted     |         |
-      | create  | WorktreeCreate    |         |
+      | create  | TaskCreated    |         |
       | remove  | WorktreeRemove    |         |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
@@ -242,7 +242,7 @@ Feature: Plugin TUI install partial
       """
       ‹ Install · app
       ⊖ Hook: TaskCompleted · unsupported
-      ⊖ Hook: WorktreeCreate · unsupported
+      ⊖ Hook: TaskCreated · unsupported
       ⊖ Hook: WorktreeRemove · unsupported
       Skills · supported
       ⊘ unsupported hooks
@@ -261,7 +261,7 @@ Feature: Plugin TUI install partial
     Then the plugin browser shows these rows:
       """
       ‹ Install · app
-      ⊖ Hook: WorktreeCreate · unsupported
+      ⊖ Hook: TaskCreated · unsupported
       ⊖ Hook: WorktreeRemove · unsupported
       Skills · supported
       ⊘ unsupported hooks

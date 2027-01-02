@@ -319,10 +319,19 @@
     {
       "id": "skill.behavior.hooks-on-the-events-that-we-add",
       "capability": "Runs the hooks of a skill for each other event that Claude Code runs for a plugin, and not only for the events that work today.",
-      "state": "open",
-      "requirement": "PHEV-13",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents"
+      "source": "https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents",
+      "note": "Active skills use the same event handlers and limits as plugins for PermissionRequest, Interrupt, PostToolBatch, FileChanged, InstructionsLoaded, PreSkillShellCommand, PreModelSwitch and WorktreeCreate. The four exclusions in skill.behavior.hook-events-that-never-run still apply.",
+      "scenarios": [
+        "features/hook/permission-requests.feature :: Only the active skill denies permission and receives the system interrupt",
+        "features/hook/post-tool-batch.feature :: Only the active skill receives the batch of tool results",
+        "features/hook/file-events.feature :: A skill's FileChanged hook sees matching edits only after the skill starts",
+        "features/hook/file-events.feature :: A skill's InstructionsLoaded hook sees compaction without a replay of session start",
+        "features/hook/skill-shell.feature :: A skill's own shell hook becomes active after the first expansion",
+        "features/hook/model-switch.feature :: A skill keeps its once PreModelSwitch guard after an unanswered confirmation",
+        "features/hook/worktree-create.feature :: A skill retries only the WorktreeCreate hook that returned an invalid directory"
+      ]
     },
     {
       "id": "skill.behavior.hooks-size-limit",

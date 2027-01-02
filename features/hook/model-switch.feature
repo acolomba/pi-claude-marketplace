@@ -8,6 +8,88 @@ Feature: Hook model switch
   model with extra models, some with a prompt cache and prices, stands in for a real one, and a script hook that records each run stands in for
   a plugin's hook.
 
+  Scenario: A matching PreModelSwitch hook allows the switch and each hook records its own hook_event_name
+    Given pi runs with the scripted model and these extra models:
+      | model            | short cache seconds | long cache seconds | input price per million | cache write price per million |
+      | claude-opus-4-6  | 300                 | 3600               | 3                       | 3.75                          |
+      | claude-haiku-4-5 | 300                 | 3600               | 3                       | 3.75                          |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher           | form   | output                                                                                 |
+      | other  | PreModelSwitch  | claude-sonnet-4-6 | script | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"deny"}}  |
+      | allow  | PreModelSwitch  | claude-haiku-4-5  | script | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"allow"}} |
+      | switch | PostModelSwitch | *                 | script |                                                                                        |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Hello. | 2000           |
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    Given the user has prompted "hello"
+    When the user switches the model to "claude-haiku-4-5" and waits for 2 hook runs
+    Then the hooks record these runs:
+      | event           | session | from model      | to model         | requested model  | source | context tokens | prompt cache warm | cache ttl | estimated cache write usd | pricing    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch  | first   | claude-opus-4-6 | claude-haiku-4-5 | claude-haiku-4-5 | sdk    | 2000           | true              | 5m        | 0.0075                    | configured | {project dir} |                 | allow     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostModelSwitch | first   | claude-opus-4-6 | claude-haiku-4-5 | claude-haiku-4-5 | sdk    | 2000           | true              | 5m        | 0.0075                    | configured | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then pi's model is "faux/claude-haiku-4-5"
+
+  Scenario Outline: A PreModelSwitch refusal in RPC restores the session model and shows the reason
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher | form   | output     | stderr   | exit code   |
+      | guard | PreModelSwitch  |         | script | <output>   | <stderr> | <exit code> |
+      | after | PostModelSwitch |         | script | unexpected |          | 0           |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Hi.   |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks record these runs:
+      | event          | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 0              | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                                            |
+      | warning  | Model switch blocked by a PreModelSwitch hook: Budget exhausted |
+    Then pi's model is "faux/faux-1"
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+
+    Examples:
+      | output                                                                                                                              | stderr           | exit code |
+      | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"deny","permissionDecisionReason":"Budget exhausted"}} |                  | 0         |
+      | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"Budget exhausted"}}  |                  | 0         |
+      |                                                                                                                                     | Budget exhausted | 2         |
+
+  Scenario: The user confirms a PreModelSwitch request in the terminal
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher | form   | output                                                                                                                                 |
+      | guard  | PreModelSwitch  |         | script | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"Use the higher rate?"}} |
+      | switch | PostModelSwitch |         | script |                                                                                                                                        |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "/model claude-opus-4-6" in pi's terminal, confirms "Use the higher rate?" and waits for 2 hook runs
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source  | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch  | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | command | 0              | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | command | 0              | {project dir} |                 | switch    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: A model switch runs the PostModelSwitch hook with the switch in its input
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
     Given the marketplace "fixtures" is published as a dir source
@@ -965,3 +1047,72 @@ Feature: Hook model switch
       | marketplace name | marketplace scope | id        | name | status    | reasons                                     | scope   | version |
       | tools            | project           | bar@tools | bar  | installed | dependency installed, hook matcher mismatch | project | 1.0.0   |
       | tools            | project           | lib@tools | lib  | installed | dependency installed                        | project | 1.0.0   |
+
+  Scenario: A PreModelSwitch hook that times out restores the previous model
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks":{"PreModelSwitch":[{"hooks":[{"type":"command","command":"sleep 5","timeout":1}]}]}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Hi.   |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                   |
+      | warning  | Model switch blocked by a PreModelSwitch hook: A hook timed out before it could answer. |
+    Then pi's model is "faux/faux-1"
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+
+  Scenario: A skill keeps its once PreModelSwitch guard after an unanswered confirmation
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with these hooks, each recording its runs:
+      | name  | event          | matcher | form   | once | output |
+      | guard | PreModelSwitch |         | script | true | {"hookSpecificOutput":{"hookEventName":"PreModelSwitch","permissionDecision":"ask","permissionDecisionReason":"Budget exhausted"}} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | context tokens |
+      | Ready. | 2000           |
+    Given the user has prompted "/skill:demo-guard"
+    Given the user has switched the model to "claude-opus-4-6" and waited for 1 hook run
+    When the user switches the model to "claude-opus-4-6" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event          | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 2000           | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                                            |
+      | warning  | Model switch blocked by a PreModelSwitch hook: Budget exhausted |
+    Then pi's model is "faux/faux-1"
+
+  Scenario: PreModelSwitch stops a hook after 30 seconds by default
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event          | matcher | form   | waits |
+      | guard | PreModelSwitch |         | script | true  |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has started pi in the terminal with the scripted model
+    When the user types "/model claude-opus-4-6" in pi's terminal and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source  | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreModelSwitch  | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | command | 0              | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the waiting hook "guard" stops after 30 seconds

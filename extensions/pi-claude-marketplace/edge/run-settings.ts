@@ -186,9 +186,14 @@ export function registerRunSettings(
     }
   });
 
-  pi.on("model_select", (event) => {
+  pi.on("model_select", (event, ctx) => {
     try {
-      record.modelSelected(event.model);
+      // Pi still delivers the original selection after a PreModelSwitch
+      // hook reverses it. A denied pick must not outlive a skill's run.
+      const live = ctx.model;
+      if (live?.provider === event.model.provider && live.id === event.model.id) {
+        record.modelSelected(event.model);
+      }
     } catch (err) {
       logFailure(event.type, err);
     }
