@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Typed plugin skills and commands can include folder listings, images and PDF text.
+- Typed plugin skills and commands can include folder listings, images and PDF text. (#428)
 
   - When the model calls `run_plugin_command`, embedded shell commands now run. Set `disableSkillShellExecution` to `true` to block them for both typed and model calls. Reading a skill file runs no commands.
   - If the same command produces the same text again, the model gets a short reminder.
