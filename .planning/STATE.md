@@ -13,8 +13,8 @@ state_head: e264e2ab6c336e3294c246d070ab32bb68ab51c2
 progress:
   total_phases: 24
   completed_phases: 21
-  total_plans: 128
-  completed_plans: 128
+  total_plans: 141
+  completed_plans: 141
   percent: 88
 ---
 
@@ -27,7 +27,7 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phases 15 and 22 remain before milestone closure.
+**Current focus:** Phase 15 passed all 25 plan checks with five broader requirements still open. Phases 15 and 22 remain before milestone closure.
 
 ## Current Position
 

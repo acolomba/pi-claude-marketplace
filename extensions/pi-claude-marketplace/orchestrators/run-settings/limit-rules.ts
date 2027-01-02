@@ -126,7 +126,7 @@ export type ToolLimit =
 /** The reads of Pi's tools and commands that the judges make. */
 export type PiTools = Pick<ExtensionAPI, "getActiveTools" | "getAllTools" | "getCommands">;
 
-/** The limits of a record's rules and of the rules a background child inherited. */
+/** The limits of a record's rules and of the rules a child inherited. */
 export interface CompiledLimits {
   readonly limits: readonly ToolLimit[];
   readonly inheritedLimits: readonly ToolLimit[];
@@ -165,8 +165,7 @@ export function denied(claudeName: string): ToolCallEventResult {
 }
 
 /** The anchors of a specifier, from the session's directory, as the hooks read an `if`. */
-function ifContext(ctx: ExtensionContext, home: string): CompileIfPredicateContext {
-  const { cwd } = ctx;
+function ifContext(cwd: string, home: string): CompileIfPredicateContext {
   return { homedir: home, cwd, projectRoot: cwd };
 }
 
@@ -311,18 +310,20 @@ function sameAnchors(left: CompileIfPredicateContext, right: CompileIfPredicateC
  * The limits of a record's rules and of the inherited ones, anchored with one
  * read of the session's directory and of `home`. The compiler keeps the last
  * rules it compiled, so a record's rules compile again only when they change
- * or a specifier's anchors move.
+ * or a specifier's anchors move. A foreground child supplies `inheritedCwd`
+ * so its parent's rules keep their anchors when the child works elsewhere.
  */
 export function createLimitCompiler(
   inherited: readonly string[],
   home: () => string = homedir,
+  inheritedCwd?: string,
 ): (rules: readonly string[], ctx: ExtensionContext) => CompiledLimits {
   let last: CompiledRules | undefined;
   return (rules, ctx) => {
     const key = JSON.stringify(rules);
     let anchors: CompileIfPredicateContext | undefined;
     const anchorsOf = (): CompileIfPredicateContext => {
-      anchors ??= ifContext(ctx, home());
+      anchors ??= ifContext(ctx.cwd, home());
       return anchors;
     };
 
@@ -333,12 +334,14 @@ export function createLimitCompiler(
       return last;
     }
 
-    const compile = (list: readonly string[]): ToolLimit[] => [
-      ...namedRules(list).flatMap((rule) => compileLimit(rule, anchorsOf) ?? []),
+    const compile = (list: readonly string[], context = anchorsOf): ToolLimit[] => [
+      ...namedRules(list).flatMap((rule) => compileLimit(rule, context) ?? []),
       ...(list.includes(EVERY_TOOL_RULE) ? [{ kind: "every" } as const] : []),
     ];
     const limits = compile(rules);
-    const inheritedLimits = compile(inherited);
+    const inheritedLimits = compile(inherited, () =>
+      inheritedCwd === undefined ? anchorsOf() : ifContext(inheritedCwd, anchorsOf().homedir),
+    );
     last = { key, anchors, limits, inheritedLimits };
     return last;
   };

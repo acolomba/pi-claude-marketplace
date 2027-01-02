@@ -69,6 +69,7 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
   "effort",
   "skills",
   "background",
+  "isolation",
   "maxTurns",
   "autoCompactWindow",
   "experimental",
@@ -932,6 +933,7 @@ export interface ConvertAgentInput {
 }
 
 function childSettings(raw: RawAgentFrontmatter): {
+  claudeWorktree?: true;
   maxTurns?: number;
   autoCompactWindow?: number;
   cacheTtl?: "5m" | "1h";
@@ -940,6 +942,7 @@ function childSettings(raw: RawAgentFrontmatter): {
   const window = Number(raw.autoCompactWindow);
   const cacheTtl = raw.experimental;
   return {
+    ...(raw.isolation === "worktree" && { claudeWorktree: true }),
     ...(Number.isSafeInteger(maxTurns) && maxTurns > 0 && { maxTurns }),
     ...(Number.isSafeInteger(window) && window >= 100_000 && { autoCompactWindow: window }),
     ...((cacheTtl === "5m" || cacheTtl === "1h") && { cacheTtl }),
@@ -1139,7 +1142,9 @@ function droppedSourceFields(
   memory: GeneratedMemoryField | undefined,
 ): string[] {
   return Object.keys(raw).filter(
-    (key) => !SUPPORTED_SOURCE_FIELDS.has(key) && (key !== "memory" || memory === undefined),
+    (key) =>
+      (key === "isolation" && raw.isolation !== "worktree") ||
+      (!SUPPORTED_SOURCE_FIELDS.has(key) && (key !== "memory" || memory === undefined)),
   );
 }
 
@@ -1219,9 +1224,8 @@ function excludeToolsField(names: readonly string[]): {
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
  * warning of its own, so each gets the same guided warning. It ignores
  * `observeToolResults` there too, and that field stays in the generic line.
- * `isolation` and `color`, which Claude Code applies, stay in the generic line,
- * and so does a `memory` value that gives no memory field (D-RG15-01,
- * D-RG15-02).
+ * The generic line lists `color` and unsupported values of `isolation` and
+ * `memory` (D-RG15-01, D-RG15-02).
  */
 function pluginIgnoredFieldWarning(field: string): string {
   return `agent-level \`${field}\` is not converted -- dropped (Claude Code ignores it for plugin agents too).`;

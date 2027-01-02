@@ -192,6 +192,26 @@ export function agentOverrideOf(
   );
 }
 
+/** Returns the description that pi-subagents lists, or nothing when the agent is disabled. */
+export function agentDescriptionOf(
+  settings: ModelScopeSettings,
+  agent: string,
+  provider: string | undefined,
+  description: string,
+): string | undefined {
+  const disabled = overrideMembers(settings, agent, provider, "disabled").find(
+    (entry) => typeof entry === "boolean",
+  );
+  if (disabled) {
+    return undefined;
+  }
+
+  const replacement = overrideMembers(settings, agent, provider, "description").find(
+    (entry): entry is string => typeof entry === "string" && entry.trim() !== "",
+  );
+  return replacement?.trim() ?? description;
+}
+
 function isProviderName(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }

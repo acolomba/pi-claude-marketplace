@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  agentDescriptionOf,
   agentOverrideOf,
   modelScopeOf,
   projectRootPolicyOf,
@@ -286,6 +287,42 @@ describe("projectRootPolicyOf", () => {
       assert.strictEqual(named, policy);
     });
   }
+});
+
+describe("agentDescriptionOf", () => {
+  test("a project can enable an agent and keep the user's description for this provider", () => {
+    // arrange
+    const user = {
+      subagents: {
+        agentOverrides: { "demo:reader": { disabled: true, description: "User" } },
+        agentOverridesByProvider: { faux: { "demo:reader": { description: "  Preview  " } } },
+      },
+    };
+    const project = { subagents: { agentOverrides: { "demo:reader": { disabled: false } } } };
+
+    // act
+    const description = agentDescriptionOf({ user, project }, "demo:reader", "faux", "File");
+
+    // assert
+    assert.equal(description, "Preview");
+  });
+
+  test("a provider can hide one agent without hiding another", () => {
+    // arrange
+    const user = {
+      subagents: {
+        agentOverridesByProvider: { faux: { "demo:reader": { disabled: true } } },
+      },
+    };
+
+    // act
+    const hidden = agentDescriptionOf({ user }, "demo:reader", "faux", "Read");
+    const shown = agentDescriptionOf({ user }, "demo:writer", "faux", "Write");
+
+    // assert
+    assert.equal(hidden, undefined);
+    assert.equal(shown, "Write");
+  });
 });
 
 describe("agentOverrideOf", () => {

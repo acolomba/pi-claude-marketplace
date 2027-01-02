@@ -48,6 +48,7 @@
 
 import path from "node:path";
 
+import { compileSearchGlob } from "../../bridges/hooks/if-field/glob.ts";
 import {
   SUBAGENT_LAUNCH_TOOL_NAME,
   WORKFLOW_CONTROL_TOOL_NAME,
@@ -224,6 +225,38 @@ export function wholeAgentRefuses(pi: PiTools, start: AgentStart): boolean {
   );
 }
 
+// Claude Code checks requested parameters before it applies the agent file's defaults.
+function matchesAgentParameter(parameter: string, entries: readonly AgentEntry[]): boolean {
+  if (parameter.startsWith("model:")) {
+    const matches = compileSearchGlob(parameter.slice("model:".length));
+    return entries.some(({ model }) => typeof model === "string" && matches(model.trim()));
+  }
+
+  return (
+    parameter.startsWith("isolation:") &&
+    compileSearchGlob(parameter.slice("isolation:".length))("worktree") &&
+    entries.some(({ fields }) => fields.worktree === true)
+  );
+}
+
+function parameterRefusal(
+  limits: readonly AgentLimit[],
+  event: ToolCallEvent,
+): ToolCallEventResult | undefined {
+  if (event.toolName !== SUBAGENT_TOOL_NAME && event.toolName !== SUBAGENT_LAUNCH_TOOL_NAME) {
+    return undefined;
+  }
+
+  const entries = agentEntries(event.input);
+  for (const { agentType } of limits) {
+    if (agentType !== undefined && matchesAgentParameter(agentType, entries)) {
+      return denied(`Agent with ${showHiddenCharacters(agentType)}`);
+    }
+  }
+
+  return undefined;
+}
+
 function agentRefusal(
   pi: PiTools,
   limits: readonly AgentLimit[],
@@ -242,7 +275,7 @@ function agentRefusal(
       (unread || requested.some((name) => name === limit.agentType || limit.fileName?.test(name))),
   );
   return typed === undefined
-    ? undefined
+    ? parameterRefusal(limits, event)
     : {
         block: true,
         reason: `Agent type '${showHiddenCharacters(String(typed.agentType))}' has been denied by permission rule '${showHiddenCharacters(typed.rule)}' from command.`,

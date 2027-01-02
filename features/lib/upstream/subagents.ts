@@ -222,6 +222,7 @@ const OWN_REFUSAL_PATTERNS: readonly RegExp[] = [
   /^WorktreeCreate must return a safe, accessible directory\.$/u,
   /^Agent ".+" cannot start\. Unknown tools: /u,
   /^Permission to use Agent has been denied\.$/u,
+  /^Permission to use Agent with (?:model|isolation):.+ has been denied\.$/u,
   /^Agent type '[^']+' has been denied by permission rule '[^']+' from command\.$/u,
 ];
 

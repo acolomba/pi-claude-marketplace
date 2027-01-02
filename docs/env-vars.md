@@ -765,6 +765,10 @@ The extension reads this variable itself, once, when it loads. It sets the delay
 
 Claude Code reads its delay from the key `messageIdleNotifThresholdMs` of its global configuration file, which Pi does not have. The extension reads the variable from Pi's environment when it loads. `/reload` keeps that environment, so set the variable before you start Pi. A Pi-only delay variable exists so that a test or an operator does not have to wait 60 seconds, as `PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS` does for the background update (D-RG9-04).
 
+## Waiting for forked skills and commands
+
+Set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` before starting Pi to wait for every plugin skill or command with `context: fork`, even with `background: true`. The extension also accepts `true`, `yes` and `on`, ignoring case and surrounding spaces. Other values leave the usual fork rules in place. The setting leaves unrelated pi-subagents calls alone.
+
 ## Variable that sets the model of subagents
 
 The extension reads this variable itself, each time a tool call starts an agent and each time a fork starts. It gives a model to a subagent when nothing else names one (D-CPL4-04).

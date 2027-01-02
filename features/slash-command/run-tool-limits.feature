@@ -1,9 +1,9 @@
 Feature: Slash command run tool limits
 
-  Protects the tools that a plugin command's disallowed-tools frontmatter limits during the run it
-  starts, whether the user types the command or the model runs it with run_plugin_command: a call
-  of a limited tool is refused, and the limit ends with the run. A local marketplace and a scripted
-  model stand in for published and real ones.
+  A command's disallowed-tools limits last for its run, whether the user types the command or
+  the model calls run_plugin_command. This includes the user's MCP servers (OWNSERVERLIMIT-01).
+  A local marketplace, a scripted model and stub servers stand in for a published marketplace,
+  a real model and the user's servers.
 
   Scenario Outline: A limit on an agent holds for a plugin whose plugin.json name has a colon
     Given pi runs with the scripted model and these companions:
@@ -404,3 +404,81 @@ Feature: Slash command run tool limits
       | tool result | write failed: File is in a directory that is denied by your permission settings. |
       | assistant   | tool call write {"path":"../notes.txt","content":"new"}                          |
       | tool result | write returned: Successfully wrote to ../notes.txt                               |
+
+  @adapter-only
+  Scenario Outline: A command refuses the user's MCP server through its namespace proxy
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "guard" with this command file:
+      """
+      ---
+      description: Guards the stub.
+      disallowed-tools: <rule>
+      ---
+
+      Leave the stub alone.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has configured the hooks' stub mcp server "<server>" in the mcp-adapter.json file of the user scope
+    Given the user has configured the hooks' stub mcp server "spare" in the mcp-adapter.json file of the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "<server>" of the plugin "user"
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "spare" of the plugin "user"
+    Given the scripted model plays these steps:
+      | reply | tool       | arguments                              |
+      |       | mcp__<server>   | {"tool":"echo","args":{"text":"ping"}} |
+      |       | mcp__spare | {"tool":"echo","args":{"text":"ping"}} |
+      | Done. |            |                                        |
+    When the user prompts "/demo:guard"
+    Then the model call 3 receives these messages:
+      | role        | text                                                        |
+      | user        | Leave the stub alone.                                       |
+      | assistant   | tool call mcp__<server> {"tool":"echo","args":{"text":"ping"}}   |
+      | tool result | mcp__<server> failed: Error: No such tool available: echo        |
+      | assistant   | tool call mcp__spare {"tool":"echo","args":{"text":"ping"}} |
+      | tool result | mcp__spare returned: echo:ping                              |
+    Then the hooks' stub mcp server "<server>" of the plugin "user" has received no tool call
+    Then the hooks' stub mcp server "spare" of the plugin "user" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"ping"} |
+
+    Examples:
+      | server     | rule                  |
+      | srv        | mcp__srv__*           |
+      | srv__files | mcp__srv__files__echo |
+
+  Scenario: A command limits later calls in the same model message and leaves earlier calls alone
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "deploy" with this command file:
+      """
+      ---
+      description: Deploys the branch.
+      disallowed-tools: Write
+      ---
+
+      Deploy the branch.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model requests these tools in one message and then replies "Done.":
+      | tool               | arguments                           |
+      | write              | {"path":"before","content":"first"} |
+      | run_plugin_command | {"command":"demo:deploy"}           |
+      | write              | {"path":"after","content":"last"}   |
+    When the user prompts "Deploy it."
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                           |
+      | user        | Deploy it.                                                                                                                                                     |
+      | assistant   | tool call write {"path":"before","content":"first"}\ntool call run_plugin_command {"command":"demo:deploy"}\ntool call write {"path":"after","content":"last"} |
+      | tool result | write returned: Successfully wrote to before                                                                                                                   |
+      | tool result | run_plugin_command returned: Deploy the branch.                                                                                                                |
+      | tool result | write failed: Permission to use Write has been denied.                                                                                                         |
+    Then the project has no file "after"

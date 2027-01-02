@@ -617,6 +617,56 @@ const SKILL_SETUP = { kind: "skill", skill: "review", start: 1, group: 0, handle
 const SKILL_GUARD = { kind: "skill", skill: "review", start: 1, group: 0, handler: 1 } as const;
 
 describe("spendOnceHooks", () => {
+  test("a successful Stop spends only the skill's implicit single-use prompt until its next start", () => {
+    // arrange
+    const prompt = { type: "prompt", prompt: "Check" };
+    const persistent = { ...prompt, once: false };
+    const command = { type: "command", command: "finish" };
+    const hooks = { Stop: [{ hooks: [prompt, persistent, command] }] };
+    const { runtime, routing } = startedOnceRuntime(hooks);
+    const plugin = { ...pluginOnceEntry(), claudeEvent: "Stop", handlerDecl: prompt } as const;
+    const stops = (): readonly RoutingEntry[] => runtime.getRoutingBucket("Stop");
+    runtime.setRoutingBucket("Stop", [plugin, ...stops()]);
+
+    // act
+    for (const hook of stops()) {
+      spendOnceHooks(runtime, hook);
+    }
+
+    const remaining = stops().map((hook) => [hook.origin.kind, hook.handlerDecl]);
+    routing.startSkillHooks(skillInput({ hooks }));
+
+    // assert
+    assert.deepStrictEqual(remaining, [
+      ["plugin", prompt],
+      ["skill", persistent],
+      ["skill", command],
+    ]);
+    assert.deepStrictEqual(
+      stops()
+        .filter((hook) => hook.origin.kind === "skill")
+        .map((hook) => hook.handlerDecl),
+      [prompt, persistent, command],
+    );
+  });
+
+  test("a skill prompt on PreToolUse keeps checking after success without once", () => {
+    // arrange
+    const prompt = { type: "prompt", prompt: "Check" };
+    const { runtime } = startedOnceRuntime({ PreToolUse: [{ hooks: [prompt] }] });
+
+    // act
+    for (const hook of preToolUse(runtime)) {
+      spendOnceHooks(runtime, hook);
+    }
+
+    // assert
+    assert.deepStrictEqual(
+      preToolUse(runtime).map((hook) => hook.handlerDecl),
+      [pluginOnceEntry().handlerDecl, prompt],
+    );
+  });
+
   test("reports a spent slot only once", () => {
     // arrange
     const { runtime } = startedOnceRuntime();

@@ -8,7 +8,10 @@ import { createHooksRouting } from "../../../extensions/pi-claude-marketplace/br
 import { MATCH_ALL_IF } from "../../../extensions/pi-claude-marketplace/bridges/hooks/if-field/index.ts";
 import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import { createHooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
-import { createWorktreeForCall } from "../../../extensions/pi-claude-marketplace/bridges/hooks/worktree-create.ts";
+import {
+  createWorktreeForCall,
+  requestsLocalWorktree,
+} from "../../../extensions/pi-claude-marketplace/bridges/hooks/worktree-create.ts";
 import { parseNameMatcher } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
@@ -438,3 +441,16 @@ for (const observer of [{ async: true }, { asyncRewake: true }]) {
     assert.strictEqual(input.worktree, false);
   });
 }
+
+test("only considers an omitted worktree request when checking agent defaults", () => {
+  // arrange
+  const event = call({ worktree: undefined });
+
+  // act
+  const eligible = requestsLocalWorktree(event, true);
+  const requested = requestsLocalWorktree(event);
+
+  // assert
+  assert.strictEqual(eligible, true);
+  assert.strictEqual(requested, false);
+});

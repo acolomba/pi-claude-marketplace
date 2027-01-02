@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { promises as fs } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test, type TestContext } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
@@ -197,6 +201,26 @@ test("D-RG5-03: compiles a record's path rules again when the session's director
   verify(second);
 });
 
+test("resolves inherited rules from the parent and the read operand from the child", async () => {
+  // arrange
+  const ctx = projectContext(6);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(./private)"), {
+    inheritedCwd: "/parent",
+  });
+  const rules = ["Read(./own)"];
+
+  // act
+  const refusals = [
+    await judge.early(toolCall("read", { path: "../parent/private" }), ctx, rules),
+    await judge.early(toolCall("read", { path: "private" }), ctx, rules),
+    await judge.early(toolCall("read", { path: "own" }), ctx, rules),
+  ];
+
+  // assert
+  assert.deepStrictEqual(refusals, [PATH_DENIED, undefined, PATH_DENIED]);
+  verify(ctx);
+});
+
 /** The refusal of a call that changes a file under a `Read` rule. */
 function readRuleDenied(change: string): { block: boolean; reason: string } {
   return {
@@ -216,7 +240,209 @@ function rewriteDenied(
   };
 }
 
+test("a search without a path uses the session directory", async () => {
+  // arrange
+  const ctx = projectContext(2);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+
+  // act
+  const judged = await judge.early(toolCall("grep", { pattern: "key" }), ctx, ["Read(//project)"]);
+
+  // assert
+  assert.deepStrictEqual(judged, PATH_DENIED);
+  verify(ctx);
+});
+
+test("a path rule reads no file metadata for an unrelated Bash command", async (t) => {
+  // arrange
+  const realpathSpy = t.mock.method(fs, "realpath");
+  const lstatSpy = t.mock.method(fs, "lstat");
+  const ctx = projectContext();
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+
+  // act
+  const judged = await judge.early(toolCall("bash", { command: "pwd" }), ctx, ["Read(/private)"]);
+
+  // assert
+  assert.strictEqual(judged, undefined);
+  assert.strictEqual(realpathSpy.mock.callCount(), 0);
+  assert.strictEqual(lstatSpy.mock.callCount(), 0);
+  verify(ctx);
+});
+
+async function linkProject(t: TestContext, reads: number) {
+  const project = await mkdtemp(join(tmpdir(), "tool-limits-"));
+  t.after(() => rm(project, { recursive: true, force: true }));
+  const root = await realpath(project);
+  const ctx = quietContext();
+  when(() => ctx.cwd)
+    .thenReturn(root)
+    .times(reads);
+  return { root, ctx };
+}
+
+test("Bash cannot read a linked file under an inherited Read rule", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 2);
+  await writeFile(join(root, "private"), "secret");
+  await symlink("private", join(root, "alias"));
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(./private)"));
+  const call = toolCall("bash", { command: "cat /dev/null open alias" });
+
+  // act
+  const judged = await judge.early(call, ctx, ["Read(./other)"]);
+
+  // assert
+  assert.deepStrictEqual(judged, PATH_DENIED);
+  verify(ctx);
+});
+
+for (const [command, rule] of [
+  ["cat alias/../key", "Read(/private/**)"],
+  ["printf text >alias/../new", "Edit(/private/**)"],
+] as const) {
+  test(`Bash follows a directory link before the parent step in ${command}`, async (t) => {
+    // arrange
+    const { root, ctx } = await linkProject(t, 2);
+    await mkdir(join(root, "private", "subdir"), { recursive: true });
+    await writeFile(join(root, "private", "key"), "secret");
+    await symlink("private/subdir", join(root, "alias"), "dir");
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+
+    // act
+    const refusal = await judge.early(toolCall("bash", { command }), ctx, [rule]);
+
+    // assert
+    assert.deepStrictEqual(refusal, PATH_DENIED);
+    verify(ctx);
+  });
+}
+
+test("a hook cannot redirect Bash output into a linked directory under an Edit rule", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 4);
+  await mkdir(join(root, "private"));
+  await symlink("private", join(root, "alias"), "dir");
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Edit(/private/**)"));
+  const rules = ["Read(./other)"];
+  const original = toolCall("bash", { command: "cat open >copy" });
+  const rewrite = toolCall("bash", { command: "cat open >alias/new" });
+
+  // act
+  const early = await judge.early(original, ctx, rules);
+  const late = await judge.late(rewrite, ctx, rules, false);
+
+  // assert
+  assert.strictEqual(early, undefined);
+  assert.deepStrictEqual(late, rewriteDenied("Bash"));
+  verify(ctx);
+});
+
+for (const { rules, refusal } of [
+  { rules: ["Read(target)", "Edit(alias)"], refusal: readRuleDenied("written") },
+  { rules: ["Edit(target)", "Read(alias)"], refusal: PATH_DENIED },
+  { rules: ["Read(alias)", "Edit(target)"], refusal: readRuleDenied("written") },
+  { rules: ["Edit(alias)", "Read(target)"], refusal: PATH_DENIED },
+]) {
+  test(`a write through a link takes its refusal from ${rules[0]} before ${rules[1]}`, async (t) => {
+    // arrange
+    const { root, ctx } = await linkProject(t, 2);
+    await writeFile(join(root, "target"), "private");
+    await symlink("target", join(root, "alias"));
+    const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+    const call = toolCall("write", { path: "alias", content: "changed" });
+
+    // act
+    const judged = await judge.early(call, ctx, rules);
+
+    // assert
+    assert.deepStrictEqual(judged, refusal);
+    verify(ctx);
+  });
+}
+
+test("an inherited rule refuses a new file below a linked directory", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 2);
+  await mkdir(join(root, "private"));
+  await symlink("private", join(root, "alias"), "dir");
+  const judge = createToolLimitJudge(quietPi(), idleNames(), inheritedRules("Read(/private/**)"));
+  const call = toolCall("write", { path: "alias/new/key", content: "secret" });
+
+  // act
+  const judged = await judge.early(call, ctx, []);
+
+  // assert
+  assert.deepStrictEqual(judged, readRuleDenied("written"));
+  verify(ctx);
+});
+
+test("the late judge checks where a link points after a hook runs", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 4);
+  await writeFile(join(root, "safe"), "open");
+  await writeFile(join(root, "private"), "secret");
+  const alias = join(root, "alias");
+  await symlink("safe", alias);
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+  const call = toolCall("read", { path: "alias" });
+  const rules = ["Read(private)"];
+
+  // act
+  const early = await judge.early(call, ctx, rules);
+  await unlink(alias);
+  await symlink("private", alias);
+  const late = await judge.late(call, ctx, rules, false);
+
+  // assert
+  assert.strictEqual(early, undefined);
+  assert.deepStrictEqual(late, rewriteDenied("Read"));
+  verify(ctx);
+});
+
 for (const { rule, call, reads, refusal } of [
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("bash", { command: "sort <a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Edit(./a.txt)",
+    call: toolCall("bash", { command: "echo x | tee open a.txt" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("bash", { command: "cat @a.txt >a.txt" }),
+    reads: 2,
+    refusal: undefined,
+  },
+  {
+    rule: "Edit(./a.txt)",
+    call: toolCall("bash", { command: "cat a.txt >open" }),
+    reads: 2,
+    refusal: undefined,
+  },
+  {
+    rule: "Write(./a.txt)",
+    call: toolCall("bash", { command: "echo x >a.txt" }),
+    reads: 1,
+    refusal: undefined,
+  },
+  {
+    rule: "Edit(//dev/null)",
+    call: toolCall("bash", { command: "printf ok 2>/dev/null" }),
+    reads: 1,
+    refusal: undefined,
+  },
+  {
+    rule: "Read(./a.txt)",
+    call: toolCall("bash", {}),
+    reads: 1,
+    refusal: undefined,
+  },
   {
     rule: "Read(./a.txt)",
     call: toolCall("read", { path: "a.txt" }),
@@ -355,7 +581,7 @@ for (const { rule, call, reads, refusal } of [
 for (const { rules, reads, refusal } of [
   { rules: ["Read(a.txt)", "Edit(a.txt)"], reads: 2, refusal: readRuleDenied("edited") },
   { rules: ["Edit(a.txt)", "Read(a.txt)"], reads: 2, refusal: PATH_DENIED },
-  { rules: ["Edit(b.txt)", "Read(a.txt)"], reads: 3, refusal: readRuleDenied("edited") },
+  { rules: ["Edit(b.txt)", "Read(a.txt)"], reads: 2, refusal: readRuleDenied("edited") },
 ]) {
   test(`D-CPL4-09: the first rule of ${rules.join(", ")} that names a.txt gives an edit of it its text`, async () => {
     // arrange
@@ -1457,7 +1683,7 @@ test("D-CPL4-09: an inherited Read rule refuses a write in a folder of its name 
 
 for (const { own, file, reads } of [
   { own: "its own", file: "b.txt", reads: 2 },
-  { own: "an inherited", file: "a.txt", reads: 3 },
+  { own: "an inherited", file: "a.txt", reads: 2 },
 ]) {
   test(`D-RG5-07: a child with an inherited and an own path rule refuses a read that ${own} rule names`, async () => {
     // arrange
@@ -1584,4 +1810,23 @@ test("D-RG5-07: while the run's limits are too large for the variable, a call th
   assert.strictEqual(refusal, undefined);
   verify(pi);
   verify(view);
+});
+
+test("Bash can read a file whose normalized namesake is in a different denied folder", async (t) => {
+  // arrange
+  const { root, ctx } = await linkProject(t, 2);
+  await mkdir(join(root, "public", "sub"), { recursive: true });
+  await symlink("public/sub", join(root, "alias"), "dir");
+  await writeFile(join(root, "public", "key"), "visible");
+  await writeFile(join(root, "key"), "secret");
+  const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
+
+  // act
+  const refusal = await judge.early(toolCall("bash", { command: "cat alias/../key" }), ctx, [
+    "Read(/key)",
+  ]);
+
+  // assert
+  assert.strictEqual(refusal, undefined);
+  verify(ctx);
 });

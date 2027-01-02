@@ -213,9 +213,8 @@ export type SkillHookOrigin = Extract<HookOrigin, { readonly kind: "skill" }>;
 /**
  * D-CF5-10: a routed hook after dedupe. A merged entry takes its `origin`,
  * `handlerDecl`, and `options` from its last copy, so `onceCopies` records the
- * origin of each copy, the first included, whose own declaration sets
- * `once: true` and whose origin is a skill. A merge with no such copy has no
- * member.
+ * origin of every single-use skill copy, including a Stop prompt hook
+ * that omits `once`. A merge without such copies has no member.
  */
 export type DedupedRoutingEntry = RoutingEntry & {
   readonly onceCopies?: readonly SkillHookOrigin[];
@@ -227,7 +226,10 @@ export function onceCopiesOf(entry: DedupedRoutingEntry): readonly SkillHookOrig
     return entry.onceCopies;
   }
 
-  return entry.origin.kind === "skill" && entry.handlerDecl.once === true ? [entry.origin] : [];
+  const { claudeEvent, handlerDecl, origin } = entry;
+  const implicit =
+    claudeEvent === "Stop" && handlerDecl.type === "prompt" && handlerDecl.once === undefined;
+  return origin.kind === "skill" && (handlerDecl.once === true || implicit) ? [origin] : [];
 }
 
 function isSameSlot(origin: HookOrigin, spent: SkillHookOrigin): boolean {
@@ -240,8 +242,8 @@ function isSameSlot(origin: HookOrigin, spent: SkillHookOrigin): boolean {
 }
 
 /**
- * D-RG10-03: removes each copy of `entry` that a skill declared with
- * `once: true`, after a successful run. A merged entry is spent through its
+ * D-RG10-03: removes each single-use skill copy of `entry` after a
+ * successful run. A merged entry is spent through its
  * `onceCopies` only, never through its own declaration (D-CF5-10). The slot
  * joins the share's spent set, so a rebuild leaves it out too, and the share
  * keeps its place in the start order. A plugin hook is never removed

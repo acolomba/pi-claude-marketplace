@@ -163,7 +163,7 @@
       "capability": "Lets the model send a message to an agent that has finished, which goes on with all that it did before.",
       "state": "open",
       "requirement": "PLDG-10",
-      "note": "This works with the tool `subagent_resume` of pi-subagents, and no scenario proves it: a scenario would have to give the tool the id of the run, which is a new random value each time. It also has a limit: the model can name the agent only by that id, and PAGT-06 covers the names.",
+      "note": "The label scenario observes a subagent_resume completion notice. It does not inspect the resumed conversation to prove that all earlier context is present.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#resume-subagents"
     },
@@ -330,11 +330,16 @@
     {
       "id": "agent.behavior.model-sees-the-agents",
       "capability": "Shows the model the name and the description of each agent before it starts one, so that it can choose an agent by itself.",
-      "state": "open",
-      "requirement": "PAGT-06",
-      "note": "Today the model has to ask pi-subagents for the list with the tool `subagent_agents`.",
+      "state": "shipped",
+      "note": "The main model sees enabled plugin agents when the subagent tool of pi-subagents is active.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation"
+      "source": "https://code.claude.com/docs/en/sub-agents#understand-automatic-delegation",
+      "scenarios": [
+        "features/agent/invocation.feature :: A foreground agent run starts a child whose system prompt is the agent body",
+        "features/agent/project-trust.feature :: A trusted project runs its plugin agent with the default agent scope",
+        "features/agent/project-trust.feature :: An untrusted project does not run its plugin agent",
+        "features/agent/project-trust.feature :: An untrusted project still runs a user-scope plugin agent"
+      ]
     },
     {
       "id": "agent.behavior.model-starts-an-agent",
@@ -351,10 +356,13 @@
     {
       "id": "agent.behavior.name-in-the-call",
       "capability": "Lets the call that starts an agent give it a name, which later messages to the agent can use.",
-      "state": "open",
-      "requirement": "PAGT-06",
+      "state": "shipped",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/sub-agents#subagent-names"
+      "source": "https://code.claude.com/docs/en/sub-agents#subagent-names",
+      "scenarios": [
+        "features/agent/invocation.feature :: The model resumes a plugin agent by the label it gave the run"
+      ],
+      "note": "Use a unique label on a single plugin run in the default scope and folder. The session resolves that label as the id for subagent_steer and subagent_resume. Run IDs and their hexadecimal prefixes retain their native meaning."
     },
     {
       "id": "agent.behavior.numeric-effort",
@@ -404,11 +412,13 @@
     {
       "id": "agent.behavior.user-starts-an-agent",
       "capability": "Lets the user start the agent of a plugin with `@agent-<plugin>:<agent>` in a message.",
-      "state": "open",
-      "requirement": "PAGT-06",
-      "note": "Today the user asks for the agent in words, or uses the command `/run` of pi-subagents.",
+      "state": "shipped",
+      "note": "The model sees the full message and an instruction to delegate to the mentioned agent.",
       "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly"
+      "source": "https://code.claude.com/docs/en/sub-agents#invoke-subagents-explicitly",
+      "scenarios": [
+        "features/agent/invocation.feature :: A foreground agent run starts a child whose system prompt is the agent body"
+      ]
     },
     {
       "id": "agent.tool.Agent",
@@ -712,9 +722,21 @@
     {
       "id": "frontmatter.agent.isolation",
       "capability": "Runs each start of the agent in a git worktree of its own when the value is `worktree`.",
-      "state": "open",
-      "requirement": "PAGT-08",
-      "note": "Today the install drops the field with a warning. The call that starts the agent can ask for a worktree.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/worktree-isolation.feature :: A WorktreeCreate hook selects the directory for an agent with worktree isolation",
+        "features/agent/worktree-isolation.feature :: An agent with worktree isolation writes in a linked git worktree when no hook is installed"
+      ],
+      "limits": [
+        {
+          "text": "The default applies only to verified direct local calls without a machine, base revision or restricted agent scope. Workflows, batches, chains and ambiguous agent identities remain outside it. Explicit worktree settings take precedence.",
+          "requirement": "PAGT-08"
+        },
+        {
+          "text": "When no WorktreeCreate hook selects a folder, pi-subagents requires a clean checkout, starts at the checked-out commit and returns edits as a patch.",
+          "requirement": "PAGT-08"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#supported-frontmatter-fields"
     },

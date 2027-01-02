@@ -215,6 +215,12 @@ function experimentalCacheTtl(value: unknown): string {
 function rawFields(frontmatter: Readonly<Record<string, unknown>>): RawAgentFrontmatter {
   const raw: Record<string, string> = {};
   for (const [key, value] of Object.entries(frontmatter)) {
+    // Flattening [worktree] to a string would request isolation for a malformed field.
+    if (key === "isolation" && typeof value !== "string") {
+      setOwn(raw, key, "");
+      continue;
+    }
+
     setOwn(
       raw,
       key.replaceAll(UNSAFE_KEY_CHARACTER, " "),
@@ -324,6 +330,7 @@ export type GeneratedFrontmatterFields = {
    * `false` for a foreground one. Absent leaves pi-subagents' own default.
    */
   readonly async?: boolean;
+  readonly claudeWorktree?: true;
   readonly memory?: GeneratedMemoryField;
   readonly qualifiedSkills?: readonly QualifiedSkillEntry[];
   readonly numericEffort?: true;
@@ -400,7 +407,13 @@ export function emitGeneratedAgentFile(input: {
 }
 
 function pushChildSettings(lines: string[], frontmatter: GeneratedFrontmatterFields): void {
-  for (const field of ["maxTurns", "autoCompactWindow", "cacheTtl", "numericEffort"] as const) {
+  for (const field of [
+    "maxTurns",
+    "autoCompactWindow",
+    "cacheTtl",
+    "numericEffort",
+    "claudeWorktree",
+  ] as const) {
     const value = frontmatter[field];
     if (value !== undefined) {
       lines.push(`${field}: ${String(value)}`);

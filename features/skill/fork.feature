@@ -1672,3 +1672,39 @@ Feature: Skill fork
       | general-purpose | false | project | 1     | 1   | 0    | 0    |
       | Explore         | false | project | 0     | 0   | 0    | 0    |
       | Plan            | false | project | 0     | 0   | 0    | 0    |
+
+  Scenario: A typed skill waits for its fork when CLAUDE_CODE_DISABLE_BACKGROUND_TASKS is set to 1
+    Given pi inherits the variable "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS" set to "1" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name         |
+      | companion | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      background: true
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                 |
+      | The notes are short.  |
+      | They need no summary. |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                        |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nSummarize the notes. |
+    When the user prompts "And then?"
+    Then the model receives these calls:
+      | call | role | text                                       |
+      | 2    | user | /skill:demo-fork\n\nThe notes are short.   |
+      | 2    | user | And then?                                  |

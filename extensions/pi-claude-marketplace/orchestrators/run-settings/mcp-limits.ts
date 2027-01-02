@@ -21,8 +21,8 @@
 // can reach every tool of a limited server, and a limit on a whole server
 // refuses it. Under a limit on one tool, such a call passes when no spelling of
 // it names that tool: an `mcp__` spelling with another server's prefix names
-// only a tool with that own name, and every other spelling names the tool when
-// it ends in the tool's name or is the adapter's cut form of it.
+// only a tool with that own name. A known server key narrows the spellings
+// to the adapter's aliases. An unknown one still needs the suffix check.
 //
 // D-PO5-04: a server that this session registered in memory gives its tools
 // other names, which only the registered keys show. The hooks' view places a
@@ -33,6 +33,7 @@ import {
   cutNameMayBe,
   isMcpProxyToolName,
   looksLikeCutAdapterToolName,
+  MCP_PROXY_TOOL,
   MCP_TOOL_PREFIX,
   memoryProxyKey,
   recoverAdapterToolName,
@@ -40,7 +41,7 @@ import {
   serverPrefixNames,
   toolLiteralNames,
 } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
-import { fittedAdapterToolName, joinedAdapterToolName } from "../../domain/mcp-implementation.ts";
+import { adapterProxyName, fittedAdapterToolName } from "../../domain/mcp-implementation.ts";
 import { softDepStatus } from "../../platform/pi-api.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
@@ -66,8 +67,9 @@ const KEPT_CUT_NAME_LENGTH = 55;
 // Without the `u` flag, `\W` is exactly `[^A-Za-z0-9_]`.
 const CANONICAL_NAME_CHARACTERS = /\W/g;
 
-// The characters that pi-mcp-adapter's legacy prefix of a server keeps.
-const LEGACY_KEY_CHARACTERS = /[^A-Za-z0-9]/g;
+// The adapter's current prefixes also keep dashes and underscores.
+const LEGACY_KEY_CHARACTERS = /[^A-Za-z0-9]/gu;
+const SERVER_KEY_CHARACTERS = /[^A-Za-z0-9_-]/gu;
 
 /**
  * The server a proxy call reaches: an adapter server key that `input.server`
@@ -129,13 +131,32 @@ function canonical(name: string): string {
   return name.replaceAll(CANONICAL_NAME_CHARACTERS, "_");
 }
 
-// pi-mcp-adapter's legacy spelling of a server key: each character other than
-// a letter or a digit as `_<hex>_`.
-function legacyKey(key: string): string {
-  return key.replaceAll(
-    LEGACY_KEY_CHARACTERS,
-    (character) => `_${character.codePointAt(0)?.toString(16)}_`,
-  );
+// The adapter writes each discarded character as `_<hex>_`.
+function encodedKey(key: string, characters = LEGACY_KEY_CHARACTERS): string {
+  return key.replaceAll(characters, (character) => `_${character.codePointAt(0)?.toString(16)}_`);
+}
+
+// The adapter's short mode drops a trailing mcp or -mcp. Its gateway
+// accepts this alias even if the server registers another prefix.
+function serverPrefixes(key: string, characters = SERVER_KEY_CHARACTERS): string[] {
+  const server = encodedKey(key, characters);
+  const short = encodedKey(key.replace(/-?mcp$/iu, ""), characters) || "mcp";
+  return [server + "_", MCP_TOOL_PREFIX + server + "_", short + "_"];
+}
+
+function proxyPrefixes(key: string): string[] {
+  return ["", ...serverPrefixes(key), ...serverPrefixes(key, LEGACY_KEY_CHARACTERS)];
+}
+
+// A direct name keeps a tool's own prefix if it already has one.
+function adapterNames(key: string, tool: string): string[] {
+  const own = tool.replaceAll(".", "_");
+  return [
+    own,
+    ...serverPrefixes(key).map((prefix) =>
+      own.startsWith(prefix) && own.length > prefix.length ? own : prefix + own,
+    ),
+  ];
 }
 
 /**
@@ -232,7 +253,7 @@ function namesOtherServer(tool: string, key: string): boolean {
   const kept = name.slice(0, KEPT_CUT_NAME_LENGTH);
   return (
     name.startsWith(MCP_TOOL_PREFIX) &&
-    [canonical(key), legacyKey(key)].every((ownKey) => {
+    [canonical(key), encodedKey(key), encodedKey(key, SERVER_KEY_CHARACTERS)].every((ownKey) => {
       const own = `${MCP_TOOL_PREFIX}${ownKey}`;
       return !name.startsWith(own) && !(looksLikeCutAdapterToolName(tool) && own.startsWith(kept));
     })
@@ -244,8 +265,8 @@ function namesOtherServer(tool: string, key: string): boolean {
 // `_` after the cut.
 function limitedToolCutNames(key: string, limited: string): string[] {
   const dashless = limited.replaceAll("-", "_");
-  const full = [joinedAdapterToolName(key, limited), `${key}_${limited}`];
-  const legacy = [joinedAdapterToolName(key, dashless), `${key}_${dashless}`];
+  const full = adapterNames(key, limited);
+  const legacy = adapterNames(key, dashless);
   return [
     ...[...full, ...legacy].map(fittedAdapterToolName),
     ...full.map((name) => fittedAdapterToolName(name).replaceAll("-", "_")),
@@ -265,23 +286,34 @@ function endsInLimitedTool(tool: string, key: string, limited: string): boolean 
 // server, the adapter reads a tool's own name before any prefix, so only a
 // limit on one tool can let such a call pass.
 function proxyPassesLimit(limit: McpLimit, scope: ProxyScope, tool: string): boolean {
-  const key = `${limit.server}_`;
-  if (scopeIsServer(scope, key) === false) {
-    return true;
-  }
+  return [limit.server, `${limit.server}_`].every((key) => {
+    if (scopeIsServer(scope, key) === false) {
+      return true;
+    }
 
-  if (limit.tool === undefined) {
-    return false;
-  }
+    if (limit.tool === undefined) {
+      return false;
+    }
 
-  return namesOtherServer(tool, key)
-    ? canonical(tool) !== canonical(limit.tool)
-    : !endsInLimitedTool(tool, key, limit.tool);
+    if (scope.kind === "key") {
+      const own = canonical(limit.tool);
+      const spelling = canonical(tool);
+      return (
+        !proxyPrefixes(key).some((prefix) => canonical(prefix) + own === spelling) &&
+        !limitedToolCutNames(key, limit.tool).includes(tool)
+      );
+    }
+
+    return namesOtherServer(tool, key)
+      ? canonical(tool) !== canonical(limit.tool)
+      : !endsInLimitedTool(tool, key, limit.tool);
+  });
 }
 
 // D-CPL16-04: Claude matches a trailing __* against the flattened name.
 // A bare server rule can also name a longer server, but cannot span into
-// the tool. Adapter keys already include the first underscore of the join.
+// the tool. A plugin key includes the first underscore of the join. A user
+// key names the server as written, so try both readings of a trailing _.
 // Return undefined when the rule may still be an exact tool name.
 function proxyPrefixRefusal(rule: string, scope: ProxyScope, tool: string): boolean | undefined {
   const wildcard = rule.endsWith("__*");
@@ -290,13 +322,21 @@ function proxyPrefixRefusal(rule: string, scope: ProxyScope, tool: string): bool
   }
 
   const key = scope.kind === "key" ? scope.key : scope.namespace;
-  const server = MCP_TOOL_PREFIX + key + "_";
   const name = scope.kind === "key" ? rule : canonical(rule);
+  const servers = [MCP_TOOL_PREFIX + key + SEGMENT_SEPARATOR];
+  if (key.endsWith("_")) {
+    servers.push(MCP_TOOL_PREFIX + key + "_");
+  }
+
   if (!wildcard) {
-    return server.startsWith(name + SEGMENT_SEPARATOR) ? true : undefined;
+    return servers.some((server) => server.startsWith(name + SEGMENT_SEPARATOR)) ? true : undefined;
   }
 
   const prefix = name.slice(0, -1);
+  return servers.some((server) => proxyMatchesPrefix(prefix, server, key, tool));
+}
+
+function proxyMatchesPrefix(prefix: string, server: string, key: string, tool: string): boolean {
   if (server.startsWith(prefix)) {
     return true;
   }
@@ -307,10 +347,10 @@ function proxyPrefixRefusal(rule: string, scope: ProxyScope, tool: string): bool
 
   const own = canonical(prefix.slice(server.length));
   const spelling = canonical(tool);
-  const legacy = legacyKey(key) + "_";
-  return ["", key + "_", server, legacy, MCP_TOOL_PREFIX + legacy].some((start) =>
-    spelling.startsWith(canonical(start) + own),
-  );
+  return proxyPrefixes(key).some((start) => {
+    const candidate = canonical(start) + own;
+    return spelling === candidate || directPrefixMatches(spelling, candidate);
+  });
 }
 
 // A disk-backed server has no entry in memoryServers. Its key and a tool
@@ -325,11 +365,17 @@ function proxyPassesRule(limit: McpLimit, scope: ProxyScope, tool: string): bool
     return !refusal;
   }
 
-  if (!proxyPassesLimit(limit, scope, tool)) {
-    return false;
+  return !someRuleSplit(limit, (split) => !proxyPassesLimit(split, scope, tool));
+}
+
+// A double underscore can belong to the server or the tool (D-CPL16-04).
+function someRuleSplit(limit: McpLimit, matches: (split: McpLimit) => boolean): boolean {
+  if (matches(limit)) {
+    return true;
   }
 
-  const name = limit.rule.slice(MCP_TOOL_PREFIX.length);
+  const wildcard = limit.rule.endsWith("__*");
+  const name = limit.rule.slice(MCP_TOOL_PREFIX.length, wildcard ? -3 : limit.rule.length);
   let split = name.indexOf(SEGMENT_SEPARATOR, limit.server.length + 1);
   while (split >= 0) {
     const suffix = name.slice(split + SEGMENT_SEPARATOR.length);
@@ -338,14 +384,14 @@ function proxyPassesRule(limit: McpLimit, scope: ProxyScope, tool: string): bool
       server: name.slice(0, split),
       tool: suffix,
     };
-    if (!proxyPassesLimit(candidate, scope, tool)) {
-      return false;
+    if (matches(candidate)) {
+      return true;
     }
 
     split = name.indexOf(SEGMENT_SEPARATOR, split + 1);
   }
 
-  return true;
+  return false;
 }
 
 // A call through pi-mcp-adapter's proxy, named by its `input.tool`.
@@ -381,15 +427,79 @@ export function isAdapterTool(
   );
 }
 
+// A hash can hide the end of a prefix. Only the part the adapter kept
+// can rule out a match.
+function directPrefixMatches(name: string, prefix: string): boolean {
+  if (/^.{55}_[0-9a-f]{8}$/u.test(name)) {
+    return name.startsWith(prefix.slice(0, KEPT_CUT_NAME_LENGTH));
+  }
+
+  return name.length > prefix.length && name.startsWith(prefix);
+}
+
+// A nested wildcard includes the __ after the tool prefix.
+function userToolMatches(limit: McpLimit, name: string, namespace?: string): boolean {
+  if (namespace !== undefined && namespace !== adapterProxyName(limit.server)) {
+    return false;
+  }
+
+  if (limit.tool === undefined) {
+    // The standard plugin form shows a server before __. Its first
+    // underscore does not separate a shorter server from its tool.
+    if (
+      name.startsWith("mcp__plugin_") &&
+      name.includes(SEGMENT_SEPARATOR, MCP_TOOL_PREFIX.length)
+    ) {
+      return false;
+    }
+
+    return serverPrefixes(limit.server).some((prefix) => directPrefixMatches(name, prefix));
+  }
+
+  const wildcard = limit.rule.endsWith("__*");
+  const tool = limit.tool + (wildcard ? SEGMENT_SEPARATOR : "");
+  return adapterNames(limit.server, tool).some((candidate) =>
+    wildcard ? directPrefixMatches(name, candidate) : name === fittedAdapterToolName(candidate),
+  );
+}
+
+// A short spelling cannot override the server that Pi identified.
+function userToolCandidate(
+  limits: readonly McpLimit[],
+  name: string,
+  identity?: McpToolIdentity,
+): boolean {
+  return (
+    identity?.memoryServer === undefined &&
+    identity?.builtinServer === undefined &&
+    limits.some((limit) => {
+      const matches = (split: McpLimit): boolean =>
+        userToolMatches(split, name, identity?.adapterNamespace);
+      // A direct name can also come from a server whose key is the entire rule.
+      const server = limit.rule.slice(MCP_TOOL_PREFIX.length).replace(/__\*$/u, "");
+      return (
+        someRuleSplit(limit, matches) ||
+        (limit.tool !== undefined && matches({ ...limit, server, tool: undefined }))
+      );
+    })
+  );
+}
+
 // A direct call, placed by the hooks' view when its name starts with `mcp__`
 // and by its source when it does not.
 function directMcpRefusal(
   pi: PiTools,
   view: HookToolView,
   limits: readonly McpLimit[],
-  tool: ListedTool,
+  tool: ListedTool | undefined,
   refuse: McpRefuse,
+  identity?: McpToolIdentity,
 ): ToolCallEventResult | undefined {
+  // Pi refuses a call of a tool that it does not list.
+  if (!tool) {
+    return undefined;
+  }
+
   if (!tool.name.startsWith(MCP_TOOL_PREFIX)) {
     return limits.some(limitsEveryServer) && isAdapterTool(pi, tool)
       ? refuse(tool.name)
@@ -397,8 +507,87 @@ function directMcpRefusal(
   }
 
   const literals = limits.flatMap((limit) => (limit.tool === undefined ? [] : [limit.rule]));
-  const placed = recoverAdapterToolName(view.identify(tool.name), () => literals);
+  const placed = recoverAdapterToolName(identity ?? view.identify(tool.name), () => literals);
   return limits.some((limit) => mcpLimitNames(limit, placed)) ? refuse(tool.name) : undefined;
+}
+
+// A direct mcp__srv_echo can take a "tool" argument just like a proxy.
+function matchesUserTool(
+  pi: PiTools,
+  written: readonly McpLimit[],
+  listed: ListedTool,
+  identity: McpToolIdentity | undefined,
+): boolean {
+  const namespace = listed.namespace?.name;
+  const placed =
+    identity ??
+    (namespace === undefined
+      ? undefined
+      : {
+          piName: listed.name,
+          builtinServer: undefined,
+          adapterNamespace: namespace,
+        });
+  return (!placed || userToolCandidate(written, listed.name, placed)) && isAdapterTool(pi, listed);
+}
+
+// A direct tool can supply the same description and arguments as a proxy.
+// Only the adapter's namespace proxies also declare that they reach just
+// themselves. Check ownership before invoking an extension's callback.
+function provenProxyCall(
+  pi: PiTools,
+  listed: ListedTool | undefined,
+  input: Record<string, unknown>,
+): Extract<ProxyCall, { kind: "call" }> | undefined {
+  const { tool } = input;
+  if (!listed?.reachesTools || typeof tool !== "string" || !tool || listed.namespace) {
+    return undefined;
+  }
+
+  const key = /^Namespace-proxy for MCP server "([^"]+)"\. Forwards /u.exec(
+    listed.description,
+  )?.[1];
+  if (!key || adapterProxyName(key) !== listed.name || !isAdapterTool(pi, listed)) {
+    return undefined;
+  }
+
+  const reach = listed.reachesTools(input);
+  return Array.isArray(reach) && reach.length === 1 && reach[0] === listed.name
+    ? { kind: "call", tool, scope: { kind: "key", key } }
+    : undefined;
+}
+
+// A disk-backed namespace containing __ looks like a direct tool. The
+// adapter identifies its proxy in ToolInfo.description. Use that evidence
+// only for an extra refusal, so it cannot bypass the direct tool check.
+function listedProxyRefusal(
+  pi: PiTools,
+  listed: ListedTool | undefined,
+  event: ToolCallEvent,
+  limits: readonly McpLimit[],
+  refuse: McpRefuse,
+): ToolCallEventResult | undefined {
+  if (
+    !listed?.description.startsWith('Namespace-proxy for MCP server "') ||
+    !isAdapterTool(pi, listed)
+  ) {
+    return undefined;
+  }
+
+  const call = proxyCall(event.toolName, event.input, new Set());
+  return call.kind === "none" ? undefined : proxyRefusal(limits, call, refuse);
+}
+
+function mayBeDirectTool(
+  name: string,
+  memoryServers: ReadonlySet<string>,
+  written: readonly McpLimit[],
+): boolean {
+  return (
+    name !== MCP_PROXY_TOOL &&
+    memoryProxyKey(name, memoryServers) === undefined &&
+    userToolCandidate(written, name)
+  );
 }
 
 /**
@@ -406,8 +595,8 @@ function directMcpRefusal(
  * worded by `refuse`, or `undefined` for a call they leave. While an MCP limit
  * is open, Pi's tool list is read for an MCP-shaped call, and under `mcp__*`
  * for every call but one of the gateway `mcp` that calls no tool. Pi's
- * commands are read only under `mcp__*`, for a listed tool whose name has no
- * `mcp__`. A read that throws throws (D-RG17-06). The keys that the session
+ * commands identify the adapter for short names that a limit can match.
+ * A read that throws throws (D-RG17-06). The keys that the session
  * registered in memory are read only while an MCP limit is open (D-PO5-04).
  */
 export function mcpRefusal(
@@ -427,16 +616,30 @@ export function mcpRefusal(
   const isProxy = isMcpProxyToolName(event.toolName, memoryServers);
   const proxy = isProxy ? proxyCall(event.toolName, event.input, memoryServers) : NO_PROXY_CALL;
   const mcpShaped = proxy.kind !== "none" || event.toolName.startsWith(MCP_TOOL_PREFIX);
-  const bySource = mcpLimits.some(limitsEveryServer) && !isProxy;
+  const userTool = mayBeDirectTool(event.toolName, memoryServers, written);
+  const bySource = userTool || (!isProxy && mcpLimits.some(limitsEveryServer));
   if (!mcpShaped && !bySource) {
     return undefined;
   }
 
   const listed = pi.getAllTools().find((tool) => tool.name === event.toolName);
+  const proven = provenProxyCall(pi, listed, event.input);
+  if (proven) {
+    return proxyRefusal(mcpLimits, proven, refuse);
+  }
+
+  const identity =
+    userTool && listed?.name.startsWith(MCP_TOOL_PREFIX) ? view.identify(listed.name) : undefined;
+  if (userTool && listed && matchesUserTool(pi, written, listed, identity)) {
+    return refuse(listed.name);
+  }
+
   if (proxy.kind !== "none" && view.proxyRuleApplies()) {
     return proxyRefusal(mcpLimits, proxy, refuse);
   }
 
-  // Pi refuses a call of a tool that it does not list.
-  return listed && directMcpRefusal(pi, view, mcpLimits, listed, refuse);
+  return (
+    listedProxyRefusal(pi, listed, event, mcpLimits, refuse) ??
+    directMcpRefusal(pi, view, mcpLimits, listed, refuse, identity)
+  );
 }

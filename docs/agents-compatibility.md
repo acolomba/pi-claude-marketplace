@@ -1,6 +1,6 @@
 # Agent compatibility
 
-This page compares how Claude Code and Pi run plugin agents. It covers [agent names](#name), [model selection](#model), [memory](#memory), plugin options, tool permissions and [context and turn limits](#context-and-turn-limits). The extension warns about `memory: local`, `isolation: worktree` and `color`.
+This page compares how Claude Code and Pi run plugin agents. It covers [agent names](#name), [model selection](#model), [memory](#memory), plugin options, tool permissions and [context and turn limits](#context-and-turn-limits). The extension warns about `memory: local` and `color`.
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
@@ -11,6 +11,10 @@ The Claude Code column reflects its published [subagents](https://code.claude.co
 As in Claude Code, pi-subagents knows a plugin agent as `<plugin>:<agent>`. The plugin name comes from `name` in `plugin.json` (D-CPL5-01). See [Name mapping](skills-commands-compatibility.md#name-mapping).
 
 For settings such as `subagents.agentOverrides`, use that name or the file name without `.md`, `pi-claude-marketplace-<plugin>-<agent>`. If the name contains a comma, use only `<plugin>:<agent>`. The pi-subagents extension reads commas as separators between aliases.
+
+When the `subagent` tool from pi-subagents is active, the main model sees the names and descriptions of enabled plugin agents. To ask for one explicitly, write `@agent-demo:reviewer please check the README.` The model gets the whole message and instructions to delegate to `demo:reviewer`. It chooses the task text.
+
+For a single plugin run in the current folder with the default scope, the model can set `label` to a unique name such as `review`. In the same session it can then use `"id":"review"` with `subagent_steer` while the agent runs or `subagent_resume` after it finishes. A duplicate label becomes ambiguous. Use the run ID in that case or after a reload. Labels made up entirely of hexadecimal digits and hyphens are reserved for run IDs.
 
 ## Model
 
@@ -169,7 +173,7 @@ An agent whose own tools have no Pi form, such as `tools: WebFetch`, installs wi
 | The prompt gets the first 200 lines of the notes, and at most 16 KiB. Claude Code's second limit is 25 KB.                                                                                                       | Not built yet (`frontmatter.agent.memory`): the limits are those of pi-subagents.                                                      |
 | Nothing turns memory off. The setting `autoMemoryEnabled` and the variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY` have no effect.                                                                                     | Not decided yet (`frontmatter.agent.memory`): the agent file is written at install, and the variable belongs to a session (D-RG15-01). |
 | Project memory needs a folder with `.pi`, `.agents` or `.git`, at or above the folder where Pi runs. The `.pi` folder of your home folder does not count. Elsewhere the agent runs with no notes and no message. | Not built yet (`frontmatter.agent.memory`): pi-subagents finds the project by these folders.                                           |
-| A new note counts as an uncommitted change. pi-subagents then refuses to start any agent with `worktree: true` until you commit the note or git ignores it.                                                      | Not built yet (`agent.behavior.call-sets-isolation`): the check of pi-subagents leaves out only its own folder.                        |
+| A new note counts as an uncommitted change. Native pi-subagents worktree setup then fails until you commit the note or git ignores it.                                                                           | Not built yet (`agent.behavior.call-sets-isolation`): the check of pi-subagents leaves out only its own folder.                        |
 | `memory: [project]` works. Claude Code ignores a list.                                                                                                                                                           | Project decision: the reader of an agent file joins a list to one text (D-PG7-05).                                                     |
 
 A step of a plugin workflow gets no notes either, because the workflow engine does not read `memory` from an agent file. No run showed what Claude Code does for a step. The tools of the step [can differ](workflows-compatibility.md#script-semantics) too.
@@ -257,24 +261,31 @@ The agent file and the agent details that pi-subagents shows can include an HTML
 
 Only the first 32 entries in `skills` count, including missing and repeated names. Use `<plugin>:<skill>` to refer to a skill of another installed plugin. The agent reads that skill at launch and preserves the order of local and external skills. A skill without a description or `when_to_use` is skipped.
 
+## Worktree isolation
+
+With `isolation: worktree`, a direct local `subagent` call requests a worktree by default. For an older installation, update the plugin to a new version or run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, then `/reload`. Both replace local edits to the generated agent file. An explicit `worktree: false` opts out. You can request a worktree for one call with `worktree: true`.
+
+The extension verifies the same installed plugin agent in the original and requested folders. A synchronous `WorktreeCreate` hook can supply the folder. The first successful folder in registration order wins if all synchronous hooks succeed and the same agent is available there. A failed synchronous hook stops the launch.
+
+When no hook selects a folder, pi-subagents requires a clean checkout. It starts at the checked-out commit and returns edits as a patch before removing the worktree and branch.
+
+The default does not cover workflows, batch or chain calls, remote machines, explicit base revisions, restricted agent scopes or calls whose local agent identity cannot be verified. Those calls can still run in the original checkout.
+
 ## Fields that have no effect
 
-| Field                 | Claude Code                                                                         | Pi                                                       | Reason                                                                                                                                                                                  |
-| --------------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `memory: local`       | `✓` The agent keeps private notes for this project, outside version control.        | `✗` The agent runs with no notes and gets no added tool. | Deferred until pi-subagents supports a local scope (D-CPL14-01). The project's folder is meant to be shared, so private notes do not go there (D-RG15-02).                              |
-| `isolation: worktree` | `✓` The agent works in a git worktree of its own.                                   | `✗` The agent works in the project folder.               | Not built yet (`frontmatter.agent.isolation`): pi-subagents starts a worktree only for a call, and it refuses a project with uncommitted changes, where Claude Code starts (D-RG15-04). |
-| `color`               | `✓` The agent has this color in the list of running agents and in the conversation. | `✗` The color is not used.                               | Not decided yet (`frontmatter.agent.color`): the field changes only how the agent looks.                                                                                                |
+| Field           | Claude Code                                                                         | Pi                                                       | Reason                                                                                                                                                     |
+| --------------- | ----------------------------------------------------------------------------------- | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `memory: local` | `✓` The agent keeps private notes for this project, outside version control.        | `✗` The agent runs with no notes and gets no added tool. | Deferred until pi-subagents supports a local scope (D-CPL14-01). The project's folder is meant to be shared, so private notes do not go there (D-RG15-02). |
+| `color`         | `✓` The agent has this color in the list of running agents and in the conversation. | `✗` The color is not used.                               | Not decided yet (`frontmatter.agent.color`): the field changes only how the agent looks.                                                                   |
 
 A value of `memory` other than `user` or `project` counts as `local` here, so another letter case such as `Project` has no effect either.
 
 A drafted request to pi-subagents covers a [local memory scope](../.planning/upstream/pi-subagents-local-agent-memory.md). It is not sent. A second one covers a [worktree default for one agent](../.planning/upstream/pi-subagents-agent-worktree-default.md). It is not sent. A third one covers the [turn limit](../.planning/upstream/pi-subagents-delegation-limits.md). It is not sent.
 
-If you want a worktree for one run, ask the model to start the agent with `worktree: true`.
-
-`/claude:plugin apply`, `reset` and `import` name these fields in a note after the result, and so does `/claude:plugin marketplace update` when it updates a plugin with autoupdate on. A direct `install`, `update` or `reinstall` of the plugin prints no such note for an agent (D-PL1-02, D-PL1-25). The agent file that the extension writes always lists the fields under `droppedFields:`. For the agent `keeper` with `memory: local`, `maxTurns` and `isolation`, the note has this line:
+`/claude:plugin apply`, `reset` and `import` name these fields in a note after the result, and so does `/claude:plugin marketplace update` when it updates a plugin with autoupdate on. A direct `install`, `update` or `reinstall` of the plugin prints no such note for an agent (D-PL1-02, D-PL1-25). The agent file that the extension writes always lists the fields under `droppedFields:`. For the agent `keeper` with `memory: local` and `color`, the note has this line:
 
 ```text
-[keeper] dropped fields: memory, isolation
+[keeper] dropped fields: memory, color
 ```
 
 ## Further reading

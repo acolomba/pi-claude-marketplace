@@ -27,9 +27,8 @@
 // read by the compiler of the hooks' `if`, in the mode of a limit, so a `Read`
 // limit refuses an edit and a write of its file too, each with a text of its
 // own (D-CPL4-09). The early judge refuses a call whose own input it matches, before any PreToolUse
-// hook. Pi stops at the first block, and between the two handlers only the
-// hooks run, so a call that the late judge finds matched was matched by a
-// hook's rewrite, and its text says so.
+// hook. The late judge checks the input again because a hook can change
+// the path or the target of a link.
 //
 // D-RG5-07: a pi-subagents background child judges the rules it inherited
 // from the run that started it beside the rules of its own open record. The
@@ -46,16 +45,15 @@
 
 import { homedir } from "node:os";
 
-import {
-  commandLimitFires,
-  ifFires,
-  scriptLimitFires,
-} from "../../bridges/hooks/if-field/index.ts";
+import { literalBashPaths } from "../../bridges/hooks/if-field/bash-paths.ts";
+import { commandLimitFires, scriptLimitFires } from "../../bridges/hooks/if-field/index.ts";
 import { createHookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
-import { mapPiToClaudeToolName } from "../../domain/components/hook-tool-names.ts";
+import { toolPaths } from "../../bridges/hooks/tool-input.ts";
+import { mapPiToClaudeToolName, type PiToolName } from "../../domain/components/hook-tool-names.ts";
 import { showHiddenCharacters } from "../../shared/hidden-characters.ts";
 
 import { createLimitCompiler, denied, hasSpecifier, WHOLE_AGENT_LIMIT } from "./limit-rules.ts";
+import { createBashPathMatcher, createPathMatcher } from "./linked-paths.ts";
 import { mcpRefusal, noSuchTool } from "./mcp-limits.ts";
 import {
   agentStart,
@@ -76,7 +74,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { PluginNamesCache } from "../skill-alias-state.ts";
 import type { ChildLimits } from "./child-limits.ts";
-import type { CommandLimit, PathLimit, PiTools, ToolLimit, WholeToolLimit } from "./limit-rules.ts";
+import type { CommandLimit, PiTools, ToolLimit, WholeToolLimit } from "./limit-rules.ts";
 
 /** The judge of one extension load. */
 export interface ToolLimitJudge {
@@ -187,41 +185,95 @@ function commandRefusal(
     : undefined;
 }
 
-// Claude Code's text for the first path limit that the call matches.
-function pathDenial(
-  limits: readonly ToolLimit[],
-  event: ToolCallEvent,
-  ctx: ExtensionContext,
-): string | undefined {
-  const matched = limits.find(
-    (limit): limit is PathLimit =>
-      limit.kind === "path" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
-  );
-  if (matched === undefined) {
-    return undefined;
-  }
-
-  const change = matched.claudeName === "Read" ? CHANGES.get(event.toolName) : undefined;
+function pathDenialText(claudeName: string, toolName: string): string {
+  const change = claudeName === "Read" ? CHANGES.get(toolName) : undefined;
   return change === undefined
     ? PATH_DENIED
     : `File is covered by a Read deny rule in your permission settings and cannot be ${change}.`;
 }
 
-function pathRefusal(
+type PathMatcher = ReturnType<typeof createPathMatcher>;
+
+// Bash treats leading @ and file: as part of a literal file name. Only
+// Pi's own file tools use the extra spellings that toolPaths supplies.
+function bashMatchers(event: ToolCallEvent, ctx: ExtensionContext): Map<string, PathMatcher> {
+  const matchers = new Map<string, PathMatcher>();
+  const command = commandOf(event);
+  if (typeof command !== "string") {
+    return matchers;
+  }
+
+  const paths = literalBashPaths(command);
+  if (paths.Read.length === 0 && paths.Edit.length === 0) {
+    return matchers;
+  }
+
+  const cwd = ctx.cwd;
+  for (const access of ["Read", "Edit"] as const) {
+    if (paths[access].length > 0) {
+      matchers.set(access, createBashPathMatcher(paths[access], cwd));
+    }
+  }
+
+  return matchers;
+}
+
+function fileMatcher(event: ToolCallEvent, ctx: ExtensionContext, home: string): PathMatcher {
+  const cwd = ctx.cwd;
+  const { path } = event.input as { readonly path?: unknown };
+  return createPathMatcher(
+    toolPaths(typeof path === "string" ? path : cwd, cwd, home),
+    process.platform,
+  );
+}
+
+// Claude Code's text for the first path limit that the call matches.
+async function pathDenial(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
   ctx: ExtensionContext,
-): ToolCallEventResult | undefined {
-  const reason = pathDenial(limits, event, ctx);
+): Promise<string | undefined> {
+  let matches: PathMatcher | undefined;
+  let bash: Map<string, PathMatcher> | undefined;
+  for (const limit of limits) {
+    if (limit.kind !== "path" || limit.predicate.kind !== "path-tool") {
+      continue;
+    }
+
+    const { piEvents, homedir, pathGlob } = limit.predicate;
+    if (event.toolName === "bash" && (limit.claudeName === "Read" || limit.claudeName === "Edit")) {
+      bash ??= bashMatchers(event, ctx);
+      matches = bash.get(limit.claudeName);
+    } else if (piEvents.has(event.toolName as PiToolName)) {
+      matches ??= fileMatcher(event, ctx, homedir);
+    } else {
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop -- the first matching rule decides the refusal
+    if (await matches?.(pathGlob)) {
+      return pathDenialText(limit.claudeName, event.toolName);
+    }
+  }
+
+  return undefined;
+}
+
+async function pathRefusal(
+  limits: readonly ToolLimit[],
+  event: ToolCallEvent,
+  ctx: ExtensionContext,
+): Promise<ToolCallEventResult | undefined> {
+  const reason = await pathDenial(limits, event, ctx);
   return reason === undefined ? undefined : { block: true, reason };
 }
 
-function rewritePathRefusal(
+async function rewritePathRefusal(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
   ctx: ExtensionContext,
-): ToolCallEventResult | undefined {
-  const denial = pathDenial(limits, event, ctx);
+): Promise<ToolCallEventResult | undefined> {
+  const denial = await pathDenial(limits, event, ctx);
   return denial === undefined
     ? undefined
     : {
@@ -233,8 +285,9 @@ function rewritePathRefusal(
 /**
  * Creates the judge of one extension load. Creating it reads nothing from
  * `pi` or `pluginNames`; `pluginNames` is the factory's one plugin name
- * table (D-PG6-19), `inherited` holds what a background child inherited from
- * the run that started it (D-RG5-07), `view` places an MCP tool and proves a
+ * table (D-PG6-19), `inherited` holds what a child inherited from the run
+ * that started it (D-RG5-07), and `inheritedCwd` anchors those rules when
+ * the parent supplies its directory. `view` places an MCP tool and proves a
  * `subagent` tool's source at the call, and `home` anchors a read path that
  * starts with `~`. `memoryServers` is the live set of the keys that this
  * session registered with pi-mcp-adapter in memory, for the view that the judge
@@ -257,14 +310,16 @@ export function createToolLimitJudge(
     memoryServers = new Set(),
     view = createHookToolView(pi, { memoryServers }),
     home = homedir,
+    inheritedCwd,
   }: {
     readonly memoryServers?: ReadonlySet<string>;
     readonly view?: HookToolView;
     readonly home?: () => string;
+    readonly inheritedCwd?: string;
   } = {},
 ): ToolLimitJudge {
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
-  const compileLimits = createLimitCompiler(inheritedRules, home);
+  const compileLimits = createLimitCompiler(inheritedRules, home, inheritedCwd);
 
   // D-RG5-07: an inherited whole `Skill`, `Workflow`, or `Agent` rule, with
   // the child text. A PreToolUse hook can rewrite a call that starts nothing into one
@@ -320,7 +375,7 @@ export function createToolLimitJudge(
           event,
           ctx,
         )) ??
-        pathRefusal([...limits, ...inheritedLimits], event, ctx) ??
+        (await pathRefusal([...limits, ...inheritedLimits], event, ctx)) ??
         mcpRefusal(pi, view, limits, event, noSuchTool)
       );
     },
@@ -336,7 +391,7 @@ export function createToolLimitJudge(
           event,
           ctx,
         )) ??
-        rewritePathRefusal(judged, event, ctx) ??
+        (await rewritePathRefusal(judged, event, ctx)) ??
         mcpRefusal(pi, view, inheritedLimits, event, disabledInChild) ??
         mcpRefusal(pi, view, limits, event, noSuchTool) ??
         commandRefusal(judged, event, ctx) ??

@@ -187,21 +187,18 @@
       "capability": "Refuses the calls of the named tools from the start of the command until the next message of the user, also when the model starts the command. `*` names every tool.",
       "state": "shipped-with-limit",
       "scenarios": [
+        "features/slash-command/run-tool-limits.feature :: A command limits later calls in the same model message and leaves earlier calls alone",
         "features/slash-command/run-tool-limits.feature :: A command typed or run with run_plugin_command refuses the tool it limits until its run ends",
         "features/slash-command/run-tool-limits.feature :: A command that limits every tool with a bare * has each call of its run refused (D-RG17-09)",
         "features/slash-command/run-tool-limits.feature :: A command whose Read rule names a file has a write of that file refused"
       ],
       "limits": [
         {
-          "text": "When the model starts the command, a tool call in the same message as the start is not refused.",
-          "requirement": "PHRN-09"
-        },
-        {
           "text": "A rule with a path, such as `Read(secrets/**)`, does not hide the files of the folder from a search that starts above it or names no path. Claude Code leaves them out of the results.",
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. Claude Code refuses such a link.",
+          "text": "The bridge checks requested and resolved paths before the tool runs. Pi opens the file later, so a link that changes between the last check and the open can reach a different file.",
           "requirement": "PHRN-09"
         },
         {
@@ -209,11 +206,11 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not refuse a file command or a redirection in Bash, such as `cat secrets/key`. Claude Code applies `Read` and `Edit` rules to the ones that it knows.",
+          "text": "Bash path checks cover literal inputs to cat, head and tail, tee destinations and common redirections. Other forms, including sed, nested scripts and dynamic paths, can still reach a denied file.",
           "requirement": "PHRN-09"
         }
       ],
-      "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard. A `Write(<path>)` rule refuses the writes of the file here, and in Claude Code it does nothing.",
+      "note": "A subagent in Pi's own process can still call a limited tool. See `skill.behavior.tool-limits-in-an-in-process-child`. Do not use this field as the only guard. A `Write(<path>)` rule refuses writes to that file here. In Claude Code it does nothing.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -454,11 +451,17 @@
         "features/skill/run-tool-limits.feature :: A skill that limits every tool has each call of its run refused, and the next prompt calls them again",
         "features/skill/run-tool-limits.feature :: A path rule refuses a <call> that its pattern selects in Claude Code",
         "features/skill/run-tool-limits.feature :: A path rule that ends in /** refuses a <call> of its folder as a whole",
-        "features/skill/run-tool-limits.feature :: A Read path rule refuses an edit and a write of its file with Claude Code's texts"
+        "features/skill/run-tool-limits.feature :: A Read path rule refuses an edit and a write of its file with Claude Code's texts",
+        "features/skill/linked-paths.feature :: A skill refuses a link to a denied file before tool hooks run",
+        "features/skill/linked-paths.feature :: A skill refuses a new file under a linked parent",
+        "features/skill/linked-paths.feature :: A hook redirects a read through a link to a denied file",
+        "features/skill/bash-paths.feature :: A skill refuses a literal Bash file read before hooks run",
+        "features/skill/bash-paths.feature :: A skill protects literal Bash redirections and tee destinations",
+        "features/skill/bash-paths.feature :: A hook rewrites Bash to write through a denied link"
       ],
       "limits": [
         {
-          "text": "When the model starts the skill by reading its file, a tool call in the same message as the read is not refused.",
+          "text": "In a parallel batch, Pi checks later calls before the skill file read succeeds. The new limits cannot refuse those calls. Claude Code enforces them after a successful Skill call in the same message.",
           "requirement": "PHRN-09"
         },
         {
@@ -466,7 +469,7 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. Claude Code refuses such a link.",
+          "text": "The bridge checks requested and resolved paths before the tool runs. Pi opens the file later, so a link that changes between the last check and the open can reach a different file.",
           "requirement": "PHRN-09"
         },
         {
@@ -474,11 +477,11 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not refuse a file command or a redirection in Bash, such as `cat secrets/key`. Claude Code applies `Read` and `Edit` rules to the ones that it knows.",
+          "text": "Bash path checks cover literal inputs to cat, head and tail, tee destinations and common redirections. Other forms, including sed, nested scripts and dynamic paths, can still reach a denied file.",
           "requirement": "PHRN-09"
         }
       ],
-      "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard. A `Write(<path>)` rule refuses the writes of the file here, and in Claude Code it does nothing.",
+      "note": "A subagent in Pi's own process can still call a limited tool. See `skill.behavior.tool-limits-in-an-in-process-child`. Do not use this field as the only guard. A `Write(<path>)` rule refuses writes to that file here. In Claude Code it does nothing.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -687,9 +690,13 @@
     {
       "id": "skill.behavior.tool-limits-for-user-mcp-servers",
       "capability": "Refuses the calls to one MCP server that the user set up when the `disallowed-tools` of a skill or command names that server or its tool.",
-      "state": "open",
-      "requirement": "PSKL-02",
-      "note": "Today a limit misses some of these calls under pi-mcp-adapter: a tool under its short name, such as `srv_echo`, and a call that names the server in a field of its own. The rule `mcp__*`, which names every MCP tool, refuses them.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-tool-limits.feature :: A skill refuses a direct tool of the user's MCP server",
+        "features/skill/run-tool-limits.feature :: A skill refuses a named tool through the user's MCP gateway",
+        "features/slash-command/run-tool-limits.feature :: A command refuses the user's MCP server through its namespace proxy"
+      ],
+      "note": "The rule applies to pi-mcp-adapter's direct tools and calls through its gateway and namespace proxy. Another extension's tool with the same short name still runs.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -698,7 +705,7 @@
       "capability": "Refuses the tools that the `disallowed-tools` of a skill or command names also in a subagent that the model starts during the run.",
       "state": "open",
       "requirement": "PHRN-09",
-      "note": "Today such a call runs in a subagent of Pi's own process, for example in one that the conversation waits for. In a subagent that runs in the background, and in the fork of a skill, the call is refused.",
+      "note": "A foreground child whose header identifies the saved parent session inherits its active rules. Children without a matching parent file, including children of in-memory sessions, still lack this check.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },

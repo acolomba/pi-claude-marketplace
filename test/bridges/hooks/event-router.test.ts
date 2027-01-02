@@ -9356,6 +9356,10 @@ async function fireIdle(run: PolicyRun): Promise<void> {
 for (const [condition, reason] of [
   ["no hooks", undefined],
   ["no worktree", undefined],
+  ["default hook", undefined],
+  ["default native", undefined],
+  ["late machine pin", undefined],
+  ["ordinary", undefined],
   ["foreign tool", undefined],
   ["no agent name", undefined],
   ["unknown placement", undefined],
@@ -9402,13 +9406,18 @@ for (const [condition, reason] of [
         return Promise.resolve(undefined);
       }
 
-      return Promise.resolve(
-        (condition === "other placement" || condition === "original pin") && checked === 2
-          ? "different-agent"
-          : "original-agent",
-      );
+      return Promise.resolve({
+        file:
+          (condition === "other placement" || condition === "original pin") && checked === 2
+            ? "different-agent"
+            : "original-agent",
+        worktree: condition !== "ordinary",
+      });
     });
-    if (condition !== "no hooks") {
+    const implicit = ["default hook", "default native", "ordinary", "late machine pin"].includes(
+      condition,
+    );
+    if (condition !== "no hooks" && condition !== "default native") {
       runtime.setRoutingBucket("WorktreeCreate", [
         routeEntry("WorktreeCreate", "", "create", root),
       ]);
@@ -9417,7 +9426,7 @@ for (const [condition, reason] of [
     const input = {
       agent: condition === "no agent name" ? 12 : "demo:reviewer",
       task: "Review",
-      worktree: condition !== "no worktree",
+      worktree: implicit ? undefined : condition !== "no worktree",
       ...(condition === "original pin" ? { cwd: "remote" } : {}),
     };
 
@@ -9425,6 +9434,10 @@ for (const [condition, reason] of [
     const event = { type: "tool_call", toolCallId: "worktree", toolName: "subagent", input };
     const context = makeContext(root, root);
     await registeredHandler(registrations, "tool_call")(event, context);
+    if (condition === "late machine pin") {
+      Object.assign(input, { machine: "remote" });
+    }
+
     if (condition === "reload between handlers") {
       runtime.advanceGeneration();
     }
@@ -9434,12 +9447,19 @@ for (const [condition, reason] of [
     // assert
     assert.deepStrictEqual(
       dispatched,
-      ["local", "other placement", "new source pin", "reload during hook"].includes(condition)
+      ["local", "default hook", "other placement", "new source pin", "reload during hook"].includes(
+        condition,
+      )
         ? ["WorktreeCreate"]
         : [],
     );
     assert.deepStrictEqual(result, reason === undefined ? undefined : { block: true, reason });
-    assert.strictEqual(event.input.worktree, condition !== "no worktree" && condition !== "local");
+    assert.strictEqual(
+      event.input.worktree,
+      ["ordinary", "late machine pin"].includes(condition)
+        ? undefined
+        : !["no worktree", "local", "default hook"].includes(condition),
+    );
   });
 }
 
@@ -9672,7 +9692,7 @@ for (const child of [false, true]) {
             },
           },
         );
-        bridge.registerWorktrees(() => Promise.resolve("agent"));
+        bridge.registerWorktrees(() => Promise.resolve({ file: "agent", worktree: false }));
         const entry: RoutingEntry = {
           ...preToolUseEntry("policy-plugin", root),
           scope: "user",

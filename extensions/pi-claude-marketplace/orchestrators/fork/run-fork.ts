@@ -700,7 +700,10 @@ export function createForkRunner(
     const requestId = createRequestId();
     const shutdownsAtStart = shutdowns;
     const stillRunning = [...running].some(({ name }) => name === start.name);
-    const waits = forkLane(start.fork, start.mode, stillRunning) === "wait";
+    const disabled = env.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS?.trim().toLowerCase();
+    const waits =
+      ["1", "true", "yes", "on"].includes(disabled ?? "") ||
+      forkLane(start.fork, start.mode, stillRunning) === "wait";
     const withEntry = await entryExists();
     const forkAgent = await resolveForkAgent(start.name, start.fork.agent, start);
     // T-06-02: a shutdown or a stop can come while the entry file or the

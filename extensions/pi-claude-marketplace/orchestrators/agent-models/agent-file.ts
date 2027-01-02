@@ -24,6 +24,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "n
 import os from "node:os";
 import path from "node:path";
 
+import { GENERATED_AGENT_MARKER } from "../../bridges/agents/marker.ts";
 import { subagentFoldersOf } from "../../domain/model-scope.ts";
 import { getAgentDir } from "../../platform/pi-api.ts";
 import { isPathInside } from "../../shared/path-containment.ts";
@@ -67,6 +68,8 @@ const OUTSIDE_RUNNER = /(?:^|[\s{,"'])type["']?\s*:\s*["']?external-(?:cli|job)\
 /** One file that defines an agent, by the names that pi-subagents gives it. */
 interface AgentFile {
   readonly file: string;
+  readonly description: string;
+  readonly generated: boolean;
   /** The name of the agent, behind the one of its `package` when it has one. */
   readonly name: string;
   readonly localName: string;
@@ -161,10 +164,13 @@ function agentIn(file: string): AgentFile | undefined {
   const localName = fieldOf(lines, "name");
   const name = fullName(localName, fieldOf(lines, "package"));
   const runner = fieldOf(lines, "runner");
-  return localName === "" || name === undefined || fieldOf(lines, "description") === ""
+  const description = fieldOf(lines, "description");
+  return localName === "" || name === undefined || description === ""
     ? undefined
     : {
         file,
+        description,
+        generated: text.includes(GENERATED_AGENT_MARKER),
         name,
         localName,
         aliases: (fieldOf(lines, "aliases") || fieldOf(lines, "alias")).split(/[\s,[\]"']+/),
@@ -320,6 +326,27 @@ export function runsAgentFile(
   const agents = agentsOf(agentFolders(sources), sources);
   const winner = agentNamed(agents, requested) ?? agents.find(({ name }) => name === declared);
   return winner !== undefined && realPath(winner.file) === realPath(file);
+}
+
+/** Lists the generated agents that win by name, keyed by the real path of each file. */
+export function winningAgentDescriptions(
+  sources: AgentFileSources,
+): ReadonlyMap<string, { readonly name: string; readonly description: string }> {
+  const seen = new Set<string>();
+  const winners = new Map<string, Pick<AgentFile, "name" | "description">>();
+  for (const { file, name, description, generated, native } of agentsOf(
+    agentFolders(sources),
+    sources,
+  )) {
+    // A user's file can take the name even when it runs outside Pi.
+    if (!seen.has(name) && generated && native) {
+      winners.set(realPath(file), { name, description });
+    }
+
+    seen.add(name);
+  }
+
+  return winners;
 }
 
 /** Only a resolved local definition proves the runner accepts extension bindings. */

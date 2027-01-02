@@ -1234,7 +1234,11 @@ export interface HooksHydration {
 export interface HooksBridge {
   /** Register after tool limits and agent checks have had a chance to refuse the launch. */
   readonly registerWorktrees: (
-    localAgent: (name: string, cwd: string, trusted: boolean) => Promise<string | undefined>,
+    localAgent: (
+      name: string,
+      cwd: string,
+      trusted: boolean,
+    ) => Promise<{ readonly file: string; readonly worktree: boolean } | undefined>,
   ) => void;
 
   readonly shellPreflight: (
@@ -2495,8 +2499,8 @@ async function registerHooksBridgeWith(
           ? handler(event, ctx)
           : ends.then(() => handler(event, ctx)));
         if (
-          hasWorktreeHook &&
-          requestsLocalWorktree(event) &&
+          requestsLocalWorktree(event, true) &&
+          (hasWorktreeHook || event.input.worktree === undefined) &&
           (await tools.agentTool(event.toolName))
         ) {
           if (!generationIsCurrent()) {
@@ -2716,13 +2720,22 @@ async function registerHooksBridgeWith(
           return { block: true, reason: "The session changed before WorktreeCreate ran." };
         }
 
-        if (original === undefined || requested !== original) {
+        if (original === undefined || requested?.file !== original.file) {
           return undefined;
+        }
+
+        if (input.worktree === undefined) {
+          if (!original.worktree || !requestsLocalWorktree(event, true)) {
+            return undefined;
+          }
+
+          input.worktree = true;
         }
 
         const refusal = await createWorktreeForCall(pi, runtime, event, ctx, opts.executor, {
           sameAgent: async (directory) =>
-            (await lookup(directory)) === original && (await lookup(ctx.cwd)) === original,
+            (await lookup(directory))?.file === original.file &&
+            (await lookup(ctx.cwd))?.file === original.file,
         });
         if (!generationIsCurrent()) {
           return { block: true, reason: "The session changed while WorktreeCreate ran." };

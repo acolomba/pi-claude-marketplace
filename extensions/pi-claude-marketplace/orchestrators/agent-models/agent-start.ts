@@ -456,14 +456,14 @@ function allowsLocalFolder(settings: unknown, name: string): boolean {
 }
 
 /**
- * Returns the installed file when a direct call can run its plugin agent in local Pi.
+ * Returns the installed file and its worktree default when a direct call can run its plugin agent in local Pi.
  * A machine pin makes the companion interpret the same path on another machine.
  */
 export async function localPluginAgent(
   requested: string,
   cwd: string,
   projectTrusted: boolean,
-): Promise<string | undefined> {
+): Promise<{ readonly file: string; readonly worktree: boolean } | undefined> {
   const place = { cwd, projectTrusted };
   const settingsIn = settingsOnce(readScopeSettings);
   try {
@@ -484,7 +484,9 @@ export async function localPluginAgent(
       frontmatter.machine === undefined &&
       allowsLocalFolder(settings.user, requested) &&
       allowsLocalFolder(settings.project, requested);
-    return local ? installed.file : undefined;
+    return local
+      ? { file: installed.file, worktree: frontmatter.claudeWorktree === true }
+      : undefined;
   } catch {
     return undefined;
   }

@@ -573,7 +573,7 @@ The maintainer declined ConfigChange under D-CPL10-04.
   3. The `disallowed-tools` of a skill hold for the user's own MCP servers and in every child, also one in Pi's own process, and the skill's effort reaches a child whose agent sets none (PSKL-02, PHRN-09).
   4. A fork waits when background tasks are off, offers the plugin's MCP tools, can start another fork, and ends with Claude Code's text (PSKL-10).
   5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, and for the file commands and redirections in Bash that Claude Code reads. A symbolic link is treated as Claude Code treats it (PHRN-09, D-CPL-09).
-**Plans**: TBD
+**Plans**: 13. All plan checks passed. See [the verification report](phases/15-agent-starts-forks-and-worktrees/15-VERIFICATION.md) for the five remaining requirements.
 
 #### Phase 16: Plugin Agents and Skill Listings
 
@@ -905,7 +905,7 @@ The maintainer declined ConfigChange under D-CPL10-04.
 | 12. Skill Text and Its Shell Commands | 9/9 | Complete | 2027-01-01 |
 | 13. Model, Message, and Worktree Hooks | 4/4 | Complete within reviewed scope | 2027-01-02 |
 | 14. Agent Fields and Context | 5/5 | Complete | 2026-12-30 |
-| 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
+| 15. Agent Starts, Forks, and Worktrees | 13/13 | Five requirements open | - |
 | 16. Plugin Agents and Skill Listings | 3/3 | Complete    | 2026-12-31 |
 | 17. Plugin Sources | 10/10 | Complete    | 2026-12-30 |
 | 18. Marketplace Sources and Plugin Folders | 1/1 | Complete    | 2026-12-30 |

@@ -603,6 +603,49 @@ function registrations(bus: SubagentBusFake): number {
   return bus.emitted.filter(({ channel }) => channel === REGISTER).length;
 }
 
+for (const [setting, mode] of [
+  ["1", "rpc"],
+  [" TrUe ", "tui"],
+  ["yes", "rpc"],
+  ["on", "tui"],
+] as const) {
+  test(`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=${setting} makes a ${mode} fork wait for its result`, async () => {
+    // arrange
+    const { runner } = runnerOn(
+      { owner: "registered", spawn: "launched", answer: "terminal", terminal: DONE },
+      { env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: setting } },
+    );
+
+    // act
+    const end = await runner.run({ ...BACKGROUND_START, mode }, CTX);
+
+    // assert
+    assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+  });
+}
+
+for (const setting of ["0", "false", "other"]) {
+  test(`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=${setting} keeps a background fork in the background`, async () => {
+    // arrange
+    const { runner } = runnerOn(
+      {
+        owner: "registered",
+        spawn: "launched",
+        asyncId: "run-7",
+        answer: "terminal",
+        terminal: DONE,
+      },
+      { env: { CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: setting } },
+    );
+
+    // act
+    const end = await runner.run(BACKGROUND_START, CTX);
+
+    // assert
+    assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
+  });
+}
+
 test("D-RG6-02: a start of a skill whose background run is open waits for its child", async () => {
   // arrange
   const { bus, runner } = runnerOn(

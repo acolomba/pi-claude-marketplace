@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+- Pi now runs tool calls in order when a model message includes `run_plugin_command`. An inline command's limits apply to later calls in that message. Reading a skill file in a parallel batch still leaves other calls in that batch outside its limits.
+
+- Skills and commands can deny explicit subagent requests with `Agent(model:opus)` and `Agent(isolation:worktree)` in `disallowed-tools`. The rules also accept `Task` and star patterns.
+
+- A plugin agent with `isolation: worktree` now requests a worktree on verified direct local calls. A `WorktreeCreate` hook can choose the folder. Otherwise pi-subagents requires a clean checkout and returns edits as a patch.
+
+- Skill and command path rules now check literal files in Bash calls to `cat`, `head`, `tail` and `tee`, plus common redirections. Scripts and dynamic paths can still bypass these checks.
+
+- Skill and command tool limits now check user-configured MCP servers and follow symbolic links in file paths. Pi opens files after the check, so a link can still change before use.
+
+- A skill's `Stop` prompt hook now stops checking after a successful answer even when the skill omits `once`. Starting the skill again restores the check.
+
+- Set `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` to make Pi wait for forked plugin skills and commands.
+
 - Plugins can now respond to model switches and choose a folder for a local subagent that requests a worktree. Skills can use these hooks too. (#429)
 
   - If a `PreModelSwitch` hook refuses the switch, the extension tries to restore the previous session model. Pi may already have saved the new default.

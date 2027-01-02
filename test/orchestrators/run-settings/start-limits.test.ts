@@ -1254,3 +1254,52 @@ for (const { agent, name } of [
     assert.strictEqual(requested, name);
   });
 }
+
+for (const { tool, input, parameter } of [
+  { tool: "subagent", input: { model: "opus" }, parameter: "model:opus" },
+  { tool: "subagent", input: { worktree: true }, parameter: "isolation:worktree" },
+  {
+    tool: "subagent",
+    input: { tasks: [{ agent: "review", model: "opus" }] },
+    parameter: "model:o*s",
+  },
+  { tool: "subagent_launch", input: { worktree: true }, parameter: "isolation:*" },
+  { tool: "subagent_launch", input: { model: "sonnet" }, parameter: "model:*" },
+]) {
+  test(`refuses a matching ${parameter} request through ${tool}`, async () => {
+    // arrange
+    const view = provingView(tool, Promise.resolve("own"));
+    const rules = limitsOf([`Task(${parameter})`]);
+
+    // act
+    const refusal = await judgeAgentCall(quietPi(), view, rules, toolCall(tool, input));
+
+    // assert
+    assert.deepStrictEqual(refusal, {
+      block: true,
+      reason: `Permission to use Agent with ${parameter} has been denied.`,
+    });
+    verify(view);
+  });
+}
+
+for (const { tool, input, parameter } of [
+  { tool: "subagent", input: { agent: "demo:reviewer" }, parameter: "model:*" },
+  { tool: "subagent", input: { model: "sonnet" }, parameter: "model:opus" },
+  { tool: "subagent", input: { model: "opus" }, parameter: "model:op?s" },
+  { tool: "subagent", input: { model: "opus" }, parameter: "model:OPUS" },
+  { tool: "subagent", input: { worktree: false }, parameter: "isolation:*" },
+  { tool: "subagent", input: { worktree: true }, parameter: "isolation:container" },
+  { tool: "subagent_resume", input: { model: "opus" }, parameter: "model:opus" },
+]) {
+  test(`leaves ${tool} ${JSON.stringify(input)} alone under Agent(${parameter})`, async () => {
+    // arrange
+    const rules = limitsOf([`Agent(${parameter})`]);
+
+    // act
+    const refusal = await judgeAgentCall(quietPi(), quietView(), rules, toolCall(tool, input));
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+  });
+}

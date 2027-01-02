@@ -1916,7 +1916,7 @@ A one-time model confirmation stays active if the user declines or Pi cannot ask
 
 Under pi-mcp-adapter, a skill can run [MCP tool hooks](#mcp-tool-hooks) on the same events (D-RG14-03). With `once: true`, Pi removes the hook after a call that succeeds and lets the action proceed. A failed call or a block keeps it.
 
-A skill can also run [prompt hooks](#prompt-hooks) on both prompt events, all three tool events and `Stop`. A skill cannot register `SubagentStop`. With `once: true`, Pi removes a prompt hook after a check that returns `ok: true`. On `Stop`, Pi also removes it after the answer that the condition cannot be met, `impossible: true`. A denial, a failed check or a reply that Pi cannot read keeps the hook, so a later event can cost money again (D-RG17-07, `features/skill/hooks.feature:915`, `features/skill/hooks.feature:955`).
+A skill can also run [prompt hooks](#prompt-hooks) on both prompt events, all three tool events and `Stop`. A skill cannot register `SubagentStop`. With `once: true`, Pi removes a prompt hook after a check that returns `ok: true`. On `Stop`, a skill prompt hook also follows this rule when it omits `once`. Both `ok: true` and `impossible: true` end the checks until the skill starts again (D-CPL15-01). A denial, a failed check or a reply that Pi cannot read keeps the hook, so a later event can cost money again (D-RG17-07, `features/skill/hooks.feature:915`, `features/skill/hooks.feature:955`).
 
 [Agent hooks](#agent-hooks) run from a skill on the same six events. With `once: true`, Pi removes an agent hook after a check that returns `ok: true`. A denial or a failed check keeps it (`features/hook/agent-install.feature:314`).
 
@@ -1937,12 +1937,11 @@ A skill hook that Claude Code would run but Pi cannot run makes the plugin parti
 #### Differences from Claude Code
 
 - Pi has no `Skill` tool. The staged read stands in for that call. Claude Code ignores a plain `Read` (D-RG10-01).
-- A tool call in the same model message as the read has no protection from the new hooks, because they start at the result of the read. Not built yet (`skill.behavior.hooks-start-with-the-skill`).
+- Pi checks a parallel batch before the read returns. New skill hooks cannot block other calls in that batch. In a sequential batch, later calls see the hooks after a successful read. Not built yet (`skill.behavior.hooks-start-with-the-skill`).
 - A bad value leaves the other run settings intact. Claude Code also drops `allowed-tools`, which grants permissions there. Pi's tool limits restrict the run (D-RG10-04).
 - Install names what does not run so you can spot a missing hook. Claude Code showed no warning in the output of the recorded runs (D-RG10-04).
 - Pi puts plugin hooks first in routing order so that a shared handler takes the skill's environment. Matching hooks still start in parallel. Claude Code's log order varied (D-RG10-03, `features/skill/hooks.feature:58`).
 - With `once: true`, a success removes the hook whatever its matcher is. In the [runs of Claude Code 2.1.357](research/claude-skill-hooks.md#once-by-event-and-matcher), a success on `PreToolUse` or `PostToolUse` removed the hook only when the matcher was exactly the tool's name. With another matcher or none, the hook ran again on every call (D-RG17-07). Not built yet (`hook.handler.command.once`).
-- A `Stop` prompt hook without `once` stays after a success. In the same runs, Claude Code removed it (D-RG17-07).
 
 If an earlier release installed the plugin, its skills start no hooks yet. See [Plugins that an earlier release installed](#plugins-that-an-earlier-release-installed).
 

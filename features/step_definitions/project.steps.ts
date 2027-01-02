@@ -11,7 +11,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readdir, readFile, rm } from "node:fs/promises";
+import { readdir, readFile, realpath, rm, stat, symlink } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then } from "@cucumber/cucumber";
@@ -27,6 +27,19 @@ Given("the project is a git repository with one commit", async function (this: S
   await runGit(projectDir, home, "commit", "-q", "--allow-empty", "-m", "start");
   assert.strictEqual(await runGit(projectDir, home, "rev-list", "--count", "HEAD"), "1");
 });
+
+Given(
+  "the project link {string} points to {string}",
+  async function (this: ScenarioWorld, name: string, target: string) {
+    const root = await realpath(this.tokens.projectDir);
+    const destination = await realpath(path.join(root, target));
+    assert.strictEqual(path.basename(name), name);
+    assert.ok(destination.startsWith(root + path.sep));
+    const link = path.join(root, name);
+    await symlink(destination, link, (await stat(destination)).isDirectory() ? "dir" : "file");
+    assert.strictEqual(await realpath(link), destination);
+  },
+);
 
 // WR-05: each scenario's reset empties the project, so a project that is
 // empty after a command shows that the command left nothing in it.
