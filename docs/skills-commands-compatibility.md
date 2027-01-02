@@ -567,6 +567,8 @@ Claude Code starts the hooks when the model calls `Skill`. Pi has no such tool, 
 
 A skill's `SessionStart`, `SubagentStart`, `SubagentStop` and `Notification` hooks never run, as in Claude Code (`features/skill/hooks.feature:1040`, `features/hook/idle-notification.feature:332`, D-RG10-03). A skill that an agent preloads starts no hooks either (`features/skill/hooks.feature:1084`, D-RG10-01).
 
+Pi starts one skill per message. A second skill name counts as an argument to the first skill (D-CPL12-03). After compaction, Pi keeps its summary and recent messages. The extension does not add previous skill text back into the conversation (D-CPL12-04).
+
 The hooks stay active across prompts, compaction and `/reload`. See [Skill hooks](hooks-compatibility.md#skill-hooks) for the events, limits and when the hooks stop.
 
 A skill that an earlier release installed starts no hooks until its plugin is staged again. See [Plugins that an earlier release installed](hooks-compatibility.md#plugins-that-an-earlier-release-installed).

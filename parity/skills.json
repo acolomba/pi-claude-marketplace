@@ -606,9 +606,9 @@
     {
       "id": "skill.behavior.skills-after-a-compaction",
       "capability": "Puts the skills that the session started back into the conversation after a compaction, with up to 5,000 tokens for each and 25,000 for all.",
-      "state": "open",
-      "requirement": "PSKL-08",
-      "note": "The hooks of a started skill go on after a compaction today. Its text does not come back.",
+      "state": "declined",
+      "decision": "D-CPL12-04",
+      "note": "Pi keeps its summary and recent messages. The extension leaves active skill hooks in place and does not add earlier skill text back into the conversation.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#skill-content-lifecycle"
     },

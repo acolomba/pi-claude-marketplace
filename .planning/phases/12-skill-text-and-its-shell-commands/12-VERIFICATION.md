@@ -23,6 +23,6 @@ Clean commit bc2fd73d04b3e575a9c97ec992952403364b6977 passed its commit hook and
 | PSKL-04 | Directory listings, PDF text and inline image delivery passed for typed invocations. The fork interface is text only. Review the remaining scope before closing. |
 | PHEV-07 | Phase 10 is verified at 8f16aac8 on features/gaps15. Wait for it to land here before plans 05 and 06. D-CPL10-02 keeps session variables on hook processes. Check stop, denial and attempted rewrites before any shell launch. |
 | PSKL-05 | D-CPL12-02 approved the instruction only. Keyword and opt-out passed. Keep the requirement pending phase verification. |
-| PSKL-08 | Explicit tool repeats passed under D-CPL12-01. D-CPL12-03 declines multi-skill routing. Compaction remains open. D-CPL-03 still defers the Skill tool. |
+| PSKL-08 | Explicit tool repeats passed under D-CPL12-01. D-CPL12-03 declines multi-skill routing. D-CPL12-04 declines automatic reinsertion after compaction. Retest the tool path with hook preflight before closing. D-CPL-03 still defers the Skill tool. |
 
 Recheck the prerequisites on the integration branch and repeat the full gate after implementation. Keep the ready marker absent until review and verification finish.

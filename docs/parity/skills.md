@@ -6,7 +6,7 @@ Each row is a rule for how a skill is found, named, started, filled with its val
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (12)
+## Open (11)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -21,7 +21,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `skill.behavior.root-claude-md-is-not-loaded` | Never loads a `CLAUDE.md` at the root of a plugin as context. A plugin gives its instructions to the model in a skill. This works, and no scenario proves it: a scenario would have to show that the whole system prompt of a session holds no text of that file. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/components#skills) |
 | `skill.behavior.second-start-with-the-same-content` | Adds a short note when the model starts a skill again whose text did not change, in place of a second copy of the text. An explicit `run_plugin_command` call gets a reminder for an identical result already in context. An ordinary skill read still returns the file. | PSKL-08 | [2.1.358](https://code.claude.com/docs/en/skills#skill-content-lifecycle) |
 | `skill.behavior.shell-command-in-a-start-by-the-model` | Runs the `!` commands in the text of a skill or command also when the model starts it. An explicit `run_plugin_command` call runs them unless disabled. Reading a skill file leaves the commands as text. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#inject-dynamic-context) |
-| `skill.behavior.skills-after-a-compaction` | Puts the skills that the session started back into the conversation after a compaction, with up to 5,000 tokens for each and 25,000 for all. The hooks of a started skill go on after a compaction today. Its text does not come back. | PSKL-08 | [2.1.358](https://code.claude.com/docs/en/skills#skill-content-lifecycle) |
 | `skill.behavior.stop-prompt-hook-ends-after-a-success` | Removes a `prompt` hook that a skill sets on `Stop` after its first success, also when the hook has no `once` field. The page does not say this. It comes from runs of Claude Code. Today the hook stays and checks each stop. | PHRN-09 | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents) |
 | `skill.behavior.ultrathink` | Asks the model for deeper thinking in one run when a prompt or the text of a skill holds the word `ultrathink`. Installed skill and command bodies can request deeper reasoning. Ordinary Pi prompts and the session thinking level stay unchanged under D-CPL12-02. | PSKL-05 | [2.1.358](https://code.claude.com/docs/en/model-config#use-ultrathink-for-one-off-deep-reasoning) |
 
@@ -53,7 +52,7 @@ The maintainer put this off. It does not count as closed.
 | `skill.behavior.name-later-in-a-message` | Lets the model start a skill whose name stands later in a message, also a skill that sets `disable-model-invocation: true`. This needs a tool that starts a skill. Today a name later in a message is text. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/skills#where-you-write-the-skills-name) |
 | `skill.behavior.start-by-the-model` | Gives the model the tool `Skill`, which starts a skill with arguments and runs the `!` commands in its text. Today the model starts a skill when it reads the file of the skill. The text then gets its variables, and it gets no arguments and runs no command. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/skills#control-who-invokes-a-skill) |
 
-## Declined (3)
+## Declined (4)
 
 The maintainer decided against this.
 
@@ -62,6 +61,7 @@ The maintainer decided against this.
 | `skill.behavior.file-reference-from-arguments` | Attaches a file also when its `@<path>` comes from the arguments of the user or from the output of a `!` command. Only a reference that the author of the skill or command wrote attaches a file. An argument could otherwise hand any file to the model, and Pi has no rules for reading files that would stop it. | D-PG11-02 | [2.1.358](https://code.claude.com/docs/en/common-workflows) |
 | `skill.behavior.listing-budget` | Keeps the list of skills that the model sees within 1% of the model's context. Descriptions go first, starting with the skills that the user starts least, and every name stays. Pi lists the full descriptions of model-visible skills. The extension leaves the listing to Pi. | D-CPL16-03 | [2.1.358](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) |
 | `skill.behavior.several-skills-in-one-message` | Starts up to six skills whose names stand one after the other at the start of one message, and gives each of them the words that follow. Pi starts the first skill and passes the rest of the message to it as arguments, including any later skill names. | D-CPL12-03 | [2.1.358](https://code.claude.com/docs/en/skills#stack-several-skills-in-one-message) |
+| `skill.behavior.skills-after-a-compaction` | Puts the skills that the session started back into the conversation after a compaction, with up to 5,000 tokens for each and 25,000 for all. Pi keeps its summary and recent messages. The extension leaves active skill hooks in place and does not add earlier skill text back into the conversation. | D-CPL12-04 | [2.1.358](https://code.claude.com/docs/en/skills#skill-content-lifecycle) |
 
 ## Not applicable (3)
 

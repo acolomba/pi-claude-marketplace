@@ -22,7 +22,7 @@ progress:
 
 ## Parallel Phase 12 checkpoint
 
-On features/gaps16, fdc5b5fa passed the full check. The subsequent command and ultrathink changes at bc2fd73d passed check:merge and 130 focused scenarios. All five requirements remain open. Resume from 12-VERIFICATION.md after checking Phase 10 and the maintainer decisions.
+On features/gaps16, fdc5b5fa passed the full check. The subsequent command and ultrathink changes at bc2fd73d passed check:merge and 130 focused scenarios. The maintainer retained native routing and compaction under D-CPL12-03 and D-CPL12-04. All five requirements remain open. Resume from 12-VERIFICATION.md after Phase 10 lands here.
 
 ## Project Reference
 

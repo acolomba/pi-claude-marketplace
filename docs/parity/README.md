@@ -37,5 +37,5 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Components and options of a plugin](plugin-components.md) | 6 | 6 | 0 | 0 | 10 | 0 | 27 |
 | [Settings and environment variables](settings-and-variables.md) | 37 | 10 | 0 | 1 | 34 | 26 | 10 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 3 | 11 | 0 | 0 | 0 | 11 | 41 |
-| [Skills](skills.md) | 12 | 12 | 0 | 2 | 3 | 3 | 30 |
+| [Skills](skills.md) | 11 | 12 | 0 | 2 | 4 | 3 | 30 |
 | [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

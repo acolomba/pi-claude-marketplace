@@ -120,7 +120,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PSKL-05**: `ultrathink` requests deeper reasoning in installed skill and command text without changing Pi effort. Its variable turns that off (D-CPL12-02). Rows: BD-20, BD-21.
 - [x] **PSKL-06**: Discovery finds a `SKILL.md` at the plugin root, dot-named command files, and a linked skill, command, or agent whose target stays inside the plugin or its marketplace (amends SK-5 and D-14). Rows: DN-03, DN-04, DN-05, DN-06, DN-09.
 - [x] **PSKL-07**: Pi lists marketplace skills natively. Preserve full descriptions and ignore Claude Code listing budgets and overrides (D-CPL16-03). Rows: DN-17, DN-18, G-23.
-- [ ] **PSKL-08**: Identical inline command results get a short note, and started skills come back after a compaction. Rows: IN-08, IN-09. Pi keeps single-skill invocation (IN-03 declined under D-CPL12-03).
+- [ ] **PSKL-08**: Repeated identical inline command results get a short note (IN-08). Pi keeps single-skill invocation and native compaction (IN-03 and IN-09 declined under D-CPL12-03 and D-CPL12-04).
 - [x] **PSKL-09**: An item with `user-invocable: false` does not show in the `/` menu (amends D-RG8-04). **[decision]** Rows: SK-09, CM-09.
 - [ ] **PSKL-10**: A fork waits when background tasks are off, offers the plugin's MCP tools, ends with Claude Code's text, and can start another fork. Rows: FK-05, FK-12, FK-13, FK-14.
 
