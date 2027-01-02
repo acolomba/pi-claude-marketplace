@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 13
-current_phase_name: Model, Message, and Worktree Hooks
+current_phase: 21
+current_phase_name: MCP Servers
 status: verified
-stopped_at: Phase 13 reviewed and verified. Stopped at the requested boundary.
-last_updated: "2027-01-02T13:55:50Z"
+stopped_at: Phase 21 closed. Phases 15 and 22 remain before Phase 24.
+last_updated: "2027-01-02T14:19:17Z"
 last_activity: 2027-01-02
-last_activity_desc: "Phase 13 reviewed and verified. Phase 21 remains open for PMCP-03."
-state_head: f79785c0d110f4a36ee28189b1cdf756f16e8c68
+last_activity_desc: "Phase 21 complete. Cross-source MCP deduplication moved to the backlog."
+state_head: e264e2ab6c336e3294c246d070ab32bb68ab51c2
 progress:
   total_phases: 24
-  completed_phases: 20
-  total_plans: 128
-  completed_plans: 128
-  percent: 83
+  completed_phases: 21
+  total_plans: 141
+  completed_plans: 141
+  percent: 88
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 13 verified on features/gaps17.
+**Current focus:** Phase 15 passed all 25 plan checks with five broader requirements still open. Phases 15 and 22 remain before milestone closure.
 
 ## Current Position
 
-Phase: 13 — Model, Message, and Worktree Hooks
-Plan: 4 of 4
+Phase: 21 — MCP Servers
+Plan: 5 of 5
 Status: Reviewed and verified
-Last activity: 2027-01-02 -- Phase 13 passed local checks on features/gaps17. Phase 21 remains open for PMCP-03.
+Last activity: 2027-01-02 -- Phase 21 closed under D-CPL21-13. PMCP-03 remains in the backlog for cross-source deduplication.
 
 
 ## Known Snags for the Next Close
@@ -113,6 +113,7 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | 261231-jm0 | Keep plugin agents as subagents only | 2026-12-31 | 431cb265b | complete | [261231-jm0-keep-plugin-agents-as-subagents-only](./quick/261231-jm0-keep-plugin-agents-as-subagents-only/) |
 | 270101-9jj | Read complete agent activity records while a hook check waits | 2027-01-01 | 4f5a731ee | complete | [270101-9jj-read-complete-agent-activity-records-whi](./quick/270101-9jj-read-complete-agent-activity-records-whi/) |
 | 270101-cqk | Extend copyright notices through 2027 | 2027-01-01 | 4618cbb1e | complete | [270101-cqk-extend-copyright-notices-through-2027](./quick/270101-cqk-extend-copyright-notices-through-2027/) |
+| 270102-cx5 | Defer cross-source MCP deduplication | 2027-01-02 | — | complete | [270102-cx5](./quick/270102-cx5-defer-cross-source-mcp-deduplication/) |
 
 ## Operator Next Steps
 
@@ -162,6 +163,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2027-01-02T13:55:50Z
-Stopped at: Phase 13 reviewed and verified. Stopped at the requested boundary.
+Last session: 2027-01-02T14:19:17Z
+Stopped at: Phase 21 closed. Phases 15 and 22 remain before Phase 24.
 Resume file: None

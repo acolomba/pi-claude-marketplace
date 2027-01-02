@@ -1,17 +1,9 @@
 ---
 phase: 21-mcp-servers
 verified: 2026-12-31T20:57:38Z
-status: gaps_found
-score: 6/7 must-haves verified
-gaps:
-  - truth: "A server that the user and a plugin both declare connects once."
-    status: partial
-    reason: "PMCP-03 remains open across plugins and user configurations by maintainer request."
-    artifacts:
-      - path: "extensions/pi-claude-marketplace/domain/mcp-resolution.ts"
-        issue: "Resolves one plugin at a time."
-    missing:
-      - "Compare active definitions across sources and restore suppressed registrations when the winning source disappears."
+status: passed
+score: 7/7 criteria met for the approved scope
+scope_reviewed: 2027-01-02
 ---
 
 # MCP server verification
@@ -20,13 +12,13 @@ gaps:
 | --- | --- | --- |
 | 1. Header helpers | Pass | headers.feature covers both clients. D-CPL21-05 sets the refresh point. |
 | 2. Server forms | Pass with decisions | sources.feature and configuration.feature cover bundles, options and server fields. D-CPL21-04, D-CPL21-11 and D-CPL21-12 describe differences. |
-| 3. Duplicate launches | Partial | sources.feature covers the first matching launch within a plugin. The Claude Code trial also suppressed a plugin server matching a personal URL. Pi can still run both. |
+| 3. Duplicate launches within one plugin | Pass with decision D-CPL21-13 | sources.feature covers the first matching launch within a plugin. The Claude Code trial also suppressed a plugin server matching a personal URL. Pi can still run both. |
 | 4. Resource access | Pass with decision | resources.feature covers native tools. D-CPL21-10 documents missing mentions and skills. |
 | 5. Timeouts, environment and permissions | Pass with decisions | configuration.feature, builtin-values.feature and lifecycle.feature cover client defaults, warnings and user edits. See D-CPL21-08 and D-CPL21-11. |
 | 6. Hooks | Pass with decisions | D-CPL21-04 and D-CPL21-06 preserve existing adapter hooks. See 21-RESEARCH.md for the client API review. |
 | 7. Server controls | Pass with decision | D-CPL21-07 and docs/mcp-compatibility.md describe disable controls and ignored settings. |
 
-Fourteen of fifteen requirements are implemented or resolved by explicit decision. The remaining call, result and protocol differences are recorded under D-CPL21-09 through D-CPL21-11. The maintainer requested that PMCP-03 stay open. Avoid suppressing an installed server permanently on the basis of a transient user configuration. A follow-up needs to cover both insertion orders and removal of the winning server under both clients.
+The original review on 2026-12-31 passed six of seven criteria. On 2027-01-02 the maintainer limited criterion 3 to the behavior verified within a plugin (D-CPL21-13). The [PMCP-03 backlog item](../../BACKLOG.md#pmcp-03-deduplicate-mcp-servers-across-plugins-and-user-configurations) tracks the remaining work across sources. The original test evidence below still applies. D-CPL21-09 through D-CPL21-11 record the other call, result and protocol differences.
 
 ## Gate evidence
 
